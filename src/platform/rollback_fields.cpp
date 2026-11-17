@@ -460,6 +460,11 @@ void KeepDossier(const SyncPoint& ours, const SyncPoint& remote)
             put(&out, sizeof out);
         }
     }
+
+    // Version 3: what this machine's rollback could no longer correct.
+    const DesyncDossierLosses losses{s.net.lossCount, std::min<std::uint32_t>(s.net.lossCount, kDesyncDossierLosses)};
+    put(&losses, sizeof losses);
+    put(s.net.losses, losses.listed * sizeof(DesyncDossierLoss));
     sDossierSize = size;
     sDossierReady.store(true, std::memory_order_release);
 }

@@ -88,6 +88,7 @@ void StopReplayAt(unsigned frame)
         s.replayEnd = frame;
         ++s.net.truncated;
         ++s.net.keptPredicted;
+        NoteLoss(before.reading ? kDossierLossKeptReadInFlight : kDossierLossKeptReadStarted, frame);
         Log("KEPT PREDICTED FRAME %u: a disc read %s; a misprediction now desyncs\n",
                 frame, before.reading ? "in flight" : "started");
         return;
@@ -95,6 +96,7 @@ void StopReplayAt(unsigned frame)
     if (!mscharged::platform::RestoreRollbackSnapshot(before.snapshot))
     {
         ++s.stats.failedRestores;
+        NoteLoss(kDossierLossUndoFailed, frame);
         Log("ROLLBACK IMPOSSIBLE: the save after frame %u was gone\n", frame - 1);
         s.replayEnd = frame;
         return;
@@ -721,6 +723,16 @@ void NetplayFrameStart()
     }
 }
 
+// A misprediction the rollback can no longer correct at step `frame`, or a
+// disc read that started on predicted inputs: kept for a desync's dossier,
+// which says why it desynced.
+void NoteLoss(DesyncDossierLossKind kind, unsigned frame)
+{
+    State& s = *sState;
+    if (s.net.lossCount < kDesyncDossierLosses) s.net.losses[s.net.lossCount] = {frame, s.latest, kind};
+    ++s.net.lossCount;
+}
+
 // The performance overlay (netplay_snapshot.cpp): this machine's input delay,
 // in steps, and the most steps predicted at once since the last call. False
 // outside a network match with rollback.
@@ -821,6 +833,7 @@ extern "C" int mscharged_rollback_network_reset(void)
     s.net.isPrevFramePhasePredictable = true;
     s.net.readWaiting = false;
     s.net.readStartedAt = 0;
+    s.net.lossCount = 0;
     s.net.atGameStart = NetCountsNow();
     for (Before& before : sBefore) before = Before{};
     sRecordNext = 0;

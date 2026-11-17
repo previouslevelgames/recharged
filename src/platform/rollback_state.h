@@ -38,6 +38,7 @@
 #include "NL/nlSlotPool.h"
 #include "NL/nlTask.h"
 #include "NL/platpad.h"
+#include "platform/desync_dossier.h"
 #include "platform/game_allocation_ownership.h"
 #include "platform/game_resource_records.h"
 #include "platform/rollback_snapshot.h"
@@ -406,6 +407,11 @@ struct Netplay
     // those that ran on predicted inputs: a misprediction in them desyncs).
     unsigned readStartedAt;
     std::uint64_t readsOnPredicted;
+    // In the game: the mispredictions the rollback could no longer correct,
+    // and the disc reads that started on predicted inputs (NoteLoss), the
+    // first kDesyncDossierLosses kept for a desync's dossier.
+    DesyncDossierLoss losses[kDesyncDossierLosses];
+    unsigned lossCount;
     // A disc read waiting for the steps predicted to get their inputs
     // (mscharged_rollback_read_waits): no step predicts through the frame
     // after the last one it waited in.
@@ -514,6 +520,7 @@ void NetplayFrameStart();
 // Match replays (match_replay_network.h): a step a rollback runs again, and
 // the steps whose inputs have all arrived, handed to the recording.
 void RecordFinalSteps();
+void NoteLoss(DesyncDossierLossKind kind, unsigned frame);
 bool OverlayNumbers(int& delay, int& predicted);
 NetCounts NetCountsNow();
 
