@@ -2336,9 +2336,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                texts::T("menus.status.rematch_waiting",{{"name",name},{"seconds",left}})};
         };
         std::chrono::steady_clock::time_point rematchShown{};
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
         // RECHARGED_CAPTURE_ONLINE=request's box: since when, and cancelled.
         std::chrono::steady_clock::time_point sampleRequestSince{};
         bool sampleRequestCancelled=false;
+#endif
         // Online play waits for an update (the gate above): a prompt's answer
         // that would start a set (accept, rematch, play again) is not offered.
         auto onlineLocked=[&] {
@@ -3855,12 +3857,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 hostOverlay->SetScorebug(std::nullopt);
                 return;
             }
-            // The flags' atlas, once.
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+            // The flags' atlas, once (the menus make it; without them, as on
+            // the Switch, the scorebug shows no flags).
             if(!players.atlasMade) {
                 players.atlasMade=true;
                 if(const ImTextureID atlas=flagAtlasTexture())
                     hostOverlay->SetFlagAtlas(reinterpret_cast<void*>(atlas));
             }
+#endif
             const auto& match=*players.known;
             const auto [homeWins,awayWins]=match.WinsBefore(playersGame);
             mscharged::runtime::HostOverlay::Scorebug scorebug;
@@ -4275,6 +4280,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
                 hostOverlay->SetStatus(std::move(status));
             }
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
             // RECHARGED_CAPTURE_ONLINE=request without competitive play: the
             // box of a challenge waiting a minute, until its CANCEL.
             if(hostOverlay && !competitive && menuSamples.variant=="request" && now-rematchShown>=std::chrono::milliseconds(250)) {
@@ -4287,14 +4293,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         mscharged::texts::T("menus.status.cancel"),
                         mscharged::texts::T("menus.status.cancel_hint",{{"keys","F1 / HOME"}})}));
             }
+#endif
             // A click on its CANCEL (taken from the game).
             if(sStatusCancels.exchange(0)>0) {
                 if(competitive) competitive->CancelRequest();
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
                 else if(menuSamples.variant=="request") {
                     sampleRequestCancelled=true;
                     hostOverlay->ShowMessage(mscharged::texts::T("menus.messages.your_challenge_cancelled",{{"name","Luigi"}}),now);
                     mscharged::platform::SessionLogLine("Menus: the sample challenge's CANCEL was clicked");
                 }
+#endif
             }
             if(hostOverlay) {
                 if(const auto rate=frameRate.Sample(frames,now)) hostOverlay->SetRate(*rate);
@@ -4312,11 +4321,13 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                                (*area)[3]*toWindowY};
                 };
                 bool hover=false;
+#if !defined(__SWITCH__) // no mouse there (and sdl3on2 has no SDL_GetMouseFocus)
                 if(const auto button=statusButton(); button && SDL_GetMouseFocus()==host.window) {
                     float mouseX=0,mouseY=0;
                     SDL_GetMouseState(&mouseX,&mouseY);
                     hover=mouseX>=(*button)[0] && mouseX<(*button)[2] && mouseY>=(*button)[1] && mouseY<(*button)[3];
                 }
+#endif
                 hostOverlay->SetStatusHover(hover);
                 hostOverlay->Update(size.native_fb_width,size.native_fb_height,now);
                 if(const auto button=statusButton())
