@@ -104,6 +104,10 @@ typedef bool (*ChargedStartRankedFunction)(const unsigned char* mii, unsigned si
 // Game module entry, between frames: the ranked walk stops where it is; the
 // screens are the player's again.
 typedef void (*ChargedStopRankedFunction)(void);
+// Game module entry, before original main: the player's own Mii on this
+// computer, their profile's (its 8-byte create ID), which TOURNAMENT's way
+// from the main menu logs in with. False for another `size`.
+typedef bool (*ChargedConfigureOwnMiiFunction)(const unsigned char* mii, unsigned size);
 // Game module entry, between frames: the set's players' profile names
 // (UTF-16, ScreenName) for its RANKED screens, this player's and the
 // opponent's (null or empty: the Mii name stays); both null: none.

@@ -147,8 +147,10 @@ enum ChargedMenuCommandKind
     CHARGED_MENU_CURSORS = 11,  // the game hands its players' cursors over (`value` 1) or draws them (0)
     CHARGED_MENU_FORFEIT = 12,  // the online match is left, as the game leaves it when the disc lid opens
     CHARGED_MENU_MAIN_OPTIONS = 13, // the main menu's OPTIONS is pressed (the way to the Credits from there)
-    CHARGED_MENU_TROPHY_ROOM = 14, // from the game's online menu into the trophy room (`value` 1, the trophy
-                                   // `which`: eCupPersona) or back out of it (`value` 0)
+    CHARGED_MENU_TROPHY_ROOM = 14, // into the trophy room with the trophy `which` (eCupPersona): from the
+                                   // game's online menu (`value` 1) or from the main menu (`value` 2, through
+                                   // the online screens unseen); or back out of it (`value` 0) to the online
+                                   // menu (`which` 0) or the main menu (`which` 1)
     CHARGED_MENU_GAME_RESULTS = 15, // in the trophy room, a game's result on the cup's results screen: the
                                     // captains in `which` (eTeamID, home | away << 8), the goals in `value`
                                     // (home | away << 16)
@@ -158,13 +160,16 @@ enum ChargedMenuCommandKind
 
 // The trophy room: the front end's camera on the trophy of the game's cut
 // online tournament (its fe_presentation script, as NetTournManager calls it),
-// entered from the game's online menu, which stays on the scene stack.
+// over the game's online menu, which stays on the scene stack: entered from
+// it, or from the main menu while the game logs in on its way there.
 enum ChargedTrophyRoom
 {
     CHARGED_TROPHY_ROOM_OUT = 0,      // the online menu's own camera (or no online menu)
-    CHARGED_TROPHY_ROOM_ENTERING = 1, // the camera on its way, the trophy loading
+    CHARGED_TROPHY_ROOM_ENTERING = 1, // from the online menu: the trophy loading, then the camera cuts to it
     CHARGED_TROPHY_ROOM_IN = 2,       // the camera on the trophy, in its loop
-    CHARGED_TROPHY_ROOM_LEAVING = 3,  // the camera on its way back to the online menu's
+    CHARGED_TROPHY_ROOM_LEAVING = 3,  // back to the main menu: the online menu on its way out
+    CHARGED_TROPHY_ROOM_ARRIVING = 4, // from the main menu: the trophy loading, the camera cut to it behind
+                                      // the main menu's doors, the game logging in on its way to the online menu
 };
 
 // The game's own menu sounds (CHARGED_MENU_SOUND): a button lit, pressed,
@@ -219,9 +224,17 @@ bool ChargedMenuAnswersPopup(int popup_type);
 // the game's online screens is on; its own press of the main menu's ONLINE
 // goes the game's way.
 bool ChargedCompetitiveWalking();
-// Game module (competitive_match.cpp): `on`, the next Mii screen chooses the
-// Mii online last (its save slot, gNetworkSaveSlotIndex) and its card uses
-// it, as the player would; not on this computer, or off: the player chooses.
-// Gone once the online menu shows.
-void ChargedCompetitiveSameMii(bool on);
+// Game module (competitive_match.cpp): Recharged's TOURNAMENT from the main
+// menu. The walk presses the main menu's ONLINE at its next update, and the
+// game passes the Mii list and its card unseen with the player's own Mii
+// (charged_configure_own_mii; else the Mii online last; neither on this
+// computer: the player chooses), logs in and ends in its online menu. Its
+// popups as Play RANKED's: the harmless ones answered, any other stops the
+// walk for the player. False while another walk is on its way.
+bool ChargedCompetitiveRoomWalk();
+// That walk stops where it is (the screens are the player's again).
+void ChargedCompetitiveRoomWalkStop();
+// The game's online menu, at rest, leaves for the main menu as its Back
+// does (`why`, a static text for the log). Nothing while a walk is on.
+void ChargedCompetitiveLeaveOnline(const char* why);
 #endif

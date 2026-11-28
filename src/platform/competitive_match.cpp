@@ -46,6 +46,7 @@
 #include "Game/NetworkMessages.h"
 #include "Game/NetworkPeer.h"
 #include "Game/NetworkSession.h"
+#include "Game/SH/SHNavigation.h"
 #include "NL/nlFont.h"
 #include "NL/nlString.h"
 #include "NL/platvmath.h"
@@ -95,6 +96,15 @@ const char* sLeaveWhy = "";
 // not a set's: it ends where the retail RANKED search begins, against
 // anybody, and a popup it doesn't know is the player's to answer.
 bool sRankedWalk = false;
+// The walk is Recharged's TOURNAMENT from the main menu (ChargedCompetitive-
+// RoomWalk): it ends where the game's online menu begins, after the login,
+// with the trophy room on its way (trophy_room.cpp). Its popups as Play
+// RANKED's.
+bool sRoomWalk = false;
+// The player's own Mii on this computer, their profile's
+// (charged_configure_own_mii): TOURNAMENT's walk logs in with it.
+RFLCreateID sOwnMii{};
+bool sHasOwnMii = false;
 
 // [advanced] log_level = debug: the DWC reports that go to the log: its
 // information, errors and warnings, the login, matchmaking (NAT negotiation,
@@ -104,19 +114,16 @@ bool sRankedWalk = false;
 constexpr u32 kDwcReport = 0x1 | 0x2 | 0x8 | 0x20 | 0x40 | 0x80 | 0x200 | 0x400 | 0x20000 | 0x40000;
 u32 sDwcReport = 0;
 
-// Back in through WII ONLINE after a set (ChargedCompetitiveSameMii): the Mii
-// screen chooses the Mii online last (sRejoinMii), then its card uses it.
-enum class Rejoin { None, ChooseMii, UseMii };
-Rejoin sRejoin = Rejoin::None;
-RFLCreateID sRejoinMii{};
-
 bool OnSet() { return sSetStage != CHARGED_SET_NONE; }
+// The walk is Play RANKED's or TOURNAMENT's: no set.
+bool NoSetWalk() { return sRankedWalk || sRoomWalk; }
 
-// The ranked walk is done (the search began) or stopped: the screens and the
-// title are the player's again.
-void EndRankedWalk()
+// Play RANKED's or TOURNAMENT's walk is done (the search began, the online
+// menu came) or stopped: the screens and the title are the player's again.
+void EndWalk()
 {
     sRankedWalk = false;
+    sRoomWalk = false;
     sSetStage = CHARGED_SET_NONE;
     sPlayerChoosesMii = false;
     sStartedInGame = false;
@@ -387,7 +394,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_wfc_snapshot(Char
             !manager || !manager->IsOnStack(SCENE_ONLINE_MATCHMAKING_DRAFT))
             sLeaveSearch = false;
     s.competitive = sActive;
-    s.set_stage = sRankedWalk ? CHARGED_SET_NONE : sSetStage;
+    s.set_stage = NoSetWalk() ? CHARGED_SET_NONE : sSetStage;
     s.ranked_stage = sRankedWalk ? sSetStage : CHARGED_SET_NONE;
     s.set_popup = sSetPopup;
     s.set_unseen = Unseen() ? 1 : 0;
@@ -409,6 +416,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_configure_competi
     if (!mii || size != sizeof sSetMii) return false;
     std::memcpy(&sSetMii, mii, sizeof sSetMii);
     sRankedWalk = false;
+    sRoomWalk = false;
     sSetStage = CHARGED_SET_BOOT;
     sSetPopup = -1;
     sPlayerChoosesMii = false;
@@ -441,7 +449,49 @@ extern "C" __attribute__((visibility("default"))) bool charged_start_ranked(cons
 
 extern "C" __attribute__((visibility("default"))) void charged_stop_ranked(void)
 {
-    if (sRankedWalk) EndRankedWalk();
+    if (sRankedWalk) EndWalk();
+}
+
+// Host entry, before original main: the player's own Mii on this computer,
+// their profile's (its 8-byte create ID), which TOURNAMENT's walk logs in with.
+extern "C" __attribute__((visibility("default"))) bool charged_configure_own_mii(const unsigned char* mii, unsigned size)
+{
+    if (!mii || size != sizeof sOwnMii) return false;
+    std::memcpy(&sOwnMii, mii, sizeof sOwnMii);
+    sHasOwnMii = true;
+    return true;
+}
+
+bool ChargedCompetitiveRoomWalk()
+{
+    if (OnSet()) return false;
+    // The player's own Mii, else the Mii online last in this game; neither
+    // (or not in the Mii database): the player chooses on the Mii list.
+    GameInfoManager* info = nlSingleton<GameInfoManager>::Instance();
+    if (sHasOwnMii) sSetMii = sOwnMii;
+    else if (info && gNetworkSaveSlotIndex >= 0 && gNetworkSaveSlotIndex < 10)
+        std::memcpy(&sSetMii, info->GetSaveSlotIdAddress(gNetworkSaveSlotIndex), sizeof sSetMii);
+    else std::memset(&sSetMii, 0, sizeof sSetMii);
+    sRoomWalk = true;
+    sSetStage = CHARGED_SET_BOOT;
+    sSetPopup = -1;
+    sPlayerChoosesMii = false;
+    sStartedInGame = true; // at the main menu, in the player's hands until the walk presses ONLINE
+    sLeaveSearch = false;
+    sLeaveOnline = false;
+    return true;
+}
+
+void ChargedCompetitiveRoomWalkStop()
+{
+    if (sRoomWalk) EndWalk();
+}
+
+void ChargedCompetitiveLeaveOnline(const char* why)
+{
+    if (OnSet()) return;
+    sLeaveOnline = true;
+    sLeaveWhy = why;
 }
 
 // Host entry, at log level debug: DWC's reports go to the log.
@@ -543,7 +593,7 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_set_res
 // Tweak patch 0080: this player's team for the draft to take by itself.
 extern "C" bool mscharged_competitive_resume_lineup(int* captain, int* sidekicks)
 {
-    if (!sResumeOn || sSetStage == CHARGED_SET_NONE || sRankedWalk || !captain || !sidekicks) return false;
+    if (!sResumeOn || sSetStage == CHARGED_SET_NONE || NoSetWalk() || !captain || !sidekicks) return false;
     *captain = sResume.own_captain;
     for (int slot = 0; slot < 3; ++slot) sidekicks[slot] = sResume.own_sidekicks[slot];
     return true;
@@ -553,7 +603,7 @@ extern "C" bool mscharged_competitive_resume_lineup(int* captain, int* sidekicks
 // the opponent's, the clock.
 extern "C" bool mscharged_competitive_resume_start(int* own, int* opponent, float* seconds)
 {
-    if (!sResumeOn || sSetStage == CHARGED_SET_NONE || sRankedWalk || !own || !opponent || !seconds) return false;
+    if (!sResumeOn || sSetStage == CHARGED_SET_NONE || NoSetWalk() || !own || !opponent || !seconds) return false;
     *own = sResume.own_score;
     *opponent = sResume.opponent_score;
     *seconds = sResume.seconds;
@@ -591,7 +641,7 @@ extern "C" bool mscharged_competitive_game_start(int* scores, float* seconds)
 // without it (mscharged_competitive_draft_away_first, tweak patch 0084).
 extern "C" int mscharged_competitive_set_side(void)
 {
-    if (sSetStage == CHARGED_SET_NONE || sRankedWalk) return -1;
+    if (sSetStage == CHARGED_SET_NONE || NoSetWalk()) return -1;
     if (sSetSide >= 0) return sSetSide;
     if (!sPending || (sRules.first_pick != 0 && sRules.first_pick != 1)) return -1;
     const bool away_first = !((sRules.tweaks >> MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) & 1u);
@@ -646,7 +696,7 @@ extern "C" __attribute__((visibility("default"))) void charged_competitive_end_s
         sLeaveSearch = manager && manager->IsOnStack(SCENE_ONLINE_MATCHMAKING_DRAFT);
         if (sLeaveSearch) std::fputs("Competitive: the set ended during its search; the game leaves it\n", stderr);
     }
-    sLeaveOnline = sSetStage == CHARGED_SET_FAILED && !sRankedWalk;
+    sLeaveOnline = sSetStage == CHARGED_SET_FAILED && !NoSetWalk();
     sLeaveWhy = "the set lost its connection";
     sSetStage = CHARGED_SET_NONE;
     sSetSide = -1;
@@ -664,7 +714,7 @@ extern "C" void mscharged_competitive_show_name(void* name, void* rank, void* re
 {
     auto* text = static_cast<TLTextInstance*>(name);
     // Play RANKED's walk is no set: its rows stay the game's.
-    if (!text || !mii_name || !mii_data || sRankedWalk) return;
+    if (!text || !mii_name || !mii_data || NoSetWalk()) return;
     const int who = SetPlayer(mii_name, mii_data);
     if (who < 0) return;
     // A set is unranked: no RANKED rank or record on its players' rows.
@@ -748,21 +798,12 @@ extern "C" void mscharged_competitive_search_back(void)
 {
     // A set's search the player left: the host withdraws the player's Ready
     // to play! at once, and the opponent's game leaves the set.
-    if (sRankedWalk || sSetStage != CHARGED_SET_SEARCH) return;
+    if (NoSetWalk() || sSetStage != CHARGED_SET_SEARCH) return;
     sSetStage = CHARGED_SET_LEFT;
     std::fputs("Competitive: the player left the set's search\n", stderr);
 }
 
 bool ChargedCompetitiveWalking() { return sSetStage != CHARGED_SET_NONE; }
-
-void ChargedCompetitiveSameMii(bool on)
-{
-    sRejoin = Rejoin::None;
-    GameInfoManager* info = nlSingleton<GameInfoManager>::Instance();
-    if (!on || !info || gNetworkSaveSlotIndex < 0 || gNetworkSaveSlotIndex >= 10) return;
-    std::memcpy(&sRejoinMii, info->GetSaveSlotIdAddress(gNetworkSaveSlotIndex), sizeof sRejoinMii);
-    sRejoin = Rejoin::ChooseMii;
-}
 
 extern "C" bool mscharged_competitive_take_main_menu(void)
 {
@@ -773,20 +814,6 @@ extern "C" bool mscharged_competitive_take_main_menu(void)
 
 extern "C" int mscharged_competitive_mii_position(const int* official_indices, int count)
 {
-    if (sSetStage == CHARGED_SET_NONE && sRejoin == Rejoin::ChooseMii && !PopupOnTop())
-    {
-        u16 index = 0;
-        sRejoin = Rejoin::None;
-        if (RFLSearchOfficialData(&sRejoinMii, &index))
-            for (int position = 0; position < count; ++position)
-                if (official_indices[position] == index)
-                {
-                    sRejoin = Rejoin::UseMii;
-                    return position;
-                }
-        std::fputs("Competitive: the Mii online last is gone; the player chooses one\n", stderr);
-        return -1;
-    }
     if (sSetStage != CHARGED_SET_MII || PopupOnTop()) return -1;
     u16 index = 0;
     if (RFLSearchOfficialData(&sSetMii, &index))
@@ -797,9 +824,10 @@ extern "C" int mscharged_competitive_mii_position(const int* official_indices, i
                 return position;
             }
     // Not on this computer (a game the launcher did not start for the set),
-    // or Play RANKED without one: the player chooses the Mii, and the login
-    // still goes on into RANKED.
+    // or Play RANKED or TOURNAMENT without one: the player chooses the Mii,
+    // and the login still goes on into RANKED (or the online menu).
     if (sRankedWalk) std::fputs("Ranked: the player chooses the Mii\n", stderr);
+    else if (sRoomWalk) std::fputs("Trophy room: the player chooses the Mii\n", stderr);
     else std::fputs("Competitive: the set's Mii is not in the Mii database; the player chooses one\n", stderr);
     sSetStage = CHARGED_SET_LOGIN;
     sPlayerChoosesMii = true;
@@ -808,11 +836,6 @@ extern "C" int mscharged_competitive_mii_position(const int* official_indices, i
 
 extern "C" bool mscharged_competitive_take_use(void)
 {
-    if (sSetStage == CHARGED_SET_NONE && sRejoin == Rejoin::UseMii)
-    {
-        sRejoin = Rejoin::None;
-        return true;
-    }
     if (sSetStage != CHARGED_SET_OVERLAY || PopupOnTop()) return false;
     sSetStage = CHARGED_SET_LOGIN;
     return true;
@@ -825,7 +848,7 @@ extern "C" bool mscharged_competitive_take_use(void)
 extern "C" bool mscharged_competitive_ranked_waits(void)
 {
     static int sWaitedFrames = 0;
-    if (sSetStage != CHARGED_SET_LOGIN)
+    if (sSetStage != CHARGED_SET_LOGIN || sRoomWalk) // TOURNAMENT's walk searches nothing
     {
         sWaitedFrames = 0;
         return false;
@@ -838,8 +861,15 @@ extern "C" bool mscharged_competitive_ranked_waits(void)
 extern "C" bool mscharged_competitive_take_ranked(void)
 {
     if (sSetStage != CHARGED_SET_LOGIN) return false;
-    // The ranked walk ends where the retail search begins.
-    if (sRankedWalk) EndRankedWalk();
+    // TOURNAMENT's walk ends where the online menu begins (the login's own
+    // way), the ranked walk where the retail search begins.
+    if (sRoomWalk)
+    {
+        std::fputs("Trophy room: logged in; the game goes on into its online menu\n", stderr);
+        EndWalk();
+        return false;
+    }
+    if (sRankedWalk) EndWalk();
     else sSetStage = CHARGED_SET_SEARCH;
     return true;
 }
@@ -848,9 +878,13 @@ extern "C" bool mscharged_competitive_take_ranked(void)
 // it goes on into the RANKED search with the Mii in use.
 extern "C" bool mscharged_competitive_take_online_menu(void)
 {
-    sRejoin = Rejoin::None;
     if (sSetStage != CHARGED_SET_BOOT || PopupOnTop()) return false;
-    if (sRankedWalk) EndRankedWalk();
+    if (sRoomWalk)
+    {
+        EndWalk();
+        return false;
+    }
+    if (sRankedWalk) EndWalk();
     else sSetStage = CHARGED_SET_SEARCH;
     return true;
 }
@@ -885,11 +919,13 @@ int SetPopupAnswer(int type)
     case POPUP_ONLINE_NO_COPY:               // the online save is new
         return 0;
     default:
-        // Play RANKED: the walk stops, and the player answers.
-        if (sRankedWalk)
+        // Play RANKED or TOURNAMENT: the walk stops, and the player answers.
+        if (NoSetWalk())
         {
-            std::fprintf(stderr, "Ranked: popup %d stops the walk to RANKED\n", type);
-            EndRankedWalk();
+            std::fprintf(stderr, sRankedWalk ? "Ranked: popup %d stops the walk to RANKED\n"
+                                             : "Trophy room: popup %d stops the walk to the online menu\n",
+                         type);
+            EndWalk();
             return -1;
         }
         std::fprintf(stderr, "Competitive: popup %d ended the set\n", type);
@@ -934,6 +970,21 @@ extern "C" bool mscharged_competitive_hides_scene(unsigned long scene)
     GameSceneManager* manager = GameSceneManager::Instance();
     const bool overMii = manager
         && (manager->IsOnStack(SCENE_ONLINE_MII_SELECT) || manager->IsOnStack(SCENE_ONLINE_MII_SELECT_OVERLAY));
+    // TOURNAMENT's walk: the main menu goes its own way out (its ball, the
+    // navigation's doors, behind which the camera cuts to the trophy room's
+    // trophy); then the Mii list, its card, their popups and the navigation
+    // pass unseen and silent, and the Connecting screen shows over the trophy.
+    if (sRoomWalk)
+    {
+        mscharged_tweak_set_menus_quiet(online && top != SCENE_ONLINE_LOGIN && (top != SCENE_POPUP_MENU || overMii));
+        if (!online) return false;
+        if (scene == kNavigation)
+        {
+            const SHNavigation* navigation = GetNavigationScene();
+            return !navigation || !navigation->mTransitionPlaying;
+        }
+        return scene == kMiiSelect || scene == kMiiCard || (scene == kPopup && top == SCENE_POPUP_MENU && overMii);
+    }
     mscharged_tweak_set_menus_quiet(top == SCENE_TITLE || top == SCENE_MAIN_MENU
                                     || (online && top != SCENE_ONLINE_LOGIN && (top != SCENE_POPUP_MENU || overMii)));
     // The title only while the set passes it (a title already passed stays

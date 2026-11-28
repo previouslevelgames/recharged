@@ -37,9 +37,11 @@ inline constexpr int kTournamentTrophy = 5;
 //   for it: GAMEPLAY, SETTINGS, and CREDITS and BACK handed back to it.
 // - The main menu's ONLINE (the globe): the ONLINE hub stands in for the
 //   game's way, which its WII ONLINE takes.
-// - The ONLINE hub's TOURNAMENT: from the game's online menu (through WII
-//   ONLINE from the globe) into the trophy room, and the TOURNAMENT page over
-//   it once the camera is on the trophy; its BACK (or B) goes back out.
+// - The ONLINE hub's TOURNAMENT: into the trophy room, from the game's online
+//   menu, or from the main menu (the game logs in on the way with the
+//   player's own Mii, its Mii screens unseen), and the TOURNAMENT page over
+//   it once the camera is on the trophy; its BACK (or B) goes back out, to
+//   where it came from.
 // While a page shows, the menus have the input (MenuInput::OpenPages): the
 // D-pad, the arrows and the mouse light an item, A presses, left and right
 // change a value, B goes back a page (to the pause menu, the cursor on the
@@ -150,9 +152,8 @@ private:
     // TOURNAMENT's way into the trophy room.
     enum class TournamentWay {
         None,
-        Login,   // the game's WII ONLINE asked; the main menu not left yet
-        Online,  // through the game's login, until its online menu is at rest
-        Room,    // the trophy room asked; until the camera is on the trophy
+        Walk, // from the main menu: the room asked, through the game's login unseen until it is in
+        Room, // from the game's online menu: the room asked, until the camera is on the trophy
     };
     struct Page {
         ui::PageId id;
@@ -248,6 +249,9 @@ private:
     // The way into the room ends on the player's own TOURNAMENT (their set's
     // card asked, or the room comes again after a set).
     bool tournamentOwn_ = false;
+    // The room's BACK goes to the main menu (it came from there), not to the
+    // game's online menu.
+    bool roomFromMain_ = false;
     std::string bracketPicked_; // the BRACKET's set whose games are listed
     // TournamentSetDone: the room again until then (none: not asked).
     std::optional<Clock::time_point> tournamentReturn_;

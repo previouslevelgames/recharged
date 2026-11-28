@@ -94,11 +94,11 @@ bool OnlinePage(ui::PageId id)
     default: return false;
     }
 }
-// How long the game may take to leave its main menu for WII ONLINE, and to
-// take the trophy room's command, before TOURNAMENT gives up.
+// How long the game may take to take the trophy room's command before
+// TOURNAMENT gives up.
 constexpr auto kTournamentGiveUp = std::chrono::seconds(3);
-// How long its login to WFC may take: stopped on an error screen, the
-// player isn't taken to the room later, when they go online themselves.
+// How long its login to WFC may take on the way from the main menu: stopped
+// on an error screen, the room's pages don't come later on their own.
 constexpr auto kTournamentLoginGiveUp = std::chrono::seconds(60);
 // Back from a set's match, how long the trophy room waits for the game's
 // online menu (its results and saves come first); its search left, how long
@@ -112,7 +112,7 @@ constexpr auto kTournamentSettle = std::chrono::milliseconds(500);
 
 const char* TournamentWayName(int way)
 {
-    static const char* const names[] = {"none", "login", "online", "room"};
+    static const char* const names[] = {"none", "walk", "room"};
     return way >= 0 && way < int(std::size(names)) ? names[way] : "?";
 }
 
@@ -330,6 +330,7 @@ void HostMenus::Tournament(TournamentWay way)
     platform::SessionLogLine(line);
     tournament_ = way;
     tournamentAt_ = Clock::now();
+    if (way == TournamentWay::Walk) Command(CHARGED_MENU_TROPHY_ROOM, kTournamentTrophy, 2);
     if (way == TournamentWay::Room) Command(CHARGED_MENU_TROPHY_ROOM, kTournamentTrophy, 1);
 }
 
@@ -338,19 +339,7 @@ void HostMenus::ServiceTournament(Clock::time_point now)
     const bool waited = now - tournamentAt_ > kTournamentGiveUp;
     switch (tournament_) {
     case TournamentWay::None: break;
-    case TournamentWay::Login:
-        // (The command runs in the game's next frame: the main menu may still
-        // be choosing in this snapshot.)
-        if (!menu_.main_menu) Tournament(TournamentWay::Online);
-        else if (waited) Tournament(TournamentWay::None);
-        break;
-    case TournamentWay::Online:
-        // Back on the main menu (the login called off), in a match, or the
-        // login stuck: no room.
-        if (menu_.online_menu) Tournament(TournamentWay::Room);
-        else if (menu_.main_menu || !menu_.front_end || now - tournamentAt_ > kTournamentLoginGiveUp)
-            Tournament(TournamentWay::None);
-        break;
+    case TournamentWay::Walk:
     case TournamentWay::Room:
         if (InTrophyRoom()) {
             // A page the player opened meanwhile (F1) goes: the room has its own.
@@ -358,7 +347,17 @@ void HostMenus::ServiceTournament(Clock::time_point now)
             channel_ = -1;
             PushRoomPages(std::exchange(tournamentOwn_, false));
             Tournament(TournamentWay::None);
-        } else if (menu_.trophy_room == CHARGED_TROPHY_ROOM_OUT && waited) Tournament(TournamentWay::None);
+        }
+        // Not taken (the command runs in the game's next frame), or gone
+        // again: the game went back to its main menu, into a match, or the
+        // login stuck (a room still on its way leaves once in: its pages
+        // don't come any more).
+        else if ((menu_.trophy_room == CHARGED_TROPHY_ROOM_OUT && waited) || !menu_.front_end
+                 || now - tournamentAt_ > kTournamentLoginGiveUp) {
+            if (menu_.trophy_room != CHARGED_TROPHY_ROOM_OUT)
+                Command(CHARGED_MENU_TROPHY_ROOM, roomFromMain_ ? 1 : 0, 0);
+            Tournament(TournamentWay::None);
+        }
         break;
     }
     // Back from a set's match, or its search left (the walk took the game
@@ -382,12 +381,11 @@ void HostMenus::ServiceTournament(Clock::time_point now)
                 Tournament(TournamentWay::Room);
             } else {
                 // The game left the online menus with the match (a forfeit's
-                // lost connection): in again through WII ONLINE, as TOURNAMENT
-                // from the main menu goes, with the Mii that played the set.
-                platform::SessionLogLine(
-                    "Menus: TOURNAMENT back in the trophy room after the set, through WII ONLINE");
-                Command(CHARGED_MENU_WII_ONLINE, 0, 1);
-                Tournament(TournamentWay::Login);
+                // lost connection): in again from the main menu, as
+                // TOURNAMENT goes from there.
+                platform::SessionLogLine("Menus: TOURNAMENT back in the trophy room after the set, from the main menu");
+                roomFromMain_ = true;
+                Tournament(TournamentWay::Walk);
             }
         }
     }
@@ -422,7 +420,7 @@ void HostMenus::Back()
     // TOURNAMENT: back out of the trophy room; the page goes with the camera
     // leaving, the game's online menu shows again once it is back.
     if (pages_.size() == 1 && pages_.front().origin == Origin::TrophyRoom) {
-        Command(CHARGED_MENU_TROPHY_ROOM, 0, 0);
+        Command(CHARGED_MENU_TROPHY_ROOM, roomFromMain_ ? 1 : 0, 0);
         ClearPages();
         return;
     }
@@ -482,16 +480,14 @@ void HostMenus::Apply(const ui::PageActions& actions, bool live, const overlay::
         else LeaveMatch();
     }
     if (actions.tournament) {
-        // Into the trophy room: straight from the game's online menu, else
-        // through the game's own WII ONLINE first. These pages go meanwhile.
+        // Into the trophy room: from the game's online menu, or from the main
+        // menu through the game's login unseen (its BACK then goes back to the
+        // main menu). These pages go meanwhile.
         const bool online = menu_.online_menu != 0;
         tournamentOwn_ = actions.tournament_own;
+        roomFromMain_ = !online;
         ClearPages();
-        if (online) Tournament(TournamentWay::Room);
-        else {
-            Command(CHARGED_MENU_WII_ONLINE);
-            Tournament(TournamentWay::Login);
-        }
+        Tournament(online ? TournamentWay::Room : TournamentWay::Walk);
         return;
     }
     if (actions.tournament_ready) {

@@ -2548,9 +2548,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             return miis;
         };
-        // The player's own Mii (the launcher's): RANKED with it, its face in the menus.
+        // The player's own Mii (the launcher's): RANKED and TOURNAMENT with it,
+        // its face in the menus.
         const bool ownMii=std::any_of(launch.competitive_mii.begin(),launch.competitive_mii.end(),
             [](auto b) { return b!=0; });
+        if(ownMii)
+            if(auto configureOwnMii=reinterpret_cast<ChargedConfigureOwnMiiFunction>(
+                   mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_own_mii")))
+                configureOwnMii(launch.competitive_mii.data(),unsigned(launch.competitive_mii.size()));
         if(ownMii)
             ownMiiFace=std::async(std::launch::async,
                 [disc=launch.disc_path,id=launch.competitive_mii,
