@@ -184,11 +184,13 @@ public:
 
     // On the game's thread after Observe: the set this game plays, for the
     // Discord status: the opponent, the games won and lost so far and how
-    // many the series has; none outside a set's game.
+    // many the series has, and both players' standings on mariostrikers.gg
+    // (for its RANKED screens); none outside a set's game.
     struct SetStatus
     {
         std::string opponent;
         int won = 0, lost = 0, games = 0;
+        MarioStrikersStanding own_standing, opponent_standing;
     };
     std::optional<SetStatus> CurrentSet();
 
@@ -322,6 +324,7 @@ private:
     // on from the set (for the Discord status of its last screens).
     std::string set_opponent_;
     std::string set_opponent_avatar_, set_opponent_mii_;
+    MarioStrikersStanding set_own_standing_, set_opponent_standing_;
     int set_games_ = 0;
     // Its turn and stadium (ProfileMatch::first_pick, MatchRules::stadium),
     // for the rematch's.

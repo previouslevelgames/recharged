@@ -22,8 +22,11 @@
 // The game shows its players by their Mii names (10 characters, also what
 // the network carries). During a set, its two players' rows on the RANKED
 // search and draft screen show their profile names instead
-// (charged_configure_display_names, tweak patch 0059), made to fit the row,
-// and no RANKED rank or record: a set is unranked. Nothing sent changes.
+// (charged_configure_display_names, tweak patch 0059), made to fit the row.
+// A set is unranked: in place of RANKED's rank and record the rows show the
+// players' rank and title on mariostrikers.gg, the community's site for rated
+// play (charged_configure_display_standings), or nothing. Nothing sent
+// changes.
 //
 // A set whose rules have Mirror match lets both players draft one captain
 // (tweak patch 0061), and its games dress the away team as the offline tweak
@@ -61,6 +64,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <utility>
 
 extern "C" void mscharged_tweak_set_end(void);
 
@@ -203,27 +207,57 @@ short LocalSide()
     return side == 0 || side == 1 ? side : -1;
 }
 
-// The set's players by their profile names (charged_configure_display_names):
-// this player's (0) and the opponent's (1), empty for none. A new pair gets a
-// new version.
+// The set's players by their profile names (charged_configure_display_names)
+// and their rank and title on mariostrikers.gg
+// (charged_configure_display_standings): this player's (0) and the
+// opponent's (1), empty for none. Each new pair gets a new version.
 constexpr int kNameUnits = 32;
 unsigned short sNames[2][kNameUnits + 1]{};
+unsigned short sRanks[2][kNameUnits + 1]{}, sTitles[2][kNameUnits + 1]{};
 unsigned sNamesVersion = 1;
 
-// A name as a text shows it, made for its font (the characters the font has)
-// and its room (cut with an ellipsis where even the smallest scale would not
-// fit it). The texts point at these buffers until their screen sets them
-// again: a buffer is taken again only for another name.
+// What a row's text shows of a set's player.
+enum class Shown
+{
+    Name,  // in the name's place
+    Rank,  // in RANKED's rank's
+    Title, // in RANKED's record's
+};
+
+const unsigned short* TextOf(int who, Shown what)
+{
+    switch (what)
+    {
+    case Shown::Rank: return sRanks[who];
+    case Shown::Title: return sTitles[who];
+    default: return sNames[who];
+    }
+}
+
+void CopyText(unsigned short (&to)[kNameUnits + 1], const unsigned short* from)
+{
+    int n = 0;
+    for (; from && n < kNameUnits && from[n]; ++n) to[n] = from[n];
+    to[n] = 0;
+}
+
+// A name (or a rank, a title) as a text shows it, made for its font (the
+// characters the font has) and its room (cut with an ellipsis where even the
+// smallest scale would not fit it). The texts point at these buffers until
+// their screen sets them again: a buffer is taken again only for another
+// text.
 constexpr float kSmallestScale = 0.6f;
 constexpr unsigned kMiiDataBytes = 0x4C; // RFLStoreData
 struct ShownName
 {
     const nlFont* font;
     int who;
+    Shown what;
     unsigned version;
     unsigned short text[kNameUnits + 4];
 };
-ShownName sShown[8]{};
+// Two players' three texts, in a row's two looks (off, over).
+ShownName sShown[24]{};
 unsigned sNextShown = 0;
 
 
@@ -298,13 +332,14 @@ bool Equal(const unsigned short* a, const unsigned short* b)
     return false;
 }
 
-// Player `who`'s name for a text of `font` with `room` for it (its units).
-void MakeName(int who, const nlFont* font, float room, unsigned short (&made)[kNameUnits + 4])
+// Player `who`'s text `what` for a text of `font` with `room` for it (its
+// units).
+void MakeText(int who, Shown what, const nlFont* font, float room, unsigned short (&made)[kNameUnits + 4])
 {
     // The characters of the font: '{' begins the game's text escapes; what
     // the font lacks (it would draw '?') is left out.
     unsigned length = 0;
-    for (const unsigned short* c = sNames[who]; *c && length < kNameUnits; ++c)
+    for (const unsigned short* c = TextOf(who, what); *c && length < kNameUnits; ++c)
     {
         const unsigned short ch = *c == '{' ? '(' : *c == '}' ? ')' : *c;
         if (!FontHas(font, ch)) continue;
@@ -335,23 +370,37 @@ void MakeName(int who, const nlFont* font, float room, unsigned short (&made)[kN
     }
 }
 
-// The buffer showing player `who`'s name made for `font` and `room`, or null.
-const unsigned short* ShownFor(int who, const nlFont* font, float room)
+// The buffer showing player `who`'s text `what` made for `font` and `room`,
+// or null.
+const unsigned short* ShownFor(int who, Shown what, const nlFont* font, float room)
 {
     unsigned short made[kNameUnits + 4];
-    MakeName(who, font, room, made);
+    MakeText(who, what, font, room, made);
     if (!made[0]) return nullptr;
     for (const ShownName& shown : sShown)
-        if (shown.version == sNamesVersion && shown.who == who && shown.font == font && Equal(shown.text, made))
+        if (shown.version == sNamesVersion && shown.who == who && shown.what == what && shown.font == font
+            && Equal(shown.text, made))
             return shown.text;
     ShownName& shown = sShown[sNextShown++ % std::size(sShown)];
-    shown = ShownName{font, who, sNamesVersion, {}};
+    shown = ShownName{font, who, what, sNamesVersion, {}};
     std::memcpy(shown.text, made, sizeof made);
     return shown.text;
 }
 
-// The room of a name text: its box (a set's rows show no rank beside it).
-float RoomFor(const TLTextInstance* name) { return name->m_OverloadedAttributes.BoxSize.x; }
+// The room of a text: its box.
+float RoomFor(const TLTextInstance* text) { return text->m_OverloadedAttributes.BoxSize.x; }
+
+// A row's text shows player `who`'s text `what`: true when it has one.
+bool Show(TLTextInstance* text, int who, Shown what)
+{
+    if (const nlFont* font = FontOf(text))
+        if (const unsigned short* shown = ShownFor(who, what, font, RoomFor(text)))
+        {
+            text->SetString(shown);
+            return true;
+        }
+    return false;
+}
 } // namespace
 
 extern "C" __attribute__((visibility("default"))) bool charged_configure_competitive(const ChargedCompetitiveRules* rules,
@@ -508,14 +557,23 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_dwc_rep
 extern "C" __attribute__((visibility("default"))) void charged_configure_display_names(const unsigned short* own,
                                                                                        const unsigned short* opponent)
 {
-    const unsigned short* names[2] = {own, opponent};
-    for (int who = 0; who < 2; ++who)
-    {
-        int n = 0;
-        if (names[who])
-            for (; n < kNameUnits && names[who][n]; ++n) sNames[who][n] = names[who][n];
-        sNames[who][n] = 0;
-    }
+    CopyText(sNames[0], own);
+    CopyText(sNames[1], opponent);
+    ++sNamesVersion;
+}
+
+// Host entry, between frames: the set's players' rank and title on
+// mariostrikers.gg (UTF-16, at most 32 units, as the names), this player's
+// and the opponent's; null or empty for none. The rows of the RANKED search
+// and draft show them in place of RANKED's rank and record.
+extern "C" __attribute__((visibility("default"))) void charged_configure_display_standings(
+    const unsigned short* own_rank, const unsigned short* own_title, const unsigned short* opponent_rank,
+    const unsigned short* opponent_title)
+{
+    CopyText(sRanks[0], own_rank);
+    CopyText(sTitles[0], own_title);
+    CopyText(sRanks[1], opponent_rank);
+    CopyText(sTitles[1], opponent_title);
     ++sNamesVersion;
 }
 
@@ -706,6 +764,7 @@ extern "C" __attribute__((visibility("default"))) void charged_competitive_end_s
     sPlayerChoosesMii = false;
     sStartedInGame = false;
     charged_configure_display_names(nullptr, nullptr);
+    charged_configure_display_standings(nullptr, nullptr, nullptr, nullptr);
     mscharged_tweak_set_end();
 }
 
@@ -717,11 +776,13 @@ extern "C" void mscharged_competitive_show_name(void* name, void* rank, void* re
     if (!text || !mii_name || !mii_data || NoSetWalk()) return;
     const int who = SetPlayer(mii_name, mii_data);
     if (who < 0) return;
-    // A set is unranked: no RANKED rank or record on its players' rows.
-    for (void* stat : {rank, record})
-        if (stat) static_cast<TLTextInstance*>(stat)->SetVisible(false);
-    if (const nlFont* font = FontOf(text))
-        if (const unsigned short* shown = ShownFor(who, font, RoomFor(text))) text->SetString(shown);
+    // A set is unranked: its players' rows show their mariostrikers.gg rank
+    // and title instead of RANKED's rank and record, or nothing.
+    const std::pair<void*, Shown> stats[] = {{rank, Shown::Rank}, {record, Shown::Title}};
+    for (const auto& [stat, what] : stats)
+        if (auto* shown = static_cast<TLTextInstance*>(stat); shown && !Show(shown, who, what))
+            shown->SetVisible(false);
+    Show(text, who, Shown::Name);
 }
 
 extern "C" bool mscharged_competitive_fit_text(void* text, void* matrix)
