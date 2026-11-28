@@ -90,6 +90,18 @@ WfcProfile ParseWfc(const JsonValue& value)
     return profile;
 }
 
+MarioStrikersStanding ParseMarioStrikers(const JsonValue& value)
+{
+    MarioStrikersStanding standing;
+    standing.rank = value["rank"].Text();
+    standing.tier = value["tier"].Text();
+    standing.elo = value["elo"].Integer();
+    standing.title = value["title"].Text();
+    standing.title_style = value["title_style"].Text();
+    standing.title_game = value["title_game"].Text();
+    return standing;
+}
+
 ProfilePlayer ParsePlayer(const JsonValue& value)
 {
     ProfilePlayer player;
@@ -129,6 +141,7 @@ ProfilePlayer ParsePlayer(const JsonValue& value)
     player.is_friend = value["friend"].Bool();
     player.chat = value["chat"].Bool();
     player.unread = int(value["unread"].Integer().value_or(0));
+    player.mariostrikers = ParseMarioStrikers(value["mariostrikers"]);
     return player;
 }
 
@@ -207,6 +220,7 @@ ProfileMatch ParseMatch(const JsonValue& value)
     match.state = value["state"].Text();
     match.side = value["side"].Text();
     match.opponent = ParsePlayer(value["opponent"]);
+    match.you_mariostrikers = ParseMarioStrikers(value["you_mariostrikers"]);
     match.rule_set = value["rule_set"].Text();
     match.rules = ParseRules(value["rules"]);
     match.rules_hash = value["rules_hash"].Text();

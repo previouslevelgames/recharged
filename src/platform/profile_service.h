@@ -45,6 +45,22 @@ struct ListedSet
     int game = 0;            // the game their game plays, or last played; 0 when it doesn't say
 };
 
+// A player's standing on mariostrikers.gg, the community's site for MSC's
+// rated play (servers from 1.3.8): their rank of the season and the title
+// they chose there. Discord players with a profile there only; empty
+// otherwise.
+struct MarioStrikersStanding
+{
+    std::string rank; // "Silver II"; "Unranked" before their placement matches
+    std::string tier; // the rank's, "Silver"
+    std::optional<std::int64_t> elo;
+    std::string title;       // in capitals, "TOURNAMENT WINNER"
+    std::string title_style; // its look on the site: "free", "season", "special", ...
+    std::string title_game;  // its game, "MSC", "SMS" or "MSBL"; empty for none
+
+    bool Empty() const { return rank.empty() && title.empty(); }
+};
+
 struct ProfilePlayer
 {
     std::int64_t id = 0;
@@ -107,6 +123,7 @@ struct ProfilePlayer
     // A Discord friend's goes through anyway (ChallengePlayer).
     bool do_not_disturb = false;
     int unread = 0;
+    MarioStrikersStanding mariostrikers;
 
     bool MiiAccount() const { return account == "mii"; }
 };
@@ -324,6 +341,8 @@ struct ProfileMatch
     std::string state;
     std::string side; // challenger or challenged
     ProfilePlayer opponent;
+    // This player's own standing (the opponent's is opponent.mariostrikers).
+    MarioStrikersStanding you_mariostrikers;
     std::string rule_set;
     MatchRules rules;
     std::string rules_hash;
