@@ -4137,8 +4137,11 @@ private:
         if (bar_shown) DrawBottomBar({origin.x, origin.y + content.y}, {size.x, bar}, quit);
     }
 
-    // How much of the room above the Play page's logo goes under its tagline.
+    // How much of the room above the Play page's logo goes under its tagline,
+    // and how far (in Dp) the title then comes down again, its tagline still
+    // above the Play row.
     static constexpr float kTitleLift = 0.4f;
+    static constexpr float kTitleDrop = 80.0f;
 
     void DrawPlayPage(ImVec2 origin, ImVec2 size, bool& quit)
     {
@@ -4211,8 +4214,14 @@ private:
         float y = logo_bottom - logo;
         // Above the Play row the title stands higher, in the artwork rather
         // than on its fading foot: part of the room above the logo goes under
-        // the tagline.
-        if (!low) y -= std::floor(std::max(0.0f, y - top - above) * kTitleLift);
+        // the tagline; then it comes down by kTitleDrop, as far as its tagline
+        // stays clear of the Play row (never higher than lifted).
+        if (!low)
+        {
+            y -= std::floor(std::max(0.0f, y - top - above) * kTitleLift);
+            const float lowest = std::min(button_y, status.y) - Dp(12) - subtitle - title_gap - logo;
+            y = std::max(y, std::min(y + Dp(kTitleDrop), lowest));
+        }
         // The artwork covers the top of the page and fades out at about two
         // thirds of it (the logo and the Play row stand on the page below).
         const float art = std::floor(size.y * 0.7f);
