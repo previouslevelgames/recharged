@@ -27,7 +27,9 @@ works as on the Wii, with friend codes, ranked matches and rankings.
    launcher starts one, a game that already runs goes on without closing. No
    intro, no menus, no friend codes to trade, no searching. You pick your
    captain and sidekicks in the game's own draft, just like on the Wii; the
-   draft shows you both by your full Recharged names. In a challenge the
+   draft shows you both by your full Recharged names, with your rank of the
+   season and your title on [mariostrikers.gg](https://mariostrikers.gg) for
+   Discord players who have a profile there. In a challenge the
    challenger drafts first (they picked the stadium); in a tournament the
    player at home, or the player away when the set has no defence priority.
 5. You play the series under the set's rules, for example best of 3, three
