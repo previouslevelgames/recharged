@@ -359,14 +359,13 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
 - **ONLINE** (the **PLAY ONLINE** page): your set, then **QUICK PLAY** with
   **PLAY FRIENDS** (the friends who have Recharged open and your last
   opponents of a set who aren't friends; a player's page challenges them or
-  keeps them as a friend), **UNRANKED MATCH** (a search for an opponent),
-  **RANKED MATCH** (the game's online RANKED from anywhere in its menus:
+  keeps them as a friend), **RANKED MATCH** (the game's online RANKED from anywhere in its menus:
   **Play RANKED** takes the game by itself
   into a RANKED search, with your own Mii or one you choose there; from another
   menu it goes on once you are back on the main menu or the online menu), and
   after a set played in this game **REMATCH** with your opponent's name (the
-  set again by its rules; whose turn it is picks the stadium). A challenge, a
-  rematch or a search you send closes the menu: a box in the bottom-right
+  set again by its rules; whose turn it is picks the stadium). A challenge or a
+  rematch you send closes the menu: a box in the bottom-right
   corner shows it until it is answered (a challenge or rematch at most a
   minute), with **CANCEL** (a click, or **CANCEL REQUEST** on QUICK PLAY),
   **LEADERBOARD** (this season's and today's leaders and your place, with a
@@ -459,8 +458,8 @@ one the game, Dolphin and a Wii read. The first change of each launcher session
 copies the save to `backups/` in the save folder. Until the game has saved once
 there is no save, and so nothing to change.
 
-**Match rules** keeps presets of a battle's rules, which a challenge or a
-search for an opponent starts from (see *Online*); they don't touch the game
+**Match rules** keeps presets of a battle's rules, which a challenge
+starts from (see *Online*); they don't touch the game
 save, whose own match settings the game's settings screen changes. Every cheat
 can be chosen, whether the save has unlocked it or not. Besides the built-in
 Retail ranked and Competitive and the server's own rule sets (all read-only;
@@ -763,7 +762,7 @@ update is in. **Check for updates** tries again, and so does the next start of
 the launcher; everything offline keeps working. The game checks by itself too,
 also when it starts without the launcher, and **Online** in its main menu
 then says why it stays closed; so do the game menu's online pages (no
-challenge, search, Ready to play! or Play RANKED; declining and withdrawing
+challenge, Ready to play! or Play RANKED; declining and withdrawing
 still work) and the launcher's challenges. A folder that was not unpacked from a package,
 or is not writable, cannot update itself: download the new version and unpack
 it over the folder. Test builds update themselves the same way but are never

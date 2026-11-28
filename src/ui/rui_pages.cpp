@@ -536,11 +536,12 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
         actions.wii_online = true;
 }
 
-// PLAY: against a friend, an unranked match against whoever the server
-// finds, or a RANKED match; each with how it stands. How many others are
-// available is not shown. What the player sent from this game and waits for
-// (a challenge, a rematch, a search) first, with its cancel; after a set
-// played in this game, REMATCH <name> under the three. At the bottom Do not
+// PLAY: against a friend or a RANKED match; each with how it stands. How
+// many others are available is not shown. UNRANKED MATCH (the server's search,
+// PageId::Random) is hidden: its page stays (RECHARGED_CAPTURE_PAGE=random).
+// What the player sent from this game and waits for (a challenge, a rematch, a
+// search) first, with its cancel; after a set played in this game,
+// REMATCH <name> under the two. At the bottom Do not
 // disturb, for every way of being asked: only friends' challenges reach the
 // player, and no search. Give and take: Do not disturb stops the player's
 // own search, and a search makes them available.
@@ -555,16 +556,14 @@ void DrawPlay(const PageModel& model, List& list, PageActions& actions)
         if (list.Plate(request.search ? T("menus.you.stop_searching") : T("menus.play.cancel_request")))
             actions.online.cancel_request = true;
     }
-    std::string friends, random;
+    std::string friends;
     if (!online.signed_out)
     {
         if (const int count = SectionRows(online, overlay::OnlinePanelSection::Id::Online); count > 0)
             friends = texts::Count("menus.play.online_count", count);
-        if (online.search.active) random = T("menus.play.searching");
     }
     const char* ranked = model.overlay.ranked.going ? T("menus.play.on_the_way") : nullptr;
     if (list.Plate(T("menus.play.friends"), nullptr, true, friends.c_str())) actions.open = PageId::Friends;
-    if (list.Plate(T("menus.play.random"), nullptr, true, random.c_str())) actions.open = PageId::Random;
     if (list.Plate(T("menus.play.ranked"), nullptr, true, ranked)) actions.open = PageId::Ranked;
     if (const auto& rematch = online.rematch; rematch.shown && !online.signed_out)
     {

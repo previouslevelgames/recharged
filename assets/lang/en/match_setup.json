@@ -156,7 +156,7 @@
   "rules": {
     "new_preset": "New preset",
     "title": "Match rules",
-    "about": "The rules your battles start from. Challenging a friend or searching for an opponent (in the game, {{key}}), you pick one and can still change any rule for that battle. Ranked matches and tournaments bring their own rules.",
+    "about": "The rules your battles start from. Challenging a player (in the game, {{key}}), you pick one and can still change any rule for that battle. Ranked matches and tournaments bring their own rules.",
     "groups": {
       "built_in": "BUILT IN",
       "server": "FROM THE SERVER",

@@ -18,8 +18,7 @@ works as on the Wii, with friend codes, ranked matches and rankings.
    game's Recharged Game Menu (**ONLINE** → **LEADERBOARD**).
 2. In the game, press **F1** (or HOME) for the **Recharged Game Menu**: its
    **ONLINE** has your set; its **QUICK PLAY** → **PLAY FRIENDS** has
-   your friends online and your recent opponents, and **UNRANKED MATCH**
-   finds you an opponent. Challenge one there. The game shows the key in the
+   your friends online and your recent opponents. Challenge one there. The game shows the key in the
    corner while it is in its menus.
 3. They accept on a card over their game, or, with only the launcher open,
    in a dialog there.
@@ -59,25 +58,13 @@ with the score.
   set.
 - Anyone who is signed in and has Recharged open can be challenged, unless
   they are playing a match or on **Do not disturb** (the switch at the
-  bottom of **QUICK PLAY**, on until you switch it off or search): then only
+  bottom of **QUICK PLAY**, on until you switch it off): then only
   players they keep as friends, and their Discord friends, can.
 - A player's screen in the Recharged Game Menu also adds them to your friends or
   takes them off. **Friends** lists your friends who are online and, under
   them, the last five players you played a set against who aren't friends
   yet, online or not: challenge them again or add them. Nobody else is
   listed: who is online stays private.
-- No one to challenge? **Find an opponent** on your own card in the online
-  panel searches for one by the rules you set up, as for a challenge: you
-  searched, so your rules count. The server asks one player at a time who is
-  open to challenges (or searching too), whichever version of the game they
-  play; they get an **Unranked match** card with Accept and Decline, and 30
-  seconds to answer before the next one is asked. Your card shows how long
-  you have searched and how many players were asked; **Stop** ends the
-  search. Y (or F) does the same from anywhere on the panel's first screen.
-  The search's screen keeps **Find an opponent NOW!** at its top left and
-  its rules side by side; while it searches, the rules are greyed out and
-  stay as they went. Only players who have been online in the game once can
-  be found.
 - A chime plays when someone challenges you or accepts your challenge, and
   the window flashes while it is in the background, so a challenge isn't
   missed.
