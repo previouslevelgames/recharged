@@ -536,7 +536,7 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
         actions.wii_online = true;
 }
 
-// PLAY: against a friend, a quick unranked match against whoever the server
+// PLAY: against a friend, an unranked match against whoever the server
 // finds, or a RANKED match; each with how it stands. How many others are
 // available is not shown. What the player sent from this game and waits for
 // (a challenge, a rematch, a search) first, with its cancel; after a set
@@ -674,7 +674,7 @@ void DrawFriends(const PageModel& model, PageState& state, List& list, PageActio
     DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Recent);
 }
 
-// QUICK UNRANKED MATCH: the search (its setup: the rules, FIND NOW); the
+// UNRANKED MATCH: the search (its setup: the rules, FIND NOW); the
 // server finds the opponent, nobody else is listed. Do not disturb is on
 // QUICK PLAY.
 void DrawRandom(const PageModel& model, PageState& state, List& list, PageActions& actions)

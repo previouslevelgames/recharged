@@ -18,7 +18,7 @@ works as on the Wii, with friend codes, ranked matches and rankings.
    game's Recharged Game Menu (**ONLINE** → **LEADERBOARD**).
 2. In the game, press **F1** (or HOME) for the **Recharged Game Menu**: its
    **ONLINE** has your set; its **QUICK PLAY** → **PLAY FRIENDS** has
-   your friends online and your recent opponents, and **QUICK UNRANKED MATCH**
+   your friends online and your recent opponents, and **UNRANKED MATCH**
    finds you an opponent. Challenge one there. The game shows the key in the
    corner while it is in its menus.
 3. They accept on a card over their game, or, with only the launcher open,
@@ -70,7 +70,7 @@ with the score.
   panel searches for one by the rules you set up, as for a challenge: you
   searched, so your rules count. The server asks one player at a time who is
   open to challenges (or searching too), whichever version of the game they
-  play; they get a **Quick unranked match** card with Accept and Decline, and 30
+  play; they get an **Unranked match** card with Accept and Decline, and 30
   seconds to answer before the next one is asked. Your card shows how long
   you have searched and how many players were asked; **Stop** ends the
   search. Y (or F) does the same from anywhere on the panel's first screen.

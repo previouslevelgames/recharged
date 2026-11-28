@@ -218,7 +218,7 @@
   "play": {
     "title": "QUICK PLAY",
     "friends": "PLAY FRIENDS",
-    "random": "QUICK UNRANKED MATCH",
+    "random": "UNRANKED MATCH",
     "ranked": "RANKED MATCH",
     "online_count_one": "{{count}} online",
     "online_count_other": "{{count}} online",
@@ -241,7 +241,7 @@
     "no_recent": "Nobody yet: the players you play a set against show here."
   },
   "random": {
-    "title": "QUICK UNRANKED MATCH",
+    "title": "UNRANKED MATCH",
     "find": "FIND AN OPPONENT",
     "search_time": "{{seconds}} s  ·  {{asked}} asked"
   },
@@ -271,7 +271,7 @@
   "you": {
     "no_profile_title": "No player profile",
     "no_profile": "Make one on the launcher's Player profile page: then friends, challenges, sets and the leaderboards are here.",
-    "open": "Open to quick unranked matches",
+    "open": "Open to unranked matches",
     "do_not_disturb": "Do not disturb",
     "your_set": "YOUR SET",
     "accept": "ACCEPT",
@@ -294,7 +294,7 @@
   },
   "setup": {
     "title_challenge": "CHALLENGE",
-    "title_random": "QUICK UNRANKED MATCH",
+    "title_random": "UNRANKED MATCH",
     "send_challenge": "SEND CHALLENGE",
     "stop_searching": "STOP SEARCHING",
     "find_now": "FIND AN OPPONENT NOW!",
@@ -444,7 +444,7 @@
   "prompt": {
     "title": "CHALLENGE",
     "challenge": "CHALLENGE",
-    "random_challenge": "QUICK UNRANKED MATCH",
+    "random_challenge": "UNRANKED MATCH",
     "rematch": "REMATCH",
     "challenges_you": "{{name}} challenges you",
     "wants_rematch": "{{name}} wants a rematch",
@@ -663,7 +663,7 @@
     "rematch_waiting": "Waiting for {{name}}'s answer · {{seconds}} s",
     "challenge_title": "CHALLENGE SENT",
     "challenge_waiting": "Waiting for {{name}}'s answer · {{seconds}} s",
-    "search_title": "QUICK UNRANKED MATCH",
+    "search_title": "UNRANKED MATCH",
     "search_running": "Searching for an opponent · {{time}}",
     "cancel": "CANCEL",
     "cancel_hint": "or in QUICK PLAY ({{keys}})"

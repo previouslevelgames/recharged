@@ -403,7 +403,7 @@
     "mii_failed": "Your Mii for the set could not be made: {{error}}",
     "overline": {
       "rematch": "REMATCH",
-      "random": "QUICK UNRANKED MATCH",
+      "random": "UNRANKED MATCH",
       "challenge": "CHALLENGE",
       "set": "SET"
     },

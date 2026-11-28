@@ -359,7 +359,7 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
 - **ONLINE** (the **PLAY ONLINE** page): your set, then **QUICK PLAY** with
   **PLAY FRIENDS** (the friends who have Recharged open and your last
   opponents of a set who aren't friends; a player's page challenges them or
-  keeps them as a friend), **QUICK UNRANKED MATCH** (a search for an opponent),
+  keeps them as a friend), **UNRANKED MATCH** (a search for an opponent),
   **RANKED MATCH** (the game's online RANKED from anywhere in its menus:
   **Play RANKED** takes the game by itself
   into a RANKED search, with your own Mii or one you choose there; from another

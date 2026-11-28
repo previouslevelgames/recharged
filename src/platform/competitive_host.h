@@ -124,7 +124,7 @@ public:
         std::string opponent;
     };
     void Challenge(ChallengeRequest request);
-    // The player's search for a random opponent (QUICK UNRANKED MATCH): it
+    // The player's search for a random opponent (UNRANKED MATCH): it
     // runs until it finds one (the set goes: TakeSetStart), is cancelled or
     // stops on the server.
     struct SearchRequest
