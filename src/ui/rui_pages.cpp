@@ -6,6 +6,7 @@
 #include "bootstrap/sound_groups.h"
 #include "bootstrap/table_texts.h"
 #include "bootstrap/texts.h"
+#include "overlay/flags.h"
 #include "platform/competitive_rules.h"
 
 #include <algorithm>
@@ -408,6 +409,13 @@ Person PersonOf(const PageModel& model, const std::string& image, const std::str
     person.tint = tint;
     person.presence = presence;
     person.country = country;
+    if (const int cell = overlay::FlagCell(country); model.image && cell >= 0)
+        if ((person.flag = (*model.image)(std::string(overlay::kFlagAtlas))))
+        {
+            const overlay::FlagUv uv = overlay::FlagCellUv(cell);
+            person.flag_uv0 = {uv.u0, uv.v0};
+            person.flag_uv1 = {uv.u1, uv.v1};
+        }
     return person;
 }
 

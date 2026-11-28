@@ -198,12 +198,16 @@ struct Person
     std::int64_t tint = 0;
     int presence = -1;   // -1 none, 0 free, 1 busy, 2 offline
     std::string country; // two capital letters (CH, DE, AT), empty for none
+    // The country's flag: the flags' atlas and its cell there (none: the
+    // letters alone).
+    ImTextureID flag = 0;
+    ImVec2 flag_uv0{}, flag_uv1{};
 };
 // The picture in a circle of `radius` design pixels around (cx, cy).
 void DrawPerson(const Painter& content, ImFont* initials_font, float cx, float cy, float radius, const Person& person);
-// A person's country as its two letters in a small outlined box (the menus'
-// look, not a flag), `height` design pixels tall, its left edge at x, centred
-// on y; its width (0 without one).
+// A person's country: its flag, else its two letters in a small outlined
+// box, `height` design pixels tall, its left edge at x, centred on y; its
+// width (0 without one).
 float DrawCountry(const Painter& content, ImFont* font, float x, float y, float height, const Person& person);
 
 // What a list remembers between frames (the page keeps it).

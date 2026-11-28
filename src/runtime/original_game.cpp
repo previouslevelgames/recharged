@@ -3125,8 +3125,32 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // Recharged's menus' players' pictures (the player's own Mii, the
         // others' Miis), and their Online, Ranked and prompt: the model as it
         // is now and what the player did.
+        // The flags' atlas (assets/flags/flags.png), made the first time a
+        // menu or the scorebug shows a flag (the overlay cannot free a texture).
+        ImTextureID flagAtlas{};
+        bool flagAtlasMade=false;
+        auto flagAtlasTexture=[&]()->ImTextureID {
+            if(flagAtlasMade) return flagAtlas;
+            flagAtlasMade=true;
+            const auto path=mscharged::PathUtf8(executableDirectory/"assets"/"flags"/"flags.png");
+            SDL_Surface* png=SDL_LoadPNG(path.c_str());
+            SDL_Surface* rgba=png ? SDL_ConvertSurface(png,SDL_PIXELFORMAT_RGBA32) : nullptr;
+            if(png) SDL_DestroySurface(png);
+            if(rgba && rgba->w>0 && rgba->h>0) {
+                std::vector<unsigned char> pixels(std::size_t(rgba->w)*std::size_t(rgba->h)*4);
+                for(int row=0;row<rgba->h;++row)
+                    std::memcpy(pixels.data()+std::size_t(row)*std::size_t(rgba->w)*4,
+                                static_cast<const unsigned char*>(rgba->pixels)+std::size_t(row)*std::size_t(rgba->pitch),
+                                std::size_t(rgba->w)*4);
+                flagAtlas=aurora_imgui_add_texture(std::uint32_t(rgba->w),std::uint32_t(rgba->h),pixels.data());
+            } else
+                mscharged::platform::SessionLogLine("Menus: no flags ("+path+" cannot be read): "+SDL_GetError());
+            if(rgba) SDL_DestroySurface(rgba);
+            return flagAtlas;
+        };
         auto overlayImage=[&](const std::string& key)->ImTextureID {
             if(key=="mii:own") return ownMiiTexture;
+            if(key==mscharged::overlay::kFlagAtlas) return flagAtlasTexture();
             if(key.rfind("miidata:",0)==0) return ImTextureID(miiHeads.Head(key));
             return overlayPictures.Images()(key);
         };
@@ -3831,24 +3855,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 hostOverlay->SetScorebug(std::nullopt);
                 return;
             }
-            // The flags' atlas, once (the overlay cannot free a texture).
+            // The flags' atlas, once.
             if(!players.atlasMade) {
                 players.atlasMade=true;
-                const auto path=mscharged::PathUtf8(executableDirectory/"assets"/"flags"/"flags.png");
-                SDL_Surface* png=SDL_LoadPNG(path.c_str());
-                SDL_Surface* rgba=png ? SDL_ConvertSurface(png,SDL_PIXELFORMAT_RGBA32) : nullptr;
-                if(png) SDL_DestroySurface(png);
-                if(rgba && rgba->w>0 && rgba->h>0) {
-                    std::vector<unsigned char> pixels(std::size_t(rgba->w)*std::size_t(rgba->h)*4);
-                    for(int row=0;row<rgba->h;++row)
-                        std::memcpy(pixels.data()+std::size_t(row)*std::size_t(rgba->w)*4,
-                                    static_cast<const unsigned char*>(rgba->pixels)+std::size_t(row)*std::size_t(rgba->pitch),
-                                    std::size_t(rgba->w)*4);
-                    hostOverlay->SetFlagAtlas(reinterpret_cast<void*>(
-                        aurora_imgui_add_texture(std::uint32_t(rgba->w),std::uint32_t(rgba->h),pixels.data())));
-                } else
-                    mscharged::platform::SessionLogLine("Watching: no flags ("+path+" cannot be read): "+SDL_GetError());
-                if(rgba) SDL_DestroySurface(rgba);
+                if(const ImTextureID atlas=flagAtlasTexture())
+                    hostOverlay->SetFlagAtlas(reinterpret_cast<void*>(atlas));
             }
             const auto& match=*players.known;
             const auto [homeWins,awayWins]=match.WinsBefore(playersGame);

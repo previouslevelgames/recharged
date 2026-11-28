@@ -978,6 +978,15 @@ float DrawCountry(const Painter& p, ImFont* font, float x, float y, float height
 {
     const auto& code = person.country;
     if (code.size() != 2 || code[0] < 'A' || code[0] > 'Z' || code[1] < 'A' || code[1] > 'Z') return 0.0f;
+    if (person.flag)
+    {
+        // The flag (4:3), with a faint edge.
+        const float width = height * 4.0f / 3.0f;
+        p.draw->AddImageRounded(person.flag, p.At(x, y - height * 0.5f), p.At(x + width, y + height * 0.5f),
+                                person.flag_uv0, person.flag_uv1, p.Col(255, 255, 255), 3.0f * p.s);
+        p.Frame(x, y - height * 0.5f, x + width, y + height * 0.5f, p.Col(255, 255, 255, 60), 3.0f, 1.0f);
+        return width;
+    }
     const float size = height * 0.78f;
     const float width = p.TextWidth(font, size, code.c_str()) + height * 0.7f;
     p.Frame(x, y - height * 0.5f, x + width, y + height * 0.5f, p.Col(240, 240, 240, 150), 5.0f, 1.5f);
