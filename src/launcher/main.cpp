@@ -7449,6 +7449,19 @@ private:
 
             DiscordRow();
 
+            // The rank of the season and the title on mariostrikers.gg
+            // (servers from 1.3.8, for Discord players with a profile there).
+            if (const auto& standing = player.mariostrikers; !standing.Empty())
+            {
+                Row(texts::T("match_setup.profile.mariostrikers"), texts::T("match_setup.profile.mariostrikers_about"));
+                if (!standing.rank.empty())
+                    value(standing.elo ? texts::T("match_setup.profile.mariostrikers_elo",
+                                                  {{"rank", standing.rank}, {"elo", std::to_string(*standing.elo)}})
+                                       : standing.rank,
+                          color::text, &color::accent);
+                if (!standing.title.empty()) TextColored(fonts.caption, color::muted, standing.title.c_str());
+            }
+
             // The flag beside the name (servers from 1.2.11 on say the choice).
             if (!player.country_choice.empty())
             {

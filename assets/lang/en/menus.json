@@ -297,6 +297,8 @@
     "title": "PLAYER",
     "gone": "Not online any more.",
     "version": "Plays the {{version}} version",
+    "mariostrikers": "{{rank}} on mariostrikers.gg",
+    "mariostrikers_elo": "{{rank}} · {{elo}} ELO on mariostrikers.gg",
     "friend": "FRIEND",
     "player": "PLAYER",
     "remove_friend": "REMOVE FRIEND",

@@ -983,10 +983,35 @@ void TestFound()
     CHECK(found && found->rows.empty() && found->empty == "This server can't find players yet.");
 }
 
+// A player's mariostrikers.gg standing: their rank (with ELO), then their
+// title, on their screen and the own card; nothing without one.
+void TestMarioStrikers()
+{
+    platform::PlayerLists lists;
+    auto birnen = Online(10, "Birnen", "game");
+    birnen.mariostrikers.rank = "Silver II";
+    birnen.mariostrikers.elo = 812;
+    birnen.mariostrikers.title = "TOURNAMENT WINNER";
+    auto kiki = Online(11, "Kiki", "game");
+    kiki.mariostrikers.rank = "Unranked";
+    lists.friends = {birnen, kiki, Online(12, "Sam", "game")};
+    auto context = Context();
+    context.me.mariostrikers.title = "WFC 200-0 SEASON WORLD RECORD";
+    const auto model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    const auto* online = Section(model, OnlinePanelSection::Id::Online);
+    const std::vector<std::string> ranked{"Silver II · 812 ELO on mariostrikers.gg", "TOURNAMENT WINNER"};
+    CHECK(Row(online, "Birnen") && Row(online, "Birnen")->standing == ranked);
+    CHECK(Row(online, "Kiki")
+          && Row(online, "Kiki")->standing == std::vector<std::string>{"Unranked on mariostrikers.gg"});
+    CHECK(Row(online, "Sam") && Row(online, "Sam")->standing.empty());
+    CHECK(model.me.standing == std::vector<std::string>{"WFC 200-0 SEASON WORLD RECORD"});
+}
+
 int main()
 {
     TestPlayer();
     TestFlags();
+    TestMarioStrikers();
     TestMatchKinds();
     TestScreensAndSets();
     TestOnlineNow();

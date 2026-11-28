@@ -75,6 +75,8 @@ struct OnlinePanelRow
     // The flag beside the name: a country's two letters (overlay/flags.h),
     // empty for none.
     std::string country;
+    // Their standing on mariostrikers.gg (StandingLines), for their screen.
+    std::vector<std::string> standing;
 };
 
 struct OnlinePanelSection
@@ -153,6 +155,7 @@ struct OnlinePanelPlayer
     std::string country;            // the flag beside the name, as a row's
     bool available = false;         // open to challenges
     bool can_set_available = false; // the server knows random games (1.2.1)
+    std::vector<std::string> standing; // as a row's
 };
 
 // What a challenge can start from: one of the server's rule sets or one of

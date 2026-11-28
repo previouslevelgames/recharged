@@ -785,6 +785,7 @@ void DrawProfile(const PageModel& model, PageState& state, List& list, PageActio
     const Person you = PersonOf(model, me.image, me.initials, me.tint_seed, -1, me.country);
     std::vector<std::string> lines;
     if (!me.detail.empty()) lines.push_back(me.detail);
+    lines.insert(lines.end(), me.standing.begin(), me.standing.end());
     lines.push_back(me.available ? T("menus.you.open") : T("menus.you.do_not_disturb"));
     list.Card(&you, nullptr, me.name.c_str(), lines, me.available ? Tone::Good : Tone::Away);
     if (!online.message.empty()) list.Note(online.message.c_str());
@@ -835,6 +836,7 @@ void DrawPlayer(const std::string& key, const PageModel& model, PageState& state
     const Person person = PersonOf(model, *row);
     std::vector<std::string> lines{row->status};
     if (!row->detail.empty()) lines.push_back(row->detail);
+    lines.insert(lines.end(), row->standing.begin(), row->standing.end());
     if (!row->version.empty()) lines.push_back(T("menus.player.version", {{"version", row->version}}));
     list.Card(&person, row->is_friend ? T("menus.player.friend") : T("menus.player.player"), row->name.c_str(), lines,
               ToneOf(row->tone));
