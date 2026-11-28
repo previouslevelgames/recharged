@@ -203,21 +203,21 @@ void ConfigureTraining(void* module,const mscharged::Settings& s)
 constexpr unsigned kReplayViewerTweaks=mscharged::GameTweakBit(mscharged::GameTweak::SkipIntro)
     |mscharged::GameTweakBit(mscharged::GameTweak::FastMenus)|mscharged::GameTweakBit(mscharged::GameTweak::NoHud)
     |mscharged::GameTweakBit(mscharged::GameTweak::OverrideRetailMenus);
-// A replay's speed keys: Right (or a gamepad's D-pad right) faster, Left
-// slower, and from normal speed paused. O shows or hides the players of a
-// match watched from the online server.
+// A replay's speed keys: Ctrl+Right faster, Ctrl+Left slower, and from
+// normal speed paused. Left out of the docs and the on-screen hint on purpose
+// (owner, 2026-11-29): viewers who don't know them can't pause a watched match
+// by accident, so no plain arrows and no D-pad. O shows or hides the players
+// of a match watched from the online server.
 bool SDLCALL ReplaySpeedKeys(void*,SDL_Event* event) {
     const auto setter=sReplaySpeedSetter.load();
     if(!setter)return true;
     int step=0;
     if(event->type==SDL_EVENT_KEY_DOWN && !event->key.repeat
-       && !(event->key.mod&(SDL_KMOD_CTRL|SDL_KMOD_ALT|SDL_KMOD_GUI|SDL_KMOD_SHIFT))) {
-        if(event->key.scancode==SDL_SCANCODE_RIGHT)step=1;
-        else if(event->key.scancode==SDL_SCANCODE_LEFT)step=-1;
-        else if(event->key.scancode==SDL_SCANCODE_O)sPlayersToggles.fetch_add(1);
-    } else if(event->type==SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
-        if(event->gbutton.button==SDL_GAMEPAD_BUTTON_DPAD_RIGHT)step=1;
-        else if(event->gbutton.button==SDL_GAMEPAD_BUTTON_DPAD_LEFT)step=-1;
+       && !(event->key.mod&(SDL_KMOD_ALT|SDL_KMOD_GUI|SDL_KMOD_SHIFT))) {
+        const bool ctrl=(event->key.mod&SDL_KMOD_CTRL)!=0;
+        if(ctrl && event->key.scancode==SDL_SCANCODE_RIGHT)step=1;
+        else if(ctrl && event->key.scancode==SDL_SCANCODE_LEFT)step=-1;
+        else if(!ctrl && event->key.scancode==SDL_SCANCODE_O)sPlayersToggles.fetch_add(1);
     }
     if(step) {
         const int speed=std::clamp(sReplaySpeed.load()+step,-1,2);
@@ -3964,7 +3964,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 replaySpeedShown=status.speed;
                 liveCatchingUp=catchingUp;
                 liveBehindShown=liveCatchUp.text;
-                replayHint=mscharged::runtime::HostOverlay::Hint{{"Left","Right"},status.speed<0
+                // No keycaps: the speed keys are not shown (ReplaySpeedKeys).
+                replayHint=mscharged::runtime::HostOverlay::Hint{{},status.speed<0
                     ? std::string(texts::T("menus.messages.replay_paused"))
                     : turbo ? liveCatchUp.text
                     : catchingUp ? std::string(texts::T("menus.messages.watch_catching_up"))
@@ -3974,8 +3975,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 replayHintUntil=now+std::chrono::seconds(5);
                 if(hostOverlay)hostOverlay->SetHint(replayHint);
             } else if(replayHint && replayHintUntil && now>=*replayHintUntil && status.speed>=0 && !turbo) {
-                // Paused, the hint stays: it says how to go on; catching up
-                // too, as it counts down.
+                // Paused, the hint stays; catching up too, as it counts down.
                 replayHint.reset();
                 if(hostOverlay)hostOverlay->SetHint(std::nullopt);
             }

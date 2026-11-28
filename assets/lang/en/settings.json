@@ -347,7 +347,7 @@
   },
   "replays": {
     "title": "Replays",
-    "about": "Watch a match again or look through its stats. During a replay, Right plays it faster, Left slower or paused.",
+    "about": "Watch a match again or look through its stats.",
     "record": {
       "name": "Keep replays",
       "about": "Each match is saved as a replay when it ends."

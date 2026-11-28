@@ -49,18 +49,9 @@ You can also:
 If you have unsaved changes in the launcher, it asks about them first, as
 **Play** does.
 
-The game goes straight into the match, without the menus. While it plays:
-
-| Key | Gamepad | What it does |
-| --- | --- | --- |
-| **Right** | D-pad right | Faster: twice, then four times the normal speed |
-| **Left** | D-pad left | Slower again; at normal speed it pauses the replay |
-| **O** | | Hides or shows the players of a match from the online server |
-
-The speed shows in the corner for a few seconds as the match begins and after
-each change; while the replay is paused it stays, and **Right** goes on. The
-sound is off while it plays faster than normal. When the replay ends, *Replay finished* appears and the game
-closes a few seconds later; close the window to stop sooner. A replay started
+The game goes straight into the match, without the menus. While it plays,
+**O** hides or shows the players of a match from the online server. When the
+replay ends, *Replay finished* appears and the game closes a few seconds later; close the window to stop sooner. A replay started
 from a file does not open the launcher again.
 
 A replay never reads or writes your save. A Cup match plays back as a
