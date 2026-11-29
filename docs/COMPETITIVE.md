@@ -189,6 +189,16 @@ player and power-up cheats. Tournament organizers choose the rule set of their
 event; for a challenge you choose them in its setup, from a preset. start.gg
 only pairs the players and keeps the scores.
 
+**RANKED MATCH** can have official rules too: when the server's admins make
+one of its rule sets official, every RANKED match outside a set plays by it,
+the same for everybody, and nobody can change them. Play RANKED shows that
+rule set's name with a tick, and its help says what the rules are; Match
+Setup's rules list tags it *Official for RANKED*. A RANKED search keeps the
+rules it started with, and the server pairs it only with players who search
+by the same ones, so an older Recharged (or a game that has not seen new
+official rules yet) never meets a game by other rules. Without official rules,
+RANKED plays by the game's own.
+
 Players of different versions (USA, Europe, Japan, Korea) can play each
 other. The versions differ inside, so a set between two versions plays by the
 European version (revision 2); a set between two players of one version plays
