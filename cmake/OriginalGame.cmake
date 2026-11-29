@@ -1,12 +1,13 @@
 include_guard(GLOBAL)
+include(cmake/Platform.cmake)
 
 # The original game runtime. One source module owns original main,
 # FE/font/resources, handlers and rendering; the host supplies one actual SDK
 # and window/device services before original construction.
-if(NOT CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin|Windows)$" OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8
+if(NOT MSCHARGED_SUPPORTED_SYSTEM OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8
         OR NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU" OR MSVC
         OR (WIN32 AND NOT (MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")))
-    message(FATAL_ERROR "The original-main source diagnostic requires 64-bit Linux, macOS or Windows (LLVM-MinGW) with GCC or Clang")
+    message(FATAL_ERROR "The original-main source diagnostic requires 64-bit Linux, macOS, iOS or Windows (LLVM-MinGW) with GCC or Clang")
 endif()
 include(cmake/OriginalModuleLinkage.cmake)
 include(cmake/OriginalRetailReturnCompatibility.cmake)
@@ -345,6 +346,14 @@ add_library(charged_original_game_host OBJECT
     src/platform/console.cpp
     src/platform/os.cpp src/platform/host_metadata.cpp src/platform/string_format.cpp
     src/platform/report.cpp src/platform/thread.cpp src/platform/os_version.cpp)
+if(MSCHARGED_IOS)
+    # The on-screen touch controls and their layout, and the Taptic Engine
+    # for them: a tap on each press, the game's rumble (Objective-C++, ARC;
+    # iOS only).
+    target_sources(charged_original_game_host PRIVATE src/runtime/touch_controls.cpp src/runtime/touch_haptics.mm)
+    set_source_files_properties(src/runtime/touch_haptics.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    target_link_libraries(charged_original_game_host PUBLIC "-framework UIKit" "-framework CoreHaptics")
+endif()
 target_compile_features(charged_original_game_host PRIVATE cxx_std_20)
 target_include_directories(charged_original_game_host BEFORE PRIVATE "${MSCHARGED_AURORA_PREPARED}/include")
 target_include_directories(charged_original_game_host PUBLIC src)

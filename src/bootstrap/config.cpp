@@ -3,12 +3,16 @@
 #include "graphics_card.h"
 #include "platform/path.h"
 #include "platform/wiimote_ids.h"
+#if defined(MSCHARGED_PLATFORM_IOS)
+#include "touch_layout.h"
+#endif
 
 #include <algorithm>
 #include <charconv>
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <locale>
 #include <map>
@@ -103,6 +107,11 @@ Values Encode(const Settings& s)
             {"mods.texture_packs", s.texture_packs ? "true" : "false"}, {"mods.texture_folder", s.texture_folder},
             {"mods.texture_pack_order", s.texture_pack_order}, {"mods.texture_packs_off", s.texture_packs_off},
             {"mods.dump_textures", s.dump_textures ? "true" : "false"}};
+#if defined(MSCHARGED_PLATFORM_IOS)
+    values.emplace("controls.touch_layout", s.touch_layout);
+    values.emplace("controls.touch_opacity", std::to_string(s.touch_opacity));
+    values.emplace("controls.touch_haptics", s.touch_haptics ? "true" : "false");
+#endif
     for (std::size_t n = 0; n < KeyActionCount; ++n)
         values.emplace(std::string("keyboard.") + kKeyActions[n].key, s.keys[n]);
     for (std::size_t n = 0; n < HotkeyCount; ++n)
@@ -240,8 +249,19 @@ Settings Decode(const Values& values)
         if (it == values.end()) continue;
         if (platform::IsBluetoothWiimoteId(it->second)) { s.players[n] = it->second; continue; }
         choice(key.c_str(), s.players[n], {"keyboard", "remote1", "remote2", "remote3", "remote4",
-                                            "gamepad1", "gamepad2", "gamepad3", "gamepad4", "off"});
+                                            "gamepad1", "gamepad2", "gamepad3", "gamepad4",
+#if defined(MSCHARGED_PLATFORM_IOS)
+                                            "touch", // the on-screen controls (runtime/touch_controls.h)
+#endif
+                                            "off"});
     }
+#if defined(MSCHARGED_PLATFORM_IOS)
+    // Read as far as it can be (bootstrap/touch_layout.h): never an error.
+    if (const auto it = values.find("controls.touch_layout"); it != values.end())
+        s.touch_layout = FormatTouchLayout(ParseTouchLayout(it->second));
+    number("controls.touch_opacity", s.touch_opacity, kMinTouchOpacity, kMaxTouchOpacity);
+    boolean("controls.touch_haptics", s.touch_haptics);
+#endif
     // [keyboard] and [gamepadN]: one or two names per action, separated by " | ".
     const auto names = [&](const std::string& key, std::string& value, const char* what) {
         const auto it = values.find(key);
@@ -666,10 +686,21 @@ constexpr const char* kDataFolder = "data";
 constexpr const char* kOldDataFolder = "original-main-credits-data";
 }
 
+std::filesystem::path UserFolder(const std::filesystem::path& executable_directory)
+{
+#if defined(MSCHARGED_PLATFORM_IOS)
+    // HOME is the app's container; Documents is shared through the Files app
+    // (UIFileSharingEnabled in cmake/Info-iOS.plist.in).
+    if (const char* home = std::getenv("HOME"); home && *home)
+        return PathFromUtf8(home) / "Documents";
+#endif
+    return executable_directory;
+}
+
 std::filesystem::path DataFolder(const std::filesystem::path& executable_directory)
 {
-    auto folder = executable_directory / kDataFolder;
-    auto old = executable_directory / kOldDataFolder;
+    auto folder = UserFolder(executable_directory) / kDataFolder;
+    auto old = UserFolder(executable_directory) / kOldDataFolder;
     std::error_code error;
     if (!std::filesystem::exists(folder, error) && std::filesystem::is_directory(old, error)) return old;
     return folder;
@@ -677,8 +708,8 @@ std::filesystem::path DataFolder(const std::filesystem::path& executable_directo
 
 bool MoveOldDataFolder(const std::filesystem::path& executable_directory)
 {
-    const auto folder = executable_directory / kDataFolder;
-    const auto old = executable_directory / kOldDataFolder;
+    const auto folder = UserFolder(executable_directory) / kDataFolder;
+    const auto old = UserFolder(executable_directory) / kOldDataFolder;
     std::error_code error;
     if (std::filesystem::exists(folder, error) || !std::filesystem::is_directory(old, error)) return false;
     std::filesystem::rename(old, folder, error);

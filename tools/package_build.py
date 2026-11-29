@@ -62,9 +62,9 @@ MACOS_START_SCRIPT = b"""#!/bin/sh
 exec "$(dirname "$0")/Recharged.app/Contents/MacOS/recharged" "$@"
 """
 PUBLIC_FILES = ("README.md", "LICENSE", "recharged.ini.example", "docs/INSTALL.md", "docs/STEAM_DECK.md",
-                "docs/FEATURES.md", "docs/SETTINGS.md", "docs/TROUBLESHOOTING.md", "docs/ARCHITECTURE.md",
-                "docs/BUILDING.md", "docs/COMPETITIVE.md", "LICENSES/README.md", "LICENSES/Apache-2.0.txt",
-                "extern/README.md")
+                "docs/IOS.md", "docs/FEATURES.md", "docs/SETTINGS.md", "docs/TROUBLESHOOTING.md",
+                "docs/ARCHITECTURE.md", "docs/BUILDING.md", "docs/COMPETITIVE.md", "LICENSES/README.md",
+                "LICENSES/Apache-2.0.txt", "extern/README.md")
 # Ubuntu 24.04, the oldest system a Linux package supports: glibc 2.39 and the
 # GCC 14 runtime (libstdc++6 14). SteamOS 3.7 (Steam Deck): glibc 2.40 and the
 # GCC 14 runtime (gcc-libs 14.2), from Valve's package mirror. A Linux package
@@ -87,6 +87,21 @@ class PackageError(ValueError):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def common_files(build, source):
+    """The files every package holds beside its program, as (root, path) pairs:
+    the launcher's assets, the graphics and gameplay data, and the public
+    documents and notices. tools/package_ios.py takes the same list, so a file
+    added here goes into every package."""
+    files = [(build, Path("assets/launcher") / asset) for asset in ASSETS]
+    files += [(build, Path("assets/graphics/initial_pipeline_cache.db")),
+              (source, Path("assets/graphics/README.md")),
+              # The robot goalie map of the tweak "Robot goalies" (texture coordinates only).
+              (source, Path("assets/gameplay/robot_goalie.map")),
+              (source, Path("assets/gameplay/README.md"))]
+    files += [(source, Path(public)) for public in PUBLIC_FILES]
+    return files
 
 
 def regular_file(root, relative):
@@ -490,15 +505,8 @@ def package_build(build, output, source, cargo_loader=cargo_packages, steamdeck=
                 else:
                     copy(graphics_root, relative, expected=record["sha256"])
             copy(graphics_root, "windows-graphics.json", "LICENSES/windows-graphics.json")
-        for asset in ASSETS:
-            copy(build, Path("assets/launcher") / asset)
-        copy(build, "assets/graphics/initial_pipeline_cache.db")
-        copy(source, "assets/graphics/README.md")
-        # The robot goalie map of the tweak "Robot goalies" (texture coordinates only).
-        copy(source, "assets/gameplay/robot_goalie.map")
-        copy(source, "assets/gameplay/README.md")
-        for public in PUBLIC_FILES:
-            copy(source, public)
+        for root, relative in common_files(build, source):
+            copy(root, relative)
 
         prepared = []
         for dependency in DEPENDENCIES:

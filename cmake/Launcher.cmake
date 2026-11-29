@@ -1,3 +1,4 @@
+include(cmake/Platform.cmake)
 if(TARGET imgui)
     # A single ImGui implementation serves Aurora/WGPU and the SDL launcher.
     add_library(charged_launcher_ui INTERFACE)
@@ -83,7 +84,8 @@ target_compile_features(charged_match_presets PUBLIC cxx_std_17)
 target_link_libraries(charged_match_presets PUBLIC charged_host)
 # New Miis for players without any (the Miis page).
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/MiiMaker.cmake")
-add_executable(mscharged src/launcher/main.cpp src/launcher/ui_kit.cpp src/launcher/release_notes_view.cpp)
+add_executable(mscharged src/launcher/main.cpp src/launcher/ui_kit.cpp src/launcher/release_notes_view.cpp
+    src/launcher/touch_scroll.cpp)
 # The program players start: recharged (recharged.exe). The target keeps its old name.
 # On Windows it is a Windows (GUI) program, so no console opens with it (#61).
 set_target_properties(mscharged PROPERTIES OUTPUT_NAME recharged WIN32_EXECUTABLE TRUE)
@@ -92,7 +94,24 @@ target_link_libraries(mscharged PRIVATE charged_host charged_launcher_ui charged
     charged_texture_packs charged_mii_maker charged_match_presets charged_players_online)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PipelineCatalog.cmake")
 mscharged_stage_pipeline_catalog(mscharged)
-if(APPLE)
+if(MSCHARGED_IOS)
+    # iOS: tools/package_ios.py makes Recharged.app (program, Info.plist, icon,
+    # assets and the game modules in Frameworks) and the unsigned .ipa from
+    # this build; signing happens when the app is installed.
+    # CMake would make recharged.app around the program by default on iOS; the
+    # program stays plain beside its assets, as on the other systems.
+    set_target_properties(mscharged PROPERTIES MACOSX_BUNDLE OFF)
+    # A fork sets its own (-DMSCHARGED_IOS_BUNDLE_IDENTIFIER=...): installed
+    # apps are told apart by it, with their own files.
+    set(MSCHARGED_IOS_BUNDLE_IDENTIFIER "io.github.previouslevelgames.recharged" CACHE STRING
+        "Bundle identifier of the iOS app (sideloading tools may replace it)")
+    configure_file(cmake/Info-iOS.plist.in generated/mscharged/Info-iOS.plist @ONLY)
+    set_property(TARGET mscharged APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Info-iOS.plist.in")
+    # iOS's file picker, which SDL has no dialog for (Objective-C++, ARC).
+    target_sources(mscharged PRIVATE src/launcher/ios_document_picker.mm)
+    set_source_files_properties(src/launcher/ios_document_picker.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    target_link_libraries(mscharged PRIVATE "-framework UIKit" "-framework UniformTypeIdentifiers")
+elseif(APPLE)
     target_sources(mscharged PRIVATE src/platform/macos_app.cpp)
     target_link_libraries(mscharged PRIVATE "-framework CoreFoundation")
     # Recharged.app beside the program, so Finder starts it without Terminal
