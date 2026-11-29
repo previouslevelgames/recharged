@@ -205,6 +205,19 @@ public:
         bool operator==(const RankedStandings&) const = default;
     };
     std::optional<RankedStandings> CurrentRanked();
+    // The server's official rules for RANKED outside a set (asked once a
+    // minute), for the module (charged_configure_ranked_rules): the rule
+    // set's name, the module's rules and their matchmaking key. On the game's
+    // thread: true when they changed since the last call; `rules` is then
+    // what the module should have (nullopt: none, or rules this build does
+    // not know; RANKED stays retail).
+    struct RankedRules
+    {
+        std::string name;
+        ChargedCompetitiveRules rules{};
+        int key = 0;
+    };
+    bool TakeRankedRules(std::optional<RankedRules>& rules);
 
     // A challenge to this player while the game is in its menus (not in a
     // match, not a set's game): what the host's card asks, or none.
@@ -240,6 +253,7 @@ private:
     void Run();
     void Work(ProfileService& api);
     void AskRankedStandings(ProfileService& api, std::chrono::steady_clock::time_point now);
+    void AskRankedRules(ProfileService& api, std::chrono::steady_clock::time_point now);
     void Said(const std::string& line);
     // Wakes the worker for new work (no wake-up gets lost while it works).
     void Kick();
@@ -330,6 +344,11 @@ private:
     std::optional<RankedStandings> ranked_;
     int ranked_asks_ = 0;
     std::chrono::steady_clock::time_point next_ranked_{};
+    // The official RANKED rules the server gave last, their version (each
+    // change) and the one the game took; when to ask again.
+    std::optional<RankedRules> official_;
+    unsigned official_version_ = 0, official_taken_ = 0;
+    std::chrono::steady_clock::time_point next_official_{};
 
     // A set's game: the set, the module's stage of it (ChargedSetStage), the
     // series reports not out yet, whether the set was called off or its

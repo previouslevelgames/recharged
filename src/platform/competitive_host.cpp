@@ -33,6 +33,8 @@ constexpr auto kRetry = 15s;
 // times, this far apart.
 constexpr int kRankedAsks = 5;
 constexpr auto kRankedAgain = 3s;
+// The official RANKED rules change rarely: asked this often.
+constexpr auto kOfficialEvery = 60s;
 // cGame's eGameState.
 constexpr int kGamePreGame = 0, kGameKickoff = 1, kGameEnd = 3, kGameUnloading = 4, kGamePlay = 5;
 // GameInfoManager::eGameMode: the title screen's demo match.
@@ -122,6 +124,13 @@ bool SameRules(const std::optional<ChargedCompetitiveRules>& a, const std::optio
 {
     if (a.has_value() != b.has_value()) return false;
     return !a || std::memcmp(&*a, &*b, sizeof *a) == 0;
+}
+
+bool SameRanked(const std::optional<CompetitiveHost::RankedRules>& a,
+                const std::optional<CompetitiveHost::RankedRules>& b)
+{
+    if (a.has_value() != b.has_value()) return false;
+    return !a || (a->name == b->name && a->key == b->key && SameRules(a->rules, b->rules));
 }
 } // namespace
 
@@ -401,6 +410,15 @@ std::optional<CompetitiveHost::RankedStandings> CompetitiveHost::CurrentRanked()
     // Asked before the draft named the opponent: the player's own meanwhile.
     if (ranked_->opponent != ranked_opponent_) return RankedStandings{0, ranked_->own, {}};
     return ranked_;
+}
+
+bool CompetitiveHost::TakeRankedRules(std::optional<RankedRules>& rules)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (official_taken_ == official_version_) return false;
+    official_taken_ = official_version_;
+    rules = official_;
+    return true;
 }
 
 std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
@@ -843,6 +861,51 @@ void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point 
     if (both) ranked_asks_ = kRankedAsks;
 }
 
+// The server's official RANKED rules, once a minute. A failure keeps the
+// ones there were, until the next ask.
+void CompetitiveHost::AskRankedRules(ProfileService& api, Clock::time_point now)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (now < next_official_) return;
+        next_official_ = now + kOfficialEvery;
+    }
+    std::optional<RankedRules> official;
+    std::string unknown;
+    try
+    {
+        for (const RuleSet& set : api.RuleSets())
+            if (set.official)
+            {
+                std::string error;
+                const auto rules = ModuleRules(set.rules, ProfilePlayer{}, &error);
+                const int key = RankedRulesKey(set.hash);
+                if (rules && key) official = RankedRules{set.name, *rules, key};
+                else unknown = rules ? "the server gave no hash" : error;
+                break;
+            }
+    }
+    catch (const ProfileError& e)
+    {
+        if (e.Cancelled() || e.SignedOut()) throw;
+        return;
+    }
+    catch (const std::exception&)
+    {
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (SameRanked(official, official_)) return;
+        official_ = official;
+        ++official_version_;
+    }
+    if (official)
+        Said("RANKED plays by the official rules " + official->name + " (RR " + std::to_string(official->key) + ")");
+    else if (!unknown.empty()) Said("RANKED keeps the game's own rules: " + unknown);
+    else Said("RANKED plays by the game's own rules (no official rules)");
+}
+
 void CompetitiveHost::Work(ProfileService& api)
 {
     const auto now = Clock::now();
@@ -864,6 +927,7 @@ void CompetitiveHost::Work(ProfileService& api)
         again_match_ = 0;
     }
     AskRankedStandings(api, now);
+    AskRankedRules(api, now);
     // A forfeit goes first: the game waits for it to leave its match.
     std::int64_t forfeit = 0;
     std::vector<MatchGame> forfeit_games;

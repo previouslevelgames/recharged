@@ -2021,6 +2021,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::FindNativeModuleSymbol(module,"charged_wfc_snapshot"));
         auto configureCompetitive=reinterpret_cast<ChargedConfigureCompetitiveFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_competitive"));
+        // RANKED outside a set: the server's official rules, when it has some.
+        auto configureRankedRules=reinterpret_cast<ChargedConfigureRankedRulesFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_rules"));
         std::unique_ptr<mscharged::platform::CompetitiveHost> competitive;
         sCompetitive=&competitive;
         struct CompetitiveForPowerOff { ~CompetitiveForPowerOff() { sCompetitive=nullptr; } } competitiveForPowerOff;
@@ -2172,6 +2175,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             std::optional<ChargedCompetitiveRules> rules;
             if(competitive->Observe(wfc,known ? &game : nullptr,rules))
                 configureCompetitive(rules ? &*rules : nullptr,sizeof(ChargedCompetitiveRules));
+            if(std::optional<mscharged::platform::CompetitiveHost::RankedRules> official;
+               configureRankedRules && competitive->TakeRankedRules(official))
+                configureRankedRules(official ? &official->rules : nullptr,sizeof(ChargedCompetitiveRules),
+                    official ? official->key : 0);
             const auto set=competitive->CurrentSet();
             if(set) presenceSet=mscharged::platform::SetText{set->opponent,set->won,set->lost,set->games};
             else presenceSet.reset();

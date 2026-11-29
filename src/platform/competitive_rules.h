@@ -198,6 +198,10 @@ struct ProfilePlayer;
 // turn (first_pick -1).
 std::optional<ChargedCompetitiveRules> ModuleRules(const MatchRules& rules, const ProfilePlayer& opponent,
                                                    std::string* error = nullptr);
+// The key a RANKED search by rules with `hash` (lowercase hex SHA-256) says
+// in matchmaking (charged_configure_ranked_rules): the hash's first 31 bits,
+// 1 for none of them set; 0 for a hash that isn't one.
+int RankedRulesKey(std::string_view hash);
 // The set's turn for ChargedCompetitiveRules::first_pick: 1 the player's, 0
 // the opponent's, -1 none (a tournament's set, whose bracket gives the side,
 // or a server before turns).

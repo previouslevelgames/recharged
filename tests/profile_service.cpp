@@ -163,6 +163,11 @@ void Rules()
              R"("player_cheat":"classic_mode","powerup_cheat":"no_power_ups"})");
     rules.powerup_cheat = "butterfingers";
     CHECK(!ModuleRules(rules, opponent));
+    // A RANKED search's key: the hash's first 31 bits.
+    CHECK(RankedRulesKey("ffffffff" + std::string(56, '0')) == 0x7FFFFFFF);
+    CHECK(RankedRulesKey("00000003" + std::string(56, 'a')) == 1);
+    CHECK(RankedRulesKey("00000001" + std::string(56, 'a')) == 1);
+    CHECK(RankedRulesKey("abc") == 0 && RankedRulesKey("ABCDEF01" + std::string(56, '0')) == 0);
     rules.stadium_cheat = rules.player_cheat = rules.powerup_cheat = "none";
     CHECK(StadiumCheatChoices().size() == 6 && PlayerCheatChoices().size() == 5 && PowerupCheatChoices().size() == 12
           && StadiumChoices().size() == 17 && std::string(StadiumChoices()[11].label) == "The Palace"
