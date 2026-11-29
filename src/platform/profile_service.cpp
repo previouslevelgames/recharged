@@ -894,6 +894,27 @@ Leaderboard ProfileService::RankedLeaderboard()
     Leaderboard leaderboard;
     leaderboard.season = board(answer.body["season"]);
     leaderboard.daily = board(answer.body["daily"]);
+    if (const auto& ladder = answer.body["mariostrikers"]; ladder.IsObject())
+    {
+        Ladder result;
+        result.season = ladder["season"]["name"].Text();
+        result.ends_at = ladder["season"]["ends_at"].Text();
+        result.players = int(ladder["players"].Integer().value_or(0));
+        for (const auto& value : ladder["rows"].Items())
+        {
+            LadderRow row;
+            row.position = int(value["position"].Integer().value_or(0));
+            row.name = value["name"].Text();
+            row.rank = value["rank"].Text();
+            row.tier = value["tier"].Text();
+            row.elo = int(value["elo"].Integer().value_or(0));
+            row.wins = int(value["wins"].Integer().value_or(0));
+            row.losses = int(value["losses"].Integer().value_or(0));
+            row.you = value["you"].Bool();
+            result.rows.push_back(std::move(row));
+        }
+        leaderboard.mariostrikers = std::move(result);
+    }
     return leaderboard;
 }
 

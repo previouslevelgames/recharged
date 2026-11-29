@@ -392,7 +392,10 @@ void Requests()
          R"({"rank":1,"mii":"Mario","player":null,"wins":5,"losses":1,"points":50,"region":2,"you":false},)"
          R"({"rank":2,"mii":"Nelly","player":"Nelly","wins":3,"losses":null,"points":30,"region":4,"you":true}],)"
          R"("you":{"rank":2,"mii":"Nelly","player":"Nelly","wins":3,"losses":null,"points":30,"region":4,"you":true}},)"
-         R"("daily":{"first_day":"2026-10-31","last_day":"2026-10-31","players":0,"top":[],"you":null}})"},
+         R"("daily":{"first_day":"2026-10-31","last_day":"2026-10-31","players":0,"top":[],"you":null},)"
+         R"("mariostrikers":{"season":{"name":"Dusk Season 2026","ends_at":"2026-12-02T08:00:00.000Z"},"players":2,"rows":[)"
+         R"({"position":1,"name":"einBirnenbaum","rank":"Silver III","tier":"Silver","elo":940,"wins":6,"losses":0,"you":false},)"
+         R"({"position":2,"name":"Nelly","rank":"Bronze I","tier":"Bronze","elo":500,"wins":4,"losses":9,"you":true}]}})"},
         // Available for random games (1.2.1).
         {"PUT /api/v1/me/available", 200, R"({"available":true})"},
         // Mii friends (1.2.1).
@@ -512,6 +515,11 @@ void Requests()
               && board.season.top[0].wins == 5 && board.season.top[1].you && !board.season.top[1].losses
               && board.season.you && board.season.you->rank == 2 && board.season.you->region == 4);
         CHECK(board.daily.players == 0 && board.daily.top.empty() && !board.daily.you);
+        CHECK(board.mariostrikers && board.mariostrikers->season == "Dusk Season 2026"
+              && board.mariostrikers->players == 2 && board.mariostrikers->rows.size() == 2
+              && board.mariostrikers->rows[0].rank == "Silver III" && board.mariostrikers->rows[0].elo == 940
+              && board.mariostrikers->You() && board.mariostrikers->You()->position == 2
+              && board.mariostrikers->You()->tier == "Bronze" && board.mariostrikers->You()->losses == 9);
         CHECK(api.SetAvailable(true));
         const auto miis = api.AddMiiFriend(1000000004);
         CHECK(miis.size() == 1 && miis[0].mii == "Tommy" && miis[0].game == "R4QE" && miis[0].online

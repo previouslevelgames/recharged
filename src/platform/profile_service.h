@@ -178,9 +178,39 @@ struct LeaderboardBoard
     std::optional<LeaderboardEntry> you;
 };
 
+// A player on mariostrikers.gg's MSC 1v1 ladder of the season (servers from
+// 1.3.9 with a mariostrikers.gg key): their place, name there, rank (and its
+// tier, for its colour), ELO and record this season.
+struct LadderRow
+{
+    int position = 0;
+    std::string name, rank, tier;
+    int elo = 0, wins = 0, losses = 0;
+    bool you = false;
+};
+
+// That ladder, whole: players without a rank yet are not on it. `season` is
+// empty between two seasons.
+struct Ladder
+{
+    std::string season, ends_at; // its name; its end, RFC 3339
+    int players = 0;
+    std::vector<LadderRow> rows;
+
+    const LadderRow* You() const
+    {
+        for (const auto& row : rows)
+            if (row.you) return &row;
+        return nullptr;
+    }
+};
+
 struct Leaderboard
 {
     LeaderboardBoard season, daily;
+    // mariostrikers.gg's ladder, which the menus show instead of the boards;
+    // none on a server without it.
+    std::optional<Ladder> mariostrikers;
 };
 
 // A player of the game's own online mode without a Recharged launcher, by
