@@ -87,8 +87,8 @@ the HUD in a match, **F** stretches the picture over the window or gives it
 back its shape, **Page Up** and **Page Down** raise and lower the 3D resolution,
 **Alt+Enter** (Option+Return on a Mac) switches between fullscreen and a
 window, and **F1** (or HOME on a controller) opens the **Recharged Game Menu** over the
-blurred game, in the game's own look (point at it with a Wii Remote, as at the game's menus): on **ONLINE** your set, the friends online,
-a RANKED match from anywhere in the menus and the leaderboards; on **OPTIONS** the gameplay options (**F2** opens them there) and
+blurred game, in the game's own look (point at it with a Wii Remote, as at the game's menus): on **ONLINE** your set, a RANKED match from anywhere in the menus,
+a private match against the friends online and the leaderboards; on **OPTIONS** the gameplay options (**F2** opens them there) and
 the display, sound, controller and advanced settings, which change while the
 game runs (the launcher keeps only what the game needs before it starts). In an online match
 the game's pause button opens a menu to continue or forfeit. Each can be changed under Controls → Hotkeys, to a key alone or with

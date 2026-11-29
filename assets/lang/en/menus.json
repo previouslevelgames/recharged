@@ -217,7 +217,7 @@
   },
   "play": {
     "title": "QUICK PLAY",
-    "friends": "PLAY FRIENDS",
+    "friends": "PRIVATE MATCH",
     "random": "UNRANKED MATCH",
     "ranked": "RANKED MATCH",
     "online_count_one": "{{count}} online",
@@ -236,7 +236,7 @@
     "gone": "No set to play again."
   },
   "friends": {
-    "title": "FRIENDS",
+    "title": "PRIVATE MATCH",
     "recent": "RECENT OPPONENTS",
     "no_recent": "Nobody yet: the players you play a set against show here."
   },

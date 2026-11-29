@@ -536,7 +536,8 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
         actions.wii_online = true;
 }
 
-// PLAY: against a friend or a RANKED match; each with how it stands. How
+// PLAY: a RANKED match, or a PRIVATE MATCH against a friend or a recent
+// opponent (PageId::Friends); each with how it stands. How
 // many others are available is not shown. UNRANKED MATCH (the server's search,
 // PageId::Random) is hidden: its page stays (RECHARGED_CAPTURE_PAGE=random).
 // What the player sent from this game and waits for (a challenge, a rematch, a
@@ -563,8 +564,8 @@ void DrawPlay(const PageModel& model, List& list, PageActions& actions)
             friends = texts::Count("menus.play.online_count", count);
     }
     const char* ranked = model.overlay.ranked.going ? T("menus.play.on_the_way") : nullptr;
-    if (list.Plate(T("menus.play.friends"), nullptr, true, friends.c_str())) actions.open = PageId::Friends;
     if (list.Plate(T("menus.play.ranked"), nullptr, true, ranked)) actions.open = PageId::Ranked;
+    if (list.Plate(T("menus.play.friends"), nullptr, true, friends.c_str())) actions.open = PageId::Friends;
     if (const auto& rematch = online.rematch; rematch.shown && !online.signed_out)
     {
         const std::string label = Upper(T("menus.play.rematch", {{"name", rematch.opponent.name}}).c_str());
@@ -656,7 +657,7 @@ void DrawSection(const PageModel& model, PageState& state, List& list, PageActio
     }
 }
 
-// FRIENDS: the friends online, then the last opponents of a set who aren't
+// PRIVATE MATCH: the friends online, then the last opponents of a set who aren't
 // friends (to challenge again, or keep as a friend), each from their page.
 void DrawFriends(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {

@@ -17,7 +17,7 @@ works as on the Wii, with friend codes, ranked matches and rankings.
    your **Sidekicks**; the RANKED leaderboards are in the
    game's Recharged Game Menu (**ONLINE** → **LEADERBOARD**).
 2. In the game, press **F1** (or HOME) for the **Recharged Game Menu**: its
-   **ONLINE** has your set; its **QUICK PLAY** → **PLAY FRIENDS** has
+   **ONLINE** has your set; its **QUICK PLAY** → **PRIVATE MATCH** has
    your friends online and your recent opponents. Challenge one there. The game shows the key in the
    corner while it is in its menus.
 3. They accept on a card over their game, or, with only the launcher open,
@@ -61,7 +61,7 @@ with the score.
   bottom of **QUICK PLAY**, on until you switch it off): then only
   players they keep as friends, and their Discord friends, can.
 - A player's screen in the Recharged Game Menu also adds them to your friends or
-  takes them off. **Friends** lists your friends who are online and, under
+  takes them off. **PRIVATE MATCH** lists your friends who are online and, under
   them, the last five players you played a set against who aren't friends
   yet, online or not: challenge them again or add them. Nobody else is
   listed: who is online stays private.

@@ -357,12 +357,13 @@ does the same, and **F2** opens it on the gameplay options (`game_options`). It
 has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
 
 - **ONLINE** (the **PLAY ONLINE** page): your set, then **QUICK PLAY** with
-  **PLAY FRIENDS** (the friends who have Recharged open and your last
-  opponents of a set who aren't friends; a player's page challenges them or
-  keeps them as a friend), **RANKED MATCH** (the game's online RANKED from anywhere in its menus:
+  **RANKED MATCH** (the game's online RANKED from anywhere in its menus:
   **Play RANKED** takes the game by itself
   into a RANKED search, with your own Mii or one you choose there; from another
-  menu it goes on once you are back on the main menu or the online menu), and
+  menu it goes on once you are back on the main menu or the online menu),
+  **PRIVATE MATCH** (the friends who have Recharged open and your last
+  opponents of a set who aren't friends; a player's page challenges them or
+  keeps them as a friend), and
   after a set played in this game **REMATCH** with your opponent's name (the
   set again by its rules; whose turn it is picks the stadium). A challenge or a
   rematch you send closes the menu: a box in the bottom-right
