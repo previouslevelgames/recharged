@@ -680,6 +680,10 @@ unsigned sLadderVersion = 0;
 // the end of the site's season (0: the game's own).
 unsigned short sHubRank[48], sHubRating[48];
 long long sSeasonEnd = 0;
+// Why RANKED MATCH finds nobody (empty: it goes), and whether its popup is
+// to say it.
+unsigned short sRankedBlocked[200];
+bool sRankedMessage = false;
 
 // UTF-8 `text` as the game's text (the basic plane) in `out`, cut at
 // `capacity` characters with the 0 that ends it; a character outside the
@@ -782,6 +786,19 @@ bool mscharged_tweak_hub_standing(const unsigned short** rank, const unsigned sh
     *rank = sHubRank;
     *rating = sHubRating;
     return true;
+}
+
+bool mscharged_tweak_ranked_allowed(void)
+{
+    sRankedMessage = sRankedBlocked[0] != 0;
+    return !sRankedMessage;
+}
+
+const unsigned short* mscharged_tweak_take_ranked_message(void)
+{
+    const bool message = sRankedMessage;
+    sRankedMessage = false;
+    return message ? sRankedBlocked : nullptr;
 }
 
 int mscharged_tweak_season_seconds_left(void)
@@ -898,6 +915,9 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_hub(const Ch
     CopyGameText(rank, sHubRank, std::size(sHubRank));
     CopyGameText(rating, sHubRating, std::size(sHubRating));
     sSeasonEnd = standing->season_end;
+    char blocked[sizeof standing->ranked_blocked + 1] = {};
+    std::memcpy(blocked, standing->ranked_blocked, sizeof standing->ranked_blocked);
+    CopyGameText(blocked, sRankedBlocked, std::size(sRankedBlocked));
     return true;
 }
 

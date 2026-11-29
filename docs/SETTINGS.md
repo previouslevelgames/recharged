@@ -363,7 +363,8 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   menu or the online menu, and until then **RANKED MATCH** opens a page with
   **STOP**; on a server where RANKED is for Discord players, from WFC server
   1.3.9, it is grey without Discord: *Needs Discord*, connect it in the
-  launcher),
+  launcher; the game's own RANKED MATCH in its online menu says so in a
+  popup instead of searching),
   **PRIVATE MATCH** (your friends, online or not; **FIND A PLAYER**, which
   finds anyone by a name typed, as forgiving as it can be; and your last
   opponents of a set who aren't friends; a player's page challenges them or

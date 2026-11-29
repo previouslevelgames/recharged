@@ -370,7 +370,8 @@
     "elo": "ELO: {{elo}}",
     "rank_none": "Rank: -",
     "rank_needs_discord": "Rank: connect Discord",
-    "elo_none": "ELO: -"
+    "elo_none": "ELO: -",
+    "ranked_needs_discord": "RANKED is for players who connected Discord: connect it in the launcher, on Online, Player profile."
   },
   "match": {
     "title": "MATCH",

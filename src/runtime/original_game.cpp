@@ -4326,6 +4326,13 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             }
                             if(ladder && !ladder->season.empty())
                                 standing.season_end=mscharged::launcher::ParseRfc3339(ladder->ends_at).value_or(0);
+                            // RANKED outside a set meets only Discord players
+                            // there (a test player counts): its button says so
+                            // (tweak patch 0103), as Recharged's RANKED MATCH.
+                            if(snapshot.ranked_needs_discord && snapshot.me.account!="discord"
+                               && snapshot.me.account!="test")
+                                line(standing.ranked_blocked,sizeof standing.ranked_blocked,
+                                     tx::T("menus.online_hub.ranked_needs_discord"));
                             const bool same=gameLadder.hub
                                 && std::memcmp(&*gameLadder.hub,&standing,sizeof standing)==0;
                             if(!same && menuHub(&standing,sizeof standing)) gameLadder.hub=standing;
