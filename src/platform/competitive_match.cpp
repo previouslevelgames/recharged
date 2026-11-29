@@ -33,6 +33,13 @@
 // A set whose rules have Mirror match lets both players draft one captain
 // (tweak patch 0061), and its games dress the away team as the offline tweak
 // does: game_tweaks.cpp counts the tweak as on for them.
+//
+// RANKED outside a set plays by the server's official rules, when the host
+// gave them (charged_configure_ranked_rules), through the same hooks. A
+// RANKED search takes the rules there are at its start and says them in
+// matchmaking (tweak patch 0104), so the server pairs it only with games that
+// play by the same ones; its match keeps them. Such a match is no set: its
+// points and its report stay RANKED's.
 #if !defined(MSCHARGED_NATIVE) || !defined(MSCHARGED_GAME_MODULE)
 #error Competitive play belongs to the isolated original game module
 #endif
@@ -113,6 +120,13 @@ bool sRoomWalk = false;
 RFLCreateID sOwnMii{};
 bool sHasOwnMii = false;
 
+// The official RANKED rules the host gave (sOfficial, with their matchmaking
+// key), the ones the RANKED search under way took at its start (sSearch), and
+// the ones the match set up last plays by (sOfficialMatch).
+bool sOfficialGiven = false, sSearchOfficial = false, sOfficialActive = false;
+ChargedCompetitiveRules sOfficial{}, sSearch{}, sOfficialMatch{};
+int sOfficialKey = 0;
+
 // [advanced] log_level = debug: the DWC reports that go to the log: its
 // information, errors and warnings, the login, matchmaking (NAT negotiation,
 // GT2 connections, QR2 requests, server browser updates), the friend list
@@ -191,6 +205,28 @@ bool AgainstOpponent()
 }
 
 bool Applies() { return sPending && RankedOnline() && AgainstOpponent(); }
+
+// RANKED by the official rules its search took: a RANKED match that is no
+// set's.
+bool OfficialApplies() { return sSearchOfficial && RankedOnline() && !Applies(); }
+
+// The rules of the RANKED match about to be set up (its draft, its start):
+// the set's, the official ones, or none.
+const ChargedCompetitiveRules* DraftRules()
+{
+    if (Applies()) return &sRules;
+    if (OfficialApplies()) return &sSearch;
+    return nullptr;
+}
+
+// The rules the match set up last plays by: its set's, the official ones,
+// or none (retail).
+const ChargedCompetitiveRules* PlayedRules()
+{
+    if (sActive) return &sMatch;
+    if (sOfficialActive) return &sOfficialMatch;
+    return nullptr;
+}
 
 // This machine's side in the online match: 0 home, 1 away; -1 while the
 // sides are not set (the draft resets them). StartNetworkedGame gives each
@@ -474,6 +510,28 @@ extern "C" __attribute__((visibility("default"))) bool charged_configure_competi
         std::fprintf(stderr, "Competitive: the set's turn: %s drafts first\n",
                      sRules.first_pick == 1 ? "this player" : "the opponent");
     return true;
+}
+
+extern "C" __attribute__((visibility("default"))) bool charged_configure_ranked_rules(const ChargedCompetitiveRules* rules,
+                                                                                      unsigned size, int key)
+{
+    if (rules && (size != sizeof(ChargedCompetitiveRules) || key <= 0)) return false;
+    sOfficialGiven = rules != nullptr;
+    sOfficial = rules ? *rules : ChargedCompetitiveRules{};
+    sOfficialKey = rules ? key : 0;
+    return true;
+}
+
+// Tweak patch 0104, on the game's thread as a RANKED search starts: it takes
+// the official rules there are now, and its match plays by them. The key it
+// says in matchmaking (0: the game's own rules).
+extern "C" int mscharged_competitive_ranked_search(void)
+{
+    sSearchOfficial = sOfficialGiven;
+    sSearch = sOfficial;
+    if (sSearchOfficial)
+        std::fprintf(stderr, "Competitive: the RANKED search plays by the official rules (RR %d)\n", sOfficialKey);
+    return sSearchOfficial ? sOfficialKey : 0;
 }
 
 extern "C" __attribute__((visibility("default"))) bool charged_wfc_snapshot(ChargedWfcSnapshot* snapshot, unsigned size)
@@ -1145,11 +1203,18 @@ extern "C" void mscharged_competitive_back_from_game(void)
 extern "C" const MschargedCompetitiveSettings* mscharged_competitive_begin(void)
 {
     sActive = Applies();
+    sOfficialActive = !sActive && OfficialApplies();
     if (sActive && sSetStage == CHARGED_SET_SEARCH) sSetStage = CHARGED_SET_PLAYING;
-    if (!sActive) return nullptr;
-    sMatch = sRules;
-    sSettings = {sMatch.skill, sMatch.limit, sMatch.time, sMatch.goals, sMatch.games};
-    ++sSetups;
+    if (sActive)
+    {
+        sMatch = sRules;
+        ++sSetups;
+    }
+    else if (sOfficialActive)
+        sOfficialMatch = sSearch;
+    const ChargedCompetitiveRules* rules = PlayedRules();
+    if (!rules) return nullptr;
+    sSettings = {rules->skill, rules->limit, rules->time, rules->goals, rules->games};
     return &sSettings;
 }
 
@@ -1168,34 +1233,43 @@ extern "C" void mscharged_competitive_replay(bool replaying, unsigned int tweaks
 // a set's match.
 extern "C" unsigned int mscharged_competitive_match_tweaks(void)
 {
-    return sActive ? sMatch.tweaks : 0;
+    const ChargedCompetitiveRules* rules = PlayedRules();
+    return rules ? rules->tweaks : 0;
 }
 
 // Tweak patch 0082: this online match plays a set's rules (from its start
 // through the screens after it).
 extern "C" bool mscharged_competitive_set_game(void) { return sActive && RankedOnline(); }
 
+// Tweak patch 0104: this online match plays by the server's rules, a set's
+// or the official RANKED ones: they say its tweaks, not the players.
+extern "C" bool mscharged_competitive_ruled_game(void) { return PlayedRules() && RankedOnline(); }
+
 extern "C" bool mscharged_competitive_tweak(int tweak)
 {
     if (tweak < 0 || tweak >= 32) return false;
     if (sReplaying) return (sReplayTweaks >> tweak) & 1u;
-    return sActive && ((sMatch.tweaks >> tweak) & 1u);
+    const ChargedCompetitiveRules* rules = PlayedRules();
+    return rules && ((rules->tweaks >> tweak) & 1u);
 }
 
 // The set's rules have Mirror match and this RANKED match's draft is against
-// the set's opponent: the captain the other player picked stays available.
-// The host's rules, as the match is not set up yet.
+// the set's opponent (outside a set: the official rules have it): the captain
+// the other player picked stays available. The host's rules (the search's),
+// as the match is not set up yet.
 extern "C" bool mscharged_competitive_draft_mirror(void)
 {
-    return Applies() && ((sRules.tweaks >> MSCHARGED_TWEAK_MIRROR_MATCH) & 1u);
+    const ChargedCompetitiveRules* rules = DraftRules();
+    return rules && ((rules->tweaks >> MSCHARGED_TWEAK_MIRROR_MATCH) & 1u);
 }
 
-// The set's rules have no Defence priority (the home side wins the ball
-// contests): in this RANKED draft against the set's opponent the player
-// away drafts first (tweak patch 0084). The host's rules, as above.
+// The set's rules (or the official ones) have no Defence priority (the home
+// side wins the ball contests): in this RANKED draft the player away drafts
+// first (tweak patch 0084). The rules as above.
 extern "C" bool mscharged_competitive_draft_away_first(void)
 {
-    return Applies() && !((sRules.tweaks >> MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) & 1u);
+    const ChargedCompetitiveRules* rules = DraftRules();
+    return rules && !((rules->tweaks >> MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) & 1u);
 }
 
 // Mirror match for the tweak's hooks (game_tweaks.cpp): from the set's draft
@@ -1205,8 +1279,8 @@ extern "C" bool mscharged_competitive_draft_away_first(void)
 extern "C" bool mscharged_competitive_mirror_match(void)
 {
     if (!RankedOnline()) return false;
-    return mscharged_competitive_draft_mirror()
-        || (sActive && ((sMatch.tweaks >> MSCHARGED_TWEAK_MIRROR_MATCH) & 1u));
+    const ChargedCompetitiveRules* rules = PlayedRules();
+    return mscharged_competitive_draft_mirror() || (rules && ((rules->tweaks >> MSCHARGED_TWEAK_MIRROR_MATCH) & 1u));
 }
 
 // The side whose team wears the away kit in a mirror match (tweak patch
@@ -1225,14 +1299,16 @@ extern "C" int mscharged_competitive_mirror_dressed_side(void)
 
 extern "C" bool mscharged_competitive_cheats(int* stadium, int* player, int* powerup)
 {
-    if (!sActive) return false;
-    if (stadium) *stadium = sMatch.stadium_cheat;
-    if (player) *player = sMatch.player_cheat;
-    if (powerup) *powerup = sMatch.powerup_cheat;
+    const ChargedCompetitiveRules* rules = PlayedRules();
+    if (!rules) return false;
+    if (stadium) *stadium = rules->stadium_cheat;
+    if (player) *player = rules->player_cheat;
+    if (powerup) *powerup = rules->powerup_cheat;
     return true;
 }
 
 extern "C" int mscharged_competitive_stadium(int stadium)
 {
-    return Applies() && sRules.stadium >= 0 && sRules.stadium <= STAD_SAND_TOMB ? sRules.stadium : stadium;
+    const ChargedCompetitiveRules* rules = DraftRules();
+    return rules && rules->stadium >= 0 && rules->stadium <= STAD_SAND_TOMB ? rules->stadium : stadium;
 }

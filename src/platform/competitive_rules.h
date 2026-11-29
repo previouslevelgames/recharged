@@ -172,6 +172,13 @@ typedef bool (*ChargedWfcSnapshotFunction)(ChargedWfcSnapshot* snapshot, unsigne
 // opponent, or null for none (retail RANKED); false when `size` is not this
 // build's struct. A match keeps the rules it started with.
 typedef bool (*ChargedConfigureCompetitiveFunction)(const ChargedCompetitiveRules* rules, unsigned size);
+// Game module entry, between frames: the server's official rules (no
+// opponents, no turn) for RANKED outside a set, and `key`, the first 31 bits
+// of their hash (not 0), which a RANKED search says in matchmaking; null for
+// none (RANKED stays retail). A search takes the rules there are as it
+// starts, and its match keeps them. False when `size` is not this build's
+// struct or the key is not above 0.
+typedef bool (*ChargedConfigureRankedRulesFunction)(const ChargedCompetitiveRules* rules, unsigned size, int key);
 #ifdef __cplusplus
 }
 
