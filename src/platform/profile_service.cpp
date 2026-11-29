@@ -786,6 +786,7 @@ std::vector<RuleSet> ProfileService::RuleSets()
         set.name = value["name"].Text();
         set.rules = ParseRules(value["rules"]);
         set.hash = value["hash"].Text();
+        set.official = value["official"].Bool();
         sets.push_back(std::move(set));
     }
     return sets;

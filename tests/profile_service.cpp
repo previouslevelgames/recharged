@@ -828,7 +828,7 @@ void FeedDiscordFriends()
         {"GET /api/v1/matches/current", 200, none},
         {"GET /api/v1/rules", 200,
          R"({"rule_sets":[{"id":2,"name":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time",)"
-         R"("time":180,"goals":5,"games":3,"stadium":"random"},"hash":"abc"}]})"},
+         R"("time":180,"goals":5,"games":3,"stadium":"random"},"hash":"abc","official":true}]})"},
         {"GET /api/v1/server", 200,
          R"({"version":"1.2.1","sign_in":{"discord":true,"test":false},"ranked_needs_discord":true})"},
         // The next two asks: the lookup fails, the lists don't.
@@ -881,7 +881,8 @@ void FeedDiscordFriends()
               && first.discord_friends[0].discord_id == "900000000000000210");
         CHECK(first.discord_friends[1].id == 9 && !first.discord_friends[1].online);
     }
-    CHECK(first.lists.friends.size() == 1 && first.server_version == "1.2.1" && first.rule_sets.size() == 1);
+    CHECK(first.lists.friends.size() == 1 && first.server_version == "1.2.1" && first.rule_sets.size() == 1
+          && first.rule_sets[0].official);
     // The failed lookups keep that list, and the lists still come.
     CHECK(last.version == 3 && last.error.empty() && last.lists.friends.size() == 1);
     // What the server said once stays with the later answers.
