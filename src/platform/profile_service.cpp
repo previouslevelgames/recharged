@@ -1012,6 +1012,11 @@ std::vector<ProfilePlayer> ProfileService::PlayersByDiscord(const std::vector<st
     return ParsePlayers(Call("POST", "/api/v1/players/discord", &body).body["players"]);
 }
 
+std::vector<ProfilePlayer> ProfileService::FindPlayers(const std::string& name)
+{
+    return ParsePlayers(Call("GET", "/api/v1/players/search?q=" + QueryValue(name), nullptr).body["players"]);
+}
+
 std::vector<ProfilePlayer> FindDiscordPlayers(ProfileService& api, const std::vector<std::string>& discord_ids)
 {
     // As many at once as the server takes.

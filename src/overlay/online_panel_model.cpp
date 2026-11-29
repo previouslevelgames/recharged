@@ -629,6 +629,27 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
         recent.rows.push_back(std::move(row));
     }
     model.sections.push_back(std::move(recent));
+
+    // FIND A PLAYER's players, in the server's order (the name itself
+    // first): anyone who has signed in, online or not, a friend or not, each
+    // as the lists show them (a Discord friend stays Discord's).
+    OnlinePanelSection found;
+    found.id = OnlinePanelSection::Id::Found;
+    if (context.found_missing) found.empty = T("menus.find.missing");
+    else if (!context.find_name.empty())
+        found.empty = context.found_answered ? T("menus.find.nobody", {{"name", context.find_name}})
+                                             : T("menus.find.searching");
+    if (context.found_answered && !context.found_missing)
+        for (const auto& player : context.found)
+        {
+            if (player.id == me.id) continue;
+            OnlinePanelRow row = PlayerRow(player);
+            row.discord = discord.count(player.id) != 0;
+            row.can_befriend = !row.discord;
+            Challengeable(row, player, blocker, context);
+            found.rows.push_back(std::move(row));
+        }
+    model.sections.push_back(std::move(found));
     if (!context.loading) model.available_count = lists.available_count;
     return model;
 }

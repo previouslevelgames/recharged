@@ -83,7 +83,8 @@ struct OnlinePanelSection
     {
         Online,  // friends, Discord friends and Mii friends online now
         Recent,  // the last opponents of a set who aren't friends, online or not
-        Friends, // all of the friends, online first: the player's profile
+        Friends, // all of the friends, online first: the player's profile, PRIVATE MATCH
+        Found,   // FIND A PLAYER's players, found by name: anyone, online or not
     };
     Id id = Id::Online;
     std::string title; // "ONLINE NOW"
@@ -301,6 +302,13 @@ struct OnlinePanelContext
     bool random_games = true;
     // The lists haven't come yet: they say "Loading...".
     bool loading = false;
+    // FIND A PLAYER: the name it looks for (empty: nothing yet),
+    // the players found by it once the answer is for that name
+    // (`found_answered`), and a server that can't find players (before 1.3.8).
+    std::string find_name;
+    std::vector<platform::ProfilePlayer> found;
+    bool found_answered = false;
+    bool found_missing = false;
     // For the footer (the feed's notice or error); `error` draws it in red.
     std::string message;
     bool error = false;

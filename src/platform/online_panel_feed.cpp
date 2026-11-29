@@ -88,6 +88,18 @@ void OnlinePanelFeed::WantStats(bool want)
     if (want) wake_.notify_all();
 }
 
+void OnlinePanelFeed::FindPlayers(std::string name)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (name == find_name_) return;
+        find_name_ = std::move(name);
+        if (find_name_.empty()) return;
+        due_ = true;
+    }
+    wake_.notify_all();
+}
+
 void OnlinePanelFeed::SetOwnMiis(std::vector<UploadedMii> miis)
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -267,6 +279,7 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
     fresh.me = api.Me();
     bool leaderboard = false, stats = false;
     std::vector<UploadedMii> miis;
+    std::string find;
     {
         // The rule sets and the server's version change rarely: once. The
         // Discord friends stay as they were if the server can't say now.
@@ -280,6 +293,14 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
         fresh.stats = snapshot_.stats;
         fresh.stats_missing = snapshot_.stats_missing;
         fresh.stats_fetched = snapshot_.stats_fetched;
+        fresh.found_missing = snapshot_.found_missing;
+        find = find_name_;
+        // The last answer stays while the same name is asked again.
+        if (snapshot_.found_name == find)
+        {
+            fresh.found_name = snapshot_.found_name;
+            fresh.found = snapshot_.found;
+        }
         leaderboard = want_leaderboard_;
         stats = want_stats_;
         miis = std::move(own_miis_);
@@ -309,6 +330,26 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
         }
     }
     fresh.lists = api.Players();
+    // The players FIND A PLAYER looks for, with every answer (whether they
+    // are online changes). A failure keeps the last answer and doesn't fail
+    // the lists.
+    if (!find.empty() && !fresh.found_missing)
+    {
+        try
+        {
+            fresh.found = api.FindPlayers(find);
+            fresh.found_name = find;
+        }
+        catch (const ProfileError& e)
+        {
+            if (e.Cancelled()) throw;
+            if (e.Status() == 404 || e.Status() == 405) fresh.found_missing = true;
+        }
+        catch (const std::exception&)
+        {
+            // An answer the feed cannot read: asked again with the next.
+        }
+    }
     FetchDiscordFriends(api, fresh.discord_friends);
     fresh.match = api.CurrentMatch(nullptr, &fresh.search, &fresh.server_time);
     fresh.fetched = std::chrono::steady_clock::now();

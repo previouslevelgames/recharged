@@ -54,6 +54,11 @@ public:
     void OpenPages(int channel, bool pause);
     void ClosePages();
     bool PagesOpen() const { return pages_; }
+    // A page takes text (FIND A PLAYER's name) while the pages are open: the
+    // window gets typed characters (SDL's text input, an on-screen keyboard
+    // where the system has one) and the hotkeys' letters type
+    // (SetHotkeysTyping). Off again when the pages close.
+    void SetTyping(bool typing);
     // The keys the menus may take: F1 or HOME, F2 (Recharged's gameplay
     // options), and the game's pause pressed while no page shows (only told:
     // it reaches the game as well).
@@ -104,6 +109,7 @@ private:
     std::function<void(MenuKey, int)> menuKeys_;
     std::uint64_t layer_ = 0;
     bool pages_ = false;
+    bool typing_ = false; // SetTyping's
     int keyboardChannel_ = -1;
     bool mousePoints_ = false;
     // Who opened the pages (a WPAD channel, -1 for the keys), and the pause

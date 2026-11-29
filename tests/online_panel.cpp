@@ -122,8 +122,9 @@ void TestPlayer()
     CHECK(model.note.empty());
     CHECK(model.message == "The server can't be reached." && model.message_tone == Tone::Bad);
     // Online now, which says nobody is online (and, without friends, nothing
-    // about friends offline), the profile's friends and the last opponents.
-    CHECK(model.sections.size() == 3);
+    // about friends offline), the profile's friends, the last opponents and
+    // FIND A PLAYER's players.
+    CHECK(model.sections.size() == 4);
     CHECK(model.sections[0].id == OnlinePanelSection::Id::Online);
     const auto* no_friends = Section(model, OnlinePanelSection::Id::Friends);
     CHECK(no_friends && no_friends->rows.empty() && no_friends->empty == "No friends yet: add players from their page.");
@@ -925,6 +926,63 @@ void TestFlags()
     CHECK(model.me.country == "CH");
 }
 
+// FIND A PLAYER's players: in the server's order, online or not, the player
+// never, each challenged and befriended as the lists have them; what the
+// section says before anything is looked for, while it looks, when nobody is
+// found and when the server can't find players.
+void TestFound()
+{
+    platform::PlayerLists lists;
+    lists.friends = {Online(10, "Mario", "launcher")};
+    lists.friends[0].is_friend = true;
+    auto context = Context();
+    context.discord_friends = {Online(30, "Peach", "game")};
+    auto model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    const auto* found = Section(model, OnlinePanelSection::Id::Found);
+    CHECK(found && found->rows.empty() && found->empty.empty());
+
+    context.find_name = "ar";
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    found = Section(model, OnlinePanelSection::Id::Found);
+    CHECK(found && found->rows.empty() && found->empty == "Searching\xE2\x80\xA6");
+
+    context.found_answered = true;
+    context.found = {Online(10, "Mario", "launcher"), Player(42, "Wario"), Online(30, "Peach", "game"),
+                     Online(43, "Mario Bros", "game"), Player(1, "Anosch")};
+    context.found[0].is_friend = true;
+    context.found[3].do_not_disturb = true;
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    found = Section(model, OnlinePanelSection::Id::Found);
+    CHECK(found != nullptr);
+    if (!found) return;
+    const char* order[] = {"Mario", "Wario", "Peach", "Mario Bros"};
+    CHECK(found->rows.size() == std::size(order));
+    for (std::size_t i = 0; i < std::size(order) && i < found->rows.size(); ++i)
+        if (found->rows[i].name != order[i])
+            std::fprintf(stderr, "found %zu: %s, wanted %s\n", i, found->rows[i].name.c_str(), order[i]), ++failures;
+    const auto* mario = Row(found, "Mario");
+    CHECK(mario && mario->is_friend && mario->can_befriend && mario->can_challenge);
+    const auto* wario = Row(found, "Wario");
+    CHECK(wario && wario->presence == Presence::Offline && wario->status == "Offline" && !wario->can_challenge
+          && wario->blocked == "Offline" && wario->can_befriend && !wario->is_friend);
+    const auto* peach = Row(found, "Peach");
+    CHECK(peach && peach->discord && !peach->can_befriend && peach->can_challenge);
+    const auto* bros = Row(found, "Mario Bros");
+    CHECK(bros && !bros->can_challenge && bros->blocked == "Do not disturb" && bros->can_befriend);
+    CHECK(FindRow(model, "p42") == wario);
+
+    context.found.clear();
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    found = Section(model, OnlinePanelSection::Id::Found);
+    CHECK(found && found->rows.empty() && found->empty == "Nobody found for \"ar\".");
+
+    context.found = {Player(42, "Wario")};
+    context.found_missing = true;
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    found = Section(model, OnlinePanelSection::Id::Found);
+    CHECK(found && found->rows.empty() && found->empty == "This server can't find players yet.");
+}
+
 int main()
 {
     TestPlayer();
@@ -939,6 +997,7 @@ int main()
     TestSet();
     TestChallengeRules();
     TestSearch();
+    TestFound();
     if (failures)
     {
         std::fprintf(stderr, "%d online panel checks failed\n", failures);

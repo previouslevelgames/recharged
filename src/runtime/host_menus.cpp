@@ -67,6 +67,31 @@ bool Pressed(std::initializer_list<ImGuiKey> keys, bool repeat = true)
     return false;
 }
 
+// The characters typed this frame (ImGui's queue), in UTF-8.
+std::string TypedText(const ImGuiIO& io)
+{
+    std::string text;
+    for (const ImWchar wide : io.InputQueueCharacters) {
+        const auto c = static_cast<std::uint32_t>(wide);
+        if (c < 0x80) text += char(c);
+        else if (c < 0x800) {
+            text += char(0xC0 | (c >> 6));
+            text += char(0x80 | (c & 0x3F));
+        } else if (c >= 0xD800 && c < 0xE000) continue; // half a pair: none
+        else if (c < 0x10000) {
+            text += char(0xE0 | (c >> 12));
+            text += char(0x80 | ((c >> 6) & 0x3F));
+            text += char(0x80 | (c & 0x3F));
+        } else {
+            text += char(0xF0 | (c >> 18));
+            text += char(0x80 | ((c >> 12) & 0x3F));
+            text += char(0x80 | ((c >> 6) & 0x3F));
+            text += char(0x80 | (c & 0x3F));
+        }
+    }
+    return text;
+}
+
 // One of them held long enough that it repeats.
 bool Repeating(std::initializer_list<ImGuiKey> keys)
 {
@@ -86,6 +111,7 @@ bool OnlinePage(ui::PageId id)
     case ui::PageId::Rematch:
     case ui::PageId::Friends:
     case ui::PageId::Random:
+    case ui::PageId::FindPlayer:
     case ui::PageId::Profile:
     case ui::PageId::Player:
     case ui::PageId::Setup:
@@ -296,12 +322,13 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
     // opens that category of the page under the menu the first time it opens
     // (with RECHARGED_CAPTURE_PANEL, without any key); play ONLINE → PLAY,
     // friends, random or rematch that page of it (with
-    // RECHARGED_CAPTURE_ONLINE's sample).
+    // RECHARGED_CAPTURE_ONLINE's sample); find:NAME FIND A PLAYER with NAME typed.
     else if (const char* page = std::getenv("RECHARGED_CAPTURE_PAGE"); page && *page && !capturePageShown_) {
         capturePageShown_ = true;
         const std::string_view text(page);
         const auto colon = text.find(':');
         const int category = colon == std::string_view::npos ? 0 : std::atoi(page + colon + 1);
+        const std::string after = colon == std::string_view::npos ? std::string() : std::string(text.substr(colon + 1));
         const auto name = text.substr(0, colon);
         if (name == "settings" || name == "gameplay") {
             Push(ui::PageId::Options);
@@ -314,6 +341,14 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
                 Push(name == "friends" ? ui::PageId::Friends
                      : name == "random" ? ui::PageId::Random
                                         : ui::PageId::Rematch);
+        }
+        else if (name == "find") {
+            Push(ui::PageId::Online);
+            Push(ui::PageId::Play);
+            Push(ui::PageId::Friends);
+            Push(ui::PageId::FindPlayer);
+            pageState_.find = {};
+            pageState_.find.typed = pageState_.find.looked_for = after;
         }
     }
     // Over a match in play the game pauses (not a network match: it can't).
@@ -649,6 +684,7 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
         lastPointer_.reset();
         pointerHand_ = -1;
     } else if (!wantInput && input_.PagesOpen()) input_.ClosePages();
+    input_.SetTyping(wantInput && ui::PageTakesText(pages_.back().id));
     if (wantInput || pages_.empty()) pausePress_ = false;
 
     // The TV: over the pause menu (not while it goes), with a page, or for
@@ -837,6 +873,8 @@ HostMenus::ModelNeeds HostMenus::Needs() const
     const ui::PageId top = pages_.empty() ? ui::PageId::Menu : pages_.back().id;
     needs.leaderboard = top == ui::PageId::Leaderboard || top == ui::PageId::Ranked || top == ui::PageId::Profile;
     needs.stats = top == ui::PageId::Profile;
+    if (std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return page.id == ui::PageId::FindPlayer; }))
+        needs.find_players = pageState_.find.looked_for;
     needs.settings = !pages_.empty()
         && (pages_.back().id == ui::PageId::Settings || pages_.back().id == ui::PageId::Training);
     return needs;
@@ -907,13 +945,28 @@ ui::Input HostMenus::ReadInput()
     in.down = Pressed({ImGuiKey_DownArrow, ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown});
     in.left = Pressed({ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft});
     in.right = Pressed({ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight});
-    in.accept = Pressed({ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space, ImGuiKey_GamepadFaceDown}, false);
-    in.back = Pressed({ImGuiKey_Escape, ImGuiKey_Backspace, ImGuiKey_GamepadFaceRight}, false)
-        || (mouse && ImGui::IsMouseClicked(ImGuiMouseButton_Right));
+    // A page that takes text (FIND A PLAYER) gets what is typed: Space, Q,
+    // E, Tab and - type there, Backspace erases; Return and Escape stay.
+    const bool typing = !pages_.empty() && ui::PageTakesText(pages_.back().id);
+    if (typing) {
+        in.accept = Pressed({ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_GamepadFaceDown}, false);
+        in.back = Pressed({ImGuiKey_Escape, ImGuiKey_GamepadFaceRight}, false);
+        in.erase = Pressed({ImGuiKey_Backspace});
+        in.typed = TypedText(io);
+    } else {
+        in.accept = Pressed({ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space, ImGuiKey_GamepadFaceDown}, false);
+        in.back = Pressed({ImGuiKey_Escape, ImGuiKey_Backspace, ImGuiKey_GamepadFaceRight}, false);
+    }
+    in.back = in.back || (mouse && ImGui::IsMouseClicked(ImGuiMouseButton_Right));
     in.resume = Pressed({ImGuiKey_GamepadFaceLeft}, false);
     // The categories beside: - and + (the keyboard's - and Tab), Q and E.
-    in.previous = Pressed({ImGuiKey_GamepadL1, ImGuiKey_Minus, ImGuiKey_Q, ImGuiKey_PageUp}, false);
-    in.next = Pressed({ImGuiKey_GamepadR1, ImGuiKey_Tab, ImGuiKey_E, ImGuiKey_PageDown}, false);
+    if (typing) {
+        in.previous = Pressed({ImGuiKey_GamepadL1, ImGuiKey_PageUp}, false);
+        in.next = Pressed({ImGuiKey_GamepadR1, ImGuiKey_PageDown}, false);
+    } else {
+        in.previous = Pressed({ImGuiKey_GamepadL1, ImGuiKey_Minus, ImGuiKey_Q, ImGuiKey_PageUp}, false);
+        in.next = Pressed({ImGuiKey_GamepadR1, ImGuiKey_Tab, ImGuiKey_E, ImGuiKey_PageDown}, false);
+    }
     in.repeat = Repeating({ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadRight,
                            ImGuiKey_GamepadLStickLeft, ImGuiKey_GamepadLStickRight});
     return in;

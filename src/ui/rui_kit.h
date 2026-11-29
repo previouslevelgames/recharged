@@ -150,6 +150,11 @@ struct Input
     bool resume = false; // the game's pause button (1, the keyboard's Z)
     bool previous = false, next = false; // -, +, Q, E: the category beside
     bool repeat = false; // left or right held long enough to repeat (a slider's change is live)
+    // While a page takes text (PageTakesText): what the keyboard typed this
+    // frame (UTF-8), and Backspace (repeating), which then erases instead of
+    // going back. Space, Q, E, Tab and - type there too.
+    std::string typed;
+    bool erase = false;
 };
 
 // What a page shows starts under the header, at kContentTop.
@@ -265,6 +270,12 @@ public:
     bool Plate(const char* label, const char* about = nullptr, bool enabled = true, const char* value = nullptr);
     // A row whose value is text, pressed as a plate (a page beside).
     bool Row(const char* label, const char* value, const char* about = nullptr);
+    // A line the keyboard types into: its label at the left, `text` in a box
+    // at the right (`placeholder` greyed while it is empty), the caret while
+    // lit. What is typed (Input::typed, erase) goes in wherever the lit item
+    // is, and lights it; at most `max` characters. True when Return is
+    // pressed on it.
+    bool TextField(const char* label, std::string& text, const char* placeholder, std::size_t max);
     // A value in `bars` bars from `min` to `max` in `step`s, shown as `text`;
     // the new value when changed.
     std::optional<int> Bars(const char* label, int value, int min, int max, int step, int bars, const char* text,

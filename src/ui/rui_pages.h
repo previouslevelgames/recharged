@@ -13,8 +13,8 @@
 // F1); the OPTIONS hub (the main menu's OPTIONS, the Recharged menu's) with
 // GAMEPLAY and SETTINGS (SETTINGS' SOUND and DISPLAY are what the pause menu's
 // Audio and Visual Options open); the ONLINE hub (the main menu's globe, the
-// Recharged menu's) with the player's set, PLAY (FRIENDS, RANDOM OPPONENT,
-// RANKED; a player's page and a challenge's setup), PROFILE (records and
+// Recharged menu's) with the player's set, PLAY (RANKED MATCH, PRIVATE MATCH
+// with FIND A PLAYER; a player's page and a challenge's setup), PROFILE (records and
 // friends), LEADERBOARD and TOURNAMENT (over the trophy room); and the
 // prompt over everything (a challenge, a set's end). They draw from a
 // model the host fills each frame (the overlay's: overlay/game_overlay.h) and
@@ -29,9 +29,9 @@ enum class PageId
     Settings,    // the display (the game's match camera first), the sound, the controllers, the rest
     Quit,        // QUIT RECHARGED: are you sure?
     Online,      // the hub: the player's set, PLAY, PROFILE, LEADERBOARD (and WII ONLINE from the main menu)
-    Play,        // FRIENDS, RANDOM OPPONENT, RANKED (and REMATCH <name> after a set)
+    Play,        // RANKED MATCH, PRIVATE MATCH (and REMATCH <name> after a set)
     Rematch,     // the last set this game played, asked for again
-    Friends,     // the friends online and the last opponents of a set, to challenge
+    Friends,     // PRIVATE MATCH: all of the friends, FIND A PLAYER, the last opponents of a set
     Random,      // the search for an opponent, Do not disturb
     Profile,     // the player, their records and all their friends
     Player,      // one player (the page's key): challenge, friend
@@ -45,6 +45,7 @@ enum class PageId
     Tournament,  // over the trophy room: the tournament (key: its id, empty for the player's), the next set, READY and BRACKET
     Bracket,     // the tournament's bracket (the player's pool)
     Training,    // a training match's options (the pause menu's TRAINING OPTIONS)
+    FindPlayer,  // FIND A PLAYER: a name typed, the players found, each to their page
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual
@@ -146,6 +147,13 @@ struct PageModel
 struct PageState
 {
     overlay::OnlinePanelState online;
+    // FIND A PLAYER: the name as typed, the part of it looked for (empty:
+    // nothing yet) and when the typing last changed it (ImGui's clock).
+    struct Find
+    {
+        std::string typed, looked_for;
+        double changed = 0.0;
+    } find;
 };
 
 // What the player did on a page this frame.
@@ -184,6 +192,9 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
 std::vector<std::string> PageCategories(PageId id);
 // Whether it is shown in the wide TV (those with categories, and the long ones).
 bool PageWide(PageId id);
+// Whether it takes text from the keyboard (FIND A PLAYER's name): Input::typed
+// and erase, and its keys don't go back or switch categories.
+bool PageTakesText(PageId id);
 // Whether its TV is as short as its items (a question, the match menu), with
 // no footer: its answers are on its screen, B is the way back.
 bool PageCompact(PageId id);

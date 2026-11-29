@@ -819,6 +819,82 @@ bool List::Row(const char* label, const char* value, const char* about)
     return Pressed(slot, true);
 }
 
+namespace
+{
+// The characters of UTF-8 text, and where its last one starts.
+std::size_t Utf8Count(const std::string& text)
+{
+    return std::size_t(std::count_if(text.begin(), text.end(), [](char c) { return (c & 0xC0) != 0x80; }));
+}
+std::size_t LastUtf8(const std::string& text)
+{
+    std::size_t at = text.size();
+    while (at > 0 && (text[--at] & 0xC0) == 0x80) {}
+    return at;
+}
+} // namespace
+
+bool List::TextField(const char* label, std::string& text, const char* placeholder, std::size_t max)
+{
+    Slot slot = ValueRow(label, nullptr);
+    // What is typed goes in, a character at a time (no control characters),
+    // up to `max`; Backspace takes the last one off.
+    bool changed = false;
+    for (std::size_t at = 0; at < in_.typed.size();)
+    {
+        std::size_t next = at + 1;
+        while (next < in_.typed.size() && (in_.typed[next] & 0xC0) == 0x80) ++next;
+        const unsigned char first = static_cast<unsigned char>(in_.typed[at]);
+        if (first >= 0x20 && first != 0x7F && Utf8Count(text) < max)
+        {
+            text.append(in_.typed, at, next - at);
+            changed = true;
+        }
+        at = next;
+    }
+    if (in_.erase && !text.empty())
+    {
+        text.erase(LastUtf8(text));
+        changed = true;
+    }
+    if (changed && !slot.lit)
+    {
+        state_.lit = slot.index;
+        state_.reveal = true;
+        slot.lit = true;
+    }
+    // The box from after the label to the row's right end; the text's end
+    // shows when it is longer than the box.
+    const float mid = (slot.top + slot.bottom) * 0.5f;
+    const std::string upper = Upper(label);
+    const float x0 = rows_.x0 + 24.0f + p_.TextWidth(fonts_.row, kRowSize, upper.c_str()) + 32.0f;
+    const float x1 = rows_.x1 - 18.0f, y0 = slot.top + 12.0f, y1 = slot.bottom - 12.0f;
+    p_.Rect(x0, y0, x1, y1, p_.Col(4, 8, 10, slot.lit ? 235 : 190), 8.0f);
+    p_.Frame(x0, y0, x1, y1, slot.lit ? p_.Col(255, 214, 80) : p_.Col(240, 240, 240, 90), 8.0f, 2.0f);
+    const float size = kRowSize * 0.9f, room = x1 - x0 - 40.0f;
+    if (text.empty())
+    {
+        if (placeholder) p_.Text(fonts_.row, size, x0 + 18.0f, mid, placeholder, p_.Col(170, 180, 186, 150), 0, 0.0f, 0.0f);
+    }
+    std::size_t from = 0;
+    while (from < text.size() && p_.TextWidth(fonts_.row, size, text.c_str() + from) > room)
+    {
+        ++from;
+        while (from < text.size() && (text[from] & 0xC0) == 0x80) ++from;
+    }
+    const char* shown = text.c_str() + from;
+    if (*shown) p_.Text(fonts_.row, size, x0 + 18.0f, mid, shown, p_.Col(255, 255, 255), p_.Col(6, 6, 6), 2.0f, 0.0f);
+    // The caret, blinking, while lit.
+    if (slot.lit && std::fmod(ImGui::GetTime(), 1.0) < 0.6)
+    {
+        const float x = x0 + 18.0f + (*shown ? p_.TextWidth(fonts_.row, size, shown) + 3.0f : 0.0f);
+        p_.Rect(x, mid - size * 0.42f, x + 3.0f, mid + size * 0.42f, p_.Col(255, 214, 80));
+    }
+    const bool submitted = slot.lit && in_.accept;
+    if (submitted) Play(Sound::Select);
+    return submitted;
+}
+
 std::optional<int> List::Bars(const char* label, int value, int min, int max, int step, int bars, const char* text,
                               const char* about)
 {

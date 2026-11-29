@@ -234,8 +234,23 @@ void MenuInput::OpenPages(int channel, bool pause)
     if (pause && PressPause()) nextPause_ = Clock::now() + kPauseRetry;
 }
 
+void MenuInput::SetTyping(bool typing)
+{
+    typing = typing && pages_;
+    if (typing == typing_) return;
+    typing_ = typing;
+    platform::SetHotkeysTyping(typing);
+#if !defined(__SWITCH__) // no keyboard on the Switch
+    if (window_) {
+        if (typing) SDL_StartTextInput(window_);
+        else SDL_StopTextInput(window_);
+    }
+#endif
+}
+
 void MenuInput::ClosePages()
 {
+    SetTyping(false);
     if (!pages_) return;
     pages_ = false;
     pausePresses_ = 0;

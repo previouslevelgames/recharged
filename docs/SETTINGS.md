@@ -362,7 +362,8 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   choose there; from another menu it goes on once you are back on the main
   menu or the online menu, and until then **RANKED MATCH** opens a page with
   **STOP**),
-  **PRIVATE MATCH** (the friends who have Recharged open and your last
+  **PRIVATE MATCH** (your friends, online or not; **FIND A PLAYER**, which
+  finds anyone by a name typed, as forgiving as it can be; and your last
   opponents of a set who aren't friends; a player's page challenges them or
   keeps them as a friend), and
   after a set played in this game **REMATCH** with your opponent's name (the

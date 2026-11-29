@@ -18,7 +18,8 @@ works as on the Wii, with friend codes, ranked matches and rankings.
    game's Recharged Game Menu (**ONLINE** → **LEADERBOARD**).
 2. In the game, press **F1** (or HOME) for the **Recharged Game Menu**: its
    **ONLINE** has your set; its **QUICK PLAY** → **PRIVATE MATCH** has
-   your friends online and your recent opponents. Challenge one there. The game shows the key in the
+   your friends and your recent opponents, and **FIND A PLAYER** finds anyone
+   else by name. Challenge one there. The game shows the key in the
    corner while it is in its menus.
 3. They accept on a card over their game, or, with only the launcher open,
    in a dialog there.
@@ -61,10 +62,17 @@ with the score.
   bottom of **QUICK PLAY**, on until you switch it off): then only
   players they keep as friends, and their Discord friends, can.
 - A player's screen in the Recharged Game Menu also adds them to your friends or
-  takes them off. **PRIVATE MATCH** lists your friends who are online and, under
-  them, the last five players you played a set against who aren't friends
-  yet, online or not: challenge them again or add them. Nobody else is
-  listed: who is online stays private.
+  takes them off. **PRIVATE MATCH** lists your friends, those online first,
+  then **FIND A PLAYER** and, under it, the last five players you played a
+  set against who aren't friends yet, online or not: challenge them again or
+  add them.
+- **FIND A PLAYER** finds anyone who has signed in to Recharged: type their
+  name, a part of it, their Discord username or their whole friend code
+  (with a keyboard). Letter case, accents, spaces and marks don't count
+  ("mario bros" finds "Mário_Bros"), and from four letters on a typo or two
+  is forgiven ("mairo" finds "Mario"). The players found show whether they
+  are online; their screen adds them as a friend, or challenges them unless
+  they are on **Do not disturb**. Nobody is listed without a search.
 - A chime plays when someone challenges you or accepts your challenge, and
   the window flashes while it is in the background, so a challenge isn't
   missed.

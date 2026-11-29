@@ -237,8 +237,19 @@
   },
   "friends": {
     "title": "PRIVATE MATCH",
+    "friends": "FRIENDS",
     "recent": "RECENT OPPONENTS",
     "no_recent": "Nobody yet: the players you play a set against show here."
+  },
+  "find": {
+    "title": "FIND A PLAYER",
+    "name": "Name",
+    "placeholder": "A player's name",
+    "hint": "Type a player's name, a part of it, their Discord username or their friend code. Their page adds them as a friend or challenges them.",
+    "players": "PLAYERS",
+    "searching": "Searching…",
+    "nobody": "Nobody found for \"{{name}}\".",
+    "missing": "This server can't find players yet."
   },
   "random": {
     "title": "UNRANKED MATCH",

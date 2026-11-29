@@ -632,9 +632,10 @@ void DrawRematch(const PageModel& model, PageState& state, List& list, PageActio
 }
 
 // A section of the online lists: a player who can be challenged now opens
-// the match's setup, any other their page (why not, and the friend buttons).
+// the match's setup, any other their page (why not, and the friend buttons);
+// `to_page`: every player opens their page.
 void DrawSection(const PageModel& model, PageState& state, List& list, PageActions& actions,
-                 overlay::OnlinePanelSection::Id id)
+                 overlay::OnlinePanelSection::Id id, bool to_page = false)
 {
     const auto& online = model.overlay.online;
     if (online.signed_out)
@@ -657,7 +658,8 @@ void DrawSection(const PageModel& model, PageState& state, List& list, PageActio
             if (list.PlayerRow(person, row.name.c_str(), row.status.c_str(), ToneOf(row.tone),
                                row.version.empty() ? nullptr : row.version.c_str(), nullptr))
             {
-                if (row.can_challenge && !online.presets.empty()) OpenSetup(model, state, actions, row.key);
+                if (!to_page && row.can_challenge && !online.presets.empty())
+                    OpenSetup(model, state, actions, row.key);
                 else
                 {
                     actions.open = PageId::Player;
@@ -668,8 +670,10 @@ void DrawSection(const PageModel& model, PageState& state, List& list, PageActio
     }
 }
 
-// PRIVATE MATCH: the friends online, then the last opponents of a set who aren't
-// friends (to challenge again, or keep as a friend), each from their page.
+// PRIVATE MATCH: all of the friends (those online first, the others as
+// offline), FIND A PLAYER to add or challenge anyone else, then the last
+// opponents of a set who aren't friends (to challenge again, or keep as a
+// friend), each from their page.
 void DrawFriends(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
@@ -679,10 +683,49 @@ void DrawFriends(const PageModel& model, PageState& state, List& list, PageActio
         return;
     }
     if (!online.note.empty()) list.Note(online.note.c_str());
-    list.Caption(T("menus.players.online_now"));
-    DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Online);
+    list.Caption(T("menus.friends.friends"));
+    DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Friends);
+#if !defined(__SWITCH__) // a name is typed on a keyboard
+    if (list.Plate(T("menus.find.title")))
+    {
+        actions.open = PageId::FindPlayer;
+        state.find = {};
+    }
+#endif
     list.Caption(T("menus.friends.recent"));
     DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Recent);
+}
+
+// FIND A PLAYER: a name typed (looked for once the typing pauses, or at
+// Return), then the players the server finds by it, online or not, each to
+// their page (CHALLENGE, ADD FRIEND). The server forgives how it is written:
+// letter case, accents, spaces, a part of the name, a typo.
+void DrawFindPlayer(const PageModel& model, PageState& state, List& list, PageActions& actions)
+{
+    const auto& online = model.overlay.online;
+    if (online.signed_out)
+    {
+        DrawNoProfile(list);
+        return;
+    }
+    auto& find = state.find;
+    const double now = ImGui::GetTime();
+    const std::string before = find.typed;
+    const bool submitted = list.TextField(T("menus.find.name"), find.typed, T("menus.find.placeholder"), 32);
+    if (find.typed != before) find.changed = now;
+    // What is looked for: the name as typed, trimmed.
+    std::string name = find.typed;
+    name.erase(0, name.find_first_not_of(' '));
+    name.erase(name.find_last_not_of(' ') + 1);
+    if (name.empty()) find.looked_for.clear();
+    else if (name != find.looked_for && (submitted || now - find.changed >= 0.4)) find.looked_for = name;
+    if (find.looked_for.empty())
+    {
+        list.Note(T("menus.find.hint"));
+        return;
+    }
+    list.Caption(T("menus.find.players"));
+    DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Found, true);
 }
 
 // UNRANKED MATCH: the search (its setup: the rules, FIND NOW); the
@@ -1179,6 +1222,7 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Rematch: return T("menus.rematch.title");
     case PageId::Friends: return T("menus.friends.title");
     case PageId::Random: return T("menus.random.title");
+    case PageId::FindPlayer: return T("menus.find.title");
     case PageId::Profile: return T("menus.profile.title");
     case PageId::Player:
         if (const auto* row = overlay::FindRow(model.overlay.online, key)) return row->name;
@@ -1237,6 +1281,8 @@ bool PageWide(PageId id)
 
 bool PageCompact(PageId id) { return id == PageId::Prompt || id == PageId::Match || id == PageId::Forfeit; }
 
+bool PageTakesText(PageId id) { return id == PageId::FindPlayer; }
+
 void DrawPage(PageId id, int category, const std::string& key, const PageModel& model, PageState& state, List& list,
               PageActions& actions)
 {
@@ -1269,6 +1315,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::Match: DrawMatch(list, actions); break;
     case PageId::Forfeit: DrawForfeit(model, list, actions); break;
     case PageId::Training: DrawTraining(model, list, actions); break;
+    case PageId::FindPlayer: DrawFindPlayer(model, state, list, actions); break;
     }
 }
 } // namespace mscharged::ui

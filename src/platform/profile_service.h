@@ -728,6 +728,11 @@ public:
     // signed in to Recharged, as the lists show players, each with its
     // discord_id; at most 200 at once.
     std::vector<ProfilePlayer> PlayersByDiscord(const std::vector<std::string>& discord_ids);
+    // The players a search for `name` finds (1 to 32 characters): by name,
+    // Discord username or friend code, forgiving letter case, accents,
+    // spaces, a part of the name and typos; as the lists show them, the best
+    // matches first; at most 20 (servers from 1.3.8; 404 before).
+    std::vector<ProfilePlayer> FindPlayers(const std::string& name);
     ReadyAnswer Ready(std::int64_t match, std::int64_t profile_id, const std::string& rules_hash);
     ProfileMatch Report(std::int64_t match, const std::vector<MatchGame>& games);
     // The player gives the set up while it plays: the games played to the end

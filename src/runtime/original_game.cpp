@@ -3157,9 +3157,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             return overlayPictures.Images()(key);
         };
         // `online` and `settings`: those parts are built (they cost; the rest
-        // of the model stays as made); `leaderboard`: it shows, its data is fetched.
+        // of the model stays as made); `leaderboard`: it shows, its data is
+        // fetched; `find`: FIND A PLAYER looks for players by that part of a
+        // name (empty: it doesn't).
         auto buildOverlayModel=[&](mscharged::overlay::GameOverlayModel& model,bool leaderboard,bool online=true,
-                                   bool settings=true,bool stats=false) {
+                                   bool settings=true,bool stats=false,const std::string& find={}) {
             namespace ov=mscharged::overlay;
             // Competitive play that started after the overlay: its data from now on.
             if(!panelFeed && competitive && !panelFeedLate) {
@@ -3210,6 +3212,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         +std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now()
                             -snapshot.fetched).count());
                 context.loading=panelFeed && !snapshot.loaded;
+                // FIND A PLAYER's players, once the answer is for its name.
+                context.find_name=find;
+                context.found_missing=snapshot.found_missing;
+                context.found_answered=!find.empty() && snapshot.found_name==find;
+                if(context.found_answered) context.found=snapshot.found;
                 // Without a player profile the tab invites to make one.
                 context.signed_out=!panelFeed;
                 if(panelFeed && !snapshot.error.empty()) {
@@ -3301,6 +3308,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             if(panelFeed) panelFeed->WantLeaderboard(leaderboard);
             if(panelFeed) panelFeed->WantStats(stats);
+            if(panelFeed) panelFeed->FindPlayers(online ? find : std::string());
             if(ownMiiFace.valid() && ownMiiFace.wait_for(std::chrono::seconds(0))==std::future_status::ready)
                 if(const auto face=ownMiiFace.get())
                     ownMiiTexture=aurora_imgui_add_texture(std::uint32_t(face->width),std::uint32_t(face->height),
@@ -3563,7 +3571,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         if(hostOverlay && menuInput && menuSnapshot && menuCommand) {
             mscharged::runtime::HostMenus::Host menusHost;
             menusHost.model=[&](mscharged::ui::PageModel& model,const mscharged::runtime::HostMenus::ModelNeeds& needs) {
-                buildOverlayModel(model.overlay,needs.leaderboard,needs.online,needs.settings,needs.stats);
+                buildOverlayModel(model.overlay,needs.leaderboard,needs.online,needs.settings,needs.stats,
+                                  needs.find_players);
                 if(menuSamples.online) SampleOnline(model.overlay,menuSamples.variant);
                 model.set_match=competitive && competitive->CurrentSet().has_value();
                 model.tournament_match=model.set_match && tournamentSetOn;

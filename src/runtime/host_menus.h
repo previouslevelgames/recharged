@@ -66,6 +66,9 @@ public:
         bool leaderboard = false; // the leaderboard shows (its data is fetched)
         bool stats = false;       // the player's records show (they are fetched)
         bool settings = false;    // the settings: the Settings or Training page shows
+        // FIND A PLAYER looks for players by this part of a name (empty: it
+        // doesn't): while its page is in the stack.
+        std::string find_players;
     };
     // The host's side: each frame's model of the pages, and what to do with
     // a change of its settings and options.

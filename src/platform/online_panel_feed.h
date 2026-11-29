@@ -53,6 +53,10 @@ public:
     // The player's profile is shown: their records come with the lists (at
     // once when it opens).
     void WantStats(bool want);
+    // The FIND A PLAYER page's search, a name as typed: its players come
+    // with the lists, asked again with each (at once when it changes);
+    // empty: none.
+    void FindPlayers(std::string name);
     // The Miis of the player's WFC profiles (profile id, the Mii's 74-byte
     // record), sent to the server once with the next answers, so others'
     // menus show them; a server without Miis (before 1.2.22) is not asked again.
@@ -92,6 +96,12 @@ public:
         std::optional<PlayerStats> stats;
         bool stats_missing = false;
         std::chrono::steady_clock::time_point stats_fetched{};
+        // FindPlayers' players and the name they were found by (empty before
+        // the first answer); `found_missing` for a server that can't find
+        // players (before 1.3.8).
+        std::string found_name;
+        std::vector<ProfilePlayer> found;
+        bool found_missing = false;
     };
     Snapshot Latest();
 
@@ -138,6 +148,7 @@ private:
     // The player's Miis to send, until sent (or the server has no Miis).
     std::vector<UploadedMii> own_miis_;
     std::string activity_ = "game", match_kind_;
+    std::string find_name_; // what FindPlayers looks for
     std::string challenge_rules_;
     std::shared_ptr<class HttpCancel> cancel_;
     struct Pending

@@ -375,6 +375,9 @@ void Requests()
         {"POST /api/v1/discord/token", 400, R"({"error":"Discord refused: connect Discord again"})"},
         {"POST /api/v1/players/discord", 200,
          R"({"players":[{"id":8,"name":"Sam","online":true,"discord_id":"41771983423143937"}]})"},
+        // FIND A PLAYER (1.3.8): the name in the query, escaped.
+        {"GET /api/v1/players/search?q=Bo%20B%C3%B6", 200,
+         R"({"players":[{"id":9,"name":"Bo B\u00f6","online":false,"friend":false,"do_not_disturb":true}]})"},
         // A Discord sign-in that brings the Discord SDK's tokens (1.2.1).
         {"GET /api/v1/sign-in/abc", 200,
          R"({"status":"signed_in","token":"t2","player":{"id":7,"name":"Nelly","discord":"nelly","test":false},)"
@@ -483,6 +486,9 @@ void Requests()
         }
         const auto found = api.PlayersByDiscord({"41771983423143937", "123"});
         CHECK(found.size() == 1 && found[0].id == 8 && found[0].online && found[0].discord_id == "41771983423143937");
+        const auto named = api.FindPlayers("Bo B\xC3\xB6");
+        CHECK(named.size() == 1 && named[0].id == 9 && named[0].name == "Bo B\xC3\xB6" && !named[0].online
+              && !named[0].is_friend && named[0].do_not_disturb);
         const auto with_discord = api.PollSignIn("abc");
         CHECK(with_discord.status == SignInResult::Status::SignedIn && with_discord.token == "t2" && with_discord.discord
               && with_discord.discord->access_token == "a2" && with_discord.discord->refresh_token == "r2"
@@ -528,8 +534,9 @@ void Requests()
         CHECK(sent[19].body == R"({"code":"c0de","code_verifier":"v","redirect_uri":"http://127.0.0.1:5000/callback"})");
         CHECK(sent[20].body == R"({"refresh_token":"old"})");
         CHECK(sent[21].body == R"({"ids":["41771983423143937","123"]})");
-        CHECK(sent[24].body == R"({"available":true})" && sent[24].content_type == "application/json");
-        CHECK(sent[25].body == R"({"profile_id":1000000004})" && sent[26].body.empty());
+        CHECK(sent[22].body.empty() && sent[22].authorization == "Bearer t0k3n");
+        CHECK(sent[25].body == R"({"available":true})" && sent[25].content_type == "application/json");
+        CHECK(sent[26].body == R"({"profile_id":1000000004})" && sent[27].body.empty());
     }
 
     // Unencrypted only for addresses ProfileServerAddress lets through.
