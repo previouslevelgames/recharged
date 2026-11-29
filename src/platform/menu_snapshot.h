@@ -105,6 +105,18 @@ struct ChargedMenuSnapshot
     // The match is a training one (offline): its pause menu's Statistics are
     // TRAINING OPTIONS (tweak patch 0095), which Recharged's pause menu says.
     int training;
+    // The game's LEADERBOARD is on top: it shows mariostrikers.gg's ladder
+    // once the host gives it (charged_menu_ladder, tweak patch 0101).
+    int leaderboard;
+};
+
+// A row of mariostrikers.gg's ladder for the game's LEADERBOARD: its place,
+// the player's name on the site (UTF-8), rating, wins and losses.
+struct ChargedLadderRow
+{
+    int place;
+    char name[64];
+    int rating, wins, losses;
 };
 
 enum ChargedMenu
@@ -213,6 +225,11 @@ typedef bool (*ChargedMenuTextureObjectsFunction)(unsigned texture, const void**
 // Game module entry: queues `command` for the game's next frame; false when
 // `size` does not match or the queue is full.
 typedef bool (*ChargedMenuCommandFunction)(const struct ChargedMenuCommand* command, unsigned size);
+// Game module entry: the ladder the game's LEADERBOARD shows from now on,
+// its `count` rows copied, the player's own `you` (-1: not on it); a negative
+// `count` gives the game its own boards again. False when `size` does not
+// match this build's row.
+typedef bool (*ChargedMenuLadderFunction)(const struct ChargedLadderRow* rows, int count, int you, unsigned size);
 #ifdef __cplusplus
 }
 

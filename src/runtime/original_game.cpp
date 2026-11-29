@@ -1642,6 +1642,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::FindNativeModuleSymbol(module,"charged_menu_texture_objects"));
         auto menuCommand=reinterpret_cast<ChargedMenuCommandFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_menu_command"));
+        // The game's LEADERBOARD: mariostrikers.gg's ladder in place of its
+        // boards (tweak patch 0101).
+        auto menuLadder=reinterpret_cast<ChargedMenuLadderFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_menu_ladder"));
         std::optional<mscharged::platform::DiscordPresence> discordPresence;
         std::optional<mscharged::platform::GamePresence> gamePresence;
         const bool discordOwnApplication=!launch.settings.discord_application_id.empty();
@@ -3199,6 +3203,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(key.rfind("miidata:",0)==0) return ImTextureID(miiHeads.Head(key));
             return overlayPictures.Images()(key);
         };
+        // The game's LEADERBOARD shows (tweak patch 0101): the leaderboards
+        // are fetched for it, and its ladder is looked at now and then; what
+        // it was last given (`sent`: the ladder's rows, none for its own
+        // boards).
+        struct {
+            bool shown=false;
+            std::chrono::steady_clock::time_point next{};
+            bool given=false;
+            std::optional<std::vector<ChargedLadderRow>> sent;
+            int you=-1;
+        } gameLadder;
         // `online` and `settings`: those parts are built (they cost; the rest
         // of the model stays as made); `leaderboard`: it shows, its data is
         // fetched; `find`: FIND A PLAYER looks for players by that part of a
@@ -3354,7 +3369,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 model.online.stats=snapshot.stats;
                 model.online.stats_missing=snapshot.stats_missing;
             }
-            if(panelFeed) panelFeed->WantLeaderboard(leaderboard);
+            if(panelFeed) panelFeed->WantLeaderboard(leaderboard || gameLadder.shown);
             if(panelFeed) panelFeed->WantStats(stats);
             if(panelFeed) panelFeed->FindPlayers(online ? find : std::string());
             if(ownMiiFace.valid() && ownMiiFace.wait_for(std::chrono::seconds(0))==std::future_status::ready)
@@ -4229,6 +4244,50 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 const bool known=menuSnapshot(&menu,sizeof menu);
                 if(known && menuSamples.match) menu.network_match=CHARGED_NETWORK_ONLINE;
                 hostMenus->Service(known ? &menu : nullptr,now);
+                // The game's LEADERBOARD: the leaderboards fetched while it
+                // shows, and mariostrikers.gg's ladder sent as it changes
+                // (none: the game's own boards).
+                if(menuLadder && panelFeed) {
+                    const bool shown=known && menu.leaderboard;
+                    if(shown!=gameLadder.shown) {
+                        gameLadder.shown=shown;
+                        panelFeed->WantLeaderboard(shown);
+                    }
+                    if(shown && now>=gameLadder.next) {
+                        gameLadder.next=now+std::chrono::milliseconds(500);
+                        const auto snapshot=panelFeed->Latest();
+                        std::optional<std::vector<ChargedLadderRow>> rows;
+                        int you=-1;
+                        if(snapshot.leaderboard && snapshot.leaderboard->mariostrikers) {
+                            rows.emplace();
+                            for(const auto& row:snapshot.leaderboard->mariostrikers->rows) {
+                                ChargedLadderRow out{};
+                                out.place=row.position;
+                                std::snprintf(out.name,sizeof out.name,"%s",row.name.c_str());
+                                out.rating=row.elo;
+                                out.wins=row.wins;
+                                out.losses=row.losses;
+                                if(row.you) you=int(rows->size());
+                                rows->push_back(out);
+                            }
+                        }
+                        // (Before the first answer, the game's rows stay.)
+                        const bool answered=snapshot.leaderboard || snapshot.leaderboard_missing;
+                        const auto same=[](const auto& a,const auto& b) {
+                            return a.size()==b.size()
+                                && (a.empty() || std::memcmp(a.data(),b.data(),a.size()*sizeof a[0])==0);
+                        };
+                        const bool changed=!gameLadder.given || rows.has_value()!=gameLadder.sent.has_value()
+                            || (rows && (!same(*gameLadder.sent,*rows) || you!=gameLadder.you));
+                        if(answered && changed
+                           && menuLadder(rows ? rows->data() : nullptr,rows ? int(rows->size()) : -1,you,
+                                         sizeof(ChargedLadderRow))) {
+                            gameLadder.given=true;
+                            gameLadder.sent=std::move(rows);
+                            gameLadder.you=you;
+                        }
+                    }
+                }
                 if(forfeitWaits && (competitive->ForfeitAnswered() || now-forfeitAsked>std::chrono::seconds(2))) {
                     forfeitWaits=false;
                     hostMenus->LeaveMatch();

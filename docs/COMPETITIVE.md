@@ -17,7 +17,10 @@ works as on the Wii, with friend codes, ranked matches and rankings.
    your **Sidekicks**; the RANKED leaderboards are in the
    game's Recharged Game Menu (**ONLINE** → **LEADERBOARD**): on a server
    with mariostrikers.gg, its ladder of the season (from 1.3.9; the server
-   can send it the results of RANKED matches between two Discord players).
+   can send it the results of RANKED matches between two Discord players),
+   which the game's own LEADERBOARD (**WII ONLINE (LEGACY)**) shows too, on
+   its MY RANKING and TOP pages, with the site's rating in place of the
+   points.
 2. In the game, press **F1** (or HOME) for the **Recharged Game Menu**: its
    **ONLINE** has your set; its **QUICK PLAY** → **PRIVATE MATCH** has
    your friends and your recent opponents, and **FIND A PLAYER** finds anyone

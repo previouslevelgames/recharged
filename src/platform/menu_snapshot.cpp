@@ -58,6 +58,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 class cGame;
 extern cGame* g_pGame;
@@ -660,6 +661,42 @@ void Run(const ChargedMenuCommand& command)
     default: break;
     }
 }
+
+// mariostrikers.gg's ladder the game's LEADERBOARD shows (tweak patch 0101),
+// as the host last gave it; none until it does, or after it gave none.
+struct LadderRow
+{
+    int place, rating, wins, losses;
+    unsigned short name[17]; // the game's text, cut at 16 characters
+};
+std::vector<LadderRow> sLadder;
+bool sLadderOn = false;
+int sLadderYou = -1;
+unsigned sLadderVersion = 0;
+
+// UTF-8 `text` as the game's text (the basic plane) in `out`, cut at
+// `capacity` characters with the 0 that ends it; a character outside the
+// plane, or a broken one, as a "?".
+void CopyGameText(const char* text, unsigned short* out, std::size_t capacity)
+{
+    std::size_t at = 0;
+    const auto* bytes = reinterpret_cast<const unsigned char*>(text);
+    for (std::size_t n = 0; bytes[n] && at + 1 < capacity;) {
+        const unsigned lead = bytes[n];
+        const std::size_t length = lead < 0x80 ? 1 : (lead >> 5) == 0x6 ? 2 : (lead >> 4) == 0xE ? 3
+            : (lead >> 3) == 0x1E ? 4 : 0;
+        unsigned code = length == 1 ? lead : length == 2 ? lead & 0x1F : length == 3 ? lead & 0x0F : lead & 0x07;
+        bool whole = length != 0;
+        for (std::size_t k = 1; whole && k < length; ++k) {
+            whole = (bytes[n + k] & 0xC0) == 0x80;
+            code = code << 6 | (bytes[n + k] & 0x3F);
+        }
+        n += whole ? length : 1;
+        if (whole && code < 0x20) continue;
+        out[at++] = whole && code <= 0xFFFF && (code < 0xD800 || code > 0xDFFF) ? (unsigned short)(code) : '?';
+    }
+    out[at] = 0;
+}
 } // namespace
 
 #if defined(MSCHARGED_TWEAKS)
@@ -731,6 +768,28 @@ void mscharged_tweak_menus_frame(void)
     resultsUp = up;
     ChargedTrophyRoomFrame();
 }
+
+int mscharged_tweak_ladder_count(void) { return sLadderOn ? int(sLadder.size()) : -1; }
+
+int mscharged_tweak_ladder_you(void) { return sLadderOn ? sLadderYou : -1; }
+
+unsigned int mscharged_tweak_ladder_version(void) { return sLadderVersion; }
+
+bool mscharged_tweak_ladder_row(int index, int* place, unsigned short* name, int capacity, int* wins, int* losses,
+                                int* rating)
+{
+    if (!sLadderOn || index < 0 || index >= int(sLadder.size()) || !name || capacity <= 0) return false;
+    const LadderRow& row = sLadder[std::size_t(index)];
+    if (place) *place = row.place;
+    if (wins) *wins = row.wins;
+    if (losses) *losses = row.losses;
+    if (rating) *rating = row.rating;
+    const int length = std::min<int>(capacity - 1, int(std::size(row.name)) - 1);
+    int at = 0;
+    for (; at < length && row.name[at]; ++at) name[at] = row.name[at];
+    name[at] = 0;
+    return true;
+}
 #endif
 
 bool ChargedMenuAnswersPopup(int popup_type)
@@ -789,6 +848,24 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_command(cons
     return true;
 }
 
+extern "C" __attribute__((visibility("default"))) bool charged_menu_ladder(const ChargedLadderRow* rows, int count,
+                                                                           int you, unsigned size)
+{
+    if (size != sizeof(ChargedLadderRow) || (count > 0 && !rows) || !Available()) return false;
+    sLadderOn = count >= 0;
+    sLadder.clear();
+    for (int n = 0; n < count; ++n) {
+        LadderRow row{rows[n].place, rows[n].rating, rows[n].wins, rows[n].losses, {}};
+        char name[sizeof rows[n].name + 1] = {};
+        std::memcpy(name, rows[n].name, sizeof rows[n].name);
+        CopyGameText(name, row.name, std::size(row.name));
+        sLadder.push_back(row);
+    }
+    sLadderYou = sLadderOn && you >= 0 && you < count ? you : -1;
+    ++sLadderVersion;
+    return true;
+}
+
 extern "C" __attribute__((visibility("default"))) bool charged_menu_snapshot(ChargedMenuSnapshot* snapshot,
                                                                              unsigned size)
 {
@@ -802,6 +879,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_snapshot(Cha
     s.trophy_room = ChargedTrophyRoomState();
     s.online_menu = ChargedTrophyRoomCanEnter() ? 1 : 0;
     s.game_results = GameResultsUp() ? 1 : 0;
+    s.leaderboard = TopScene(GameSceneManager::Instance(), SCENE_ONLINE_RANKING) ? 1 : 0;
     s.taken_button = sTakenButton;
     s.taken_pad = sTakenPad;
     ReadGameOptions(s);
