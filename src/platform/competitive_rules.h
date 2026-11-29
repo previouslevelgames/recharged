@@ -58,6 +58,9 @@ struct ChargedWfcSnapshot
     // The ranked walk (charged_start_ranked): where it is (ChargedSetStage,
     // from BOOT to LOGIN; NONE once the RANKED search began or without one).
     int ranked_stage;
+    // The other machine's WFC profile in this RANKED match's draft (a set's
+    // too), 0 none.
+    unsigned ranked_opponent;
 };
 
 // How far a set's game got: booting (title, main menu), choosing the Mii and
@@ -122,6 +125,10 @@ typedef void (*ChargedConfigureDisplayStandingsFunction)(const unsigned short* o
                                                          const unsigned short* opponent_rank,
                                                          const unsigned short* opponent_title,
                                                          unsigned opponent_title_colour);
+// Game module entry, between frames: outside a set, the standings given are of
+// a RANKED match against WFC profile `opponent`, whose rows show them; 0: a
+// set's, or none.
+typedef void (*ChargedConfigureRankedOpponentFunction)(unsigned opponent);
 // Game module entry, between frames: the tournament trophy (a cup persona,
 // 0 to 9; -1 none) whose ceremony ends this set's game when its win ends the
 // tournament: this player's win (own_wins), the opponent's (opponent_wins)

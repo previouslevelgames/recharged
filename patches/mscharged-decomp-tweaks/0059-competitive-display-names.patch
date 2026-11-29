@@ -7,7 +7,9 @@ and draft screen (UpdateOnlinePlayerRow) ask the module
 (src/platform/competitive_match.cpp) for its two players' profile names,
 which the host gives it; any other row keeps its Mii name. A set is
 unranked: its players' rows show their mariostrikers.gg rank and title (also
-the host's) in place of RANKED's rank and record, or nothing. FERender draws
+the host's) in place of RANKED's rank and record, or nothing, and so do a
+RANKED match's two players outside a set (by the opponent's WFC profile in
+the draft), with their Mii names. FERender draws
 such a name that is wider than its box smaller, in one row. Nothing sent over
 the network changes.
 
@@ -24,8 +26,8 @@ diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
 +// network carries). An online player row's name text `name` (a
 +// TLTextInstance), set to the row's Mii name `mii_name` (`mii_data` its
 +// RFLStoreData), and its RANKED rank and record texts: during a set, one of
-+// its two players gets their profile name instead, and their mariostrikers.gg
-+// rank and title or nothing (a set is unranked); anybody else keeps all three.
++// its two players gets their profile name, and both sets and RANKED matches
++// their mariostrikers.gg rank and title or nothing; others keep all three.
 +void mscharged_competitive_show_name(void* name, void* rank, void* record, const unsigned short* mii_name,
 +                                     const unsigned char* mii_data);
 +// The front end draws text `text` (a TLTextInstance) with `matrix` (its

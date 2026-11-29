@@ -25,8 +25,10 @@
 // (charged_configure_display_names, tweak patch 0059), made to fit the row.
 // A set is unranked: in place of RANKED's rank and record the rows show the
 // players' rank and title on mariostrikers.gg, the community's site for rated
-// play (charged_configure_display_standings), or nothing. Nothing sent
-// changes.
+// play (charged_configure_display_standings), or nothing. So do a RANKED
+// match's rows outside a set, by the opponent's WFC profile the draft has
+// (charged_configure_ranked_opponent); their names stay the Miis'. Nothing
+// sent changes.
 //
 // A set whose rules have Mirror match lets both players draft one captain
 // (tweak patch 0061), and its games dress the away team as the offline tweak
@@ -217,6 +219,9 @@ unsigned short sNames[2][kNameUnits + 1]{};
 unsigned short sRanks[2][kNameUnits + 1]{}, sTitles[2][kNameUnits + 1]{};
 unsigned sTitleColours[2]{};
 unsigned sNamesVersion = 1;
+// Outside a set: the RANKED opponent's WFC profile whose standings the host
+// gave (charged_configure_ranked_opponent), 0 none.
+unsigned sRankedOpponent = 0;
 
 // What a row's text shows of a set's player.
 enum class Shown
@@ -300,6 +305,40 @@ int SetPlayer(const unsigned short* name, const unsigned char* mii)
     if (own == opponent) return -1;
     const int who = own ? 0 : 1;
     return sNames[who][0] ? who : -1;
+}
+
+// The other machine's WFC profile in this RANKED match's draft, 0 none.
+unsigned DraftOpponent()
+{
+    if (!RankedOnline()) return 0;
+    NetworkDraft* draft = NetworkDraft::Instance();
+    if (!draft || draft->mState == NET_DRAFT_IDLE) return 0;
+    const NetMessageDraft& message = draft->GetDraftMessage();
+    if (message.mMachineCount != 2) return 0;
+    for (int machine = 0; machine < 2; ++machine)
+        if (message.mEntries[machine].mMachineIndex != message.mMachineIndex)
+            return unsigned(message.mEntries[machine].mProfileId);
+    return 0;
+}
+
+// Outside a set, which of a RANKED match's players a row's Mii is, by the
+// standings the host gave for its opponent (sRankedOpponent): 0 this player,
+// 1 the opponent, -1 none.
+int RankedPlayer(const unsigned short* name, const unsigned char* mii)
+{
+    if (!sRankedOpponent || DraftOpponent() != sRankedOpponent) return -1;
+    const bool own = SameMii(name, mii, gNetworkMiiNameWide, &gNetworkMiiData);
+    bool opponent = false;
+    const NetMessageDraft& message = NetworkDraft::Instance()->GetDraftMessage();
+    for (int machine = 0; machine < 2; ++machine)
+    {
+        const NetworkDraftMachineInfo& entry = message.mEntries[machine];
+        if (entry.mMachineIndex != message.mMachineIndex && unsigned(entry.mProfileId) == sRankedOpponent
+            && SameMii(name, mii, entry.mName, entry.mMiiData))
+            opponent = true;
+    }
+    if (own == opponent) return -1;
+    return own ? 0 : 1;
 }
 
 const nlFont* FontOf(const TLTextInstance* text)
@@ -465,6 +504,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_wfc_snapshot(Char
     s.competitive_setups = sSetups;
     s.competitive_games = sActive ? sMatch.games : 0;
     s.local_side = LocalSide();
+    s.ranked_opponent = DraftOpponent();
     *snapshot = s;
     return true;
 }
@@ -592,6 +632,14 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_display
     CopyText(sTitles[1], opponent_title);
     sTitleColours[0] = own_title_colour;
     sTitleColours[1] = opponent_title_colour;
+    ++sNamesVersion;
+}
+
+// Host entry, between frames: outside a set, the standings above are of a
+// RANKED match against WFC profile `opponent` (0: a set's, or none).
+extern "C" __attribute__((visibility("default"))) void charged_configure_ranked_opponent(unsigned opponent)
+{
+    sRankedOpponent = opponent;
     ++sNamesVersion;
 }
 
@@ -793,18 +841,20 @@ extern "C" void mscharged_competitive_show_name(void* name, void* rank, void* re
     // The record's text is in the game's colour unless it shows a title.
     auto* title = static_cast<TLTextInstance*>(record);
     if (title) Tint(title, std::nullopt);
-    // Play RANKED's walk is no set: its rows stay the game's.
-    if (!text || !mii_name || !mii_data || NoSetWalk()) return;
-    const int who = SetPlayer(mii_name, mii_data);
+    if (!text || !mii_name || !mii_data) return;
+    // Play RANKED's walk is no set.
+    int who = NoSetWalk() ? -1 : SetPlayer(mii_name, mii_data);
+    const bool set = who >= 0;
+    if (!set) who = RankedPlayer(mii_name, mii_data);
     if (who < 0) return;
-    // A set is unranked: its players' rows show their mariostrikers.gg rank
-    // and title (in its colour there) instead of RANKED's rank and record, or
-    // nothing.
+    // The rows show the players' mariostrikers.gg rank and title (in its
+    // colour there) instead of RANKED's rank and record, or nothing; a set's
+    // also their profile names.
     if (auto* shown = static_cast<TLTextInstance*>(rank); shown && !Show(shown, who, Shown::Rank))
         shown->SetVisible(false);
     if (title && Show(title, who, Shown::Title)) Tint(title, sTitleColours[who]);
     else if (title) title->SetVisible(false);
-    Show(text, who, Shown::Name);
+    if (set) Show(text, who, Shown::Name);
 }
 
 extern "C" bool mscharged_competitive_fit_text(void* text, void* matrix)
