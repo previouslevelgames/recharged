@@ -143,7 +143,7 @@ play.
 ## Optional tweaks
 
 Off by default, except Defence priority and Match point; with all
-of them off the game plays as on the Wii. Four fixes of the original game are always
+of them off the game plays as on the Wii. Five fixes of the original game are always
 on: a goal net no longer stays dented after a
 goal ([#19](https://github.com/previouslevelgames/recharged/issues/19)),
 electrocuted players flash with the game's lightning texture instead of a
@@ -152,9 +152,12 @@ the NK ("No Kritter") bug is gone: a Boo deke into his own goalie, a
 teleport into a goal or a Chain Chomp hit during a deke no longer lets later
 shots pass through the goalies
 ([#38](https://github.com/previouslevelgames/recharged/issues/38)),
-and no star with "x3" flashes in the top corners when the HUD leaves the
+no star with "x3" flashes in the top corners when the HUD leaves the
 screen after a goal
-([#68](https://github.com/previouslevelgames/recharged/issues/68)).
+([#68](https://github.com/previouslevelgames/recharged/issues/68)),
+and the item a team uses next no longer vanishes from the HUD when Bowser,
+Wario, Waluigi or Petey start their super ability right after getting it
+([#178](https://github.com/previouslevelgames/recharged/issues/178)).
 The game's **OPTIONS → GAMEPLAY** (or `[gameplay]` in `recharged.ini`) turns them on; the Super Team,
 still unfinished, only `super_team = true` in `recharged.ini`:
 
