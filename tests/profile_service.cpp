@@ -303,9 +303,8 @@ const char* kMatch = R"({"id":12,"state":"accepted","side":"challenger","opponen
 "games":3,"stadium":"random"},"rules_hash":"abc","paired":false,"reported":false,"winner":null,"games":[],"created_at":1})";
 // The same set on a server with sets: both ready, go.
 const char* kSet = R"({"id":12,"state":"accepted","side":"challenger","opponent":{"id":8,"name":"Sam","discord":"sam",
-"mariostrikers":{"rank":"Silver II","tier":"Silver","elo":812,"title":null,"title_style":null,"title_game":null}},
-"you_mariostrikers":{"rank":null,"tier":null,"elo":null,"title":"TOURNAMENT WINNER","title_style":"tournament",
-"title_game":"MSC"},
+"mariostrikers":{"rank":"Silver II","tier":"Silver","elo":812,"title":null,"title_style":null}},
+"you_mariostrikers":{"rank":null,"tier":null,"elo":null,"title":"TOURNAMENT WINNER","title_style":"tournament"},
 "rule_set":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time","time":180,"goals":5,"games":3,
 "stadium":"random"},"rules_hash":"abc","paired":false,"reported":false,"winner":null,"games":[],"created_at":1,
 "stage":"go","reason":null,"you_ready":true,"opponent_ready":true,"opponent_online":true,"go_at":1792771200,
@@ -467,7 +466,8 @@ void Requests()
         CHECK(set.opponent.mariostrikers.rank == "Silver II" && set.opponent.mariostrikers.tier == "Silver"
               && set.opponent.mariostrikers.elo == 812 && set.opponent.mariostrikers.title.empty());
         CHECK(set.you_mariostrikers.rank.empty() && !set.you_mariostrikers.elo
-              && set.you_mariostrikers.title == "TOURNAMENT WINNER" && set.you_mariostrikers.title_game == "MSC");
+              && set.you_mariostrikers.title == "TOURNAMENT WINNER"
+              && set.you_mariostrikers.title_style == "tournament");
         CHECK(!set.you_mariostrikers.Empty() && lists.friends[0].mariostrikers.Empty());
         api.ReadyToPlay(12, true);
         api.Rematch(12);

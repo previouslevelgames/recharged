@@ -98,7 +98,6 @@ MarioStrikersStanding ParseMarioStrikers(const JsonValue& value)
     standing.elo = value["elo"].Integer();
     standing.title = value["title"].Text();
     standing.title_style = value["title_style"].Text();
-    standing.title_game = value["title_game"].Text();
     return standing;
 }
 

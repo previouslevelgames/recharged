@@ -47,7 +47,7 @@ struct ListedSet
 
 // A player's standing on mariostrikers.gg, the community's site for MSC's
 // rated play (servers from 1.3.8): their rank of the season and the title
-// they chose there. Discord players with a profile there only; empty
+// they chose there (MSC's titles only). Discord players with a profile there only; empty
 // otherwise.
 struct MarioStrikersStanding
 {
@@ -56,7 +56,6 @@ struct MarioStrikersStanding
     std::optional<std::int64_t> elo;
     std::string title;       // in capitals, "TOURNAMENT WINNER"
     std::string title_style; // its look on the site: "free", "season", "special", ...
-    std::string title_game;  // its game, "MSC", "SMS" or "MSBL"; empty for none
 
     bool Empty() const { return rank.empty() && title.empty(); }
 };
