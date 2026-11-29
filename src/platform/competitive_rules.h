@@ -179,6 +179,10 @@ typedef bool (*ChargedConfigureCompetitiveFunction)(const ChargedCompetitiveRule
 // starts, and its match keeps them. False when `size` is not this build's
 // struct or the key is not above 0.
 typedef bool (*ChargedConfigureRankedRulesFunction)(const ChargedCompetitiveRules* rules, unsigned size, int key);
+// Game module entry, between frames: the player's ELO on mariostrikers.gg
+// (below 0: none). A RANKED search takes it as it starts, and its draft sorts
+// the players by it (the lower at home); a player without one counts 0.
+typedef bool (*ChargedConfigureRankedEloFunction)(int elo);
 #ifdef __cplusplus
 }
 

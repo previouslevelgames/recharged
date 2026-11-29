@@ -1,0 +1,51 @@
+From: mscharged-port
+Subject: Competitive play: a RANKED draft sorts the players by their ELO
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A RANKED draft sorts the teams by the score each machine's entry says
+(CompareDraftTeams), the lower first: at home, drafting first. The game
+says its RANKED points there; with mariostrikers.gg's ladder in their
+place, a Recharged game says the player's ELO on the site instead, as the
+module took it when the search started (mscharged_competitive_draft_score;
+0 without one). Each machine gives its own entry and all of them sort the
+same entries, so they agree on the sides.
+
+A set's sides stay its host's (0079, 0081).
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+index e3a5629..5e18c08 100644
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -164,6 +164,13 @@ int mscharged_competitive_ranked_search(void);
+ bool mscharged_competitive_ruled_game(void);
+ #endif
+ 
++#if defined(MSCHARGED_TWEAKS)
++// The score of this player's entry in a RANKED draft, which sorts the teams
++// by it (the lower at home): their mariostrikers.gg ELO as the search
++// started, 0 without one (tweak patch 0105).
++int mscharged_competitive_draft_score(void);
++#endif
++
+ #if defined(MSCHARGED_TWEAKS)
+ // The set's rules have no Defence priority, so the home side wins the ball
+ // contests: in this RANKED draft against the set's opponent the player away
+diff --git a/src/Game/NetworkLobby.cpp b/src/Game/NetworkLobby.cpp
+index 29e1305..3a276e4 100644
+--- a/src/Game/NetworkLobby.cpp
++++ b/src/Game/NetworkLobby.cpp
+@@ -1142,6 +1142,14 @@ void NetworkLobby::BuildLocalMachineInfo(
+     {
+         info->mStats.Reset();
+     }
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0105: a RANKED draft sorts the players by their
++    // mariostrikers.gg ELO, not the game's points.
++    if (IsOnlineRankedMatch())
++    {
++        info->mStats.mScore = mscharged_competitive_draft_score();
++    }
++#endif
+ 
+     info->mProfileId = GameInfoManager::Instance()
+                            ->GetSaveSlot(gNetworkSaveSlotIndex)

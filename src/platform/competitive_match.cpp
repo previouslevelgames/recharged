@@ -127,6 +127,11 @@ bool sOfficialGiven = false, sSearchOfficial = false, sOfficialActive = false;
 ChargedCompetitiveRules sOfficial{}, sSearch{}, sOfficialMatch{};
 int sOfficialKey = 0;
 
+// The player's mariostrikers.gg ELO the host gave (-1: none), and the score
+// the RANKED search under way took from it at its start: what the player's
+// draft entry says (tweak patch 0105).
+int sOwnElo = -1, sSearchScore = 0;
+
 // [advanced] log_level = debug: the DWC reports that go to the log: its
 // information, errors and warnings, the login, matchmaking (NAT negotiation,
 // GT2 connections, QR2 requests, server browser updates), the friend list
@@ -522,6 +527,12 @@ extern "C" __attribute__((visibility("default"))) bool charged_configure_ranked_
     return true;
 }
 
+extern "C" __attribute__((visibility("default"))) bool charged_configure_ranked_elo(int elo)
+{
+    sOwnElo = elo >= 0 ? elo : -1;
+    return true;
+}
+
 // Tweak patch 0104, on the game's thread as a RANKED search starts: it takes
 // the official rules there are now, and its match plays by them. The key it
 // says in matchmaking (0: the game's own rules).
@@ -529,10 +540,18 @@ extern "C" int mscharged_competitive_ranked_search(void)
 {
     sSearchOfficial = sOfficialGiven;
     sSearch = sOfficial;
+    sSearchScore = sOwnElo >= 0 ? sOwnElo : 0;
     if (sSearchOfficial)
         std::fprintf(stderr, "Competitive: the RANKED search plays by the official rules (RR %d)\n", sOfficialKey);
+    std::fprintf(stderr, "Competitive: the RANKED search drafts by ELO %d%s\n", sSearchScore,
+                 sOwnElo >= 0 ? "" : " (none on mariostrikers.gg)");
     return sSearchOfficial ? sOfficialKey : 0;
 }
+
+// Tweak patch 0105: the score of this player's entry in a RANKED draft, by
+// which the game sorts the teams (the lower at home, drafting first): the
+// mariostrikers.gg ELO the search took, 0 without one.
+extern "C" int mscharged_competitive_draft_score(void) { return sSearchScore; }
 
 extern "C" __attribute__((visibility("default"))) bool charged_wfc_snapshot(ChargedWfcSnapshot* snapshot, unsigned size)
 {
