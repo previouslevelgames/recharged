@@ -1,0 +1,81 @@
+From: mscharged-port
+Subject: The online menu: the player's mariostrikers.gg rank, rating and season
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+The game's online menu (SHOnlineHub) sums the player up under their Mii:
+their place on the season's RANKED board ("Current Rank"), their points
+today, and above, the days left of the game's season. On a server with
+mariostrikers.gg, Recharged's leaderboards are the site's ladder (tweak
+patch 0101), so the menu tells the site's instead, once the host has it
+(charged_menu_hub in menu_snapshot.cpp): the player's rank ("Rank: Silver
+III", "Rank: Unranked (1/5)" while their placement matches are played),
+their rating ("ELO: 940"), and the time left of the site's season. The
+menu reads them every second, as it does its own.
+
+New hooks, mscharged_tweak_hub_standing and
+mscharged_tweak_season_seconds_left, give them; without (a player with no
+standing on the site, a server without it, no answer yet) the game's own
+lines stay.
+
+diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
+index a3c1731..7311cfb 100644
+--- a/include/mscharged_tweaks.h
++++ b/include/mscharged_tweaks.h
+@@ -330,6 +330,13 @@ int mscharged_tweak_ladder_you(void);
+ unsigned int mscharged_tweak_ladder_version(void);
+ bool mscharged_tweak_ladder_row(int index, int* place, unsigned short* name, int capacity, int* wins, int* losses,
+                                 int* rating);
++// The game's online menu tells the player's mariostrikers.gg standing (tweak
++// patch 0102) once the host has it: the lines in place of their place on
++// the season's board and their points today (false: the game's own), and
++// the seconds left of the site's season in place of the game's (-1: the
++// game's own).
++bool mscharged_tweak_hub_standing(const unsigned short** rank, const unsigned short** rating);
++int mscharged_tweak_season_seconds_left(void);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/src/Game/SH/SHOnlineHub.cpp b/src/Game/SH/SHOnlineHub.cpp
+index 1df4d8d..a6e85b0 100644
+--- a/src/Game/SH/SHOnlineHub.cpp
++++ b/src/Game/SH/SHOnlineHub.cpp
+@@ -335,6 +335,17 @@ void SHOnlineHub::UpdateFriendAndSeasonText()
+             ++days;
+         }
+     }
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0102: the time left of mariostrikers.gg's season, whose
++    // ladder Recharged's leaderboards are.
++    const int left = mscharged_tweak_season_seconds_left();
++    if (left >= 0)
++    {
++        days = left / 86400;
++        hours = left / 3600 % 24;
++        minutes = left / 60 % 60;
++    }
++#endif
+     text = FEFinder<TLTextInstance, 3>::Find<>(mPresentation->m_currentSlide, "Layer", "subheading");
+     WideBasicString string = Format(WideBasicString(LookupLocString("ONLINE_HUB_DAYS_REMAIN")), days, hours, minutes);
+     memcpy(mDaysRemainText, string.c_str(), sizeof(mDaysRemainText));
+@@ -352,6 +363,21 @@ void SHOnlineHub::UpdateLocalStats()
+     nlStrNCpy(mPlayerNameText, gNetworkMiiNameWide, 24);
+     text->SetString(mPlayerNameText);
+     text = FEFinder<TLTextInstance, 3>::Find<>(summary, "therecord");
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0102: the player's mariostrikers.gg rank in place of their
++    // place on the season's board, their rating in place of today's points.
++    const unsigned short* rankLine = 0;
++    const unsigned short* ratingLine = 0;
++    if (mscharged_tweak_hub_standing(&rankLine, &ratingLine))
++    {
++        nlStrNCpy(mTodayPointsText, ratingLine, 48);
++        text->SetString(mTodayPointsText);
++        text = FEFinder<TLTextInstance, 3>::Find<>(summary, "Rank");
++        nlStrNCpy(mRankText, rankLine, 48);
++        text->SetString(mRankText);
++        return;
++    }
++#endif
+     WideBasicString points = Format(WideBasicString(LookupLocString("ONLINE_HUB_SOTD_POINTS_TODAY")), mPointsStats.mScore);
+     nlStrNCpy(mTodayPointsText, points.c_str(), 48);
+     text->SetString(mTodayPointsText);

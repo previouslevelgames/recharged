@@ -20,7 +20,8 @@ works as on the Wii, with friend codes, ranked matches and rankings.
    can send it the results of RANKED matches between two Discord players),
    which the game's own LEADERBOARD (**WII ONLINE (LEGACY)**) shows too, on
    its MY RANKING and TOP pages, with the site's rating in place of the
-   points.
+   points; the game's online menu shows your rank and rating there under
+   your Mii, and the time left of the site's season.
 2. In the game, press **F1** (or HOME) for the **Recharged Game Menu**: its
    **ONLINE** has your set; its **QUICK PLAY** → **PRIVATE MATCH** has
    your friends and your recent opponents, and **FIND A PLAYER** finds anyone

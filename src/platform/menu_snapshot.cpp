@@ -58,6 +58,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <ctime>
 #include <vector>
 
 class cGame;
@@ -674,6 +675,12 @@ bool sLadderOn = false;
 int sLadderYou = -1;
 unsigned sLadderVersion = 0;
 
+// What the game's online menu tells of the player (tweak patch 0102), as the
+// host last gave it: their rank and rating lines (none: the game's own), and
+// the end of the site's season (0: the game's own).
+unsigned short sHubRank[48], sHubRating[48];
+long long sSeasonEnd = 0;
+
 // UTF-8 `text` as the game's text (the basic plane) in `out`, cut at
 // `capacity` characters with the 0 that ends it; a character outside the
 // plane, or a broken one, as a "?".
@@ -767,6 +774,21 @@ void mscharged_tweak_menus_frame(void)
         if (SHNavigation* navigation = GetNavigationScene()) navigation->HideButtons();
     resultsUp = up;
     ChargedTrophyRoomFrame();
+}
+
+bool mscharged_tweak_hub_standing(const unsigned short** rank, const unsigned short** rating)
+{
+    if (!sHubRank[0] || !sHubRating[0] || !rank || !rating) return false;
+    *rank = sHubRank;
+    *rating = sHubRating;
+    return true;
+}
+
+int mscharged_tweak_season_seconds_left(void)
+{
+    if (sSeasonEnd <= 0) return -1;
+    const long long left = sSeasonEnd - (long long)std::time(nullptr);
+    return int(std::clamp<long long>(left, 0, 0x7FFFFFFF));
 }
 
 int mscharged_tweak_ladder_count(void) { return sLadderOn ? int(sLadder.size()) : -1; }
@@ -866,6 +888,19 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_ladder(const
     return true;
 }
 
+extern "C" __attribute__((visibility("default"))) bool charged_menu_hub(const ChargedHubStanding* standing,
+                                                                        unsigned size)
+{
+    if (!standing || size != sizeof(ChargedHubStanding) || !Available()) return false;
+    char rank[sizeof standing->rank + 1] = {}, rating[sizeof standing->rating + 1] = {};
+    std::memcpy(rank, standing->rank, sizeof standing->rank);
+    std::memcpy(rating, standing->rating, sizeof standing->rating);
+    CopyGameText(rank, sHubRank, std::size(sHubRank));
+    CopyGameText(rating, sHubRating, std::size(sHubRating));
+    sSeasonEnd = standing->season_end;
+    return true;
+}
+
 extern "C" __attribute__((visibility("default"))) bool charged_menu_snapshot(ChargedMenuSnapshot* snapshot,
                                                                              unsigned size)
 {
@@ -880,6 +915,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_snapshot(Cha
     s.online_menu = ChargedTrophyRoomCanEnter() ? 1 : 0;
     s.game_results = GameResultsUp() ? 1 : 0;
     s.leaderboard = TopScene(GameSceneManager::Instance(), SCENE_ONLINE_RANKING) ? 1 : 0;
+    s.online_hub = TopScene(GameSceneManager::Instance(), SCENE_ONLINE_MENU) ? 1 : 0;
     s.taken_button = sTakenButton;
     s.taken_pad = sTakenPad;
     ReadGameOptions(s);

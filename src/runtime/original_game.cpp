@@ -82,6 +82,7 @@
 #include "platform/online_replays.h"
 #include "launcher/current_build.h"
 #include "launcher/online_gate.h"
+#include "launcher/server_message.h"
 #include "platform/presence_snapshot.h"
 #include "platform/menu_snapshot.h"
 #include "platform/shader_cache.h"
@@ -1646,6 +1647,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // boards (tweak patch 0101).
         auto menuLadder=reinterpret_cast<ChargedMenuLadderFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_menu_ladder"));
+        // The game's online menu: the player's mariostrikers.gg standing in
+        // place of their board's (tweak patch 0102).
+        auto menuHub=reinterpret_cast<ChargedMenuHubFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_menu_hub"));
         std::optional<mscharged::platform::DiscordPresence> discordPresence;
         std::optional<mscharged::platform::GamePresence> gamePresence;
         const bool discordOwnApplication=!launch.settings.discord_application_id.empty();
@@ -3203,16 +3208,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(key.rfind("miidata:",0)==0) return ImTextureID(miiHeads.Head(key));
             return overlayPictures.Images()(key);
         };
-        // The game's LEADERBOARD shows (tweak patch 0101): the leaderboards
-        // are fetched for it, and its ladder is looked at now and then; what
-        // it was last given (`sent`: the ladder's rows, none for its own
-        // boards).
+        // The game's LEADERBOARD (tweak patch 0101) or online menu (0102)
+        // shows: the leaderboards are fetched for it, and looked at now and
+        // then; what the LEADERBOARD was last given (`sent`: the ladder's
+        // rows, none for its own boards), and the online menu.
         struct {
             bool shown=false;
             std::chrono::steady_clock::time_point next{};
             bool given=false;
             std::optional<std::vector<ChargedLadderRow>> sent;
             int you=-1;
+            std::optional<ChargedHubStanding> hub;
         } gameLadder;
         // `online` and `settings`: those parts are built (they cost; the rest
         // of the model stays as made); `leaderboard`: it shows, its data is
@@ -4244,11 +4250,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 const bool known=menuSnapshot(&menu,sizeof menu);
                 if(known && menuSamples.match) menu.network_match=CHARGED_NETWORK_ONLINE;
                 hostMenus->Service(known ? &menu : nullptr,now);
-                // The game's LEADERBOARD: the leaderboards fetched while it
-                // shows, and mariostrikers.gg's ladder sent as it changes
-                // (none: the game's own boards).
-                if(menuLadder && panelFeed) {
-                    const bool shown=known && menu.leaderboard;
+                // The game's LEADERBOARD and online menu: the leaderboards
+                // fetched while one shows; mariostrikers.gg's ladder sent to
+                // the LEADERBOARD as it changes (none: the game's own
+                // boards), the player's standing and the season's end to the
+                // online menu.
+                if((menuLadder || menuHub) && panelFeed) {
+                    const bool board=known && menu.leaderboard && menuLadder;
+                    const bool hub=known && menu.online_hub && menuHub;
+                    const bool shown=board || hub;
                     if(shown!=gameLadder.shown) {
                         gameLadder.shown=shown;
                         panelFeed->WantLeaderboard(shown);
@@ -4256,35 +4266,58 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     if(shown && now>=gameLadder.next) {
                         gameLadder.next=now+std::chrono::milliseconds(500);
                         const auto snapshot=panelFeed->Latest();
-                        std::optional<std::vector<ChargedLadderRow>> rows;
-                        int you=-1;
-                        if(snapshot.leaderboard && snapshot.leaderboard->mariostrikers) {
-                            rows.emplace();
-                            for(const auto& row:snapshot.leaderboard->mariostrikers->rows) {
-                                ChargedLadderRow out{};
-                                out.place=row.position;
-                                std::snprintf(out.name,sizeof out.name,"%s",row.name.c_str());
-                                out.rating=row.elo;
-                                out.wins=row.wins;
-                                out.losses=row.losses;
-                                if(row.you) you=int(rows->size());
-                                rows->push_back(out);
+                        const auto* ladder=snapshot.leaderboard && snapshot.leaderboard->mariostrikers
+                            ? &*snapshot.leaderboard->mariostrikers : nullptr;
+                        if(board) {
+                            std::optional<std::vector<ChargedLadderRow>> rows;
+                            int you=-1;
+                            if(ladder) {
+                                rows.emplace();
+                                for(const auto& row:ladder->rows) {
+                                    ChargedLadderRow out{};
+                                    out.place=row.position;
+                                    std::snprintf(out.name,sizeof out.name,"%s",row.name.c_str());
+                                    out.rating=row.elo;
+                                    out.wins=row.wins;
+                                    out.losses=row.losses;
+                                    if(row.you) you=int(rows->size());
+                                    rows->push_back(out);
+                                }
+                            }
+                            // (Before the first answer, the game's rows stay.)
+                            const bool answered=snapshot.leaderboard || snapshot.leaderboard_missing;
+                            const auto same=[](const auto& a,const auto& b) {
+                                return a.size()==b.size()
+                                    && (a.empty() || std::memcmp(a.data(),b.data(),a.size()*sizeof a[0])==0);
+                            };
+                            const bool changed=!gameLadder.given || rows.has_value()!=gameLadder.sent.has_value()
+                                || (rows && (!same(*gameLadder.sent,*rows) || you!=gameLadder.you));
+                            if(answered && changed
+                               && menuLadder(rows ? rows->data() : nullptr,rows ? int(rows->size()) : -1,you,
+                                             sizeof(ChargedLadderRow))) {
+                                gameLadder.given=true;
+                                gameLadder.sent=std::move(rows);
+                                gameLadder.you=you;
                             }
                         }
-                        // (Before the first answer, the game's rows stay.)
-                        const bool answered=snapshot.leaderboard || snapshot.leaderboard_missing;
-                        const auto same=[](const auto& a,const auto& b) {
-                            return a.size()==b.size()
-                                && (a.empty() || std::memcmp(a.data(),b.data(),a.size()*sizeof a[0])==0);
-                        };
-                        const bool changed=!gameLadder.given || rows.has_value()!=gameLadder.sent.has_value()
-                            || (rows && (!same(*gameLadder.sent,*rows) || you!=gameLadder.you));
-                        if(answered && changed
-                           && menuLadder(rows ? rows->data() : nullptr,rows ? int(rows->size()) : -1,you,
-                                         sizeof(ChargedLadderRow))) {
-                            gameLadder.given=true;
-                            gameLadder.sent=std::move(rows);
-                            gameLadder.you=you;
+                        if(hub) {
+                            // The player's rank and rating as the site has
+                            // them (none without both: the game's own
+                            // lines), the season's end from its ladder (none
+                            // between two seasons).
+                            ChargedHubStanding standing{};
+                            const auto& mine=snapshot.me.mariostrikers;
+                            if(!mine.rank.empty() && mine.elo) {
+                                std::snprintf(standing.rank,sizeof standing.rank,"%s",
+                                    mscharged::texts::T("menus.online_hub.rank",{{"rank",mine.RankShown()}}).c_str());
+                                std::snprintf(standing.rating,sizeof standing.rating,"%s",
+                                    mscharged::texts::T("menus.online_hub.elo",{{"elo",std::to_string(*mine.elo)}}).c_str());
+                            }
+                            if(ladder && !ladder->season.empty())
+                                standing.season_end=mscharged::launcher::ParseRfc3339(ladder->ends_at).value_or(0);
+                            const bool same=gameLadder.hub
+                                && std::memcmp(&*gameLadder.hub,&standing,sizeof standing)==0;
+                            if(!same && menuHub(&standing,sizeof standing)) gameLadder.hub=standing;
                         }
                     }
                 }

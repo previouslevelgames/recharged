@@ -108,6 +108,9 @@ struct ChargedMenuSnapshot
     // The game's LEADERBOARD is on top: it shows mariostrikers.gg's ladder
     // once the host gives it (charged_menu_ladder, tweak patch 0101).
     int leaderboard;
+    // The game's online menu is on top: it tells the player's standing there
+    // once the host gives it (charged_menu_hub, tweak patch 0102).
+    int online_hub;
 };
 
 // A row of mariostrikers.gg's ladder for the game's LEADERBOARD: its place,
@@ -117,6 +120,17 @@ struct ChargedLadderRow
     int place;
     char name[64];
     int rating, wins, losses;
+};
+
+// The game's online menu's lines about the player on mariostrikers.gg: their
+// rank and their rating as Recharged words them (UTF-8; empty: the game's
+// own lines), and the end of the site's season (Unix seconds; 0: the game's
+// own season).
+struct ChargedHubStanding
+{
+    char rank[64];
+    char rating[64];
+    long long season_end;
 };
 
 enum ChargedMenu
@@ -230,6 +244,9 @@ typedef bool (*ChargedMenuCommandFunction)(const struct ChargedMenuCommand* comm
 // `count` gives the game its own boards again. False when `size` does not
 // match this build's row.
 typedef bool (*ChargedMenuLadderFunction)(const struct ChargedLadderRow* rows, int count, int you, unsigned size);
+// Game module entry: what the game's online menu tells of the player from
+// now on (copied). False when `size` does not match this build's struct.
+typedef bool (*ChargedMenuHubFunction)(const struct ChargedHubStanding* standing, unsigned size);
 #ifdef __cplusplus
 }
 

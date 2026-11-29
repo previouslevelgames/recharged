@@ -365,6 +365,10 @@
     "ladder_nobody": "Nobody has a rank this season yet.",
     "ladder_not_on": "You are not on it yet: RANKED with Discord puts you there once your placement matches are played."
   },
+  "online_hub": {
+    "rank": "Rank: {{rank}}",
+    "elo": "ELO: {{elo}}"
+  },
   "match": {
     "title": "MATCH",
     "continue": "CONTINUE",
