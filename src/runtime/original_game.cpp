@@ -2070,7 +2070,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // Outside a set, a RANKED match's: its opponent's WFC profile.
         auto configureRankedOpponent=reinterpret_cast<ChargedConfigureRankedOpponentFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_opponent"));
-        unsigned rankedOpponentGiven=0;
+        std::optional<unsigned> rankedOpponentGiven;
         // A tournament's last game ends with its trophy's ceremony (tweak
         // patch 0076), given for each game of a set that may end it.
         auto configureTrophy=reinterpret_cast<ChargedConfigureTournamentTrophyFunction>(
@@ -2190,7 +2190,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         mscharged::platform::TitleLookOf(theirs.title_style).colour}};
                 };
                 std::optional<Standings> standings;
-                unsigned rankedOpponent=0;
+                std::optional<unsigned> rankedOpponent; // RANKED's outside a set
                 if(set) standings.emplace(standingsOf(set->own_standing,set->opponent_standing));
                 else if(const auto ranked=competitive->CurrentRanked(); ranked && configureRankedOpponent) {
                     standings.emplace(standingsOf(ranked->own,ranked->theirs));
@@ -2204,7 +2204,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     if(standings) configureStandings(units(0),units(1),standings->second[0],
                                                      units(2),units(3),standings->second[1]);
                     else configureStandings(nullptr,nullptr,0,nullptr,nullptr,0);
-                    if(configureRankedOpponent) configureRankedOpponent(rankedOpponent);
+                    if(configureRankedOpponent)
+                        configureRankedOpponent(rankedOpponent ? 1 : 0,rankedOpponent.value_or(0));
                     standingsGiven=std::move(standings);
                     rankedOpponentGiven=rankedOpponent;
                 }

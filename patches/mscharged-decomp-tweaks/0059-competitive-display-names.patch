@@ -7,9 +7,9 @@ and draft screen (UpdateOnlinePlayerRow) ask the module
 (src/platform/competitive_match.cpp) for its two players' profile names,
 which the host gives it; any other row keeps its Mii name. A set is
 unranked: its players' rows show their mariostrikers.gg rank and title (also
-the host's) in place of RANKED's rank and record, or nothing, and so do a
-RANKED match's two players outside a set (by the opponent's WFC profile in
-the draft), with their Mii names. FERender draws
+the host's) in place of RANKED's rank and record, or nothing, and so do
+RANKED's rows outside a set (the player's from the search on, the opponent's
+by their WFC profile in the draft), with their Mii names. FERender draws
 such a name that is wider than its box smaller, in one row. Nothing sent over
 the network changes.
 

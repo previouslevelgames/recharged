@@ -229,14 +229,18 @@ bool CompetitiveHost::Observe(const ChargedWfcSnapshot& wfc, const ChargedPresen
         login_ticket_ = ticket;
         wake = true;
     }
-    // A RANKED match's opponent outside a set: their standing is asked.
-    if (const unsigned ranked = set_ ? 0 : wfc.ranked_opponent; ranked != ranked_opponent_)
+    // RANKED outside a set: the player's standing is asked, and the
+    // opponent's once the draft names them.
+    const bool ranked_on = !set_ && wfc.ranked_online;
+    const unsigned ranked = ranked_on ? wfc.ranked_opponent : 0;
+    if (ranked_on != ranked_on_ || ranked != ranked_opponent_)
     {
+        if (!ranked_on) ranked_.reset();
+        ranked_on_ = ranked_on;
         ranked_opponent_ = ranked;
-        ranked_.reset();
         ranked_asks_ = 0;
         next_ranked_ = {};
-        wake = wake || ranked != 0;
+        wake = wake || ranked_on;
     }
 
     // The games of a series played by competitive rules, each counted when it
@@ -393,7 +397,9 @@ void CompetitiveHost::PlaySet(std::int64_t set)
 std::optional<CompetitiveHost::RankedStandings> CompetitiveHost::CurrentRanked()
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!ranked_ || ranked_->opponent != ranked_opponent_) return std::nullopt;
+    if (!ranked_on_ || !ranked_) return std::nullopt;
+    // Asked before the draft named the opponent: the player's own meanwhile.
+    if (ranked_->opponent != ranked_opponent_) return RankedStandings{0, ranked_->own, {}};
     return ranked_;
 }
 
@@ -705,7 +711,7 @@ void CompetitiveHost::Run()
             // made; a new login or a series to report wakes the thread sooner.
             std::lock_guard<std::mutex> relock(mutex_);
             next = ReadyDue() ? std::min(next_match_, next_ready_) : next_match_;
-            if (ranked_opponent_ && ranked_asks_ < kRankedAsks) next = std::min(next, next_ranked_);
+            if (ranked_on_ && ranked_asks_ < kRankedAsks) next = std::min(next, next_ranked_);
         }
         catch (const ProfileError& e)
         {
@@ -805,7 +811,7 @@ void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point 
     unsigned own = 0, opponent = 0;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!ranked_opponent_ || ranked_asks_ >= kRankedAsks || now < next_ranked_) return;
+        if (!ranked_on_ || ranked_asks_ >= kRankedAsks || now < next_ranked_) return;
         own = login_profile_;
         opponent = ranked_opponent_;
         ++ranked_asks_;
@@ -832,7 +838,7 @@ void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point 
         return;
     }
     std::lock_guard<std::mutex> lock(mutex_);
-    if (opponent != ranked_opponent_) return;
+    if (!ranked_on_ || opponent != ranked_opponent_) return;
     ranked_ = standings;
     if (both) ranked_asks_ = kRankedAsks;
 }

@@ -25,10 +25,10 @@
 // (charged_configure_display_names, tweak patch 0059), made to fit the row.
 // A set is unranked: in place of RANKED's rank and record the rows show the
 // players' rank and title on mariostrikers.gg, the community's site for rated
-// play (charged_configure_display_standings), or nothing. So do a RANKED
-// match's rows outside a set, by the opponent's WFC profile the draft has
-// (charged_configure_ranked_opponent); their names stay the Miis'. Nothing
-// sent changes.
+// play (charged_configure_display_standings), or nothing. So do RANKED's rows
+// outside a set (charged_configure_ranked_opponent): this player's from the
+// search on, the opponent's once the draft has their WFC profile; their names
+// stay the Miis'. Nothing sent changes.
 //
 // A set whose rules have Mirror match lets both players draft one captain
 // (tweak patch 0061), and its games dress the away team as the offline tweak
@@ -219,8 +219,10 @@ unsigned short sNames[2][kNameUnits + 1]{};
 unsigned short sRanks[2][kNameUnits + 1]{}, sTitles[2][kNameUnits + 1]{};
 unsigned sTitleColours[2]{};
 unsigned sNamesVersion = 1;
-// Outside a set: the RANKED opponent's WFC profile whose standings the host
-// gave (charged_configure_ranked_opponent), 0 none.
+// Outside a set: the standings the host gave are RANKED's
+// (charged_configure_ranked_opponent), with the opponent's for this WFC
+// profile (0: none yet).
+bool sRanked = false;
 unsigned sRankedOpponent = 0;
 
 // What a row's text shows of a set's player.
@@ -321,21 +323,24 @@ unsigned DraftOpponent()
     return 0;
 }
 
-// Outside a set, which of a RANKED match's players a row's Mii is, by the
-// standings the host gave for its opponent (sRankedOpponent): 0 this player,
-// 1 the opponent, -1 none.
+// Outside a set, which of RANKED's players a row's Mii is, by the standings
+// the host gave: 0 this player (from the search on), 1 the opponent (once
+// the draft has the WFC profile of theirs, sRankedOpponent), -1 none.
 int RankedPlayer(const unsigned short* name, const unsigned char* mii)
 {
-    if (!sRankedOpponent || DraftOpponent() != sRankedOpponent) return -1;
+    if (!sRanked || !RankedOnline()) return -1;
     const bool own = SameMii(name, mii, gNetworkMiiNameWide, &gNetworkMiiData);
     bool opponent = false;
-    const NetMessageDraft& message = NetworkDraft::Instance()->GetDraftMessage();
-    for (int machine = 0; machine < 2; ++machine)
+    if (sRankedOpponent && DraftOpponent() == sRankedOpponent)
     {
-        const NetworkDraftMachineInfo& entry = message.mEntries[machine];
-        if (entry.mMachineIndex != message.mMachineIndex && unsigned(entry.mProfileId) == sRankedOpponent
-            && SameMii(name, mii, entry.mName, entry.mMiiData))
-            opponent = true;
+        const NetMessageDraft& message = NetworkDraft::Instance()->GetDraftMessage();
+        for (int machine = 0; machine < 2; ++machine)
+        {
+            const NetworkDraftMachineInfo& entry = message.mEntries[machine];
+            if (entry.mMachineIndex != message.mMachineIndex && unsigned(entry.mProfileId) == sRankedOpponent
+                && SameMii(name, mii, entry.mName, entry.mMiiData))
+                opponent = true;
+        }
     }
     if (own == opponent) return -1;
     return own ? 0 : 1;
@@ -504,6 +509,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_wfc_snapshot(Char
     s.competitive_setups = sSetups;
     s.competitive_games = sActive ? sMatch.games : 0;
     s.local_side = LocalSide();
+    s.ranked_online = RankedOnline() ? 1 : 0;
     s.ranked_opponent = DraftOpponent();
     *snapshot = s;
     return true;
@@ -635,11 +641,13 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_display
     ++sNamesVersion;
 }
 
-// Host entry, between frames: outside a set, the standings above are of a
-// RANKED match against WFC profile `opponent` (0: a set's, or none).
-extern "C" __attribute__((visibility("default"))) void charged_configure_ranked_opponent(unsigned opponent)
+// Host entry, between frames: `ranked`, the standings above are RANKED's
+// outside a set, the opponent's for WFC profile `opponent` (0: none yet);
+// else a set's, or none.
+extern "C" __attribute__((visibility("default"))) void charged_configure_ranked_opponent(int ranked, unsigned opponent)
 {
-    sRankedOpponent = opponent;
+    sRanked = ranked != 0;
+    sRankedOpponent = sRanked ? opponent : 0;
     ++sNamesVersion;
 }
 

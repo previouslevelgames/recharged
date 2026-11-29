@@ -194,9 +194,10 @@ public:
     };
     std::optional<SetStatus> CurrentSet();
 
-    // On the game's thread after Observe: outside a set, the RANKED match's
-    // opponent (their WFC profile in the draft) and both players' standings
-    // on mariostrikers.gg, once the server answered; none before or without.
+    // On the game's thread after Observe: outside a set while the game is in
+    // RANKED, the opponent (their WFC profile in the draft, 0 before it) and
+    // the players' standings on mariostrikers.gg, once the server answered;
+    // none before or without.
     struct RankedStandings
     {
         unsigned opponent = 0;
@@ -321,9 +322,10 @@ private:
     std::vector<Report> reports_; // series played, to report
     std::string last_said_;
     std::chrono::steady_clock::time_point next_match_{}, next_ready_{};
-    // RANKED outside a set: the opponent's WFC profile in the draft (0 none),
-    // the standings the server gave for both players, how often it was asked
-    // and when next (until it knows both, a few times).
+    // RANKED outside a set: whether the game is in it, the opponent's WFC
+    // profile in the draft (0 none yet), the standings the server gave, how
+    // often it was asked and when next (until it knows them, a few times).
+    bool ranked_on_ = false;
     unsigned ranked_opponent_ = 0;
     std::optional<RankedStandings> ranked_;
     int ranked_asks_ = 0;
