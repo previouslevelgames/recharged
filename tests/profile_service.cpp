@@ -829,7 +829,8 @@ void FeedDiscordFriends()
         {"GET /api/v1/rules", 200,
          R"({"rule_sets":[{"id":2,"name":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time",)"
          R"("time":180,"goals":5,"games":3,"stadium":"random"},"hash":"abc"}]})"},
-        {"GET /api/v1/server", 200, R"({"version":"1.2.1","sign_in":{"discord":true,"test":false}})"},
+        {"GET /api/v1/server", 200,
+         R"({"version":"1.2.1","sign_in":{"discord":true,"test":false},"ranked_needs_discord":true})"},
         // The next two asks: the lookup fails, the lists don't.
         {"GET /api/v1/me", 200, me},
         {"GET /api/v1/players", 200, lists},
@@ -883,6 +884,8 @@ void FeedDiscordFriends()
     CHECK(first.lists.friends.size() == 1 && first.server_version == "1.2.1" && first.rule_sets.size() == 1);
     // The failed lookups keep that list, and the lists still come.
     CHECK(last.version == 3 && last.error.empty() && last.lists.friends.size() == 1);
+    // What the server said once stays with the later answers.
+    CHECK(first.ranked_needs_discord && last.ranked_needs_discord && last.server_version == "1.2.1");
     CHECK(last.discord_friends.size() == 2 && last.discord_friends[0].id == 8);
     CHECK(logs.size() == 1 && logs[0].find("Down for a moment") != std::string::npos);
 

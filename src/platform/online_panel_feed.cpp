@@ -286,6 +286,7 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
         std::lock_guard<std::mutex> lock(mutex_);
         fresh.rule_sets = snapshot_.rule_sets;
         fresh.server_version = snapshot_.server_version;
+        fresh.ranked_needs_discord = snapshot_.ranked_needs_discord;
         fresh.discord_friends = snapshot_.discord_friends;
         fresh.leaderboard = snapshot_.leaderboard;
         fresh.leaderboard_missing = snapshot_.leaderboard_missing;
