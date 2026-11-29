@@ -13,9 +13,10 @@ their rating ("ELO: 940"), and the time left of the site's season. The
 menu reads them every second, as it does its own.
 
 New hooks, mscharged_tweak_hub_standing and
-mscharged_tweak_season_seconds_left, give them; without (a player with no
-standing on the site, a server without it, no answer yet) the game's own
-lines stay.
+mscharged_tweak_season_seconds_left, give them; while the host gives none
+(a server without the site, no answer yet) the game's own lines stay. A
+player without a standing there gets the host's lines too ("Rank: -",
+"Rank: connect Discord").
 
 diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
 index a3c1731..7311cfb 100644

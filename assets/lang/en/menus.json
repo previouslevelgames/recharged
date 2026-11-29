@@ -367,7 +367,10 @@
   },
   "online_hub": {
     "rank": "Rank: {{rank}}",
-    "elo": "ELO: {{elo}}"
+    "elo": "ELO: {{elo}}",
+    "rank_none": "Rank: -",
+    "rank_needs_discord": "Rank: connect Discord",
+    "elo_none": "ELO: -"
   },
   "match": {
     "title": "MATCH",

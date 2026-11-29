@@ -4302,16 +4302,27 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         }
                         if(hub) {
                             // The player's rank and rating as the site has
-                            // them (none without both: the game's own
-                            // lines), the season's end from its ladder (none
+                            // them; on a server with the site, a player
+                            // without them (no profile there yet, no
+                            // Discord) says so rather than show the game's
+                            // points (without the site: the game's own
+                            // lines). The season's end from its ladder (none
                             // between two seasons).
                             ChargedHubStanding standing{};
                             const auto& mine=snapshot.me.mariostrikers;
+                            const auto line=[](char* out,std::size_t size,const std::string& text) {
+                                std::snprintf(out,size,"%s",text.c_str());
+                            };
+                            namespace tx=mscharged::texts;
                             if(!mine.rank.empty() && mine.elo) {
-                                std::snprintf(standing.rank,sizeof standing.rank,"%s",
-                                    mscharged::texts::T("menus.online_hub.rank",{{"rank",mine.RankShown()}}).c_str());
-                                std::snprintf(standing.rating,sizeof standing.rating,"%s",
-                                    mscharged::texts::T("menus.online_hub.elo",{{"elo",std::to_string(*mine.elo)}}).c_str());
+                                line(standing.rank,sizeof standing.rank,tx::T("menus.online_hub.rank",{{"rank",mine.RankShown()}}));
+                                line(standing.rating,sizeof standing.rating,
+                                     tx::T("menus.online_hub.elo",{{"elo",std::to_string(*mine.elo)}}));
+                            } else if(ladder) {
+                                line(standing.rank,sizeof standing.rank,
+                                     snapshot.me.account=="discord" ? tx::T("menus.online_hub.rank_none")
+                                                                    : tx::T("menus.online_hub.rank_needs_discord"));
+                                line(standing.rating,sizeof standing.rating,tx::T("menus.online_hub.elo_none"));
                             }
                             if(ladder && !ladder->season.empty())
                                 standing.season_end=mscharged::launcher::ParseRfc3339(ladder->ends_at).value_or(0);
