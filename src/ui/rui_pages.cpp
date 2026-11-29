@@ -536,13 +536,13 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
         actions.wii_online = true;
 }
 
-// PLAY: a RANKED match, or a PRIVATE MATCH against a friend or a recent
-// opponent (PageId::Friends); each with how it stands. How
-// many others are available is not shown. UNRANKED MATCH (the server's search,
-// PageId::Random) is hidden: its page stays (RECHARGED_CAPTURE_PAGE=random).
-// What the player sent from this game and waits for (a challenge, a rematch, a
-// search) first, with its cancel; after a set played in this game,
-// REMATCH <name> under the two. At the bottom Do not
+// PLAY: a RANKED match (straight away, no page between), or a PRIVATE MATCH
+// against a friend or a recent opponent (PageId::Friends); each with how it
+// stands. How many others are available is not shown. UNRANKED MATCH (the
+// server's search, PageId::Random) is hidden: its page stays
+// (RECHARGED_CAPTURE_PAGE=random). What the player sent from this game and
+// waits for (a challenge, a rematch, a search) first, with its cancel; after a
+// set played in this game, REMATCH <name> under the two. At the bottom Do not
 // disturb, for every way of being asked: only friends' challenges reach the
 // player, and no search. Give and take: Do not disturb stops the player's
 // own search, and a search makes them available.
@@ -563,8 +563,19 @@ void DrawPlay(const PageModel& model, List& list, PageActions& actions)
         if (const int count = SectionRows(online, overlay::OnlinePanelSection::Id::Online); count > 0)
             friends = texts::Count("menus.play.online_count", count);
     }
-    const char* ranked = model.overlay.ranked.going ? T("menus.play.on_the_way") : nullptr;
-    if (list.Plate(T("menus.play.ranked"), nullptr, true, ranked)) actions.open = PageId::Ranked;
+    // RANKED MATCH is PLAY RANKED itself (greyed, why on it, when it can't
+    // go now); on the way, the RANKED page with its STOP.
+    const auto& ranked = model.overlay.ranked;
+    if (ranked.going)
+    {
+        if (list.Plate(T("menus.play.ranked"), nullptr, true, T("menus.play.on_the_way")))
+            actions.open = PageId::Ranked;
+    }
+    else
+    {
+        const char* why = ranked.can_play || ranked.blocked.empty() ? nullptr : ranked.blocked.c_str();
+        if (list.Plate(T("menus.play.ranked"), nullptr, ranked.can_play, why)) actions.ranked.play = true;
+    }
     if (list.Plate(T("menus.play.friends"), nullptr, true, friends.c_str())) actions.open = PageId::Friends;
     if (const auto& rematch = online.rematch; rematch.shown && !online.signed_out)
     {

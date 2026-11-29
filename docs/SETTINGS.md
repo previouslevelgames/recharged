@@ -357,10 +357,11 @@ does the same, and **F2** opens it on the gameplay options (`game_options`). It
 has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
 
 - **ONLINE** (the **PLAY ONLINE** page): your set, then **QUICK PLAY** with
-  **RANKED MATCH** (the game's online RANKED from anywhere in its menus:
-  **Play RANKED** takes the game by itself
-  into a RANKED search, with your own Mii or one you choose there; from another
-  menu it goes on once you are back on the main menu or the online menu),
+  **RANKED MATCH** (the game's online RANKED from anywhere in its menus: it
+  takes the game by itself into a RANKED search, with your own Mii or one you
+  choose there; from another menu it goes on once you are back on the main
+  menu or the online menu, and until then **RANKED MATCH** opens a page with
+  **STOP**),
   **PRIVATE MATCH** (the friends who have Recharged open and your last
   opponents of a set who aren't friends; a player's page challenges them or
   keeps them as a friend), and
@@ -763,7 +764,7 @@ update is in. **Check for updates** tries again, and so does the next start of
 the launcher; everything offline keeps working. The game checks by itself too,
 also when it starts without the launcher, and **Online** in its main menu
 then says why it stays closed; so do the game menu's online pages (no
-challenge, Ready to play! or Play RANKED; declining and withdrawing
+challenge, Ready to play! or RANKED MATCH; declining and withdrawing
 still work) and the launcher's challenges. A folder that was not unpacked from a package,
 or is not writable, cannot update itself: download the new version and unpack
 it over the folder. Test builds update themselves the same way but are never
