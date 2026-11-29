@@ -996,6 +996,7 @@ void DrawSetup(const std::string& key, const PageModel& model, PageState& state,
 }
 
 std::string Record(const platform::LeaderboardEntry& entry);
+std::string LadderRecord(const platform::LadderRow& row);
 
 // RANKED: play it, and the player's places this season and today, each
 // opening its board.
@@ -1014,7 +1015,25 @@ void DrawRanked(const PageModel& model, List& list, PageActions& actions)
         const char* why = ranked.can_play || ranked.blocked.empty() ? nullptr : ranked.blocked.c_str();
         if (list.Plate(T("menus.ranked.play"), nullptr, ranked.can_play, why)) actions.ranked.play = true;
     }
-    if (ranked.boards && !ranked.signed_out)
+    if (ranked.boards && !ranked.signed_out && ranked.boards->mariostrikers)
+    {
+        // mariostrikers.gg's ladder instead of the game's boards: one place.
+        list.Caption(T("menus.ranked.your_place"));
+        const auto& ladder = *ranked.boards->mariostrikers;
+        const auto* you = ladder.You();
+        const std::string place = you ? T("menus.ranked.ladder_place", {{"place", std::to_string(you->position)},
+                                                                        {"rank", you->rank},
+                                                                        {"elo", std::to_string(you->elo)},
+                                                                        {"record", LadderRecord(*you)}})
+                                      : std::string(T("menus.ranked.ladder_not_placed"));
+        const std::string label = ladder.season.empty() ? std::string(T("menus.ranked.season")) : ladder.season;
+        if (list.Row(label.c_str(), place.c_str()))
+        {
+            actions.open = PageId::Leaderboard;
+            actions.open_category = 0;
+        }
+    }
+    else if (ranked.boards && !ranked.signed_out)
     {
         list.Caption(T("menus.ranked.your_place"));
         // A row without a game (the game puts an empty one) is no place.
@@ -1045,6 +1064,30 @@ std::string Record(const platform::LeaderboardEntry& entry)
         + (entry.losses ? std::to_string(*entry.losses) : std::string("-"));
 }
 
+std::string LadderRecord(const platform::LadderRow& row)
+{
+    return std::to_string(row.wins) + " \xE2\x80\x93 " + std::to_string(row.losses);
+}
+
+// mariostrikers.gg's ladder of the season, whole: the player's own row in
+// gold, and a word when they are not on it.
+void DrawLadder(const platform::Ladder& ladder, List& list)
+{
+    const std::string players = texts::Count("menus.leaderboard.players", ladder.players);
+    const std::string summary = ladder.season.empty()
+        ? T("menus.leaderboard.ladder_between", {{"players", players}})
+        : T("menus.leaderboard.ladder_summary",
+            {{"season", ladder.season}, {"day", ladder.ends_at.substr(0, 10)}, {"players", players}});
+    list.Note(summary.c_str());
+    if (ladder.rows.empty()) list.Note(T("menus.leaderboard.ladder_nobody"));
+    for (const auto& row : ladder.rows)
+    {
+        const std::string record = row.rank.empty() ? LadderRecord(row) : row.rank + "  \xC2\xB7  " + LadderRecord(row);
+        list.BoardRow(row.position, row.name.c_str(), record.c_str(), std::to_string(row.elo).c_str(), row.you);
+    }
+    if (!ladder.You()) list.Note(T("menus.leaderboard.ladder_not_on"));
+}
+
 void DrawLeaderboard(int category, const PageModel& model, List& list)
 {
     const auto& ranked = model.overlay.ranked;
@@ -1061,6 +1104,11 @@ void DrawLeaderboard(int category, const PageModel& model, List& list)
     if (!ranked.boards)
     {
         list.Note(T("menus.common.loading"));
+        return;
+    }
+    if (ranked.boards->mariostrikers)
+    {
+        DrawLadder(*ranked.boards->mariostrikers, list);
         return;
     }
     const bool daily = category == 1;
@@ -1255,7 +1303,7 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     return "";
 }
 
-std::vector<std::string> PageCategories(PageId id)
+std::vector<std::string> PageCategories(PageId id, const PageModel& model)
 {
     switch (id)
     {
@@ -1268,7 +1316,13 @@ std::vector<std::string> PageCategories(PageId id)
     case PageId::Settings:
         return {T("menus.settings.display"), T("menus.settings.sound"), T("menus.settings.controls"),
                 T("menus.settings.advanced")};
-    case PageId::Leaderboard: return {T("menus.leaderboard.season"), T("menus.leaderboard.today")};
+    case PageId::Leaderboard:
+    {
+        // The game's two boards; mariostrikers.gg's ladder is one.
+        const auto& boards = model.overlay.ranked.boards;
+        if (boards && boards->mariostrikers) return {};
+        return {T("menus.leaderboard.season"), T("menus.leaderboard.today")};
+    }
     default: return {};
     }
 }

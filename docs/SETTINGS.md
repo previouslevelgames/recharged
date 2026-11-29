@@ -374,7 +374,8 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   corner shows it until it is answered (a challenge or rematch at most a
   minute), with **CANCEL** (a click, or **CANCEL REQUEST** on QUICK PLAY),
   **LEADERBOARD** (this season's and today's leaders and your place, with a
-  player profile) and **WII ONLINE (LEGACY)** (the game's own online menu).
+  player profile; on a server with mariostrikers.gg, its MSC 1v1 ladder of
+  the season instead, whole: place, name, rank, record and ELO) and **WII ONLINE (LEGACY)** (the game's own online menu).
   **Do not disturb** sits at the bottom of **QUICK PLAY**. A player on
   another version of the game carries its tag (US, EU, JP, KR); a set between two
   versions plays by the European one.
