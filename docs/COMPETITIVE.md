@@ -201,8 +201,10 @@ RANKED plays by the game's own.
 
 Who plays at home in a RANKED match outside a set (and drafts first) goes by
 the players' ELO on mariostrikers.gg, not the game's RANKED points: the lower
-ELO is at home. A player without one there counts as 0; with the same ELO the
-game's own order decides. Each game says the ELO it had as its search started.
+ELO is at home. A player without one there counts as 500, the site's ELO
+before a first match; with the same ELO the game's own order decides. Each
+game says the ELO it has as the draft begins, asked again as the game goes
+into RANKED.
 
 Players of different versions (USA, Europe, Japan, Korea) can play each
 other. The versions differ inside, so a set between two versions plays by the

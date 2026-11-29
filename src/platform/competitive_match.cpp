@@ -127,10 +127,11 @@ bool sOfficialGiven = false, sSearchOfficial = false, sOfficialActive = false;
 ChargedCompetitiveRules sOfficial{}, sSearch{}, sOfficialMatch{};
 int sOfficialKey = 0;
 
-// The player's mariostrikers.gg ELO the host gave (-1: none), and the score
-// the RANKED search under way took from it at its start: what the player's
-// draft entry says (tweak patch 0105).
-int sOwnElo = -1, sSearchScore = 0;
+// The player's mariostrikers.gg ELO the host gave (-1: none), which the
+// player's entry in a RANKED draft says (tweak patch 0105); the site's ELO
+// before a first match for none.
+int sOwnElo = -1;
+constexpr int kStartingElo = 500;
 
 // [advanced] log_level = debug: the DWC reports that go to the log: its
 // information, errors and warnings, the login, matchmaking (NAT negotiation,
@@ -540,18 +541,22 @@ extern "C" int mscharged_competitive_ranked_search(void)
 {
     sSearchOfficial = sOfficialGiven;
     sSearch = sOfficial;
-    sSearchScore = sOwnElo >= 0 ? sOwnElo : 0;
     if (sSearchOfficial)
         std::fprintf(stderr, "Competitive: the RANKED search plays by the official rules (RR %d)\n", sOfficialKey);
-    std::fprintf(stderr, "Competitive: the RANKED search drafts by ELO %d%s\n", sSearchScore,
-                 sOwnElo >= 0 ? "" : " (none on mariostrikers.gg)");
     return sSearchOfficial ? sOfficialKey : 0;
 }
 
 // Tweak patch 0105: the score of this player's entry in a RANKED draft, by
-// which the game sorts the teams (the lower at home, drafting first): the
-// mariostrikers.gg ELO the search took, 0 without one.
-extern "C" int mscharged_competitive_draft_score(void) { return sSearchScore; }
+// which the game sorts the teams (the lower at home, drafting first): their
+// mariostrikers.gg ELO now, 500 (the site's start) without one. The entry
+// goes to the other machine, so both sort the same scores.
+extern "C" int mscharged_competitive_draft_score(void)
+{
+    const int score = sOwnElo >= 0 ? sOwnElo : kStartingElo;
+    std::fprintf(stderr, "Competitive: the RANKED draft says ELO %d%s\n", score,
+                 sOwnElo >= 0 ? "" : " (none on mariostrikers.gg: the site's start)");
+    return score;
+}
 
 extern "C" __attribute__((visibility("default"))) bool charged_wfc_snapshot(ChargedWfcSnapshot* snapshot, unsigned size)
 {

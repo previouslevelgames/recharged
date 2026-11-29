@@ -5,10 +5,10 @@ Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
 A RANKED draft sorts the teams by the score each machine's entry says
 (CompareDraftTeams), the lower first: at home, drafting first. The game
 says its RANKED points there; with mariostrikers.gg's ladder in their
-place, a Recharged game says the player's ELO on the site instead, as the
-module took it when the search started (mscharged_competitive_draft_score;
-0 without one). Each machine gives its own entry and all of them sort the
-same entries, so they agree on the sides.
+place, a Recharged game says the player's ELO on the site instead, the
+one the module has as the draft begins (mscharged_competitive_draft_score;
+500, the site's start, without one). Each machine gives its own entry and
+all of them sort the same entries, so they agree on the sides.
 
 A set's sides stay its host's (0079, 0081).
 
@@ -22,8 +22,8 @@ index e3a5629..5e18c08 100644
  
 +#if defined(MSCHARGED_TWEAKS)
 +// The score of this player's entry in a RANKED draft, which sorts the teams
-+// by it (the lower at home): their mariostrikers.gg ELO as the search
-+// started, 0 without one (tweak patch 0105).
++// by it (the lower at home): their mariostrikers.gg ELO now, 500 (the
++// site's start) without one (tweak patch 0105).
 +int mscharged_competitive_draft_score(void);
 +#endif
 +
