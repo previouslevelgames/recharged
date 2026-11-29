@@ -799,7 +799,7 @@ void List::Rail(float view)
     ArrowSquare(p_, x0, bottom - kRailWidth, kRailWidth, 3, state_.scroll < most - 0.5f, overDown);
 }
 
-bool List::Plate(const char* label, const char* about, bool enabled, const char* value)
+bool List::Plate(const char* label, const char* about, bool enabled, const char* value, bool ticked)
 {
     Slot slot = Place(kPlateHeight, enabled);
     if (enabled) LightUnderPointer(slot);
@@ -810,17 +810,28 @@ bool List::Plate(const char* label, const char* about, bool enabled, const char*
     // it (measured at its lit size), never past the plate's left end.
     const float valueSize = kSmallSize * 0.92f, labelSize = kPlateSize * kListPlate * kLitPlateScale;
     float shift = 0.0f;
+    const float tick = ticked ? 20.0f : 0.0f; // the tick's room before the value
     if (value && *value)
     {
-        const float valueWidth = p.TextWidth(fonts_.small, valueSize, value);
+        const float valueWidth = p.TextWidth(fonts_.small, valueSize, value) + tick;
         const float labelHalf = p.TextWidth(fonts_.plate, labelSize, label) * 0.5f;
         const float room = half - 26.0f - valueWidth - 28.0f; // from the centre to the value's left, with a gap
         shift = std::clamp(labelHalf - room, 0.0f, std::max(0.0f, half - 24.0f - labelHalf));
     }
     PlateAt(p, fonts_.plate, cx, half, mid, label, enabled && slot.lit, false, kPlateSize * kListPlate, shift);
     if (value && *value)
-        p.Text(fonts_.small, valueSize, cx + half - 26.0f, mid + 3.0f, value, Orange(p), p.Col(4, 12, 16, 220), 1.5f,
-               1.0f);
+    {
+        const float right = cx + half - 26.0f;
+        p.Text(fonts_.small, valueSize, right, mid + 3.0f, value, Orange(p), p.Col(4, 12, 16, 220), 1.5f, 1.0f);
+        if (ticked)
+        {
+            // A tick in the value's colour, outlined as its text is.
+            const float x = right - p.TextWidth(fonts_.small, valueSize, value) - 12.0f, y = mid + 3.0f;
+            const ImVec2 mark[] = {p.At(x - 7.0f, y), p.At(x - 2.5f, y + 4.5f), p.At(x + 7.0f, y - 5.5f)};
+            p.draw->AddPolyline(mark, 3, p.Col(4, 12, 16, 220), 0, 6.0f * p.s);
+            p.draw->AddPolyline(mark, 3, Orange(p), 0, 3.0f * p.s);
+        }
+    }
     Help(about, enabled && slot.lit);
     return enabled && Pressed(slot, false);
 }

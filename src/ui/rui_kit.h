@@ -269,8 +269,10 @@ public:
     // secondary setting under its buttons.
     void ToBottom() { bottom_ = true; }
     // A plate: true when pressed. `about`: its help line; `value`: a short
-    // fact at its right end ("3 online", the rules it plays by).
-    bool Plate(const char* label, const char* about = nullptr, bool enabled = true, const char* value = nullptr);
+    // fact at its right end ("3 online", the rules it plays by), `ticked`
+    // with a tick before it (the official rules).
+    bool Plate(const char* label, const char* about = nullptr, bool enabled = true, const char* value = nullptr,
+               bool ticked = false);
     // A row whose value is text, pressed as a plate (a page beside).
     bool Row(const char* label, const char* value, const char* about = nullptr);
     // A line the keyboard types into: its label at the left, `text` in a box

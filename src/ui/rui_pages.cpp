@@ -536,6 +536,17 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
         actions.wii_online = true;
 }
 
+// Play RANKED: greyed when it can't go now, why on it; else the official
+// rules it plays by, ticked, and what they are in its help.
+bool RankedPlate(List& list, const char* label, const overlay::RankedModel& ranked)
+{
+    const char* why = ranked.can_play || ranked.blocked.empty() ? nullptr : ranked.blocked.c_str();
+    const bool official = !why && !ranked.official.empty();
+    const std::string about = official ? T("menus.ranked.official", {{"rules", ranked.official_rules}}) : std::string();
+    return list.Plate(label, official ? about.c_str() : nullptr, ranked.can_play,
+                      why ? why : official ? ranked.official.c_str() : nullptr, official);
+}
+
 // PLAY: a RANKED match (straight away, no page between), or a PRIVATE MATCH
 // against a friend or a recent opponent (PageId::Friends); each with how it
 // stands. How many others are available is not shown. UNRANKED MATCH (the
@@ -573,8 +584,7 @@ void DrawPlay(const PageModel& model, List& list, PageActions& actions)
     }
     else
     {
-        const char* why = ranked.can_play || ranked.blocked.empty() ? nullptr : ranked.blocked.c_str();
-        if (list.Plate(T("menus.play.ranked"), nullptr, ranked.can_play, why)) actions.ranked.play = true;
+        if (RankedPlate(list, T("menus.play.ranked"), ranked)) actions.ranked.play = true;
     }
     if (list.Plate(T("menus.play.friends"), nullptr, true, friends.c_str())) actions.open = PageId::Friends;
     if (const auto& rematch = online.rematch; rematch.shown && !online.signed_out)
@@ -1011,9 +1021,7 @@ void DrawRanked(const PageModel& model, List& list, PageActions& actions)
     }
     else
     {
-        // Greyed when it can't go now, why on it.
-        const char* why = ranked.can_play || ranked.blocked.empty() ? nullptr : ranked.blocked.c_str();
-        if (list.Plate(T("menus.ranked.play"), nullptr, ranked.can_play, why)) actions.ranked.play = true;
+        if (RankedPlate(list, T("menus.ranked.play"), ranked)) actions.ranked.play = true;
     }
     if (ranked.boards && !ranked.signed_out && ranked.boards->mariostrikers)
     {

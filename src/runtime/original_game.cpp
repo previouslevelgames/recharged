@@ -2024,6 +2024,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // RANKED outside a set: the server's official rules, when it has some.
         auto configureRankedRules=reinterpret_cast<ChargedConfigureRankedRulesFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_rules"));
+        std::optional<mscharged::platform::CompetitiveHost::RankedRules> rankedOfficial;
         std::unique_ptr<mscharged::platform::CompetitiveHost> competitive;
         sCompetitive=&competitive;
         struct CompetitiveForPowerOff { ~CompetitiveForPowerOff() { sCompetitive=nullptr; } } competitiveForPowerOff;
@@ -2175,10 +2176,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             std::optional<ChargedCompetitiveRules> rules;
             if(competitive->Observe(wfc,known ? &game : nullptr,rules))
                 configureCompetitive(rules ? &*rules : nullptr,sizeof(ChargedCompetitiveRules));
-            if(std::optional<mscharged::platform::CompetitiveHost::RankedRules> official;
-               configureRankedRules && competitive->TakeRankedRules(official))
-                configureRankedRules(official ? &official->rules : nullptr,sizeof(ChargedCompetitiveRules),
-                    official ? official->key : 0);
+            if(configureRankedRules && competitive->TakeRankedRules(rankedOfficial))
+                configureRankedRules(rankedOfficial ? &rankedOfficial->rules : nullptr,
+                    sizeof(ChargedCompetitiveRules),rankedOfficial ? rankedOfficial->key : 0);
             const auto set=competitive->CurrentSet();
             if(set) presenceSet=mscharged::platform::SetText{set->opponent,set->won,set->lost,set->games};
             else presenceSet.reset();
@@ -3374,6 +3374,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             && snapshot.me.account!="test")
                         ranked.blocked=texts::T("menus.ranked.blocked_discord");
                     ranked.can_play=ranked.blocked.empty() && !ranked.going;
+                    ranked.official=rankedOfficial ? rankedOfficial->name : std::string();
+                    ranked.official_rules=rankedOfficial ? rankedOfficial->about : std::string();
                     ranked.signed_out=!panelFeed;
                     ranked.boards=snapshot.leaderboard;
                     ranked.missing=snapshot.leaderboard_missing;

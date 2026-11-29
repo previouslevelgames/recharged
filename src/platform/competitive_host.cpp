@@ -130,7 +130,7 @@ bool SameRanked(const std::optional<CompetitiveHost::RankedRules>& a,
                 const std::optional<CompetitiveHost::RankedRules>& b)
 {
     if (a.has_value() != b.has_value()) return false;
-    return !a || (a->name == b->name && a->key == b->key && SameRules(a->rules, b->rules));
+    return !a || (a->name == b->name && a->key == b->key && a->about == b->about && SameRules(a->rules, b->rules));
 }
 } // namespace
 
@@ -880,7 +880,7 @@ void CompetitiveHost::AskRankedRules(ProfileService& api, Clock::time_point now)
                 std::string error;
                 const auto rules = ModuleRules(set.rules, ProfilePlayer{}, &error);
                 const int key = RankedRulesKey(set.hash);
-                if (rules && key) official = RankedRules{set.name, *rules, key};
+                if (rules && key) official = RankedRules{set.name, *rules, key, DescribeRules(set.rules)};
                 else unknown = rules ? "the server gave no hash" : error;
                 break;
             }

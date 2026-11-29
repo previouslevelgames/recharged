@@ -334,6 +334,7 @@
     "waiting": "On the way to RANKED: go back to the main menu or the online menu, the game goes on from there.",
     "stop": "STOP",
     "play": "PLAY RANKED",
+    "official": "Official rules, the same for everybody: {{rules}}",
     "blocked_game": "Not in this game",
     "blocked_match": "In a match",
     "blocked_set": "In a set",

@@ -216,6 +216,7 @@ public:
         std::string name;
         ChargedCompetitiveRules rules{};
         int key = 0;
+        std::string about; // DescribeRules: "First to 10 goals, best of 3, …"
     };
     bool TakeRankedRules(std::optional<RankedRules>& rules);
 
