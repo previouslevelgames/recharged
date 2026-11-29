@@ -2067,6 +2067,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_standings"));
         using Standings=std::pair<std::array<std::u16string,4>,std::array<std::uint32_t,2>>;
         std::optional<Standings> standingsGiven;
+        // Outside a set, a RANKED match's: its opponent's WFC profile.
+        auto configureRankedOpponent=reinterpret_cast<ChargedConfigureRankedOpponentFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_opponent"));
+        unsigned rankedOpponentGiven=0;
         // A tournament's last game ends with its trophy's ceremony (tweak
         // patch 0076), given for each game of a set that may end it.
         auto configureTrophy=reinterpret_cast<ChargedConfigureTournamentTrophyFunction>(
@@ -2176,15 +2180,23 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
             }
             if(configureStandings) {
+                // A set's players, or outside one a RANKED match's.
+                const auto standingsOf=[](const mscharged::platform::MarioStrikersStanding& own,
+                                          const mscharged::platform::MarioStrikersStanding& theirs) {
+                    return Standings{{
+                        mscharged::platform::ScreenName(own.rank),mscharged::platform::ScreenName(own.title),
+                        mscharged::platform::ScreenName(theirs.rank),mscharged::platform::ScreenName(theirs.title)},{
+                        mscharged::platform::TitleLookOf(own.title_style).colour,
+                        mscharged::platform::TitleLookOf(theirs.title_style).colour}};
+                };
                 std::optional<Standings> standings;
-                if(set) standings.emplace(Standings{{
-                    mscharged::platform::ScreenName(set->own_standing.rank),
-                    mscharged::platform::ScreenName(set->own_standing.title),
-                    mscharged::platform::ScreenName(set->opponent_standing.rank),
-                    mscharged::platform::ScreenName(set->opponent_standing.title)},{
-                    mscharged::platform::TitleLookOf(set->own_standing.title_style).colour,
-                    mscharged::platform::TitleLookOf(set->opponent_standing.title_style).colour}});
-                if(standings!=standingsGiven) {
+                unsigned rankedOpponent=0;
+                if(set) standings.emplace(standingsOf(set->own_standing,set->opponent_standing));
+                else if(const auto ranked=competitive->CurrentRanked(); ranked && configureRankedOpponent) {
+                    standings.emplace(standingsOf(ranked->own,ranked->theirs));
+                    rankedOpponent=ranked->opponent;
+                }
+                if(standings!=standingsGiven || rankedOpponent!=rankedOpponentGiven) {
                     const auto units=[&](std::size_t n) {
                         const std::u16string& text=standings->first[n];
                         return text.empty() ? nullptr : reinterpret_cast<const unsigned short*>(text.c_str());
@@ -2192,7 +2204,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     if(standings) configureStandings(units(0),units(1),standings->second[0],
                                                      units(2),units(3),standings->second[1]);
                     else configureStandings(nullptr,nullptr,0,nullptr,nullptr,0);
+                    if(configureRankedOpponent) configureRankedOpponent(rankedOpponent);
                     standingsGiven=std::move(standings);
+                    rankedOpponentGiven=rankedOpponent;
                 }
             }
             // A set that went while this game is in its menus: it goes on into

@@ -194,6 +194,17 @@ public:
     };
     std::optional<SetStatus> CurrentSet();
 
+    // On the game's thread after Observe: outside a set, the RANKED match's
+    // opponent (their WFC profile in the draft) and both players' standings
+    // on mariostrikers.gg, once the server answered; none before or without.
+    struct RankedStandings
+    {
+        unsigned opponent = 0;
+        MarioStrikersStanding own, theirs;
+        bool operator==(const RankedStandings&) const = default;
+    };
+    std::optional<RankedStandings> CurrentRanked();
+
     // A challenge to this player while the game is in its menus (not in a
     // match, not a set's game): what the host's card asks, or none.
     struct Invitation
@@ -227,6 +238,7 @@ private:
     CompetitiveHost(std::string server, std::string token, std::string player, Log log);
     void Run();
     void Work(ProfileService& api);
+    void AskRankedStandings(ProfileService& api, std::chrono::steady_clock::time_point now);
     void Said(const std::string& line);
     // Wakes the worker for new work (no wake-up gets lost while it works).
     void Kick();
@@ -309,6 +321,13 @@ private:
     std::vector<Report> reports_; // series played, to report
     std::string last_said_;
     std::chrono::steady_clock::time_point next_match_{}, next_ready_{};
+    // RANKED outside a set: the opponent's WFC profile in the draft (0 none),
+    // the standings the server gave for both players, how often it was asked
+    // and when next (until it knows both, a few times).
+    unsigned ranked_opponent_ = 0;
+    std::optional<RankedStandings> ranked_;
+    int ranked_asks_ = 0;
+    std::chrono::steady_clock::time_point next_ranked_{};
 
     // A set's game: the set, the module's stage of it (ChargedSetStage), the
     // series reports not out yet, whether the set was called off or its

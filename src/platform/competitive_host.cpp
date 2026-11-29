@@ -29,6 +29,10 @@ constexpr auto kSetWaitEvery = 2s;
 // back.
 constexpr auto kWithdrawWait = 2s;
 constexpr auto kRetry = 15s;
+// A RANKED match's standings the server doesn't know yet: asked this many
+// times, this far apart.
+constexpr int kRankedAsks = 5;
+constexpr auto kRankedAgain = 3s;
 // cGame's eGameState.
 constexpr int kGamePreGame = 0, kGameKickoff = 1, kGameEnd = 3, kGameUnloading = 4, kGamePlay = 5;
 // GameInfoManager::eGameMode: the title screen's demo match.
@@ -225,6 +229,15 @@ bool CompetitiveHost::Observe(const ChargedWfcSnapshot& wfc, const ChargedPresen
         login_ticket_ = ticket;
         wake = true;
     }
+    // A RANKED match's opponent outside a set: their standing is asked.
+    if (const unsigned ranked = set_ ? 0 : wfc.ranked_opponent; ranked != ranked_opponent_)
+    {
+        ranked_opponent_ = ranked;
+        ranked_.reset();
+        ranked_asks_ = 0;
+        next_ranked_ = {};
+        wake = wake || ranked != 0;
+    }
 
     // The games of a series played by competitive rules, each counted when it
     // ends; the series is reported once one side has won it, or when the
@@ -375,6 +388,13 @@ void CompetitiveHost::PlaySet(std::int64_t set)
     }
     Kick();
     Said("set " + std::to_string(set) + ": the game goes straight to RANKED against the set's opponent");
+}
+
+std::optional<CompetitiveHost::RankedStandings> CompetitiveHost::CurrentRanked()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!ranked_ || ranked_->opponent != ranked_opponent_) return std::nullopt;
+    return ranked_;
 }
 
 std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
@@ -685,6 +705,7 @@ void CompetitiveHost::Run()
             // made; a new login or a series to report wakes the thread sooner.
             std::lock_guard<std::mutex> relock(mutex_);
             next = ReadyDue() ? std::min(next_match_, next_ready_) : next_match_;
+            if (ranked_opponent_ && ranked_asks_ < kRankedAsks) next = std::min(next, next_ranked_);
         }
         catch (const ProfileError& e)
         {
@@ -777,6 +798,45 @@ void CompetitiveHost::Run()
     wake_.notify_all();
 }
 
+// The RANKED match's players' standings, while the server doesn't know both
+// yet (it asks the site in the background): a few asks, kRankedAgain apart.
+void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point now)
+{
+    unsigned own = 0, opponent = 0;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!ranked_opponent_ || ranked_asks_ >= kRankedAsks || now < next_ranked_) return;
+        own = login_profile_;
+        opponent = ranked_opponent_;
+        ++ranked_asks_;
+        next_ranked_ = now + kRankedAgain;
+    }
+    RankedStandings standings{opponent, {}, {}};
+    bool both = true;
+    try
+    {
+        for (auto [profile, standing] : {std::pair{own, &standings.own}, std::pair{opponent, &standings.theirs}})
+            if (profile)
+            {
+                auto found = api.WfcStanding(profile);
+                both = both && found;
+                if (found) *standing = std::move(*found);
+            }
+    }
+    catch (const ProfileError& e)
+    {
+        if (e.Cancelled() || e.SignedOut()) throw;
+        // A server before 1.3.9 has none: not asked again.
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (e.Status() == 404) ranked_asks_ = kRankedAsks;
+        return;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (opponent != ranked_opponent_) return;
+    ranked_ = standings;
+    if (both) ranked_asks_ = kRankedAsks;
+}
+
 void CompetitiveHost::Work(ProfileService& api)
 {
     const auto now = Clock::now();
@@ -797,6 +857,7 @@ void CompetitiveHost::Work(ProfileService& api)
         again_stadium = again_stadium_;
         again_match_ = 0;
     }
+    AskRankedStandings(api, now);
     // A forfeit goes first: the game waits for it to leave its match.
     std::int64_t forfeit = 0;
     std::vector<MatchGame> forfeit_games;
