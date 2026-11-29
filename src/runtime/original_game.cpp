@@ -2025,6 +2025,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto configureRankedRules=reinterpret_cast<ChargedConfigureRankedRulesFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_rules"));
         std::optional<mscharged::platform::CompetitiveHost::RankedRules> rankedOfficial;
+        // And the player's mariostrikers.gg ELO, by which RANKED drafts sort
+        // the players (tweak patch 0105).
+        auto configureRankedElo=reinterpret_cast<ChargedConfigureRankedEloFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_elo"));
         std::unique_ptr<mscharged::platform::CompetitiveHost> competitive;
         sCompetitive=&competitive;
         struct CompetitiveForPowerOff { ~CompetitiveForPowerOff() { sCompetitive=nullptr; } } competitiveForPowerOff;
@@ -2179,6 +2183,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(configureRankedRules && competitive->TakeRankedRules(rankedOfficial))
                 configureRankedRules(rankedOfficial ? &rankedOfficial->rules : nullptr,
                     sizeof(ChargedCompetitiveRules),rankedOfficial ? rankedOfficial->key : 0);
+            if(std::optional<std::int64_t> elo; configureRankedElo && competitive->TakeOwnElo(elo))
+                configureRankedElo(elo && *elo>=0 && *elo<1000000 ? int(*elo) : -1);
             const auto set=competitive->CurrentSet();
             if(set) presenceSet=mscharged::platform::SetText{set->opponent,set->won,set->lost,set->games};
             else presenceSet.reset();

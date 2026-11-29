@@ -219,6 +219,11 @@ public:
         std::string about; // DescribeRules: "First to 10 goals, best of 3, …"
     };
     bool TakeRankedRules(std::optional<RankedRules>& rules);
+    // The player's ELO on mariostrikers.gg (asked once a minute), for the
+    // module (charged_configure_ranked_elo), by which RANKED drafts sort the
+    // players. On the game's thread: true when it changed since the last
+    // call; `elo` is then what the module should have (nullopt: none).
+    bool TakeOwnElo(std::optional<std::int64_t>& elo);
 
     // A challenge to this player while the game is in its menus (not in a
     // match, not a set's game): what the host's card asks, or none.
@@ -255,6 +260,7 @@ private:
     void Work(ProfileService& api);
     void AskRankedStandings(ProfileService& api, std::chrono::steady_clock::time_point now);
     void AskRankedRules(ProfileService& api, std::chrono::steady_clock::time_point now);
+    void AskOwnElo(ProfileService& api, std::chrono::steady_clock::time_point now);
     void Said(const std::string& line);
     // Wakes the worker for new work (no wake-up gets lost while it works).
     void Kick();
@@ -350,6 +356,13 @@ private:
     std::optional<RankedRules> official_;
     unsigned official_version_ = 0, official_taken_ = 0;
     std::chrono::steady_clock::time_point next_official_{};
+    // The player's ELO as the server gave it last (for the game's WFC
+    // login), its version and the one the game took; when to ask again
+    // (never, on a server before 1.3.9).
+    std::optional<std::int64_t> own_elo_;
+    unsigned own_elo_profile_ = 0, own_elo_version_ = 0, own_elo_taken_ = 0;
+    std::chrono::steady_clock::time_point next_own_elo_{};
+    bool own_elo_unasked_ = false;
 
     // A set's game: the set, the module's stage of it (ChargedSetStage), the
     // series reports not out yet, whether the set was called off or its

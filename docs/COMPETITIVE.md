@@ -199,6 +199,11 @@ by the same ones, so an older Recharged (or a game that has not seen new
 official rules yet) never meets a game by other rules. Without official rules,
 RANKED plays by the game's own.
 
+Who plays at home in a RANKED match outside a set (and drafts first) goes by
+the players' ELO on mariostrikers.gg, not the game's RANKED points: the lower
+ELO is at home. A player without one there counts as 0; with the same ELO the
+game's own order decides. Each game says the ELO it had as its search started.
+
 Players of different versions (USA, Europe, Japan, Korea) can play each
 other. The versions differ inside, so a set between two versions plays by the
 European version (revision 2); a set between two players of one version plays
