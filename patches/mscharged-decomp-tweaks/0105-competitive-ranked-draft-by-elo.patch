@@ -34,7 +34,7 @@ diff --git a/src/Game/NetworkLobby.cpp b/src/Game/NetworkLobby.cpp
 index 29e1305..3a276e4 100644
 --- a/src/Game/NetworkLobby.cpp
 +++ b/src/Game/NetworkLobby.cpp
-@@ -1142,6 +1142,14 @@ void NetworkLobby::BuildLocalMachineInfo(
+@@ -1140,6 +1140,14 @@ void NetworkLobby::BuildLocalMachineInfo(
      {
          info->mStats.Reset();
      }

@@ -10,14 +10,14 @@ games of a RANKED match must have the same rules, or it goes out of sync:
   thread), the module takes the official rules there are, which its match
   then plays by, and gives their key (the first 31 bits of their hash; 0
   for the game's own rules);
-- matchmaking says the key in the game's session (RR) and, when it is not
-  0, in the search's filter (" and RR = <n>", before the rejected
-  profiles, which may fill it); the server lists to a search only the games
-  with its key, a game without one counting as 0;
+- matchmaking says the key in the game's session (RR) and in the search's
+  filter (" and RR = <n>", 0 too, before the rejected profiles, which may
+  fill it); the server lists to a search only the games with its key, so
+  an older Recharged, which says none, never meets this one;
 - fair ball contests follow the official rules as a set's do (0083):
   mscharged_competitive_ruled_game is a set's game or such a match.
 
-Without official rules, or on an older server, RANKED stays as it was.
+Without official rules RANKED keeps the game's own (RR 0).
 
 diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
 index 6879be0..e3a5629 100644
@@ -84,15 +84,16 @@ index f8ab099..29e1305 100644
  void NetworkLobby::InitializeReceiveBuffers()
  {
      for (int i = 0; i < 4; ++i)
-@@ -664,10 +671,25 @@ bool NetworkLobby::StartMatchmaking()
+@@ -664,10 +671,23 @@ bool NetworkLobby::StartMatchmaking()
      DWC_AddMatchKeyInt(0, "AP", (int*)&mVersionWord);
      DWC_AddMatchKeyInt(3, "PT", &mMatchmakingPoints);
      DWC_AddMatchKeyInt(4, "CO", (int*)&mCountryMatchGroup);
 +#if defined(MSCHARGED_TWEAKS)
-+    // Tweak patch 0104: the official rules this search plays RANKED by, in
-+    // its session and its filter (none by the game's own rules), so that
-+    // the server pairs it only with games of the same rules. Before the
-+    // rejected profiles, which may fill the filter.
++    // Tweak patch 0104: the official rules this search plays RANKED by (0:
++    // the game's own), in its session and its filter, so that the server
++    // pairs it only with games of the same rules, and never with an older
++    // Recharged's, which says none. Before the rejected profiles, which may
++    // fill the filter.
 +    DWC_AddMatchKeyInt(5, "RR", &sRankedRules);
 +#endif
  
@@ -100,17 +101,14 @@ index f8ab099..29e1305 100644
      nlSNPrintf(filter, sizeof(filter), "AP = %d and GT = %d and CO = %d",
          mVersionWord, mMatchFlags, mCountryMatchGroup);
 +#if defined(MSCHARGED_TWEAKS)
-+    if (sRankedRules != 0)
-+    {
-+        char rules[32];
-+        nlSNPrintf(rules, sizeof(rules), " and RR = %d", sRankedRules);
-+        nlStrNCat(filter, filter, rules, sizeof(filter));
-+    }
++    char rules[32];
++    nlSNPrintf(rules, sizeof(rules), " and RR = %d", sRankedRules);
++    nlStrNCat(filter, filter, rules, sizeof(filter));
 +#endif
      for (int i = 0; i < gRejectedOpponentProfileIds.GetCount(); ++i)
      {
          char rejectedProfile[64];
-@@ -720,6 +742,9 @@ static void* MatchmakingThreadFunc(void* param)
+@@ -720,6 +740,9 @@ static void* MatchmakingThreadFunc(void* param)
  
  void NetworkLobby::StartMatchmakingThread()
  {

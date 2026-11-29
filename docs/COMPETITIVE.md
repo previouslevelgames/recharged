@@ -195,9 +195,10 @@ the same for everybody, and nobody can change them. Play RANKED shows that
 rule set's name with a tick, and its help says what the rules are; Match
 Setup's rules list tags it *Official for RANKED*. A RANKED search keeps the
 rules it started with, and the server pairs it only with players who search
-by the same ones, so an older Recharged (or a game that has not seen new
-official rules yet) never meets a game by other rules. Without official rules,
-RANKED plays by the game's own.
+by the same ones, so a game that has not seen new official rules yet never
+meets a game by other rules. Without official rules, RANKED plays by the
+game's own. An older Recharged, which says no rules in its search, never meets
+this one in RANKED, whatever rules either plays by.
 
 Who plays at home in a RANKED match outside a set (and drafts first) goes by
 the players' ELO on mariostrikers.gg, not the game's RANKED points: the lower
