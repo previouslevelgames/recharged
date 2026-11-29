@@ -1050,6 +1050,15 @@ std::vector<ProfilePlayer> ProfileService::FindPlayers(const std::string& name)
     return ParsePlayers(Call("GET", "/api/v1/players/search?q=" + QueryValue(name), nullptr).body["players"]);
 }
 
+std::optional<MarioStrikersStanding> ProfileService::WfcStanding(unsigned profile_id)
+{
+    const auto standing =
+        ParseMarioStrikers(Call("GET", "/api/v1/wfc/" + std::to_string(profile_id) + "/mariostrikers", nullptr)
+                               .body["mariostrikers"]);
+    if (standing.Empty()) return std::nullopt;
+    return standing;
+}
+
 std::vector<ProfilePlayer> FindDiscordPlayers(ProfileService& api, const std::vector<std::string>& discord_ids)
 {
     // As many at once as the server takes.

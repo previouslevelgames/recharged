@@ -766,6 +766,10 @@ public:
     // spaces, a part of the name and typos; as the lists show them, the best
     // matches first; at most 20 (servers from 1.3.8; 404 before).
     std::vector<ProfilePlayer> FindPlayers(const std::string& name);
+    // The mariostrikers.gg standing of whoever the WFC profile `profile_id`
+    // plays for: none for a player without one, and until the server's site
+    // answered (servers from 1.3.9; 404 before).
+    std::optional<MarioStrikersStanding> WfcStanding(unsigned profile_id);
     ReadyAnswer Ready(std::int64_t match, std::int64_t profile_id, const std::string& rules_hash);
     ProfileMatch Report(std::int64_t match, const std::vector<MatchGame>& games);
     // The player gives the set up while it plays: the games played to the end

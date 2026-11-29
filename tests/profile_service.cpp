@@ -400,6 +400,9 @@ void Requests()
          R"({"mii_friends":[{"profile_id":1000000004,"mii":"Tommy","game":"R4QE","friend_code":"3789-5712-2052","online":true,)"
          R"("status":"matchmaking","last_online":1793000000,"friend":true}]})"},
         {"DELETE /api/v1/friends/miis/1000000004", 200, R"({"mii_friends":[]})"},
+        {"GET /api/v1/wfc/1000000005/mariostrikers", 200,
+         R"({"mariostrikers":{"rank":"Gold I","tier":"Gold","elo":905,"title":"MSL WORLD","title_style":"msl-world"}})"},
+        {"GET /api/v1/wfc/1000000006/mariostrikers", 200, R"({"mariostrikers":null})"},
     };
     std::vector<Sent> sent;
     {
@@ -515,6 +518,11 @@ void Requests()
               && miis[0].friend_code == "3789-5712-2052"
               && miis[0].status == "matchmaking" && miis[0].last_online == 1793000000 && miis[0].is_friend);
         CHECK(api.RemoveMiiFriend(1000000004).empty());
+        // A RANKED opponent's standing by their WFC profile; none for nobody.
+        const auto standing = api.WfcStanding(1000000005);
+        CHECK(standing && standing->rank == "Gold I" && standing->elo == 905 && standing->title == "MSL WORLD"
+              && standing->title_style == "msl-world");
+        CHECK(!api.WfcStanding(1000000006));
     }
     CHECK(sent.size() == exchanges.size());
     for (const auto& request : sent) CHECK(request.expected);
