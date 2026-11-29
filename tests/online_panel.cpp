@@ -1012,7 +1012,7 @@ void TestMarioStrikers()
     CHECK(model.me.standing == titled);
     // An unknown look is the plain one.
     CHECK(platform::TitleLookOf("free") == platform::MarioStrikersTitleLook{});
-    CHECK(platform::TitleLookOf("brand-new") == platform::MarioStrikersTitleLook{0xB6B6B6, {}});
+    CHECK((platform::TitleLookOf("brand-new") == platform::MarioStrikersTitleLook{0xB6B6B6, {}}));
 }
 
 int main()
