@@ -219,10 +219,11 @@ public:
         std::string about; // DescribeRules: "First to 10 goals, best of 3, …"
     };
     bool TakeRankedRules(std::optional<RankedRules>& rules);
-    // The player's ELO on mariostrikers.gg (asked once a minute), for the
-    // module (charged_configure_ranked_elo), by which RANKED drafts sort the
-    // players. On the game's thread: true when it changed since the last
-    // call; `elo` is then what the module should have (nullopt: none).
+    // The player's ELO on mariostrikers.gg (asked once a minute, and as the
+    // game goes into RANKED), for the module (charged_configure_ranked_elo),
+    // by which RANKED drafts sort the players. On the game's thread: true
+    // when it changed since the last call; `elo` is then what the module
+    // should have (nullopt: none).
     bool TakeOwnElo(std::optional<std::int64_t>& elo);
 
     // A challenge to this player while the game is in its menus (not in a

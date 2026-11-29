@@ -247,6 +247,8 @@ bool CompetitiveHost::Observe(const ChargedWfcSnapshot& wfc, const ChargedPresen
     if (ranked_on != ranked_on_ || ranked != ranked_opponent_)
     {
         if (!ranked_on) ranked_.reset();
+        // Going into RANKED: the player's ELO is asked now, for its draft.
+        if (ranked_on && !ranked_on_) next_own_elo_ = {};
         ranked_on_ = ranked_on;
         ranked_opponent_ = ranked;
         ranked_asks_ = 0;
@@ -918,7 +920,8 @@ void CompetitiveHost::AskRankedRules(ProfileService& api, Clock::time_point now)
 }
 
 // The player's ELO on mariostrikers.gg, once a minute after the game's WFC
-// login. A failure keeps the one there was, until the next ask.
+// login and as the game goes into RANKED. A failure keeps the one there was,
+// until the next ask.
 void CompetitiveHost::AskOwnElo(ProfileService& api, Clock::time_point now)
 {
     unsigned profile = 0;
