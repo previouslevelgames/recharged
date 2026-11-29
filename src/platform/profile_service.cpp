@@ -96,6 +96,8 @@ MarioStrikersStanding ParseMarioStrikers(const JsonValue& value)
     standing.rank = value["rank"].Text();
     standing.tier = value["tier"].Text();
     standing.elo = value["elo"].Integer();
+    standing.placement_played = value["placement"]["played"].Integer().value_or(0);
+    standing.placement_required = value["placement"]["required"].Integer().value_or(0);
     standing.title = value["title"].Text();
     standing.title_style = value["title_style"].Text();
     return standing;
@@ -508,6 +510,12 @@ namespace
 std::mutex gPlayedGameMutex;
 std::string gPlayedGame; // SetPlayedGame
 } // namespace
+
+std::string MarioStrikersStanding::RankShown() const
+{
+    if (rank.empty() || placement_required <= 0) return rank;
+    return rank + " (" + std::to_string(placement_played) + "/" + std::to_string(placement_required) + ")";
+}
 
 MarioStrikersTitleLook TitleLookOf(std::string_view style)
 {

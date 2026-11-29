@@ -2184,8 +2184,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 const auto standingsOf=[](const mscharged::platform::MarioStrikersStanding& own,
                                           const mscharged::platform::MarioStrikersStanding& theirs) {
                     return Standings{{
-                        mscharged::platform::ScreenName(own.rank),mscharged::platform::ScreenName(own.title),
-                        mscharged::platform::ScreenName(theirs.rank),mscharged::platform::ScreenName(theirs.title)},{
+                        mscharged::platform::ScreenName(own.RankShown()),mscharged::platform::ScreenName(own.title),
+                        mscharged::platform::ScreenName(theirs.RankShown()),mscharged::platform::ScreenName(theirs.title)},{
                         mscharged::platform::TitleLookOf(own.title_style).colour,
                         mscharged::platform::TitleLookOf(theirs.title_style).colour}};
                 };

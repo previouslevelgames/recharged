@@ -995,6 +995,8 @@ void TestMarioStrikers()
     birnen.mariostrikers.title_style = "tournament-x5";
     auto kiki = Online(11, "Kiki", "game");
     kiki.mariostrikers.rank = "Unranked";
+    kiki.mariostrikers.placement_played = 1;
+    kiki.mariostrikers.placement_required = 5;
     lists.friends = {birnen, kiki, Online(12, "Sam", "game")};
     auto context = Context();
     context.me.mariostrikers.title = "WFC 200-0 SEASON WORLD RECORD";
@@ -1003,7 +1005,7 @@ void TestMarioStrikers()
     const auto* online = Section(model, OnlinePanelSection::Id::Online);
     const OnlinePanelStanding ranked{"Silver II · 812 ELO on mariostrikers.gg", "TOURNAMENT WINNER", {0x77C300, {}}};
     CHECK(Row(online, "Birnen") && Row(online, "Birnen")->standing == ranked);
-    const OnlinePanelStanding unranked{"Unranked on mariostrikers.gg", "", {}};
+    const OnlinePanelStanding unranked{"Unranked (1/5) on mariostrikers.gg", "", {}};
     CHECK(Row(online, "Kiki") && Row(online, "Kiki")->standing == unranked);
     CHECK(Row(online, "Sam") && Row(online, "Sam")->standing == OnlinePanelStanding{});
     const OnlinePanelStanding titled{"", "WFC 200-0 SEASON WORLD RECORD", {0xAEF7FF, 0x45A8FF}};

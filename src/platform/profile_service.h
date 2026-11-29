@@ -54,10 +54,16 @@ struct MarioStrikersStanding
     std::string rank; // "Silver II"; "Unranked" before their placement matches
     std::string tier; // the rank's, "Silver"
     std::optional<std::int64_t> elo;
+    // The placement matches played of those a rank needs (servers from
+    // 1.3.9); 0 needed once they are played.
+    std::int64_t placement_played = 0, placement_required = 0;
     std::string title;       // in capitals, "TOURNAMENT WINNER"
     std::string title_style; // its look on the site: "free", "season", "special", ...
 
     bool Empty() const { return rank.empty() && title.empty(); }
+    // The rank as shown: with the placement matches while they are played,
+    // "Unranked (1/5)".
+    std::string RankShown() const;
 };
 
 // How mariostrikers.gg shows a title of a look (title_style): its colour and

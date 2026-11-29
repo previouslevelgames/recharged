@@ -90,8 +90,8 @@ OnlinePanelStanding StandingOf(const platform::MarioStrikersStanding& standing)
     OnlinePanelStanding shown;
     if (!standing.rank.empty())
         shown.rank = standing.elo ? T("menus.player.mariostrikers_elo",
-                                      {{"rank", standing.rank}, {"elo", std::to_string(*standing.elo)}})
-                                  : T("menus.player.mariostrikers", {{"rank", standing.rank}});
+                                      {{"rank", standing.RankShown()}, {"elo", std::to_string(*standing.elo)}})
+                                  : T("menus.player.mariostrikers", {{"rank", standing.RankShown()}});
     shown.title = standing.title;
     if (!shown.title.empty()) shown.title_look = platform::TitleLookOf(standing.title_style);
     return shown;

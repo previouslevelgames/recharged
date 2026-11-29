@@ -30,7 +30,8 @@ works as on the Wii, with friend codes, ranked matches and rankings.
    intro, no menus, no friend codes to trade, no searching. You pick your
    captain and sidekicks in the game's own draft, just like on the Wii; the
    draft shows you both by your full Recharged names, with your rank of the
-   season and your title (in its colour there) on
+   season (*Unranked (1/5)* while the placement matches are still to be
+   played) and your title (in its colour there) on
    [mariostrikers.gg](https://mariostrikers.gg) for Discord players who have
    a profile there. In a challenge the
    challenger drafts first (they picked the stadium); in a tournament the

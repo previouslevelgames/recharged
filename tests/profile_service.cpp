@@ -304,7 +304,8 @@ const char* kMatch = R"({"id":12,"state":"accepted","side":"challenger","opponen
 // The same set on a server with sets: both ready, go.
 const char* kSet = R"({"id":12,"state":"accepted","side":"challenger","opponent":{"id":8,"name":"Sam","discord":"sam",
 "mariostrikers":{"rank":"Silver II","tier":"Silver","elo":812,"title":null,"title_style":null}},
-"you_mariostrikers":{"rank":null,"tier":null,"elo":null,"title":"TOURNAMENT WINNER","title_style":"tournament"},
+"you_mariostrikers":{"rank":null,"tier":null,"elo":null,"placement":null,"title":"TOURNAMENT WINNER",
+"title_style":"tournament"},
 "rule_set":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time","time":180,"goals":5,"games":3,
 "stadium":"random"},"rules_hash":"abc","paired":false,"reported":false,"winner":null,"games":[],"created_at":1,
 "stage":"go","reason":null,"you_ready":true,"opponent_ready":true,"opponent_online":true,"go_at":1792771200,
@@ -403,7 +404,8 @@ void Requests()
          R"("status":"matchmaking","last_online":1793000000,"friend":true}]})"},
         {"DELETE /api/v1/friends/miis/1000000004", 200, R"({"mii_friends":[]})"},
         {"GET /api/v1/wfc/1000000005/mariostrikers", 200,
-         R"({"mariostrikers":{"rank":"Gold I","tier":"Gold","elo":905,"title":"MSL WORLD","title_style":"msl-world"}})"},
+         R"({"mariostrikers":{"rank":"Unranked","tier":"Unranked","elo":500,"placement":{"played":1,"required":5},)"
+         R"("title":"MSL WORLD","title_style":"msl-world"}})"},
         {"GET /api/v1/wfc/1000000006/mariostrikers", 200, R"({"mariostrikers":null})"},
     };
     std::vector<Sent> sent;
@@ -464,7 +466,8 @@ void Requests()
               && set.go_at == 1792771200 && set.playing_at == 0 && set.rematch_of == 11 && set.reason.empty());
         // Both players' standings on mariostrikers.gg (servers from 1.3.8).
         CHECK(set.opponent.mariostrikers.rank == "Silver II" && set.opponent.mariostrikers.tier == "Silver"
-              && set.opponent.mariostrikers.elo == 812 && set.opponent.mariostrikers.title.empty());
+              && set.opponent.mariostrikers.elo == 812 && set.opponent.mariostrikers.title.empty()
+              && set.opponent.mariostrikers.RankShown() == "Silver II");
         CHECK(set.you_mariostrikers.rank.empty() && !set.you_mariostrikers.elo
               && set.you_mariostrikers.title == "TOURNAMENT WINNER"
               && set.you_mariostrikers.title_style == "tournament");
@@ -528,8 +531,8 @@ void Requests()
         CHECK(api.RemoveMiiFriend(1000000004).empty());
         // A RANKED opponent's standing by their WFC profile; none for nobody.
         const auto standing = api.WfcStanding(1000000005);
-        CHECK(standing && standing->rank == "Gold I" && standing->elo == 905 && standing->title == "MSL WORLD"
-              && standing->title_style == "msl-world");
+        CHECK(standing && standing->rank == "Unranked" && standing->elo == 500 && standing->title == "MSL WORLD"
+              && standing->title_style == "msl-world" && standing->RankShown() == "Unranked (1/5)");
         CHECK(!api.WfcStanding(1000000006));
     }
     CHECK(sent.size() == exchanges.size());

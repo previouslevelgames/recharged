@@ -7456,8 +7456,8 @@ private:
                 Row(texts::T("match_setup.profile.mariostrikers"), texts::T("match_setup.profile.mariostrikers_about"));
                 if (!standing.rank.empty())
                     value(standing.elo ? texts::T("match_setup.profile.mariostrikers_elo",
-                                                  {{"rank", standing.rank}, {"elo", std::to_string(*standing.elo)}})
-                                       : standing.rank,
+                                                  {{"rank", standing.RankShown()}, {"elo", std::to_string(*standing.elo)}})
+                                       : standing.RankShown(),
                           color::text, &color::accent);
                 if (!standing.title.empty())
                 {
