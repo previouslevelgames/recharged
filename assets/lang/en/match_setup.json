@@ -183,6 +183,8 @@
     "from_server": "From the server",
     "fixed_tooltip": "These rules come with Recharged and stay as they are. Copy them to change them.",
     "server_tooltip": "Your server's rules: they stay as the server has them. Copy them to change them.",
+    "official": "Official for RANKED",
+    "official_tooltip": "RANKED plays by these rules, the same for everybody: the server's admins choose them.",
     "copy_tooltip": "A preset of your own from {{name}}.",
     "delete_tooltip": "Click again to delete its file.",
     "copy_name": "{{name}} copy"

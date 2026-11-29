@@ -8548,16 +8548,27 @@ private:
 
         PresetGroupTitle(texts::T("match_setup.rules.groups.built_in"));
         int row = 0;
+        // The server's official rules for RANKED, ticked: theirs, or a
+        // built-in preset of the same name and rules (whose row stands for it).
+        const bool signed_in = competitive_status_.state == CompetitiveService::State::SignedIn;
+        const auto is_official = [&](const std::string& name, const platform::MatchRules& rules) {
+            return signed_in
+                && std::any_of(competitive_status_.rule_sets.begin(), competitive_status_.rule_sets.end(),
+                               [&](const platform::RuleSet& set) {
+                                   return set.official && set.name == name && set.rules == rules;
+                               });
+        };
         for (const auto& preset : list.presets)
             if (preset.built_in)
             {
-                if (PresetListRow(row++, preset.name, launcher::ChallengeRules(preset), PresetKind::BuiltIn))
-                    CopyPreset(preset.name, launcher::ChallengeRules(preset));
+                const auto rules = launcher::ChallengeRules(preset);
+                if (PresetListRow(row++, preset.name, rules, PresetKind::BuiltIn, -1, is_official(preset.name, rules)))
+                    CopyPreset(preset.name, rules);
             }
 
         // The server's own rule sets, besides those named as the built-in ones.
         std::vector<const platform::RuleSet*> from_server;
-        if (competitive_status_.state == CompetitiveService::State::SignedIn)
+        if (signed_in)
             for (const auto& set : competitive_status_.rule_sets)
                 if (std::none_of(list.presets.begin(), list.presets.end(), [&](const launcher::MatchPreset& preset) {
                         return preset.built_in && preset.name == set.name;
@@ -8567,7 +8578,8 @@ private:
         {
             PresetGroupTitle(texts::T("match_setup.rules.groups.server"));
             for (const auto* set : from_server)
-                if (PresetListRow(row++, set->name, set->rules, PresetKind::Server)) CopyPreset(set->name, set->rules);
+                if (PresetListRow(row++, set->name, set->rules, PresetKind::Server, -1, set->official))
+                    CopyPreset(set->name, set->rules);
         }
 
         PresetGroupTitle(texts::T("match_setup.rules.groups.yours"));
@@ -8663,8 +8675,9 @@ private:
     // as chips, wrapping, and its buttons at the right: Copy, and for the
     // player's own Edit and Delete (pressed twice). Returns the button pressed:
     // 1 Copy, 2 Edit, 3 Delete (confirmed), 0 none.
+    // `official`: the server's official rules for RANKED (ticked).
     int PresetListRow(int id, const std::string& name, const platform::MatchRules& rules, PresetKind kind,
-                      int index = -1)
+                      int index = -1, bool official = false)
     {
         const auto& fonts = CurrentFonts();
         auto* draw = ImGui::GetWindowDrawList();
@@ -8681,15 +8694,17 @@ private:
         const float text_right = start.x + width - pad - buttons - Dp(16);
         ImGui::SetCursorScreenPos({start.x + pad + Dp(4), start.y + pad});
         TextColored(fonts.label, color::text, name.c_str());
+        // The tags after the name: the padlock's, then the official one's.
+        float tag_x = start.x + pad + Dp(4) + TextSize(fonts.label, name.c_str()).x + Dp(10);
         if (!own)
         {
             const char* tag = kind == PresetKind::BuiltIn ? texts::T("match_setup.rules.fixed")
                                                           : texts::T("match_setup.rules.from_server");
             const ImVec2 size = TextSize(fonts.caption, tag);
             const float tag_h = FontSize(fonts.caption) + Dp(6);
-            const ImVec2 tag_at{start.x + pad + Dp(4) + TextSize(fonts.label, name.c_str()).x + Dp(10),
-                                start.y + pad + (FontSize(fonts.label) - tag_h) * 0.5f};
+            const ImVec2 tag_at{tag_x, start.y + pad + (FontSize(fonts.label) - tag_h) * 0.5f};
             const ImVec2 tag_end{tag_at.x + Dp(22) + size.x + Dp(8), tag_at.y + tag_h};
+            tag_x = tag_end.x + Dp(6);
             draw->AddRectFilled(tag_at, tag_end, Col(color::text, 0.06f), tag_h * 0.5f);
             DrawIcon(draw, Icon::Lock, {tag_at.x + Dp(12), tag_at.y + tag_h * 0.5f}, Dp(11), Col(color::muted));
             DrawLabel(draw, fonts.caption, {tag_at.x + Dp(22), tag_at.y + (tag_h - size.y) * 0.5f}, Col(color::muted),
@@ -8697,6 +8712,20 @@ private:
             if (ImGui::IsMouseHoveringRect(tag_at, tag_end))
                 ImGui::SetTooltip("%s", kind == PresetKind::BuiltIn ? texts::T("match_setup.rules.fixed_tooltip")
                                                                     : texts::T("match_setup.rules.server_tooltip"));
+        }
+        if (official)
+        {
+            const char* tag = texts::T("match_setup.rules.official");
+            const ImVec2 size = TextSize(fonts.caption, tag);
+            const float tag_h = FontSize(fonts.caption) + Dp(6);
+            const ImVec2 tag_at{tag_x, start.y + pad + (FontSize(fonts.label) - tag_h) * 0.5f};
+            const ImVec2 tag_end{tag_at.x + Dp(22) + size.x + Dp(8), tag_at.y + tag_h};
+            draw->AddRectFilled(tag_at, tag_end, Col(color::success, 0.14f), tag_h * 0.5f);
+            DrawIcon(draw, Icon::Check, {tag_at.x + Dp(12), tag_at.y + tag_h * 0.5f}, Dp(12), Col(color::success));
+            DrawLabel(draw, fonts.caption, {tag_at.x + Dp(22), tag_at.y + (tag_h - size.y) * 0.5f},
+                      Col(color::success), tag);
+            if (ImGui::IsMouseHoveringRect(tag_at, tag_end))
+                ImGui::SetTooltip("%s", texts::T("match_setup.rules.official_tooltip"));
         }
         // The rules, as chips that wrap.
         const auto chips = RuleChips(rules);
