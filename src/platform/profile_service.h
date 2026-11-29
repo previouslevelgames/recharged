@@ -507,6 +507,8 @@ struct ProfileServerInfo
     // launcher's Discord Social SDK uses. Empty without Discord sign-in, and
     // from servers before 1.2.0.
     std::string discord_application;
+    // RANKED outside a set meets only Discord players (servers from 1.3.9).
+    bool ranked_needs_discord = false;
 
     // Whether the server is `major`.`minor`.`patch` or later.
     bool AtLeast(int major, int minor, int patch) const;

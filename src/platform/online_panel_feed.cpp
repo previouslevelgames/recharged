@@ -354,7 +354,12 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
     fresh.match = api.CurrentMatch(nullptr, &fresh.search, &fresh.server_time);
     fresh.fetched = std::chrono::steady_clock::now();
     if (fresh.rule_sets.empty()) fresh.rule_sets = api.RuleSets();
-    if (fresh.server_version.empty()) fresh.server_version = api.Info().version;
+    if (fresh.server_version.empty())
+    {
+        const auto info = api.Info();
+        fresh.server_version = info.version;
+        fresh.ranked_needs_discord = info.ranked_needs_discord;
+    }
     // The leaderboards change with the RANKED games played: once a minute.
     const auto now = std::chrono::steady_clock::now();
     if (leaderboard && !fresh.leaderboard_missing

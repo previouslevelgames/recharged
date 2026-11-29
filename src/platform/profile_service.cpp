@@ -609,6 +609,7 @@ ProfileServerInfo ProfileService::Info()
         info.test = answer.body["sign_in"]["test"].Bool();
         info.mii = answer.body["sign_in"]["mii"].Bool();
         info.discord_application = answer.body["discord_application"].Text();
+        info.ranked_needs_discord = answer.body["ranked_needs_discord"].Bool();
         return info;
     }
     catch (const ProfileError& e)

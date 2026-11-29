@@ -345,7 +345,8 @@ void Requests()
     }
     const std::vector<Exchange> exchanges{
         {"GET /api/v1/server", 200,
-         R"({"version":"1.0.4","sign_in":{"discord":true,"test":false},"discord_application":"1561321462327943259"})"},
+         R"({"version":"1.0.4","sign_in":{"discord":true,"test":false},"discord_application":"1561321462327943259",)"
+         R"("ranked_needs_discord":true})"},
         {"POST /api/v1/sign-in/test", 200,
          R"({"status":"signed_in","token":"t0k3n","player":{"id":7,"name":"Nelly","discord":"nelly","test":true,"wfc":[]}})"},
         {"POST /api/v1/matches", 201, kMatch},
@@ -406,7 +407,7 @@ void Requests()
         ProfileService api(server.Url());
         const auto info = api.Info();
         CHECK(info.version == "1.0.4" && info.discord && !info.test
-              && info.discord_application == "1561321462327943259");
+              && info.discord_application == "1561321462327943259" && info.ranked_needs_discord);
         const auto signed_in = api.TestSignIn("Nel\"ly");
         CHECK(signed_in.status == SignInResult::Status::SignedIn && signed_in.token == "t0k3n"
               && signed_in.player.name == "Nelly" && signed_in.player.test && !signed_in.discord);

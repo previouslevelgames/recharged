@@ -361,7 +361,9 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   takes the game by itself into a RANKED search, with your own Mii or one you
   choose there; from another menu it goes on once you are back on the main
   menu or the online menu, and until then **RANKED MATCH** opens a page with
-  **STOP**),
+  **STOP**; on a server where RANKED is for Discord players, from WFC server
+  1.3.9, it is grey without Discord: *Needs Discord*, connect it in the
+  launcher),
   **PRIVATE MATCH** (your friends, online or not; **FIND A PLAYER**, which
   finds anyone by a name typed, as forgiving as it can be; and your last
   opponents of a set who aren't friends; a player's page challenges them or

@@ -3325,6 +3325,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     else if(competitive && competitive->CurrentSet())
                         ranked.blocked=texts::T("menus.ranked.blocked_set");
                     else if(snapshot.search) ranked.blocked=texts::T("menus.ranked.blocked_search");
+                    // The server's RANKED meets only Discord players (a test
+                    // player counts on a test server).
+                    else if(snapshot.ranked_needs_discord && snapshot.me.account!="discord"
+                            && snapshot.me.account!="test")
+                        ranked.blocked=texts::T("menus.ranked.blocked_discord");
                     ranked.can_play=ranked.blocked.empty() && !ranked.going;
                     ranked.signed_out=!panelFeed;
                     ranked.boards=snapshot.leaderboard;

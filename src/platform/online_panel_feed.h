@@ -84,6 +84,8 @@ public:
         std::vector<ProfilePlayer> discord_friends;
         std::vector<RuleSet> rule_sets;
         std::string server_version;
+        // The server's RANKED outside a set meets only Discord players.
+        bool ranked_needs_discord = false;
         std::string error; // the last call that failed, for the panel's footer
         // The game's RANKED leaderboards, while the Ranked tab wants them
         // (asked at most once a minute); `leaderboard_missing` for a server
