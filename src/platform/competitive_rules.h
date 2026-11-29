@@ -113,13 +113,15 @@ typedef bool (*ChargedConfigureOwnMiiFunction)(const unsigned char* mii, unsigne
 // opponent's (null or empty: the Mii name stays); both null: none.
 typedef void (*ChargedConfigureDisplayNamesFunction)(const unsigned short* own, const unsigned short* opponent);
 // Game module entry, between frames: the set's players' rank and title on
-// mariostrikers.gg (UTF-16, ScreenName), this player's and the opponent's
-// (null or empty: none), which its RANKED screens show in place of RANKED's
-// rank and record; all null: none.
+// mariostrikers.gg (UTF-16, ScreenName) and the title's colour there
+// (0xRRGGBB), this player's and the opponent's (null or empty: none), which
+// its RANKED screens show in place of RANKED's rank and record; all null:
+// none.
 typedef void (*ChargedConfigureDisplayStandingsFunction)(const unsigned short* own_rank,
-                                                         const unsigned short* own_title,
+                                                         const unsigned short* own_title, unsigned own_title_colour,
                                                          const unsigned short* opponent_rank,
-                                                         const unsigned short* opponent_title);
+                                                         const unsigned short* opponent_title,
+                                                         unsigned opponent_title_colour);
 // Game module entry, between frames: the tournament trophy (a cup persona,
 // 0 to 9; -1 none) whose ceremony ends this set's game when its win ends the
 // tournament: this player's win (own_wins), the opponent's (opponent_wins)

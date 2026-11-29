@@ -64,6 +64,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <optional>
 #include <utility>
 
 extern "C" void mscharged_tweak_set_end(void);
@@ -208,12 +209,13 @@ short LocalSide()
 }
 
 // The set's players by their profile names (charged_configure_display_names)
-// and their rank and title on mariostrikers.gg
+// and their rank and title on mariostrikers.gg, with the title's colour
 // (charged_configure_display_standings): this player's (0) and the
 // opponent's (1), empty for none. Each new pair gets a new version.
 constexpr int kNameUnits = 32;
 unsigned short sNames[2][kNameUnits + 1]{};
 unsigned short sRanks[2][kNameUnits + 1]{}, sTitles[2][kNameUnits + 1]{};
+unsigned sTitleColours[2]{};
 unsigned sNamesVersion = 1;
 
 // What a row's text shows of a set's player.
@@ -390,6 +392,19 @@ const unsigned short* ShownFor(int who, Shown what, const nlFont* font, float ro
 // The room of a text: its box.
 float RoomFor(const TLTextInstance* text) { return text->m_OverloadedAttributes.BoxSize.x; }
 
+// A row's text in the game's colour, or in `rgb` (0xRRGGBB) with its own
+// alpha (the screen's fades).
+void Tint(TLTextInstance* text, std::optional<unsigned> rgb)
+{
+    text->m_overloadFlags &= ~0x10ul;
+    if (!rgb) return;
+    nlColour colour = text->GetColour();
+    colour.c[0] = u8(*rgb >> 16);
+    colour.c[1] = u8(*rgb >> 8);
+    colour.c[2] = u8(*rgb);
+    text->SetAssetColour(colour);
+}
+
 // A row's text shows player `who`'s text `what`: true when it has one.
 bool Show(TLTextInstance* text, int who, Shown what)
 {
@@ -563,17 +578,20 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_display
 }
 
 // Host entry, between frames: the set's players' rank and title on
-// mariostrikers.gg (UTF-16, at most 32 units, as the names), this player's
-// and the opponent's; null or empty for none. The rows of the RANKED search
-// and draft show them in place of RANKED's rank and record.
+// mariostrikers.gg (UTF-16, at most 32 units, as the names) and the title's
+// colour there (0xRRGGBB), this player's and the opponent's; null or empty
+// for none. The rows of the RANKED search and draft show them in place of
+// RANKED's rank and record.
 extern "C" __attribute__((visibility("default"))) void charged_configure_display_standings(
-    const unsigned short* own_rank, const unsigned short* own_title, const unsigned short* opponent_rank,
-    const unsigned short* opponent_title)
+    const unsigned short* own_rank, const unsigned short* own_title, unsigned own_title_colour,
+    const unsigned short* opponent_rank, const unsigned short* opponent_title, unsigned opponent_title_colour)
 {
     CopyText(sRanks[0], own_rank);
     CopyText(sTitles[0], own_title);
     CopyText(sRanks[1], opponent_rank);
     CopyText(sTitles[1], opponent_title);
+    sTitleColours[0] = own_title_colour;
+    sTitleColours[1] = opponent_title_colour;
     ++sNamesVersion;
 }
 
@@ -764,7 +782,7 @@ extern "C" __attribute__((visibility("default"))) void charged_competitive_end_s
     sPlayerChoosesMii = false;
     sStartedInGame = false;
     charged_configure_display_names(nullptr, nullptr);
-    charged_configure_display_standings(nullptr, nullptr, nullptr, nullptr);
+    charged_configure_display_standings(nullptr, nullptr, 0, nullptr, nullptr, 0);
     mscharged_tweak_set_end();
 }
 
@@ -772,16 +790,20 @@ extern "C" void mscharged_competitive_show_name(void* name, void* rank, void* re
                                                 const unsigned char* mii_data)
 {
     auto* text = static_cast<TLTextInstance*>(name);
+    // The record's text is in the game's colour unless it shows a title.
+    auto* title = static_cast<TLTextInstance*>(record);
+    if (title) Tint(title, std::nullopt);
     // Play RANKED's walk is no set: its rows stay the game's.
     if (!text || !mii_name || !mii_data || NoSetWalk()) return;
     const int who = SetPlayer(mii_name, mii_data);
     if (who < 0) return;
     // A set is unranked: its players' rows show their mariostrikers.gg rank
-    // and title instead of RANKED's rank and record, or nothing.
-    const std::pair<void*, Shown> stats[] = {{rank, Shown::Rank}, {record, Shown::Title}};
-    for (const auto& [stat, what] : stats)
-        if (auto* shown = static_cast<TLTextInstance*>(stat); shown && !Show(shown, who, what))
-            shown->SetVisible(false);
+    // and title (in its colour there) instead of RANKED's rank and record, or
+    // nothing.
+    if (auto* shown = static_cast<TLTextInstance*>(rank); shown && !Show(shown, who, Shown::Rank))
+        shown->SetVisible(false);
+    if (title && Show(title, who, Shown::Title)) Tint(title, sTitleColours[who]);
+    else if (title) title->SetVisible(false);
     Show(text, who, Shown::Name);
 }
 

@@ -2061,10 +2061,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_names"));
         std::optional<std::pair<std::u16string,std::u16string>> namesGiven;
         // And their rank and title on mariostrikers.gg, in place of RANKED's
-        // rank and record: this player's, then the opponent's.
+        // rank and record: this player's, then the opponent's; and the
+        // titles' colours there.
         auto configureStandings=reinterpret_cast<ChargedConfigureDisplayStandingsFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_standings"));
-        std::optional<std::array<std::u16string,4>> standingsGiven;
+        using Standings=std::pair<std::array<std::u16string,4>,std::array<std::uint32_t,2>>;
+        std::optional<Standings> standingsGiven;
         // A tournament's last game ends with its trophy's ceremony (tweak
         // patch 0076), given for each game of a set that may end it.
         auto configureTrophy=reinterpret_cast<ChargedConfigureTournamentTrophyFunction>(
@@ -2174,19 +2176,22 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
             }
             if(configureStandings) {
-                std::optional<std::array<std::u16string,4>> standings;
-                if(set) standings.emplace(std::array<std::u16string,4>{
+                std::optional<Standings> standings;
+                if(set) standings.emplace(Standings{{
                     mscharged::platform::ScreenName(set->own_standing.rank),
                     mscharged::platform::ScreenName(set->own_standing.title),
                     mscharged::platform::ScreenName(set->opponent_standing.rank),
-                    mscharged::platform::ScreenName(set->opponent_standing.title)});
+                    mscharged::platform::ScreenName(set->opponent_standing.title)},{
+                    mscharged::platform::TitleLookOf(set->own_standing.title_style).colour,
+                    mscharged::platform::TitleLookOf(set->opponent_standing.title_style).colour}});
                 if(standings!=standingsGiven) {
                     const auto units=[&](std::size_t n) {
-                        const std::u16string& text=(*standings)[n];
+                        const std::u16string& text=standings->first[n];
                         return text.empty() ? nullptr : reinterpret_cast<const unsigned short*>(text.c_str());
                     };
-                    if(standings) configureStandings(units(0),units(1),units(2),units(3));
-                    else configureStandings(nullptr,nullptr,nullptr,nullptr);
+                    if(standings) configureStandings(units(0),units(1),standings->second[0],
+                                                     units(2),units(3),standings->second[1]);
+                    else configureStandings(nullptr,nullptr,0,nullptr,nullptr,0);
                     standingsGiven=std::move(standings);
                 }
             }
