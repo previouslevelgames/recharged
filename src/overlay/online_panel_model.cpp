@@ -84,17 +84,17 @@ std::string SetText(const platform::ListedSet& set, const ProfilePlayer& player)
     return set.game > 0 ? T("menus.presence.set.between_games", {name}) : T("menus.presence.set.connecting", {name});
 }
 
-// A player's standing on mariostrikers.gg as their screen's lines: their
-// rank (and ELO), then their title; none for none.
-std::vector<std::string> StandingLines(const platform::MarioStrikersStanding& standing)
+// A player's standing on mariostrikers.gg as their screen shows it.
+OnlinePanelStanding StandingOf(const platform::MarioStrikersStanding& standing)
 {
-    std::vector<std::string> lines;
+    OnlinePanelStanding shown;
     if (!standing.rank.empty())
-        lines.push_back(standing.elo ? T("menus.player.mariostrikers_elo",
-                                         {{"rank", standing.rank}, {"elo", std::to_string(*standing.elo)}})
-                                     : T("menus.player.mariostrikers", {{"rank", standing.rank}}));
-    if (!standing.title.empty()) lines.push_back(standing.title);
-    return lines;
+        shown.rank = standing.elo ? T("menus.player.mariostrikers_elo",
+                                      {{"rank", standing.rank}, {"elo", std::to_string(*standing.elo)}})
+                                  : T("menus.player.mariostrikers", {{"rank", standing.rank}});
+    shown.title = standing.title;
+    if (!shown.title.empty()) shown.title_look = platform::TitleLookOf(standing.title_style);
+    return shown;
 }
 
 // What a Recharged player is doing, as the launcher's lists say it.
@@ -109,7 +109,7 @@ OnlinePanelRow PlayerRow(const ProfilePlayer& player)
     row.initials = Initials(row.name);
     row.tint_seed = player.id;
     row.country = player.country;
-    row.standing = StandingLines(player.mariostrikers);
+    row.standing = StandingOf(player.mariostrikers);
     if (!player.discord.empty()) row.detail = "@" + player.discord;
     row.is_friend = player.is_friend;
     const auto busy = [&](std::string status, const char* why) {
@@ -500,7 +500,7 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
     model.me.image = PictureKey(me.avatar_url, me.mii_data);
     model.me.initials = Initials(model.me.name);
     model.me.country = me.country;
-    model.me.standing = StandingLines(me.mariostrikers);
+    model.me.standing = StandingOf(me.mariostrikers);
     model.me.tint_seed = me.id;
     model.me.available = me.available;
     model.me.can_set_available = context.random_games;

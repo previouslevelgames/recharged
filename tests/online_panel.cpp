@@ -983,8 +983,8 @@ void TestFound()
     CHECK(found && found->rows.empty() && found->empty == "This server can't find players yet.");
 }
 
-// A player's mariostrikers.gg standing: their rank (with ELO), then their
-// title, on their screen and the own card; nothing without one.
+// A player's mariostrikers.gg standing: their rank (with ELO), and their
+// title in its look, on their screen and the own card; nothing without one.
 void TestMarioStrikers()
 {
     platform::PlayerLists lists;
@@ -992,19 +992,25 @@ void TestMarioStrikers()
     birnen.mariostrikers.rank = "Silver II";
     birnen.mariostrikers.elo = 812;
     birnen.mariostrikers.title = "TOURNAMENT WINNER";
+    birnen.mariostrikers.title_style = "tournament-x5";
     auto kiki = Online(11, "Kiki", "game");
     kiki.mariostrikers.rank = "Unranked";
     lists.friends = {birnen, kiki, Online(12, "Sam", "game")};
     auto context = Context();
     context.me.mariostrikers.title = "WFC 200-0 SEASON WORLD RECORD";
+    context.me.mariostrikers.title_style = "special";
     const auto model = MakeOnlinePanelModel(lists, std::nullopt, context);
     const auto* online = Section(model, OnlinePanelSection::Id::Online);
-    const std::vector<std::string> ranked{"Silver II · 812 ELO on mariostrikers.gg", "TOURNAMENT WINNER"};
+    const OnlinePanelStanding ranked{"Silver II · 812 ELO on mariostrikers.gg", "TOURNAMENT WINNER", {0x77C300, {}}};
     CHECK(Row(online, "Birnen") && Row(online, "Birnen")->standing == ranked);
-    CHECK(Row(online, "Kiki")
-          && Row(online, "Kiki")->standing == std::vector<std::string>{"Unranked on mariostrikers.gg"});
-    CHECK(Row(online, "Sam") && Row(online, "Sam")->standing.empty());
-    CHECK(model.me.standing == std::vector<std::string>{"WFC 200-0 SEASON WORLD RECORD"});
+    const OnlinePanelStanding unranked{"Unranked on mariostrikers.gg", "", {}};
+    CHECK(Row(online, "Kiki") && Row(online, "Kiki")->standing == unranked);
+    CHECK(Row(online, "Sam") && Row(online, "Sam")->standing == OnlinePanelStanding{});
+    const OnlinePanelStanding titled{"", "WFC 200-0 SEASON WORLD RECORD", {0xAEF7FF, 0x45A8FF}};
+    CHECK(model.me.standing == titled);
+    // An unknown look is the plain one.
+    CHECK(platform::TitleLookOf("free") == platform::MarioStrikersTitleLook{});
+    CHECK(platform::TitleLookOf("brand-new") == platform::MarioStrikersTitleLook{0xB6B6B6, {}});
 }
 
 int main()

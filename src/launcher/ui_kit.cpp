@@ -8,6 +8,7 @@
 #include <cmath>
 #include <iterator>
 #include <stdexcept>
+#include <utility>
 
 namespace mscharged::launcher
 {
@@ -704,6 +705,23 @@ void TextColored(ImFont* font, const ImVec4& color, const char* text)
     ImGui::TextUnformatted(text);
     ImGui::PopStyleColor();
     ImGui::PopFont();
+}
+
+void TextGlowing(ImFont* font, const ImVec4& color, const ImVec4& glow, const char* text)
+{
+    // The glow: the text about itself in two rings, the outer one fainter.
+    ImGui::PushFont(font);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    for (const auto& [radius, part] : {std::pair{1.0f, 0.55f}, std::pair{2.2f, 0.22f}})
+        for (int n = 0; n < 8; ++n)
+        {
+            const float angle = float(n) * 0.7853982f;
+            draw->AddText({at.x + std::cos(angle) * radius, at.y + std::sin(angle) * radius},
+                          ImGui::GetColorU32(ImVec4(glow.x, glow.y, glow.z, glow.w * part)), text);
+        }
+    ImGui::PopFont();
+    TextColored(font, color, text);
 }
 
 void TextWrappedColored(ImFont* font, const ImVec4& color, const char* text)

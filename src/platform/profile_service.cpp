@@ -510,6 +510,24 @@ std::mutex gPlayedGameMutex;
 std::string gPlayedGame; // SetPlayedGame
 } // namespace
 
+MarioStrikersTitleLook TitleLookOf(std::string_view style)
+{
+    struct Look
+    {
+        std::string_view style;
+        MarioStrikersTitleLook look;
+    };
+    static constexpr Look kLooks[] = {
+        {"season", {0xFF0000, 0xFF0000}},       {"special", {0xAEF7FF, 0x45A8FF}},
+        {"developer", {0xBFFF72, 0x58E600}},    {"msl-world", {0xFFEB5C, 0xFF9400}},
+        {"msl", {0xE8BC00, std::nullopt}},      {"tournament-x5", {0x77C300, std::nullopt}},
+        {"hot-friday", {0xDA9000, std::nullopt}},
+    };
+    for (const Look& look : kLooks)
+        if (look.style == style) return look.look;
+    return {};
+}
+
 void ProfileService::SetPlayedGame(std::string game)
 {
     if (game.size() > 4) game.resize(4);

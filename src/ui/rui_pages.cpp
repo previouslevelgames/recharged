@@ -772,6 +772,16 @@ std::string SetsText(const platform::StatsRecord& record)
     return T("menus.profile.record_percent", {{"won", won}, {"lost", lost}, {"percent", std::to_string(share)}});
 }
 
+// A player's mariostrikers.gg standing as a card's lines: their rank, then
+// their title in its look (the card's look of that line).
+std::optional<List::LineLook> AddStanding(std::vector<std::string>& lines, const overlay::OnlinePanelStanding& standing)
+{
+    if (!standing.rank.empty()) lines.push_back(standing.rank);
+    if (standing.title.empty()) return std::nullopt;
+    lines.push_back(standing.title);
+    return List::LineLook{lines.size() - 1, standing.title_look.colour, standing.title_look.glow};
+}
+
 // PROFILE: the player, their record of all time, and all their friends.
 void DrawProfile(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
@@ -785,9 +795,9 @@ void DrawProfile(const PageModel& model, PageState& state, List& list, PageActio
     const Person you = PersonOf(model, me.image, me.initials, me.tint_seed, -1, me.country);
     std::vector<std::string> lines;
     if (!me.detail.empty()) lines.push_back(me.detail);
-    lines.insert(lines.end(), me.standing.begin(), me.standing.end());
+    const auto look = AddStanding(lines, me.standing);
     lines.push_back(me.available ? T("menus.you.open") : T("menus.you.do_not_disturb"));
-    list.Card(&you, nullptr, me.name.c_str(), lines, me.available ? Tone::Good : Tone::Away);
+    list.Card(&you, nullptr, me.name.c_str(), lines, me.available ? Tone::Good : Tone::Away, 0, 0, 0, look);
     if (!online.message.empty()) list.Note(online.message.c_str());
 
     list.Caption(T("menus.profile.stats"));
@@ -836,10 +846,10 @@ void DrawPlayer(const std::string& key, const PageModel& model, PageState& state
     const Person person = PersonOf(model, *row);
     std::vector<std::string> lines{row->status};
     if (!row->detail.empty()) lines.push_back(row->detail);
-    lines.insert(lines.end(), row->standing.begin(), row->standing.end());
+    const auto look = AddStanding(lines, row->standing);
     if (!row->version.empty()) lines.push_back(T("menus.player.version", {{"version", row->version}}));
     list.Card(&person, row->is_friend ? T("menus.player.friend") : T("menus.player.player"), row->name.c_str(), lines,
-              ToneOf(row->tone));
+              ToneOf(row->tone), 0, 0, 0, look);
     // CHALLENGE: the match's setup, once they can be challenged; greyed
     // until then, why on it.
     const auto& online = model.overlay.online;

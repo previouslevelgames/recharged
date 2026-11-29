@@ -99,7 +99,10 @@ struct Painter
               float align = 0.5f) const;
     float TextWidth(ImFont* font, float size, const char* text) const; // in design pixels
     // Text wrapped at `width` design pixels from (x, y) down; its height.
-    float Wrapped(ImFont* font, float size, float x, float y, float width, const char* text, ImU32 fill) const;
+    // With a `glow` (its alpha not 0) the text glows in it instead of
+    // casting its shadow.
+    float Wrapped(ImFont* font, float size, float x, float y, float width, const char* text, ImU32 fill,
+                  ImU32 glow = 0) const;
     // The height Wrapped gives that text (`none` without a font).
     float WrappedHeight(ImFont* font, float size, float width, const char* text, float none = 0.0f) const;
     Painter Faded(float alpha) const { return {draw, s, c, fade * alpha}; }
@@ -292,11 +295,20 @@ public:
     // tone, a tag at the right ("EU"); true when pressed (their page).
     bool PlayerRow(const Person& person, const char* name, const char* status, Tone tone, const char* tag = nullptr,
                    const char* about = nullptr);
+    // A line of a card in its own colour (0xRRGGBB) and with a glow about it
+    // (none: none) instead of the card's colours.
+    struct LineLook
+    {
+        std::size_t line = 0;
+        std::uint32_t colour = 0;
+        std::optional<std::uint32_t> glow;
+    };
     // A card at the top of a page: a big picture, a small orange line, the
-    // title, and lines under it; with `won`/`lost` of `games` (best of) the
-    // series as pips. Not lit.
+    // title, and lines under it (`look` one of them); with `won`/`lost` of
+    // `games` (best of) the series as pips. Not lit.
     void Card(const Person* person, const char* kicker, const char* title, const std::vector<std::string>& lines,
-              Tone tone = Tone::Neutral, int games = 0, int won = 0, int lost = 0);
+              Tone tone = Tone::Neutral, int games = 0, int won = 0, int lost = 0,
+              const std::optional<LineLook>& look = std::nullopt);
     // A bracket (LayOutBracket): the winners' section under `winners`, the
     // losers' under `losers`, wider than the screen scrolled sideways by left
     // and right, its arrow buttons or the hand's drag; the player's set

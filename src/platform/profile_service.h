@@ -61,6 +61,18 @@ struct MarioStrikersStanding
     bool Empty() const { return rank.empty() && title.empty(); }
 };
 
+// How mariostrikers.gg shows a title of a look (title_style): its colour and
+// the glow about it (0xRRGGBB; no glow for none), as the site's
+// player-popup.css. An unknown look is the plain one, grey.
+struct MarioStrikersTitleLook
+{
+    std::uint32_t colour = 0xB6B6B6;
+    std::optional<std::uint32_t> glow;
+
+    bool operator==(const MarioStrikersTitleLook&) const = default;
+};
+MarioStrikersTitleLook TitleLookOf(std::string_view style);
+
 struct ProfilePlayer
 {
     std::int64_t id = 0;

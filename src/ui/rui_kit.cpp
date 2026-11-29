@@ -138,13 +138,28 @@ float Painter::WrappedHeight(ImFont* font, float size, float width, const char* 
     return font->CalcTextSizeA(size * s, FLT_MAX, width * s, text).y / s;
 }
 
-float Painter::Wrapped(ImFont* font, float size, float x, float y, float width, const char* text, ImU32 fill) const
+float Painter::Wrapped(ImFont* font, float size, float x, float y, float width, const char* text, ImU32 fill,
+                       ImU32 glow) const
 {
     if (!font || !text || !*text) return 0.0f;
     const float pixels = size * s;
     const ImVec2 at = At(x, y);
-    draw->AddText(font, pixels, {at.x + 1.0f, at.y + 1.0f}, IM_COL32(0, 0, 0, (fill >> IM_COL32_A_SHIFT) * 2 / 3), text,
-                  nullptr, width * s);
+    if (const ImU32 alpha = glow >> IM_COL32_A_SHIFT; alpha != 0)
+    {
+        // The glow: the text about itself in two rings, the outer one fainter
+        // (the site's blur of a few pixels).
+        const ImU32 colour = glow & ~IM_COL32_A_MASK;
+        for (const auto& [radius, part] : {std::pair{1.2f, 0.55f}, std::pair{2.6f, 0.22f}})
+            for (int n = 0; n < 8; ++n)
+            {
+                const float angle = float(n) * 0.7853982f, o = radius * s;
+                draw->AddText(font, pixels, {at.x + std::cos(angle) * o, at.y + std::sin(angle) * o},
+                              colour | (ImU32(float(alpha) * part) << IM_COL32_A_SHIFT), text, nullptr, width * s);
+            }
+    }
+    else
+        draw->AddText(font, pixels, {at.x + 1.0f, at.y + 1.0f}, IM_COL32(0, 0, 0, (fill >> IM_COL32_A_SHIFT) * 2 / 3),
+                      text, nullptr, width * s);
     draw->AddText(font, pixels, at, fill, text, nullptr, width * s);
     return WrappedHeight(font, size, width, text);
 }
@@ -1100,7 +1115,7 @@ bool List::PlayerRow(const Person& person, const char* name, const char* status,
 }
 
 void List::Card(const Person* person, const char* kicker, const char* title, const std::vector<std::string>& lines,
-                Tone tone, int games, int won, int lost)
+                Tone tone, int games, int won, int lost, const std::optional<LineLook>& look)
 {
     // Its text beside the picture (and before the score), lines wrapped.
     const float textX = person ? rows_.x0 + 162.0f : rows_.x0 + 26.0f;
@@ -1136,10 +1151,15 @@ void List::Card(const Person* person, const char* kicker, const char* title, con
         y += 26.0f;
     }
     else y -= 14.0f;
+    const auto colour = [&](std::uint32_t rgb) { return p_.Col(int(rgb >> 16 & 0xFF), int(rgb >> 8 & 0xFF), int(rgb & 0xFF)); };
     for (std::size_t n = 0; n < lines.size(); ++n)
     {
-        p_.Wrapped(fonts_.small, lineSize, textX, y, wrap, lines[n].c_str(),
-                   n == 0 ? ToneColour(p_, tone) : p_.Col(220, 228, 232));
+        if (look && look->line == n)
+            p_.Wrapped(fonts_.small, lineSize, textX, y, wrap, lines[n].c_str(), colour(look->colour),
+                       look->glow ? colour(*look->glow) : 0);
+        else
+            p_.Wrapped(fonts_.small, lineSize, textX, y, wrap, lines[n].c_str(),
+                       n == 0 ? ToneColour(p_, tone) : p_.Col(220, 228, 232));
         y += heights[n] + 4.0f;
     }
     if (games > 0)

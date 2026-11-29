@@ -7459,7 +7459,17 @@ private:
                                                   {{"rank", standing.rank}, {"elo", std::to_string(*standing.elo)}})
                                        : standing.rank,
                           color::text, &color::accent);
-                if (!standing.title.empty()) TextColored(fonts.caption, color::muted, standing.title.c_str());
+                if (!standing.title.empty())
+                {
+                    // In its look on the site.
+                    const auto look = mscharged::platform::TitleLookOf(standing.title_style);
+                    const auto rgb = [](std::uint32_t c) {
+                        return ImVec4(float(c >> 16 & 0xFF) / 255.0f, float(c >> 8 & 0xFF) / 255.0f,
+                                      float(c & 0xFF) / 255.0f, 1.0f);
+                    };
+                    if (look.glow) TextGlowing(fonts.caption, rgb(look.colour), rgb(*look.glow), standing.title.c_str());
+                    else TextColored(fonts.caption, rgb(look.colour), standing.title.c_str());
+                }
             }
 
             // The flag beside the name (servers from 1.2.11 on say the choice).

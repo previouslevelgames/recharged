@@ -27,6 +27,17 @@ enum class Tone
     Bad,     // red: a set lost or failed
 };
 
+// A player's standing on mariostrikers.gg as their screen shows it: the line
+// of their rank (and ELO), and their title in its look; empty for none.
+struct OnlinePanelStanding
+{
+    std::string rank;
+    std::string title;
+    platform::MarioStrikersTitleLook title_look;
+
+    bool operator==(const OnlinePanelStanding&) const = default;
+};
+
 // The dot on a player's picture.
 enum class Presence
 {
@@ -75,8 +86,8 @@ struct OnlinePanelRow
     // The flag beside the name: a country's two letters (overlay/flags.h),
     // empty for none.
     std::string country;
-    // Their standing on mariostrikers.gg (StandingLines), for their screen.
-    std::vector<std::string> standing;
+    // Their standing on mariostrikers.gg, for their screen.
+    OnlinePanelStanding standing;
 };
 
 struct OnlinePanelSection
@@ -155,7 +166,7 @@ struct OnlinePanelPlayer
     std::string country;            // the flag beside the name, as a row's
     bool available = false;         // open to challenges
     bool can_set_available = false; // the server knows random games (1.2.1)
-    std::vector<std::string> standing; // as a row's
+    OnlinePanelStanding standing;   // as a row's
 };
 
 // What a challenge can start from: one of the server's rule sets or one of
