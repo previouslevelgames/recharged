@@ -27,6 +27,17 @@ enum class Tone
     Bad,     // red: a set lost or failed
 };
 
+// A player's standing on mariostrikers.gg as their screen shows it: the line
+// of their rank (and ELO), and their title in its look; empty for none.
+struct OnlinePanelStanding
+{
+    std::string rank;
+    std::string title;
+    platform::MarioStrikersTitleLook title_look;
+
+    bool operator==(const OnlinePanelStanding&) const = default;
+};
+
 // The dot on a player's picture.
 enum class Presence
 {
@@ -75,6 +86,8 @@ struct OnlinePanelRow
     // The flag beside the name: a country's two letters (overlay/flags.h),
     // empty for none.
     std::string country;
+    // Their standing on mariostrikers.gg, for their screen.
+    OnlinePanelStanding standing;
 };
 
 struct OnlinePanelSection
@@ -153,6 +166,7 @@ struct OnlinePanelPlayer
     std::string country;            // the flag beside the name, as a row's
     bool available = false;         // open to challenges
     bool can_set_available = false; // the server knows random games (1.2.1)
+    OnlinePanelStanding standing;   // as a row's
 };
 
 // What a challenge can start from: one of the server's rule sets or one of
@@ -162,6 +176,7 @@ struct OnlinePanelPreset
     std::string name;
     platform::MatchRules rules;
     std::int64_t rule_set = 0; // the server's rule set's id; 0 for the player's own
+    bool official = false;     // the server's official rules for RANKED
 };
 
 // The player's search for a random opponent, as their card shows it.
@@ -288,7 +303,7 @@ struct OnlinePanelContext
     // ([online] challenge_rules, its name; empty or unknown: the first).
     std::vector<platform::RuleSet> rule_sets;
     std::vector<OnlinePanelPreset> my_presets;
-    // The built-in presets (Retail ranked, Competitive): always first, as
+    // The built-in presets (Retail ranked): always first, as
     // they are; a server's rule set of the same name gives its id when its
     // rules are the same, and doesn't show itself.
     std::vector<OnlinePanelPreset> built_in_presets;

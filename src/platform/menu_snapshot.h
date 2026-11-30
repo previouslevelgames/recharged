@@ -105,6 +105,34 @@ struct ChargedMenuSnapshot
     // The match is a training one (offline): its pause menu's Statistics are
     // TRAINING OPTIONS (tweak patch 0095), which Recharged's pause menu says.
     int training;
+    // The game's LEADERBOARD is on top: it shows mariostrikers.gg's ladder
+    // once the host gives it (charged_menu_ladder, tweak patch 0101).
+    int leaderboard;
+    // The game's online menu is on top: it tells the player's standing there
+    // once the host gives it (charged_menu_hub, tweak patch 0102).
+    int online_hub;
+};
+
+// A row of mariostrikers.gg's ladder for the game's LEADERBOARD: its place,
+// the player's name on the site (UTF-8), rating, wins and losses.
+struct ChargedLadderRow
+{
+    int place;
+    char name[64];
+    int rating, wins, losses;
+};
+
+// The game's online menu's lines about the player on mariostrikers.gg: their
+// rank and their rating as Recharged words them (UTF-8; empty: the game's
+// own lines), and the end of the site's season (Unix seconds; 0: the game's
+// own season). And why its RANKED MATCH finds nobody for the player (UTF-8;
+// empty: RANKED goes), tweak patch 0103.
+struct ChargedHubStanding
+{
+    char rank[64];
+    char rating[64];
+    long long season_end;
+    char ranked_blocked[256];
 };
 
 enum ChargedMenu
@@ -213,6 +241,14 @@ typedef bool (*ChargedMenuTextureObjectsFunction)(unsigned texture, const void**
 // Game module entry: queues `command` for the game's next frame; false when
 // `size` does not match or the queue is full.
 typedef bool (*ChargedMenuCommandFunction)(const struct ChargedMenuCommand* command, unsigned size);
+// Game module entry: the ladder the game's LEADERBOARD shows from now on,
+// its `count` rows copied, the player's own `you` (-1: not on it); a negative
+// `count` gives the game its own boards again. False when `size` does not
+// match this build's row.
+typedef bool (*ChargedMenuLadderFunction)(const struct ChargedLadderRow* rows, int count, int you, unsigned size);
+// Game module entry: what the game's online menu tells of the player from
+// now on (copied). False when `size` does not match this build's struct.
+typedef bool (*ChargedMenuHubFunction)(const struct ChargedHubStanding* standing, unsigned size);
 #ifdef __cplusplus
 }
 

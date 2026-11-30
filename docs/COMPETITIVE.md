@@ -15,7 +15,13 @@ works as on the Wii, with friend codes, ranked matches and rankings.
    profile*). The launcher's Online pages hold your profile
    (**Player profile**), the rules of your challenges (**Match rules**) and
    your **Sidekicks**; the RANKED leaderboards are in the
-   game's Recharged Game Menu (**ONLINE** → **LEADERBOARD**).
+   game's Recharged Game Menu (**ONLINE** → **LEADERBOARD**): on a server
+   with mariostrikers.gg, its ladder of the season (from 1.3.9; the server
+   can send it the results of RANKED matches between two Discord players),
+   which the game's own LEADERBOARD (**WII ONLINE (LEGACY)**) shows too, on
+   its MY RANKING and TOP pages, with the site's rating in place of the
+   points; the game's online menu shows your rank and rating there under
+   your Mii, and the time left of the site's season.
 2. In the game, press **F1** (or HOME) for the **Recharged Game Menu**: its
    **ONLINE** has your set; its **QUICK PLAY** → **PRIVATE MATCH** has
    your friends and your recent opponents, and **FIND A PLAYER** finds anyone
@@ -27,7 +33,11 @@ works as on the Wii, with friend codes, ranked matches and rankings.
    launcher starts one, a game that already runs goes on without closing. No
    intro, no menus, no friend codes to trade, no searching. You pick your
    captain and sidekicks in the game's own draft, just like on the Wii; the
-   draft shows you both by your full Recharged names. In a challenge the
+   draft shows you both by your full Recharged names, with your rank of the
+   season (*Unranked (1/5)* while the placement matches are still to be
+   played) and your title (in its colour there) on
+   [mariostrikers.gg](https://mariostrikers.gg) for Discord players who have
+   a profile there. In a challenge the
    challenger drafts first (they picked the stadium); in a tournament the
    player at home, or the player away when the set has no defence priority.
 5. You play the series under the set's rules, for example best of 3, three
@@ -41,7 +51,10 @@ works as on the Wii, with friend codes, ranked matches and rankings.
 
 A *set* is your series of games against one opponent. Sets are unranked:
 they count in your stats (**MY PLAYER PROFILE**, *Unranked*), not on the
-RANKED leaderboards, which only **RANKED MATCH** plays for. While you wait or play,
+RANKED leaderboards, which only **RANKED MATCH** plays for. In RANKED your
+row shows your mariostrikers.gg rank and title too, in place of the RANKED
+place and record, from the search on, and your opponent's in the draft,
+beside the Mii names. While you wait or play,
 your Discord status shows it: waiting for an opponent, or in a set against Bob
 with the score.
 
@@ -175,6 +188,24 @@ length or goal limit, the number of games, the stadium and the game's stadium,
 player and power-up cheats. Tournament organizers choose the rule set of their
 event; for a challenge you choose them in its setup, from a preset. start.gg
 only pairs the players and keeps the scores.
+
+**RANKED MATCH** can have official rules too: when the server's admins make
+one of its rule sets official, every RANKED match outside a set plays by it,
+the same for everybody, and nobody can change them. Play RANKED shows that
+rule set's name with a tick, and its help says what the rules are; Match
+Setup's rules list tags it *Official for RANKED*. A RANKED search keeps the
+rules it started with, and the server pairs it only with players who search
+by the same ones, so a game that has not seen new official rules yet never
+meets a game by other rules. Without official rules, RANKED plays by the
+game's own. An older Recharged, which says no rules in its search, never meets
+this one in RANKED, whatever rules either plays by.
+
+Who plays at home in a RANKED match outside a set (and drafts first) goes by
+the players' ELO on mariostrikers.gg, not the game's RANKED points: the lower
+ELO is at home. A player without one there counts as 500, the site's ELO
+before a first match; with the same ELO the game's own order decides. Each
+game says the ELO it has as the draft begins, asked again as the game goes
+into RANKED.
 
 Players of different versions (USA, Europe, Japan, Korea) can play each
 other. The versions differ inside, so a set between two versions plays by the

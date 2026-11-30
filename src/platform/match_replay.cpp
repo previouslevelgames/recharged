@@ -53,12 +53,13 @@
 
 extern "C" bool mscharged_rollback_predicting(void);
 extern "C" int mscharged_rollback_unconfirmed_steps(void);
-// The set's match and its tweaks (competitive_match.cpp).
+// The match by the server's rules (a set's or the official RANKED ones) and
+// its tweaks (competitive_match.cpp).
 extern "C" unsigned int mscharged_competitive_match_tweaks(void);
 extern "C" void mscharged_competitive_replay(bool replaying, unsigned int tweaks);
 extern "C" bool mscharged_competitive_game_start(int* scores, float* seconds);
 extern "C" void mscharged_competitive_game_resume(const int* scores, float seconds);
-extern "C" bool mscharged_competitive_set_game(void);
+extern "C" bool mscharged_competitive_ruled_game(void);
 
 namespace
 {
@@ -546,8 +547,8 @@ void RefreshRules(Setup& setup)
     setup.tweaks = mscharged::platform::EnabledTweaks();
     setup.online = info->IsOnline() ? 1 : 0;
     if (setup.online)
-        setup.tweaks = mscharged_competitive_set_game() ? setup.tweaks & ~(kOffOnline | kOnOnline)
-                                                        : (setup.tweaks & ~kOffOnline) | kOnOnline;
+        setup.tweaks = mscharged_competitive_ruled_game() ? setup.tweaks & ~(kOffOnline | kOnOnline)
+                                                          : (setup.tweaks & ~kOffOnline) | kOnOnline;
     setup.set_tweaks = mscharged_competitive_match_tweaks();
     setup.sim_profile = mscharged_sim_profile();
     int scores[2] = {0, 0};

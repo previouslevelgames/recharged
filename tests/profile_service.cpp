@@ -163,6 +163,11 @@ void Rules()
              R"("player_cheat":"classic_mode","powerup_cheat":"no_power_ups"})");
     rules.powerup_cheat = "butterfingers";
     CHECK(!ModuleRules(rules, opponent));
+    // A RANKED search's key: the hash's first 31 bits.
+    CHECK(RankedRulesKey("ffffffff" + std::string(56, '0')) == 0x7FFFFFFF);
+    CHECK(RankedRulesKey("00000003" + std::string(56, 'a')) == 1);
+    CHECK(RankedRulesKey("00000001" + std::string(56, 'a')) == 1);
+    CHECK(RankedRulesKey("abc") == 0 && RankedRulesKey("ABCDEF01" + std::string(56, '0')) == 0);
     rules.stadium_cheat = rules.player_cheat = rules.powerup_cheat = "none";
     CHECK(StadiumCheatChoices().size() == 6 && PlayerCheatChoices().size() == 5 && PowerupCheatChoices().size() == 12
           && StadiumChoices().size() == 17 && std::string(StadiumChoices()[11].label) == "The Palace"
@@ -302,7 +307,10 @@ const char* kMatch = R"({"id":12,"state":"accepted","side":"challenger","opponen
 "rule_set":"Competitive","rules":{"tweaks":["no_mega_strikes"],"skill":"rookie","limit":"time","time":180,"goals":5,
 "games":3,"stadium":"random"},"rules_hash":"abc","paired":false,"reported":false,"winner":null,"games":[],"created_at":1})";
 // The same set on a server with sets: both ready, go.
-const char* kSet = R"({"id":12,"state":"accepted","side":"challenger","opponent":{"id":8,"name":"Sam","discord":"sam"},
+const char* kSet = R"({"id":12,"state":"accepted","side":"challenger","opponent":{"id":8,"name":"Sam","discord":"sam",
+"mariostrikers":{"rank":"Silver II","tier":"Silver","elo":812,"title":null,"title_style":null}},
+"you_mariostrikers":{"rank":null,"tier":null,"elo":null,"placement":null,"title":"TOURNAMENT WINNER",
+"title_style":"tournament"},
 "rule_set":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time","time":180,"goals":5,"games":3,
 "stadium":"random"},"rules_hash":"abc","paired":false,"reported":false,"winner":null,"games":[],"created_at":1,
 "stage":"go","reason":null,"you_ready":true,"opponent_ready":true,"opponent_online":true,"go_at":1792771200,
@@ -342,7 +350,8 @@ void Requests()
     }
     const std::vector<Exchange> exchanges{
         {"GET /api/v1/server", 200,
-         R"({"version":"1.0.4","sign_in":{"discord":true,"test":false},"discord_application":"1561321462327943259"})"},
+         R"({"version":"1.0.4","sign_in":{"discord":true,"test":false},"discord_application":"1561321462327943259",)"
+         R"("ranked_needs_discord":true})"},
         {"POST /api/v1/sign-in/test", 200,
          R"({"status":"signed_in","token":"t0k3n","player":{"id":7,"name":"Nelly","discord":"nelly","test":true,"wfc":[]}})"},
         {"POST /api/v1/matches", 201, kMatch},
@@ -388,7 +397,10 @@ void Requests()
          R"({"rank":1,"mii":"Mario","player":null,"wins":5,"losses":1,"points":50,"region":2,"you":false},)"
          R"({"rank":2,"mii":"Nelly","player":"Nelly","wins":3,"losses":null,"points":30,"region":4,"you":true}],)"
          R"("you":{"rank":2,"mii":"Nelly","player":"Nelly","wins":3,"losses":null,"points":30,"region":4,"you":true}},)"
-         R"("daily":{"first_day":"2026-10-31","last_day":"2026-10-31","players":0,"top":[],"you":null}})"},
+         R"("daily":{"first_day":"2026-10-31","last_day":"2026-10-31","players":0,"top":[],"you":null},)"
+         R"("mariostrikers":{"season":{"name":"Dusk Season 2026","ends_at":"2026-12-02T08:00:00.000Z"},"players":2,"rows":[)"
+         R"({"position":1,"name":"einBirnenbaum","rank":"Silver III","tier":"Silver","elo":940,"wins":6,"losses":0,"you":false},)"
+         R"({"position":2,"name":"Nelly","rank":"Bronze I","tier":"Bronze","elo":500,"wins":4,"losses":9,"you":true}]}})"},
         // Available for random games (1.2.1).
         {"PUT /api/v1/me/available", 200, R"({"available":true})"},
         // Mii friends (1.2.1).
@@ -396,6 +408,10 @@ void Requests()
          R"({"mii_friends":[{"profile_id":1000000004,"mii":"Tommy","game":"R4QE","friend_code":"3789-5712-2052","online":true,)"
          R"("status":"matchmaking","last_online":1793000000,"friend":true}]})"},
         {"DELETE /api/v1/friends/miis/1000000004", 200, R"({"mii_friends":[]})"},
+        {"GET /api/v1/wfc/1000000005/mariostrikers", 200,
+         R"({"mariostrikers":{"rank":"Unranked","tier":"Unranked","elo":500,"placement":{"played":1,"required":5},)"
+         R"("title":"MSL WORLD","title_style":"msl-world"}})"},
+        {"GET /api/v1/wfc/1000000006/mariostrikers", 200, R"({"mariostrikers":null})"},
     };
     std::vector<Sent> sent;
     {
@@ -403,7 +419,7 @@ void Requests()
         ProfileService api(server.Url());
         const auto info = api.Info();
         CHECK(info.version == "1.0.4" && info.discord && !info.test
-              && info.discord_application == "1561321462327943259");
+              && info.discord_application == "1561321462327943259" && info.ranked_needs_discord);
         const auto signed_in = api.TestSignIn("Nel\"ly");
         CHECK(signed_in.status == SignInResult::Status::SignedIn && signed_in.token == "t0k3n"
               && signed_in.player.name == "Nelly" && signed_in.player.test && !signed_in.discord);
@@ -453,6 +469,14 @@ void Requests()
         const auto set = api.ChallengePlayer(8, 2, true);
         CHECK(set.stage == "go" && set.you_ready && set.opponent_ready && set.opponent_online
               && set.go_at == 1792771200 && set.playing_at == 0 && set.rematch_of == 11 && set.reason.empty());
+        // Both players' standings on mariostrikers.gg (servers from 1.3.8).
+        CHECK(set.opponent.mariostrikers.rank == "Silver II" && set.opponent.mariostrikers.tier == "Silver"
+              && set.opponent.mariostrikers.elo == 812 && set.opponent.mariostrikers.title.empty()
+              && set.opponent.mariostrikers.RankShown() == "Silver II");
+        CHECK(set.you_mariostrikers.rank.empty() && !set.you_mariostrikers.elo
+              && set.you_mariostrikers.title == "TOURNAMENT WINNER"
+              && set.you_mariostrikers.title_style == "tournament");
+        CHECK(!set.you_mariostrikers.Empty() && lists.friends[0].mariostrikers.Empty());
         api.ReadyToPlay(12, true);
         api.Rematch(12);
         int interval = 0;
@@ -499,12 +523,22 @@ void Requests()
               && board.season.top[0].wins == 5 && board.season.top[1].you && !board.season.top[1].losses
               && board.season.you && board.season.you->rank == 2 && board.season.you->region == 4);
         CHECK(board.daily.players == 0 && board.daily.top.empty() && !board.daily.you);
+        CHECK(board.mariostrikers && board.mariostrikers->season == "Dusk Season 2026"
+              && board.mariostrikers->players == 2 && board.mariostrikers->rows.size() == 2
+              && board.mariostrikers->rows[0].rank == "Silver III" && board.mariostrikers->rows[0].elo == 940
+              && board.mariostrikers->You() && board.mariostrikers->You()->position == 2
+              && board.mariostrikers->You()->tier == "Bronze" && board.mariostrikers->You()->losses == 9);
         CHECK(api.SetAvailable(true));
         const auto miis = api.AddMiiFriend(1000000004);
         CHECK(miis.size() == 1 && miis[0].mii == "Tommy" && miis[0].game == "R4QE" && miis[0].online
               && miis[0].friend_code == "3789-5712-2052"
               && miis[0].status == "matchmaking" && miis[0].last_online == 1793000000 && miis[0].is_friend);
         CHECK(api.RemoveMiiFriend(1000000004).empty());
+        // A RANKED opponent's standing by their WFC profile; none for nobody.
+        const auto standing = api.WfcStanding(1000000005);
+        CHECK(standing && standing->rank == "Unranked" && standing->elo == 500 && standing->title == "MSL WORLD"
+              && standing->title_style == "msl-world" && standing->RankShown() == "Unranked (1/5)");
+        CHECK(!api.WfcStanding(1000000006));
     }
     CHECK(sent.size() == exchanges.size());
     for (const auto& request : sent) CHECK(request.expected);
@@ -799,8 +833,9 @@ void FeedDiscordFriends()
         {"GET /api/v1/matches/current", 200, none},
         {"GET /api/v1/rules", 200,
          R"({"rule_sets":[{"id":2,"name":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time",)"
-         R"("time":180,"goals":5,"games":3,"stadium":"random"},"hash":"abc"}]})"},
-        {"GET /api/v1/server", 200, R"({"version":"1.2.1","sign_in":{"discord":true,"test":false}})"},
+         R"("time":180,"goals":5,"games":3,"stadium":"random"},"hash":"abc","official":true}]})"},
+        {"GET /api/v1/server", 200,
+         R"({"version":"1.2.1","sign_in":{"discord":true,"test":false},"ranked_needs_discord":true})"},
         // The next two asks: the lookup fails, the lists don't.
         {"GET /api/v1/me", 200, me},
         {"GET /api/v1/players", 200, lists},
@@ -851,9 +886,12 @@ void FeedDiscordFriends()
               && first.discord_friends[0].discord_id == "900000000000000210");
         CHECK(first.discord_friends[1].id == 9 && !first.discord_friends[1].online);
     }
-    CHECK(first.lists.friends.size() == 1 && first.server_version == "1.2.1" && first.rule_sets.size() == 1);
+    CHECK(first.lists.friends.size() == 1 && first.server_version == "1.2.1" && first.rule_sets.size() == 1
+          && first.rule_sets[0].official);
     // The failed lookups keep that list, and the lists still come.
     CHECK(last.version == 3 && last.error.empty() && last.lists.friends.size() == 1);
+    // What the server said once stays with the later answers.
+    CHECK(first.ranked_needs_discord && last.ranked_needs_discord && last.server_version == "1.2.1");
     CHECK(last.discord_friends.size() == 2 && last.discord_friends[0].id == 8);
     CHECK(logs.size() == 1 && logs[0].find("Down for a moment") != std::string::npos);
 

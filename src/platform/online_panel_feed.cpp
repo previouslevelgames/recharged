@@ -286,6 +286,7 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
         std::lock_guard<std::mutex> lock(mutex_);
         fresh.rule_sets = snapshot_.rule_sets;
         fresh.server_version = snapshot_.server_version;
+        fresh.ranked_needs_discord = snapshot_.ranked_needs_discord;
         fresh.discord_friends = snapshot_.discord_friends;
         fresh.leaderboard = snapshot_.leaderboard;
         fresh.leaderboard_missing = snapshot_.leaderboard_missing;
@@ -354,7 +355,12 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
     fresh.match = api.CurrentMatch(nullptr, &fresh.search, &fresh.server_time);
     fresh.fetched = std::chrono::steady_clock::now();
     if (fresh.rule_sets.empty()) fresh.rule_sets = api.RuleSets();
-    if (fresh.server_version.empty()) fresh.server_version = api.Info().version;
+    if (fresh.server_version.empty())
+    {
+        const auto info = api.Info();
+        fresh.server_version = info.version;
+        fresh.ranked_needs_discord = info.ranked_needs_discord;
+    }
     // The leaderboards change with the RANKED games played: once a minute.
     const auto now = std::chrono::steady_clock::now();
     if (leaderboard && !fresh.leaderboard_missing

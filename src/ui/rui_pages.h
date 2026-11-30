@@ -189,7 +189,7 @@ struct PageActions
 std::string PageTitle(PageId id, const std::string& key, const PageModel& model);
 // Its categories (in a column at its left), none for a page without; in the
 // player's language.
-std::vector<std::string> PageCategories(PageId id);
+std::vector<std::string> PageCategories(PageId id, const PageModel& model);
 // Whether it is shown in the wide TV (those with categories, and the long ones).
 bool PageWide(PageId id);
 // Whether it takes text from the keyboard (FIND A PLAYER's name): Input::typed

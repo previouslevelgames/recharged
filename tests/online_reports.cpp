@@ -1138,6 +1138,26 @@ void TestSender()
 }
 } // namespace
 
+// A RANKED series' reports say the rules its search said (RR), 0 for the
+// game's own; a series with friends, or one with none, says none.
+void TestSearchRules()
+{
+    auto s = Series(1, 3);
+    s.rules = 12345;
+    for (const auto& body : OnlineMatchEvents(nullptr, s, "R4QE", kBuild, kOs, 1792000000))
+        Require(ParseJson(body)["rules"].Integer() == 12345, "a RANKED series says its search's rules");
+    s.rules = 0;
+    Require(ParseJson(OnlineMatchEvents(nullptr, s, "R4QE", kBuild, kOs, 1792000000)[0])["rules"].Integer() == 0,
+            "the game's own rules are 0");
+    s.rules = -1;
+    Require(OnlineMatchEvents(nullptr, s, "R4QE", kBuild, kOs, 1792000000)[0].find("\"rules\"") == std::string::npos,
+            "a series whose search said none says none");
+    s.rules = 7;
+    s.ranked = 0;
+    Require(OnlineMatchEvents(nullptr, s, "R4QE", kBuild, kOs, 1792000000)[0].find("\"rules\"") == std::string::npos,
+            "a series with friends says none");
+}
+
 // Replays: the reports say the game sends them, and the server's answers
 // about them reach OnlineReplayAnswers.
 void TestReplayAnswers()
@@ -1204,6 +1224,7 @@ int main()
         TestScores();
         TestSender();
         TestDossiers();
+        TestSearchRules();
         TestReplayAnswers();
     }
     catch (const std::exception& error)

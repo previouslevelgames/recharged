@@ -297,6 +297,8 @@
     "title": "PLAYER",
     "gone": "Not online any more.",
     "version": "Plays the {{version}} version",
+    "mariostrikers": "{{rank}} on mariostrikers.gg",
+    "mariostrikers_elo": "{{rank}} · {{elo}} ELO on mariostrikers.gg",
     "friend": "FRIEND",
     "player": "PLAYER",
     "remove_friend": "REMOVE FRIEND",
@@ -332,16 +334,20 @@
     "waiting": "On the way to RANKED: go back to the main menu or the online menu, the game goes on from there.",
     "stop": "STOP",
     "play": "PLAY RANKED",
+    "official": "Official rules, the same for everybody: {{rules}}",
     "blocked_game": "Not in this game",
     "blocked_match": "In a match",
     "blocked_set": "In a set",
     "blocked_search": "Searching",
+    "blocked_discord": "Needs Discord: connect it in the launcher",
     "your_place": "YOUR PLACE",
     "season": "This season",
     "today": "Today",
     "place_one": "Place {{place}}  ·  {{record}}  ·  {{count}} point",
     "place_other": "Place {{place}}  ·  {{record}}  ·  {{count}} points",
-    "not_placed": "Not on the board yet"
+    "not_placed": "Not on the board yet",
+    "ladder_place": "Place {{place}}  ·  {{rank}}  ·  {{elo}} ELO  ·  {{record}}",
+    "ladder_not_placed": "Not on the mariostrikers.gg ladder yet"
   },
   "leaderboard": {
     "title": "LEADERBOARD",
@@ -354,7 +360,19 @@
     "nobody_today": "Nobody has played RANKED today yet.",
     "nobody": "Nobody has played RANKED yet.",
     "you_caption": "YOU",
-    "summary": "{{days}}  ·  {{players}}"
+    "summary": "{{days}}  ·  {{players}}",
+    "ladder_summary": "mariostrikers.gg  ·  {{season}}, until {{day}}  ·  {{players}}",
+    "ladder_between": "mariostrikers.gg  ·  between two seasons  ·  {{players}}",
+    "ladder_nobody": "Nobody has a rank this season yet.",
+    "ladder_not_on": "You are not on it yet: RANKED with Discord puts you there once your placement matches are played."
+  },
+  "online_hub": {
+    "rank": "Rank: {{rank}}",
+    "elo": "ELO: {{elo}}",
+    "rank_none": "Rank: -",
+    "rank_needs_discord": "Rank: connect Discord",
+    "elo_none": "ELO: -",
+    "ranked_needs_discord": "RANKED is for players who connected Discord: connect it in the launcher, on Online, Player profile."
   },
   "match": {
     "title": "MATCH",

@@ -86,6 +86,9 @@
     "friend_code_later": "A Mii gets one at its first online login in the game.",
     "after_first_game": "After your first online game",
     "none_yet": "None yet",
+    "mariostrikers": "mariostrikers.gg",
+    "mariostrikers_about": "Your rank of the season and your title on the community's site for rated play.",
+    "mariostrikers_elo": "{{rank}} · {{elo}} ELO",
     "code_copied": "Friend code copied: {{code}}.",
     "linked": "Linked  ·  {{friends}}, {{players}} on Recharged",
     "friends_one": "{{count}} friend",
@@ -180,6 +183,7 @@
     "from_server": "From the server",
     "fixed_tooltip": "These rules come with Recharged and stay as they are. Copy them to change them.",
     "server_tooltip": "Your server's rules: they stay as the server has them. Copy them to change them.",
+    "official_tooltip": "RANKED plays by these rules, the same for everybody: the server's admins choose them.",
     "copy_tooltip": "A preset of your own from {{name}}.",
     "delete_tooltip": "Click again to delete its file.",
     "copy_name": "{{name}} copy"
@@ -270,7 +274,7 @@
   "preset_editor": {
     "title": "Edit preset",
     "about": "Rules your battles can start from: a file of its own in {{folder}}.",
-    "name_rule": "A name of 1 to 32 characters, without \" [ ] = |, and neither {{retail}} nor {{competitive}}.",
+    "name_rule": "A name of 1 to 32 characters, without \" [ ] = |, and not {{retail}}.",
     "name": "Name",
     "name_hint": "Preset name",
     "series": "Series",

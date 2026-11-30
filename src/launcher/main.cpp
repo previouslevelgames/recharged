@@ -7449,6 +7449,29 @@ private:
 
             DiscordRow();
 
+            // The rank of the season and the title on mariostrikers.gg
+            // (servers from 1.3.8, for Discord players with a profile there).
+            if (const auto& standing = player.mariostrikers; !standing.Empty())
+            {
+                Row(texts::T("match_setup.profile.mariostrikers"), texts::T("match_setup.profile.mariostrikers_about"));
+                if (!standing.rank.empty())
+                    value(standing.elo ? texts::T("match_setup.profile.mariostrikers_elo",
+                                                  {{"rank", standing.RankShown()}, {"elo", std::to_string(*standing.elo)}})
+                                       : standing.RankShown(),
+                          color::text, &color::accent);
+                if (!standing.title.empty())
+                {
+                    // In its look on the site.
+                    const auto look = mscharged::platform::TitleLookOf(standing.title_style);
+                    const auto rgb = [](std::uint32_t c) {
+                        return ImVec4(float(c >> 16 & 0xFF) / 255.0f, float(c >> 8 & 0xFF) / 255.0f,
+                                      float(c & 0xFF) / 255.0f, 1.0f);
+                    };
+                    if (look.glow) TextGlowing(fonts.caption, rgb(look.colour), rgb(*look.glow), standing.title.c_str());
+                    else TextColored(fonts.caption, rgb(look.colour), standing.title.c_str());
+                }
+            }
+
             // The flag beside the name (servers from 1.2.11 on say the choice).
             if (!player.country_choice.empty())
             {
@@ -8487,8 +8510,9 @@ private:
 
     // Match rules: presets of a battle's rules, which a challenge or a search
     // for an opponent starts from (the game's online panel, F1). Retail ranked
-    // and Competitive are built in, the server may offer rule sets of its own,
-    // and the player's are files in match-presets beside the settings file.
+    // is built in, the server offers rule sets of its own (Competitive among
+    // them), and the player's are files in match-presets beside the settings
+    // file.
     void MatchRulesPage()
     {
         const auto& fonts = CurrentFonts();
@@ -8525,16 +8549,27 @@ private:
 
         PresetGroupTitle(texts::T("match_setup.rules.groups.built_in"));
         int row = 0;
+        // The server's official rules for RANKED, ticked: theirs, or a
+        // built-in preset of the same name and rules (whose row stands for it).
+        const bool signed_in = competitive_status_.state == CompetitiveService::State::SignedIn;
+        const auto is_official = [&](const std::string& name, const platform::MatchRules& rules) {
+            return signed_in
+                && std::any_of(competitive_status_.rule_sets.begin(), competitive_status_.rule_sets.end(),
+                               [&](const platform::RuleSet& set) {
+                                   return set.official && set.name == name && set.rules == rules;
+                               });
+        };
         for (const auto& preset : list.presets)
             if (preset.built_in)
             {
-                if (PresetListRow(row++, preset.name, launcher::ChallengeRules(preset), PresetKind::BuiltIn))
-                    CopyPreset(preset.name, launcher::ChallengeRules(preset));
+                const auto rules = launcher::ChallengeRules(preset);
+                if (PresetListRow(row++, preset.name, rules, PresetKind::BuiltIn, -1, is_official(preset.name, rules)))
+                    CopyPreset(preset.name, rules);
             }
 
         // The server's own rule sets, besides those named as the built-in ones.
         std::vector<const platform::RuleSet*> from_server;
-        if (competitive_status_.state == CompetitiveService::State::SignedIn)
+        if (signed_in)
             for (const auto& set : competitive_status_.rule_sets)
                 if (std::none_of(list.presets.begin(), list.presets.end(), [&](const launcher::MatchPreset& preset) {
                         return preset.built_in && preset.name == set.name;
@@ -8544,7 +8579,8 @@ private:
         {
             PresetGroupTitle(texts::T("match_setup.rules.groups.server"));
             for (const auto* set : from_server)
-                if (PresetListRow(row++, set->name, set->rules, PresetKind::Server)) CopyPreset(set->name, set->rules);
+                if (PresetListRow(row++, set->name, set->rules, PresetKind::Server, -1, set->official))
+                    CopyPreset(set->name, set->rules);
         }
 
         PresetGroupTitle(texts::T("match_setup.rules.groups.yours"));
@@ -8640,8 +8676,30 @@ private:
     // as chips, wrapping, and its buttons at the right: Copy, and for the
     // player's own Edit and Delete (pressed twice). Returns the button pressed:
     // 1 Copy, 2 Edit, 3 Delete (confirmed), 0 none.
+    // `official`: the server's official rules for RANKED (ticked).
+    // The official rules' badge, as a social network's "verified" one: an
+    // eight-pointed seal in the game's orange with a dark tick in it.
+    static void DrawVerifiedBadge(ImDrawList* draw, ImVec2 centre, float radius)
+    {
+        // Eight rounded points: the radius swells eight times around.
+        constexpr int kSteps = 64;
+        constexpr float kPi = 3.14159265f;
+        ImVec2 seal[kSteps];
+        for (int i = 0; i < kSteps; ++i)
+        {
+            const float angle = 2.0f * kPi * float(i) / kSteps;
+            const float r = radius * (0.88f + 0.12f * std::cos(8.0f * angle));
+            seal[i] = {centre.x + std::cos(angle) * r, centre.y + std::sin(angle) * r};
+        }
+        draw->AddConcavePolyFilled(seal, kSteps, IM_COL32(255, 186, 24, 255));
+        const ImVec2 tick[] = {{centre.x - 0.42f * radius, centre.y + 0.02f * radius},
+                               {centre.x - 0.12f * radius, centre.y + 0.32f * radius},
+                               {centre.x + 0.44f * radius, centre.y - 0.3f * radius}};
+        draw->AddPolyline(tick, 3, IM_COL32(4, 12, 16, 255), 0, 0.24f * radius);
+    }
+
     int PresetListRow(int id, const std::string& name, const platform::MatchRules& rules, PresetKind kind,
-                      int index = -1)
+                      int index = -1, bool official = false)
     {
         const auto& fonts = CurrentFonts();
         auto* draw = ImGui::GetWindowDrawList();
@@ -8658,15 +8716,27 @@ private:
         const float text_right = start.x + width - pad - buttons - Dp(16);
         ImGui::SetCursorScreenPos({start.x + pad + Dp(4), start.y + pad});
         TextColored(fonts.label, color::text, name.c_str());
+        // After the name the official rules' badge, as a social network's
+        // "verified" one, then the padlock's tag.
+        float tag_x = start.x + pad + Dp(4) + TextSize(fonts.label, name.c_str()).x + Dp(10);
+        if (official)
+        {
+            const float radius = FontSize(fonts.label) * 0.42f;
+            const ImVec2 centre{tag_x + radius - Dp(4), start.y + pad + FontSize(fonts.label) * 0.5f};
+            DrawVerifiedBadge(draw, centre, radius);
+            if (ImGui::IsMouseHoveringRect({centre.x - radius, centre.y - radius}, {centre.x + radius, centre.y + radius}))
+                ImGui::SetTooltip("%s", texts::T("match_setup.rules.official_tooltip"));
+            tag_x = centre.x + radius + Dp(10);
+        }
         if (!own)
         {
             const char* tag = kind == PresetKind::BuiltIn ? texts::T("match_setup.rules.fixed")
                                                           : texts::T("match_setup.rules.from_server");
             const ImVec2 size = TextSize(fonts.caption, tag);
             const float tag_h = FontSize(fonts.caption) + Dp(6);
-            const ImVec2 tag_at{start.x + pad + Dp(4) + TextSize(fonts.label, name.c_str()).x + Dp(10),
-                                start.y + pad + (FontSize(fonts.label) - tag_h) * 0.5f};
+            const ImVec2 tag_at{tag_x, start.y + pad + (FontSize(fonts.label) - tag_h) * 0.5f};
             const ImVec2 tag_end{tag_at.x + Dp(22) + size.x + Dp(8), tag_at.y + tag_h};
+            tag_x = tag_end.x + Dp(6);
             draw->AddRectFilled(tag_at, tag_end, Col(color::text, 0.06f), tag_h * 0.5f);
             DrawIcon(draw, Icon::Lock, {tag_at.x + Dp(12), tag_at.y + tag_h * 0.5f}, Dp(11), Col(color::muted));
             DrawLabel(draw, fonts.caption, {tag_at.x + Dp(22), tag_at.y + (tag_h - size.y) * 0.5f}, Col(color::muted),
@@ -8770,11 +8840,14 @@ private:
         std::string blocked;
         if (!launcher::ValidMatchPresetName(preset.name))
             blocked = texts::T("match_setup.preset_editor.name_rule",
-                               {{"retail", launcher::BuiltInMatchPresets()[0].name},
-                                {"competitive", launcher::BuiltInMatchPresets()[1].name}});
+                               {{"retail", launcher::BuiltInMatchPresets()[0].name}});
         for (const auto& other : MatchPresets().presets)
             if (!other.built_in && other.file != preset.file && launcher::SameMatchPresetName(other.name, preset.name))
                 blocked = texts::T("match_setup.presets.name_taken", {{"name", other.name}});
+        // Nor one of the server's rule sets' names, which challenges list beside it.
+        for (const auto& set : competitive_status_.rule_sets)
+            if (launcher::SameMatchPresetName(set.name, preset.name))
+                blocked = texts::T("match_setup.presets.name_taken", {{"name", set.name}});
         if (BeginRows("##preset_rows"))
         {
             Row(texts::T("match_setup.preset_editor.name"));

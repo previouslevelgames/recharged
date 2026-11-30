@@ -45,6 +45,39 @@ struct ListedSet
     int game = 0;            // the game their game plays, or last played; 0 when it doesn't say
 };
 
+// A player's standing on mariostrikers.gg, the community's site for MSC's
+// rated play (servers from 1.3.8): their rank of the season and the title
+// they chose there (MSC's titles only). Discord players with a profile there only; empty
+// otherwise.
+struct MarioStrikersStanding
+{
+    std::string rank; // "Silver II"; "Unranked" before their placement matches
+    std::string tier; // the rank's, "Silver"
+    std::optional<std::int64_t> elo;
+    // The placement matches played of those a rank needs (servers from
+    // 1.3.9); 0 needed once they are played.
+    std::int64_t placement_played = 0, placement_required = 0;
+    std::string title;       // in capitals, "TOURNAMENT WINNER"
+    std::string title_style; // its look on the site: "free", "season", "special", ...
+
+    bool Empty() const { return rank.empty() && title.empty(); }
+    // The rank as shown: with the placement matches while they are played,
+    // "Unranked (1/5)".
+    std::string RankShown() const;
+};
+
+// How mariostrikers.gg shows a title of a look (title_style): its colour and
+// the glow about it (0xRRGGBB; no glow for none), as the site's
+// player-popup.css. An unknown look is the plain one, grey.
+struct MarioStrikersTitleLook
+{
+    std::uint32_t colour = 0xB6B6B6;
+    std::optional<std::uint32_t> glow;
+
+    bool operator==(const MarioStrikersTitleLook&) const = default;
+};
+MarioStrikersTitleLook TitleLookOf(std::string_view style);
+
 struct ProfilePlayer
 {
     std::int64_t id = 0;
@@ -107,6 +140,7 @@ struct ProfilePlayer
     // A Discord friend's goes through anyway (ChallengePlayer).
     bool do_not_disturb = false;
     int unread = 0;
+    MarioStrikersStanding mariostrikers;
 
     bool MiiAccount() const { return account == "mii"; }
 };
@@ -149,9 +183,39 @@ struct LeaderboardBoard
     std::optional<LeaderboardEntry> you;
 };
 
+// A player on mariostrikers.gg's MSC 1v1 ladder of the season (servers from
+// 1.3.9 with a mariostrikers.gg key): their place, name there, rank (and its
+// tier, for its colour), ELO and record this season.
+struct LadderRow
+{
+    int position = 0;
+    std::string name, rank, tier;
+    int elo = 0, wins = 0, losses = 0;
+    bool you = false;
+};
+
+// That ladder, whole: players without a rank yet are not on it. `season` is
+// empty between two seasons.
+struct Ladder
+{
+    std::string season, ends_at; // its name; its end, RFC 3339
+    int players = 0;
+    std::vector<LadderRow> rows;
+
+    const LadderRow* You() const
+    {
+        for (const auto& row : rows)
+            if (row.you) return &row;
+        return nullptr;
+    }
+};
+
 struct Leaderboard
 {
     LeaderboardBoard season, daily;
+    // mariostrikers.gg's ladder, which the menus show instead of the boards;
+    // none on a server without it.
+    std::optional<Ladder> mariostrikers;
 };
 
 // A player of the game's own online mode without a Recharged launcher, by
@@ -257,6 +321,8 @@ struct RuleSet
     std::string name;
     MatchRules rules;
     std::string hash;
+    // RANKED outside a set plays by it (servers from 1.3.9; at most one is).
+    bool official = false;
 };
 
 // The player's search for a random opponent (docs/profiles.md, "Random
@@ -324,6 +390,8 @@ struct ProfileMatch
     std::string state;
     std::string side; // challenger or challenged
     ProfilePlayer opponent;
+    // This player's own standing (the opponent's is opponent.mariostrikers).
+    MarioStrikersStanding you_mariostrikers;
     std::string rule_set;
     MatchRules rules;
     std::string rules_hash;
@@ -476,6 +544,8 @@ struct ProfileServerInfo
     // launcher's Discord Social SDK uses. Empty without Discord sign-in, and
     // from servers before 1.2.0.
     std::string discord_application;
+    // RANKED outside a set meets only Discord players (servers from 1.3.9).
+    bool ranked_needs_discord = false;
 
     // Whether the server is `major`.`minor`.`patch` or later.
     bool AtLeast(int major, int minor, int patch) const;
@@ -733,6 +803,10 @@ public:
     // spaces, a part of the name and typos; as the lists show them, the best
     // matches first; at most 20 (servers from 1.3.8; 404 before).
     std::vector<ProfilePlayer> FindPlayers(const std::string& name);
+    // The mariostrikers.gg standing of whoever the WFC profile `profile_id`
+    // plays for: none for a player without one, and until the server's site
+    // answered (servers from 1.3.9; 404 before).
+    std::optional<MarioStrikersStanding> WfcStanding(unsigned profile_id);
     ReadyAnswer Ready(std::int64_t match, std::int64_t profile_id, const std::string& rules_hash);
     ProfileMatch Report(std::int64_t match, const std::vector<MatchGame>& games);
     // The player gives the set up while it plays: the games played to the end

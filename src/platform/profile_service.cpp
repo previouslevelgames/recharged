@@ -90,6 +90,19 @@ WfcProfile ParseWfc(const JsonValue& value)
     return profile;
 }
 
+MarioStrikersStanding ParseMarioStrikers(const JsonValue& value)
+{
+    MarioStrikersStanding standing;
+    standing.rank = value["rank"].Text();
+    standing.tier = value["tier"].Text();
+    standing.elo = value["elo"].Integer();
+    standing.placement_played = value["placement"]["played"].Integer().value_or(0);
+    standing.placement_required = value["placement"]["required"].Integer().value_or(0);
+    standing.title = value["title"].Text();
+    standing.title_style = value["title_style"].Text();
+    return standing;
+}
+
 ProfilePlayer ParsePlayer(const JsonValue& value)
 {
     ProfilePlayer player;
@@ -129,6 +142,7 @@ ProfilePlayer ParsePlayer(const JsonValue& value)
     player.is_friend = value["friend"].Bool();
     player.chat = value["chat"].Bool();
     player.unread = int(value["unread"].Integer().value_or(0));
+    player.mariostrikers = ParseMarioStrikers(value["mariostrikers"]);
     return player;
 }
 
@@ -207,6 +221,7 @@ ProfileMatch ParseMatch(const JsonValue& value)
     match.state = value["state"].Text();
     match.side = value["side"].Text();
     match.opponent = ParsePlayer(value["opponent"]);
+    match.you_mariostrikers = ParseMarioStrikers(value["you_mariostrikers"]);
     match.rule_set = value["rule_set"].Text();
     match.rules = ParseRules(value["rules"]);
     match.rules_hash = value["rules_hash"].Text();
@@ -496,6 +511,30 @@ std::mutex gPlayedGameMutex;
 std::string gPlayedGame; // SetPlayedGame
 } // namespace
 
+std::string MarioStrikersStanding::RankShown() const
+{
+    if (rank.empty() || placement_required <= 0) return rank;
+    return rank + " (" + std::to_string(placement_played) + "/" + std::to_string(placement_required) + ")";
+}
+
+MarioStrikersTitleLook TitleLookOf(std::string_view style)
+{
+    struct Look
+    {
+        std::string_view style;
+        MarioStrikersTitleLook look;
+    };
+    static constexpr Look kLooks[] = {
+        {"season", {0xFF0000, 0xFF0000}},       {"special", {0xAEF7FF, 0x45A8FF}},
+        {"developer", {0xBFFF72, 0x58E600}},    {"msl-world", {0xFFEB5C, 0xFF9400}},
+        {"msl", {0xE8BC00, std::nullopt}},      {"tournament-x5", {0x77C300, std::nullopt}},
+        {"hot-friday", {0xDA9000, std::nullopt}},
+    };
+    for (const Look& look : kLooks)
+        if (look.style == style) return look.look;
+    return {};
+}
+
 void ProfileService::SetPlayedGame(std::string game)
 {
     if (game.size() > 4) game.resize(4);
@@ -577,6 +616,7 @@ ProfileServerInfo ProfileService::Info()
         info.test = answer.body["sign_in"]["test"].Bool();
         info.mii = answer.body["sign_in"]["mii"].Bool();
         info.discord_application = answer.body["discord_application"].Text();
+        info.ranked_needs_discord = answer.body["ranked_needs_discord"].Bool();
         return info;
     }
     catch (const ProfileError& e)
@@ -746,6 +786,7 @@ std::vector<RuleSet> ProfileService::RuleSets()
         set.name = value["name"].Text();
         set.rules = ParseRules(value["rules"]);
         set.hash = value["hash"].Text();
+        set.official = value["official"].Bool();
         sets.push_back(std::move(set));
     }
     return sets;
@@ -861,6 +902,27 @@ Leaderboard ProfileService::RankedLeaderboard()
     Leaderboard leaderboard;
     leaderboard.season = board(answer.body["season"]);
     leaderboard.daily = board(answer.body["daily"]);
+    if (const auto& ladder = answer.body["mariostrikers"]; ladder.IsObject())
+    {
+        Ladder result;
+        result.season = ladder["season"]["name"].Text();
+        result.ends_at = ladder["season"]["ends_at"].Text();
+        result.players = int(ladder["players"].Integer().value_or(0));
+        for (const auto& value : ladder["rows"].Items())
+        {
+            LadderRow row;
+            row.position = int(value["position"].Integer().value_or(0));
+            row.name = value["name"].Text();
+            row.rank = value["rank"].Text();
+            row.tier = value["tier"].Text();
+            row.elo = int(value["elo"].Integer().value_or(0));
+            row.wins = int(value["wins"].Integer().value_or(0));
+            row.losses = int(value["losses"].Integer().value_or(0));
+            row.you = value["you"].Bool();
+            result.rows.push_back(std::move(row));
+        }
+        leaderboard.mariostrikers = std::move(result);
+    }
     return leaderboard;
 }
 
@@ -1015,6 +1077,15 @@ std::vector<ProfilePlayer> ProfileService::PlayersByDiscord(const std::vector<st
 std::vector<ProfilePlayer> ProfileService::FindPlayers(const std::string& name)
 {
     return ParsePlayers(Call("GET", "/api/v1/players/search?q=" + QueryValue(name), nullptr).body["players"]);
+}
+
+std::optional<MarioStrikersStanding> ProfileService::WfcStanding(unsigned profile_id)
+{
+    const auto standing =
+        ParseMarioStrikers(Call("GET", "/api/v1/wfc/" + std::to_string(profile_id) + "/mariostrikers", nullptr)
+                               .body["mariostrikers"]);
+    if (standing.Empty()) return std::nullopt;
+    return standing;
 }
 
 std::vector<ProfilePlayer> FindDiscordPlayers(ProfileService& api, const std::vector<std::string>& discord_ids)

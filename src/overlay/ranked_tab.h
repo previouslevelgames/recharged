@@ -20,6 +20,9 @@ struct RankedModel
     // The game is on its way to RANKED (Stop stops it), and waits for the
     // player to go back to the main menu or the online menu.
     bool going = false, waiting = false;
+    // The server's official rules RANKED plays by (their rule set's name,
+    // ticked on Play RANKED, and what they are); empty: the game's own.
+    std::string official, official_rules;
     // The leaderboards: none without a player profile, still to come, or
     // none on this server (before 1.2.1).
     bool signed_out = false, loading = false, missing = false;

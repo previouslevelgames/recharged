@@ -82,6 +82,7 @@
 #include "platform/online_replays.h"
 #include "launcher/current_build.h"
 #include "launcher/online_gate.h"
+#include "launcher/server_message.h"
 #include "platform/presence_snapshot.h"
 #include "platform/menu_snapshot.h"
 #include "platform/shader_cache.h"
@@ -1642,6 +1643,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::FindNativeModuleSymbol(module,"charged_menu_texture_objects"));
         auto menuCommand=reinterpret_cast<ChargedMenuCommandFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_menu_command"));
+        // The game's LEADERBOARD: mariostrikers.gg's ladder in place of its
+        // boards (tweak patch 0101).
+        auto menuLadder=reinterpret_cast<ChargedMenuLadderFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_menu_ladder"));
+        // The game's online menu: the player's mariostrikers.gg standing in
+        // place of their board's (tweak patch 0102).
+        auto menuHub=reinterpret_cast<ChargedMenuHubFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_menu_hub"));
         std::optional<mscharged::platform::DiscordPresence> discordPresence;
         std::optional<mscharged::platform::GamePresence> gamePresence;
         const bool discordOwnApplication=!launch.settings.discord_application_id.empty();
@@ -2012,6 +2021,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::FindNativeModuleSymbol(module,"charged_wfc_snapshot"));
         auto configureCompetitive=reinterpret_cast<ChargedConfigureCompetitiveFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_competitive"));
+        // RANKED outside a set: the server's official rules, when it has some.
+        auto configureRankedRules=reinterpret_cast<ChargedConfigureRankedRulesFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_rules"));
+        std::optional<mscharged::platform::CompetitiveHost::RankedRules> rankedOfficial;
+        // And the player's mariostrikers.gg ELO, by which RANKED drafts sort
+        // the players (tweak patch 0105).
+        auto configureRankedElo=reinterpret_cast<ChargedConfigureRankedEloFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_elo"));
         std::unique_ptr<mscharged::platform::CompetitiveHost> competitive;
         sCompetitive=&competitive;
         struct CompetitiveForPowerOff { ~CompetitiveForPowerOff() { sCompetitive=nullptr; } } competitiveForPowerOff;
@@ -2060,6 +2077,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto configureNames=reinterpret_cast<ChargedConfigureDisplayNamesFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_names"));
         std::optional<std::pair<std::u16string,std::u16string>> namesGiven;
+        // And their rank and title on mariostrikers.gg, in place of RANKED's
+        // rank and record: this player's, then the opponent's; and the
+        // titles' colours there.
+        auto configureStandings=reinterpret_cast<ChargedConfigureDisplayStandingsFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_standings"));
+        using Standings=std::pair<std::array<std::u16string,4>,std::array<std::uint32_t,2>>;
+        std::optional<Standings> standingsGiven;
+        // Outside a set, a RANKED match's: its opponent's WFC profile.
+        auto configureRankedOpponent=reinterpret_cast<ChargedConfigureRankedOpponentFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_opponent"));
+        std::optional<unsigned> rankedOpponentGiven;
         // A tournament's last game ends with its trophy's ceremony (tweak
         // patch 0076), given for each game of a set that may end it.
         auto configureTrophy=reinterpret_cast<ChargedConfigureTournamentTrophyFunction>(
@@ -2152,6 +2180,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             std::optional<ChargedCompetitiveRules> rules;
             if(competitive->Observe(wfc,known ? &game : nullptr,rules))
                 configureCompetitive(rules ? &*rules : nullptr,sizeof(ChargedCompetitiveRules));
+            if(configureRankedRules && competitive->TakeRankedRules(rankedOfficial))
+                configureRankedRules(rankedOfficial ? &rankedOfficial->rules : nullptr,
+                    sizeof(ChargedCompetitiveRules),rankedOfficial ? rankedOfficial->key : 0);
+            if(std::optional<std::int64_t> elo; configureRankedElo && competitive->TakeOwnElo(elo))
+                configureRankedElo(elo && *elo>=0 && *elo<1000000 ? int(*elo) : -1);
             const auto set=competitive->CurrentSet();
             if(set) presenceSet=mscharged::platform::SetText{set->opponent,set->won,set->lost,set->games};
             else presenceSet.reset();
@@ -2166,6 +2199,37 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     if(names) configureNames(units(names->first),units(names->second));
                     else configureNames(nullptr,nullptr);
                     namesGiven=std::move(names);
+                }
+            }
+            if(configureStandings) {
+                // A set's players, or outside one a RANKED match's.
+                const auto standingsOf=[](const mscharged::platform::MarioStrikersStanding& own,
+                                          const mscharged::platform::MarioStrikersStanding& theirs) {
+                    return Standings{{
+                        mscharged::platform::ScreenName(own.RankShown()),mscharged::platform::ScreenName(own.title),
+                        mscharged::platform::ScreenName(theirs.RankShown()),mscharged::platform::ScreenName(theirs.title)},{
+                        mscharged::platform::TitleLookOf(own.title_style).colour,
+                        mscharged::platform::TitleLookOf(theirs.title_style).colour}};
+                };
+                std::optional<Standings> standings;
+                std::optional<unsigned> rankedOpponent; // RANKED's outside a set
+                if(set) standings.emplace(standingsOf(set->own_standing,set->opponent_standing));
+                else if(const auto ranked=competitive->CurrentRanked(); ranked && configureRankedOpponent) {
+                    standings.emplace(standingsOf(ranked->own,ranked->theirs));
+                    rankedOpponent=ranked->opponent;
+                }
+                if(standings!=standingsGiven || rankedOpponent!=rankedOpponentGiven) {
+                    const auto units=[&](std::size_t n) {
+                        const std::u16string& text=standings->first[n];
+                        return text.empty() ? nullptr : reinterpret_cast<const unsigned short*>(text.c_str());
+                    };
+                    if(standings) configureStandings(units(0),units(1),standings->second[0],
+                                                     units(2),units(3),standings->second[1]);
+                    else configureStandings(nullptr,nullptr,0,nullptr,nullptr,0);
+                    if(configureRankedOpponent)
+                        configureRankedOpponent(rankedOpponent ? 1 : 0,rankedOpponent.value_or(0));
+                    standingsGiven=std::move(standings);
+                    rankedOpponentGiven=rankedOpponent;
                 }
             }
             // A set that went while this game is in its menus: it goes on into
@@ -2191,6 +2255,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(auto end=competitive->TakeSetEnd()) {
                 if(endSet) endSet();
                 namesGiven.reset();
+                standingsGiven.reset();
                 setStartedHere=false;
                 using How=mscharged::platform::CompetitiveHost::SetEnd::How;
                 const std::string opponent=end->opponent.empty()
@@ -3156,6 +3221,18 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(key.rfind("miidata:",0)==0) return ImTextureID(miiHeads.Head(key));
             return overlayPictures.Images()(key);
         };
+        // The game's LEADERBOARD (tweak patch 0101) or online menu (0102)
+        // shows: the leaderboards are fetched for it, and looked at now and
+        // then; what the LEADERBOARD was last given (`sent`: the ladder's
+        // rows, none for its own boards), and the online menu.
+        struct {
+            bool shown=false;
+            std::chrono::steady_clock::time_point next{};
+            bool given=false;
+            std::optional<std::vector<ChargedLadderRow>> sent;
+            int you=-1;
+            std::optional<ChargedHubStanding> hub;
+        } gameLadder;
         // `online` and `settings`: those parts are built (they cost; the rest
         // of the model stays as made); `leaderboard`: it shows, its data is
         // fetched; `find`: FIND A PLAYER looks for players by that part of a
@@ -3297,7 +3374,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     else if(competitive && competitive->CurrentSet())
                         ranked.blocked=texts::T("menus.ranked.blocked_set");
                     else if(snapshot.search) ranked.blocked=texts::T("menus.ranked.blocked_search");
+                    // The server's RANKED meets only Discord players (a test
+                    // player counts on a test server).
+                    else if(snapshot.ranked_needs_discord && snapshot.me.account!="discord"
+                            && snapshot.me.account!="test")
+                        ranked.blocked=texts::T("menus.ranked.blocked_discord");
                     ranked.can_play=ranked.blocked.empty() && !ranked.going;
+                    ranked.official=rankedOfficial ? rankedOfficial->name : std::string();
+                    ranked.official_rules=rankedOfficial ? rankedOfficial->about : std::string();
                     ranked.signed_out=!panelFeed;
                     ranked.boards=snapshot.leaderboard;
                     ranked.missing=snapshot.leaderboard_missing;
@@ -3306,7 +3390,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 model.online.stats=snapshot.stats;
                 model.online.stats_missing=snapshot.stats_missing;
             }
-            if(panelFeed) panelFeed->WantLeaderboard(leaderboard);
+            if(panelFeed) panelFeed->WantLeaderboard(leaderboard || gameLadder.shown);
             if(panelFeed) panelFeed->WantStats(stats);
             if(panelFeed) panelFeed->FindPlayers(online ? find : std::string());
             if(ownMiiFace.valid() && ownMiiFace.wait_for(std::chrono::seconds(0))==std::future_status::ready)
@@ -4181,6 +4265,95 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 const bool known=menuSnapshot(&menu,sizeof menu);
                 if(known && menuSamples.match) menu.network_match=CHARGED_NETWORK_ONLINE;
                 hostMenus->Service(known ? &menu : nullptr,now);
+                // The game's LEADERBOARD and online menu: the leaderboards
+                // fetched while one shows; mariostrikers.gg's ladder sent to
+                // the LEADERBOARD as it changes (none: the game's own
+                // boards), the player's standing and the season's end to the
+                // online menu.
+                if((menuLadder || menuHub) && panelFeed) {
+                    const bool board=known && menu.leaderboard && menuLadder;
+                    const bool hub=known && menu.online_hub && menuHub;
+                    const bool shown=board || hub;
+                    if(shown!=gameLadder.shown) {
+                        gameLadder.shown=shown;
+                        panelFeed->WantLeaderboard(shown);
+                    }
+                    if(shown && now>=gameLadder.next) {
+                        gameLadder.next=now+std::chrono::milliseconds(500);
+                        const auto snapshot=panelFeed->Latest();
+                        const auto* ladder=snapshot.leaderboard && snapshot.leaderboard->mariostrikers
+                            ? &*snapshot.leaderboard->mariostrikers : nullptr;
+                        if(board) {
+                            std::optional<std::vector<ChargedLadderRow>> rows;
+                            int you=-1;
+                            if(ladder) {
+                                rows.emplace();
+                                for(const auto& row:ladder->rows) {
+                                    ChargedLadderRow out{};
+                                    out.place=row.position;
+                                    std::snprintf(out.name,sizeof out.name,"%s",row.name.c_str());
+                                    out.rating=row.elo;
+                                    out.wins=row.wins;
+                                    out.losses=row.losses;
+                                    if(row.you) you=int(rows->size());
+                                    rows->push_back(out);
+                                }
+                            }
+                            // (Before the first answer, the game's rows stay.)
+                            const bool answered=snapshot.leaderboard || snapshot.leaderboard_missing;
+                            const auto same=[](const auto& a,const auto& b) {
+                                return a.size()==b.size()
+                                    && (a.empty() || std::memcmp(a.data(),b.data(),a.size()*sizeof a[0])==0);
+                            };
+                            const bool changed=!gameLadder.given || rows.has_value()!=gameLadder.sent.has_value()
+                                || (rows && (!same(*gameLadder.sent,*rows) || you!=gameLadder.you));
+                            if(answered && changed
+                               && menuLadder(rows ? rows->data() : nullptr,rows ? int(rows->size()) : -1,you,
+                                             sizeof(ChargedLadderRow))) {
+                                gameLadder.given=true;
+                                gameLadder.sent=std::move(rows);
+                                gameLadder.you=you;
+                            }
+                        }
+                        if(hub) {
+                            // The player's rank and rating as the site has
+                            // them; on a server with the site, a player
+                            // without them (no profile there yet, no
+                            // Discord) says so rather than show the game's
+                            // points (without the site: the game's own
+                            // lines). The season's end from its ladder (none
+                            // between two seasons).
+                            ChargedHubStanding standing{};
+                            const auto& mine=snapshot.me.mariostrikers;
+                            const auto line=[](char* out,std::size_t size,const std::string& text) {
+                                std::snprintf(out,size,"%s",text.c_str());
+                            };
+                            namespace tx=mscharged::texts;
+                            if(!mine.rank.empty() && mine.elo) {
+                                line(standing.rank,sizeof standing.rank,tx::T("menus.online_hub.rank",{{"rank",mine.RankShown()}}));
+                                line(standing.rating,sizeof standing.rating,
+                                     tx::T("menus.online_hub.elo",{{"elo",std::to_string(*mine.elo)}}));
+                            } else if(ladder) {
+                                line(standing.rank,sizeof standing.rank,
+                                     snapshot.me.account=="discord" ? tx::T("menus.online_hub.rank_none")
+                                                                    : tx::T("menus.online_hub.rank_needs_discord"));
+                                line(standing.rating,sizeof standing.rating,tx::T("menus.online_hub.elo_none"));
+                            }
+                            if(ladder && !ladder->season.empty())
+                                standing.season_end=mscharged::launcher::ParseRfc3339(ladder->ends_at).value_or(0);
+                            // RANKED outside a set meets only Discord players
+                            // there (a test player counts): its button says so
+                            // (tweak patch 0103), as Recharged's RANKED MATCH.
+                            if(snapshot.ranked_needs_discord && snapshot.me.account!="discord"
+                               && snapshot.me.account!="test")
+                                line(standing.ranked_blocked,sizeof standing.ranked_blocked,
+                                     tx::T("menus.online_hub.ranked_needs_discord"));
+                            const bool same=gameLadder.hub
+                                && std::memcmp(&*gameLadder.hub,&standing,sizeof standing)==0;
+                            if(!same && menuHub(&standing,sizeof standing)) gameLadder.hub=standing;
+                        }
+                    }
+                }
                 if(forfeitWaits && (competitive->ForfeitAnswered() || now-forfeitAsked>std::chrono::seconds(2))) {
                     forfeitWaits=false;
                     hostMenus->LeaveMatch();

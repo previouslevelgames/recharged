@@ -22,12 +22,24 @@
 // The game shows its players by their Mii names (10 characters, also what
 // the network carries). During a set, its two players' rows on the RANKED
 // search and draft screen show their profile names instead
-// (charged_configure_display_names, tweak patch 0059), made to fit the row,
-// and no RANKED rank or record: a set is unranked. Nothing sent changes.
+// (charged_configure_display_names, tweak patch 0059), made to fit the row.
+// A set is unranked: in place of RANKED's rank and record the rows show the
+// players' rank and title on mariostrikers.gg, the community's site for rated
+// play (charged_configure_display_standings), or nothing. So do RANKED's rows
+// outside a set (charged_configure_ranked_opponent): this player's from the
+// search on, the opponent's once the draft has their WFC profile; their names
+// stay the Miis'. Nothing sent changes.
 //
 // A set whose rules have Mirror match lets both players draft one captain
 // (tweak patch 0061), and its games dress the away team as the offline tweak
 // does: game_tweaks.cpp counts the tweak as on for them.
+//
+// RANKED outside a set plays by the server's official rules, when the host
+// gave them (charged_configure_ranked_rules), through the same hooks. A
+// RANKED search takes the rules there are at its start and says them in
+// matchmaking (tweak patch 0104), so the server pairs it only with games that
+// play by the same ones; its match keeps them. Such a match is no set: its
+// points and its report stay RANKED's.
 #if !defined(MSCHARGED_NATIVE) || !defined(MSCHARGED_GAME_MODULE)
 #error Competitive play belongs to the isolated original game module
 #endif
@@ -61,6 +73,8 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <optional>
+#include <utility>
 
 extern "C" void mscharged_tweak_set_end(void);
 
@@ -105,6 +119,22 @@ bool sRoomWalk = false;
 // (charged_configure_own_mii): TOURNAMENT's walk logs in with it.
 RFLCreateID sOwnMii{};
 bool sHasOwnMii = false;
+
+// The official RANKED rules the host gave (sOfficial, with their matchmaking
+// key), the ones the RANKED search under way took at its start (sSearch), and
+// the ones the match set up last plays by (sOfficialMatch).
+bool sOfficialGiven = false, sSearchOfficial = false, sOfficialActive = false;
+ChargedCompetitiveRules sOfficial{}, sSearch{}, sOfficialMatch{};
+int sOfficialKey = 0;
+// The key the last RANKED search said (RR, 0 the game's own rules); -1
+// before the first.
+int sSearchKey = -1;
+
+// The player's mariostrikers.gg ELO the host gave (-1: none), which the
+// player's entry in a RANKED draft says (tweak patch 0105); the site's ELO
+// before a first match for none.
+int sOwnElo = -1;
+constexpr int kStartingElo = 500;
 
 // [advanced] log_level = debug: the DWC reports that go to the log: its
 // information, errors and warnings, the login, matchmaking (NAT negotiation,
@@ -185,6 +215,28 @@ bool AgainstOpponent()
 
 bool Applies() { return sPending && RankedOnline() && AgainstOpponent(); }
 
+// RANKED by the official rules its search took: a RANKED match that is no
+// set's.
+bool OfficialApplies() { return sSearchOfficial && RankedOnline() && !Applies(); }
+
+// The rules of the RANKED match about to be set up (its draft, its start):
+// the set's, the official ones, or none.
+const ChargedCompetitiveRules* DraftRules()
+{
+    if (Applies()) return &sRules;
+    if (OfficialApplies()) return &sSearch;
+    return nullptr;
+}
+
+// The rules the match set up last plays by: its set's, the official ones,
+// or none (retail).
+const ChargedCompetitiveRules* PlayedRules()
+{
+    if (sActive) return &sMatch;
+    if (sOfficialActive) return &sOfficialMatch;
+    return nullptr;
+}
+
 // This machine's side in the online match: 0 home, 1 away; -1 while the
 // sides are not set (the draft resets them). StartNetworkedGame gives each
 // machine's players a side by their network player id (machine * 4 +
@@ -203,27 +255,63 @@ short LocalSide()
     return side == 0 || side == 1 ? side : -1;
 }
 
-// The set's players by their profile names (charged_configure_display_names):
-// this player's (0) and the opponent's (1), empty for none. A new pair gets a
-// new version.
+// The set's players by their profile names (charged_configure_display_names)
+// and their rank and title on mariostrikers.gg, with the title's colour
+// (charged_configure_display_standings): this player's (0) and the
+// opponent's (1), empty for none. Each new pair gets a new version.
 constexpr int kNameUnits = 32;
 unsigned short sNames[2][kNameUnits + 1]{};
+unsigned short sRanks[2][kNameUnits + 1]{}, sTitles[2][kNameUnits + 1]{};
+unsigned sTitleColours[2]{};
 unsigned sNamesVersion = 1;
+// Outside a set: the standings the host gave are RANKED's
+// (charged_configure_ranked_opponent), with the opponent's for this WFC
+// profile (0: none yet).
+bool sRanked = false;
+unsigned sRankedOpponent = 0;
 
-// A name as a text shows it, made for its font (the characters the font has)
-// and its room (cut with an ellipsis where even the smallest scale would not
-// fit it). The texts point at these buffers until their screen sets them
-// again: a buffer is taken again only for another name.
+// What a row's text shows of a set's player.
+enum class Shown
+{
+    Name,  // in the name's place
+    Rank,  // in RANKED's rank's
+    Title, // in RANKED's record's
+};
+
+const unsigned short* TextOf(int who, Shown what)
+{
+    switch (what)
+    {
+    case Shown::Rank: return sRanks[who];
+    case Shown::Title: return sTitles[who];
+    default: return sNames[who];
+    }
+}
+
+void CopyText(unsigned short (&to)[kNameUnits + 1], const unsigned short* from)
+{
+    int n = 0;
+    for (; from && n < kNameUnits && from[n]; ++n) to[n] = from[n];
+    to[n] = 0;
+}
+
+// A name (or a rank, a title) as a text shows it, made for its font (the
+// characters the font has) and its room (cut with an ellipsis where even the
+// smallest scale would not fit it). The texts point at these buffers until
+// their screen sets them again: a buffer is taken again only for another
+// text.
 constexpr float kSmallestScale = 0.6f;
 constexpr unsigned kMiiDataBytes = 0x4C; // RFLStoreData
 struct ShownName
 {
     const nlFont* font;
     int who;
+    Shown what;
     unsigned version;
     unsigned short text[kNameUnits + 4];
 };
-ShownName sShown[8]{};
+// Two players' three texts, in a row's two looks (off, over).
+ShownName sShown[24]{};
 unsigned sNextShown = 0;
 
 
@@ -266,6 +354,43 @@ int SetPlayer(const unsigned short* name, const unsigned char* mii)
     return sNames[who][0] ? who : -1;
 }
 
+// The other machine's WFC profile in this RANKED match's draft, 0 none.
+unsigned DraftOpponent()
+{
+    if (!RankedOnline()) return 0;
+    NetworkDraft* draft = NetworkDraft::Instance();
+    if (!draft || draft->mState == NET_DRAFT_IDLE) return 0;
+    const NetMessageDraft& message = draft->GetDraftMessage();
+    if (message.mMachineCount != 2) return 0;
+    for (int machine = 0; machine < 2; ++machine)
+        if (message.mEntries[machine].mMachineIndex != message.mMachineIndex)
+            return unsigned(message.mEntries[machine].mProfileId);
+    return 0;
+}
+
+// Outside a set, which of RANKED's players a row's Mii is, by the standings
+// the host gave: 0 this player (from the search on), 1 the opponent (once
+// the draft has the WFC profile of theirs, sRankedOpponent), -1 none.
+int RankedPlayer(const unsigned short* name, const unsigned char* mii)
+{
+    if (!sRanked || !RankedOnline()) return -1;
+    const bool own = SameMii(name, mii, gNetworkMiiNameWide, &gNetworkMiiData);
+    bool opponent = false;
+    if (sRankedOpponent && DraftOpponent() == sRankedOpponent)
+    {
+        const NetMessageDraft& message = NetworkDraft::Instance()->GetDraftMessage();
+        for (int machine = 0; machine < 2; ++machine)
+        {
+            const NetworkDraftMachineInfo& entry = message.mEntries[machine];
+            if (entry.mMachineIndex != message.mMachineIndex && unsigned(entry.mProfileId) == sRankedOpponent
+                && SameMii(name, mii, entry.mName, entry.mMiiData))
+                opponent = true;
+        }
+    }
+    if (own == opponent) return -1;
+    return own ? 0 : 1;
+}
+
 const nlFont* FontOf(const TLTextInstance* text)
 {
     const auto* component = static_cast<const FEText*>(text->m_component);
@@ -298,13 +423,14 @@ bool Equal(const unsigned short* a, const unsigned short* b)
     return false;
 }
 
-// Player `who`'s name for a text of `font` with `room` for it (its units).
-void MakeName(int who, const nlFont* font, float room, unsigned short (&made)[kNameUnits + 4])
+// Player `who`'s text `what` for a text of `font` with `room` for it (its
+// units).
+void MakeText(int who, Shown what, const nlFont* font, float room, unsigned short (&made)[kNameUnits + 4])
 {
     // The characters of the font: '{' begins the game's text escapes; what
     // the font lacks (it would draw '?') is left out.
     unsigned length = 0;
-    for (const unsigned short* c = sNames[who]; *c && length < kNameUnits; ++c)
+    for (const unsigned short* c = TextOf(who, what); *c && length < kNameUnits; ++c)
     {
         const unsigned short ch = *c == '{' ? '(' : *c == '}' ? ')' : *c;
         if (!FontHas(font, ch)) continue;
@@ -335,23 +461,50 @@ void MakeName(int who, const nlFont* font, float room, unsigned short (&made)[kN
     }
 }
 
-// The buffer showing player `who`'s name made for `font` and `room`, or null.
-const unsigned short* ShownFor(int who, const nlFont* font, float room)
+// The buffer showing player `who`'s text `what` made for `font` and `room`,
+// or null.
+const unsigned short* ShownFor(int who, Shown what, const nlFont* font, float room)
 {
     unsigned short made[kNameUnits + 4];
-    MakeName(who, font, room, made);
+    MakeText(who, what, font, room, made);
     if (!made[0]) return nullptr;
     for (const ShownName& shown : sShown)
-        if (shown.version == sNamesVersion && shown.who == who && shown.font == font && Equal(shown.text, made))
+        if (shown.version == sNamesVersion && shown.who == who && shown.what == what && shown.font == font
+            && Equal(shown.text, made))
             return shown.text;
     ShownName& shown = sShown[sNextShown++ % std::size(sShown)];
-    shown = ShownName{font, who, sNamesVersion, {}};
+    shown = ShownName{font, who, what, sNamesVersion, {}};
     std::memcpy(shown.text, made, sizeof made);
     return shown.text;
 }
 
-// The room of a name text: its box (a set's rows show no rank beside it).
-float RoomFor(const TLTextInstance* name) { return name->m_OverloadedAttributes.BoxSize.x; }
+// The room of a text: its box.
+float RoomFor(const TLTextInstance* text) { return text->m_OverloadedAttributes.BoxSize.x; }
+
+// A row's text in the game's colour, or in `rgb` (0xRRGGBB) with its own
+// alpha (the screen's fades).
+void Tint(TLTextInstance* text, std::optional<unsigned> rgb)
+{
+    text->m_overloadFlags &= ~0x10ul;
+    if (!rgb) return;
+    nlColour colour = text->GetColour();
+    colour.c[0] = u8(*rgb >> 16);
+    colour.c[1] = u8(*rgb >> 8);
+    colour.c[2] = u8(*rgb);
+    text->SetAssetColour(colour);
+}
+
+// A row's text shows player `who`'s text `what`: true when it has one.
+bool Show(TLTextInstance* text, int who, Shown what)
+{
+    if (const nlFont* font = FontOf(text))
+        if (const unsigned short* shown = ShownFor(who, what, font, RoomFor(text)))
+        {
+            text->SetString(shown);
+            return true;
+        }
+    return false;
+}
 } // namespace
 
 extern "C" __attribute__((visibility("default"))) bool charged_configure_competitive(const ChargedCompetitiveRules* rules,
@@ -366,6 +519,51 @@ extern "C" __attribute__((visibility("default"))) bool charged_configure_competi
         std::fprintf(stderr, "Competitive: the set's turn: %s drafts first\n",
                      sRules.first_pick == 1 ? "this player" : "the opponent");
     return true;
+}
+
+extern "C" __attribute__((visibility("default"))) bool charged_configure_ranked_rules(const ChargedCompetitiveRules* rules,
+                                                                                      unsigned size, int key)
+{
+    if (rules && (size != sizeof(ChargedCompetitiveRules) || key <= 0)) return false;
+    sOfficialGiven = rules != nullptr;
+    sOfficial = rules ? *rules : ChargedCompetitiveRules{};
+    sOfficialKey = rules ? key : 0;
+    return true;
+}
+
+extern "C" __attribute__((visibility("default"))) bool charged_configure_ranked_elo(int elo)
+{
+    sOwnElo = elo >= 0 ? elo : -1;
+    return true;
+}
+
+// Tweak patch 0104, on the game's thread as a RANKED search starts: it takes
+// the official rules there are now, and its match plays by them. The key it
+// says in matchmaking (0: the game's own rules).
+extern "C" int mscharged_competitive_ranked_search(void)
+{
+    sSearchOfficial = sOfficialGiven;
+    sSearch = sOfficial;
+    if (sSearchOfficial)
+        std::fprintf(stderr, "Competitive: the RANKED search plays by the official rules (RR %d)\n", sOfficialKey);
+    sSearchKey = sSearchOfficial ? sOfficialKey : 0;
+    return sSearchKey;
+}
+
+// The rules the last RANKED search said in matchmaking (RR): a RANKED match's
+// report says them (online_match_snapshot.cpp). -1 before the first search.
+extern "C" int mscharged_competitive_search_rules(void) { return sSearchKey; }
+
+// Tweak patch 0105: the score of this player's entry in a RANKED draft, by
+// which the game sorts the teams (the lower at home, drafting first): their
+// mariostrikers.gg ELO now, 500 (the site's start) without one. The entry
+// goes to the other machine, so both sort the same scores.
+extern "C" int mscharged_competitive_draft_score(void)
+{
+    const int score = sOwnElo >= 0 ? sOwnElo : kStartingElo;
+    std::fprintf(stderr, "Competitive: the RANKED draft says ELO %d%s\n", score,
+                 sOwnElo >= 0 ? "" : " (none on mariostrikers.gg: the site's start)");
+    return score;
 }
 
 extern "C" __attribute__((visibility("default"))) bool charged_wfc_snapshot(ChargedWfcSnapshot* snapshot, unsigned size)
@@ -401,6 +599,8 @@ extern "C" __attribute__((visibility("default"))) bool charged_wfc_snapshot(Char
     s.competitive_setups = sSetups;
     s.competitive_games = sActive ? sMatch.games : 0;
     s.local_side = LocalSide();
+    s.ranked_online = RankedOnline() ? 1 : 0;
+    s.ranked_opponent = DraftOpponent();
     *snapshot = s;
     return true;
 }
@@ -508,14 +708,36 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_dwc_rep
 extern "C" __attribute__((visibility("default"))) void charged_configure_display_names(const unsigned short* own,
                                                                                        const unsigned short* opponent)
 {
-    const unsigned short* names[2] = {own, opponent};
-    for (int who = 0; who < 2; ++who)
-    {
-        int n = 0;
-        if (names[who])
-            for (; n < kNameUnits && names[who][n]; ++n) sNames[who][n] = names[who][n];
-        sNames[who][n] = 0;
-    }
+    CopyText(sNames[0], own);
+    CopyText(sNames[1], opponent);
+    ++sNamesVersion;
+}
+
+// Host entry, between frames: the set's players' rank and title on
+// mariostrikers.gg (UTF-16, at most 32 units, as the names) and the title's
+// colour there (0xRRGGBB), this player's and the opponent's; null or empty
+// for none. The rows of the RANKED search and draft show them in place of
+// RANKED's rank and record.
+extern "C" __attribute__((visibility("default"))) void charged_configure_display_standings(
+    const unsigned short* own_rank, const unsigned short* own_title, unsigned own_title_colour,
+    const unsigned short* opponent_rank, const unsigned short* opponent_title, unsigned opponent_title_colour)
+{
+    CopyText(sRanks[0], own_rank);
+    CopyText(sTitles[0], own_title);
+    CopyText(sRanks[1], opponent_rank);
+    CopyText(sTitles[1], opponent_title);
+    sTitleColours[0] = own_title_colour;
+    sTitleColours[1] = opponent_title_colour;
+    ++sNamesVersion;
+}
+
+// Host entry, between frames: `ranked`, the standings above are RANKED's
+// outside a set, the opponent's for WFC profile `opponent` (0: none yet);
+// else a set's, or none.
+extern "C" __attribute__((visibility("default"))) void charged_configure_ranked_opponent(int ranked, unsigned opponent)
+{
+    sRanked = ranked != 0;
+    sRankedOpponent = sRanked ? opponent : 0;
     ++sNamesVersion;
 }
 
@@ -706,6 +928,7 @@ extern "C" __attribute__((visibility("default"))) void charged_competitive_end_s
     sPlayerChoosesMii = false;
     sStartedInGame = false;
     charged_configure_display_names(nullptr, nullptr);
+    charged_configure_display_standings(nullptr, nullptr, 0, nullptr, nullptr, 0);
     mscharged_tweak_set_end();
 }
 
@@ -713,15 +936,23 @@ extern "C" void mscharged_competitive_show_name(void* name, void* rank, void* re
                                                 const unsigned char* mii_data)
 {
     auto* text = static_cast<TLTextInstance*>(name);
-    // Play RANKED's walk is no set: its rows stay the game's.
-    if (!text || !mii_name || !mii_data || NoSetWalk()) return;
-    const int who = SetPlayer(mii_name, mii_data);
+    // The record's text is in the game's colour unless it shows a title.
+    auto* title = static_cast<TLTextInstance*>(record);
+    if (title) Tint(title, std::nullopt);
+    if (!text || !mii_name || !mii_data) return;
+    // Play RANKED's walk is no set.
+    int who = NoSetWalk() ? -1 : SetPlayer(mii_name, mii_data);
+    const bool set = who >= 0;
+    if (!set) who = RankedPlayer(mii_name, mii_data);
     if (who < 0) return;
-    // A set is unranked: no RANKED rank or record on its players' rows.
-    for (void* stat : {rank, record})
-        if (stat) static_cast<TLTextInstance*>(stat)->SetVisible(false);
-    if (const nlFont* font = FontOf(text))
-        if (const unsigned short* shown = ShownFor(who, font, RoomFor(text))) text->SetString(shown);
+    // The rows show the players' mariostrikers.gg rank and title (in its
+    // colour there) instead of RANKED's rank and record, or nothing; a set's
+    // also their profile names.
+    if (auto* shown = static_cast<TLTextInstance*>(rank); shown && !Show(shown, who, Shown::Rank))
+        shown->SetVisible(false);
+    if (title && Show(title, who, Shown::Title)) Tint(title, sTitleColours[who]);
+    else if (title) title->SetVisible(false);
+    if (set) Show(text, who, Shown::Name);
 }
 
 extern "C" bool mscharged_competitive_fit_text(void* text, void* matrix)
@@ -1004,11 +1235,18 @@ extern "C" void mscharged_competitive_back_from_game(void)
 extern "C" const MschargedCompetitiveSettings* mscharged_competitive_begin(void)
 {
     sActive = Applies();
+    sOfficialActive = !sActive && OfficialApplies();
     if (sActive && sSetStage == CHARGED_SET_SEARCH) sSetStage = CHARGED_SET_PLAYING;
-    if (!sActive) return nullptr;
-    sMatch = sRules;
-    sSettings = {sMatch.skill, sMatch.limit, sMatch.time, sMatch.goals, sMatch.games};
-    ++sSetups;
+    if (sActive)
+    {
+        sMatch = sRules;
+        ++sSetups;
+    }
+    else if (sOfficialActive)
+        sOfficialMatch = sSearch;
+    const ChargedCompetitiveRules* rules = PlayedRules();
+    if (!rules) return nullptr;
+    sSettings = {rules->skill, rules->limit, rules->time, rules->goals, rules->games};
     return &sSettings;
 }
 
@@ -1027,34 +1265,43 @@ extern "C" void mscharged_competitive_replay(bool replaying, unsigned int tweaks
 // a set's match.
 extern "C" unsigned int mscharged_competitive_match_tweaks(void)
 {
-    return sActive ? sMatch.tweaks : 0;
+    const ChargedCompetitiveRules* rules = PlayedRules();
+    return rules ? rules->tweaks : 0;
 }
 
 // Tweak patch 0082: this online match plays a set's rules (from its start
 // through the screens after it).
 extern "C" bool mscharged_competitive_set_game(void) { return sActive && RankedOnline(); }
 
+// Tweak patch 0104: this online match plays by the server's rules, a set's
+// or the official RANKED ones: they say its tweaks, not the players.
+extern "C" bool mscharged_competitive_ruled_game(void) { return PlayedRules() && RankedOnline(); }
+
 extern "C" bool mscharged_competitive_tweak(int tweak)
 {
     if (tweak < 0 || tweak >= 32) return false;
     if (sReplaying) return (sReplayTweaks >> tweak) & 1u;
-    return sActive && ((sMatch.tweaks >> tweak) & 1u);
+    const ChargedCompetitiveRules* rules = PlayedRules();
+    return rules && ((rules->tweaks >> tweak) & 1u);
 }
 
 // The set's rules have Mirror match and this RANKED match's draft is against
-// the set's opponent: the captain the other player picked stays available.
-// The host's rules, as the match is not set up yet.
+// the set's opponent (outside a set: the official rules have it): the captain
+// the other player picked stays available. The host's rules (the search's),
+// as the match is not set up yet.
 extern "C" bool mscharged_competitive_draft_mirror(void)
 {
-    return Applies() && ((sRules.tweaks >> MSCHARGED_TWEAK_MIRROR_MATCH) & 1u);
+    const ChargedCompetitiveRules* rules = DraftRules();
+    return rules && ((rules->tweaks >> MSCHARGED_TWEAK_MIRROR_MATCH) & 1u);
 }
 
-// The set's rules have no Defence priority (the home side wins the ball
-// contests): in this RANKED draft against the set's opponent the player
-// away drafts first (tweak patch 0084). The host's rules, as above.
+// The set's rules (or the official ones) have no Defence priority (the home
+// side wins the ball contests): in this RANKED draft the player away drafts
+// first (tweak patch 0084). The rules as above.
 extern "C" bool mscharged_competitive_draft_away_first(void)
 {
-    return Applies() && !((sRules.tweaks >> MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) & 1u);
+    const ChargedCompetitiveRules* rules = DraftRules();
+    return rules && !((rules->tweaks >> MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) & 1u);
 }
 
 // Mirror match for the tweak's hooks (game_tweaks.cpp): from the set's draft
@@ -1064,8 +1311,8 @@ extern "C" bool mscharged_competitive_draft_away_first(void)
 extern "C" bool mscharged_competitive_mirror_match(void)
 {
     if (!RankedOnline()) return false;
-    return mscharged_competitive_draft_mirror()
-        || (sActive && ((sMatch.tweaks >> MSCHARGED_TWEAK_MIRROR_MATCH) & 1u));
+    const ChargedCompetitiveRules* rules = PlayedRules();
+    return mscharged_competitive_draft_mirror() || (rules && ((rules->tweaks >> MSCHARGED_TWEAK_MIRROR_MATCH) & 1u));
 }
 
 // The side whose team wears the away kit in a mirror match (tweak patch
@@ -1084,14 +1331,16 @@ extern "C" int mscharged_competitive_mirror_dressed_side(void)
 
 extern "C" bool mscharged_competitive_cheats(int* stadium, int* player, int* powerup)
 {
-    if (!sActive) return false;
-    if (stadium) *stadium = sMatch.stadium_cheat;
-    if (player) *player = sMatch.player_cheat;
-    if (powerup) *powerup = sMatch.powerup_cheat;
+    const ChargedCompetitiveRules* rules = PlayedRules();
+    if (!rules) return false;
+    if (stadium) *stadium = rules->stadium_cheat;
+    if (player) *player = rules->player_cheat;
+    if (powerup) *powerup = rules->powerup_cheat;
     return true;
 }
 
 extern "C" int mscharged_competitive_stadium(int stadium)
 {
-    return Applies() && sRules.stadium >= 0 && sRules.stadium <= STAD_SAND_TOMB ? sRules.stadium : stadium;
+    const ChargedCompetitiveRules* rules = DraftRules();
+    return rules && rules->stadium >= 0 && rules->stadium <= STAD_SAND_TOMB ? rules->stadium : stadium;
 }

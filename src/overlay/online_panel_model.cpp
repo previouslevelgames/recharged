@@ -84,6 +84,19 @@ std::string SetText(const platform::ListedSet& set, const ProfilePlayer& player)
     return set.game > 0 ? T("menus.presence.set.between_games", {name}) : T("menus.presence.set.connecting", {name});
 }
 
+// A player's standing on mariostrikers.gg as their screen shows it.
+OnlinePanelStanding StandingOf(const platform::MarioStrikersStanding& standing)
+{
+    OnlinePanelStanding shown;
+    if (!standing.rank.empty())
+        shown.rank = standing.elo ? T("menus.player.mariostrikers_elo",
+                                      {{"rank", standing.RankShown()}, {"elo", std::to_string(*standing.elo)}})
+                                  : T("menus.player.mariostrikers", {{"rank", standing.RankShown()}});
+    shown.title = standing.title;
+    if (!shown.title.empty()) shown.title_look = platform::TitleLookOf(standing.title_style);
+    return shown;
+}
+
 // What a Recharged player is doing, as the launcher's lists say it.
 OnlinePanelRow PlayerRow(const ProfilePlayer& player)
 {
@@ -96,6 +109,7 @@ OnlinePanelRow PlayerRow(const ProfilePlayer& player)
     row.initials = Initials(row.name);
     row.tint_seed = player.id;
     row.country = player.country;
+    row.standing = StandingOf(player.mariostrikers);
     if (!player.discord.empty()) row.detail = "@" + player.discord;
     row.is_friend = player.is_friend;
     const auto busy = [&](std::string status, const char* why) {
@@ -486,6 +500,7 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
     model.me.image = PictureKey(me.avatar_url, me.mii_data);
     model.me.initials = Initials(model.me.name);
     model.me.country = me.country;
+    model.me.standing = StandingOf(me.mariostrikers);
     model.me.tint_seed = me.id;
     model.me.available = me.available;
     model.me.can_set_available = context.random_games;
@@ -496,13 +511,17 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
         for (OnlinePanelPreset preset : context.built_in_presets)
         {
             for (const RuleSet& rule_set : context.rule_sets)
-                if (rule_set.name == preset.name && rule_set.rules == preset.rules) preset.rule_set = rule_set.id;
+                if (rule_set.name == preset.name && rule_set.rules == preset.rules)
+                {
+                    preset.rule_set = rule_set.id;
+                    preset.official = rule_set.official;
+                }
             model.presets.push_back(std::move(preset));
         }
         for (const RuleSet& rule_set : context.rule_sets)
             if (std::none_of(context.built_in_presets.begin(), context.built_in_presets.end(),
                              [&](const OnlinePanelPreset& preset) { return preset.name == rule_set.name; }))
-                model.presets.push_back({rule_set.name, rule_set.rules, rule_set.id});
+                model.presets.push_back({rule_set.name, rule_set.rules, rule_set.id, rule_set.official});
         model.presets.insert(model.presets.end(), context.my_presets.begin(), context.my_presets.end());
     }
     for (std::size_t n = 0; n < model.presets.size(); ++n)

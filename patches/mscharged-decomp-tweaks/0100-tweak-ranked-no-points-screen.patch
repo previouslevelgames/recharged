@@ -1,0 +1,44 @@
+From: mscharged-port
+Subject: RANKED: no points screen after a game's results
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+After an online RANKED game's results the game showed its RANKED points
+screen (OVERLAY_ONLINE_RANKING: the result, the score and goal points,
+the total) for 10 seconds. Recharged's leaderboards are mariostrikers.gg's
+ladder now (tweak patch 0101), which those points are no part of, so the
+screen goes for every RANKED game, not only a set's (patch 0082): the
+game goes straight on from its results, as a friend match does. The
+points are still counted and put to the server, unseen.
+
+The screen goes for now, until something of Recharged's takes its place.
+
+diff --git a/src/Game/SH/SHPausePostGame.cpp b/src/Game/SH/SHPausePostGame.cpp
+index 1b74e66..b189b8d 100644
+--- a/src/Game/SH/SHPausePostGame.cpp
++++ b/src/Game/SH/SHPausePostGame.cpp
+@@ -29,9 +29,6 @@
+ #include "NL/nlString.h"
+ #include "NL/nlFunction.inl"
+ #include "mscharged_tweaks.h"
+-#if defined(MSCHARGED_TWEAKS)
+-#include "mscharged_competitive.h"
+-#endif
+ 
+ int gPostGameCountdownSeconds = 10;
+ 
+@@ -229,10 +226,11 @@ void PausePostGameScene::OnDoneTransitionComplete()
+             }
+ #endif
+ #if defined(MSCHARGED_TWEAKS)
+-            // Tweak patch 0082: a Recharged set's game counts no RANKED
+-            // points (its server keeps it off the boards): no points screen,
+-            // straight on as a friend match goes.
+-            else if (mIsNetworkGame && IsOnlineRankedMatch() && mscharged_competitive_set_game())
++            // Tweak patches 0082 and 0100: no RANKED points screen, straight
++            // on as a friend match goes. The leaderboards Recharged shows
++            // are mariostrikers.gg's ladder (tweak patch 0101), which these
++            // points are no part of.
++            else if (mIsNetworkGame && IsOnlineRankedMatch())
+             {
+                 g_pOverlayManager->Pop();
+                 ContinuePostGame(mIsNetworkGame);

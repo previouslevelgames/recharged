@@ -138,13 +138,28 @@ float Painter::WrappedHeight(ImFont* font, float size, float width, const char* 
     return font->CalcTextSizeA(size * s, FLT_MAX, width * s, text).y / s;
 }
 
-float Painter::Wrapped(ImFont* font, float size, float x, float y, float width, const char* text, ImU32 fill) const
+float Painter::Wrapped(ImFont* font, float size, float x, float y, float width, const char* text, ImU32 fill,
+                       ImU32 glow) const
 {
     if (!font || !text || !*text) return 0.0f;
     const float pixels = size * s;
     const ImVec2 at = At(x, y);
-    draw->AddText(font, pixels, {at.x + 1.0f, at.y + 1.0f}, IM_COL32(0, 0, 0, (fill >> IM_COL32_A_SHIFT) * 2 / 3), text,
-                  nullptr, width * s);
+    if (const ImU32 alpha = glow >> IM_COL32_A_SHIFT; alpha != 0)
+    {
+        // The glow: the text about itself in two rings, the outer one fainter
+        // (the site's blur of a few pixels).
+        const ImU32 colour = glow & ~IM_COL32_A_MASK;
+        for (const auto& [radius, part] : {std::pair{1.2f, 0.55f}, std::pair{2.6f, 0.22f}})
+            for (int n = 0; n < 8; ++n)
+            {
+                const float angle = float(n) * 0.7853982f, o = radius * s;
+                draw->AddText(font, pixels, {at.x + std::cos(angle) * o, at.y + std::sin(angle) * o},
+                              colour | (ImU32(float(alpha) * part) << IM_COL32_A_SHIFT), text, nullptr, width * s);
+            }
+    }
+    else
+        draw->AddText(font, pixels, {at.x + 1.0f, at.y + 1.0f}, IM_COL32(0, 0, 0, (fill >> IM_COL32_A_SHIFT) * 2 / 3),
+                      text, nullptr, width * s);
     draw->AddText(font, pixels, at, fill, text, nullptr, width * s);
     return WrappedHeight(font, size, width, text);
 }
@@ -364,6 +379,31 @@ constexpr float kPlateTop = -39.0f, kPlateBottom = 45.0f;
 
 // The game's orange (its values, captions, the lit category).
 ImU32 Orange(const Painter& p, int alpha = 255) { return p.Col(kOrangeR, kOrangeG, kOrangeB, alpha); }
+
+// The official rules' badge, as a social network's "verified" one: an
+// eight-pointed seal in the game's orange with a dark tick in it, outlined as
+// the texts are. (x, y): its centre; kBadgeRoom: its room after a text.
+constexpr float kBadgeRadius = 13.0f, kBadgeRoom = 2.0f * kBadgeRadius + 12.0f;
+void VerifiedBadge(const Painter& p, float x, float y)
+{
+    // Eight rounded points: the radius swells eight times around.
+    constexpr int kSteps = 64;
+    constexpr float kPi = 3.14159265f;
+    ImVec2 outline[kSteps], seal[kSteps];
+    for (int i = 0; i < kSteps; ++i)
+    {
+        const float angle = 2.0f * kPi * float(i) / kSteps;
+        const float r = kBadgeRadius * (0.88f + 0.12f * std::cos(8.0f * angle));
+        outline[i] = p.At(x + std::cos(angle) * (r + 2.5f), y + std::sin(angle) * (r + 2.5f));
+        seal[i] = p.At(x + std::cos(angle) * r, y + std::sin(angle) * r);
+    }
+    p.draw->AddConcavePolyFilled(outline, kSteps, p.Col(4, 12, 16, 220));
+    p.draw->AddConcavePolyFilled(seal, kSteps, Orange(p));
+    const float k = kBadgeRadius;
+    const ImVec2 tick[] = {p.At(x - 0.42f * k, y + 0.02f * k), p.At(x - 0.12f * k, y + 0.32f * k),
+                           p.At(x + 0.44f * k, y - 0.3f * k)};
+    p.draw->AddPolyline(tick, 3, p.Col(4, 12, 16), 0, 0.24f * k * p.s);
+}
 
 // The hover sound when the hand comes over another of a strip's items.
 void HoverSound(int& last, int hover, const std::function<void(Sound)>& sound)
@@ -784,7 +824,7 @@ void List::Rail(float view)
     ArrowSquare(p_, x0, bottom - kRailWidth, kRailWidth, 3, state_.scroll < most - 0.5f, overDown);
 }
 
-bool List::Plate(const char* label, const char* about, bool enabled, const char* value)
+bool List::Plate(const char* label, const char* about, bool enabled, const char* value, bool ticked)
 {
     Slot slot = Place(kPlateHeight, enabled);
     if (enabled) LightUnderPointer(slot);
@@ -795,17 +835,22 @@ bool List::Plate(const char* label, const char* about, bool enabled, const char*
     // it (measured at its lit size), never past the plate's left end.
     const float valueSize = kSmallSize * 0.92f, labelSize = kPlateSize * kListPlate * kLitPlateScale;
     float shift = 0.0f;
+    const float badge = ticked ? kBadgeRoom : 0.0f; // the badge's room after the value
     if (value && *value)
     {
-        const float valueWidth = p.TextWidth(fonts_.small, valueSize, value);
+        const float valueWidth = p.TextWidth(fonts_.small, valueSize, value) + badge;
         const float labelHalf = p.TextWidth(fonts_.plate, labelSize, label) * 0.5f;
         const float room = half - 26.0f - valueWidth - 28.0f; // from the centre to the value's left, with a gap
         shift = std::clamp(labelHalf - room, 0.0f, std::max(0.0f, half - 24.0f - labelHalf));
     }
     PlateAt(p, fonts_.plate, cx, half, mid, label, enabled && slot.lit, false, kPlateSize * kListPlate, shift);
     if (value && *value)
-        p.Text(fonts_.small, valueSize, cx + half - 26.0f, mid + 3.0f, value, Orange(p), p.Col(4, 12, 16, 220), 1.5f,
+    {
+        const float right = cx + half - 26.0f;
+        p.Text(fonts_.small, valueSize, right - badge, mid + 3.0f, value, Orange(p), p.Col(4, 12, 16, 220), 1.5f,
                1.0f);
+        if (ticked) VerifiedBadge(p, right - kBadgeRadius - 2.5f, mid + 3.0f);
+    }
     Help(about, enabled && slot.lit);
     return enabled && Pressed(slot, false);
 }
@@ -1100,7 +1145,7 @@ bool List::PlayerRow(const Person& person, const char* name, const char* status,
 }
 
 void List::Card(const Person* person, const char* kicker, const char* title, const std::vector<std::string>& lines,
-                Tone tone, int games, int won, int lost)
+                Tone tone, int games, int won, int lost, const std::optional<LineLook>& look)
 {
     // Its text beside the picture (and before the score), lines wrapped.
     const float textX = person ? rows_.x0 + 162.0f : rows_.x0 + 26.0f;
@@ -1136,10 +1181,15 @@ void List::Card(const Person* person, const char* kicker, const char* title, con
         y += 26.0f;
     }
     else y -= 14.0f;
+    const auto colour = [&](std::uint32_t rgb) { return p_.Col(int(rgb >> 16 & 0xFF), int(rgb >> 8 & 0xFF), int(rgb & 0xFF)); };
     for (std::size_t n = 0; n < lines.size(); ++n)
     {
-        p_.Wrapped(fonts_.small, lineSize, textX, y, wrap, lines[n].c_str(),
-                   n == 0 ? ToneColour(p_, tone) : p_.Col(220, 228, 232));
+        if (look && look->line == n)
+            p_.Wrapped(fonts_.small, lineSize, textX, y, wrap, lines[n].c_str(), colour(look->colour),
+                       look->glow ? colour(*look->glow) : 0);
+        else
+            p_.Wrapped(fonts_.small, lineSize, textX, y, wrap, lines[n].c_str(),
+                       n == 0 ? ToneColour(p_, tone) : p_.Col(220, 228, 232));
         y += heights[n] + 4.0f;
     }
     if (games > 0)
@@ -1315,7 +1365,7 @@ std::optional<std::size_t> List::Bracket(const std::vector<BracketSet>& sets, co
     return pressed;
 }
 
-std::optional<int> List::Cycle(const char* label, const char* value, const char* about)
+std::optional<int> List::Cycle(const char* label, const char* value, const char* about, bool ticked)
 {
     const Slot drawn = ValueRow(label, about);
     const Slot& slot = drawn;
@@ -1326,8 +1376,13 @@ std::optional<int> List::Cycle(const char* label, const char* value, const char*
     int step = 0;
     if (Arrow(drawn, leftArrow, false, true)) step = -1;
     if (Arrow(drawn, rightArrow, true, true)) step = 1;
-    p_.Text(fonts_.small, kSmallSize, (leftArrow + kArrowSize + rightArrow) * 0.5f, (slot.top + slot.bottom) * 0.5f,
-            value, Orange(p_), p_.Col(6, 6, 6), 2.0f);
+    // Ticked: the value and the badge after it, centred together.
+    const float centre = (leftArrow + kArrowSize + rightArrow) * 0.5f, middle = (slot.top + slot.bottom) * 0.5f;
+    const float badge = ticked ? kBadgeRoom : 0.0f;
+    p_.Text(fonts_.small, kSmallSize, centre - badge * 0.5f, middle, value, Orange(p_), p_.Col(6, 6, 6), 2.0f);
+    if (ticked)
+        VerifiedBadge(p_, centre + p_.TextWidth(fonts_.small, kSmallSize, value) * 0.5f + badge * 0.5f - kBadgeRadius,
+                      middle);
     if (lit && in_.left) step = -1;
     if (lit && (in_.right || in_.accept)) step = 1;
     if (step == 0) return std::nullopt;

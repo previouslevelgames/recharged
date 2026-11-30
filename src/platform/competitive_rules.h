@@ -58,6 +58,10 @@ struct ChargedWfcSnapshot
     // The ranked walk (charged_start_ranked): where it is (ChargedSetStage,
     // from BOOT to LOGIN; NONE once the RANKED search began or without one).
     int ranked_stage;
+    // The game is in RANKED online (its search, its draft, its match; a set's
+    // too), and the other machine's WFC profile in the draft, 0 none.
+    int ranked_online;
+    unsigned ranked_opponent;
 };
 
 // How far a set's game got: booting (title, main menu), choosing the Mii and
@@ -112,6 +116,21 @@ typedef bool (*ChargedConfigureOwnMiiFunction)(const unsigned char* mii, unsigne
 // (UTF-16, ScreenName) for its RANKED screens, this player's and the
 // opponent's (null or empty: the Mii name stays); both null: none.
 typedef void (*ChargedConfigureDisplayNamesFunction)(const unsigned short* own, const unsigned short* opponent);
+// Game module entry, between frames: the set's players' rank and title on
+// mariostrikers.gg (UTF-16, ScreenName) and the title's colour there
+// (0xRRGGBB), this player's and the opponent's (null or empty: none), which
+// its RANKED screens show in place of RANKED's rank and record; all null:
+// none.
+typedef void (*ChargedConfigureDisplayStandingsFunction)(const unsigned short* own_rank,
+                                                         const unsigned short* own_title, unsigned own_title_colour,
+                                                         const unsigned short* opponent_rank,
+                                                         const unsigned short* opponent_title,
+                                                         unsigned opponent_title_colour);
+// Game module entry, between frames: `ranked`, the standings given are
+// RANKED's outside a set (this player's from the search on, the opponent's
+// for WFC profile `opponent` once the draft has it; 0 none yet); else a
+// set's, or none.
+typedef void (*ChargedConfigureRankedOpponentFunction)(int ranked, unsigned opponent);
 // Game module entry, between frames: the tournament trophy (a cup persona,
 // 0 to 9; -1 none) whose ceremony ends this set's game when its win ends the
 // tournament: this player's win (own_wins), the opponent's (opponent_wins)
@@ -153,6 +172,18 @@ typedef bool (*ChargedWfcSnapshotFunction)(ChargedWfcSnapshot* snapshot, unsigne
 // opponent, or null for none (retail RANKED); false when `size` is not this
 // build's struct. A match keeps the rules it started with.
 typedef bool (*ChargedConfigureCompetitiveFunction)(const ChargedCompetitiveRules* rules, unsigned size);
+// Game module entry, between frames: the server's official rules (no
+// opponents, no turn) for RANKED outside a set, and `key`, the first 31 bits
+// of their hash (not 0), which a RANKED search says in matchmaking; null for
+// none (RANKED stays retail). A search takes the rules there are as it
+// starts, and its match keeps them. False when `size` is not this build's
+// struct or the key is not above 0.
+typedef bool (*ChargedConfigureRankedRulesFunction)(const ChargedCompetitiveRules* rules, unsigned size, int key);
+// Game module entry, between frames: the player's ELO on mariostrikers.gg
+// (below 0: none). A RANKED draft sorts the players by the one they have as
+// it begins (the lower at home); a player without one counts 500, the site's
+// ELO before a first match.
+typedef bool (*ChargedConfigureRankedEloFunction)(int elo);
 #ifdef __cplusplus
 }
 
@@ -172,6 +203,10 @@ struct ProfilePlayer;
 // turn (first_pick -1).
 std::optional<ChargedCompetitiveRules> ModuleRules(const MatchRules& rules, const ProfilePlayer& opponent,
                                                    std::string* error = nullptr);
+// The key a RANKED search by rules with `hash` (lowercase hex SHA-256) says
+// in matchmaking (charged_configure_ranked_rules): the hash's first 31 bits,
+// 1 for none of them set; 0 for a hash that isn't one.
+int RankedRulesKey(std::string_view hash);
 // The set's turn for ChargedCompetitiveRules::first_pick: 1 the player's, 0
 // the opponent's, -1 none (a tournament's set, whose bracket gives the side,
 // or a server before turns).

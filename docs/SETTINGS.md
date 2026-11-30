@@ -361,7 +361,10 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   takes the game by itself into a RANKED search, with your own Mii or one you
   choose there; from another menu it goes on once you are back on the main
   menu or the online menu, and until then **RANKED MATCH** opens a page with
-  **STOP**),
+  **STOP**; on a server where RANKED is for Discord players, from WFC server
+  1.3.9, it is grey without Discord: *Needs Discord*, connect it in the
+  launcher; the game's own RANKED MATCH in its online menu says so in a
+  popup instead of searching),
   **PRIVATE MATCH** (your friends, online or not; **FIND A PLAYER**, which
   finds anyone by a name typed, as forgiving as it can be; and your last
   opponents of a set who aren't friends; a player's page challenges them or
@@ -372,7 +375,8 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   corner shows it until it is answered (a challenge or rematch at most a
   minute), with **CANCEL** (a click, or **CANCEL REQUEST** on QUICK PLAY),
   **LEADERBOARD** (this season's and today's leaders and your place, with a
-  player profile) and **WII ONLINE (LEGACY)** (the game's own online menu).
+  player profile; on a server with mariostrikers.gg, its MSC 1v1 ladder of
+  the season instead, whole: place, name, rank, record and ELO) and **WII ONLINE (LEGACY)** (the game's own online menu).
   **Do not disturb** sits at the bottom of **QUICK PLAY**. A player on
   another version of the game carries its tag (US, EU, JP, KR); a set between two
   versions plays by the European one.
@@ -465,7 +469,7 @@ there is no save, and so nothing to change.
 starts from (see *Online*); they don't touch the game
 save, whose own match settings the game's settings screen changes. Every cheat
 can be chosen, whether the save has unlocked it or not. Besides the built-in
-Retail ranked and Competitive and the server's own rule sets (all read-only;
+Retail ranked and the server's own rule sets, such as Competitive (all read-only;
 **Copy** makes one of your own), presets are files in `match-presets/` beside
 `recharged.ini`, one per preset, named after it (`quick-3.ini`):
 

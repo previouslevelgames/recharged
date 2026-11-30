@@ -29,6 +29,14 @@ constexpr auto kSetWaitEvery = 2s;
 // back.
 constexpr auto kWithdrawWait = 2s;
 constexpr auto kRetry = 15s;
+// A RANKED match's standings the server doesn't know yet: asked this many
+// times, this far apart.
+constexpr int kRankedAsks = 5;
+constexpr auto kRankedAgain = 3s;
+// The official RANKED rules change rarely: asked this often.
+constexpr auto kOfficialEvery = 60s;
+// How often the player's own ELO is asked.
+constexpr auto kOwnEloEvery = 60s;
 // cGame's eGameState.
 constexpr int kGamePreGame = 0, kGameKickoff = 1, kGameEnd = 3, kGameUnloading = 4, kGamePlay = 5;
 // GameInfoManager::eGameMode: the title screen's demo match.
@@ -118,6 +126,13 @@ bool SameRules(const std::optional<ChargedCompetitiveRules>& a, const std::optio
 {
     if (a.has_value() != b.has_value()) return false;
     return !a || std::memcmp(&*a, &*b, sizeof *a) == 0;
+}
+
+bool SameRanked(const std::optional<CompetitiveHost::RankedRules>& a,
+                const std::optional<CompetitiveHost::RankedRules>& b)
+{
+    if (a.has_value() != b.has_value()) return false;
+    return !a || (a->name == b->name && a->key == b->key && a->about == b->about && SameRules(a->rules, b->rules));
 }
 } // namespace
 
@@ -224,6 +239,21 @@ bool CompetitiveHost::Observe(const ChargedWfcSnapshot& wfc, const ChargedPresen
         login_profile_ = profile;
         login_ticket_ = ticket;
         wake = true;
+    }
+    // RANKED outside a set: the player's standing is asked, and the
+    // opponent's once the draft names them.
+    const bool ranked_on = !set_ && wfc.ranked_online;
+    const unsigned ranked = ranked_on ? wfc.ranked_opponent : 0;
+    if (ranked_on != ranked_on_ || ranked != ranked_opponent_)
+    {
+        if (!ranked_on) ranked_.reset();
+        // Going into RANKED: the player's ELO is asked now, for its draft.
+        if (ranked_on && !ranked_on_) next_own_elo_ = {};
+        ranked_on_ = ranked_on;
+        ranked_opponent_ = ranked;
+        ranked_asks_ = 0;
+        next_ranked_ = {};
+        wake = wake || ranked_on;
     }
 
     // The games of a series played by competitive rules, each counted when it
@@ -377,6 +407,33 @@ void CompetitiveHost::PlaySet(std::int64_t set)
     Said("set " + std::to_string(set) + ": the game goes straight to RANKED against the set's opponent");
 }
 
+std::optional<CompetitiveHost::RankedStandings> CompetitiveHost::CurrentRanked()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!ranked_on_ || !ranked_) return std::nullopt;
+    // Asked before the draft named the opponent: the player's own meanwhile.
+    if (ranked_->opponent != ranked_opponent_) return RankedStandings{0, ranked_->own, {}};
+    return ranked_;
+}
+
+bool CompetitiveHost::TakeRankedRules(std::optional<RankedRules>& rules)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (official_taken_ == official_version_) return false;
+    official_taken_ = official_version_;
+    rules = official_;
+    return true;
+}
+
+bool CompetitiveHost::TakeOwnElo(std::optional<std::int64_t>& elo)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (own_elo_taken_ == own_elo_version_) return false;
+    own_elo_taken_ = own_elo_version_;
+    elo = own_elo_;
+    return true;
+}
+
 std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -386,6 +443,8 @@ std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
         set_opponent_ = match_->opponent.name;
         set_opponent_avatar_ = match_->opponent.avatar_url;
         set_opponent_mii_ = match_->opponent.mii_data;
+        set_own_standing_ = match_->you_mariostrikers;
+        set_opponent_standing_ = match_->opponent.mariostrikers;
         set_games_ = match_->rules.games;
         set_first_pick_ = match_->tournament.id ? std::string() : match_->first_pick;
         set_stadium_ = match_->rules.stadium;
@@ -394,6 +453,8 @@ std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
     if (set_opponent_.empty()) return std::nullopt;
     SetStatus status;
     status.opponent = set_opponent_;
+    status.own_standing = set_own_standing_;
+    status.opponent_standing = set_opponent_standing_;
     status.games = set_games_;
     // The games this game counted (the game's thread keeps them).
     if (series_match_ == set_)
@@ -681,6 +742,7 @@ void CompetitiveHost::Run()
             // made; a new login or a series to report wakes the thread sooner.
             std::lock_guard<std::mutex> relock(mutex_);
             next = ReadyDue() ? std::min(next_match_, next_ready_) : next_match_;
+            if (ranked_on_ && ranked_asks_ < kRankedAsks) next = std::min(next, next_ranked_);
         }
         catch (const ProfileError& e)
         {
@@ -773,6 +835,132 @@ void CompetitiveHost::Run()
     wake_.notify_all();
 }
 
+// The RANKED match's players' standings, while the server doesn't know both
+// yet (it asks the site in the background): a few asks, kRankedAgain apart.
+void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point now)
+{
+    unsigned own = 0, opponent = 0;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!ranked_on_ || ranked_asks_ >= kRankedAsks || now < next_ranked_) return;
+        own = login_profile_;
+        opponent = ranked_opponent_;
+        ++ranked_asks_;
+        next_ranked_ = now + kRankedAgain;
+    }
+    RankedStandings standings{opponent, {}, {}};
+    bool both = true;
+    try
+    {
+        for (auto [profile, standing] : {std::pair{own, &standings.own}, std::pair{opponent, &standings.theirs}})
+            if (profile)
+            {
+                auto found = api.WfcStanding(profile);
+                both = both && found;
+                if (found) *standing = std::move(*found);
+            }
+    }
+    catch (const ProfileError& e)
+    {
+        if (e.Cancelled() || e.SignedOut()) throw;
+        // A server before 1.3.9 has none: not asked again.
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (e.Status() == 404) ranked_asks_ = kRankedAsks;
+        return;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!ranked_on_ || opponent != ranked_opponent_) return;
+    ranked_ = standings;
+    if (both) ranked_asks_ = kRankedAsks;
+}
+
+// The server's official RANKED rules, once a minute. A failure keeps the
+// ones there were, until the next ask.
+void CompetitiveHost::AskRankedRules(ProfileService& api, Clock::time_point now)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (now < next_official_) return;
+        next_official_ = now + kOfficialEvery;
+    }
+    std::optional<RankedRules> official;
+    std::string unknown;
+    try
+    {
+        for (const RuleSet& set : api.RuleSets())
+            if (set.official)
+            {
+                std::string error;
+                const auto rules = ModuleRules(set.rules, ProfilePlayer{}, &error);
+                const int key = RankedRulesKey(set.hash);
+                if (rules && key) official = RankedRules{set.name, *rules, key, DescribeRules(set.rules)};
+                else unknown = rules ? "the server gave no hash" : error;
+                break;
+            }
+    }
+    catch (const ProfileError& e)
+    {
+        if (e.Cancelled() || e.SignedOut()) throw;
+        return;
+    }
+    catch (const std::exception&)
+    {
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (SameRanked(official, official_)) return;
+        official_ = official;
+        ++official_version_;
+    }
+    if (official)
+        Said("RANKED plays by the official rules " + official->name + " (RR " + std::to_string(official->key) + ")");
+    else if (!unknown.empty()) Said("RANKED keeps the game's own rules: " + unknown);
+    else Said("RANKED plays by the game's own rules (no official rules)");
+}
+
+// The player's ELO on mariostrikers.gg, once a minute after the game's WFC
+// login and as the game goes into RANKED. A failure keeps the one there was,
+// until the next ask.
+void CompetitiveHost::AskOwnElo(ProfileService& api, Clock::time_point now)
+{
+    unsigned profile = 0;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (own_elo_unasked_ || !login_profile_ || (now < next_own_elo_ && login_profile_ == own_elo_profile_))
+            return;
+        profile = login_profile_;
+        next_own_elo_ = now + kOwnEloEvery;
+    }
+    std::optional<std::int64_t> elo;
+    try
+    {
+        if (auto standing = api.WfcStanding(profile)) elo = standing->elo;
+    }
+    catch (const ProfileError& e)
+    {
+        if (e.Cancelled() || e.SignedOut()) throw;
+        // A server before 1.3.9 has none: not asked again.
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (e.Status() == 404) own_elo_unasked_ = true;
+        return;
+    }
+    catch (const std::exception&)
+    {
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const bool same = profile == own_elo_profile_ && elo == own_elo_;
+        own_elo_profile_ = profile;
+        if (same) return;
+        own_elo_ = elo;
+        ++own_elo_version_;
+    }
+    Said(elo ? "RANKED drafts by the ELO " + std::to_string(*elo) + " on mariostrikers.gg"
+             : std::string("RANKED drafts by an ELO of 0 (none on mariostrikers.gg)"));
+}
+
 void CompetitiveHost::Work(ProfileService& api)
 {
     const auto now = Clock::now();
@@ -793,6 +981,9 @@ void CompetitiveHost::Work(ProfileService& api)
         again_stadium = again_stadium_;
         again_match_ = 0;
     }
+    AskRankedStandings(api, now);
+    AskRankedRules(api, now);
+    AskOwnElo(api, now);
     // A forfeit goes first: the game waits for it to leave its match.
     std::int64_t forfeit = 0;
     std::vector<MatchGame> forfeit_games;

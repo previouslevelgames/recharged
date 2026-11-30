@@ -978,7 +978,7 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
     const auto sound = [this](ui::Sound s) { Play(s); };
     Page& page = pages_.back();
     const bool pauseUnder = PauseUnder();
-    const auto& categories = ui::PageCategories(page.id);
+    const auto categories = ui::PageCategories(page.id, model);
     const float iw = tv.half - ui::kBezel;
     const float top = tv.contentTop, bottom = tv.screenBottom - 14.0f;
     ui::Area rows{-iw + 24.0f, iw - 24.0f, top, bottom};

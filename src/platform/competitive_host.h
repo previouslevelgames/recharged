@@ -184,13 +184,47 @@ public:
 
     // On the game's thread after Observe: the set this game plays, for the
     // Discord status: the opponent, the games won and lost so far and how
-    // many the series has; none outside a set's game.
+    // many the series has, and both players' standings on mariostrikers.gg
+    // (for its RANKED screens); none outside a set's game.
     struct SetStatus
     {
         std::string opponent;
         int won = 0, lost = 0, games = 0;
+        MarioStrikersStanding own_standing, opponent_standing;
     };
     std::optional<SetStatus> CurrentSet();
+
+    // On the game's thread after Observe: outside a set while the game is in
+    // RANKED, the opponent (their WFC profile in the draft, 0 before it) and
+    // the players' standings on mariostrikers.gg, once the server answered;
+    // none before or without.
+    struct RankedStandings
+    {
+        unsigned opponent = 0;
+        MarioStrikersStanding own, theirs;
+        bool operator==(const RankedStandings&) const = default;
+    };
+    std::optional<RankedStandings> CurrentRanked();
+    // The server's official rules for RANKED outside a set (asked once a
+    // minute), for the module (charged_configure_ranked_rules): the rule
+    // set's name, the module's rules and their matchmaking key. On the game's
+    // thread: true when they changed since the last call; `rules` is then
+    // what the module should have (nullopt: none, or rules this build does
+    // not know; RANKED stays retail).
+    struct RankedRules
+    {
+        std::string name;
+        ChargedCompetitiveRules rules{};
+        int key = 0;
+        std::string about; // DescribeRules: "First to 10 goals, best of 3, …"
+    };
+    bool TakeRankedRules(std::optional<RankedRules>& rules);
+    // The player's ELO on mariostrikers.gg (asked once a minute, and as the
+    // game goes into RANKED), for the module (charged_configure_ranked_elo),
+    // by which RANKED drafts sort the players. On the game's thread: true
+    // when it changed since the last call; `elo` is then what the module
+    // should have (nullopt: none).
+    bool TakeOwnElo(std::optional<std::int64_t>& elo);
 
     // A challenge to this player while the game is in its menus (not in a
     // match, not a set's game): what the host's card asks, or none.
@@ -225,6 +259,9 @@ private:
     CompetitiveHost(std::string server, std::string token, std::string player, Log log);
     void Run();
     void Work(ProfileService& api);
+    void AskRankedStandings(ProfileService& api, std::chrono::steady_clock::time_point now);
+    void AskRankedRules(ProfileService& api, std::chrono::steady_clock::time_point now);
+    void AskOwnElo(ProfileService& api, std::chrono::steady_clock::time_point now);
     void Said(const std::string& line);
     // Wakes the worker for new work (no wake-up gets lost while it works).
     void Kick();
@@ -307,6 +344,26 @@ private:
     std::vector<Report> reports_; // series played, to report
     std::string last_said_;
     std::chrono::steady_clock::time_point next_match_{}, next_ready_{};
+    // RANKED outside a set: whether the game is in it, the opponent's WFC
+    // profile in the draft (0 none yet), the standings the server gave, how
+    // often it was asked and when next (until it knows them, a few times).
+    bool ranked_on_ = false;
+    unsigned ranked_opponent_ = 0;
+    std::optional<RankedStandings> ranked_;
+    int ranked_asks_ = 0;
+    std::chrono::steady_clock::time_point next_ranked_{};
+    // The official RANKED rules the server gave last, their version (each
+    // change) and the one the game took; when to ask again.
+    std::optional<RankedRules> official_;
+    unsigned official_version_ = 0, official_taken_ = 0;
+    std::chrono::steady_clock::time_point next_official_{};
+    // The player's ELO as the server gave it last (for the game's WFC
+    // login), its version and the one the game took; when to ask again
+    // (never, on a server before 1.3.9).
+    std::optional<std::int64_t> own_elo_;
+    unsigned own_elo_profile_ = 0, own_elo_version_ = 0, own_elo_taken_ = 0;
+    std::chrono::steady_clock::time_point next_own_elo_{};
+    bool own_elo_unasked_ = false;
 
     // A set's game: the set, the module's stage of it (ChargedSetStage), the
     // series reports not out yet, whether the set was called off or its
@@ -322,6 +379,7 @@ private:
     // on from the set (for the Discord status of its last screens).
     std::string set_opponent_;
     std::string set_opponent_avatar_, set_opponent_mii_;
+    MarioStrikersStanding set_own_standing_, set_opponent_standing_;
     int set_games_ = 0;
     // Its turn and stadium (ProfileMatch::first_pick, MatchRules::stadium),
     // for the rematch's.

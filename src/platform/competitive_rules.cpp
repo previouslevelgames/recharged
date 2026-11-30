@@ -6,8 +6,10 @@
 #include "platform/profile_service.h"
 #include "platform/utf8.h"
 
+#include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdint>
 #include <iterator>
 #include <map>
 #include <mutex>
@@ -190,6 +192,19 @@ std::optional<ChargedCompetitiveRules> ModuleRules(const MatchRules& rules, cons
             && profile.profile_id <= 0xFFFFFFFFll)
             module.opponents[module.opponent_count++] = unsigned(profile.profile_id);
     return module;
+}
+
+int RankedRulesKey(std::string_view hash)
+{
+    if (hash.size() != 64) return 0;
+    std::uint32_t first = 0;
+    for (const char c : hash.substr(0, 8))
+    {
+        const int digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+        if (digit < 0) return 0;
+        first = first << 4 | std::uint32_t(digit);
+    }
+    return std::max(1, int(first >> 1));
 }
 
 int FirstPickOf(const ProfileMatch& match)
