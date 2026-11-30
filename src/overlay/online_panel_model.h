@@ -303,7 +303,7 @@ struct OnlinePanelContext
     // ([online] challenge_rules, its name; empty or unknown: the first).
     std::vector<platform::RuleSet> rule_sets;
     std::vector<OnlinePanelPreset> my_presets;
-    // The built-in presets (Retail ranked, Competitive): always first, as
+    // The built-in presets (Retail ranked): always first, as
     // they are; a server's rule set of the same name gives its id when its
     // rules are the same, and doesn't show itself.
     std::vector<OnlinePanelPreset> built_in_presets;

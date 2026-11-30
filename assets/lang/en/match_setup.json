@@ -274,7 +274,7 @@
   "preset_editor": {
     "title": "Edit preset",
     "about": "Rules your battles can start from: a file of its own in {{folder}}.",
-    "name_rule": "A name of 1 to 32 characters, without \" [ ] = |, and neither {{retail}} nor {{competitive}}.",
+    "name_rule": "A name of 1 to 32 characters, without \" [ ] = |, and not {{retail}}.",
     "name": "Name",
     "name_hint": "Preset name",
     "series": "Series",

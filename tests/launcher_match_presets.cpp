@@ -30,31 +30,20 @@ void Put(const fs::path& path, const std::string& text) { std::ofstream(path, st
 
 void BuiltIn()
 {
+    // Competitive comes from the server, as its other rule sets.
     const auto& presets = BuiltInMatchPresets();
-    Check(presets.size() == 2 && presets[0].name == "Retail ranked" && presets[1].name == "Competitive"
-              && presets[0].built_in && presets[1].built_in,
-          "Retail ranked and Competitive are the built-in presets");
-    MatchSettings first_to_10;
-    first_to_10.goal_limit = true;
-    first_to_10.goals = 10;
-    Check(presets[0].settings == MatchSettings{} && presets[1].settings == first_to_10,
-          "Retail ranked: a new save's settings; Competitive: first to 10 goals");
-    Check(presets[0].tweaks == std::vector<std::string>{"fair_ball_contests"} && presets[0].stadium == "random"
-              && presets[1].stadium == "random"
-              && presets[1].tweaks
-                     == std::vector<std::string>{"fair_ball_contests", "fast_terrain", "no_mega_strikes",
-                                                 "thunder_island_walls"},
-          "Both Defence priority; Competitive: Fast terrain, No Mega Strikes, Thunder Island walls");
+    Check(presets.size() == 1 && presets[0].name == "Retail ranked" && presets[0].built_in,
+          "Retail ranked is the built-in preset");
+    Check(presets[0].settings == MatchSettings{}, "Retail ranked: a new save's settings");
+    Check(presets[0].tweaks == std::vector<std::string>{"fair_ball_contests"} && presets[0].stadium == "random",
+          "Retail ranked: Defence priority");
     Check(MatchSummary(presets[0].settings) == "Rookie, best of 3, 3 minutes", MatchSummary(presets[0].settings));
-    Check(MatchSummary(presets[1].settings) == "Rookie, best of 3, first to 10 goals", MatchSummary(presets[1].settings));
-    // As the profile server starts with them.
-    const auto retail = ChallengeRules(presets[0]), competitive = ChallengeRules(presets[1]);
+    // As the profile server starts with it.
+    const auto retail = ChallengeRules(presets[0]);
     Check(retail.skill == "rookie" && retail.limit == "time" && retail.time == 180 && retail.goals == 5
               && retail.games == 3 && retail.stadium == "random"
-              && retail.tweaks == std::vector<std::string>{"fair_ball_contests"}
-              && retail.stadium_cheat == "none" && competitive.limit == "goals" && competitive.goals == 10
-              && competitive.games == 3 && competitive.tweaks.size() == 4,
-          "The server's Retail ranked and Competitive rules");
+              && retail.tweaks == std::vector<std::string>{"fair_ball_contests"} && retail.stadium_cheat == "none",
+          "The server's Retail ranked rules");
     MatchSettings odd;
     odd.skill = 7;
     odd.time = 150;
@@ -66,9 +55,9 @@ void BuiltIn()
 
 void Names()
 {
-    for (const char* name : {"Tournament", "Quick 3", "x", "12345678901234567890123456789012", "Àlex's"})
+    for (const char* name : {"Tournament", "Quick 3", "x", "12345678901234567890123456789012", "Àlex's", "Competitive"})
         Check(ValidMatchPresetName(name), std::string("Valid name refused: ") + name);
-    for (const char* name : {"", " Quick", "Quick ", "retail RANKED", "COMPETITIVE", "123456789012345678901234567890123",
+    for (const char* name : {"", " Quick", "Quick ", "retail RANKED", "123456789012345678901234567890123",
                              "a\"b", "a=b", "a[b", "a|b", "a\tb"})
         Check(!ValidMatchPresetName(name), std::string("Invalid name accepted: ") + name);
     Check(SameMatchPresetName("Quick", "qUICK") && !SameMatchPresetName("Quick", "Quick 2"), "Names compare without case");
@@ -170,7 +159,7 @@ void Folder(const fs::path& root)
     fs::remove_all(root);
     const auto folder = root / "match-presets";
     auto list = LoadMatchPresets(folder);
-    Check(list.presets.size() == 2 && list.skipped.empty(), "A missing folder lists the built-in presets");
+    Check(list.presets.size() == 1 && list.skipped.empty(), "A missing folder lists the built-in presets");
 
     MatchPreset quick{"Quick 3", {}, false, {}};
     quick.settings.goal_limit = true;
@@ -182,17 +171,17 @@ void Folder(const fs::path& root)
     alpha.settings.skill = 2;
     SaveMatchPreset(folder, alpha, LoadMatchPresets(folder).presets);
     list = LoadMatchPresets(folder);
-    Check(list.presets.size() == 4 && list.presets[2].name == "alpha" && list.presets[3].name == "Quick 3"
-              && list.presets[3].file == file && list.presets[3].settings == quick.settings,
+    Check(list.presets.size() == 3 && list.presets[1].name == "alpha" && list.presets[2].name == "Quick 3"
+              && list.presets[2].file == file && list.presets[2].settings == quick.settings,
           "Presets listed after the built-in ones, by name");
-    Check(FindMatchPreset(list.presets, quick.settings) == &list.presets[3]
+    Check(FindMatchPreset(list.presets, quick.settings) == &list.presets[2]
               && FindMatchPreset(list.presets, MatchSettings{}) == &list.presets[0],
           "The preset with given settings");
 
     // The same name, another case, a built-in name, or another preset's file: refused.
     Reject([&] { SaveMatchPreset(folder, MatchPreset{"QUICK 3", {}, false, {}}, list.presets); }, "A name taken twice");
-    Reject([&] { SaveMatchPreset(folder, MatchPreset{"Competitive", {}, false, {}}, list.presets); }, "A built-in name");
-    Reject([&] { SaveMatchPreset(folder, list.presets[1], list.presets); }, "A built-in preset changed");
+    Reject([&] { SaveMatchPreset(folder, MatchPreset{"Retail ranked", {}, false, {}}, list.presets); }, "A built-in name");
+    Reject([&] { SaveMatchPreset(folder, list.presets[0], list.presets); }, "A built-in preset changed");
     Reject([&] { SaveMatchPreset(folder, MatchPreset{"quick-3", {}, false, {}}, list.presets); },
            "Another preset's file replaced");
     MatchPreset wrong{"Wrong", {}, false, {}};
@@ -200,27 +189,27 @@ void Folder(const fs::path& root)
     Reject([&] { SaveMatchPreset(folder, wrong, list.presets); }, "Settings the game does not offer saved");
 
     // Renamed and changed: the old file goes.
-    auto renamed = list.presets[3];
+    auto renamed = list.presets[2];
     renamed.name = "Sprint";
     renamed.settings.goals = 4;
     Check(SaveMatchPreset(folder, renamed, list.presets) == folder / "sprint.ini" && !fs::exists(file),
           "A renamed preset's file");
     // Changed under the same name: the same file.
-    auto changed = LoadMatchPresets(folder).presets[3];
+    auto changed = LoadMatchPresets(folder).presets[2];
     changed.settings.best_of = 5;
     SaveMatchPreset(folder, changed, LoadMatchPresets(folder).presets);
     list = LoadMatchPresets(folder);
-    Check(list.presets.size() == 4 && list.presets[3].name == "Sprint" && list.presets[3].settings.best_of == 5
-              && list.presets[3].settings.goals == 4,
+    Check(list.presets.size() == 3 && list.presets[2].name == "Sprint" && list.presets[2].settings.best_of == 5
+              && list.presets[2].settings.goals == 4,
           "A changed preset read back");
 
     // Saved again after its file went away (deleted outside the launcher while
     // its editor was open): the new file stays.
-    auto gone = LoadMatchPresets(folder).presets[3];
+    auto gone = LoadMatchPresets(folder).presets[2];
     fs::remove(gone.file);
     gone.settings.goals = 6;
     Check(SaveMatchPreset(folder, gone, LoadMatchPresets(folder).presets) == folder / "sprint.ini"
-              && fs::exists(folder / "sprint.ini") && LoadMatchPresets(folder).presets[3].settings.goals == 6,
+              && fs::exists(folder / "sprint.ini") && LoadMatchPresets(folder).presets[2].settings.goals == 6,
           "A preset saved again after its file went away");
 
     // Files that are not presets are listed apart; so is a second file of a name.
@@ -228,12 +217,12 @@ void Folder(const fs::path& root)
     Put(folder / "twin.ini", "name = SPRINT\n");
     Put(folder / "notes.txt", "not a preset");
     list = LoadMatchPresets(folder);
-    Check(list.presets.size() == 4 && list.skipped.size() == 2, "Files that are not presets skipped");
+    Check(list.presets.size() == 3 && list.skipped.size() == 2, "Files that are not presets skipped");
 
     fs::remove(folder / "twin.ini");
     list = LoadMatchPresets(folder);
-    Check(list.presets[3].name == "Sprint", "Sprint without its twin");
-    DeleteMatchPreset(list.presets[3]);
+    Check(list.presets[2].name == "Sprint", "Sprint without its twin");
+    DeleteMatchPreset(list.presets[2]);
     Check(!fs::exists(folder / "sprint.ini"), "A deleted preset's file");
     Reject([&] { DeleteMatchPreset(list.presets[0]); }, "A built-in preset deleted");
 }

@@ -8510,8 +8510,9 @@ private:
 
     // Match rules: presets of a battle's rules, which a challenge or a search
     // for an opponent starts from (the game's online panel, F1). Retail ranked
-    // and Competitive are built in, the server may offer rule sets of its own,
-    // and the player's are files in match-presets beside the settings file.
+    // is built in, the server offers rule sets of its own (Competitive among
+    // them), and the player's are files in match-presets beside the settings
+    // file.
     void MatchRulesPage()
     {
         const auto& fonts = CurrentFonts();
@@ -8839,11 +8840,14 @@ private:
         std::string blocked;
         if (!launcher::ValidMatchPresetName(preset.name))
             blocked = texts::T("match_setup.preset_editor.name_rule",
-                               {{"retail", launcher::BuiltInMatchPresets()[0].name},
-                                {"competitive", launcher::BuiltInMatchPresets()[1].name}});
+                               {{"retail", launcher::BuiltInMatchPresets()[0].name}});
         for (const auto& other : MatchPresets().presets)
             if (!other.built_in && other.file != preset.file && launcher::SameMatchPresetName(other.name, preset.name))
                 blocked = texts::T("match_setup.presets.name_taken", {{"name", other.name}});
+        // Nor one of the server's rule sets' names, which challenges list beside it.
+        for (const auto& set : competitive_status_.rule_sets)
+            if (launcher::SameMatchPresetName(set.name, preset.name))
+                blocked = texts::T("match_setup.presets.name_taken", {{"name", set.name}});
         if (BeginRows("##preset_rows"))
         {
             Row(texts::T("match_setup.preset_editor.name"));

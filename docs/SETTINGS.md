@@ -469,7 +469,7 @@ there is no save, and so nothing to change.
 starts from (see *Online*); they don't touch the game
 save, whose own match settings the game's settings screen changes. Every cheat
 can be chosen, whether the save has unlocked it or not. Besides the built-in
-Retail ranked and Competitive and the server's own rule sets (all read-only;
+Retail ranked and the server's own rule sets, such as Competitive (all read-only;
 **Copy** makes one of your own), presets are files in `match-presets/` beside
 `recharged.ini`, one per preset, named after it (`quick-3.ini`):
 

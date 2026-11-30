@@ -12,11 +12,10 @@
 // Match presets: named sets of match settings and cheats (the Matches page),
 // each a small INI file in a folder beside recharged.ini. Choosing one writes
 // it into the game save, for matches on this computer or online with friends.
-// Two are built in and cannot change: Retail ranked (the game's own ranked
-// rules, also a new save's settings) and Competitive (first to 10 goals,
-// with Fast terrain, No Mega Strikes and Thunder Island walls), both with
-// Defence priority, as the profile server has them. Independent of
-// SDL/ImGui so it can be unit tested.
+// One is built in and cannot change: Retail ranked (the game's own ranked
+// rules, also a new save's settings, with Defence priority), as the profile
+// server has it; Competitive and the server's other rule sets come from the
+// server. Independent of SDL/ImGui so it can be unit tested.
 namespace mscharged::launcher
 {
 struct MatchPreset
