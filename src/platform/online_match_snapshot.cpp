@@ -30,6 +30,7 @@
 #include <cstring>
 
 extern "C" bool mscharged_competitive_set_game(void); // competitive_match.cpp
+extern "C" int mscharged_competitive_search_rules(void);
 
 namespace
 {
@@ -128,6 +129,7 @@ void Begin()
     // A Recharged set's games meet in RANKED but are unranked: they put no
     // points on its boards (tweak patch 0082).
     sSeries.ranked = IsOnlineRankedMatch() && !mscharged_competitive_set_game() ? 1 : 0;
+    sSeries.rules = sSeries.ranked ? mscharged_competitive_search_rules() : -1;
     sSeries.best_of = info && info->GetCurrentSettings() ? info->GetCurrentSettings()->NumGames : 0;
     sSeries.side = GetLocalNetworkPlayingSide() == 1 ? 1 : 0;
     for (int side = 0; side < 2; ++side)

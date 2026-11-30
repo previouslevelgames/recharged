@@ -192,6 +192,7 @@ std::string Body(const ChargedOnlineMatchSnapshot& s, const std::string& release
     AppendJsonString(out, event);
     out += ",\"series\":" + std::to_string(series);
     out += std::string(",\"mode\":\"") + (s.ranked ? "ranked" : "friends") + '"';
+    if (s.ranked && s.rules >= 0) out += ",\"rules\":" + std::to_string(s.rules);
     out += ",\"best_of\":" + std::to_string(s.best_of);
     out += std::string(",\"side\":\"") + (side ? "away" : "home") + '"';
     out += ",\"mii\":";

@@ -63,6 +63,9 @@ struct ChargedOnlineMatchSnapshot
     int playing_scores[2];
     // The last error code shown, in a series or not.
     ChargedOnlineError error;
+    // A ranked series: the rules its RANKED search said in matchmaking (RR,
+    // tweak patch 0104; 0 the game's own rules). -1 otherwise.
+    int rules;
 };
 
 #ifdef __cplusplus

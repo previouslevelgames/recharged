@@ -126,6 +126,9 @@ bool sHasOwnMii = false;
 bool sOfficialGiven = false, sSearchOfficial = false, sOfficialActive = false;
 ChargedCompetitiveRules sOfficial{}, sSearch{}, sOfficialMatch{};
 int sOfficialKey = 0;
+// The key the last RANKED search said (RR, 0 the game's own rules); -1
+// before the first.
+int sSearchKey = -1;
 
 // The player's mariostrikers.gg ELO the host gave (-1: none), which the
 // player's entry in a RANKED draft says (tweak patch 0105); the site's ELO
@@ -543,8 +546,13 @@ extern "C" int mscharged_competitive_ranked_search(void)
     sSearch = sOfficial;
     if (sSearchOfficial)
         std::fprintf(stderr, "Competitive: the RANKED search plays by the official rules (RR %d)\n", sOfficialKey);
-    return sSearchOfficial ? sOfficialKey : 0;
+    sSearchKey = sSearchOfficial ? sOfficialKey : 0;
+    return sSearchKey;
 }
+
+// The rules the last RANKED search said in matchmaking (RR): a RANKED match's
+// report says them (online_match_snapshot.cpp). -1 before the first search.
+extern "C" int mscharged_competitive_search_rules(void) { return sSearchKey; }
 
 // Tweak patch 0105: the score of this player's entry in a RANKED draft, by
 // which the game sorts the teams (the lower at home, drafting first): their
