@@ -766,7 +766,8 @@ void DrawRandom(const PageModel& model, PageState& state, List& list, PageAction
     {
         const auto* preset = ChosenPreset(online);
         const bool can = online.can_search && preset;
-        if (list.Plate(T("menus.random.find"), nullptr, can, preset ? preset->name.c_str() : nullptr))
+        if (list.Plate(T("menus.random.find"), nullptr, can, preset ? preset->name.c_str() : nullptr,
+                       preset && preset->official))
             OpenSetup(model, state, actions, kSearchKey);
     }
     if (!online.note.empty()) list.Note(online.note.c_str());
@@ -934,7 +935,9 @@ void DrawSetup(const std::string& key, const PageModel& model, PageState& state,
     const std::string going = !can && row && !row->blocked.empty() ? row->blocked
         : changed ? T("menus.setup.changed_rules", {{"rules", preset.name}})
                   : preset.name;
-    if (list.Plate(label, nullptr, can, searching ? nullptr : going.c_str()))
+    // The official rules, as they are: with their badge.
+    const bool official = preset.official && !changed && (can || !row || row->blocked.empty());
+    if (list.Plate(label, nullptr, can, searching ? nullptr : going.c_str(), official))
     {
         if (searching)
         {
@@ -963,7 +966,7 @@ void DrawSetup(const std::string& key, const PageModel& model, PageState& state,
     }
     if (searching) return;
     list.Caption(T("menus.setup.preset"));
-    if (const auto step = list.Cycle(T("menus.setup.start_from"), preset.name.c_str()))
+    if (const auto step = list.Cycle(T("menus.setup.start_from"), preset.name.c_str(), nullptr, preset.official))
     {
         setup.preset = (setup.preset + *step + count) % count;
         rules = online.presets[std::size_t(setup.preset)].rules;

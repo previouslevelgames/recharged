@@ -176,6 +176,7 @@ struct OnlinePanelPreset
     std::string name;
     platform::MatchRules rules;
     std::int64_t rule_set = 0; // the server's rule set's id; 0 for the player's own
+    bool official = false;     // the server's official rules for RANKED
 };
 
 // The player's search for a random opponent, as their card shows it.

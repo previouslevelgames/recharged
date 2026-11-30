@@ -380,6 +380,31 @@ constexpr float kPlateTop = -39.0f, kPlateBottom = 45.0f;
 // The game's orange (its values, captions, the lit category).
 ImU32 Orange(const Painter& p, int alpha = 255) { return p.Col(kOrangeR, kOrangeG, kOrangeB, alpha); }
 
+// The official rules' badge, as a social network's "verified" one: an
+// eight-pointed seal in its blue with a white tick in it, outlined as the
+// texts are. (x, y): its centre; kBadgeRoom: its room after a text.
+constexpr float kBadgeRadius = 13.0f, kBadgeRoom = 2.0f * kBadgeRadius + 12.0f;
+void VerifiedBadge(const Painter& p, float x, float y)
+{
+    // Eight rounded points: the radius swells eight times around.
+    constexpr int kSteps = 64;
+    constexpr float kPi = 3.14159265f;
+    ImVec2 outline[kSteps], seal[kSteps];
+    for (int i = 0; i < kSteps; ++i)
+    {
+        const float angle = 2.0f * kPi * float(i) / kSteps;
+        const float r = kBadgeRadius * (0.88f + 0.12f * std::cos(8.0f * angle));
+        outline[i] = p.At(x + std::cos(angle) * (r + 2.5f), y + std::sin(angle) * (r + 2.5f));
+        seal[i] = p.At(x + std::cos(angle) * r, y + std::sin(angle) * r);
+    }
+    p.draw->AddConcavePolyFilled(outline, kSteps, p.Col(4, 12, 16, 220));
+    p.draw->AddConcavePolyFilled(seal, kSteps, p.Col(29, 155, 240));
+    const float k = kBadgeRadius;
+    const ImVec2 tick[] = {p.At(x - 0.42f * k, y + 0.02f * k), p.At(x - 0.12f * k, y + 0.32f * k),
+                           p.At(x + 0.44f * k, y - 0.3f * k)};
+    p.draw->AddPolyline(tick, 3, p.Col(255, 255, 255), 0, 0.24f * k * p.s);
+}
+
 // The hover sound when the hand comes over another of a strip's items.
 void HoverSound(int& last, int hover, const std::function<void(Sound)>& sound)
 {
@@ -810,10 +835,10 @@ bool List::Plate(const char* label, const char* about, bool enabled, const char*
     // it (measured at its lit size), never past the plate's left end.
     const float valueSize = kSmallSize * 0.92f, labelSize = kPlateSize * kListPlate * kLitPlateScale;
     float shift = 0.0f;
-    const float tick = ticked ? 20.0f : 0.0f; // the tick's room before the value
+    const float badge = ticked ? kBadgeRoom : 0.0f; // the badge's room after the value
     if (value && *value)
     {
-        const float valueWidth = p.TextWidth(fonts_.small, valueSize, value) + tick;
+        const float valueWidth = p.TextWidth(fonts_.small, valueSize, value) + badge;
         const float labelHalf = p.TextWidth(fonts_.plate, labelSize, label) * 0.5f;
         const float room = half - 26.0f - valueWidth - 28.0f; // from the centre to the value's left, with a gap
         shift = std::clamp(labelHalf - room, 0.0f, std::max(0.0f, half - 24.0f - labelHalf));
@@ -822,15 +847,9 @@ bool List::Plate(const char* label, const char* about, bool enabled, const char*
     if (value && *value)
     {
         const float right = cx + half - 26.0f;
-        p.Text(fonts_.small, valueSize, right, mid + 3.0f, value, Orange(p), p.Col(4, 12, 16, 220), 1.5f, 1.0f);
-        if (ticked)
-        {
-            // A tick in the value's colour, outlined as its text is.
-            const float x = right - p.TextWidth(fonts_.small, valueSize, value) - 12.0f, y = mid + 3.0f;
-            const ImVec2 mark[] = {p.At(x - 7.0f, y), p.At(x - 2.5f, y + 4.5f), p.At(x + 7.0f, y - 5.5f)};
-            p.draw->AddPolyline(mark, 3, p.Col(4, 12, 16, 220), 0, 6.0f * p.s);
-            p.draw->AddPolyline(mark, 3, Orange(p), 0, 3.0f * p.s);
-        }
+        p.Text(fonts_.small, valueSize, right - badge, mid + 3.0f, value, Orange(p), p.Col(4, 12, 16, 220), 1.5f,
+               1.0f);
+        if (ticked) VerifiedBadge(p, right - kBadgeRadius - 2.5f, mid + 3.0f);
     }
     Help(about, enabled && slot.lit);
     return enabled && Pressed(slot, false);
@@ -1346,7 +1365,7 @@ std::optional<std::size_t> List::Bracket(const std::vector<BracketSet>& sets, co
     return pressed;
 }
 
-std::optional<int> List::Cycle(const char* label, const char* value, const char* about)
+std::optional<int> List::Cycle(const char* label, const char* value, const char* about, bool ticked)
 {
     const Slot drawn = ValueRow(label, about);
     const Slot& slot = drawn;
@@ -1357,8 +1376,13 @@ std::optional<int> List::Cycle(const char* label, const char* value, const char*
     int step = 0;
     if (Arrow(drawn, leftArrow, false, true)) step = -1;
     if (Arrow(drawn, rightArrow, true, true)) step = 1;
-    p_.Text(fonts_.small, kSmallSize, (leftArrow + kArrowSize + rightArrow) * 0.5f, (slot.top + slot.bottom) * 0.5f,
-            value, Orange(p_), p_.Col(6, 6, 6), 2.0f);
+    // Ticked: the value and the badge after it, centred together.
+    const float centre = (leftArrow + kArrowSize + rightArrow) * 0.5f, middle = (slot.top + slot.bottom) * 0.5f;
+    const float badge = ticked ? kBadgeRoom : 0.0f;
+    p_.Text(fonts_.small, kSmallSize, centre - badge * 0.5f, middle, value, Orange(p_), p_.Col(6, 6, 6), 2.0f);
+    if (ticked)
+        VerifiedBadge(p_, centre + p_.TextWidth(fonts_.small, kSmallSize, value) * 0.5f + badge * 0.5f - kBadgeRadius,
+                      middle);
     if (lit && in_.left) step = -1;
     if (lit && (in_.right || in_.accept)) step = 1;
     if (step == 0) return std::nullopt;

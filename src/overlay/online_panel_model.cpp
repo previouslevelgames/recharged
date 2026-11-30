@@ -511,13 +511,17 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
         for (OnlinePanelPreset preset : context.built_in_presets)
         {
             for (const RuleSet& rule_set : context.rule_sets)
-                if (rule_set.name == preset.name && rule_set.rules == preset.rules) preset.rule_set = rule_set.id;
+                if (rule_set.name == preset.name && rule_set.rules == preset.rules)
+                {
+                    preset.rule_set = rule_set.id;
+                    preset.official = rule_set.official;
+                }
             model.presets.push_back(std::move(preset));
         }
         for (const RuleSet& rule_set : context.rule_sets)
             if (std::none_of(context.built_in_presets.begin(), context.built_in_presets.end(),
                              [&](const OnlinePanelPreset& preset) { return preset.name == rule_set.name; }))
-                model.presets.push_back({rule_set.name, rule_set.rules, rule_set.id});
+                model.presets.push_back({rule_set.name, rule_set.rules, rule_set.id, rule_set.official});
         model.presets.insert(model.presets.end(), context.my_presets.begin(), context.my_presets.end());
     }
     for (std::size_t n = 0; n < model.presets.size(); ++n)

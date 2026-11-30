@@ -270,7 +270,7 @@ public:
     void ToBottom() { bottom_ = true; }
     // A plate: true when pressed. `about`: its help line; `value`: a short
     // fact at its right end ("3 online", the rules it plays by), `ticked`
-    // with a tick before it (the official rules).
+    // with the official rules' badge after it.
     bool Plate(const char* label, const char* about = nullptr, bool enabled = true, const char* value = nullptr,
                bool ticked = false);
     // A row whose value is text, pressed as a plate (a page beside).
@@ -291,8 +291,10 @@ public:
     std::optional<int> Choice(const char* label, const std::vector<std::string>& choices, int index,
                               const char* about = nullptr);
     // A value stepped through with the arrow buttons (or left and right; A
-    // steps on): -1 or +1 when stepped.
-    std::optional<int> Cycle(const char* label, const char* value, const char* about = nullptr);
+    // steps on): -1 or +1 when stepped. `ticked`: with the official rules'
+    // badge after it.
+    std::optional<int> Cycle(const char* label, const char* value, const char* about = nullptr,
+                             bool ticked = false);
     // A player in a list: their picture, name and flag, a status line in its
     // tone, a tag at the right ("EU"); true when pressed (their page).
     bool PlayerRow(const Person& person, const char* name, const char* status, Tone tone, const char* tag = nullptr,
