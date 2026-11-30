@@ -22,6 +22,7 @@ struct ChargedReplayStatus
     unsigned behind;        // live: the steps that have arrived and not played yet
     int turbo;              // live: catching up as fast as this computer can, its sound off
     int catch_up;           // live: the match hides behind the catch-up screen (it draws nothing)
+    float rate;             // live: how fast its steps run now (1 the match's own pace)
 };
 
 // [replays] record: whether matches are recorded (before original main).
@@ -54,8 +55,9 @@ typedef int (*ChargedFeedLiveReplayFunction)(const void* data, unsigned size, in
 // `after` hundredths of a second into it (the server's word, beside the stream).
 typedef void (*ChargedFeedLiveSkipFunction)(unsigned part, unsigned after);
 // Between frames, once a live replay finished: the set's next game (its
-// stream's first bytes, at least its setup), which the game starts from its
-// title; the reader then feeds it. Nonzero when this module plays it.
+// stream's first bytes, at least its setup), which goes on in the finished
+// game's match as its players' did, else starts from the game's title; the
+// reader then feeds it. Nonzero when this module plays it.
 typedef int (*ChargedNextLiveReplayFunction)(const void* start, unsigned size);
 // Between frames, once a replay finished: what the game counted in its match
 // (mscharged::replay::MatchStats, `size` its size). Nonzero when filled.

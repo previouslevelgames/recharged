@@ -4227,9 +4227,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
 #ifdef MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE
             observePlayers(now);
 #endif
-            // Live, more than a second behind the stream: catching up (twice
-            // as fast, or turbo), until back within its usual half second.
-            const bool catchingUp=status.live && (status.behind>50 || (liveCatchingUp && status.behind>30));
+            // Live, more than 4 s behind the stream: catching up (faster, or
+            // turbo), until back within 3 s (it keeps about 1.5 s in hand,
+            // to follow the stream evenly: match_replay.cpp).
+            const bool catchingUp=status.live && (status.behind>200 || (liveCatchingUp && status.behind>150));
             // The sound is off while the replay plays faster than real time:
             // catching up (from before its first step when the spectator came
             // late), or at the viewer's 2x or 4x. In turbo the hint counts
@@ -4325,8 +4326,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(status.started && !status.finished && now-liveLoggedAt>=std::chrono::seconds(30)) {
                     liveLoggedAt=now;
                     char line[120];
-                    std::snprintf(line,sizeof line,"Watching: step %u, the picture %.2f s behind the stream",
-                                  status.steps,status.behind/50.0);
+                    std::snprintf(line,sizeof line,"Watching: step %u, the picture %.2f s behind the stream, at %.2fx",
+                                  status.steps,status.behind/50.0,double(status.rate));
                     mscharged::platform::SessionLogLine(line);
                     std::fprintf(stderr,"%s\n",line);
                 }

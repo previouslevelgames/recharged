@@ -113,23 +113,30 @@ constexpr int kExtraSteps[4] = {-1, 0, 1, 3};
 // The live stream's ring (live_ring.h): minutes of a match even when the host
 // takes nothing for a while.
 constexpr std::size_t kLiveRingBytes = 1u << 18;
-// A live replay plays a moment behind the stream: the stream comes in bursts
-// (the players' games send every 100 ms), so after it ran out it waits until
-// kLiveBufferSteps have arrived (it never reads a step that has not arrived
-// whole); with more ahead it plays faster until it has caught up: twice as
-// fast from kLiveFastFrom on, and from kTurboFrom on (a spectator who came
-// late, or a stream that stood still) as fast as this computer can (turbo),
-// until it is less than kTurboUntil behind.
-constexpr int kLiveBufferSteps = 15; // 0.3 s
-constexpr int kLiveFastFrom = 25;    // 0.5 s behind: twice as fast
-constexpr int kTurboFrom = 250;      // 5 s: turbo
-constexpr int kTurboUntil = 50;      // 1 s: twice as fast again
+// A live replay plays a moment behind the stream, which comes unevenly: the
+// players' games send their steps once both have them (every 100 ms, later
+// when an input came late: up to a second or more), a little slower than 50
+// a second on the whole, and none while a cutscene plays. So the replay keeps
+// about kLiveCushion steps in hand and follows the stream's pace by how fast
+// its steps run (the fixed update's clock, mscharged_tweak_replay_rate):
+// down to kLiveSlowest with less in hand, up to kLiveFastest with more, eased,
+// never by holding or doubling steps. After it ran out it waits until
+// kLiveRefill have arrived (it never reads a step that has not arrived
+// whole). From kTurboFrom on (a spectator who came late, or a stream that
+// stood still) it catches up as fast as this computer can (turbo), until it
+// is less than kTurboUntil behind.
+constexpr int kLiveCushion = 100;     // 2 s
+constexpr int kLiveRefill = 50;       // 1 s
+constexpr float kLiveSlowest = 0.8f;
+constexpr float kLiveFastest = 1.25f;
+constexpr int kTurboFrom = 250;       // 5 s: turbo
+constexpr int kTurboUntil = 150;      // 3 s
 // Turbo: a fixed update's tick takes steps until they have taken their share
 // of the time, kTurboShare, measured as they run: three times what the rest
 // (the picture, the program) took since the last step, so a slower computer
 // takes fewer and still draws, and a tick that follows another at once (the
 // update catching up with its clock after a slow frame) takes one step, as a
-// match does; at most kTurboMostBurst in one tick. It leaves kLiveFastFrom
+// match does; at most kTurboMostBurst in one tick. It leaves kLiveCushion
 // steps ahead.
 constexpr double kTurboShare = 0.75;
 constexpr double kTurboMostBurst = 0.1; // seconds
@@ -231,7 +238,8 @@ std::uint8_t* sLiveBuffer = nullptr;
 std::size_t sLiveCapacity = 0;
 std::atomic<std::size_t> sLiveSize{0};
 std::atomic<bool> sLiveComplete{false};
-bool sLiveBuffering = true; // waiting for kLiveBufferSteps (at its start, after it ran out)
+bool sLiveBuffering = true; // waiting for kLiveRefill (at its start, after it ran out)
+float sLiveRate = 1.0f;     // how fast its steps run now (mscharged_tweak_replay_rate)
 // The steps the replay had read at the host's last look, and its looks since.
 std::uint32_t sProgressStep = 0;
 int sStalledFrames = 0;
@@ -350,6 +358,7 @@ void ResetPlay()
     sStatus.playing = 1;
     sPlayedStats = MatchStats{};
     sLiveBuffering = true;
+    sLiveRate = 1.0f;
     sProgressStep = 0;
     sStalledFrames = 0;
     sLoadWait = 0;
@@ -646,7 +655,7 @@ int TurboTick(int ahead)
     sTurboTick = true;
     sTickBehind = std::uint32_t(ahead);
     sTickFrom = sReader.Step();
-    return std::clamp(ahead - kLiveFastFrom, 1, kTurboMostSteps);
+    return std::clamp(ahead - kLiveCushion, 1, kTurboMostSteps);
 }
 
 // The replay ends: at its end, or once its last step played.
@@ -1056,10 +1065,16 @@ int mscharged_tweak_replay_extra_updates(void)
     if (!ahead)
     {
         SetTurbo(false);
+        if (!sLiveBuffering && !complete)
+        {
+            char line[96];
+            std::snprintf(line, sizeof line, "the stream ran out at step %u: waits for a second of it", sReader.Step());
+            Log(line);
+        }
         sLiveBuffering = true;
         return complete ? 0 : -1; // its end (the router's read ends the replay), or waits
     }
-    if (sLiveBuffering && ahead < kLiveBufferSteps && !complete) return -1;
+    if (sLiveBuffering && ahead < kLiveRefill && !complete) return -1;
     sLiveBuffering = false;
     if (loadOverdue) SetTurbo(false, TurboEnd::Loading);
     else if (speed < 0 || ahead < kTurboUntil) SetTurbo(false, speed < 0 ? TurboEnd::Paused : TurboEnd::CaughtUp);
@@ -1069,12 +1084,32 @@ int mscharged_tweak_replay_extra_updates(void)
         sEffectsSpeed = 0.0f;
         return TurboTick(ahead) - 1;
     }
+    // One step a tick (the viewer's speed keys are a file replay's): the
+    // pace follows the stream through the clock (mscharged_tweak_replay_rate).
     int steps = extra + 1;
-    if (speed >= 0) steps = std::max(steps, ahead > kLiveFastFrom ? 2 : 1);
     if (loadOverdue) steps = std::min(steps, 1);
     steps = std::min(steps, ahead);
     sEffectsSpeed = float(std::max(steps, 1));
     return steps - 1;
+}
+
+float mscharged_tweak_replay_rate(void)
+{
+    // Only a live replay's clock: every other match runs as it always did.
+    if (!sLiveReplay) return 1.0f;
+    float want = 1.0f;
+    if (mscharged_tweak_replay_playing() && !sTurbo && !sLiveBuffering
+        && !sLiveComplete.load(std::memory_order_relaxed))
+    {
+        const int ahead = int(std::min(sStatus.behind, 100000u));
+        want = ahead < kLiveCushion
+            ? 1.0f - (1.0f - kLiveSlowest) * float(kLiveCushion - ahead) / float(kLiveCushion)
+            : std::min(kLiveFastest,
+                       1.0f + (kLiveFastest - 1.0f) * float(ahead - kLiveCushion) / float(2 * kLiveCushion));
+    }
+    // Eased over a second or so, so that the pace changes unnoticed.
+    sLiveRate += (want - sLiveRate) * 0.04f;
+    return sLiveRate;
 }
 
 bool mscharged_tweak_replay_tick_over(void)
@@ -1577,6 +1612,7 @@ __attribute__((visibility("default"))) int charged_replay_status(ChargedReplaySt
     }
     sStatus.finished = sFinishedPlaying ? 1 : 0;
     sStatus.speed = sSpeed.load(std::memory_order_relaxed);
+    sStatus.rate = sLiveRate;
     *status = sStatus;
     return 1;
 }
