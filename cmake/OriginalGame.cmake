@@ -373,8 +373,6 @@ target_link_libraries(charged_original_game_host PRIVATE
 # Recharged's own texts (assets/lang) for its menus and messages.
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Texts.cmake")
 target_link_libraries(charged_original_game_host PRIVATE charged_texts)
-# ParseRfc3339: the end of mariostrikers.gg's season for the game's online menu.
-target_link_libraries(charged_original_game_host PRIVATE charged_players_online)
 # The game's overlay in the panel (F1, HOME): the Online and Game options tabs
 # (src/overlay, built with the launcher, through Aurora's ImGui).
 if(BUILD_TESTING)
@@ -392,6 +390,9 @@ if(TARGET charged_overlay)
         src/runtime/server_tournament.cpp)
     target_link_libraries(charged_original_game_host PRIVATE charged_overlay charged_recharged_ui charged_ui_kit
         charged_mii_head charged_match_presets)
+    # ParseRfc3339: the end of mariostrikers.gg's season for the game's online
+    # menu (with the overlay: built with the launcher, not on the Switch).
+    target_link_libraries(charged_original_game_host PRIVATE charged_players_online)
     target_compile_definitions(charged_original_game_host PRIVATE MSCHARGED_HAS_GAME_OVERLAY=1)
     if(BUILD_TESTING)
         # The profile server's tournament as the trophy room's pages show it.
