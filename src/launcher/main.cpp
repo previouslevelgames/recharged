@@ -8676,6 +8676,27 @@ private:
     // player's own Edit and Delete (pressed twice). Returns the button pressed:
     // 1 Copy, 2 Edit, 3 Delete (confirmed), 0 none.
     // `official`: the server's official rules for RANKED (ticked).
+    // The official rules' badge, as a social network's "verified" one: an
+    // eight-pointed seal in its blue with a white tick in it.
+    static void DrawVerifiedBadge(ImDrawList* draw, ImVec2 centre, float radius)
+    {
+        // Eight rounded points: the radius swells eight times around.
+        constexpr int kSteps = 64;
+        constexpr float kPi = 3.14159265f;
+        ImVec2 seal[kSteps];
+        for (int i = 0; i < kSteps; ++i)
+        {
+            const float angle = 2.0f * kPi * float(i) / kSteps;
+            const float r = radius * (0.88f + 0.12f * std::cos(8.0f * angle));
+            seal[i] = {centre.x + std::cos(angle) * r, centre.y + std::sin(angle) * r};
+        }
+        draw->AddConcavePolyFilled(seal, kSteps, IM_COL32(29, 155, 240, 255));
+        const ImVec2 tick[] = {{centre.x - 0.42f * radius, centre.y + 0.02f * radius},
+                               {centre.x - 0.12f * radius, centre.y + 0.32f * radius},
+                               {centre.x + 0.44f * radius, centre.y - 0.3f * radius}};
+        draw->AddPolyline(tick, 3, IM_COL32(255, 255, 255, 255), 0, 0.24f * radius);
+    }
+
     int PresetListRow(int id, const std::string& name, const platform::MatchRules& rules, PresetKind kind,
                       int index = -1, bool official = false)
     {
@@ -8694,8 +8715,18 @@ private:
         const float text_right = start.x + width - pad - buttons - Dp(16);
         ImGui::SetCursorScreenPos({start.x + pad + Dp(4), start.y + pad});
         TextColored(fonts.label, color::text, name.c_str());
-        // The tags after the name: the padlock's, then the official one's.
+        // After the name the official rules' badge, as a social network's
+        // "verified" one, then the padlock's tag.
         float tag_x = start.x + pad + Dp(4) + TextSize(fonts.label, name.c_str()).x + Dp(10);
+        if (official)
+        {
+            const float radius = FontSize(fonts.label) * 0.42f;
+            const ImVec2 centre{tag_x + radius - Dp(4), start.y + pad + FontSize(fonts.label) * 0.5f};
+            DrawVerifiedBadge(draw, centre, radius);
+            if (ImGui::IsMouseHoveringRect({centre.x - radius, centre.y - radius}, {centre.x + radius, centre.y + radius}))
+                ImGui::SetTooltip("%s", texts::T("match_setup.rules.official_tooltip"));
+            tag_x = centre.x + radius + Dp(10);
+        }
         if (!own)
         {
             const char* tag = kind == PresetKind::BuiltIn ? texts::T("match_setup.rules.fixed")
@@ -8712,20 +8743,6 @@ private:
             if (ImGui::IsMouseHoveringRect(tag_at, tag_end))
                 ImGui::SetTooltip("%s", kind == PresetKind::BuiltIn ? texts::T("match_setup.rules.fixed_tooltip")
                                                                     : texts::T("match_setup.rules.server_tooltip"));
-        }
-        if (official)
-        {
-            const char* tag = texts::T("match_setup.rules.official");
-            const ImVec2 size = TextSize(fonts.caption, tag);
-            const float tag_h = FontSize(fonts.caption) + Dp(6);
-            const ImVec2 tag_at{tag_x, start.y + pad + (FontSize(fonts.label) - tag_h) * 0.5f};
-            const ImVec2 tag_end{tag_at.x + Dp(22) + size.x + Dp(8), tag_at.y + tag_h};
-            draw->AddRectFilled(tag_at, tag_end, Col(color::success, 0.14f), tag_h * 0.5f);
-            DrawIcon(draw, Icon::Check, {tag_at.x + Dp(12), tag_at.y + tag_h * 0.5f}, Dp(12), Col(color::success));
-            DrawLabel(draw, fonts.caption, {tag_at.x + Dp(22), tag_at.y + (tag_h - size.y) * 0.5f},
-                      Col(color::success), tag);
-            if (ImGui::IsMouseHoveringRect(tag_at, tag_end))
-                ImGui::SetTooltip("%s", texts::T("match_setup.rules.official_tooltip"));
         }
         // The rules, as chips that wrap.
         const auto chips = RuleChips(rules);
