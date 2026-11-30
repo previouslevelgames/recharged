@@ -130,6 +130,10 @@ Bytes Record(const Setup& setup, const std::vector<Packet>& packets)
 // A resumed game's start at the setup's end: whether it resumes, the goals of
 // both sides and the clock's seconds.
 constexpr std::size_t kResumeFields = 1 + 4 + 4 + 4;
+// After it, a setup without stats has their empty block (its size, 0), then
+// the series' games won when the match began.
+constexpr std::size_t kSeriesFields = 2;
+constexpr std::size_t kTailFields = 4 + kSeriesFields;
 
 // The stream as an older build wrote it: its setup without its last `count`
 // bytes.
@@ -244,7 +248,7 @@ void NetworkFields()
     // The same stream as an older build wrote it: the setup without the
     // network fields and what came after them (the count of skips, none, and
     // a resumed game's start).
-    constexpr std::size_t kNetworkFields = 1 + 4 + 4 + 8 + 4 + 2 + kResumeFields;
+    constexpr std::size_t kNetworkFields = 1 + 4 + 4 + 8 + 4 + 2 + kResumeFields + kTailFields;
     const Bytes older = WithoutSetupEnd(stream, kNetworkFields);
     Setup old;
     Require(ReadSetup(older.data(), older.size(), old, error), "an older replay's setup reads: " + error);
@@ -298,7 +302,7 @@ void CutsceneSkips()
     // A replay from before skips: its setup ends at the network fields.
     setup.skip_count = 0;
     const Bytes none = Record(setup, match);
-    const Bytes older = WithoutSetupEnd(none, 2 + kResumeFields);
+    const Bytes older = WithoutSetupEnd(none, 2 + kResumeFields + kTailFields);
     Require(ReadSetup(older.data(), older.size(), read, error) && read.skip_count == 0 && read.series_game == 2,
             "a replay from before skips has none: " + error);
     Replay(older, setup, match);
@@ -337,7 +341,7 @@ void ResumedGames()
                 && live.start_seconds == 140.5f && live.skip_count == 0,
             "a live stream's start says where the game started");
 
-    const Bytes older = WithoutSetupEnd(stream, kResumeFields);
+    const Bytes older = WithoutSetupEnd(stream, kResumeFields + kTailFields);
     Require(ReadSetup(older.data(), older.size(), read, error) && read.resumes == 0 && read.start_score[0] == 0
                 && read.start_seconds == 0.0f && read.skip_count == 1,
             "a replay from before resumed games starts from 0-0: " + error);
@@ -411,7 +415,7 @@ void Stats()
     Require(ReadSetup(none.data(), none.size(), read, error) && !read.stats.kept,
             "a replay without stats reads none: " + error);
     Replay(none, plain, match);
-    const std::size_t block_at = 8 + (std::size_t(none[4]) | std::size_t(none[5]) << 8);
+    const std::size_t block_at = 8 + (std::size_t(none[4]) | std::size_t(none[5]) << 8) - kTailFields;
 
     // A stats block of a later version, and one that claims too many
     // moments: left out, the rest reads.
@@ -451,6 +455,72 @@ void Stats()
     const auto plain_file = EncodeFile(unnamed, none.data(), none.size());
     Require(DecodeFileInfo(plain_file.data(), plain_file.size(), back, error) && !back.stats && back.names[0].empty(),
             "a file without stats has no names: " + error);
+}
+
+// The series' games won when the match began (a set's game 2 or 3): they
+// come back, in a live stream's start too, and after stats; a replay from
+// before them does not know them, and the rest of it reads as before.
+void SeriesStanding()
+{
+    Setup setup = MakeSetup(2, 1);
+    setup.online = 1;
+    setup.series_game = 3;
+    setup.series_won[0] = 1;
+    setup.series_won[1] = 1;
+    const auto match = MakeMatch(setup, 60, 1, 41);
+    const Bytes stream = Record(setup, match);
+    Setup read;
+    std::string error;
+    Require(ReadSetup(stream.data(), stream.size(), read, error) && read.series_won[0] == 1
+                && read.series_won[1] == 1 && !read.stats.kept,
+            "the series standing comes back: " + error);
+    Replay(stream, setup, match);
+
+    StreamWriter writer;
+    Require(writer.Begin(setup), "the writer takes a setup with a series standing");
+    Bytes start;
+    writer.StartBytes(start, true);
+    Setup live;
+    Require(ReadSetup(start.data(), start.size(), live, error) && live.series_won[0] == 1 && live.series_won[1] == 1,
+            "a live stream's start says how the series stood");
+
+    Setup counted = setup;
+    counted.stats = MakeStats();
+    counted.series_won[0] = 0;
+    counted.series_won[1] = 2;
+    const Bytes with_stats = Record(counted, match);
+    Require(ReadSetup(with_stats.data(), with_stats.size(), read, error) && read.stats.kept
+                && read.stats.event_count == 3 && read.series_won[0] == 0 && read.series_won[1] == 2,
+            "the series standing comes after the stats: " + error);
+
+    Setup unknown = setup;
+    unknown.series_won[0] = unknown.series_won[1] = -1;
+    const Bytes none = Record(unknown, match);
+    Require(ReadSetup(none.data(), none.size(), read, error) && read.series_won[0] == -1 && read.series_won[1] == -1,
+            "a standing not known stays so");
+
+    // Before the standing: a setup that ends at its stats (an empty block),
+    // and one that ends at a resumed game's start (a live stream's, before
+    // the empty block).
+    const Bytes older = WithoutSetupEnd(stream, kSeriesFields);
+    Require(ReadSetup(older.data(), older.size(), read, error) && read.series_won[0] == -1
+                && read.series_won[1] == -1 && read.series_game == 3,
+            "a replay from before it does not know it: " + error);
+    Replay(older, setup, match);
+    const Bytes oldest = WithoutSetupEnd(stream, kTailFields);
+    Require(ReadSetup(oldest.data(), oldest.size(), read, error) && read.series_won[0] == -1 && !read.stats.kept,
+            "nor one from before the empty stats block: " + error);
+    const Bytes older_stats = WithoutSetupEnd(with_stats, kSeriesFields);
+    Require(ReadSetup(older_stats.data(), older_stats.size(), read, error) && read.stats.kept
+                && read.series_won[0] == -1,
+            "a replay with stats from before it keeps its stats: " + error);
+
+    // A standing out of range is not known.
+    Bytes wild(stream);
+    const std::size_t setup_end = 8 + (std::size_t(wild[4]) | std::size_t(wild[5]) << 8);
+    wild[setup_end - 2] = 50;
+    Require(ReadSetup(wild.data(), wild.size(), read, error) && read.series_won[0] == -1 && read.series_won[1] == 1,
+            "a standing out of range is not known");
 }
 
 // A network match's live stream: written as it is played (its start as the
@@ -747,6 +817,7 @@ int main()
         CutsceneSkips();
         ResumedGames();
         Stats();
+        SeriesStanding();
         LiveStreams();
         Refusals();
         Files();

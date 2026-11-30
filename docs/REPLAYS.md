@@ -95,7 +95,9 @@ an online server of version 1.3.7 or later; with an older one it stays away.
 
 A set's games play one after the other in the same window: it never closes
 and opens again between them, so a capture in streaming software (OBS and the
-like) keeps running for the whole set. When a game ends, a results screen
+like) keeps running for the whole set. Each game counts the set's games as the
+players' game did (*WINS SERIES 2-0*), and stops at its end, as its recording
+does. When a game ends, a results screen
 covers the window: both players with their flags, the games each has won,
 the game's final score with its captains, and in turn pages of the game's
 stats (goals, shots, possession, passes, hits, steals, items) and of the set's

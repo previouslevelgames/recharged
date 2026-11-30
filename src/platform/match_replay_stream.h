@@ -214,6 +214,11 @@ struct Setup
     // The match's stats once the game counted them (the file's; a live
     // stream's start has none). Replays before them have none.
     MatchStats stats;
+    // The games each side had won in its series when the match began, as the
+    // game counted them (StatsTracker::mNumGamesWon; a set's games are one
+    // series): a replay starts its series there, so the game's own screens
+    // say the same. -1 not known (replays before them).
+    std::int8_t series_won[2] = {-1, -1};
 };
 
 // One machine's packet of a step, as the recorder reads it back.

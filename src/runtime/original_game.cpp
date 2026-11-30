@@ -4113,16 +4113,19 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // The server's count of the game, in the match's sides: a game
             // whose home side was the match's away one has its score the
             // other way round, so its captains and stats change sides too.
+            // The server's goals are the game's as both players' games
+            // reported them: they stand, also when this replay played
+            // differently from its recording.
             bool counted=false;
             if(match)
                 for(const auto& game:match->games) {
                     if(game.number!=between.game) continue;
                     counted=true;
                     if(goals[0]!=goals[1] && game.home==goals[1] && game.away==goals[0]) {
-                        std::swap(goals[0],goals[1]);
                         std::swap(captains[0],captains[1]);
                         for(auto& row:rows) std::swap(row.home,row.away);
                     }
+                    goals={game.home,game.away};
                 }
             const bool set=match && match->best_of>1;
             auto wins=match ? match->WinsBefore(between.game) : std::pair<int,int>{0,0};

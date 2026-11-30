@@ -142,15 +142,15 @@ void PutSetup(Bytes& out, const Setup& s)
     Put8(out, s.resumes);
     for (const auto value : s.start_score) i32(value);
     PutFloat(out, s.start_seconds);
-    // The stats, in a block of their own (its size first): only once the game
-    // counted them, so a live stream's start is the same as before them.
-    if (s.stats.kept)
-    {
-        Bytes stats;
-        PutStats(stats, s.stats);
-        Put32(out, std::uint32_t(stats.size()));
-        out.insert(out.end(), stats.begin(), stats.end());
-    }
+    // The stats, in a block of their own (its size first, 0 before the game
+    // counted them: a live stream's start, which both sides send alike).
+    Bytes stats;
+    if (s.stats.kept) PutStats(stats, s.stats);
+    Put32(out, std::uint32_t(stats.size()));
+    out.insert(out.end(), stats.begin(), stats.end());
+    // The series' games won when the match began (-1 not known).
+    Put8(out, std::uint8_t(s.series_won[0]));
+    Put8(out, std::uint8_t(s.series_won[1]));
 }
 
 // Reads from a bounded buffer; a read past its end fails and stays failed.
@@ -314,14 +314,22 @@ void GetSetup(Cursor& in, Setup& s)
     s.resumes = in.Get8();
     for (auto& value : s.start_score) value = i32();
     s.start_seconds = GetFloat(in);
-    // A replay without stats (before them, or a live stream's start) stops
-    // here. Damaged stats are left out: the match still plays.
+    // A replay without stats (before them, or a live stream's start before
+    // the series standing) stops here. Damaged stats are left out: the match
+    // still plays. An empty block: no stats.
     if (in.failed || in.at == in.size) return;
     const std::uint32_t size = in.Get32();
     if (in.failed || size > in.size - in.at) return;
     Cursor block{in.data + in.at, size};
-    if (!GetStats(block, s.stats)) s.stats = MatchStats{};
+    if (size && !GetStats(block, s.stats)) s.stats = MatchStats{};
     in.at += size;
+    // A replay from before the series standing stops here: not known.
+    if (in.failed || in.size - in.at < 2) return;
+    for (auto& won : s.series_won)
+    {
+        won = std::int8_t(in.Get8());
+        if (won < -1 || won > 9) won = -1;
+    }
 }
 
 bool ValidCounts(const Setup& s)

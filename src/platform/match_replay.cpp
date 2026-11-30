@@ -29,19 +29,27 @@
 #include "platform/online_match_snapshot.h"
 
 #include "Game/DB/SaveLoad.h"
+#include "Game/DB/StatsTracker.h"
 #include "Game/DB/UserOptions.h"
 #include "Game/FE/feManager.h"
+#include "Game/FE/feMusic.h"
 #include "Game/Game.h"
 #include "Game/GameInfo.h"
 #include "Game/GameSceneManager.h"
+#include "Game/InputManager.h"
+#include "Game/InputRouter.h"
 #include "Game/NetworkDebug.h"
 #include "Game/NetworkGameConfig.h"
 #include "Game/NetworkInputRecording.h"
+#include "Game/NetworkRandomSeed.h"
 #include "Game/NetworkSession.h"
+#include "Game/NetworkSync.h"
 #include "Game/NisPlayer.h"
 #include "Game/Render/Nis.h"
+#include "Game/Task/FixedUpdateTask.h"
 #include "Game/Task/GameTaskState.h"
 #include "Game/Team.h"
+#include "NL/glx/glxSwap.h"
 #include "NL/nlTask.h"
 
 #include <algorithm>
@@ -198,6 +206,24 @@ MatchStats sPlayedStats;
 // A watched set's next game was handed over (charged_next_live_replay): the
 // game leaves the finished one for its title, which starts the next.
 bool sBackToTitle = false;
+// The recording noted the series' games won as its match began (its first
+// step); the replay set them as its first step began.
+bool sSeriesNoted = false;
+bool sSeriesSet = false;
+// The game's post-game wanted to go on from the replay's match (logged once).
+bool sHeldAtEnd = false;
+// A replay's match is loaded (from its start until the game leaves it for the
+// front end); its post-game reached ContinuePostGame; a watched set's next
+// game goes on in it, as its players' game did (RematchGame), and the host's
+// looks it has waited for that. A replay copies the setup before the next.
+bool sReplayMatch = false;
+bool sAtPostGame = false;
+bool sNextInMatch = false;
+int sNextWait = 0;
+// For the log: when the replay's match ended, and when its post-game went on.
+SteadyClock::time_point sPlayEnded{}, sPostGameAt{};
+constexpr int kMostNextWait = 1800; // about 30 s of the host's frames
+Setup sPreviousSetup;
 // A live replay: its stream arrives while it plays (the host's reader thread
 // writes past sLiveSize, then publishes it), in a buffer that never moves.
 bool sLiveReplay = false;
@@ -337,7 +363,135 @@ void ResetPlay()
     sPart = -1;
     sPartTime = 0.0f;
     sPartPressed = sPartNoted = false;
+    sSeriesSet = false;
+    sHeldAtEnd = false;
     ClearSkips();
+}
+
+// The rules a replay's match plays by: the recorded tweaks (the viewer's own
+// for the look), a network match's simulation profile and a set's tweaks
+// until it ends, where a game that went on from one that broke off started
+// (tweak patch 0080; any other from 0-0), and Training's settings.
+void ApplyRules(const Setup& setup)
+{
+    mscharged::platform::SetEnabledTweaks((setup.tweaks & ~kViewerTweaks)
+                                          | (mscharged::platform::EnabledTweaks() & kViewerTweaks));
+    if (setup.sim_profile) mscharged_sim_set_profile(setup.sim_profile);
+    mscharged_competitive_replay(true, setup.set_tweaks);
+    const int scores[2] = {setup.start_score[0], setup.start_score[1]};
+    mscharged_competitive_game_resume(setup.resumes ? scores : nullptr, setup.start_seconds);
+    sReplayRules = true;
+    mscharged::platform::TrainingTweakState training;
+    training.item = setup.training_item;
+    training.item_count = setup.training_item_count;
+    training.item_giant = setup.training_item_giant != 0;
+    training.away_fielders = setup.training_away_fielders;
+    training.away_goalie = setup.training_away_goalie != 0;
+    training.away_skill = setup.training_away_skill;
+    training.play_away = setup.training_play_away != 0;
+    training.skip_goal = setup.training_skip_goal != 0;
+    mscharged::platform::SetTrainingTweakState(training);
+}
+
+// Whether `next` is the game after `previous` of one set in one match: the
+// game's players play it on in the same match (RematchGame), with what the
+// match kept from the games before (only the seed and the inputs are new).
+bool NextInMatch(const Setup& previous, const Setup& next)
+{
+    if (next.series_game != previous.series_game + 1 || previous.series_game < 1) return false;
+    if (next.stadium != previous.stadium || next.home_team != previous.home_team
+        || next.away_team != previous.away_team || next.mode != previous.mode)
+        return false;
+    for (int slot = 0; slot < 3; ++slot)
+        if (next.home_sidekicks[slot] != previous.home_sidekicks[slot]
+            || next.away_sidekicks[slot] != previous.away_sidekicks[slot])
+            return false;
+    return std::memcmp(next.settings, previous.settings, sizeof next.settings) == 0
+        && std::memcmp(next.settings_flags, previous.settings_flags, sizeof next.settings_flags) == 0
+        && std::memcmp(next.cheats, previous.cheats, sizeof next.cheats) == 0;
+}
+
+// The set's next game goes on in the replay's match where its post-game goes
+// on (ContinuePostGame): as the players' game did, but from its recording,
+// with the resets of NetworkSession::RematchGame and the recording's seed and
+// setup (PlaybackRecordedGame) in place of a new seed.
+void GoOnInMatch()
+{
+    char line[160];
+    const SteadyClock::time_point now = SteadyClock::now();
+    std::snprintf(line, sizeof line,
+                  "the set's next game goes on in this match, as its players' did (the post-game went on %.1f s "
+                  "after the last game's end, the next game %.1f s after that)",
+                  std::chrono::duration<double>(sPostGameAt - sPlayEnded).count(),
+                  std::chrono::duration<double>(now - sPostGameAt).count());
+    sNextInMatch = sAtPostGame = false;
+    sNextWait = 0;
+    StatsTracker::Instance()->ResetCurrentStats();
+    FrontEnd::ExitWinnerScreen();
+    glxSwapSetBlack(true);
+    GetFixedUpdateTask()->Reset();
+    OnInputSessionReset();
+    gNetworkInputRecording->Reset(0);
+    gNetworkSyncState->Reset(0);
+    GetInputRouter()->Reset(0);
+    gInputManager->Reset();
+    ApplyRules(sReader.GetSetup());
+    gNetworkInputRecording->mPlaybackEnabled = true;
+    sStarted = true;
+    sStatus.started = 1;
+    PlaybackRecordedGame();
+    mscharged_tweak_replay_difficulty();
+    FEMusic::StopStream();
+    g_pGame->BeginGame(true, false);
+    FrontEnd::m_bGameOver = false;
+    Log(line);
+}
+
+// The replay's match is left for the title, where the next replay starts
+// (tweak patch 0106).
+void LeaveForTitle()
+{
+    sReplayMatch = sAtPostGame = sNextInMatch = false;
+    sBackToTitle = true;
+    const nlTaskManager* tasks = nlTaskManager::m_pInstance;
+    if (tasks && (tasks->mCurrentState & (TASK_PAUSED | TASK_GAMEPLAY | TASK_REPLAY | TASK_NIS)))
+        FrontEnd::ReturnToFE();
+}
+
+// A recording's first step: the games each side had won in the series so far
+// (a set's games are one series of the game's), which its replay starts from.
+// The match's loading counts from 0-0 (StatsTracker::SetBasicGameInfoPointer),
+// after the recording began.
+void NoteSeries()
+{
+    if (sSeriesNoted) return;
+    sSeriesNoted = true;
+    const StatsTracker* tracker = StatsTracker::Instance();
+    for (int side = 0; side < 2; ++side)
+    {
+        const int won = tracker ? tracker->GetNumGamesWon(side) : -1;
+        sWriter.EditSetup().series_won[side] = std::int8_t(won >= 0 && won <= 9 ? won : -1);
+    }
+}
+
+// A replay's first step: the series as its players had it, so that the
+// game's own screens (a goal's, the winner's) count the games as they did.
+void SetSeries()
+{
+    if (sSeriesSet) return;
+    sSeriesSet = true;
+    const Setup& setup = sReader.GetSetup();
+    StatsTracker* tracker = StatsTracker::Instance();
+    if (!tracker || setup.series_won[0] < 0 || setup.series_won[1] < 0) return;
+    tracker->mNumGamesWon[0] = setup.series_won[0];
+    tracker->mNumGamesWon[1] = setup.series_won[1];
+    if (setup.series_won[0] || setup.series_won[1])
+    {
+        char line[96];
+        std::snprintf(line, sizeof line, "the series stood at %d-%d as the match began", setup.series_won[0],
+                      setup.series_won[1]);
+        Log(line);
+    }
 }
 
 std::uint64_t SeriesNumber(unsigned moduleSeries)
@@ -500,6 +654,7 @@ void FinishPlaying()
 {
     if (sFinishedPlaying) return;
     sFinishedPlaying = true;
+    sPlayEnded = SteadyClock::now();
     sTurbo = sTurboTick = false;
     sStatus.turbo = 0;
     sCatchUp = false;
@@ -653,6 +808,7 @@ void RecordNetworkStep(std::uint32_t before_frame, std::uint32_t checksum, std::
                        const NetworkStepMachine* machines)
 {
     if (!RecordingNetworkMatch()) return;
+    NoteSeries();
     for (int machine = 0; machine < machine_count; ++machine)
     {
         const NetworkStepMachine& step = machines[machine];
@@ -721,6 +877,7 @@ bool mscharged_tweak_replay_begin(int localMachine, int machineCount, unsigned i
         return false;
     }
     sWriter.Reserve(kReservedStreamBytes);
+    sSeriesNoted = false;
     StatsBegin();
     std::snprintf(line, sizeof line, "recording the match (stadium %d, captains %d and %d%s)", setup.stadium,
                   setup.home_team, setup.away_team,
@@ -745,6 +902,7 @@ void mscharged_tweak_replay_packet(int machine, unsigned short remap, unsigned i
                                    unsigned int seed, unsigned int events, unsigned int dataSize)
 {
     if (!sWriter.Active()) return;
+    NoteSeries();
     sWriteMachine = machine;
     sWriter.Header(machine, remap, checksum, frame, seed, events, dataSize);
     // The score as the match goes on (the teams are gone when it ends).
@@ -837,6 +995,7 @@ bool mscharged_tweak_replay_read_packet(int machine, unsigned int checksum, unsi
     sReadMachine = machine;
     sStatus.steps = sReader.Step();
     if (machine == 0) StatsStep();
+    SetSeries();
     if (header.checkpoint || header.frame != frame)
     {
         ++sStatus.checked;
@@ -1009,10 +1168,26 @@ bool mscharged_tweak_replay_start_waiting(void)
     return sPlaying && !sStartTaken;
 }
 
+bool mscharged_tweak_replay_post_game(void)
+{
+    if (!sReplayMatch) return false;
+    if (!sAtPostGame) sPostGameAt = SteadyClock::now();
+    sAtPostGame = true;
+    if (sNextInMatch)
+        GoOnInMatch();
+    else if (!sHeldAtEnd)
+    {
+        sHeldAtEnd = true;
+        Log("its match stays at its end until the set's next game comes (the game's post-game would go on)");
+    }
+    return true;
+}
+
 bool mscharged_tweak_replay_back_to_title(void)
 {
     const bool back = sBackToTitle;
     sBackToTitle = false;
+    if (back) sReplayMatch = false;
     return back;
 }
 
@@ -1048,27 +1223,7 @@ void mscharged_tweak_replay_start_match(void)
     // other machines' inputs coming from the recording too.
     info->SetMode(GameInfoManager::GM_FRIENDLY, false);
     g_bTrainingMatch = setup.training != 0;
-    mscharged::platform::SetEnabledTweaks((setup.tweaks & ~kViewerTweaks)
-                                          | (mscharged::platform::EnabledTweaks() & kViewerTweaks));
-    // A network match ran by its simulation profile, and a set's by the
-    // set's tweaks: the replay does too, until it ends.
-    if (setup.sim_profile) mscharged_sim_set_profile(setup.sim_profile);
-    mscharged_competitive_replay(true, setup.set_tweaks);
-    // A game that went on from one that broke off starts where it did (tweak
-    // patch 0080); any other from 0-0, whatever game this machine played last.
-    const int scores[2] = {setup.start_score[0], setup.start_score[1]};
-    mscharged_competitive_game_resume(setup.resumes ? scores : nullptr, setup.start_seconds);
-    sReplayRules = true;
-    mscharged::platform::TrainingTweakState training;
-    training.item = setup.training_item;
-    training.item_count = setup.training_item_count;
-    training.item_giant = setup.training_item_giant != 0;
-    training.away_fielders = setup.training_away_fielders;
-    training.away_goalie = setup.training_away_goalie != 0;
-    training.away_skill = setup.training_away_skill;
-    training.play_away = setup.training_play_away != 0;
-    training.skip_goal = setup.training_skip_goal != 0;
-    mscharged::platform::SetTrainingTweakState(training);
+    ApplyRules(setup);
     info->SetStadium(setup.stadium);
     info->SetTeam(0, setup.home_team);
     info->SetTeam(1, setup.away_team);
@@ -1082,6 +1237,8 @@ void mscharged_tweak_replay_start_match(void)
     gNetworkInputRecording->mPlaybackEnabled = true;
     sStarted = true;
     sStatus.started = 1;
+    sReplayMatch = true;
+    sAtPostGame = sNextInMatch = false;
     Log("starting the recorded match");
     GameSceneManager::Instance()->PushLoadingScene(true);
 }
@@ -1138,8 +1295,9 @@ bool mscharged_tweak_presentation_skip(bool inside, int part, float deltaT)
     if (!sPlaying || part < 0 || part >= kMostParts) return false;
     // Catching up in turbo (or about to, at a cutscene before its steps), a
     // live replay skips every part a player may skip: watching it would only
-    // put it further behind.
-    if (sLiveReplay && (sTurbo || LiveAhead() > kTurboFrom))
+    // put it further behind. So does the end of a set's game whose next game
+    // waits to go on in the match (the host's results cover it).
+    if (sLiveReplay && (sTurbo || sNextInMatch || LiveAhead() > kTurboFrom))
     {
         if (!sPartPressed)
         {
@@ -1294,6 +1452,7 @@ __attribute__((visibility("default"))) int charged_configure_live_replay(const v
 __attribute__((visibility("default"))) int charged_next_live_replay(const void* start, unsigned size)
 {
     if (!sLiveReplay || !sLiveBuffer || !sFinishedPlaying || !start || size > sLiveCapacity) return 0;
+    sPreviousSetup = sReader.GetSetup();
     // The finished game's rules go now (its match is not stepped any more).
     if (sReplayRules)
     {
@@ -1315,10 +1474,17 @@ __attribute__((visibility("default"))) int charged_next_live_replay(const void* 
     sArrived = sReader;
     ResetPlay();
     sStatus.live = 1;
-    sBackToTitle = true;
-    const nlTaskManager* tasks = nlTaskManager::m_pInstance;
-    if (tasks && (tasks->mCurrentState & (TASK_PAUSED | TASK_GAMEPLAY | TASK_REPLAY | TASK_NIS)))
-        FrontEnd::ReturnToFE();
+    // The set's next game in the same match goes on in it once its post-game
+    // goes on (at once when it already did); any other from the title.
+    if (sReplayMatch && NextInMatch(sPreviousSetup, sReader.GetSetup()))
+    {
+        sNextInMatch = true;
+        sNextWait = 0;
+        if (sAtPostGame) GoOnInMatch();
+        else Log("the set's next game waits for this match's post-game to go on");
+        return 1;
+    }
+    LeaveForTitle();
     Log("the set's next game: back to the title for it");
     return 1;
 }
@@ -1373,6 +1539,12 @@ __attribute__((visibility("default"))) void charged_finish_replay(void)
 __attribute__((visibility("default"))) int charged_replay_status(ChargedReplayStatus* status, unsigned size)
 {
     if (!status || size < sizeof(ChargedReplayStatus)) return 0;
+    // A next game that waits for a post-game that does not go on: from the title.
+    if (sNextInMatch && ++sNextWait >= kMostNextWait)
+    {
+        Log("this match's post-game did not go on: back to the title for the set's next game");
+        LeaveForTitle();
+    }
     // Its last step has played (between frames, so whole): a network match
     // ends there, as its game then waits for the other machine's screens
     // after the match, which a replay does not have, and asks for no more.
