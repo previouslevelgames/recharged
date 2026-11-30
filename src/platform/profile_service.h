@@ -321,7 +321,7 @@ struct RuleSet
     std::string name;
     MatchRules rules;
     std::string hash;
-    // RANKED outside a set plays by it (servers from 1.3.10; at most one is).
+    // RANKED outside a set plays by it (servers from 1.3.9; at most one is).
     bool official = false;
 };
 
