@@ -189,6 +189,16 @@ void StatsRolledBack(std::uint32_t frame)
     while (sStats.event_count && sStats.events[sStats.event_count - 1].frame > frame) --sStats.event_count;
 }
 
+MatchStats StatsSnapshot()
+{
+    if (!sRecording || !sPlayback) return MatchStats{};
+    MatchStats stats = sStats;
+    static std::uint32_t now[2][5][kStatKinds];
+    if (ReadTotals(now) && NotLess(now, sLast)) std::memcpy(stats.counts, now, sizeof now);
+    stats.kept = 1;
+    return stats;
+}
+
 MatchStats StatsFinish()
 {
     if (!sRecording) return MatchStats{};

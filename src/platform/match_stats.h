@@ -30,4 +30,8 @@ void StatsStep();
 void StatsRolledBack(std::uint32_t frame);
 // The recording ends: its stats (none when no recording was running).
 MatchStats StatsFinish();
+// What a replay's match counted so far, its totals as the game has them now
+// (none when no replay's match is counted): its results show them as its
+// match ends, before the rest of its stream has played.
+MatchStats StatsSnapshot();
 } // namespace mscharged::replay

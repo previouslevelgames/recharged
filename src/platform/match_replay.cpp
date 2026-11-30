@@ -1525,11 +1525,19 @@ __attribute__((visibility("default"))) int charged_next_live_replay(const void* 
 }
 
 // Host entry, between frames: what the game counted in the replay's match
-// (MatchStats), once it finished. Nonzero when filled.
+// (MatchStats): all of it once it finished, else so far. Nonzero when filled.
 __attribute__((visibility("default"))) int charged_replay_stats(void* out, unsigned size)
 {
-    if (!out || size != sizeof(MatchStats) || !sFinishedPlaying || !sPlayedStats.kept) return 0;
-    std::memcpy(out, &sPlayedStats, sizeof(MatchStats));
+    if (!out || size != sizeof(MatchStats)) return 0;
+    if (sFinishedPlaying && sPlayedStats.kept)
+    {
+        std::memcpy(out, &sPlayedStats, sizeof(MatchStats));
+        return 1;
+    }
+    if (!StatsPlayback()) return 0;
+    static MatchStats sSoFar;
+    sSoFar = StatsSnapshot();
+    std::memcpy(out, &sSoFar, sizeof(MatchStats));
     return 1;
 }
 

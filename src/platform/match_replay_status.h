@@ -59,8 +59,9 @@ typedef void (*ChargedFeedLiveSkipFunction)(unsigned part, unsigned after);
 // game's match as its players' did, else starts from the game's title; the
 // reader then feeds it. Nonzero when this module plays it.
 typedef int (*ChargedNextLiveReplayFunction)(const void* start, unsigned size);
-// Between frames, once a replay finished: what the game counted in its match
-// (mscharged::replay::MatchStats, `size` its size). Nonzero when filled.
+// Between frames: what the game counted in a replay's match (all of it once it
+// finished, else so far; mscharged::replay::MatchStats, `size` its size).
+// Nonzero when filled.
 typedef int (*ChargedReplayStatsFunction)(void* out, unsigned size);
 
 #ifdef __cplusplus

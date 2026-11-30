@@ -3955,6 +3955,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             bool handed=false; // the next game went to the module: its match loads
             bool failed=false; // the module took no next game
             std::chrono::steady_clock::time_point since{},loading{};
+            // The watched game reached its end (the final whistle): the
+            // results come a moment later, over the rest of its stream (the
+            // players' screens after it), which plays on unseen.
+            std::chrono::steady_clock::time_point over{};
+            bool noted=false;
             int game=0;                // the game whose results show
             std::array<int,2> goals{}; // its score as its game had it (home, away)
             std::array<int,2> captains{-1,-1};
@@ -4344,13 +4349,36 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // the window closes.
                 if(nextLiveReplay && liveFeed) {
                     const bool ended=status.finished || (liveBrokeShown && status.started && status.behind==0);
+                    // The game's end in the game itself: its results need not
+                    // wait for the players' screens after it.
+                    if(!ended && !between.handed && status.started && status.steps
+                       && between.over==std::chrono::steady_clock::time_point{}) {
+                        ChargedPresenceSnapshot game{};
+                        if(presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.in_match
+                           && game.game_state==3 /* GS_END_GAME */)
+                            between.over=now;
+                    }
+                    if(!ended && !between.handed && between.over!=std::chrono::steady_clock::time_point{}) {
+                        if(!between.noted) {
+                            between.noted=true;
+                            noteFinishedGame(status);
+                        }
+                        if(!between.shown && now-between.over>=std::chrono::seconds(3)) {
+                            between.shown=true;
+                            between.since=now;
+                        }
+                        if(between.shown) updateResults();
+                        return;
+                    }
                     if(ended) {
                         if(!replayEnded) {
                             replayEnded=now;
                             logReplayEnd(status);
                             // (Results still up from the game before: theirs go.)
                             if(between.handed) between=decltype(between){};
+                            // All of the game's stats now (those so far came at its end).
                             noteFinishedGame(status);
+                            between.noted=true;
                         }
                         if(!between.shown && now-*replayEnded>=std::chrono::seconds(3)) {
                             between.shown=true;
