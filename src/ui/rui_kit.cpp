@@ -381,8 +381,8 @@ constexpr float kPlateTop = -39.0f, kPlateBottom = 45.0f;
 ImU32 Orange(const Painter& p, int alpha = 255) { return p.Col(kOrangeR, kOrangeG, kOrangeB, alpha); }
 
 // The official rules' badge, as a social network's "verified" one: an
-// eight-pointed seal in its blue with a white tick in it, outlined as the
-// texts are. (x, y): its centre; kBadgeRoom: its room after a text.
+// eight-pointed seal in the game's orange with a dark tick in it, outlined as
+// the texts are. (x, y): its centre; kBadgeRoom: its room after a text.
 constexpr float kBadgeRadius = 13.0f, kBadgeRoom = 2.0f * kBadgeRadius + 12.0f;
 void VerifiedBadge(const Painter& p, float x, float y)
 {
@@ -398,11 +398,11 @@ void VerifiedBadge(const Painter& p, float x, float y)
         seal[i] = p.At(x + std::cos(angle) * r, y + std::sin(angle) * r);
     }
     p.draw->AddConcavePolyFilled(outline, kSteps, p.Col(4, 12, 16, 220));
-    p.draw->AddConcavePolyFilled(seal, kSteps, p.Col(29, 155, 240));
+    p.draw->AddConcavePolyFilled(seal, kSteps, Orange(p));
     const float k = kBadgeRadius;
     const ImVec2 tick[] = {p.At(x - 0.42f * k, y + 0.02f * k), p.At(x - 0.12f * k, y + 0.32f * k),
                            p.At(x + 0.44f * k, y - 0.3f * k)};
-    p.draw->AddPolyline(tick, 3, p.Col(255, 255, 255), 0, 0.24f * k * p.s);
+    p.draw->AddPolyline(tick, 3, p.Col(4, 12, 16), 0, 0.24f * k * p.s);
 }
 
 // The hover sound when the hand comes over another of a strip's items.

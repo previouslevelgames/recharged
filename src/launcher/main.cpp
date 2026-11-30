@@ -8677,7 +8677,7 @@ private:
     // 1 Copy, 2 Edit, 3 Delete (confirmed), 0 none.
     // `official`: the server's official rules for RANKED (ticked).
     // The official rules' badge, as a social network's "verified" one: an
-    // eight-pointed seal in its blue with a white tick in it.
+    // eight-pointed seal in the game's orange with a dark tick in it.
     static void DrawVerifiedBadge(ImDrawList* draw, ImVec2 centre, float radius)
     {
         // Eight rounded points: the radius swells eight times around.
@@ -8690,11 +8690,11 @@ private:
             const float r = radius * (0.88f + 0.12f * std::cos(8.0f * angle));
             seal[i] = {centre.x + std::cos(angle) * r, centre.y + std::sin(angle) * r};
         }
-        draw->AddConcavePolyFilled(seal, kSteps, IM_COL32(29, 155, 240, 255));
+        draw->AddConcavePolyFilled(seal, kSteps, IM_COL32(255, 186, 24, 255));
         const ImVec2 tick[] = {{centre.x - 0.42f * radius, centre.y + 0.02f * radius},
                                {centre.x - 0.12f * radius, centre.y + 0.32f * radius},
                                {centre.x + 0.44f * radius, centre.y - 0.3f * radius}};
-        draw->AddPolyline(tick, 3, IM_COL32(255, 255, 255, 255), 0, 0.24f * radius);
+        draw->AddPolyline(tick, 3, IM_COL32(4, 12, 16, 255), 0, 0.24f * radius);
     }
 
     int PresetListRow(int id, const std::string& name, const platform::MatchRules& rules, PresetKind kind,
