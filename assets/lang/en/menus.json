@@ -674,6 +674,8 @@
     "watch_over": "The match is over",
     "watch_broke_off": "The match's stream broke off",
     "watch_set_game": "GAME {{game}} · BEST OF {{best_of}}",
+    "replay_sound_off": "Sound off (M turns it on)",
+    "replay_sound_on": "Sound on",
     "watch_results_game": "GAME {{game}}",
     "watch_results_final": "FINAL",
     "watch_results_final_set": "FINAL · BEST OF {{best_of}}",

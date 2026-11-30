@@ -177,6 +177,11 @@ std::atomic<ChargedSetReplaySpeedFunction> sReplaySpeedSetter{nullptr};
 std::atomic<int> sReplaySpeed{0};
 // O presses while a replay plays: a watched match's players and set shown or hidden.
 std::atomic<int> sPlayersToggles{0};
+// M presses while a replay plays: its sound off or on again (for this window).
+std::atomic<int> sSoundToggles{0};
+// A match watched live (spectator mode): it plays as the stream comes, so it
+// has no speed keys, nor a pause.
+std::atomic<bool> sReplayLive{false};
 // Clicks on the CANCEL of the box that shows what the player waits for (taken
 // out of the game's events by the hotkey filter), for the host loop.
 std::atomic<int> sStatusCancels{0};
@@ -207,11 +212,13 @@ void ConfigureTraining(void* module,const mscharged::Settings& s)
 constexpr unsigned kReplayViewerTweaks=mscharged::GameTweakBit(mscharged::GameTweak::SkipIntro)
     |mscharged::GameTweakBit(mscharged::GameTweak::FastMenus)|mscharged::GameTweakBit(mscharged::GameTweak::NoHud)
     |mscharged::GameTweakBit(mscharged::GameTweak::OverrideRetailMenus);
-// A replay's speed keys: Ctrl+Right faster, Ctrl+Left slower, and from
-// normal speed paused. Left out of the docs and the on-screen hint on purpose
-// (owner, 2026-11-29): viewers who don't know them can't pause a watched match
-// by accident, so no plain arrows and no D-pad. O shows or hides the players
-// of a match watched from the online server.
+// A replay's keys: O shows or hides the players of a match watched from the
+// online server, M turns the sound off and on. A replay from a file also has
+// speed keys: Ctrl+Right faster, Ctrl+Left slower, and from normal speed
+// paused. Left out of the docs and the on-screen hint on purpose (owner,
+// 2026-11-29): viewers who don't know them can't pause a watched match by
+// accident, so no plain arrows and no D-pad. A match watched live has none
+// (owner, 2026-11-30): it plays the stream as well as it can, only O and M.
 bool SDLCALL ReplaySpeedKeys(void*,SDL_Event* event) {
     const auto setter=sReplaySpeedSetter.load();
     if(!setter)return true;
@@ -219,9 +226,10 @@ bool SDLCALL ReplaySpeedKeys(void*,SDL_Event* event) {
     if(event->type==SDL_EVENT_KEY_DOWN && !event->key.repeat
        && !(event->key.mod&(SDL_KMOD_ALT|SDL_KMOD_GUI|SDL_KMOD_SHIFT))) {
         const bool ctrl=(event->key.mod&SDL_KMOD_CTRL)!=0;
-        if(ctrl && event->key.scancode==SDL_SCANCODE_RIGHT)step=1;
-        else if(ctrl && event->key.scancode==SDL_SCANCODE_LEFT)step=-1;
+        if(ctrl && !sReplayLive.load() && event->key.scancode==SDL_SCANCODE_RIGHT)step=1;
+        else if(ctrl && !sReplayLive.load() && event->key.scancode==SDL_SCANCODE_LEFT)step=-1;
         else if(!ctrl && event->key.scancode==SDL_SCANCODE_O)sPlayersToggles.fetch_add(1);
+        else if(!ctrl && event->key.scancode==SDL_SCANCODE_M)sSoundToggles.fetch_add(1);
     }
     if(step) {
         const int speed=std::clamp(sReplaySpeed.load()+step,-1,2);
@@ -972,8 +980,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // The sound's volume, off while a replay plays faster than real time
         // (replaySoundHeld): its sound would only rush along.
         bool replaySoundHeld=false;
+        // M while a replay plays turns its sound off, for this window only.
+        bool replayMuted=false;
         auto applyVolume=[&] {
-            mscharged::platform::SetNativeAIOutputGain(launch.settings.mute || replaySoundHeld ? 0.0f :
+            mscharged::platform::SetNativeAIOutputGain(launch.settings.mute || replaySoundHeld || replayMuted ? 0.0f :
                 float(launch.settings.master_volume)/100.0f);
         };
         applyVolume();
@@ -1432,6 +1442,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 liveWatch->Feed(feedLive,feedSkip);
                 liveFeed=feedLive;
                 liveSkip=feedSkip;
+                sReplayLive=true;
                 sReplaySpeedSetter=reinterpret_cast<ChargedSetReplaySpeedFunction>(
                     mscharged::platform::FindNativeModuleSymbol(module,"charged_set_replay_speed"));
                 SDL_AddEventWatch(ReplaySpeedKeys,nullptr);
@@ -3865,6 +3876,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         std::optional<std::chrono::steady_clock::time_point> replayEnded,replayHintUntil;
         int replaySpeedShown=-1;
         bool replayStepsSeen=false,replayDiffersShown=false,replayQuit=false;
+        int replaySoundToggles=0; // M presses taken
         // A live match: catching up shown as it changes; at a game's end the
         // next one, or the match's end.
         bool liveCatchingUp=false,liveWaitingShown=false,liveBrokeShown=false;
@@ -4195,6 +4207,20 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             ChargedReplayStatus status{};
             if(!replayStatus(&status,sizeof status))return;
             const auto now=std::chrono::steady_clock::now();
+            // M: the sound off, or on again; a message says which.
+            if(const int toggles=sSoundToggles.load(); toggles!=replaySoundToggles) {
+                const bool flip=((toggles-replaySoundToggles)&1)!=0;
+                replaySoundToggles=toggles;
+                if(flip) {
+                    replayMuted=!replayMuted;
+                    applyVolume();
+                    if(hostOverlay)
+                        hostOverlay->ShowMessage(texts::T(replayMuted ? "menus.messages.replay_sound_off"
+                                                                      : "menus.messages.replay_sound_on"),now);
+                    mscharged::platform::SessionLogLine(std::string("Replay: the sound ")
+                                                        +(replayMuted ? "is off" : "is on again")+" (M)");
+                }
+            }
 #ifdef MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE
             observePlayers(now);
 #endif

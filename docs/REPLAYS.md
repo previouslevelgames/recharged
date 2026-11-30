@@ -50,7 +50,9 @@ If you have unsaved changes in the launcher, it asks about them first, as
 **Play** does.
 
 The game goes straight into the match, without the menus. While it plays,
-**O** hides or shows the players of a match from the online server. When the
+**O** hides or shows the players of a match from the online server, and **M**
+turns the sound off and on again (for that window only: your sound settings
+stay as they are). When the
 replay ends, *Replay finished* appears and the game closes a few seconds later; close the window to stop sooner. A replay started
 from a file does not open the launcher again. A match watched live is the
 exception: its window stays open with the results (see below).
@@ -99,7 +101,9 @@ the game's final score with its captains, and in turn pages of the game's
 stats (goals, shots, possession, passes, hits, steals, items) and of the set's
 games so far. It says what comes next (*Waiting for game 2*); as the next game
 begins, its loading shows and the match plays on. The sound is off while the
-results show.
+results show. A match watched live plays the stream as smoothly as it can: it
+has no keys of its own but **O** and **M**, so it cannot be paused or sped up.
+**M** is handy when the stream has music or commentary of its own.
 
 After the set's last game the results stay, with the winner of the set, until
 you close the window. If the connection to the server breaks, the results of
