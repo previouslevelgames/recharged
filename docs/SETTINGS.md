@@ -534,6 +534,8 @@ replays** is `record`.
 record = true   # false keeps no replays on this PC
 keep = 100      # the newest 100 stay, older ones are deleted; 0 keeps all
 show_players = true  # a watched online match shows its players (O switches it)
+results_stats = true   # a watched set's results also show the game's stats
+results_motion = true  # the results' pages fly in; false shows them still
 ```
 
 Online games go to the server whatever `record` says: it streams them to

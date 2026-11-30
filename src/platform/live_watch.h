@@ -9,6 +9,7 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <functional>
 #include <mutex>
@@ -86,10 +87,16 @@ public:
     bool WaitForGame(std::chrono::milliseconds timeout, int& game, std::vector<std::uint8_t>& start,
                      std::string& error);
     // From now on the game's further bytes go to `feed` (the module's), from
-    // the reader's thread; the bytes WaitForGame gave are not given again.
-    // The parts of cutscenes its players skipped go to `skip`, those that came
-    // before too.
+    // the reader's thread; the bytes WaitForGame (or TakeNextGame) gave are
+    // not given again. The parts of cutscenes its players skipped go to
+    // `skip`, those that came before too.
     void Feed(ChargedFeedLiveReplayFunction feed, ChargedFeedLiveSkipFunction skip = nullptr);
+    // The match's next game, once its start (its stream's setup) has arrived:
+    // from now on the game followed, its number and its bytes so far (the
+    // server streams a set's games one after the other on the connection, so
+    // the spectator goes on watching in the same window). Its further bytes
+    // wait until Feed. False while none has.
+    bool TakeNextGame(int& game, std::vector<std::uint8_t>& start);
     // A later game of the match began; the match is over (the server ended
     // the stream); the connection broke or the server refused it.
     bool NextGame() const { return next_game_; }
@@ -116,6 +123,16 @@ private:
     ChargedFeedLiveSkipFunction skip_ = nullptr;
     // The game's skips (part, when) before Feed.
     std::vector<std::pair<unsigned, unsigned>> skips_;
+    // Later games of the match that began while this one was followed, in
+    // order: their numbers, bytes and skips so far, and whether complete.
+    struct Later
+    {
+        int game = 0;
+        std::vector<std::uint8_t> bytes;
+        std::vector<std::pair<unsigned, unsigned>> skips;
+        bool complete = false;
+    };
+    std::deque<Later> later_;
     std::string error_;
     std::atomic<bool> next_game_{false};
     std::atomic<bool> over_{false};

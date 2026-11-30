@@ -17,9 +17,12 @@
 
 namespace mscharged::replay
 {
-// A match's recording begins: no moments yet, the names and the field as the
-// game has them now.
-void StatsBegin();
+// A match's recording begins, or the match of a replay that plays
+// (`playback`: a spectator's results show them): no moments yet, the names
+// and the field as the game has them now.
+void StatsBegin(bool playback = false);
+// The stats count a replay's match (StatsBegin(true)) until StatsFinish.
+bool StatsPlayback();
 // After each recorded step: the totals as the game counts them now.
 void StatsStep();
 // The rollback went back to the save after step `frame` (the fixed update's

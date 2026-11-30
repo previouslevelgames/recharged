@@ -30,6 +30,7 @@
 
 #include "Game/DB/SaveLoad.h"
 #include "Game/DB/UserOptions.h"
+#include "Game/FE/feManager.h"
 #include "Game/Game.h"
 #include "Game/GameInfo.h"
 #include "Game/GameSceneManager.h"
@@ -39,7 +40,9 @@
 #include "Game/NetworkSession.h"
 #include "Game/NisPlayer.h"
 #include "Game/Render/Nis.h"
+#include "Game/Task/GameTaskState.h"
 #include "Game/Team.h"
+#include "NL/nlTask.h"
 
 #include <algorithm>
 #include <atomic>
@@ -189,6 +192,12 @@ ChargedReplayStatus sStatus{};
 // A replay set the match's simulation profile and the set's tweaks: put the
 // module's own back at its end.
 bool sReplayRules = false;
+// What the game counted in the replay's match (tweak patch 0085), once it
+// finished; `kept` 0 before.
+MatchStats sPlayedStats;
+// A watched set's next game was handed over (charged_next_live_replay): the
+// game leaves the finished one for its title, which starts the next.
+bool sBackToTitle = false;
 // A live replay: its stream arrives while it plays (the host's reader thread
 // writes past sLiveSize, then publishes it), in a buffer that never moves.
 bool sLiveReplay = false;
@@ -303,6 +312,32 @@ void Log(const char* text)
 void SetError(const std::string& error)
 {
     std::snprintf(sStatus.error, sizeof sStatus.error, "%s", error.c_str());
+}
+
+// A replay was handed over (sReader holds it): nothing of it has played yet.
+void ResetPlay()
+{
+    sPlaying = true;
+    sStartTaken = sStarted = sFinishedPlaying = false;
+    sReadMachine = 0;
+    sStatus = ChargedReplayStatus{};
+    sStatus.playing = 1;
+    sPlayedStats = MatchStats{};
+    sLiveBuffering = true;
+    sProgressStep = 0;
+    sStalledFrames = 0;
+    sLoadWait = 0;
+    sTurbo = sCatchUp = sHidesMatch = false;
+    sTickBehind = sTickFrom = 0;
+    sTurboTime = 0.0;
+    sStepEnded = {};
+    sTurboTick = false;
+    sEffectsStep = 0;
+    sEffectsSpeed = 1.0f;
+    sPart = -1;
+    sPartTime = 0.0f;
+    sPartPressed = sPartNoted = false;
+    ClearSkips();
 }
 
 std::uint64_t SeriesNumber(unsigned moduleSeries)
@@ -469,6 +504,7 @@ void FinishPlaying()
     sStatus.turbo = 0;
     sCatchUp = false;
     UpdateHidesMatch();
+    if (StatsPlayback()) sPlayedStats = StatsFinish();
     mscharged::platform::ReportParallelPosing();
     char line[200];
     std::snprintf(line, sizeof line, "played %u steps, %u of %u checksums matched%s%s", sReader.Step(),
@@ -481,7 +517,8 @@ void FinishPlaying()
 void FinishRecording()
 {
     // The match's stats (none when nothing was recorded): the file keeps them.
-    MatchStats stats = StatsFinish();
+    // Those of a replay that plays are its own (FinishPlaying).
+    MatchStats stats = StatsPlayback() ? MatchStats{} : StatsFinish();
     if (sNetwork && sLiveBegun)
     {
         sWriter.Settle();
@@ -781,6 +818,8 @@ bool mscharged_tweak_replay_read_start(unsigned int* seed, int* localMachine, in
     *localMachine = setup.local_machine;
     *machineCount = setup.machine_count;
     for (int machine = 0; machine < kMaxMachines; ++machine) playerCounts[machine] = setup.player_counts[machine];
+    // What the game counts in the match, for a spectator's results.
+    StatsBegin(true);
     return true;
 }
 
@@ -797,6 +836,7 @@ bool mscharged_tweak_replay_read_packet(int machine, unsigned int checksum, unsi
     }
     sReadMachine = machine;
     sStatus.steps = sReader.Step();
+    if (machine == 0) StatsStep();
     if (header.checkpoint || header.frame != frame)
     {
         ++sStatus.checked;
@@ -962,6 +1002,18 @@ bool mscharged_tweak_take_replay_start(void)
     if (!sPlaying || sStartTaken) return false;
     sStartTaken = true;
     return true;
+}
+
+bool mscharged_tweak_replay_start_waiting(void)
+{
+    return sPlaying && !sStartTaken;
+}
+
+bool mscharged_tweak_replay_back_to_title(void)
+{
+    const bool back = sBackToTitle;
+    sBackToTitle = false;
+    return back;
 }
 
 void mscharged_tweak_replay_start_match(void)
@@ -1171,12 +1223,8 @@ __attribute__((visibility("default"))) int charged_configure_replay(const void* 
         sPlaying = false;
         return 0;
     }
-    sPlaying = true;
-    sStartTaken = sStarted = sFinishedPlaying = false;
-    sStatus = ChargedReplayStatus{};
-    sStatus.playing = 1;
+    ResetPlay();
     sStatus.total = sReader.GetSetup().steps;
-    ClearSkips();
     const Setup& setup = sReader.GetSetup();
     for (unsigned n = 0; n < setup.skip_count; ++n) NoteSkip(setup.skips[n].section, setup.skips[n].after);
     return 1;
@@ -1233,12 +1281,54 @@ __attribute__((visibility("default"))) int charged_configure_live_replay(const v
     }
     sArrived = sReader;
     sLiveReplay = true;
-    sPlaying = true;
-    sStartTaken = sStarted = sFinishedPlaying = false;
-    sStatus = ChargedReplayStatus{};
-    sStatus.playing = 1;
+    ResetPlay();
     sStatus.live = 1;
-    ClearSkips();
+    return 1;
+}
+
+// Host entry, between frames: the next game of the set a live replay watches
+// (its stream's first bytes, at least its setup), once the last one finished.
+// The finished game's match is left for the title (FrontEnd::ReturnToFE, as
+// the demo match goes back), which starts the next as it started the first;
+// the reader thread feeds it from then on. Nonzero when this module plays it.
+__attribute__((visibility("default"))) int charged_next_live_replay(const void* start, unsigned size)
+{
+    if (!sLiveReplay || !sLiveBuffer || !sFinishedPlaying || !start || size > sLiveCapacity) return 0;
+    // The finished game's rules go now (its match is not stepped any more).
+    if (sReplayRules)
+    {
+        mscharged_sim_reset_profile();
+        mscharged_competitive_replay(false, 0);
+        mscharged_competitive_game_resume(nullptr, 0.0f);
+        sReplayRules = false;
+    }
+    std::memcpy(sLiveBuffer, start, size);
+    sLiveComplete.store(false, std::memory_order_release);
+    sLiveSize.store(size, std::memory_order_release);
+    std::string error;
+    if (!sReader.Open(sLiveBuffer, size, error))
+    {
+        SetError(error);
+        sPlaying = false;
+        return 0;
+    }
+    sArrived = sReader;
+    ResetPlay();
+    sStatus.live = 1;
+    sBackToTitle = true;
+    const nlTaskManager* tasks = nlTaskManager::m_pInstance;
+    if (tasks && (tasks->mCurrentState & (TASK_PAUSED | TASK_GAMEPLAY | TASK_REPLAY | TASK_NIS)))
+        FrontEnd::ReturnToFE();
+    Log("the set's next game: back to the title for it");
+    return 1;
+}
+
+// Host entry, between frames: what the game counted in the replay's match
+// (MatchStats), once it finished. Nonzero when filled.
+__attribute__((visibility("default"))) int charged_replay_stats(void* out, unsigned size)
+{
+    if (!out || size != sizeof(MatchStats) || !sFinishedPlaying || !sPlayedStats.kept) return 0;
+    std::memcpy(out, &sPlayedStats, sizeof(MatchStats));
     return 1;
 }
 

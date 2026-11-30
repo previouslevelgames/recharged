@@ -686,6 +686,56 @@ void Watching()
                 "the game's skipped parts, in order, once");
     }
 
+    // A set watched in one window: game 1 to its end, then game 2 on the same
+    // connection, its start, skips and bytes kept until it is taken, and game
+    // 3, which begins without game 2's end (a stream that broke off): game 2
+    // ends there.
+    {
+        const std::string steps1 = steps.substr(0, 100), steps2 = Bytes(3000, 12);
+        const std::string body = Frame(1, GameNumber(1)) + Frame(2, begin) + Frame(2, steps1) + Frame(3, "")
+            + Frame(1, GameNumber(2)) + Frame(4, Skip(5, 40)) + Frame(2, begin.substr(0, 7))
+            + Frame(2, begin.substr(7)) + Frame(0, "") + Frame(2, steps2) + Frame(1, GameNumber(3))
+            + Frame(2, begin) + Frame(2, "abc") + Frame(3, "");
+        FakeServer server([&](const Received&, bool) { return Chunked(body); });
+        WatchTicket watch;
+        watch.match = 12;
+        watch.ticket = "00ff";
+        LiveWatch live(server.Address(), watch, nullptr);
+        const auto fresh = [] {
+            std::lock_guard lock(sFedMutex);
+            sFed.clear();
+            sFedComplete = false;
+            sSkipsFed.clear();
+        };
+        const auto fed = [] {
+            std::lock_guard lock(sFedMutex);
+            return sFed;
+        };
+        fresh();
+        int game = 0;
+        std::vector<std::uint8_t> got;
+        Require(live.WaitForGame(5s, game, got, error) && game == 1, "game 1: " + error);
+        live.Feed(Feed, FeedSkip);
+        Require(WaitUntil([&] { return live.Over(); }), "the match's end");
+        Require(std::string(got.begin(), got.end()) + fed() == begin + steps1 && sFedComplete,
+                "game 1 whole, and its end");
+        Require(live.NextGame() && !live.Failed(), "a next game waits");
+        fresh();
+        Require(live.TakeNextGame(game, got) && game == 2, "game 2 is taken");
+        Require(fed().empty() && sSkipsFed.empty(), "nothing of it is fed before its feed");
+        live.Feed(Feed, FeedSkip);
+        Require(std::string(got.begin(), got.end()) + fed() == begin + steps2, "game 2 whole, from its first byte");
+        Require(sFedComplete && sSkipsFed == std::vector<std::pair<unsigned, unsigned>>{{5, 40}},
+                "its skip, and its end where game 3 began");
+        Require(live.NextGame(), "game 3 waits");
+        fresh();
+        Require(live.TakeNextGame(game, got) && game == 3, "game 3 is taken");
+        live.Feed(Feed, FeedSkip);
+        Require(std::string(got.begin(), got.end()) + fed() == begin + "abc" && sFedComplete && sSkipsFed.empty(),
+                "game 3 whole, its end, no skips of game 2");
+        Require(!live.NextGame() && !live.TakeNextGame(game, got), "no game after it");
+    }
+
     // A ticket naming a game: the server's kept replay of it, and the match's
     // next kept game; a game it does not keep says so.
     {

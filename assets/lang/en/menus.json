@@ -673,7 +673,21 @@
     "watch_next_game": "The next game begins: following the match",
     "watch_over": "The match is over",
     "watch_broke_off": "The match's stream broke off",
-    "watch_set_game": "GAME {{game}} · BEST OF {{best_of}}"
+    "watch_set_game": "GAME {{game}} · BEST OF {{best_of}}",
+    "watch_results_game": "GAME {{game}}",
+    "watch_results_final": "FINAL",
+    "watch_results_final_set": "FINAL · BEST OF {{best_of}}",
+    "watch_results_won": "{{name}} WINS",
+    "watch_results_set_won": "{{name}} WINS THE SET {{wins}}–{{other}}",
+    "watch_results_waiting": "Waiting for game {{game}}",
+    "watch_results_waiting_any": "Waiting for the next game",
+    "watch_results_loading": "Game {{game}} is starting",
+    "watch_results_score": "FINAL SCORE",
+    "watch_results_score_game": "GAME {{game}} · FINAL SCORE",
+    "watch_results_stats": "MATCH STATS",
+    "watch_results_stats_game": "GAME {{game}} · MATCH STATS",
+    "watch_results_set": "THE SET · BEST OF {{best_of}}",
+    "watch_results_game_label": "GAME {{game}}"
   },
   "notices": {
     "challenge_sent": "Challenge sent",

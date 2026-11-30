@@ -111,6 +111,48 @@ public:
         bool operator==(const Scorebug&) const = default;
     };
     void SetScorebug(std::optional<Scorebug> scorebug);
+    // A watched match between its games and after its last: a screen over the
+    // whole picture (the finished game stands, or the next loads, behind it).
+    // At the top its title, both players with their flags and in a set the
+    // games each has won; under them pages in turn: the last game's score
+    // with its captains, its stats side by side, and the set's games. With
+    // `motion` each page's parts fly in. Over it only messages and the
+    // performance numbers. None hides it.
+    struct Results {
+        struct Side {
+            std::string name;    // the player, else the captain
+            std::string country; // two capital letters, or empty
+            std::string captain; // the last game's captain, or empty
+            int goals = 0;       // in the last game
+            int wins = 0;        // games won in the set
+            bool operator==(const Side&) const = default;
+        };
+        Side home, away;
+        bool set = false;      // a set of more games: the games won show
+        std::string title;     // gold, at the top
+        std::string headline;  // under the players: the set's winner, or empty
+        std::string status;    // at the bottom: what comes next
+        std::string score_title; // the score page's
+        struct Row {
+            std::string label;
+            int home = 0, away = 0;
+            bool percent = false;
+            bool operator==(const Row&) const = default;
+        };
+        std::string stats_title;
+        std::vector<Row> stats; // the stats page; none: no such page
+        struct Game {
+            std::string label;  // which game
+            int home = 0, away = 0;
+            bool operator==(const Game&) const = default;
+        };
+        std::string set_title;
+        std::vector<Game> games; // the set's page; none: no such page
+        bool motion = true;
+        Clock::time_point since{}; // when it came up: its pages turn from then
+        bool operator==(const Results&) const = default;
+    };
+    void SetResults(std::optional<Results> results);
     // The flags' atlas (overlay/flags.h) for the scorebug; without it a
     // country shows as its letters.
     void SetFlagAtlas(void* texture) { flagAtlas_ = texture; }
@@ -126,6 +168,8 @@ private:
     void BuildFonts(float size, float menuScale);
     void DrawCatchUp(const CatchUp& catchUp, std::uint32_t surface_width, std::uint32_t surface_height, float size);
     void DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_width, std::uint32_t surface_height, float size);
+    void DrawResults(const Results& results, std::uint32_t surface_width, std::uint32_t surface_height, float size,
+                     Clock::time_point now);
 
     std::optional<OverlayCorner> performance_;
     std::optional<platform::SystemUsageMonitor> usage_;
@@ -139,6 +183,8 @@ private:
     std::optional<std::array<float, 4>> statusAction_;
     std::optional<CatchUp> catchUp_, shownCatchUp_;
     std::optional<Scorebug> scorebug_, shownScorebug_;
+    std::optional<Results> results_, shownResults_;
+    int shownResultsPage_ = -1;
     void* flagAtlas_ = nullptr, *shownFlagAtlas_ = nullptr;
     HostMenus* menus_ = nullptr;
     bool shownMenus_ = false;
@@ -158,6 +204,10 @@ private:
     ImFont* catchUpFont_ = nullptr; // the catch-up screen's score
     ImFont* scorebugName_ = nullptr;   // the scorebug's names
     ImFont* scorebugNumber_ = nullptr; // and its games won (bold)
+    ImFont* resultsName_ = nullptr;    // the results screen's names
+    ImFont* resultsRow_ = nullptr;     // its captains and stats' labels
+    ImFont* resultsNumber_ = nullptr;  // its games won and stats (bold)
+    ImFont* resultsScore_ = nullptr;   // its score (bold, large)
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
     // Recharged's menus' (bold): their title, plates, rows and small lines.
     ui::Fonts menuFonts_{};

@@ -33,6 +33,7 @@ unsigned gTvFormat;
 extern "C" unsigned int VIGetTvFormat(void) { return gTvFormat; }
 // Competitive play (competitive_match.cpp): no set here.
 extern "C" bool mscharged_competitive_mirror_match(void) { return false; }
+extern "C" bool mscharged_tweak_replay_start_waiting(void) { return false; }
 // The original match (Game.cpp), present while a match runs.
 class cGame;
 cGame* g_pGame;

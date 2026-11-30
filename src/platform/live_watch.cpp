@@ -285,6 +285,30 @@ void LiveWatch::Feed(ChargedFeedLiveReplayFunction feed, ChargedFeedLiveSkipFunc
     given_ = 0;
 }
 
+bool LiveWatch::TakeNextGame(int& game, std::vector<std::uint8_t>& start)
+{
+    std::lock_guard lock(mutex_);
+    if (later_.empty()) return false;
+    Later& next = later_.front();
+    mscharged::replay::Setup setup;
+    std::string unread;
+    if (next.bytes.empty() || !mscharged::replay::ReadSetup(next.bytes.data(), next.bytes.size(), setup, unread))
+        return false;
+    game_ = next.game;
+    bytes_ = std::move(next.bytes);
+    given_ = bytes_.size();
+    complete_ = next.complete;
+    skips_ = std::move(next.skips);
+    feed_ = nullptr;
+    skip_ = nullptr;
+    later_.pop_front();
+    next_game_ = !later_.empty();
+    game = game_;
+    start = bytes_;
+    if (log_) log_("Watching: game " + std::to_string(game_) + " of match " + std::to_string(ticket_.match));
+    return true;
+}
+
 void LiveWatch::Frame(std::uint8_t kind, const std::uint8_t* data, std::size_t size)
 {
     if (kind == kFrameKeepalive) return; // the server is still there
@@ -297,13 +321,44 @@ void LiveWatch::Frame(std::uint8_t kind, const std::uint8_t* data, std::size_t s
             game_ = game;
             if (log_) log_("Watching: game " + std::to_string(game) + " of match " + std::to_string(ticket_.match));
         }
-        else if (game != game_ && !next_game_)
+        else if ((later_.empty() ? game != game_ : game != later_.back().game) && later_.size() < 9)
         {
+            // The set's next game: its bytes wait until TakeNextGame. The game
+            // before it has all it will get (a stream that broke off has no
+            // end of its own): it plays to there.
+            if (later_.empty() && !complete_)
+            {
+                complete_ = true;
+                if (feed_) feed_(nullptr, 0, 1);
+            }
+            else if (!later_.empty())
+                later_.back().complete = true;
+            later_.push_back(Later{game, {}, {}, false});
             next_game_ = true;
             if (log_) log_("Watching: game " + std::to_string(game) + " began");
         }
     }
-    else if (kind == kFrameData && game_ && !next_game_)
+    else if (!later_.empty() && (kind == kFrameData || kind == kFrameSkip || kind == kFrameEnd))
+    {
+        // A later game's: kept for when it is followed.
+        Later& next = later_.back();
+        if (kind == kFrameData && !next.complete)
+        {
+            if (next.bytes.size() + size <= kMostFrame)
+                next.bytes.insert(next.bytes.end(), data, data + size);
+            else if (!failed_)
+            {
+                failed_ = true;
+                error_ = "the next game's stream is larger than a replay can take";
+                if (log_) log_("Watching: " + error_);
+            }
+        }
+        else if (kind == kFrameSkip && size >= 4 && next.skips.size() < 512)
+            next.skips.emplace_back(unsigned(data[0] | data[1] << 8), unsigned(data[2] | data[3] << 8));
+        else if (kind == kFrameEnd)
+            next.complete = true;
+    }
+    else if (kind == kFrameData && game_)
     {
         if (feed_)
         {
@@ -316,14 +371,14 @@ void LiveWatch::Frame(std::uint8_t kind, const std::uint8_t* data, std::size_t s
         else
             bytes_.insert(bytes_.end(), data, data + size);
     }
-    else if (kind == kFrameSkip && size >= 4 && game_ && !next_game_)
+    else if (kind == kFrameSkip && size >= 4 && game_)
     {
         // A player skipped a part of a cutscene: its number, and when.
         const unsigned part = data[0] | data[1] << 8, after = data[2] | data[3] << 8;
         if (skip_) skip_(part, after);
         else if (skips_.size() < 512) skips_.emplace_back(part, after);
     }
-    else if (kind == kFrameEnd && game_ && !next_game_)
+    else if (kind == kFrameEnd && game_)
     {
         complete_ = true;
         if (feed_) feed_(nullptr, 0, 1);

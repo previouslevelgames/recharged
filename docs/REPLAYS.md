@@ -52,7 +52,8 @@ If you have unsaved changes in the launcher, it asks about them first, as
 The game goes straight into the match, without the menus. While it plays,
 **O** hides or shows the players of a match from the online server. When the
 replay ends, *Replay finished* appears and the game closes a few seconds later; close the window to stop sooner. A replay started
-from a file does not open the launcher again.
+from a file does not open the launcher again. A match watched live is the
+exception: its window stays open with the results (see below).
 
 A replay never reads or writes your save. A Cup match plays back as a
 single match, so watching it does not change your Cup.
@@ -87,6 +88,25 @@ and in a set the games each has won so far, with which game of how many this
 is (*GAME 2 · BEST OF 3*). **O** hides the bar and shows it again; Recharged
 remembers it for the next games you watch (`show_players` below). The bar needs
 an online server of version 1.3.7 or later; with an older one it stays away.
+
+### Watching a whole set, or streaming it
+
+A set's games play one after the other in the same window: it never closes
+and opens again between them, so a capture in streaming software (OBS and the
+like) keeps running for the whole set. When a game ends, a results screen
+covers the window: both players with their flags, the games each has won,
+the game's final score with its captains, and in turn pages of the game's
+stats (goals, shots, possession, passes, hits, steals, items) and of the set's
+games so far. It says what comes next (*Waiting for game 2*); as the next game
+begins, its loading shows and the match plays on. The sound is off while the
+results show.
+
+After the set's last game the results stay, with the winner of the set, until
+you close the window. If the connection to the server breaks, the results of
+the last game stay too and say so.
+
+`results_stats` and `results_motion` (below) leave out the stats pages (only
+the score then) and the pages' movement (they show still).
 
 ## Match stats
 
@@ -145,6 +165,8 @@ changed it, still switches it).
 record = true   # false: no new replays are kept
 keep = 100      # the newest 100 stay, older ones are deleted; 0 keeps all
 show_players = true  # a watched online match shows its players (O switches it)
+results_stats = true   # a watched set's results also show the game's stats
+results_motion = true  # the results' pages fly in; false shows them still
 ```
 
 **Keep replays** in **Replays** is `record`. It decides only what

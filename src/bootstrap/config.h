@@ -262,6 +262,13 @@ struct Settings
     // replays.show_players: a match watched from the online server shows its
     // players and the set so far at the bottom; O switches it while watching.
     bool replays_show_players = true;
+    // replays.results_stats: between a watched set's games and after its
+    // last, the results screen also shows pages of the game's stats in turn;
+    // false shows the score alone.
+    bool replays_results_stats = true;
+    // replays.results_motion: the results screen's pages fly in; false shows
+    // them still.
+    bool replays_results_motion = true;
     // discord.rich_presence: show what is being played as the Discord status
     // (issue #71), when the Discord app runs on this computer.
     bool discord_status = true;

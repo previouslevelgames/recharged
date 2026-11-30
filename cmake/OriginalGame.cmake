@@ -405,6 +405,12 @@ else()
     target_sources(charged_original_game_host PRIVATE src/launcher/fallback_fonts.cpp)
 endif()
 # The graphics cards the menus' Advanced settings offer, as the launcher's.
+# A watched set's results show the game's stats as the Replays page counts
+# them (built with the launcher).
+if(TARGET charged_match_report)
+    target_link_libraries(charged_original_game_host PRIVATE charged_match_report)
+    target_compile_definitions(charged_original_game_host PRIVATE MSCHARGED_HAS_MATCH_REPORT=1)
+endif()
 if(TARGET charged_graphics_cards)
     target_link_libraries(charged_original_game_host PRIVATE charged_graphics_cards)
     target_compile_definitions(charged_original_game_host PRIVATE MSCHARGED_HAS_GRAPHICS_CARDS=1)

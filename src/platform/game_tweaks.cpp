@@ -369,6 +369,8 @@ unsigned long mscharged_tweak_rev1_ingame_texture_budget(unsigned long size)
 
 // Competitive play (competitive_match.cpp): the set's rules have Mirror match.
 extern "C" bool mscharged_competitive_mirror_match(void);
+// A replay waits for the title to start its match (match_replay.cpp).
+extern "C" bool mscharged_tweak_replay_start_waiting(void);
 
 bool mscharged_tweak_enabled(int tweak)
 {
@@ -558,7 +560,10 @@ bool mscharged_tweak_take_title_press(void)
 
 bool mscharged_tweak_title_pending(void)
 {
-    return !sTitlePassed && (sTrainingStart || sSetStart || mscharged_tweak_enabled(MSCHARGED_TWEAK_SKIP_INTRO));
+    // A watched set's next game waits at the title as the first did
+    // (match_replay.cpp): it passes again.
+    return (!sTitlePassed && (sTrainingStart || sSetStart || mscharged_tweak_enabled(MSCHARGED_TWEAK_SKIP_INTRO)))
+        || mscharged_tweak_replay_start_waiting();
 }
 
 int mscharged_tweak_training_item(void)

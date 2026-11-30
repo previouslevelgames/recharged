@@ -53,6 +53,13 @@ typedef int (*ChargedFeedLiveReplayFunction)(const void* data, unsigned size, in
 // From the same thread: a player skipped part `part` of a cutscene of the game,
 // `after` hundredths of a second into it (the server's word, beside the stream).
 typedef void (*ChargedFeedLiveSkipFunction)(unsigned part, unsigned after);
+// Between frames, once a live replay finished: the set's next game (its
+// stream's first bytes, at least its setup), which the game starts from its
+// title; the reader then feeds it. Nonzero when this module plays it.
+typedef int (*ChargedNextLiveReplayFunction)(const void* start, unsigned size);
+// Between frames, once a replay finished: what the game counted in its match
+// (mscharged::replay::MatchStats, `size` its size). Nonzero when filled.
+typedef int (*ChargedReplayStatsFunction)(void* out, unsigned size);
 
 #ifdef __cplusplus
 }

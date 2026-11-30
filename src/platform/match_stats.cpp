@@ -30,6 +30,8 @@ using namespace mscharged::replay;
 
 MatchStats sStats;
 bool sRecording = false;
+// The match counted is a replay's that plays, not one recorded.
+bool sPlayback = false;
 // The totals read after the last step: the match's end keeps them when the
 // game's own read less by then (the next match reset its stats).
 std::uint32_t sLast[2][5][kStatKinds];
@@ -47,7 +49,7 @@ std::uint32_t Frame()
     return task ? std::uint32_t(task->GetFrame()) : 0;
 }
 
-bool Counting() { return sRecording && !mscharged_tweak_replay_playing(); }
+bool Counting() { return sRecording && (sPlayback || !mscharged_tweak_replay_playing()); }
 
 void Utf8(const unsigned short* text, char (&out)[kMaxNameBytes])
 {
@@ -156,13 +158,14 @@ void PlaceOf(int side, int player, StatEvent& event)
 
 namespace mscharged::replay
 {
-void StatsBegin()
+void StatsBegin(bool playback)
 {
     sStats = MatchStats{};
     std::memset(sLast, 0, sizeof sLast);
     sItem = Item{};
     sStats.first_frame = Frame();
     sRecording = true;
+    sPlayback = playback;
     ReadNames();
     ReadField();
 }
@@ -175,6 +178,11 @@ void StatsStep()
     if (ReadTotals(sLast)) std::memcpy(sStats.counts, sLast, sizeof sLast);
 }
 
+bool StatsPlayback()
+{
+    return sRecording && sPlayback;
+}
+
 void StatsRolledBack(std::uint32_t frame)
 {
     if (!sRecording) return;
@@ -184,7 +192,7 @@ void StatsRolledBack(std::uint32_t frame)
 MatchStats StatsFinish()
 {
     if (!sRecording) return MatchStats{};
-    sRecording = false;
+    sRecording = sPlayback = false;
     // The last step's goal (a golden goal ends the match in its step, after
     // the step's record): the game's totals now, when they are this match's.
     static std::uint32_t now[2][5][kStatKinds];
