@@ -67,10 +67,13 @@ stay with your game), and it has no competitive play, online pages or Discord
 status of its own. On a Mac, close the game first: macOS gives the link to the
 Recharged that already runs.
 
-A match watched live (the online server's **Watch** link) plays a moment
-behind the players. When it is more than a second behind, it plays faster
-until it is live again, with the sound off. If it is more than a few seconds
-behind, it catches up as fast as your computer can: cutscenes that can be
+A match watched live (the online server's **Watch** link) plays about two
+seconds behind the players. The players' games send the match unevenly (a
+step only once both have its inputs), so it keeps those seconds in hand and
+plays a little slower or faster to stay smooth; it waits only when the match
+itself stood still for the players. When it is more than four seconds
+behind, it catches up faster with the sound off, and further behind as fast
+as your computer can: cutscenes that can be
 skipped are skipped, and the corner shows how far behind it still is and
 about when it is live. When you join a match that is already well under way
 (more than half a minute behind), a catch-up screen shows the score, how far
@@ -96,13 +99,13 @@ an online server of version 1.3.7 or later; with an older one it stays away.
 A set's games play one after the other in the same window: it never closes
 and opens again between them, so a capture in streaming software (OBS and the
 like) keeps running for the whole set. Each game counts the set's games as the
-players' game did (*WINS SERIES 2-0*), and stops at its end, as its recording
-does. When a game ends, a results screen
-covers the window: both players with their flags, the games each has won,
+players' game did (*WINS SERIES 2-0*). A few seconds after a game's final
+whistle, a results screen covers the window (the players' own screens after
+the game are of no use to a spectator): both players with their flags, the games each has won,
 the game's final score with its captains, and in turn pages of the game's
 stats (goals, shots, possession, passes, hits, steals, items) and of the set's
 games so far. It says what comes next (*Waiting for game 2*); as the next game
-begins, its loading shows and the match plays on. The sound is off while the
+begins, it goes on in the same match, as the players' did. The sound is off while the
 results show. A match watched live plays the stream as smoothly as it can: it
 has no keys of its own but **O** and **M**, so it cannot be paused or sped up.
 **M** is handy when the stream has music or commentary of its own.
