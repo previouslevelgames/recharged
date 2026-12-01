@@ -73,8 +73,20 @@ struct OnlinePanelRow
     std::string detail;    // "@discord username", or a Mii's friend code
     bool discord = false;  // a Discord friend: Discord's logo after the name
     bool is_friend = false;
-    // Add or Remove friend (Mii friend for a Mii) on their screen. Discord
-    // friends have neither: they are friends already.
+    // A friend request between the two, waiting for its answer.
+    enum class Request
+    {
+        None,
+        Sent,     // by the player: WITHDRAW REQUEST
+        Received, // from them: ACCEPT or DECLINE
+    };
+    Request request = Request::None;
+    // A Recharged player who is no friend of any kind: only friends challenge
+    // each other, so their screen has no CHALLENGE, only the friend request.
+    bool stranger = false;
+    // The friend buttons on their screen (a request's, REMOVE FRIEND, SEND
+    // FRIEND REQUEST; ADD or REMOVE FRIEND for a Mii). Discord friends have
+    // none: they are friends already.
     bool can_befriend = false;
     bool can_challenge = false; // to a set, by the player's rules
     // No challenge now: why ("In a set", "Finish your set first"; a Mii's
@@ -94,9 +106,10 @@ struct OnlinePanelSection
 {
     enum class Id
     {
-        Online,  // friends, Discord friends and Mii friends online now
-        Recent,  // the last opponents of a set who aren't friends, online or not
-        Friends, // all of the friends, online first: the player's profile, PRIVATE MATCH
+        Online,   // friends, Discord friends and Mii friends online now
+        Recent,   // the last opponents of a set who aren't friends, online or not
+        Friends,  // all of the friends, online first, then the requests the player sent
+        Requests, // the friend requests sent to the player, the latest first
         Found,   // FIND A PLAYER's players, found by name: anyone, online or not
     };
     Id id = Id::Online;
@@ -246,6 +259,9 @@ struct OnlinePanelModel
     // The friends and Discord friends with Recharged who are offline (the
     // online section's aside says so; none while the lists load).
     int friends_offline = 0;
+    // The friend requests waiting for the player's answer: the menus' ONLINE
+    // and PRIVATE MATCH say how many.
+    int friend_requests = 0;
     // What a challenge can start from (the server's rule sets, then the
     // player's presets) and the one its setup opens with: the last one used.
     std::vector<OnlinePanelPreset> presets;

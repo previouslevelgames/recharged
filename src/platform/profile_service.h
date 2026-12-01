@@ -128,16 +128,22 @@ struct ProfilePlayer
     // "auto" (that one), "none" or a country's letters.
     std::string country_detected, country_choice;
     std::optional<std::int64_t> last_online;
+    // The two are friends: each keeps the other (servers from 1.3.12; before,
+    // the player kept them).
     bool is_friend = false;
+    // A friend request between the two, waiting for its answer: "sent" by the
+    // player, "received" from them, empty for none (servers from 1.3.12).
+    std::string request;
     // Both keep each other as friends: they can write each other; their
     // messages not read yet. With chat, discord_id is theirs (empty for test
     // players).
     bool chat = false;
     // GET /api/v1/me only: available for random games (servers from 1.2.1).
     bool available = false;
-    // In the lists: they take no challenge from the player now (Do not
-    // disturb, and they keep the player as no friend; servers from 1.3.3).
-    // A Discord friend's goes through anyway (ChallengePlayer).
+    // In the lists: they take no challenge from the player now (servers from
+    // 1.3.3): from 1.3.12, only friends challenge each other; before, a
+    // player on Do not disturb took challenges from their friends only. A
+    // Discord friend's goes through anyway (ChallengePlayer).
     bool do_not_disturb = false;
     int unread = 0;
     MarioStrikersStanding mariostrikers;
@@ -278,6 +284,9 @@ struct PlayerLists
     std::vector<ProfilePlayer> recent;
     // The player's friends: online first, by name, then the last online first.
     std::vector<ProfilePlayer> friends;
+    // Friend requests waiting for an answer, the latest first: sent to the
+    // player, and sent by them (servers from 1.3.12).
+    std::vector<ProfilePlayer> requests, requests_sent;
     // The Mii profiles the player keeps as friends (servers from 1.2.1).
     std::vector<MiiProfile> mii_friends;
     // How many others are open to challenges or search (servers from 1.3.3;
@@ -734,8 +743,10 @@ public:
     TournamentPage JoinTournament(std::int64_t id);
     TournamentPage LeaveTournament(std::int64_t id);
     std::optional<ProfileMatch> TournamentReady(std::int64_t id, std::int64_t set, bool ready);
-    // The friends after adding one (by player id or Discord username) or
-    // taking one off.
+    // Befriending a player (by player id or Discord username): accepts their
+    // friend request, or sends them one (servers before 1.3.12 add them);
+    // ending what is between the two: the friendship, for both, or a request
+    // either way. The friends after it.
     std::vector<ProfilePlayer> AddFriend(std::int64_t player_id);
     // Available for random games, or not: the answer's value. 404 from a
     // server before 1.2.1.

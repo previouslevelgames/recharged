@@ -519,16 +519,34 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
     friends.rows={row("Luigi","DE",ov::Presence::Free,"Main menu",ov::Tone::Good,true,2),
                   row("Peach","FR",ov::Presence::Busy,"Domination: choosing teams",ov::Tone::Busy,true,3)};
     friends.rows[0].detail="@luigi";
+    // PRIVATE MATCH: a friend request waiting for Yannick's answer, the
+    // friends with one he sent (greyed), strangers among the last opponents.
+    ov::OnlinePanelSection requests;
+    requests.id=ov::OnlinePanelSection::Id::Requests;
+    requests.rows={row("Toad","NL",ov::Presence::Free,"Wants to be your friend",ov::Tone::Good,false,7)};
+    ov::OnlinePanelSection all;
+    all.id=ov::OnlinePanelSection::Id::Friends;
+    all.rows={friends.rows[0],friends.rows[1],
+              row("Rosalina","GB",ov::Presence::Offline,"Last online yesterday",ov::Tone::Away,true,8),
+              row("Yoshi","BR",ov::Presence::Offline,"Friend request sent",ov::Tone::Away,false,9)};
+    all.rows[2].blocked="Offline";
+    all.rows[3].blocked="Friends only";
     ov::OnlinePanelSection recent;
     recent.id=ov::OnlinePanelSection::Id::Recent;
     recent.rows={row("Waluigi","US",ov::Presence::Free,"In the game",ov::Tone::Good,false,4),
-                 row("Daisy","SE",ov::Presence::Free,"Do not disturb",ov::Tone::Away,false,5),
+                 row("Daisy","SE",ov::Presence::Free,"Main menu",ov::Tone::Good,false,5),
                  row("Bowser","JP",ov::Presence::Offline,"Offline",ov::Tone::Away,false,6)};
     recent.rows[1].version="EU";
-    recent.rows[1].can_challenge=false;
-    recent.rows[1].blocked="Do not disturb";
     recent.rows[2].blocked="Offline";
-    online.sections={friends,recent};
+    for(auto& r:requests.rows) r.request=ov::OnlinePanelRow::Request::Received;
+    all.rows[3].request=ov::OnlinePanelRow::Request::Sent;
+    for(auto* r:{&requests.rows[0],&all.rows[3],&recent.rows[0],&recent.rows[1],&recent.rows[2]}) {
+        r->stranger=true;
+        r->can_challenge=false;
+        if(r->blocked.empty()) r->blocked="Friends only";
+    }
+    online.sections={friends,requests,all,recent};
+    online.friend_requests=1;
     online.available_count=3;
     ov::OnlinePanelPreset competitive;
     competitive.name="Competitive";

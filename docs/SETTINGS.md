@@ -365,10 +365,11 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   1.3.9, it is grey without Discord: *Needs Discord*, connect it in the
   launcher; the game's own RANKED MATCH in its online menu says so in a
   popup instead of searching),
-  **PRIVATE MATCH** (your friends, online or not; **FIND A PLAYER**, which
-  finds anyone by a name typed, as forgiving as it can be; and your last
-  opponents of a set who aren't friends; a player's page challenges them or
-  keeps them as a friend), and
+  **PRIVATE MATCH** (friend requests to you, while there are any; your
+  friends, online or not, and your requests waiting for an answer; **FIND A
+  PLAYER**, which finds anyone by a name typed, as forgiving as it can be;
+  and your last opponents of a set who aren't friends; a player's page
+  challenges a friend, or sends, accepts or declines a friend request), and
   after a set played in this game **REMATCH** with your opponent's name (the
   set again by its rules; whose turn it is picks the stadium). A challenge or a
   rematch you send closes the menu: a box in the bottom-right
@@ -377,9 +378,8 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   **LEADERBOARD** (this season's and today's leaders and your place, with a
   player profile; on a server with mariostrikers.gg, its MSC 1v1 ladder of
   the season instead, whole: place, name, rank, record and ELO) and **WII ONLINE (LEGACY)** (the game's own online menu).
-  **Do not disturb** sits at the bottom of **QUICK PLAY**. A player on
-  another version of the game carries its tag (US, EU, JP, KR); a set between two
-  versions plays by the European one.
+  A player on another version of the game carries its tag (US, EU, JP, KR); a
+  set between two versions plays by the European one.
 - **OPTIONS**: **GAMEPLAY**, the gameplay options (saved at once, counting
   from the next match; Fast menus and Unlock everything at once, Skip intro
   from the next start; online matches play by their own rules), and
@@ -702,8 +702,10 @@ level is only for the CPU).
    first leaves it.
 
 Your **friends** are kept on the server, so they follow you to every
-computer: a player's screen in the Recharged Game Menu adds them or takes them off.
-Playing someone doesn't make them a friend.
+computer. A friend request from a player's screen in the Recharged Game Menu
+makes one once they accept it, and **REMOVE FRIEND** ends a friendship for
+both. Playing someone doesn't make them a friend; only friends challenge each
+other.
 
 With Discord you need no Mii of your own: the launcher makes one from your
 Discord account, named after your Discord name, the same on every computer,

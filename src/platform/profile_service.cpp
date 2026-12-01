@@ -140,6 +140,7 @@ ProfilePlayer ParsePlayer(const JsonValue& value)
     }
     player.last_online = value["last_online"].Integer();
     player.is_friend = value["friend"].Bool();
+    player.request = value["request"].Text();
     player.chat = value["chat"].Bool();
     player.unread = int(value["unread"].Integer().value_or(0));
     player.mariostrikers = ParseMarioStrikers(value["mariostrikers"]);
@@ -977,6 +978,8 @@ PlayerLists ProfileService::Players()
     PlayerLists lists;
     lists.recent = ParsePlayers(answer.body["recent"]);
     lists.friends = ParsePlayers(answer.body["friends"]);
+    lists.requests = ParsePlayers(answer.body["requests"]);
+    lists.requests_sent = ParsePlayers(answer.body["requests_sent"]);
     lists.mii_friends = ParseMiis(answer.body["mii_friends"]);
     if (const auto count = answer.body["available_count"].Integer()) lists.available_count = int(*count);
     else if (answer.body["available"].IsArray()) lists.available_count = int(answer.body["available"].Items().size());

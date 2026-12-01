@@ -70,22 +70,28 @@ with the score.
   launcher when only the launcher is open (others see them as *In the
   launcher*). Accept in the launcher starts the game and goes straight to the
   set.
-- Anyone who is signed in and has Recharged open can be challenged, unless
-  they are playing a match or on **Do not disturb** (the switch at the
-  bottom of **QUICK PLAY**, on until you switch it off): then only
-  players they keep as friends, and their Discord friends, can.
-- A player's screen in the Recharged Game Menu also adds them to your friends or
-  takes them off. **PRIVATE MATCH** lists your friends, those online first,
-  then **FIND A PLAYER** and, under it, the last five players you played a
-  set against who aren't friends yet, online or not: challenge them again or
-  add them.
+- Friends challenge each other, while they have Recharged open and aren't
+  playing a match; Discord friends count as friends.
+- To make a friend, send them a friend request from their screen in the
+  Recharged Game Menu (**SEND FRIEND REQUEST**). They find it under
+  **REQUESTS** in **PRIVATE MATCH**, even if they were offline when you sent
+  it, and **ACCEPT** or **DECLINE** it there; the count on **ONLINE**,
+  **QUICK PLAY** and **PRIVATE MATCH** says how many wait. Accepted, you are
+  each other's friends. Your own requests show greyed at the end of your
+  friends, *Friend request sent*, until they are answered (**WITHDRAW
+  REQUEST** takes one back); one nobody answers ends after 30 days. **REMOVE
+  FRIEND** ends a friendship for both.
+- **PRIVATE MATCH** lists the requests to you, then your friends (those
+  online first), then **FIND A PLAYER** and, under it, the last five players
+  you played a set against who aren't friends yet, online or not: send them a
+  request.
 - **FIND A PLAYER** finds anyone who has signed in to Recharged: type their
   name, a part of it, their Discord username or their whole friend code
   (with a keyboard). Letter case, accents, spaces and marks don't count
   ("mario bros" finds "Mário_Bros"), and from four letters on a typo or two
   is forgiven ("mairo" finds "Mario"). The players found show whether they
-  are online; their screen adds them as a friend, or challenges them unless
-  they are on **Do not disturb**. Nobody is listed without a search.
+  are online; their screen sends them a friend request, or challenges a
+  friend. Nobody is listed without a search.
 - A chime plays when someone challenges you or accepts your challenge, and
   the window flashes while it is in the background, so a challenge isn't
   missed.

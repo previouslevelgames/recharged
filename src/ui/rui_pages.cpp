@@ -56,9 +56,18 @@ void CycleSetting(List& list, PageActions& actions, const char* label, const std
         actions.setting = overlay::GameSettingChange{setting, (chosen + *step + count) % count};
 }
 
-void DrawMenu(List& list, PageActions& actions)
+// "2 friend requests" for the menus leading to them; empty for none.
+std::string FriendRequestsText(const PageModel& model)
 {
-    if (list.Plate(T("menus.menu.online")))
+    const auto& online = model.overlay.online;
+    if (online.signed_out || online.friend_requests <= 0) return {};
+    return texts::Count("menus.play.friend_requests", online.friend_requests);
+}
+
+void DrawMenu(const PageModel& model, List& list, PageActions& actions)
+{
+    const std::string requests = FriendRequestsText(model);
+    if (list.Plate(T("menus.menu.online"), nullptr, true, requests.empty() ? nullptr : requests.c_str()))
         actions.open = PageId::Online;
     if (list.Plate(T("menus.menu.options"))) actions.open = PageId::Options;
     if (list.Plate(T("menus.menu.quit"))) actions.open = PageId::Quit;
@@ -520,10 +529,10 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
     using Stage = overlay::OnlinePanelSet::Stage;
     if (online.signed_out) DrawNoProfile(list);
     else if (online.set.stage != Stage::Ended || online.set.trophy_room) DrawSet(model, state, list, actions);
-    // QUICK PLAY has the Do not disturb switch: its plate says when it is on.
-    const char* busy = !online.signed_out && !online.me.available && online.me.can_set_available
-        ? T("menus.you.do_not_disturb") : nullptr;
-    if (list.Plate(T("menus.online.play"), nullptr, true, busy)) actions.open = PageId::Play;
+    // QUICK PLAY leads to the friend requests: its plate says how many wait.
+    const std::string requests = FriendRequestsText(model);
+    if (list.Plate(T("menus.online.play"), nullptr, true, requests.empty() ? nullptr : requests.c_str()))
+        actions.open = PageId::Play;
     if (list.Plate(T("menus.online.profile"))) actions.open = PageId::Profile;
     if (list.Plate(T("menus.online.leaderboard"))) actions.open = PageId::Leaderboard;
     if ((model.from_wheel || model.online_menu)
@@ -553,10 +562,9 @@ bool RankedPlate(List& list, const char* label, const overlay::RankedModel& rank
 // server's search, PageId::Random) is hidden: its page stays
 // (RECHARGED_CAPTURE_PAGE=random). What the player sent from this game and
 // waits for (a challenge, a rematch, a search) first, with its cancel; after a
-// set played in this game, REMATCH <name> under the two. At the bottom Do not
-// disturb, for every way of being asked: only friends' challenges reach the
-// player, and no search. Give and take: Do not disturb stops the player's
-// own search, and a search makes them available.
+// set played in this game, REMATCH <name> under the two. Only friends
+// challenge each other, so there is nothing to switch off: PRIVATE MATCH
+// says how many friend requests wait for an answer.
 void DrawPlay(const PageModel& model, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
@@ -568,8 +576,8 @@ void DrawPlay(const PageModel& model, List& list, PageActions& actions)
         if (list.Plate(request.search ? T("menus.you.stop_searching") : T("menus.play.cancel_request")))
             actions.online.cancel_request = true;
     }
-    std::string friends;
-    if (!online.signed_out)
+    std::string friends = FriendRequestsText(model);
+    if (friends.empty() && !online.signed_out)
     {
         if (const int count = SectionRows(online, overlay::OnlinePanelSection::Id::Online); count > 0)
             friends = texts::Count("menus.play.online_count", count);
@@ -592,15 +600,6 @@ void DrawPlay(const PageModel& model, List& list, PageActions& actions)
         const std::string label = Upper(T("menus.play.rematch", {{"name", rematch.opponent.name}}).c_str());
         if (list.Plate(label.c_str(), nullptr, rematch.can, rematch.can ? nullptr : rematch.blocked.c_str()))
             actions.open = PageId::Rematch;
-    }
-    if (!online.signed_out && online.me.can_set_available)
-    {
-        list.ToBottom();
-        if (const auto on = list.Switch(T("menus.you.do_not_disturb"), !online.me.available))
-        {
-            actions.online.set_available = !*on;
-            if (*on && online.search.active) actions.online.stop_search = true;
-        }
     }
 }
 
@@ -680,10 +679,11 @@ void DrawSection(const PageModel& model, PageState& state, List& list, PageActio
     }
 }
 
-// PRIVATE MATCH: all of the friends (those online first, the others as
-// offline), FIND A PLAYER to add or challenge anyone else, then the last
-// opponents of a set who aren't friends (to challenge again, or keep as a
-// friend), each from their page.
+// PRIVATE MATCH: the friend requests waiting for the player's answer (only
+// while there are any), all of the friends (those online first, the others
+// as offline, then the requests the player sent, greyed), FIND A PLAYER to
+// ask anyone else, then the last opponents of a set who aren't friends (to
+// ask), each from their page.
 void DrawFriends(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
@@ -693,6 +693,11 @@ void DrawFriends(const PageModel& model, PageState& state, List& list, PageActio
         return;
     }
     if (!online.note.empty()) list.Note(online.note.c_str());
+    if (SectionRows(online, overlay::OnlinePanelSection::Id::Requests) > 0)
+    {
+        list.Caption(T("menus.friends.requests"));
+        DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Requests, true);
+    }
     list.Caption(T("menus.friends.friends"));
     DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Friends);
 #if !defined(__SWITCH__) // a name is typed on a keyboard
@@ -708,8 +713,9 @@ void DrawFriends(const PageModel& model, PageState& state, List& list, PageActio
 
 // FIND A PLAYER: a name typed (looked for once the typing pauses, or at
 // Return), then the players the server finds by it, online or not, each to
-// their page (CHALLENGE, ADD FRIEND). The server forgives how it is written:
-// letter case, accents, spaces, a part of the name, a typo.
+// their page (SEND FRIEND REQUEST; CHALLENGE for a friend). The server
+// forgives how it is written: letter case, accents, spaces, a part of the
+// name, a typo.
 void DrawFindPlayer(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
@@ -807,8 +813,7 @@ void DrawProfile(const PageModel& model, PageState& state, List& list, PageActio
     std::vector<std::string> lines;
     if (!me.detail.empty()) lines.push_back(me.detail);
     const auto look = AddStanding(lines, me.standing);
-    lines.push_back(me.available ? T("menus.you.open") : T("menus.you.do_not_disturb"));
-    list.Card(&you, nullptr, me.name.c_str(), lines, me.available ? Tone::Good : Tone::Away, 0, 0, 0, look);
+    list.Card(&you, nullptr, me.name.c_str(), lines, Tone::Neutral, 0, 0, 0, look);
     if (!online.message.empty()) list.Note(online.message.c_str());
 
     list.Caption(T("menus.profile.stats"));
@@ -829,20 +834,42 @@ void DrawProfile(const PageModel& model, PageState& state, List& list, PageActio
     DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Friends);
 }
 
-// ADD FRIEND or REMOVE FRIEND, for friends added in the game (a Discord
-// friend stays Discord's).
+// The friendship's buttons: ACCEPT and DECLINE a friend request they sent,
+// WITHDRAW REQUEST the player's, REMOVE FRIEND (for both) or SEND FRIEND
+// REQUEST; a Mii's ADD or REMOVE FRIEND (Mii friends are the player's own
+// list). A Discord friend stays Discord's: no buttons but a request's. A
+// player's buttons go back to the list they came from, which shows what
+// changed (and a second press can't undo it on the same spot).
 void FriendButton(const overlay::OnlinePanelRow& row, List& list, PageActions& actions)
 {
-    if (!row.can_befriend) return;
-    const bool mii = row.kind == overlay::OnlinePanelRow::Kind::Mii;
-    if (row.is_friend)
+    using Request = overlay::OnlinePanelRow::Request;
+    if (row.kind == overlay::OnlinePanelRow::Kind::Mii)
     {
-        if (list.Plate(T("menus.player.remove_friend")))
-            mii ? void(actions.online.remove_mii_friend = row.mii_profile)
-                : void(actions.online.remove_friend = row.player_id);
+        if (!row.can_befriend) return;
+        if (list.Plate(row.is_friend ? T("menus.player.remove_friend") : T("menus.player.add_friend")))
+            row.is_friend ? void(actions.online.remove_mii_friend = row.mii_profile)
+                          : void(actions.online.add_mii_friend = row.mii_profile);
+        return;
     }
-    else if (list.Plate(T("menus.player.add_friend")))
-        mii ? void(actions.online.add_mii_friend = row.mii_profile) : void(actions.online.add_friend = row.player_id);
+    const auto befriend = [&](const char* label) {
+        if (!list.Plate(label)) return;
+        actions.online.add_friend = row.player_id;
+        actions.back = true;
+    };
+    const auto unfriend = [&](const char* label) {
+        if (!list.Plate(label)) return;
+        actions.online.remove_friend = row.player_id;
+        actions.back = true;
+    };
+    if (row.request == Request::Received)
+    {
+        befriend(T("menus.player.accept_request"));
+        unfriend(T("menus.player.decline_request"));
+    }
+    else if (!row.can_befriend) return;
+    else if (row.request == Request::Sent) unfriend(T("menus.player.withdraw_request"));
+    else if (row.is_friend) unfriend(T("menus.player.remove_friend"));
+    else befriend(T("menus.player.send_request"));
 }
 
 void DrawPlayer(const std::string& key, const PageModel& model, PageState& state, List& list, PageActions& actions)
@@ -862,11 +889,13 @@ void DrawPlayer(const std::string& key, const PageModel& model, PageState& state
     list.Card(&person, row->is_friend ? T("menus.player.friend") : T("menus.player.player"), row->name.c_str(), lines,
               ToneOf(row->tone), 0, 0, 0, look);
     // CHALLENGE: the match's setup, once they can be challenged; greyed
-    // until then, why on it.
+    // until then, why on it. Only friends challenge each other: a stranger's
+    // page has the friend request alone.
     const auto& online = model.overlay.online;
     const bool can = row->can_challenge && !online.presets.empty();
     const char* why = can || row->blocked.empty() ? nullptr : row->blocked.c_str();
-    if (list.Plate(T("menus.player.challenge"), nullptr, can, why)) OpenSetup(model, state, actions, row->key);
+    if (!row->stranger && list.Plate(T("menus.player.challenge"), nullptr, can, why))
+        OpenSetup(model, state, actions, row->key);
     FriendButton(*row, list, actions);
 }
 
@@ -1365,7 +1394,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
 {
     switch (id)
     {
-    case PageId::Menu: DrawMenu(list, actions); break;
+    case PageId::Menu: DrawMenu(model, list, actions); break;
     case PageId::Options: DrawOptions(model, list, actions); break;
     case PageId::Quit: DrawQuit(model, list, actions); break;
     case PageId::Gameplay: DrawGameplay(category, model, list, actions); break;

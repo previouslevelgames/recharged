@@ -62,7 +62,9 @@ public:
     // What of the pages' model the pages shown need this frame (building it
     // all costs; the rest stays as made).
     struct ModelNeeds {
-        bool online = false;      // Online and Ranked: an online page is in the stack
+        // Online and Ranked: an online page is in the stack, or the menu shows
+        // (its ONLINE says how many friend requests wait).
+        bool online = false;
         bool leaderboard = false; // the leaderboard shows (its data is fetched)
         bool stats = false;       // the player's records show (they are fetched)
         bool settings = false;    // the settings: the Settings or Training page shows

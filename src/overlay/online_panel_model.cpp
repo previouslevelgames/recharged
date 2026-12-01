@@ -112,6 +112,9 @@ OnlinePanelRow PlayerRow(const ProfilePlayer& player)
     row.standing = StandingOf(player.mariostrikers);
     if (!player.discord.empty()) row.detail = "@" + player.discord;
     row.is_friend = player.is_friend;
+    row.request = player.request == "sent" ? OnlinePanelRow::Request::Sent
+        : player.request == "received"     ? OnlinePanelRow::Request::Received
+                                           : OnlinePanelRow::Request::None;
     const auto busy = [&](std::string status, const char* why) {
         row.presence = Presence::Busy;
         row.status = std::move(status);
@@ -434,9 +437,11 @@ void ChallengeableMii(OnlinePanelRow& row, const MiiProfile& mii, const std::str
     else row.can_challenge = true;
 }
 
-// Do not disturb takes a challenge from a player they keep as a friend
-// only (the server says it as `do_not_disturb`); a Discord friend's goes
-// through on the challenger's word, which its challenge gives.
+// Only friends challenge each other: the server says who takes no challenge
+// from the player (`do_not_disturb`); a Discord friend's goes through on the
+// challenger's word, which its challenge gives. A friend request waiting
+// for its answer says so instead of how they are, greyed when the player
+// sent it.
 void Challengeable(OnlinePanelRow& row, const ProfilePlayer& player, const std::string& blocker,
                    const OnlinePanelContext& context)
 {
@@ -444,14 +449,21 @@ void Challengeable(OnlinePanelRow& row, const ProfilePlayer& player, const std::
     const bool other = player.game.size() >= 4 && context.game.size() >= 4
         && player.game.compare(0, 4, context.game, 0, 4) != 0;
     if (other) row.version = VersionTag(player.game);
-    if (row.presence != Presence::Free) return;
-    if (player.do_not_disturb && !row.discord)
+    row.stranger = player.do_not_disturb && !row.discord;
+    if (row.request == OnlinePanelRow::Request::Sent)
     {
-        if (!player.set) row.status = T("menus.you.do_not_disturb");
+        row.presence = Presence::Offline;
+        row.status = T("menus.friends.request_sent");
         row.tone = Tone::Away;
     }
+    else if (row.request == OnlinePanelRow::Request::Received)
+    {
+        row.status = T("menus.friends.request_received");
+        row.tone = Tone::Good;
+    }
+    if (row.presence != Presence::Free) return;
     if (!blocker.empty()) row.blocked = blocker;
-    else if (player.do_not_disturb && !row.discord) row.blocked = T("menus.blocked.do_not_disturb");
+    else if (row.stranger) row.blocked = T("menus.blocked.not_friend");
     else row.can_challenge = true;
 }
 } // namespace
@@ -599,9 +611,29 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
     SortRows(online.rows);
     model.sections.push_back(std::move(online));
 
+    // The friend requests sent to the player, the latest first, before the
+    // friends (a player's screen takes the first row of theirs): ACCEPT or
+    // DECLINE on their screen. A Discord friend's too: it makes them friends
+    // on the server as well.
+    OnlinePanelSection requests;
+    requests.id = OnlinePanelSection::Id::Requests;
+    requests.title = T("menus.friends.requests");
+    for (const auto& player : lists.requests)
+    {
+        if (player.id == me.id) continue;
+        OnlinePanelRow row = PlayerRow(player);
+        row.discord = discord.count(player.id) != 0;
+        row.can_befriend = true;
+        Challengeable(row, player, blocker, context);
+        requests.rows.push_back(std::move(row));
+    }
+    if (!context.loading) model.friend_requests = int(requests.rows.size());
+    model.sections.push_back(std::move(requests));
+
     // All of the friends, for the player's profile: online first (free, then
-    // busy), then offline, each by name. Only friends added in the game can
-    // be taken off again: Discord friends stay Discord's.
+    // busy), then offline, each by name; then the requests the player sent,
+    // greyed, the latest first. Only friends made in the game can be taken
+    // off again: Discord friends stay Discord's.
     OnlinePanelSection friends;
     friends.id = OnlinePanelSection::Id::Friends;
     friends.title = T("menus.profile.friends");
@@ -629,11 +661,20 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
     std::stable_sort(friends.rows.begin(), friends.rows.end(), [](const OnlinePanelRow& a, const OnlinePanelRow& b) {
         return std::make_tuple(int(a.presence), Lower(a.name)) < std::make_tuple(int(b.presence), Lower(b.name));
     });
+    for (const auto& player : lists.requests_sent)
+    {
+        if (!befriended.insert(player.id).second) continue;
+        OnlinePanelRow row = PlayerRow(player);
+        row.can_befriend = true;
+        Challengeable(row, player, blocker, context);
+        friends.rows.push_back(std::move(row));
+    }
     model.sections.push_back(std::move(friends));
 
     // The last players a set was played with who aren't friends of any kind
-    // (those show among the friends, once): at most five, the latest first,
-    // online or not.
+    // nor asked to be (those show among the friends, once): at most five, the
+    // latest first, online or not.
+    for (const auto& player : lists.requests) befriended.insert(player.id);
     OnlinePanelSection recent;
     recent.id = OnlinePanelSection::Id::Recent;
     recent.title = T("menus.friends.recent");

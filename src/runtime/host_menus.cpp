@@ -869,8 +869,10 @@ void HostMenus::DrawHeader(const Frame& frame, const Tv& tv)
 HostMenus::ModelNeeds HostMenus::Needs() const
 {
     ModelNeeds needs;
-    needs.online = std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return OnlinePage(page.id); });
     const ui::PageId top = pages_.empty() ? ui::PageId::Menu : pages_.back().id;
+    // The menu too: its ONLINE says how many friend requests wait.
+    needs.online = top == ui::PageId::Menu
+        || std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return OnlinePage(page.id); });
     needs.leaderboard = top == ui::PageId::Leaderboard || top == ui::PageId::Ranked || top == ui::PageId::Profile;
     needs.stats = top == ui::PageId::Profile;
     if (std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return page.id == ui::PageId::FindPlayer; }))

@@ -161,12 +161,12 @@ void OnlinePanelFeed::Challenge(std::int64_t player, std::int64_t rule_set, Matc
 
 void OnlinePanelFeed::AddFriend(std::int64_t player)
 {
-    Send([player](ProfileService& api) { api.AddFriend(player); }, "Adding the friend");
+    Send([player](ProfileService& api) { api.AddFriend(player); }, "The friend request");
 }
 
 void OnlinePanelFeed::RemoveFriend(std::int64_t player)
 {
-    Send([player](ProfileService& api) { api.RemoveFriend(player); }, "Taking off the friend");
+    Send([player](ProfileService& api) { api.RemoveFriend(player); }, "Removing the friend");
 }
 
 void OnlinePanelFeed::AddMiiFriend(std::int32_t profile)

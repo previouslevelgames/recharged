@@ -122,12 +122,13 @@ void TestPlayer()
     CHECK(model.note.empty());
     CHECK(model.message == "The server can't be reached." && model.message_tone == Tone::Bad);
     // Online now, which says nobody is online (and, without friends, nothing
-    // about friends offline), the profile's friends, the last opponents and
-    // FIND A PLAYER's players.
-    CHECK(model.sections.size() == 4);
+    // about friends offline), the friend requests, the profile's friends,
+    // the last opponents and FIND A PLAYER's players.
+    CHECK(model.sections.size() == 5);
     CHECK(model.sections[0].id == OnlinePanelSection::Id::Online);
     const auto* no_friends = Section(model, OnlinePanelSection::Id::Friends);
-    CHECK(no_friends && no_friends->rows.empty() && no_friends->empty == "No friends yet: add players from their page.");
+    CHECK(no_friends && no_friends->rows.empty()
+          && no_friends->empty == "No friends yet: send a friend request from a player's page.");
     CHECK(model.sections[0].rows.empty());
     CHECK(model.sections[0].empty == "None of your friends is online");
     CHECK(model.sections[0].hint.empty() && model.sections[0].aside.empty() && model.friends_offline == 0);
@@ -259,7 +260,8 @@ void TestRecent()
     platform::PlayerLists lists;
     lists.friends = {Online(10, "Mario", "launcher"), Online(11, "Daisy", "game")};
     for (auto& player : lists.friends) player.is_friend = true;
-    // Daisy doesn't keep the player as a friend and doesn't want to be disturbed.
+    // The server says Daisy takes no challenge from the player (a friend of a
+    // server before 1.3.12 who didn't keep the player).
     lists.friends[1].do_not_disturb = true;
     lists.mii_friends = {Mii(501, "Tommy", true, "matchmaking", true)};
     lists.mii_friends[0].player_id = 12;
@@ -267,6 +269,7 @@ void TestRecent()
                     Player(42, "Gone"), Online(12, "Toad", "game"), Online(41, "Koopa", "match"),
                     Player(1, "Anosch"), Online(43, "Boo", "launcher"), Online(44, "Kamek", "launcher"),
                     Online(45, "Dry Bones", "launcher")};
+    // Only friends challenge each other: Boo is a stranger.
     lists.recent[7].do_not_disturb = true;
     lists.available_count = 4;
     auto context = Context();
@@ -293,15 +296,16 @@ void TestRecent()
     const auto* koopa = Row(recent, "Koopa");
     CHECK(koopa && !koopa->can_challenge && koopa->blocked == "In a match");
     const auto* boo = Row(recent, "Boo");
-    CHECK(boo && boo->presence == Presence::Free && boo->status == "Do not disturb" && boo->tone == Tone::Away);
-    CHECK(boo && !boo->can_challenge && boo->blocked == "Do not disturb" && boo->can_befriend);
+    CHECK(boo && boo->presence == Presence::Free && boo->status == "In the launcher" && boo->tone == Tone::Good);
+    CHECK(boo && boo->stranger && !boo->can_challenge && boo->blocked == "Friends only" && boo->can_befriend);
+    CHECK(shy && !shy->stranger);
     CHECK(FindRow(model, "p40") == shy);
 
-    // Among the friends: Do not disturb greys a friend who doesn't keep the
-    // player as one; a Discord friend's challenge goes through anyway.
+    // Among the friends: one the server says takes no challenge is greyed;
+    // a Discord friend's challenge goes through anyway.
     const auto* online = Section(model, OnlinePanelSection::Id::Online);
     const auto* daisy = Row(online, "Daisy");
-    CHECK(daisy && !daisy->can_challenge && daisy->blocked == "Do not disturb");
+    CHECK(daisy && !daisy->can_challenge && daisy->blocked == "Friends only");
     const auto* peach = Row(online, "Peach");
     CHECK(peach && peach->discord && peach->can_challenge && peach->status == "In the game");
 
@@ -968,7 +972,7 @@ void TestFound()
     const auto* peach = Row(found, "Peach");
     CHECK(peach && peach->discord && !peach->can_befriend && peach->can_challenge);
     const auto* bros = Row(found, "Mario Bros");
-    CHECK(bros && !bros->can_challenge && bros->blocked == "Do not disturb" && bros->can_befriend);
+    CHECK(bros && bros->stranger && !bros->can_challenge && bros->blocked == "Friends only" && bros->can_befriend);
     CHECK(FindRow(model, "p42") == wario);
 
     context.found.clear();
@@ -1015,6 +1019,61 @@ void TestMarioStrikers()
     CHECK((platform::TitleLookOf("brand-new") == platform::MarioStrikersTitleLook{0xB6B6B6, {}}));
 }
 
+// Friend requests: those sent to the player in their own section, the
+// latest first, counted for the menus; those the player sent greyed after the
+// friends; neither among the last opponents, nor to be challenged.
+void TestFriendRequests()
+{
+    platform::PlayerLists lists;
+    lists.friends = {Online(10, "Mario", "launcher")};
+    lists.friends[0].is_friend = true;
+    lists.requests = {Online(20, "Toad", "game"), Player(21, "Koopa")};
+    lists.requests_sent = {Online(30, "Yoshi", "game")};
+    for (auto& player : lists.requests) player.request = "received";
+    for (auto& player : lists.requests_sent) player.request = "sent";
+    for (auto* list : {&lists.requests, &lists.requests_sent})
+        for (auto& player : *list) player.do_not_disturb = true;
+    lists.recent = {Online(20, "Toad", "game"), Online(30, "Yoshi", "game"), Online(40, "Boo", "game")};
+    lists.recent[0].request = "received";
+    lists.recent[1].request = "sent";
+    for (auto& player : lists.recent) player.do_not_disturb = true;
+    auto context = Context();
+    auto model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    CHECK(model.friend_requests == 2);
+
+    const auto* requests = Section(model, OnlinePanelSection::Id::Requests);
+    CHECK(requests && requests->rows.size() == 2);
+    if (!requests || requests->rows.size() != 2) return;
+    const auto& toad = requests->rows[0];
+    CHECK(toad.name == "Toad" && toad.request == OnlinePanelRow::Request::Received);
+    CHECK(toad.status == "Wants to be your friend" && toad.tone == Tone::Good);
+    CHECK(toad.stranger && !toad.can_challenge && toad.can_befriend && !toad.is_friend);
+    CHECK(requests->rows[1].name == "Koopa" && requests->rows[1].status == "Wants to be your friend");
+    CHECK(FindRow(model, "p20") == &toad);
+
+    const auto* friends = Section(model, OnlinePanelSection::Id::Friends);
+    CHECK(friends && friends->rows.size() == 2);
+    if (!friends || friends->rows.size() != 2) return;
+    CHECK(friends->rows[0].name == "Mario" && friends->rows[0].can_challenge);
+    const auto& yoshi = friends->rows[1];
+    CHECK(yoshi.name == "Yoshi" && yoshi.request == OnlinePanelRow::Request::Sent);
+    CHECK(yoshi.presence == Presence::Offline && yoshi.status == "Friend request sent" && yoshi.tone == Tone::Away);
+    CHECK(yoshi.stranger && !yoshi.can_challenge && yoshi.can_befriend);
+
+    // The last opponents leave out both: they show above.
+    const auto* recent = Section(model, OnlinePanelSection::Id::Recent);
+    CHECK(recent && recent->rows.size() == 1 && recent->rows[0].name == "Boo");
+
+    // Nobody counted while the lists load; none without requests.
+    auto loading = context;
+    loading.loading = true;
+    CHECK(MakeOnlinePanelModel(lists, std::nullopt, loading).friend_requests == 0);
+    lists.requests.clear();
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    requests = Section(model, OnlinePanelSection::Id::Requests);
+    CHECK(model.friend_requests == 0 && requests && requests->rows.empty());
+}
+
 int main()
 {
     TestPlayer();
@@ -1031,6 +1090,7 @@ int main()
     TestChallengeRules();
     TestSearch();
     TestFound();
+    TestFriendRequests();
     if (failures)
     {
         std::fprintf(stderr, "%d online panel checks failed\n", failures);

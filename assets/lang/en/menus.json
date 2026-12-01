@@ -222,6 +222,8 @@
     "ranked": "RANKED MATCH",
     "online_count_one": "{{count}} online",
     "online_count_other": "{{count}} online",
+    "friend_requests_one": "{{count}} friend request",
+    "friend_requests_other": "{{count}} friend requests",
     "searching": "Searching…",
     "on_the_way": "On the way…",
     "rematch": "Rematch {{name}}",
@@ -237,15 +239,18 @@
   },
   "friends": {
     "title": "PRIVATE MATCH",
+    "requests": "REQUESTS",
     "friends": "FRIENDS",
     "recent": "RECENT OPPONENTS",
-    "no_recent": "Nobody yet: the players you play a set against show here."
+    "no_recent": "Nobody yet: the players you play a set against show here.",
+    "request_sent": "Friend request sent",
+    "request_received": "Wants to be your friend"
   },
   "find": {
     "title": "FIND A PLAYER",
     "name": "Name",
     "placeholder": "A player's name",
-    "hint": "Type a player's name, a part of it, their Discord username or their friend code. Their page adds them as a friend or challenges them.",
+    "hint": "Type a player's name, a part of it, their Discord username or their friend code. Their page sends them a friend request.",
     "players": "PLAYERS",
     "searching": "Searching…",
     "nobody": "Nobody found for \"{{name}}\".",
@@ -264,7 +269,7 @@
     "record_percent": "{{won}} – {{lost}}  ·  {{percent}} %",
     "unranked": "Unranked",
     "friends": "FRIENDS",
-    "no_friends": "No friends yet: add players from their page.",
+    "no_friends": "No friends yet: send a friend request from a player's page.",
     "ranked": "Ranked"
   },
   "players": {
@@ -282,8 +287,6 @@
   "you": {
     "no_profile_title": "No player profile",
     "no_profile": "Make one on the launcher's Player profile page: then friends, challenges, sets and the leaderboards are here.",
-    "open": "Open to challenges",
-    "do_not_disturb": "Do not disturb",
     "your_set": "YOUR SET",
     "accept": "ACCEPT",
     "decline": "DECLINE",
@@ -303,6 +306,10 @@
     "player": "PLAYER",
     "remove_friend": "REMOVE FRIEND",
     "add_friend": "ADD FRIEND",
+    "send_request": "SEND FRIEND REQUEST",
+    "accept_request": "ACCEPT",
+    "decline_request": "DECLINE",
+    "withdraw_request": "WITHDRAW REQUEST",
     "challenge": "CHALLENGE"
   },
   "setup": {
@@ -606,7 +613,7 @@
     "no_rules": "No rules to play by",
     "not_recharged": "Not on Recharged",
     "recharged_closed": "Recharged closed",
-    "do_not_disturb": "Do not disturb",
+    "not_friend": "Friends only",
     "update_checking": "Checking for updates",
     "update_outdated": "Update Recharged first",
     "update_unchecked": "Check for updates first"
