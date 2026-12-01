@@ -184,8 +184,12 @@ struct DesyncDossierLoss
     std::uint32_t frame;  // the step: the one a rollback went back to, kept, or the first still predicted
     std::uint32_t latest; // the last step that had run
     std::uint32_t kind;   // a DesyncDossierLossKind
+    // A refused rollback's last step to run again: `frame` when it undid a
+    // step that predicted (the goal's, say), `latest` or more when it
+    // corrected a misprediction. 0 for the other kinds.
+    std::uint32_t replayEnd;
 };
-static_assert(sizeof(DesyncDossierLoss) == 12, "the dossier's loss layout is the server's");
+static_assert(sizeof(DesyncDossierLoss) == 16, "the dossier's loss layout is the server's");
 
 // The largest dossier.
 constexpr unsigned kDesyncDossierMaxBytes =

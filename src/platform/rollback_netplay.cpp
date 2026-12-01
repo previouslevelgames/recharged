@@ -88,7 +88,7 @@ void StopReplayAt(unsigned frame)
         s.replayEnd = frame;
         ++s.net.truncated;
         ++s.net.keptPredicted;
-        NoteLoss(before.reading ? kDossierLossKeptReadInFlight : kDossierLossKeptReadStarted, frame);
+        NoteLoss(before.reading ? kDossierLossKeptReadInFlight : kDossierLossKeptReadStarted, frame, 0);
         Log("KEPT PREDICTED FRAME %u: a disc read %s; a misprediction now desyncs\n",
                 frame, before.reading ? "in flight" : "started");
         return;
@@ -96,7 +96,7 @@ void StopReplayAt(unsigned frame)
     if (!mscharged::platform::RestoreRollbackSnapshot(before.snapshot))
     {
         ++s.stats.failedRestores;
-        NoteLoss(kDossierLossUndoFailed, frame);
+        NoteLoss(kDossierLossUndoFailed, frame, 0);
         Log("ROLLBACK IMPOSSIBLE: the save after frame %u was gone\n", frame - 1);
         s.replayEnd = frame;
         return;
@@ -725,11 +725,12 @@ void NetplayFrameStart()
 
 // A misprediction the rollback can no longer correct at step `frame`, or a
 // disc read that started on predicted inputs: kept for a desync's dossier,
-// which says why it desynced.
-void NoteLoss(DesyncDossierLossKind kind, unsigned frame)
+// which says why it desynced. `replayEnd`: a refused rollback's, else 0.
+void NoteLoss(DesyncDossierLossKind kind, unsigned frame, unsigned replayEnd)
 {
     State& s = *sState;
-    if (s.net.lossCount < kDesyncDossierLosses) s.net.losses[s.net.lossCount] = {frame, s.latest, kind};
+    if (s.net.lossCount < kDesyncDossierLosses)
+        s.net.losses[s.net.lossCount] = {frame, s.latest, kind, replayEnd};
     ++s.net.lossCount;
 }
 

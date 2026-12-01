@@ -520,7 +520,7 @@ void NetplayFrameStart();
 // Match replays (match_replay_network.h): a step a rollback runs again, and
 // the steps whose inputs have all arrived, handed to the recording.
 void RecordFinalSteps();
-void NoteLoss(DesyncDossierLossKind kind, unsigned frame);
+void NoteLoss(DesyncDossierLossKind kind, unsigned frame, unsigned replayEnd);
 bool OverlayNumbers(int& delay, int& predicted);
 NetCounts NetCountsNow();
 

@@ -307,7 +307,7 @@ void Stop(const char* why)
     {
         // Nothing can go back before them any more.
         ++s.net.stoppedPredicted;
-        NoteLoss(kDossierLossStopped, OldestPredicted());
+        NoteLoss(kDossierLossStopped, OldestPredicted(), 0);
         Log("STOPPED WITH INPUTS STILL PREDICTED: a misprediction now desyncs\n");
         for (unsigned& first : s.net.firstPredicted) first = 0;
     }
@@ -512,7 +512,7 @@ bool RollBack(unsigned target, unsigned replayEnd, int (*replay)(const Mscharged
         if (s.options.netplay)
         {
             ++s.net.impossible;
-            NoteLoss(kind, target);
+            NoteLoss(kind, target, replayEnd);
             Log("ROLLBACK IMPOSSIBLE to frame %u from %u: %s\n", target, s.latest, why);
         }
         return false;
@@ -909,7 +909,7 @@ extern "C" void mscharged_rollback_between_steps(int (*replay)(const MschargedRo
         if (AnyPredicted(InputsFor(frame)))
         {
             ++s.net.readsOnPredicted;
-            NoteLoss(kDossierLossReadOnPredicted, frame);
+            NoteLoss(kDossierLossReadOnPredicted, frame, 0);
             Log("DISC READ STARTED on predicted inputs at frame %u, %u steps after tracking from %u\n", frame,
                 frame - s.trackingFrom, s.trackingFrom);
         }
