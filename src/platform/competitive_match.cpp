@@ -1308,8 +1308,12 @@ extern "C" bool mscharged_competitive_draft_away_first(void)
 // (both teams may then have one captain) through the screens after its
 // match, which keeps the rules it started with. Only in RANKED: once the
 // game leaves online play, Mirror match is the player's own setting again.
+// A replay of such a match (a file or one watched live) plays offline, by
+// the rules it recorded: it loads its teams as the players' games did, the
+// away team in the away kit.
 extern "C" bool mscharged_competitive_mirror_match(void)
 {
+    if (sReplaying) return (sReplayTweaks >> MSCHARGED_TWEAK_MIRROR_MATCH) & 1u;
     if (!RankedOnline()) return false;
     const ChargedCompetitiveRules* rules = PlayedRules();
     return mscharged_competitive_draft_mirror() || (rules && ((rules->tweaks >> MSCHARGED_TWEAK_MIRROR_MATCH) & 1u));
@@ -1320,9 +1324,10 @@ extern "C" bool mscharged_competitive_mirror_match(void)
 // mirror match each player sees their own team in its usual kit (the
 // players' choice, 2026-11-02): from the match's start the opponent's side.
 // In the draft, whose screens show this player's team on side 0, side 1.
+// A replay has no team of its own: as offline, the away team's.
 extern "C" int mscharged_competitive_mirror_dressed_side(void)
 {
-    if (!mscharged_competitive_mirror_match()) return 1;
+    if (sReplaying || !mscharged_competitive_mirror_match()) return 1;
     const NetworkDraft* draft = NetworkDraft::Instance();
     if (draft && draft->mState >= NET_DRAFT_CAPTAINS && draft->mState <= NET_DRAFT_FINAL_COUNTDOWN) return 1;
     const short side = LocalSide();
