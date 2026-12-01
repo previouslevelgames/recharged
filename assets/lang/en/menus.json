@@ -673,6 +673,8 @@
     "watch_next_game": "The next game begins: following the match",
     "watch_over": "The match is over",
     "watch_broke_off": "The match's stream broke off",
+    "watch_reconnecting": "Connection to the server lost: connecting again",
+    "watch_reconnected": "Connected again",
     "watch_set_game": "GAME {{game}} · BEST OF {{best_of}}",
     "replay_sound_off": "Sound off (M turns it on)",
     "replay_sound_on": "Sound on",

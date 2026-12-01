@@ -699,6 +699,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // A tournament set's game where the set's away player has the home
         // side: the set's places show the other way round.
         bool playersTurned=false;
+        // The game watched first is one of a tournament set's recording (the
+        // set is over: its games come whole, from their kept replays).
+        bool playersRecorded=false;
         // A tournament set watched before its first game: the game waits at
         // its title (charged_await_live_replay) for it.
         bool awaitingFirstGame=false;
@@ -725,7 +728,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // the game waits at its title for the set's next one.
                 std::fprintf(stderr,"Watching: tournament set %lld from %s\n",
                              static_cast<long long>(watchTicket.set),launch.settings.online_server.c_str());
-                if(liveWatch->WaitForGame(std::chrono::seconds(4),game,replayStream,error,&playersTurned))
+                if(liveWatch->WaitForGame(std::chrono::seconds(4),game,replayStream,error,&playersTurned,
+                                          &playersRecorded))
                     Check(mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error),
                           ("Cannot watch this set: "+error).c_str());
                 else {
@@ -1404,6 +1408,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // game handed to the module, and what the game counted in the last.
         [[maybe_unused]] const auto nextLiveReplay=reinterpret_cast<ChargedNextLiveReplayFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_next_live_replay"));
+        // Whether that game is one of a set's recording (it plays at its own
+        // pace); a module without it plays every game as live.
+        [[maybe_unused]] const auto liveRecorded=reinterpret_cast<ChargedLiveRecordedFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_live_recorded"));
+        [[maybe_unused]] bool watchedRecorded=false;
         [[maybe_unused]] const auto replayStats=reinterpret_cast<ChargedReplayStatsFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_replay_stats"));
         // The live replay's feeds (the reader thread's), for each game.
@@ -1459,6 +1468,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // A set before its first game: the game waits at its title.
                 const auto awaitLive=reinterpret_cast<ChargedAwaitLiveReplayFunction>(
                     mscharged::platform::FindNativeModuleSymbol(module,"charged_await_live_replay"));
+                if(liveRecorded) liveRecorded(playersRecorded?1:0);
+                watchedRecorded=playersRecorded;
                 Check(configureLive && feedLive && replayStatus
                       && (awaitingFirstGame ? awaitLive && nextLiveReplay && awaitLive(kMostLiveStream)
                                             : configureLive(replayStream.data(),unsigned(replayStream.size()),
@@ -3909,6 +3920,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // A live match: catching up shown as it changes; at a game's end the
         // next one, or the match's end.
         bool liveCatchingUp=false,liveWaitingShown=false,liveBrokeShown=false;
+        // The reader is connecting again after the connection broke; the
+        // message saying so, last shown (it stays while it lasts).
+        bool liveReconnecting=false;
+        std::chrono::steady_clock::time_point liveReconnectingShown{};
         // Turbo (a live match far behind, as fast as this computer can): the
         // steps at its last look, how fast it gains on the stream, its hint.
         struct {
@@ -4434,8 +4449,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(status.started && !status.finished && now-liveLoggedAt>=std::chrono::seconds(30)) {
                     liveLoggedAt=now;
                     char line[120];
-                    std::snprintf(line,sizeof line,"Watching: step %u, the picture %.2f s behind the stream, at %.2fx",
-                                  status.steps,status.behind/50.0,double(status.rate));
+                    if(watchedRecorded)
+                        std::snprintf(line,sizeof line,"Watching: step %u of the recorded game",status.steps);
+                    else
+                        std::snprintf(line,sizeof line,"Watching: step %u, the picture %.2f s behind the stream, at %.2fx",
+                                      status.steps,status.behind/50.0,double(status.rate));
                     mscharged::platform::SessionLogLine(line);
                     std::fprintf(stderr,"%s\n",line);
                 }
@@ -4444,6 +4462,21 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(liveWatch->Failed() && !liveBrokeShown) {
                     liveBrokeShown=true;
                     if(hostOverlay)hostOverlay->ShowMessage(texts::T("menus.messages.watch_broke_off"),now);
+                }
+                // The connection broke: the reader connects again by itself
+                // (the game waits for the stream meanwhile), and says so.
+                if(liveWatch->Failed())
+                    liveReconnecting=false;
+                else if(liveWatch->Reconnecting()!=liveReconnecting) {
+                    liveReconnecting=!liveReconnecting;
+                    liveReconnectingShown=now;
+                    if(hostOverlay)
+                        hostOverlay->ShowMessage(texts::T(liveReconnecting ? "menus.messages.watch_reconnecting"
+                                                                           : "menus.messages.watch_reconnected"),now);
+                } else if(liveReconnecting && hostOverlay
+                          && now-liveReconnectingShown>=std::chrono::seconds(2)) {
+                    liveReconnectingShown=now;
+                    hostOverlay->ShowMessage(texts::T("menus.messages.watch_reconnecting"),now);
                 }
                 // A set's games one after the other in this window: a game
                 // that ended shows its results (after a moment, for its last
@@ -4459,15 +4492,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         between.since=now;
                     }
                     int game=0;
-                    bool turned=false;
+                    bool turned=false,recorded=false;
                     std::vector<std::uint8_t> start;
                     std::string error;
                     if(!between.failed
-                       && liveWatch->WaitForGame(std::chrono::milliseconds(0),game,start,error,&turned)) {
+                       && liveWatch->WaitForGame(std::chrono::milliseconds(0),game,start,error,&turned,&recorded)) {
                         auto setup=std::make_unique<mscharged::replay::Setup>();
+                        if(liveRecorded) liveRecorded(recorded?1:0);
                         if(mscharged::replay::ReadSetup(start.data(),start.size(),*setup,error)
                            && nextLiveReplay(start.data(),unsigned(start.size()))) {
                             liveWatch->Feed(liveFeed,liveSkip);
+                            watchedRecorded=recorded;
                             watchedSetup=std::move(setup);
                             playersGame=game;
                             playersTurned=turned;
@@ -4526,14 +4561,16 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         if(between.shown && !between.handed && !between.failed
                            && now-between.since>=std::chrono::seconds(8)) {
                             int game=0;
-                            bool turned=false;
+                            bool turned=false,recorded=false;
                             std::vector<std::uint8_t> start;
-                            if(liveWatch->TakeNextGame(game,start,&turned)) {
+                            if(liveWatch->TakeNextGame(game,start,&turned,&recorded)) {
                                 auto setup=std::make_unique<mscharged::replay::Setup>();
                                 std::string error;
+                                if(liveRecorded) liveRecorded(recorded?1:0);
                                 if(mscharged::replay::ReadSetup(start.data(),start.size(),*setup,error)
                                    && nextLiveReplay(start.data(),unsigned(start.size()))) {
                                     liveWatch->Feed(liveFeed,liveSkip);
+                                    watchedRecorded=recorded;
                                     watchedSetup=std::move(setup);
                                     playersGame=game;
                                     playersTurned=turned;

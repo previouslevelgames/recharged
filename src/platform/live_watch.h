@@ -14,6 +14,7 @@
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -104,9 +105,11 @@ public:
     // Waits at most `timeout` for a game of the match whose start (its
     // stream's setup) has arrived: its number and the bytes so far. False
     // with `error` set otherwise. A set's game says its number in the set,
-    // and `turned` whether the set's away player has its home side.
+    // `turned` whether the set's away player has its home side, and
+    // `recorded` whether it is a game of the set's recording (it came whole,
+    // from its kept replay: it plays at its own pace, not the stream's).
     bool WaitForGame(std::chrono::milliseconds timeout, int& game, std::vector<std::uint8_t>& start,
-                     std::string& error, bool* turned = nullptr);
+                     std::string& error, bool* turned = nullptr, bool* recorded = nullptr);
     // From now on the game's further bytes go to `feed` (the module's), from
     // the reader's thread; the bytes WaitForGame (or TakeNextGame) gave are
     // not given again. The parts of cutscenes its players skipped go to
@@ -117,30 +120,70 @@ public:
     // server streams a set's games one after the other on the connection, so
     // the spectator goes on watching in the same window). Its further bytes
     // wait until Feed. False while none has.
-    bool TakeNextGame(int& game, std::vector<std::uint8_t>& start, bool* turned = nullptr);
+    bool TakeNextGame(int& game, std::vector<std::uint8_t>& start, bool* turned = nullptr, bool* recorded = nullptr);
     // A later game of the match began; the match is over (the server ended
-    // the stream); the connection broke or the server refused it.
+    // the stream); the server refused it, or it stayed away too long.
     bool NextGame() const { return next_game_; }
     bool Over() const { return over_; }
     bool Failed() const { return failed_; }
+    // The connection broke: the reader is connecting again (with the same
+    // ticket, from the game it had last), for up to kReconnectFor.
+    bool Reconnecting() const { return reconnecting_; }
+
+    // How long the reader tries to connect again after the connection broke,
+    // and how long the server may stay silent (it sends something every 5 s)
+    // before the connection counts as broken.
+    static constexpr std::chrono::seconds kReconnectFor{600};
+    static constexpr std::chrono::seconds kSilentFor{20};
 
 private:
+    // A game as the server names it: its online match and its game there (a
+    // match's stream: the match and the game's number). The same game comes
+    // again after a lost connection; the reader takes only what it had not.
+    struct GameKey
+    {
+        std::int64_t match = 0;
+        int game = 0;
+        bool operator==(const GameKey& other) const { return match == other.match && game == other.game; }
+        bool operator<(const GameKey& other) const
+        {
+            return match != other.match ? match < other.match : game < other.game;
+        }
+    };
+    // How one connection ended.
+    enum class Read
+    {
+        Ended,   // the server ended the stream: the match or set is over
+        Refused, // the server refused the ticket: no use asking again
+        Broken,  // the connection broke (or never came): ask again
+    };
     void Run();
+    Read ReadStream(std::string& why);
+    // The stream's path, with where to go on from after a lost connection.
+    std::string RequestPath();
     // A frame of the stream (docs/reports.md: kind, u32 LE length, payload).
     void Frame(std::uint8_t kind, const std::uint8_t* data, std::size_t size);
+    // The frames of a game (under mutex_): it starts, its bytes, a skip, its
+    // end.
+    void StartGame(const GameKey& key, int number, bool turned, bool recorded);
+    void TakeData(const std::uint8_t* data, std::size_t size);
+    void TakeSkip(unsigned part, unsigned after);
+    void EndGame();
 
     std::string server_;
     WatchTicket ticket_;
     Log log_;
     std::mutex mutex_;
     std::condition_variable changed_;
-    // The game followed: its number in the stream (0 none yet), its number
-    // in a tournament set and whether it is turned (the set's away player at
-    // home), its bytes until Feed, how many WaitForGame gave, and whether its
-    // stream is complete.
-    int game_ = 0;
+    // The game followed (none yet before the first): its key, its number (in
+    // a tournament set, its number there), whether it is turned (the set's
+    // away player at home) and recorded, its bytes until Feed, how many
+    // WaitForGame gave, and whether its stream is complete.
+    bool following_ = false;
+    GameKey key_;
     int number_ = 0;
     bool turned_ = false;
+    bool recorded_ = false;
     std::vector<std::uint8_t> bytes_;
     std::size_t given_ = 0;
     bool complete_ = false;
@@ -152,18 +195,39 @@ private:
     // order: their numbers, bytes and skips so far, and whether complete.
     struct Later
     {
-        int game = 0;
+        GameKey key;
         int number = 0;
         bool turned = false;
+        bool recorded = false;
         std::vector<std::uint8_t> bytes;
         std::vector<std::pair<unsigned, unsigned>> skips;
         bool complete = false;
     };
     std::deque<Later> later_;
+    // The game whose frames come now (the followed one, or the last later
+    // one): its key, the bytes of it taken, and whether it is complete. A game
+    // that comes again takes none of the first `dup_left_` bytes; one had
+    // whole (`done_`) is passed over (`ignoring_`).
+    struct Receiving
+    {
+        bool any = false;
+        GameKey key;
+        std::size_t bytes = 0;
+        bool complete = false;
+        bool recorded = false;
+        std::set<unsigned> parts; // the cutscene parts skipped, told once
+    } receiving_;
+    std::size_t dup_left_ = 0;
+    bool ignoring_ = false;
+    std::set<GameKey> done_;
+    // The connections made so far (a set stream from a server before 1.3.11's
+    // last frames names no match: its games are told apart by connection).
+    int connections_ = 0;
     std::string error_;
     std::atomic<bool> next_game_{false};
     std::atomic<bool> over_{false};
     std::atomic<bool> failed_{false};
+    std::atomic<bool> reconnecting_{false};
     std::atomic<bool> stop_{false};
     TcpClient connection_;
     std::thread thread_;

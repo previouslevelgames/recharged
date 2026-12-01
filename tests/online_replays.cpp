@@ -13,6 +13,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -850,6 +851,195 @@ void Watching()
         Require(WaitUntil([&] { return live.Over(); }), "the set's end");
         Require(live.NextGame() && live.TakeNextGame(game, got, &turned) && game == 2 && !turned,
                 "game 2 played again is a game of its own, the other way round");
+    }
+
+    // A set's game frame as servers from 1.3.11 on send it: its number in
+    // the stream and in the set, its flags (1 turned, 2 recorded), then its
+    // match and game there.
+    const auto keyed_game = [](std::uint32_t followed, std::uint32_t number, int flags, std::uint64_t match,
+                               std::uint32_t game_there) {
+        std::string payload = GameNumber(followed) + GameNumber(number) + std::string(1, char(flags));
+        for (int n = 0; n < 8; ++n) payload += char(match >> (8 * n));
+        return Frame(1, payload + GameNumber(game_there));
+    };
+    const auto cut = [](const std::string& body) {
+        // The connection breaks: no last chunk.
+        std::string out = Chunked(body);
+        return out.substr(0, out.size() - 5);
+    };
+    const auto fresh = [] {
+        std::lock_guard lock(sFedMutex);
+        sFed.clear();
+        sFedComplete = false;
+        sSkipsFed.clear();
+    };
+    const auto fed = [] {
+        std::lock_guard lock(sFedMutex);
+        return sFed;
+    };
+
+    // A set whose connection breaks in game 1: the reader connects again
+    // from that game, takes the bytes it had not (a skip told again counts
+    // once), then game 2, which it missed meanwhile.
+    {
+        const std::string steps1 = Bytes(4000, 21);
+        const std::string first = keyed_game(1, 1, 1, 5111, 1) + Frame(2, begin) + Frame(4, Skip(7, 30))
+            + Frame(2, steps1.substr(0, 1500));
+        const std::string again = Frame(0, "") + keyed_game(1, 1, 1, 5111, 1) + Frame(2, begin.substr(0, 5))
+            + Frame(4, Skip(7, 30)) + Frame(2, begin.substr(5) + steps1.substr(0, 900)) + Frame(4, Skip(8, 0))
+            + Frame(2, steps1.substr(900)) + Frame(3, "") + keyed_game(2, 2, 0, 5112, 1) + Frame(2, begin)
+            + Frame(2, "two") + Frame(3, "");
+        std::vector<std::string> targets;
+        std::mutex targets_mutex;
+        FakeServer server([&](const Received& request, bool) {
+            std::lock_guard lock(targets_mutex);
+            targets.push_back(request.target);
+            return targets.size() == 1 ? cut(first) : Chunked(again);
+        });
+        WatchTicket watch;
+        watch.set = 6;
+        watch.ticket = "00ff";
+        std::vector<std::string> lines;
+        std::mutex lines_mutex;
+        LiveWatch live(server.Address(), watch, [&](const std::string& line) {
+            std::lock_guard lock(lines_mutex);
+            lines.push_back(line);
+        });
+        fresh();
+        int game = 0;
+        bool turned = false, recorded = true;
+        std::vector<std::uint8_t> got;
+        Require(live.WaitForGame(5s, game, got, error, &turned, &recorded) && game == 1 && turned && !recorded,
+                "game 1 of the set, turned, live: " + error);
+        live.Feed(Feed, FeedSkip);
+        Require(WaitUntil([&] { return live.Over(); }), "the set's end, after connecting again");
+        {
+            std::lock_guard lock(targets_mutex);
+            Require(targets.size() == 2 && targets[0] == "/api/v1/wfc/streams/sets/6"
+                        && targets[1] == "/api/v1/wfc/streams/sets/6?from=5111.1",
+                    "connected again from game 1 of match 5111: " + (targets.size() > 1 ? targets[1] : ""));
+        }
+        Require(std::string(got.begin(), got.end()) + fed() == begin + steps1 && sFedComplete,
+                "game 1 whole, every byte once");
+        Require(sSkipsFed == std::vector<std::pair<unsigned, unsigned>>{{7, 30}, {8, 0}}, "each skip once");
+        Require(!live.Failed() && !live.Reconnecting() && live.NextGame(), "game 2 waits, nothing failed");
+        fresh();
+        Require(live.TakeNextGame(game, got, &turned, &recorded) && game == 2 && !turned && !recorded,
+                "game 2, which came while the connection was away");
+        live.Feed(Feed, FeedSkip);
+        Require(std::string(got.begin(), got.end()) + fed() == begin + "two" && sFedComplete, "game 2 whole");
+        std::lock_guard lock(lines_mutex);
+        Require(std::count_if(lines.begin(), lines.end(),
+                              [](const std::string& line) { return line.find("connecting again") != std::string::npos; })
+                        == 1
+                    && std::count_if(lines.begin(), lines.end(),
+                                     [](const std::string& line) { return line.find("connected again") != std::string::npos; })
+                        == 1,
+                "the log tells of it");
+    }
+
+    // A match's stream connects again from its game too.
+    {
+        const std::string steps1 = Bytes(2500, 22);
+        std::vector<std::string> targets;
+        std::mutex targets_mutex;
+        FakeServer server([&](const Received& request, bool) {
+            std::lock_guard lock(targets_mutex);
+            targets.push_back(request.target);
+            if (targets.size() == 1) return cut(Frame(1, GameNumber(2)) + Frame(2, begin + steps1.substr(0, 700)));
+            if (targets.size() == 2) return Http(502, "{\"error\":\"the server is starting\"}");
+            return Chunked(Frame(1, GameNumber(2)) + Frame(2, begin + steps1) + Frame(3, ""));
+        });
+        WatchTicket watch;
+        watch.match = 12;
+        watch.ticket = "00ff";
+        LiveWatch live(server.Address(), watch, nullptr);
+        fresh();
+        int game = 0;
+        std::vector<std::uint8_t> got;
+        Require(live.WaitForGame(5s, game, got, error) && game == 2, "game 2: " + error);
+        live.Feed(Feed, FeedSkip);
+        Require(WaitUntil([&] { return live.Over(); }), "the match's end, after a server starting again");
+        {
+            std::lock_guard lock(targets_mutex);
+            Require(targets.size() == 3 && targets[1] == "/api/v1/wfc/streams/12?from=2" && targets[2] == targets[1],
+                    "connected again from game 2, also after a 502");
+        }
+        Require(std::string(got.begin(), got.end()) + fed() == begin + steps1 && sFedComplete,
+                "game 2 whole, every byte once");
+    }
+
+    // A set over: its recording, each game whole from its kept replay; a
+    // replay that cannot be read is passed over.
+    {
+        const std::string steps1 = Bytes(3000, 23), steps2 = Bytes(1200, 24);
+        mscharged::replay::FileInfo info;
+        info.build = "1.2.0";
+        info.game_id = "R4QP01";
+        const auto file = [&](const std::string& stream) {
+            const auto bytes = mscharged::replay::EncodeFile(
+                info, reinterpret_cast<const std::uint8_t*>(stream.data()), stream.size());
+            return std::string(bytes.begin(), bytes.end());
+        };
+        const std::string body = keyed_game(1, 1, 3, 5111, 1) + Frame(5, file(begin + steps1)) + Frame(3, "")
+            + keyed_game(2, 2, 2, 5112, 1) + Frame(5, "not a replay") + Frame(3, "")
+            + keyed_game(3, 3, 3, 5114, 1) + Frame(5, file(begin + steps2)) + Frame(3, "");
+        FakeServer server([&](const Received&, bool) { return Chunked(body); });
+        WatchTicket watch;
+        watch.set = 6;
+        watch.ticket = "00ff";
+        LiveWatch live(server.Address(), watch, nullptr);
+        fresh();
+        int game = 0;
+        bool turned = false, recorded = false;
+        std::vector<std::uint8_t> got;
+        Require(live.WaitForGame(5s, game, got, error, &turned, &recorded) && game == 1 && turned && recorded,
+                "game 1 of the recording: " + error);
+        Require(std::string(got.begin(), got.end()) == begin + steps1, "it came whole, at once");
+        live.Feed(Feed, FeedSkip);
+        Require(WaitUntil([&] { return live.Over(); }), "the recording's end");
+        Require(fed().empty() && sFedComplete, "its end, nothing more");
+        fresh();
+        Require(live.TakeNextGame(game, got, &turned, &recorded) && game == 3 && turned && recorded,
+                "game 3 next: game 2's replay could not be read");
+        Require(std::string(got.begin(), got.end()) == begin + steps2 && !live.NextGame(), "game 3 whole, the last");
+    }
+
+    // The set was recorded while the connection was away: the game it broke
+    // off in comes again from its kept replay (another setup): it plays to
+    // where it broke off, the next game from the recording.
+    {
+        const std::string steps1 = Bytes(2000, 25);
+        mscharged::replay::FileInfo info;
+        info.build = "1.2.0";
+        info.game_id = "R4QP01";
+        const auto file = [&](const std::string& stream) {
+            const auto bytes = mscharged::replay::EncodeFile(
+                info, reinterpret_cast<const std::uint8_t*>(stream.data()), stream.size());
+            return std::string(bytes.begin(), bytes.end());
+        };
+        std::atomic<int> requests{0};
+        FakeServer server([&](const Received&, bool) {
+            if (++requests == 1) return cut(keyed_game(1, 1, 0, 5111, 1) + Frame(2, begin + steps1.substr(0, 600)));
+            return Chunked(keyed_game(1, 1, 2, 5111, 1) + Frame(5, file("other setup" + begin + steps1)) + Frame(3, "")
+                           + keyed_game(2, 2, 3, 5112, 1) + Frame(5, file(begin + "two")) + Frame(3, ""));
+        });
+        WatchTicket watch;
+        watch.set = 6;
+        watch.ticket = "00ff";
+        LiveWatch live(server.Address(), watch, nullptr);
+        fresh();
+        int game = 0;
+        bool turned = false, recorded = true;
+        std::vector<std::uint8_t> got;
+        Require(live.WaitForGame(5s, game, got, error, &turned, &recorded) && game == 1 && !recorded, "game 1, live");
+        live.Feed(Feed, FeedSkip);
+        Require(WaitUntil([&] { return live.Over(); }), "the recording's end");
+        Require(std::string(got.begin(), got.end()) + fed() == begin + steps1.substr(0, 600) && sFedComplete,
+                "game 1 to where it broke off, nothing of its replay");
+        Require(live.TakeNextGame(game, got, &turned, &recorded) && game == 2 && turned && recorded
+                    && std::string(got.begin(), got.end()) == begin + "two",
+                "game 2 from the recording");
     }
 
     // A set's details: its tournament and round, who won each game (one
