@@ -9,6 +9,7 @@
 // the game's sync error.
 #include "platform/rollback_state.h"
 #include "platform/match_replay_network.h"
+#include "platform/fp_environment.h"
 #include "Game/PackedDetInput.h"
 
 #include <atomic>
@@ -836,6 +837,12 @@ extern "C" int mscharged_rollback_network_reset(void)
     s.net.readStartedAt = 0;
     s.net.lossCount = 0;
     s.net.atGameStart = NetCountsNow();
+    // The router resets on the thread that runs the steps: they all run with
+    // IEEE rounding and denormals, whatever a library left on the thread.
+    const std::uint64_t fp = mscharged::platform::StandardFpEnvironment();
+    if (fp & mscharged::platform::kFpNonStandard)
+        Log("FP CONTROL %#llx at the match start, now %#llx\n", static_cast<unsigned long long>(fp),
+            static_cast<unsigned long long>(mscharged::platform::FpControl()));
     for (Before& before : sBefore) before = Before{};
     sRecordNext = 0;
     sRecordStopped = false;
