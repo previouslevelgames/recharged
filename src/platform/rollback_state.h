@@ -412,6 +412,9 @@ struct Netplay
     // first kDesyncDossierLosses kept for a desync's dossier.
     DesyncDossierLoss losses[kDesyncDossierLosses];
     unsigned lossCount;
+    // The floating-point control register (fp_environment.h) at the match's
+    // start, before it was made standard, and at the last step that ran.
+    DesyncDossierFpControl fp;
     // A disc read waiting for the steps predicted to get their inputs
     // (mscharged_rollback_read_waits): no step predicts through the frame
     // after the last one it waited in.

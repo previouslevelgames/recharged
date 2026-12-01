@@ -45,6 +45,7 @@
 #include "Game/AI/Fielder.h"
 #include "Game/Goalie.h"
 #include "platform/match_stats.h"
+#include "platform/fp_environment.h"
 #include "platform/rollback_state.h"
 
 #if !defined(_WIN32) && !defined(__SWITCH__)
@@ -900,6 +901,7 @@ extern "C" void mscharged_rollback_between_steps(int (*replay)(const MschargedRo
     RecordFrame(step);
     LogStep(step);
     const Step& before = s.steps[(frame - 1) % kRing];
+    if (s.options.netplay) s.net.fp.atLastStep = static_cast<std::uint32_t>(mscharged::platform::FpControl());
     // A disc read started with this step's frame: no step predicts for a few
     // steps more (CanPredict), and one that ran on predicted inputs is
     // logged, as a misprediction in it can no longer be corrected.

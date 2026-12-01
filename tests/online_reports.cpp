@@ -830,10 +830,11 @@ void TestDossiers()
                            + kDesyncDossierInputSteps
                                  * (sizeof(DesyncDossierInputStep)
                                     + kDesyncDossierMachines * sizeof(DesyncDossierMachineInput))
-                           + sizeof(DesyncDossierLosses) + kDesyncDossierLosses * sizeof(DesyncDossierLoss),
+                           + sizeof(DesyncDossierLosses) + kDesyncDossierLosses * sizeof(DesyncDossierLoss)
+                           + sizeof(DesyncDossierFpControl),
                        '\x5a');
         Require(largest.size() == kDesyncDossierMaxBytes,
-                "16 steps of 512 fields, 4 machines' inputs and 8 losses fill it");
+                "16 steps of 512 fields, 4 machines' inputs, 8 losses and the FP control fill it");
         DossierServer server;
         server.accept = false;
         OnlineReports reports("R4QE", kBuild, kOs, server.Send(), nullptr, 5ms);

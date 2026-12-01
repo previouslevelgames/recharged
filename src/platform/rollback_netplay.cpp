@@ -840,6 +840,7 @@ extern "C" int mscharged_rollback_network_reset(void)
     // The router resets on the thread that runs the steps: they all run with
     // IEEE rounding and denormals, whatever a library left on the thread.
     const std::uint64_t fp = mscharged::platform::StandardFpEnvironment();
+    s.net.fp = {static_cast<std::uint32_t>(fp), static_cast<std::uint32_t>(mscharged::platform::FpControl())};
     if (fp & mscharged::platform::kFpNonStandard)
         Log("FP CONTROL %#llx at the match start, now %#llx\n", static_cast<unsigned long long>(fp),
             static_cast<unsigned long long>(mscharged::platform::FpControl()));

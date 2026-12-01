@@ -465,6 +465,7 @@ void KeepDossier(const SyncPoint& ours, const SyncPoint& remote)
     const DesyncDossierLosses losses{s.net.lossCount, std::min<std::uint32_t>(s.net.lossCount, kDesyncDossierLosses)};
     put(&losses, sizeof losses);
     put(s.net.losses, losses.listed * sizeof(DesyncDossierLoss));
+    put(&s.net.fp, sizeof s.net.fp);
     sDossierSize = size;
     sDossierReady.store(true, std::memory_order_release);
 }

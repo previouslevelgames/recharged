@@ -191,6 +191,17 @@ struct DesyncDossierLoss
 };
 static_assert(sizeof(DesyncDossierLoss) == 16, "the dossier's loss layout is the server's");
 
+// Version 3, after the losses: the floating-point control register of the
+// thread that runs the steps (MXCSR on x86-64, the low word of FPCR on arm64,
+// 0 elsewhere), as the match found it before setting IEEE rounding and
+// denormals, and at the last step that ran.
+struct DesyncDossierFpControl
+{
+    std::uint32_t atStart;
+    std::uint32_t atLastStep;
+};
+static_assert(sizeof(DesyncDossierFpControl) == 8, "the dossier's floating-point layout is the server's");
+
 // The largest dossier.
 constexpr unsigned kDesyncDossierMaxBytes =
     sizeof(DesyncDossierHeader)
@@ -198,7 +209,8 @@ constexpr unsigned kDesyncDossierMaxBytes =
     + sizeof(DesyncDossierMatch)
     + kDesyncDossierInputSteps
           * (sizeof(DesyncDossierInputStep) + kDesyncDossierMachines * sizeof(DesyncDossierMachineInput))
-    + sizeof(DesyncDossierLosses) + kDesyncDossierLosses * sizeof(DesyncDossierLoss);
+    + sizeof(DesyncDossierLosses) + kDesyncDossierLosses * sizeof(DesyncDossierLoss)
+    + sizeof(DesyncDossierFpControl);
 
 #ifdef __cplusplus
 extern "C" {
