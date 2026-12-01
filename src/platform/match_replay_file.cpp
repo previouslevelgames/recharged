@@ -394,17 +394,21 @@ bool ReadWatchTicket(const std::vector<std::uint8_t>& bytes, WatchTicket& ticket
         const auto header =
             mscharged::platform::ParseJson(std::string_view(reinterpret_cast<const char*>(bytes.data() + 12), size));
         const auto match = header["match"].Integer();
+        const auto set = header["set"].Integer();
         ticket.ticket = header["ticket"].Text();
         ticket.release = header["release"].Text();
-        if (!match || *match <= 0 || ticket.ticket.empty() || ticket.ticket.size() > 256
+        // A match or a set, not both.
+        const bool names_match = match && *match > 0, names_set = set && *set > 0;
+        if (names_match == names_set || ticket.ticket.empty() || ticket.ticket.size() > 256
             || ticket.ticket.find_first_not_of("0123456789abcdef") != std::string::npos || ticket.release.size() != 4)
         {
             error = "The watch ticket does not name a match.";
             return false;
         }
-        ticket.match = *match;
+        ticket.match = names_match ? *match : 0;
+        ticket.set = names_set ? *set : 0;
         ticket.game = 0;
-        if (const auto game = header["game"].Integer())
+        if (const auto game = header["game"].Integer(); game && names_match)
         {
             if (*game < 1 || *game > 9)
             {

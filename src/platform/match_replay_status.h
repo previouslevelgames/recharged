@@ -48,6 +48,9 @@ typedef void (*ChargedNameOnlineSeriesFunction)(unsigned module_series, unsigned
 // A live replay (before original main): the stream's first bytes (at least its
 // setup) and the most it may grow to; nonzero when this module plays it.
 typedef int (*ChargedConfigureLiveReplayFunction)(const void* start, unsigned size, unsigned capacity);
+// A live replay whose first game has not begun (before original main): the
+// game waits at its title for charged_next_live_replay; nonzero when it can.
+typedef int (*ChargedAwaitLiveReplayFunction)(unsigned capacity);
 // More of a live replay's stream, from one thread; `complete` once it has all
 // of it. Zero when it takes no more (full, or not a live replay).
 typedef int (*ChargedFeedLiveReplayFunction)(const void* data, unsigned size, int complete);

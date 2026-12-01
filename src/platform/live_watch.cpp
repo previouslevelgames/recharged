@@ -112,6 +112,19 @@ bool TicketGet(const std::string& server, const std::string& path, const WatchTi
     return true;
 }
 
+// Where `ticket`'s stream is: a match's, or a tournament set's.
+std::string StreamPath(const WatchTicket& ticket)
+{
+    return ticket.set ? "/api/v1/wfc/streams/sets/" + std::to_string(ticket.set)
+                      : "/api/v1/wfc/streams/" + std::to_string(ticket.match);
+}
+
+// "match 12" or "set 6", for the log.
+std::string Watched(const WatchTicket& ticket)
+{
+    return ticket.set ? "set " + std::to_string(ticket.set) : "match " + std::to_string(ticket.match);
+}
+
 // The text of `value` (a JSON string), at most `most` bytes, cut at a
 // character's start.
 std::string Text(const JsonValue& value, std::size_t most)
@@ -162,10 +175,23 @@ std::pair<int, int> WatchedMatch::WinsBefore(int game) const
     for (const auto& played : games)
     {
         if (played.number >= game) continue;
-        if (played.home > played.away) ++wins.first;
-        else if (played.away > played.home) ++wins.second;
+        const int winner = played.winner ? played.winner : played.home > played.away ? 1 : played.away > played.home ? 2 : 0;
+        if (winner == 1) ++wins.first;
+        else if (winner == 2) ++wins.second;
     }
     return wins;
+}
+
+WatchedMatch WatchedMatch::Turned() const
+{
+    WatchedMatch turned = *this;
+    std::swap(turned.home, turned.away);
+    for (auto& game : turned.games)
+    {
+        std::swap(game.home, game.away);
+        if (game.winner) game.winner = 3 - game.winner;
+    }
+    return turned;
 }
 
 bool ReadWatchedMatch(const std::string& json, WatchedMatch& match, std::string& error)
@@ -199,10 +225,25 @@ bool ReadWatchedMatch(const std::string& json, WatchedMatch& match, std::string&
             const auto home = game["score"]["home"].Integer();
             const auto away = game["score"]["away"].Integer();
             if (!number || !home || !away || *number < 1 || *number > 9) continue;
+            const std::string winner = Text(game["winner"], 8);
             read.games.push_back({int(*number), int(std::clamp<std::int64_t>(*home, 0, 99)),
-                                  int(std::clamp<std::int64_t>(*away, 0, 99))});
+                                  int(std::clamp<std::int64_t>(*away, 0, 99)),
+                                  winner == "home" ? 1 : winner == "away" ? 2 : 0});
             if (read.games.size() >= 9) break;
         }
+        // A tournament set's.
+        if (root["tournament"].IsObject())
+        {
+            WatchedMatch::Tournament tournament;
+            tournament.name = Text(root["tournament"]["name"], kMostName);
+            tournament.format = Text(root["tournament"]["format"], 16);
+            tournament.side = Text(root["side"], 24);
+            const auto round = root["round"].Integer(), last = root["last_round"].Integer();
+            tournament.round = round && *round >= 1 && *round <= 99 ? int(*round) : 1;
+            tournament.last_round = last && *last >= tournament.round && *last <= 99 ? int(*last) : tournament.round;
+            read.tournament = std::move(tournament);
+        }
+        read.over = root["over"].Bool(false);
         match = std::move(read);
         return true;
     }
@@ -218,8 +259,8 @@ bool FetchWatchedMatch(const std::string& server, const WatchTicket& ticket, Wat
 {
     absent = false;
     TicketAnswer answer;
-    if (!TicketGet(server, "/api/v1/wfc/streams/" + std::to_string(ticket.match) + "/info", ticket,
-                   "application/json", 64u << 10, timeout, answer, error))
+    if (!TicketGet(server, StreamPath(ticket) + "/info", ticket, "application/json", 64u << 10, timeout, answer,
+                   error))
         return false;
     if (answer.status != 200)
     {
@@ -246,7 +287,7 @@ LiveWatch::~LiveWatch()
 }
 
 bool LiveWatch::WaitForGame(std::chrono::milliseconds timeout, int& game, std::vector<std::uint8_t>& start,
-                            std::string& error)
+                            std::string& error, bool* turned)
 {
     std::unique_lock lock(mutex_);
     mscharged::replay::Setup setup;
@@ -257,14 +298,16 @@ bool LiveWatch::WaitForGame(std::chrono::milliseconds timeout, int& game, std::v
     });
     if (game_ && mscharged::replay::ReadSetup(bytes_.data(), bytes_.size(), setup, unread))
     {
-        game = game_;
+        game = number_;
+        if (turned) *turned = turned_;
         start = bytes_;
         given_ = bytes_.size();
         return true;
     }
     error = !error_.empty() ? error_
-        : over_            ? "The match is over."
+        : over_            ? (ticket_.set ? "The set is over." : "The match is over.")
         : ready            ? "The match's stream cannot be read."
+        : ticket_.set      ? "No game of this set is being played now."
                            : "No game of this match is being played now.";
     return false;
 }
@@ -285,7 +328,7 @@ void LiveWatch::Feed(ChargedFeedLiveReplayFunction feed, ChargedFeedLiveSkipFunc
     given_ = 0;
 }
 
-bool LiveWatch::TakeNextGame(int& game, std::vector<std::uint8_t>& start)
+bool LiveWatch::TakeNextGame(int& game, std::vector<std::uint8_t>& start, bool* turned)
 {
     std::lock_guard lock(mutex_);
     if (later_.empty()) return false;
@@ -295,6 +338,8 @@ bool LiveWatch::TakeNextGame(int& game, std::vector<std::uint8_t>& start)
     if (next.bytes.empty() || !mscharged::replay::ReadSetup(next.bytes.data(), next.bytes.size(), setup, unread))
         return false;
     game_ = next.game;
+    number_ = next.number;
+    turned_ = next.turned;
     bytes_ = std::move(next.bytes);
     given_ = bytes_.size();
     complete_ = next.complete;
@@ -303,9 +348,10 @@ bool LiveWatch::TakeNextGame(int& game, std::vector<std::uint8_t>& start)
     skip_ = nullptr;
     later_.pop_front();
     next_game_ = !later_.empty();
-    game = game_;
+    game = number_;
+    if (turned) *turned = turned_;
     start = bytes_;
-    if (log_) log_("Watching: game " + std::to_string(game_) + " of match " + std::to_string(ticket_.match));
+    if (log_) log_("Watching: game " + std::to_string(number_) + " of " + Watched(ticket_));
     return true;
 }
 
@@ -315,11 +361,20 @@ void LiveWatch::Frame(std::uint8_t kind, const std::uint8_t* data, std::size_t s
     std::lock_guard lock(mutex_);
     if (kind == kFrameGame && size >= 4)
     {
-        const int game = int(data[0] | data[1] << 8 | data[2] << 16 | std::uint32_t(data[3]) << 24);
+        const auto word = [&](std::size_t at) {
+            return int(data[at] | data[at + 1] << 8 | data[at + 2] << 16 | std::uint32_t(data[at + 3]) << 24);
+        };
+        const int game = word(0);
+        // A tournament set's game: its number in the set, and whether the
+        // set's away player has its home side (else the stream's number).
+        const int number = size >= 9 ? std::clamp(word(4), 1, 99) : game;
+        const bool turned = size >= 9 && (data[8] & 1) != 0;
         if (!game_)
         {
             game_ = game;
-            if (log_) log_("Watching: game " + std::to_string(game) + " of match " + std::to_string(ticket_.match));
+            number_ = number;
+            turned_ = turned;
+            if (log_) log_("Watching: game " + std::to_string(number) + " of " + Watched(ticket_));
         }
         else if ((later_.empty() ? game != game_ : game != later_.back().game) && later_.size() < 9)
         {
@@ -333,9 +388,9 @@ void LiveWatch::Frame(std::uint8_t kind, const std::uint8_t* data, std::size_t s
             }
             else if (!later_.empty())
                 later_.back().complete = true;
-            later_.push_back(Later{game, {}, {}, false});
+            later_.push_back(Later{game, number, turned, {}, {}, false});
             next_game_ = true;
-            if (log_) log_("Watching: game " + std::to_string(game) + " began");
+            if (log_) log_("Watching: game " + std::to_string(number) + " began");
         }
     }
     else if (!later_.empty() && (kind == kFrameData || kind == kFrameSkip || kind == kFrameEnd))
@@ -398,7 +453,7 @@ void LiveWatch::Run()
     std::string error;
     if (!connection_.Connect(server_, kConnectTimeout, error)) return fail("cannot reach the server: " + error);
     // The ticket as a header: request logs keep URLs.
-    const std::string request = "GET /api/v1/wfc/streams/" + std::to_string(ticket_.match) + " HTTP/1.1\r\nHost: "
+    const std::string request = "GET " + StreamPath(ticket_) + " HTTP/1.1\r\nHost: "
         + server_ + "\r\nUser-Agent: Recharged\r\nAccept: application/octet-stream\r\nAuthorization: Bearer "
         + ticket_.ticket + "\r\nConnection: close\r\n\r\n";
     for (std::size_t at = 0; at < request.size() && !stop_;)
@@ -476,9 +531,10 @@ void LiveWatch::Run()
                 catch (const std::exception&)
                 {
                 }
-                return fail(status == 403 ? "the ticket does not let you watch this match (it lasts four hours, "
-                                            "on the server that made it)"
-                            : status == 404 ? "the server streams no matches"
+                return fail(status == 403 ? "the ticket does not let you watch this " + std::string(ticket_.set ? "set" : "match")
+                                + " (it lasts four hours, on the server that made it)"
+                            : status == 404 ? std::string(ticket_.set ? "the server streams no tournament sets (servers before 1.3.11 stream none)"
+                                                                       : "the server streams no matches")
                                             : "the server refused (HTTP " + std::to_string(status) + ")"
                                     + (reason.empty() ? "" : ": " + reason));
             }
@@ -526,7 +582,7 @@ void LiveWatch::Run()
     if (!failed_)
     {
         over_ = true;
-        if (log_) log_("Watching: the match's stream ended");
+        if (log_) log_(ticket_.set ? "Watching: the set's stream ended" : "Watching: the match's stream ended");
     }
     changed_.notify_all();
 }

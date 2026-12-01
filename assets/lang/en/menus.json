@@ -689,7 +689,12 @@
     "watch_results_stats": "MATCH STATS",
     "watch_results_stats_game": "GAME {{game}} · MATCH STATS",
     "watch_results_set": "THE SET · BEST OF {{best_of}}",
-    "watch_results_game_label": "GAME {{game}}"
+    "watch_results_game_label": "GAME {{game}}",
+    "watch_set_title": "{{tournament}} · {{round}}",
+    "watch_set_best_of": "BEST OF {{best_of}}",
+    "watch_set_next": "NEXT UP",
+    "watch_set_waiting": "Waiting for the players to start game {{game}}",
+    "watch_set_over": "The set is over"
   },
   "notices": {
     "challenge_sent": "Challenge sent",

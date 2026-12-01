@@ -337,6 +337,16 @@ int main()
             for (const char* bad : {"recharged://replay/12?ticket=00&release=R4QE", "recharged://replay/12?game=0&ticket=00&release=R4QE",
                                     "recharged://replay/12?game=10&ticket=00&release=R4QE"})
                 Reject([&] { Parse({"recharged", bad}); });
+            // A tournament set's Watch: its games, one after another.
+            const auto set = Parse({"recharged", "recharged://watch-set/6?ticket=00ff12&release=R4QP"});
+            Check(set.replay && set.replay->filename() == "watch-set-6.msc", "A set's watch link is no ticket file");
+            const std::string set_header = "{\"set\": 6, \"ticket\": \"00ff12\", \"release\": \"R4QP\"}";
+            std::string set_expected = std::string("MSCRPLY\x1a\x02\x00", 10);
+            set_expected += char(set_header.size());
+            set_expected += '\0';
+            Check(Read(*set.replay) == set_expected + set_header, "The set's ticket file does not name the set");
+            fs::remove(*set.replay);
+            Reject([&] { Parse({"recharged", "recharged://watch-set/06?ticket=00&release=R4QE"}); });
         }
         fs::current_path(previous_directory);
         fs::remove_all(root);

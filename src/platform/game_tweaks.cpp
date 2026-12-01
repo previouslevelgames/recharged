@@ -371,6 +371,7 @@ unsigned long mscharged_tweak_rev1_ingame_texture_budget(unsigned long size)
 extern "C" bool mscharged_competitive_mirror_match(void);
 // A replay waits for the title to start its match (match_replay.cpp).
 extern "C" bool mscharged_tweak_replay_start_waiting(void);
+extern "C" bool mscharged_tweak_replay_awaiting_first(void);
 
 bool mscharged_tweak_enabled(int tweak)
 {
@@ -552,7 +553,8 @@ bool mscharged_tweak_performance_match(void)
 
 bool mscharged_tweak_take_title_press(void)
 {
-    if (!mscharged_tweak_title_pending()) return false;
+    // A watched set's first game has not begun: the title waits for it.
+    if (!mscharged_tweak_title_pending() || mscharged_tweak_replay_awaiting_first()) return false;
     sTitlePassed = true;
     std::fputs("Tweak: skip intro passed the title screen\n", stderr);
     return true;

@@ -73,10 +73,13 @@ bool ReadReplayInfo(const std::filesystem::path& path, FileInfo& info, std::stri
 // A ticket to watch an online match from the WFC server's dashboard: a file
 // of version 2 with this layout, whose header is JSON {"match": 12, "ticket":
 // "...", "release": "R4QE"} for the match as it is played (live_watch.h plays
-// it), with "game": 2 as well for the game's replay the server keeps.
+// it), with "game": 2 as well for the game's replay the server keeps, or
+// {"set": 6, ...} for a tournament set: its games' matches one after another,
+// from before its first game on.
 struct WatchTicket
 {
-    std::int64_t match = 0;
+    std::int64_t match = 0; // 0 for a set
+    std::int64_t set = 0;   // a tournament set, or 0
     std::string ticket;  // the server's, as it gave it
     std::string release; // the game's code, R4QE, R4QP...
     int game = 0;        // a kept game (1 to 9), 0 the match as it is played

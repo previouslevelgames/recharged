@@ -213,6 +213,9 @@ MatchStats sPlayedStats;
 // A watched set's next game was handed over (charged_next_live_replay): the
 // game leaves the finished one for its title, which starts the next.
 bool sBackToTitle = false;
+// A live replay whose first game has not begun (a tournament set watched
+// before it, charged_await_live_replay): the game waits at its title.
+bool sAwaitingFirst = false;
 // The recording noted the series' games won as its match began (its first
 // step); the replay set them as its first step began.
 bool sSeriesNoted = false;
@@ -1203,6 +1206,11 @@ bool mscharged_tweak_replay_start_waiting(void)
     return sPlaying && !sStartTaken;
 }
 
+extern "C" bool mscharged_tweak_replay_awaiting_first(void)
+{
+    return sAwaitingFirst;
+}
+
 bool mscharged_tweak_replay_post_game(void)
 {
     if (!sReplayMatch) return false;
@@ -1479,6 +1487,28 @@ __attribute__((visibility("default"))) int charged_configure_live_replay(const v
     return 1;
 }
 
+// Host entry (before original main): a live replay whose first game has not
+// begun yet (a tournament set watched before it), its stream at most
+// `capacity` bytes: the game passes its intro and waits at its title until
+// charged_next_live_replay hands the game over. Nonzero when it can.
+__attribute__((visibility("default"))) int charged_await_live_replay(unsigned capacity)
+{
+    if (sLiveBuffer || !capacity) return 0;
+    sLiveBuffer = static_cast<std::uint8_t*>(std::malloc(capacity));
+    if (!sLiveBuffer) return 0;
+    sLiveCapacity = capacity;
+    sLiveSize.store(0, std::memory_order_release);
+    sLiveReplay = true;
+    sAwaitingFirst = true;
+    // Nothing plays: the next game may come.
+    sPlaying = sStartTaken = sStarted = false;
+    sFinishedPlaying = true;
+    sStatus = ChargedReplayStatus{};
+    sStatus.live = 1;
+    Log("waits at the title for the set's first game");
+    return 1;
+}
+
 // Host entry, between frames: the next game of the set a live replay watches
 // (its stream's first bytes, at least its setup), once the last one finished.
 // The finished game's match is left for the title (FrontEnd::ReturnToFE, as
@@ -1520,7 +1550,8 @@ __attribute__((visibility("default"))) int charged_next_live_replay(const void* 
         return 1;
     }
     LeaveForTitle();
-    Log("the set's next game: back to the title for it");
+    Log(sAwaitingFirst ? "the set's first game: the title starts it" : "the set's next game: back to the title for it");
+    sAwaitingFirst = false;
     return 1;
 }
 

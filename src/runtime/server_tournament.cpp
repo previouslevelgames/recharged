@@ -21,6 +21,26 @@ std::string TournamentInitials(const std::string& name)
     return initials.empty() ? "?" : initials;
 }
 
+std::string RoundName(const std::string& format, const std::string& side, int round, int last_round)
+{
+    using texts::T;
+    // Single elimination, with an ash bracket or not.
+    const bool single = format != "double";
+    const std::string number = std::to_string(round);
+    if (side == "ash")
+        return round == last_round ? std::string(T("menus.tournament.server.ash_final"))
+                                   : T("menus.tournament.server.ash_round", {{"round", number}});
+    if (side == "grand_final") return T("menus.tournament.server.grand_final");
+    if (side == "grand_final_reset") return T("menus.tournament.server.grand_final_reset");
+    if (side == "losers")
+        return round == last_round ? std::string(T("menus.tournament.server.losers_final"))
+                                   : T("menus.tournament.server.losers_round", {{"round", number}});
+    if (round == last_round)
+        return single ? T("menus.tournament.server.final") : T("menus.tournament.server.winners_final");
+    return single ? T("menus.tournament.server.round", {{"round", number}})
+                  : T("menus.tournament.server.winners_round", {{"round", number}});
+}
+
 namespace
 {
 using texts::T;
@@ -50,21 +70,7 @@ const char* FormatText(const std::string& format)
 // "Winners Round 2", "Losers Final", "Grand Final", "Ash Final".
 std::string RoundText(const platform::TournamentPage& page, const platform::TournamentSet& set)
 {
-    // Single elimination, with an ash bracket or not.
-    const bool single = page.tournament.format != "double";
-    const std::string round = std::to_string(set.round);
-    if (set.side == "ash")
-        return set.round == LastRound(page, "ash") ? std::string(T("menus.tournament.server.ash_final"))
-                                                   : T("menus.tournament.server.ash_round", {{"round", round}});
-    if (set.side == "grand_final") return T("menus.tournament.server.grand_final");
-    if (set.side == "grand_final_reset") return T("menus.tournament.server.grand_final_reset");
-    if (set.side == "losers")
-        return set.round == LastRound(page, "losers") ? std::string(T("menus.tournament.server.losers_final"))
-                                                      : T("menus.tournament.server.losers_round", {{"round", round}});
-    if (set.round == LastRound(page, "winners"))
-        return single ? T("menus.tournament.server.final") : T("menus.tournament.server.winners_final");
-    return single ? T("menus.tournament.server.round", {{"round", round}})
-                  : T("menus.tournament.server.winners_round", {{"round", round}});
+    return RoundName(page.tournament.format, set.side, set.round, LastRound(page, set.side));
 }
 
 ui::BracketSetState BracketState(const std::string& state)

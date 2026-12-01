@@ -129,6 +129,8 @@ public:
         };
         Side home, away;
         bool set = false;      // a set of more games: the games won show
+        bool score = true;     // the last game's score; false before a set's first game
+        std::string upcoming;  // without a score: the game to come, large on its page
         std::string title;     // gold, at the top
         std::string headline;  // under the players: the set's winner, or empty
         std::string status;    // at the bottom: what comes next

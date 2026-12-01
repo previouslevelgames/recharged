@@ -810,6 +810,81 @@ void Watching()
                 "an answer that is not one is refused");
     }
 
+    // A tournament set: its ticket names the set; its stream gives each game
+    // a number of its own (a game played again keeps its number in the set)
+    // and says whether the set's away player has the home side.
+    {
+        const std::string set_header = "{\"set\": 6, \"ticket\": \"00ff\", \"release\": \"R4QP\"}";
+        std::vector<std::uint8_t> set_file = {'M', 'S', 'C', 'R', 'P', 'L', 'Y', 0x1A, 2, 0,
+                                              std::uint8_t(set_header.size()), 0};
+        set_file.insert(set_file.end(), set_header.begin(), set_header.end());
+        WatchTicket watch;
+        Require(ReadWatchTicket(set_file, watch, error) && watch.set == 6 && watch.match == 0
+                    && watch.release == "R4QP",
+                "a set's ticket reads");
+        const std::string both = "{\"set\": 6, \"match\": 12, \"ticket\": \"00ff\", \"release\": \"R4QP\"}";
+        std::vector<std::uint8_t> both_file = {'M', 'S', 'C', 'R', 'P', 'L', 'Y', 0x1A, 2, 0,
+                                               std::uint8_t(both.size()), 0};
+        both_file.insert(both_file.end(), both.begin(), both.end());
+        WatchTicket refused;
+        Require(!ReadWatchTicket(both_file, refused, error) && !error.empty(), "a ticket names a match or a set");
+
+        const auto set_game = [](std::uint32_t followed, std::uint32_t number, bool turned) {
+            return Frame(1, GameNumber(followed) + GameNumber(number) + std::string(1, char(turned ? 1 : 0)));
+        };
+        const std::string body = Frame(0, "") + set_game(1, 2, true) + Frame(2, begin) + Frame(2, "one")
+            + Frame(3, "") + Frame(0, "") + set_game(2, 2, false) + Frame(2, begin) + Frame(2, "two") + Frame(3, "");
+        std::string target;
+        FakeServer server([&](const Received& request, bool) {
+            target = request.target;
+            return Chunked(body);
+        });
+        LiveWatch live(server.Address(), watch, nullptr);
+        int game = 0;
+        bool turned = false;
+        std::vector<std::uint8_t> got;
+        Require(live.WaitForGame(5s, game, got, error, &turned) && game == 2 && turned, "game 2 of the set, turned: "
+                + error);
+        Require(target == "/api/v1/wfc/streams/sets/6", "the set's stream: " + target);
+        live.Feed(Feed, FeedSkip);
+        Require(WaitUntil([&] { return live.Over(); }), "the set's end");
+        Require(live.NextGame() && live.TakeNextGame(game, got, &turned) && game == 2 && !turned,
+                "game 2 played again is a game of its own, the other way round");
+    }
+
+    // A set's details: its tournament and round, who won each game (one
+    // given up too), and its places the other way round.
+    {
+        const std::string info =
+            "{\"set\": 6, \"tournament\": {\"id\": 4, \"name\": \"Cup\", \"format\": \"double\"},"
+            " \"side\": \"grand_final\", \"round\": 1, \"last_round\": 1, \"best_of\": 3, \"state\": \"ready\","
+            " \"over\": false, \"home\": {\"name\": \"BKXO\", \"country\": \"CH\"},"
+            " \"away\": {\"name\": \"nana_6161\", \"country\": null},"
+            " \"games\": [{\"number\": 1, \"score\": {\"home\": 10, \"away\": 8}, \"winner\": \"home\"},"
+            "             {\"number\": 2, \"score\": {\"home\": 0, \"away\": 0}, \"winner\": \"away\"}]}";
+        std::string target;
+        FakeServer server([&](const Received& request, bool) {
+            target = request.target;
+            return Http(200, info);
+        });
+        WatchTicket watch;
+        watch.set = 6;
+        watch.ticket = "00ff";
+        WatchedMatch match;
+        bool absent = false;
+        Require(FetchWatchedMatch(server.Address(), watch, match, absent, error), "the set's details come: " + error);
+        Require(target == "/api/v1/wfc/streams/sets/6/info", "for the set: " + target);
+        Require(match.tournament && match.tournament->name == "Cup" && match.tournament->side == "grand_final"
+                    && match.tournament->format == "double" && match.tournament->last_round == 1 && !match.over
+                    && match.best_of == 3,
+                "the tournament and the round");
+        Require(match.WinsBefore(3) == std::pair(1, 1), "a game given up counts for its winner");
+        const auto turned = match.Turned();
+        Require(turned.home.name == "nana_6161" && turned.away.country == "CH" && turned.games[0].home == 8
+                    && turned.WinsBefore(2) == std::pair(0, 1) && turned.WinsBefore(3) == std::pair(1, 1),
+                "the set's places the other way round");
+    }
+
     // A ticket the server does not take.
     {
         FakeServer server([](const Received&, bool) {

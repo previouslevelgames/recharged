@@ -593,7 +593,13 @@ void HostOverlay::DrawResults(const Results& results, std::uint32_t surface_widt
     const float pageTop = std::round(height * 0.38f), pageBottom = std::round(height * 0.885f - size * 1.2f);
     const std::string& pageTitle = page == 0 ? results.score_title : page == 1 ? results.stats_title : results.set_title;
     centred(messageFont_, titleSize, centre, pageTop, kLabel, pageTitle, part(0));
-    if (page == 0) {
+    if (page == 0 && !results.score) {
+        // Before a set's first game: the game to come, large.
+        const float upcomingSize = std::round(scoreSize * 0.6f);
+        const float middle = std::round(height * 0.58f), in = (1.0f - part(1)) * slide;
+        centred(resultsScore_, upcomingSize, centre + in, middle - upcomingSize * 0.58f, kGold, results.upcoming,
+                part(1));
+    } else if (page == 0) {
         // The last game's score, large, each side's captain under its goals.
         const float middle = std::round(height * 0.58f);
         const std::string home = std::to_string(results.home.goals), away = std::to_string(results.away.goals);

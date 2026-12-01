@@ -14,6 +14,12 @@ namespace mscharged::runtime
 // for none.
 std::string TournamentInitials(const std::string& name);
 
+// A set's round as the game names it, in the player's language: "Winners
+// Round 2", "Losers Final", "Grand Final", "Ash Final". `last_round`: the
+// last round of the set's side (its final); `format`: single, double or
+// single_ash.
+std::string RoundName(const std::string& format, const std::string& side, int round, int last_round);
+
 // The TOURNAMENT page's model from the profile server's tournament (the
 // feed's last answers): the tournament, the player's set in it, whether
 // they can join or leave, and a note while it loads, when the server fails,

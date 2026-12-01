@@ -696,6 +696,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // and its set so far, shown over it.
         std::optional<mscharged::replay::WatchTicket> playersTicket;
         int playersGame=0;
+        // A tournament set's game where the set's away player has the home
+        // side: the set's places show the other way round.
+        bool playersTurned=false;
+        // A tournament set watched before its first game: the game waits at
+        // its title (charged_await_live_replay) for it.
+        bool awaitingFirstGame=false;
         const bool watching=!launch.replay_path.empty()
             && mscharged::replay::ReadReplayFile(launch.replay_path,replayBytes,replayError)
             && mscharged::platform::ReadWatchTicket(replayBytes,watchTicket,replayError);
@@ -712,13 +718,30 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     mscharged::platform::SessionLogLine(text);
                     std::fprintf(stderr,"%s\n",text.c_str());
                 });
-            std::fprintf(stderr,"Watching: match %lld from %s, waiting for its game\n",
-                         static_cast<long long>(watchTicket.match),launch.settings.online_server.c_str());
             int game=0;
             std::string error;
-            Check(liveWatch->WaitForGame(std::chrono::seconds(90),game,replayStream,error)
-                  && mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error),
-                  ("Cannot watch this match: "+error).c_str());
+            if(watchTicket.set) {
+                // A tournament set: its game being played comes at once; else
+                // the game waits at its title for the set's next one.
+                std::fprintf(stderr,"Watching: tournament set %lld from %s\n",
+                             static_cast<long long>(watchTicket.set),launch.settings.online_server.c_str());
+                if(liveWatch->WaitForGame(std::chrono::seconds(4),game,replayStream,error,&playersTurned))
+                    Check(mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error),
+                          ("Cannot watch this set: "+error).c_str());
+                else {
+                    Check(!liveWatch->Failed(),("Cannot watch this set: "+error).c_str());
+                    replayStream.clear();
+                    awaitingFirstGame=true;
+                    game=0;
+                    std::fprintf(stderr,"Watching: no game of the set is being played: waiting for the next\n");
+                }
+            } else {
+                std::fprintf(stderr,"Watching: match %lld from %s, waiting for its game\n",
+                             static_cast<long long>(watchTicket.match),launch.settings.online_server.c_str());
+                Check(liveWatch->WaitForGame(std::chrono::seconds(90),game,replayStream,error)
+                      && mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error),
+                      ("Cannot watch this match: "+error).c_str());
+            }
             playersTicket=watchTicket;
             playersGame=game;
 #else
@@ -755,7 +778,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // viewer does reaches it (the game sees its players stand still), the
         // system cursor shows, and nothing talks to a server but the stream:
         // no competitive play, reports, online pages, menus or Discord status.
-        const bool spectating=!replayStream.empty();
+        const bool spectating=!replayStream.empty() || awaitingFirstGame;
         mscharged::platform::SessionLogLine("Game: " + std::string(release->title) + ", "
             + mscharged::ReleaseLabel(*release) + " (" + release->game_id + ")"
             + (releaseNote.empty() ? "" : ". " + releaseNote));
@@ -1239,10 +1262,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         {
             // A replay plays with the tweaks it was recorded with, the title
             // passed at once (Skip intro).
-            const unsigned moduleTweaks=replayStream.empty() ? launch.settings.ModuleTweakMask()
+            // (A set watched before its first game: each game's come with it.)
+            const unsigned moduleTweaks=!spectating ? launch.settings.ModuleTweakMask()
                 : (replaySetup.tweaks&~kReplayViewerTweaks)|(launch.settings.ModuleTweakMask()&kReplayViewerTweaks)
                     |mscharged::GameTweakBit(mscharged::GameTweak::SkipIntro);
-            const unsigned tweaks=replayStream.empty() ? launch.settings.GameTweakMask() : moduleTweaks;
+            const unsigned tweaks=!spectating ? launch.settings.GameTweakMask() : moduleTweaks;
             auto* configureTweaks=reinterpret_cast<void(*)(unsigned)>(
                 mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_tweaks"));
             if(configureTweaks) configureTweaks(moduleTweaks);
@@ -1416,12 +1440,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         {
             const auto configureReplays=reinterpret_cast<ChargedConfigureReplaysFunction>(
                 mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_replays"));
-            const bool record=launch.settings.replays_record && replayStream.empty() && configureReplays && replayTake;
+            const bool record=launch.settings.replays_record && !spectating && configureReplays && replayTake;
             if(configureReplays)configureReplays(record?1:0);
 #ifdef MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE
             const auto configureOnline=reinterpret_cast<ChargedConfigureReplaysFunction>(
                 mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_online_replays"));
-            recordingOnline=replayStream.empty() && configureOnline && replayTake;
+            recordingOnline=!spectating && configureOnline && replayTake;
             if(configureOnline)configureOnline(recordingOnline?1:0);
 #endif
             std::string line="Replays: ";
@@ -1432,21 +1456,26 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 const auto feedLive=reinterpret_cast<ChargedFeedLiveReplayFunction>(
                     mscharged::platform::FindNativeModuleSymbol(module,"charged_feed_live_replay"));
                 constexpr unsigned kMostLiveStream=8u<<20; // the server's most for a game
+                // A set before its first game: the game waits at its title.
+                const auto awaitLive=reinterpret_cast<ChargedAwaitLiveReplayFunction>(
+                    mscharged::platform::FindNativeModuleSymbol(module,"charged_await_live_replay"));
                 Check(configureLive && feedLive && replayStatus
-                      && configureLive(replayStream.data(),unsigned(replayStream.size()),kMostLiveStream),
+                      && (awaitingFirstGame ? awaitLive && nextLiveReplay && awaitLive(kMostLiveStream)
+                                            : configureLive(replayStream.data(),unsigned(replayStream.size()),
+                                                            kMostLiveStream) != 0),
                       "This build's game module cannot play this match live");
                 // The parts of cutscenes its players skip (a module without
                 // them plays every cutscene in full, then catches up).
                 const auto feedSkip=reinterpret_cast<ChargedFeedLiveSkipFunction>(
                     mscharged::platform::FindNativeModuleSymbol(module,"charged_feed_live_skip"));
-                liveWatch->Feed(feedLive,feedSkip);
+                if(!awaitingFirstGame) liveWatch->Feed(feedLive,feedSkip);
                 liveFeed=feedLive;
                 liveSkip=feedSkip;
                 sReplayLive=true;
                 sReplaySpeedSetter=reinterpret_cast<ChargedSetReplaySpeedFunction>(
                     mscharged::platform::FindNativeModuleSymbol(module,"charged_set_replay_speed"));
                 SDL_AddEventWatch(ReplaySpeedKeys,nullptr);
-                line+="watching a match live, none recorded";
+                line+=watchTicket.set ? "watching a tournament set live, none recorded" : "watching a match live, none recorded";
             } else if(!replayStream.empty() && liveTest.behind>=0.0) {
                 mscharged::replay::StreamReader reader;
                 std::string error;
@@ -1496,7 +1525,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // they help only replays, so only a program that plays one starts them.
         // RECHARGED_PARALLEL_POSE=0 turns them off.
         std::unique_ptr<mscharged::runtime::ParallelJobs> parallelJobs;
-        if(!replayStream.empty()) {
+        if(spectating) {
             const auto configureJobs=reinterpret_cast<ChargedConfigureParallelJobsFunction>(
                 mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_parallel_jobs"));
             const char* setting=std::getenv("RECHARGED_PARALLEL_POSE");
@@ -3960,7 +3989,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // players' screens after it), which plays on unseen.
             std::chrono::steady_clock::time_point over{};
             bool noted=false;
-            int game=0;                // the game whose results show
+            int game=0;                // the game whose results show; 0 before a set's first
+            bool turned=false;         // a set's game the set's away player hosted
             std::array<int,2> goals{}; // its score as its game had it (home, away)
             std::array<int,2> captains{-1,-1};
             std::vector<mscharged::runtime::HostOverlay::Results::Row> rows; // its stats
@@ -4044,7 +4074,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     hostOverlay->SetFlagAtlas(reinterpret_cast<void*>(atlas));
             }
 #endif
-            const auto& match=*players.known;
+            // A tournament set's places as this game has them.
+            const auto match=playersTurned ? players.known->Turned() : *players.known;
             const auto [homeWins,awayWins]=match.WinsBefore(playersGame);
             mscharged::runtime::HostOverlay::Scorebug scorebug;
             scorebug.home={match.home.name,match.home.country,homeWins};
@@ -4060,6 +4091,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // the server is asked for its result until it knows it.
         auto noteFinishedGame=[&](const ChargedReplayStatus& status) {
             between.game=playersGame;
+            between.turned=playersTurned;
             between.captains={watchedSetup->home_team,watchedSetup->away_team};
             between.goals={0,0};
             ChargedPresenceSnapshot game{};
@@ -4099,6 +4131,65 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 +std::to_string(between.goals[0])+"-"+std::to_string(between.goals[1])
                 +(between.rows.empty() ? ", no stats" : ""));
         };
+        // A tournament set before its first game watched here (the game waits
+        // at its title behind it): its players, the set so far and the game
+        // to come; then that game loading.
+        auto updateWaiting=[&](const mscharged::platform::WatchedMatch* match) {
+            using Results=mscharged::runtime::HostOverlay::Results;
+            const auto wins=match ? match->WinsBefore(100) : std::pair<int,int>{0,0};
+            const int bestOf=match ? match->best_of : 1;
+            const int needed=bestOf/2+1;
+            const bool decided=liveWatch->Over()
+                || (match && (match->over || wins.first>=needed || wins.second>=needed));
+            const int next=wins.first+wins.second+1;
+            const std::string bestOfText=std::to_string(bestOf);
+            Results results;
+            results.motion=launch.settings.replays_results_motion;
+            results.since=between.since;
+            results.set=bestOf>1;
+            results.score=false;
+            results.home={match ? match->home.name : "",match ? match->home.country : "","",0,wins.first};
+            results.away={match ? match->away.name : "",match ? match->away.country : "","",0,wins.second};
+            // The tournament and the set's round ("Grand Final").
+            std::string round;
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+            if(match && match->tournament)
+                round=mscharged::runtime::RoundName(match->tournament->format,match->tournament->side,
+                                                    match->tournament->round,match->tournament->last_round);
+#endif
+            const std::string tournament=match && match->tournament ? match->tournament->name : std::string();
+            results.title=tournament.empty() ? round
+                : round.empty() ? tournament
+                : texts::T("menus.messages.watch_set_title",{{"tournament",tournament},{"round",round}});
+            if(decided && match && wins.first!=wins.second) {
+                const bool home=wins.first>wins.second;
+                results.headline=texts::T("menus.messages.watch_results_set_won",
+                    {{"name",home ? match->home.name : match->away.name},
+                     {"wins",std::to_string(std::max(wins.first,wins.second))},
+                     {"other",std::to_string(std::min(wins.first,wins.second))}});
+            } else
+                results.headline=texts::T("menus.messages.watch_set_best_of",{{"best_of",bestOfText}});
+            if(!decided) {
+                results.score_title=texts::T("menus.messages.watch_set_next");
+                results.upcoming=texts::T("menus.messages.watch_results_game",{{"game",std::to_string(next)}});
+            }
+            results.status=liveWatch->Failed() && !between.handed
+                ? std::string(texts::T("menus.messages.watch_broke_off"))
+                : between.handed ? texts::T("menus.messages.watch_results_loading",{{"game",std::to_string(playersGame)}})
+                : decided ? std::string(texts::T("menus.messages.watch_set_over"))
+                : texts::T("menus.messages.watch_set_waiting",{{"game",std::to_string(next)}});
+            // The games the set counted before this window came.
+            if(match && launch.settings.replays_results_stats && !match->games.empty()) {
+                results.set_title=texts::T("menus.messages.watch_results_set",{{"best_of",bestOfText}});
+                for(const auto& played:match->games)
+                    results.games.push_back({texts::T("menus.messages.watch_results_game_label",
+                                                      {{"game",std::to_string(played.number)}}),played.home,played.away});
+            }
+            if(results!=between.shownResults) {
+                between.shownResults=results;
+                hostOverlay->SetResults(std::move(results));
+            }
+        };
         // The results screen as it stands: the players and the set as the
         // server knows them (the finished game added when it does not yet),
         // the finished game's score and stats, and what comes next.
@@ -4112,7 +4203,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
 #endif
             using Results=mscharged::runtime::HostOverlay::Results;
-            const auto* match=players.known ? &*players.known : nullptr;
+            // A tournament set's places as the finished game had them.
+            std::optional<mscharged::platform::WatchedMatch> turned;
+            if(players.known && between.turned) turned=players.known->Turned();
+            const auto* match=turned ? &*turned : players.known ? &*players.known : nullptr;
+            const bool tournamentSet=playersTicket && playersTicket->set;
+            if(between.game==0) {
+                updateWaiting(match);
+                return;
+            }
             std::array<int,2> goals=between.goals,captains=between.captains;
             auto rows=between.rows;
             // The server's count of the game, in the match's sides: a game
@@ -4137,7 +4236,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(goals[0]>goals[1]) ++wins.first;
             else if(goals[1]>goals[0]) ++wins.second;
             const int needed=match ? match->best_of/2+1 : 1;
-            const bool decided=liveWatch->Over() || (match && (wins.first>=needed || wins.second>=needed));
+            const bool decided=liveWatch->Over() || (match && (match->over || wins.first>=needed || wins.second>=needed));
+            // A set's next game: one more than those it counted (a game that
+            // broke off is played again under its number).
+            const int next=tournamentSet ? wins.first+wins.second+1 : between.game+1;
             const auto captainName=[](int team) {
                 return team>=0 ? std::string(mscharged::platform::CaptainName(team)) : std::string();
             };
@@ -4167,8 +4269,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             results.status=between.failed || (liveWatch->Failed() && !between.handed)
                 ? std::string(texts::T("menus.messages.watch_broke_off"))
                 : between.handed ? texts::T("menus.messages.watch_results_loading",{{"game",std::to_string(playersGame)}})
-                : decided ? std::string(texts::T("menus.messages.watch_over"))
-                : match ? texts::T("menus.messages.watch_results_waiting",{{"game",std::to_string(between.game+1)}})
+                : decided ? std::string(texts::T(tournamentSet ? "menus.messages.watch_set_over" : "menus.messages.watch_over"))
+                : tournamentSet ? texts::T("menus.messages.watch_set_waiting",{{"game",std::to_string(next)}})
+                : match ? texts::T("menus.messages.watch_results_waiting",{{"game",std::to_string(next)}})
                         : std::string(texts::T("menus.messages.watch_results_waiting_any"));
             results.score_title=set ? texts::T("menus.messages.watch_results_score_game",{{"game",game}})
                                     : std::string(texts::T("menus.messages.watch_results_score"));
@@ -4201,7 +4304,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
 #endif
         auto observeReplays=[&] {
             takeReplays();
-            if(replayStream.empty() || !replayStatus)return;
+            if(!spectating || !replayStatus)return;
             // The test's live stream grows as the match goes on (RECHARGED_TEST_LIVE_BEHIND).
             if(liveTest.feed && liveTest.fed+1<liveTest.ends.size()) {
                 const double played=std::chrono::duration<double>(std::chrono::steady_clock::now()-liveTest.start).count();
@@ -4347,6 +4450,41 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // goal), the next one starts behind them once it came, and
                 // they go as its match loads. After the last they stay until
                 // the window closes.
+                if(nextLiveReplay && liveFeed && awaitingFirstGame) {
+                    // A set before its first game: the waiting screen over the
+                    // title, until the game's start comes; the title starts it.
+                    if(!between.shown) {
+                        between=decltype(between){};
+                        between.shown=true;
+                        between.since=now;
+                    }
+                    int game=0;
+                    bool turned=false;
+                    std::vector<std::uint8_t> start;
+                    std::string error;
+                    if(!between.failed
+                       && liveWatch->WaitForGame(std::chrono::milliseconds(0),game,start,error,&turned)) {
+                        auto setup=std::make_unique<mscharged::replay::Setup>();
+                        if(mscharged::replay::ReadSetup(start.data(),start.size(),*setup,error)
+                           && nextLiveReplay(start.data(),unsigned(start.size()))) {
+                            liveWatch->Feed(liveFeed,liveSkip);
+                            watchedSetup=std::move(setup);
+                            playersGame=game;
+                            playersTurned=turned;
+                            awaitingFirstGame=false;
+                            between.handed=true;
+                            resetWatchedGame();
+                            mscharged::platform::SessionLogLine("Watching: game "+std::to_string(game)
+                                                                +" of the set begins in this window");
+                        } else {
+                            between.failed=true;
+                            mscharged::platform::SessionLogLine("Watching: game "+std::to_string(game)
+                                +" cannot be played: "+(error.empty() ? "the game module refused it" : error));
+                        }
+                    }
+                    updateResults();
+                    return;
+                }
                 if(nextLiveReplay && liveFeed) {
                     const bool ended=status.finished || (liveBrokeShown && status.started && status.behind==0);
                     // The game's end in the game itself: its results need not
@@ -4388,8 +4526,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         if(between.shown && !between.handed && !between.failed
                            && now-between.since>=std::chrono::seconds(8)) {
                             int game=0;
+                            bool turned=false;
                             std::vector<std::uint8_t> start;
-                            if(liveWatch->TakeNextGame(game,start)) {
+                            if(liveWatch->TakeNextGame(game,start,&turned)) {
                                 auto setup=std::make_unique<mscharged::replay::Setup>();
                                 std::string error;
                                 if(mscharged::replay::ReadSetup(start.data(),start.size(),*setup,error)
@@ -4397,6 +4536,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                     liveWatch->Feed(liveFeed,liveSkip);
                                     watchedSetup=std::move(setup);
                                     playersGame=game;
+                                    playersTurned=turned;
                                     between.handed=true;
                                     resetWatchedGame();
                                     mscharged::platform::SessionLogLine("Watching: game "+std::to_string(game)

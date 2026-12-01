@@ -39,8 +39,9 @@ bool FetchKeptReplay(const std::string& server, const WatchTicket& ticket, std::
                      std::chrono::milliseconds timeout = std::chrono::seconds(30));
 
 // Who plays a watched match and how far its set is, as the server says
-// (GET /api/v1/wfc/streams/<match>/info, its docs/reports.md, "Watching"):
-// what a spectator shows over the match.
+// (GET /api/v1/wfc/streams/<match>/info, its docs/reports.md, "Watching"; a
+// tournament set's from .../streams/sets/<set>/info, its docs/tournaments.md,
+// "Watching a set"): what a spectator shows over the match.
 struct WatchedMatch
 {
     struct Side
@@ -50,17 +51,35 @@ struct WatchedMatch
     };
     Side home, away;
     int best_of = 1;
-    // The games that count so far: their numbers and goals (home, away).
+    // The games that count so far: their numbers and goals (home, away),
+    // and who won (a game given up is won without the goals saying so).
     struct Game
     {
         int number = 0;
         int home = 0, away = 0;
+        int winner = 0; // 1 home, 2 away, 0 the one with more goals
     };
     std::vector<Game> games;
+    // A tournament set's: its tournament and round (side "winners", "losers",
+    // "grand_final", "grand_final_reset" or "ash", the round and the side's
+    // last), and whether no game comes any more.
+    struct Tournament
+    {
+        std::string name;
+        std::string format; // single, double or single_ash
+        std::string side;
+        int round = 0, last_round = 0;
+    };
+    std::optional<Tournament> tournament;
+    bool over = false;
 
     // The games each side won before game `game` (home, away): a game's
     // replay shows the set as it stood when the game began.
     std::pair<int, int> WinsBefore(int game) const;
+    // The same with home and away the other way round: a tournament set's
+    // places as a game played them, when the set's away player had its home
+    // side.
+    WatchedMatch Turned() const;
 };
 // The server's answer read; false with `error` set for one that is not one.
 bool ReadWatchedMatch(const std::string& json, WatchedMatch& match, std::string& error);
@@ -75,7 +94,8 @@ class LiveWatch
 public:
     using Log = std::function<void(const std::string& line)>;
 
-    // Reads `ticket`'s match from `server` (online.server).
+    // Reads `ticket`'s match, or its tournament set's games one after
+    // another, from `server` (online.server).
     LiveWatch(std::string server, WatchTicket ticket, Log log);
     ~LiveWatch();
     LiveWatch(const LiveWatch&) = delete;
@@ -83,9 +103,10 @@ public:
 
     // Waits at most `timeout` for a game of the match whose start (its
     // stream's setup) has arrived: its number and the bytes so far. False
-    // with `error` set otherwise.
+    // with `error` set otherwise. A set's game says its number in the set,
+    // and `turned` whether the set's away player has its home side.
     bool WaitForGame(std::chrono::milliseconds timeout, int& game, std::vector<std::uint8_t>& start,
-                     std::string& error);
+                     std::string& error, bool* turned = nullptr);
     // From now on the game's further bytes go to `feed` (the module's), from
     // the reader's thread; the bytes WaitForGame (or TakeNextGame) gave are
     // not given again. The parts of cutscenes its players skipped go to
@@ -96,7 +117,7 @@ public:
     // server streams a set's games one after the other on the connection, so
     // the spectator goes on watching in the same window). Its further bytes
     // wait until Feed. False while none has.
-    bool TakeNextGame(int& game, std::vector<std::uint8_t>& start);
+    bool TakeNextGame(int& game, std::vector<std::uint8_t>& start, bool* turned = nullptr);
     // A later game of the match began; the match is over (the server ended
     // the stream); the connection broke or the server refused it.
     bool NextGame() const { return next_game_; }
@@ -113,9 +134,13 @@ private:
     Log log_;
     std::mutex mutex_;
     std::condition_variable changed_;
-    // The game followed: its number (0 none yet), its bytes until Feed, how
-    // many WaitForGame gave, and whether its stream is complete.
+    // The game followed: its number in the stream (0 none yet), its number
+    // in a tournament set and whether it is turned (the set's away player at
+    // home), its bytes until Feed, how many WaitForGame gave, and whether its
+    // stream is complete.
     int game_ = 0;
+    int number_ = 0;
+    bool turned_ = false;
     std::vector<std::uint8_t> bytes_;
     std::size_t given_ = 0;
     bool complete_ = false;
@@ -128,6 +153,8 @@ private:
     struct Later
     {
         int game = 0;
+        int number = 0;
+        bool turned = false;
         std::vector<std::uint8_t> bytes;
         std::vector<std::pair<unsigned, unsigned>> skips;
         bool complete = false;

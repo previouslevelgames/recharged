@@ -3856,7 +3856,9 @@ private:
             DiscInfo needs{};
             needs.game_id = ticket.release;
             pending_replay_ = PendingReplay{path, needs, {}, true};
-            platform::SessionLogLine("Watch ticket: match " + std::to_string(ticket.match) + " (" + ticket.release + ")");
+            platform::SessionLogLine("Watch ticket: " + (ticket.set ? "tournament set " + std::to_string(ticket.set)
+                                                                     : "match " + std::to_string(ticket.match))
+                                     + " (" + ticket.release + ")");
             Notice(texts::T("launcher.replay.starting", {{"name", PathUtf8(path.filename())}}), NoticeKind::Info);
             return;
         }
