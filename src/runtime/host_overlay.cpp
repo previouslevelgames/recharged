@@ -58,6 +58,17 @@ ImU32 WithAlpha(ImU32 color, int opacity)
     return (color & ~IM_COL32_A_MASK) | (ImU32(alpha * opacity / kOpacitySteps) << IM_COL32_A_SHIFT);
 }
 
+// How far below the top of a line of `font`'s text at `pixels` the middle of
+// its capitals lies. A name, a number and a flag side by side centre on one
+// line through that: placed by their line boxes, the letters stand above a
+// flag's middle.
+float CapitalsMiddle(ImFont* font, float pixels)
+{
+    const ImFontGlyph* glyph = font ? font->FindGlyphNoFallback('H') : nullptr;
+    if (!glyph || font->FontSize <= 0) return pixels * 0.5f;
+    return (glyph->Y0 + glyph->Y1) * 0.5f * pixels / font->FontSize;
+}
+
 // A plate in the look of Recharged's menus for a message or the hint: dark
 // glass with a soft shadow and a gold edge at its left.
 void Plate(ImDrawList* draw, ImVec2 min, ImVec2 max, float size, int opacity)
@@ -316,7 +327,8 @@ void HostOverlay::DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_w
         draw->AddRect(min, max, IM_COL32(240, 240, 240, 150), 3.0f, 0, 1.0f);
         const float textWidth = measure(messageFont_, captionSize, code);
         draw->AddText(messageFont_, captionSize,
-                      {std::round(x + (look.width - textWidth) * 0.5f), std::round(middle - captionSize * 0.6f)},
+                      {std::round(x + (look.width - textWidth) * 0.5f),
+                       std::round(middle - CapitalsMiddle(messageFont_, captionSize))},
                       kNumber, code.c_str());
     };
     const std::string homeName = fit(scorebug.home.name), awayName = fit(scorebug.away.name);
@@ -364,7 +376,7 @@ void HostOverlay::DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_w
         const auto wins = [&](int count, int other, float boxLeft) {
             const std::string text = std::to_string(count);
             const float x = std::round(boxLeft + (numberBox - measure(scorebugNumber_, numberSize, text)) * 0.5f);
-            const float y = std::round(middle - numberSize * 0.62f);
+            const float y = std::round(middle - CapitalsMiddle(scorebugNumber_, numberSize));
             draw->AddText(scorebugNumber_, numberSize, {x + shadow, y + shadow}, kShadow, text.c_str());
             // The side ahead in the set in gold.
             draw->AddText(scorebugNumber_, numberSize, {x, y}, count > other ? kGold : kNumber, text.c_str());
@@ -375,22 +387,24 @@ void HostOverlay::DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_w
         const float vsSize = std::round(captionSize * 1.15f);
         draw->AddText(scorebugNumber_, vsSize,
                       {std::round(centre - measure(scorebugNumber_, vsSize, versus) * 0.5f),
-                       std::round(middle - vsSize * 0.62f)},
+                       std::round(middle - CapitalsMiddle(scorebugNumber_, vsSize))},
                       kGold, versus.c_str());
     }
-    // Each side towards the middle: home's flag then name, away's name then flag.
-    const float nameY = std::round(middle - nameSize * 0.62f);
+    // Each side in the middle of its half, between its gold end and the
+    // middle (a short name beside a long one sits in its half's middle, not
+    // at one end of it): home's flag then name, away's name then flag.
+    const float nameY = std::round(middle - CapitalsMiddle(scorebugName_, nameSize));
     const auto name = [&](float x, const std::string& text) {
         draw->AddText(scorebugName_, nameSize, {x + shadow, nameY + shadow}, kShadow, text.c_str());
         draw->AddText(scorebugName_, nameSize, {x, nameY}, kNumber, text.c_str());
     };
-    float x = middleLeft - 2 * gap - sideWidth(homeName, homeCountry);
+    float x = std::round((left + edge + middleLeft - sideWidth(homeName, homeCountry)) * 0.5f);
     if (homeCountry.width > 0) {
         drawCountry(scorebug.home.country, homeCountry, x, middle);
         x += homeCountry.width + gap;
     }
     name(x, homeName);
-    x = middleRight + 2 * gap;
+    x = std::round((middleRight + right - edge - sideWidth(awayName, awayCountry)) * 0.5f);
     name(x, awayName);
     if (awayCountry.width > 0)
         drawCountry(scorebug.away.country, awayCountry, x + measure(scorebugName_, nameSize, awayName) + gap, middle);
@@ -436,7 +450,8 @@ void DrawCountryMark(ImDrawList* draw, void* atlas, ImFont* font, float fontSize
     }
     draw->AddRect(min, max, IM_COL32(240, 240, 240, 150 * (alpha >> IM_COL32_A_SHIFT) / 255), 3.0f, 0, 1.0f);
     const float textWidth = font->CalcTextSizeA(fontSize, FLT_MAX, 0, code.c_str()).x;
-    draw->AddText(font, fontSize, {std::round(x + (mark.width - textWidth) * 0.5f), std::round(middle - fontSize * 0.6f)},
+    draw->AddText(font, fontSize,
+                  {std::round(x + (mark.width - textWidth) * 0.5f), std::round(middle - CapitalsMiddle(font, fontSize))},
                   tint, code.c_str());
 }
 
@@ -510,8 +525,8 @@ void HostOverlay::DrawResults(const Results& results, std::uint32_t surface_widt
     centred(messageFont_, titleSize, centre, std::round(height * 0.07f) - (1.0f - head) * size, kGold, results.title,
             head);
 
-    // The players: a plate across, each side's flag and name towards its
-    // end, between them the games each won (a set) or VS.
+    // The players: a plate across, each side's flag and name in the middle
+    // of its half, between them the games each won (a set) or VS.
     const float flagHeight = std::round(nameSize * 0.8f);
     const float captionSize = std::round(size * 0.85f);
     const std::string homeName = fit(results.home.name, width * 0.3f), awayName = fit(results.away.name, width * 0.3f);
@@ -545,22 +560,26 @@ void HostOverlay::DrawResults(const Results& results, std::uint32_t surface_widt
             const auto wins = [&](int count, int other, float boxLeft) {
                 const std::string value = std::to_string(count);
                 text(resultsNumber_, numberSize, boxLeft + (numberBox - measure(resultsNumber_, numberSize, value)) * 0.5f,
-                     plateMiddle - numberSize * 0.62f, count > other ? kGold : kNumber, value, head);
+                     plateMiddle - CapitalsMiddle(resultsNumber_, numberSize), count > other ? kGold : kNumber, value,
+                     head);
             };
             wins(results.home.wins, results.away.wins, middleLeft);
             wins(results.away.wins, results.home.wins, centre);
         } else
-            centred(resultsNumber_, numberSize * 0.7f, centre, plateMiddle - numberSize * 0.45f, kGold, versus, head);
-        // Each side slides in from its end.
-        const float nameY = plateMiddle - nameSize * 0.62f, away = (1.0f - head) * slide;
-        float x = middleLeft - 3 * gap - sideWidth(homeName, homeMark) - away;
+            centred(resultsNumber_, numberSize * 0.7f, centre,
+                    plateMiddle - CapitalsMiddle(resultsNumber_, numberSize * 0.7f), kGold, versus, head);
+        // Each side in the middle of its half (between its gold end and the
+        // middle, as the plate stands once open), sliding in from its end.
+        const float nameY = plateMiddle - CapitalsMiddle(resultsName_, nameSize), away = (1.0f - head) * slide;
+        const float plateLeft = centre - plateHalf, plateRight = centre + plateHalf;
+        float x = std::round((plateLeft + edge + middleLeft - sideWidth(homeName, homeMark)) * 0.5f) - away;
         if (homeMark.width > 0) {
             DrawCountryMark(draw, flagAtlas_, messageFont_, captionSize, results.home.country, homeMark, x, plateMiddle,
                             flagHeight, Faded(kNumber, head));
             x += homeMark.width + gap;
         }
         text(resultsName_, nameSize, x, nameY, kNumber, homeName, head);
-        x = middleLeft + middleWidth + 3 * gap + away;
+        x = std::round((middleLeft + middleWidth + plateRight - edge - sideWidth(awayName, awayMark)) * 0.5f) + away;
         text(resultsName_, nameSize, x, nameY, kNumber, awayName, head);
         if (awayMark.width > 0)
             DrawCountryMark(draw, flagAtlas_, messageFont_, captionSize, results.away.country, awayMark,
