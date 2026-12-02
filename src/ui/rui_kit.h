@@ -77,14 +77,19 @@ struct Area
     float x0, x1, top, bottom;
 };
 
+class TextGlows;
+
 // Design pixels on the screen: `s` screen pixels each, from `c` (the TV's
-// middle), y down; colours faded by `fade` (0..1).
+// middle), y down; colours faded by `fade` (0..1); texts' glows as
+// mariostrikers.gg's titles' through `glows` (the host's), or without it
+// rings of the text.
 struct Painter
 {
     ImDrawList* draw = nullptr;
     float s = 1.0f;
     ImVec2 c{0, 0};
     float fade = 1.0f;
+    TextGlows* glows = nullptr;
 
     ImVec2 At(float x, float y) const;
     ImU32 Col(int r, int g, int b, int a = 255) const;
@@ -99,13 +104,13 @@ struct Painter
               float align = 0.5f) const;
     float TextWidth(ImFont* font, float size, const char* text) const; // in design pixels
     // Text wrapped at `width` design pixels from (x, y) down; its height.
-    // With a `glow` (its alpha not 0) the text glows in it instead of
-    // casting its shadow.
+    // With a `glow` (its alpha not 0) the text glows in it (a Gaussian blur,
+    // as mariostrikers.gg's titles) instead of casting its shadow.
     float Wrapped(ImFont* font, float size, float x, float y, float width, const char* text, ImU32 fill,
                   ImU32 glow = 0) const;
     // The height Wrapped gives that text (`none` without a font).
     float WrappedHeight(ImFont* font, float size, float width, const char* text, float none = 0.0f) const;
-    Painter Faded(float alpha) const { return {draw, s, c, fade * alpha}; }
+    Painter Faded(float alpha) const { return {draw, s, c, fade * alpha, glows}; }
     // The point of the screen `screen` in design pixels.
     ImVec2 ToDesign(ImVec2 screen) const { return {(screen.x - c.x) / s, (screen.y - c.y) / s}; }
 };

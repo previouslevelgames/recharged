@@ -189,7 +189,11 @@ ui::TournamentModel SampleTournament()
 }
 } // namespace
 
-HostMenus::HostMenus(Game game, MenuInput& input, Host host) : game_(game), input_(input), host_(std::move(host))
+HostMenus::HostMenus(Game game, MenuInput& input, Host host)
+    : game_(game), input_(input), host_(std::move(host)),
+      glows_([](int width, int height, const void* rgba) {
+          return aurora_imgui_add_texture(std::uint32_t(width), std::uint32_t(height), rgba);
+      })
 {
     input_.SetMenuKeys([this](MenuInput::MenuKey key, int channel) { MenuKey(key, channel); });
 }
@@ -951,7 +955,7 @@ HostMenus::Tv HostMenus::LayOut(const Frame& frame, Clock::time_point now)
     tv.screenBottom = screenBottom_;
     // Centred: lowered by half of what the frame is shorter; dropping in.
     const float lower = (ui::kFrameBottom - frameBottom_) * 0.5f - frame.drop * ui::kDesignHeight;
-    tv.set = {ImGui::GetForegroundDrawList(), s, {frame.middle.x, frame.middle.y + lower * s}, 1.0f};
+    tv.set = {ImGui::GetForegroundDrawList(), s, {frame.middle.x, frame.middle.y + lower * s}, 1.0f, &glows_};
     tv.screen = tv.set.Faded(frame.content);
     tv.body = tv.screen.Faded(frame.pageIn);
     return tv;

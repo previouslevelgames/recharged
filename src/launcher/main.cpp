@@ -878,6 +878,8 @@ public:
         for (const auto& level : logo_sizzle_) SDL_DestroyTexture(level.texture);
         if (aurora_logo_) SDL_DestroyTexture(aurora_logo_);
         if (flags_) SDL_DestroyTexture(flags_);
+        SetTextGlows(nullptr);
+        for (SDL_Texture* texture : glow_textures_) SDL_DestroyTexture(texture);
         alert_sound_.reset(); // before SDL's audio goes
         set_presence_.reset();
         SetTextureMaker(nullptr, nullptr); // its textures go with the renderer
@@ -1038,6 +1040,17 @@ public:
                 return static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture));
             },
             renderer_);
+        // The titles' glows (mariostrikers.gg's blur), a texture each.
+        title_glows_ = std::make_unique<ui::TextGlows>([this](int width, int height, const void* rgba) {
+            SDL_Texture* texture =
+                SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, width, height);
+            if (!texture) return ImTextureID(0);
+            SDL_UpdateTexture(texture, nullptr, rgba, width * 4);
+            SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+            glow_textures_.push_back(texture);
+            return static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture));
+        });
+        SetTextGlows(title_glows_.get());
         RefreshGamepad();
         RefreshDisplays();
         // Screenshots on a real video driver map the window so it learns its
@@ -14918,6 +14931,9 @@ private:
     SDL_Texture* aurora_logo_ = nullptr;
     float aurora_logo_width_ = 1, aurora_logo_height_ = 1;
     SDL_Texture* flags_ = nullptr; // assets/flags/flags.png
+    // The titles' glows (TextGlowing) and their textures.
+    std::unique_ptr<ui::TextGlows> title_glows_;
+    std::vector<SDL_Texture*> glow_textures_;
     // Open standard gamepads (gamepad1-4 order); gamepad_ is the first.
     std::vector<SDL_Gamepad*> pads_;
     SDL_Gamepad* gamepad_ = nullptr;

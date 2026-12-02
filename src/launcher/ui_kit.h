@@ -1,6 +1,7 @@
 #pragma once
 
 #include "imgui.h"
+#include "ui/text_glow.h"
 
 #include <initializer_list>
 #include <vector>
@@ -79,8 +80,12 @@ float Animate(ImGuiID id, bool target, float speed = 10.0f);
 
 void TextColored(ImFont* font, const ImVec4& color, const char* text);
 void TextWrappedColored(ImFont* font, const ImVec4& color, const char* text);
-// Text glowing in `glow` about it (as a mariostrikers.gg title).
+// Text glowing in `glow` about it (as a mariostrikers.gg title): a Gaussian
+// blur through the glows SetTextGlows gave, or rings of the text without them.
 void TextGlowing(ImFont* font, const ImVec4& color, const ImVec4& glow, const char* text);
+// The glows TextGlowing draws with (the launcher's, with its renderer), or
+// nullptr; they must outlive their use.
+void SetTextGlows(ui::TextGlows* glows);
 void DrawLabel(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, const char* text);
 void DrawLabelShadowed(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, const char* text,
                       float shadow = 2.0f);

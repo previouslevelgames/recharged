@@ -4,6 +4,7 @@
 #include "runtime/menu_input.h"
 #include "ui/rui_kit.h"
 #include "ui/rui_pages.h"
+#include "ui/text_glow.h"
 
 #include <array>
 #include <chrono>
@@ -383,6 +384,8 @@ private:
     std::unordered_map<unsigned, GameTexture> textures_;
     void* noise_ = nullptr;
     bool noiseMade_ = false;
+    // The titles' glows (mariostrikers.gg's blur), a texture each: kept too.
+    ui::TextGlows glows_;
     // The game's header picture once seen (the front end has none of its own).
     void* header_ = nullptr;
 };

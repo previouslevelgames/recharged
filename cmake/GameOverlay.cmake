@@ -20,8 +20,18 @@ add_library(charged_ui_kit STATIC src/launcher/ui_kit.cpp src/launcher/fallback_
     src/launcher/discord_symbol.cpp)
 target_include_directories(charged_ui_kit PUBLIC src)
 target_compile_features(charged_ui_kit PUBLIC cxx_std_17)
-target_link_libraries(charged_ui_kit PUBLIC charged_launcher_ui charged_name_glyphs)
+target_link_libraries(charged_ui_kit PUBLIC charged_launcher_ui charged_name_glyphs charged_text_glow)
+
+# A text's glow as mariostrikers.gg draws a title's: a Gaussian blur of the
+# letters (pure ImGui and the CPU), for the game's menus and the launcher.
+add_library(charged_text_glow STATIC src/ui/text_glow.cpp)
+target_include_directories(charged_text_glow PUBLIC src)
+target_compile_features(charged_text_glow PUBLIC cxx_std_17)
+target_link_libraries(charged_text_glow PUBLIC charged_launcher_ui)
 if(BUILD_TESTING)
+    add_executable(text_glow_tests tests/text_glow.cpp)
+    target_link_libraries(text_glow_tests PRIVATE charged_text_glow)
+    add_test(NAME text_glow COMMAND text_glow_tests)
     # Discord's logo from its official outline (the badges link to Discord).
     add_executable(discord_symbol_tests tests/discord_symbol.cpp src/launcher/discord_symbol.cpp)
     target_include_directories(discord_symbol_tests PRIVATE src)
@@ -56,4 +66,4 @@ if(BUILD_TESTING)
     target_compile_features(rui_bracket_tests PRIVATE cxx_std_17)
     add_test(NAME rui_bracket COMMAND rui_bracket_tests)
 endif()
-target_link_libraries(charged_recharged_ui PUBLIC charged_overlay charged_texts)
+target_link_libraries(charged_recharged_ui PUBLIC charged_overlay charged_texts charged_text_glow)

@@ -1,6 +1,7 @@
 #include "ui/rui_kit.h"
 
 #include "bootstrap/texts.h"
+#include "ui/text_glow.h"
 #include "imgui_internal.h"
 #include "overlay/flags.h"
 
@@ -136,18 +137,10 @@ float Painter::Wrapped(ImFont* font, float size, float x, float y, float width, 
     if (!font || !text || !*text) return 0.0f;
     const float pixels = size * s;
     const ImVec2 at = At(x, y);
-    if (const ImU32 alpha = glow >> IM_COL32_A_SHIFT; alpha != 0)
+    if (glow >> IM_COL32_A_SHIFT)
     {
-        // The glow: the text about itself in two rings, the outer one fainter
-        // (the site's blur of a few pixels).
-        const ImU32 colour = glow & ~IM_COL32_A_MASK;
-        for (const auto& [radius, part] : {std::pair{1.2f, 0.55f}, std::pair{2.6f, 0.22f}})
-            for (int n = 0; n < 8; ++n)
-            {
-                const float angle = float(n) * 0.7853982f, o = radius * s;
-                draw->AddText(font, pixels, {at.x + std::cos(angle) * o, at.y + std::sin(angle) * o},
-                              colour | (ImU32(float(alpha) * part) << IM_COL32_A_SHIFT), text, nullptr, width * s);
-            }
+        if (glows) glows->Draw(draw, font, pixels, at, width * s, text, glow);
+        else DrawRingGlow(draw, font, pixels, at, width * s, text, glow);
     }
     else
         draw->AddText(font, pixels, {at.x + 1.0f, at.y + 1.0f}, IM_COL32(0, 0, 0, (fill >> IM_COL32_A_SHIFT) * 2 / 3),
