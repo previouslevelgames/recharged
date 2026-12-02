@@ -1049,6 +1049,17 @@ bool ChargedCompetitiveWalking() { return sSetStage != CHARGED_SET_NONE; }
 
 extern "C" bool mscharged_competitive_take_main_menu(void)
 {
+    // Play RANKED's walk went online with the Mii the player's to choose, and
+    // the game is back on the main menu (the Mii list's Back, a popup the
+    // player answered): the way to RANKED stopped, and the next ONLINE is
+    // Recharged's online menu again, not the game's Mii list. (TOURNAMENT's
+    // walk stops there too, with its trophy: trophy_room.cpp.)
+    if (sRankedWalk && sPlayerChoosesMii && TopScene() == SCENE_MAIN_MENU)
+    {
+        std::fputs("Ranked: the game went back to the main menu; the way to RANKED stopped\n", stderr);
+        EndWalk();
+        return false;
+    }
     if (sSetStage != CHARGED_SET_BOOT || PopupOnTop()) return false;
     sSetStage = CHARGED_SET_MII;
     return true;
