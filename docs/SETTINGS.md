@@ -360,7 +360,8 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   **RANKED MATCH** (the game's online RANKED from anywhere in its menus: it
   takes the game by itself into a RANKED search, with your own Mii or one you
   choose there; from another menu it goes on once you are back on the main
-  menu or the online menu, and until then **RANKED MATCH** opens a page with
+  menu or the online menu (or the screen after its RANKED MATCH or FRIEND
+  MATCH), and until then **RANKED MATCH** opens a page with
   **STOP**; on a server where RANKED is for Discord players, from WFC server
   1.3.9, it is grey without Discord: *Needs Discord*, connect it in the
   launcher; the game's own RANKED MATCH in its online menu says so in a
@@ -665,9 +666,11 @@ level is only for the CPU).
    on its way unseen: you see the frontend move to the online area, the
    login's Connecting screen and the draft. (When your Mii from the launcher
    is not on this computer, you choose a Mii yourself.) A game that is
-   elsewhere in its menus says so: back on the main menu or the online menu,
-   it goes on. **Not ready** in the Recharged Game Menu holds the set until you
-   press **Ready to play!** again.
+   elsewhere in its menus says so: back on the main menu or the online menu
+   (or the screen after its RANKED MATCH or FRIEND MATCH, one player or two),
+   it goes on. The search's **Back** leads back to the online menu, and an
+   error there on to the main menu. **Not ready** in the Recharged Game Menu
+   holds the set until you press **Ready to play!** again.
 4. After the series both games report the result and stay in the online menu,
    with a card: **Rematch** challenges your opponent again by the same rules,
    and once they accept, the next set goes on into RANKED. The rematch is the

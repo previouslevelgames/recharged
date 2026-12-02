@@ -8,9 +8,10 @@
 // play!, or a set that went while the game runs) also starts itself through
 // the hooks of tweak patch 0056: the title is passed, the main menu goes
 // online, the online Mii menu takes the player's own Mii, the login (or the
-// online menu, when the player is already in it) goes on into the RANKED
-// search, the connection check accepts the set's opponent (and nobody else),
-// and popups are answered; one that is not harmless ends the set. The
+// online menu or its RANKED screen, when the player is already there, tweak
+// patch 0109) goes on into the RANKED search, whose Back and errors lead to
+// the online menu, the connection check accepts the set's opponent (and nobody
+// else), and popups are answered; one that is not harmless ends the set. The
 // screens it passes by itself are not drawn and their menu sounds are silent
 // (tweak patch 0057): the player sees the frontend's camera, the WFC login's
 // Connecting screen and the draft. Once the set is over or failed, the host
@@ -103,6 +104,14 @@ bool sStartedInGame = false;
 // The set ended while its game still searched RANKED: the search screen leaves
 // the search (tweak patch 0058), and nobody is met until it has.
 bool sLeaveSearch = false;
+// The RANKED search under way (or made last) is one the walk went into, a
+// set's or Play RANKED's, from the login or the online menu: it passed by the
+// RANKED screen (one player or two), so the search's Back and its errors go
+// back to the online menu instead (tweak patch 0109). Until the online menu
+// or such a screen is at rest again. Said in the log once a search.
+bool sWalkSearch = false;
+bool sWalkSearchSaid = false;
+const char* sWalkSearchWho = "";
 // The set's popup ended it (its connection to the opponent's game was lost),
 // or the player asked for a rematch (charged_competitive_leave_online): back
 // in the online menu, the game leaves for the main menu (tweak patch 0064).
@@ -157,6 +166,15 @@ void EnterLogin()
 {
     sSetStage = CHARGED_SET_LOGIN;
     sLoginSync.Begin();
+}
+
+// The walk goes on into the RANKED search (from the login or the online
+// menu): the search's way back is the online menu.
+void EnterWalkSearch()
+{
+    sWalkSearch = true;
+    sWalkSearchSaid = false;
+    sWalkSearchWho = sRankedWalk ? "Ranked" : "Competitive";
 }
 
 // Play RANKED's or TOURNAMENT's walk is done (the search began, the online
@@ -1047,6 +1065,16 @@ extern "C" void mscharged_competitive_search_back(void)
 
 bool ChargedCompetitiveWalking() { return sSetStage != CHARGED_SET_NONE; }
 
+bool ChargedCompetitiveSearchBackToOnlineMenu()
+{
+    if (!sWalkSearch) return false;
+    if (!sWalkSearchSaid)
+        std::fprintf(stderr, "%s: the RANKED search goes back to the online menu, not to the RANKED screen\n",
+                     sWalkSearchWho);
+    sWalkSearchSaid = true;
+    return true;
+}
+
 extern "C" bool mscharged_competitive_take_main_menu(void)
 {
     // Play RANKED's walk went online with the Mii the player's to choose, and
@@ -1120,21 +1148,27 @@ extern "C" bool mscharged_competitive_take_ranked(void)
         EndWalk();
         return false;
     }
+    EnterWalkSearch();
     if (sRankedWalk) EndWalk();
     else sSetStage = CHARGED_SET_SEARCH;
     return true;
 }
 
-// A set that went while the player is in the online menu: already logged in,
-// it goes on into the RANKED search with the Mii in use.
+// A set (or Play RANKED) that went while the player is in the online menu, or
+// on the player count screen of its RANKED MATCH or FRIEND MATCH (tweak patch
+// 0109): already logged in, it goes on into the RANKED search with the Mii in
+// use. Asked while such a screen is at rest: a search the player starts from
+// there keeps the retail way back.
 extern "C" bool mscharged_competitive_take_online_menu(void)
 {
+    sWalkSearch = false;
     if (sSetStage != CHARGED_SET_BOOT || PopupOnTop()) return false;
     if (sRoomWalk)
     {
         EndWalk();
         return false;
     }
+    EnterWalkSearch();
     if (sRankedWalk) EndWalk();
     else sSetStage = CHARGED_SET_SEARCH;
     return true;

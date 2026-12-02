@@ -399,9 +399,12 @@ bool mscharged_tweak_trophy_room_to_game(void)
 
 // Tweak patch 0075: a set's search from the room goes back to the online
 // menu, whose room is still there (not to the RANKED screen, out of it).
+// Tweak patch 0109: so does any search a walk went into past the RANKED
+// screen (competitive_match.cpp).
 int mscharged_tweak_search_back_scene(int scene)
 {
-    if (sState != CHARGED_TROPHY_ROOM_IN || !ChargedCompetitiveWalking()) return scene;
+    if (sState != CHARGED_TROPHY_ROOM_IN || !ChargedCompetitiveWalking())
+        return ChargedCompetitiveSearchBackToOnlineMenu() ? int(SCENE_ONLINE_MENU) : scene;
     // (The search's screen asks on each of its makings: said once a set.)
     if (!sSearchBackSaid) Log("the set's search goes back to the room");
     sSearchBackSaid = true;

@@ -260,6 +260,11 @@ bool ChargedMenuAnswersPopup(int popup_type);
 // the game's online screens is on; its own press of the main menu's ONLINE
 // goes the game's way.
 bool ChargedCompetitiveWalking();
+// Game module (competitive_match.cpp): the RANKED search being made is one a
+// set's or Play RANKED's walk went into from the login or the game's online
+// menu, past the RANKED screen: its way back is the online menu (tweak patch
+// 0109). The first answer of a search says so in the log.
+bool ChargedCompetitiveSearchBackToOnlineMenu();
 // Game module (competitive_match.cpp): Recharged's TOURNAMENT from the main
 // menu. The walk presses the main menu's ONLINE at its next update, and the
 // game passes the Mii list and its card unseen with the player's own Mii
