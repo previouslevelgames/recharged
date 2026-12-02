@@ -818,9 +818,9 @@ void TestDossiers()
         Require(header.version == 1, "the version 1 one as it was");
     }
 
-    // Version 2 lists up to 16 steps, then the game and its inputs: the
-    // largest dossier goes whole; a byte more, handed over or on disk, is
-    // not a dossier.
+    // Version 2 lists up to 16 steps, then the game and its inputs, and
+    // version 3 the losses: the largest dossier goes whole; a byte more,
+    // handed over or on disk, is not a dossier.
     {
         std::filesystem::remove_all(folder);
         std::vector<std::uint32_t> frames;
@@ -829,9 +829,12 @@ void TestDossiers()
         largest.append(sizeof(DesyncDossierMatch)
                            + kDesyncDossierInputSteps
                                  * (sizeof(DesyncDossierInputStep)
-                                    + kDesyncDossierMachines * sizeof(DesyncDossierMachineInput)),
+                                    + kDesyncDossierMachines * sizeof(DesyncDossierMachineInput))
+                           + sizeof(DesyncDossierLosses) + kDesyncDossierLosses * sizeof(DesyncDossierLoss)
+                           + sizeof(DesyncDossierFpControl),
                        '\x5a');
-        Require(largest.size() == kDesyncDossierMaxBytes, "16 steps of 512 fields and 4 machines' inputs fill it");
+        Require(largest.size() == kDesyncDossierMaxBytes,
+                "16 steps of 512 fields, 4 machines' inputs, 8 losses and the FP control fill it");
         DossierServer server;
         server.accept = false;
         OnlineReports reports("R4QE", kBuild, kOs, server.Send(), nullptr, 5ms);
@@ -852,7 +855,7 @@ void TestDossiers()
         std::memcpy(&header, sent.data(), sizeof header);
         Require(sent.size() == largest.size() && header.steps == kDesyncDossierSteps
                     && sent.compare(sizeof header, std::string::npos, largest, sizeof header, std::string::npos) == 0,
-                "its 16 steps, game and inputs as the module gave them");
+                "its 16 steps, game, inputs and losses as the module gave them");
     }
     std::filesystem::remove_all(folder);
 }

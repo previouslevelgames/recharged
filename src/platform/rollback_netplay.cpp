@@ -9,6 +9,7 @@
 // the game's sync error.
 #include "platform/rollback_state.h"
 #include "platform/match_replay_network.h"
+#include "platform/fp_environment.h"
 #include "Game/PackedDetInput.h"
 
 #include <atomic>
@@ -88,6 +89,7 @@ void StopReplayAt(unsigned frame)
         s.replayEnd = frame;
         ++s.net.truncated;
         ++s.net.keptPredicted;
+        NoteLoss(before.reading ? kDossierLossKeptReadInFlight : kDossierLossKeptReadStarted, frame, 0);
         Log("KEPT PREDICTED FRAME %u: a disc read %s; a misprediction now desyncs\n",
                 frame, before.reading ? "in flight" : "started");
         return;
@@ -95,6 +97,7 @@ void StopReplayAt(unsigned frame)
     if (!mscharged::platform::RestoreRollbackSnapshot(before.snapshot))
     {
         ++s.stats.failedRestores;
+        NoteLoss(kDossierLossUndoFailed, frame, 0);
         Log("ROLLBACK IMPOSSIBLE: the save after frame %u was gone\n", frame - 1);
         s.replayEnd = frame;
         return;
@@ -721,6 +724,17 @@ void NetplayFrameStart()
     }
 }
 
+// A misprediction the rollback can no longer correct at step `frame`, or a
+// disc read that started on predicted inputs: kept for a desync's dossier,
+// which says why it desynced. `replayEnd`: a refused rollback's, else 0.
+void NoteLoss(DesyncDossierLossKind kind, unsigned frame, unsigned replayEnd)
+{
+    State& s = *sState;
+    if (s.net.lossCount < kDesyncDossierLosses)
+        s.net.losses[s.net.lossCount] = {frame, s.latest, kind, replayEnd};
+    ++s.net.lossCount;
+}
+
 // The performance overlay (netplay_snapshot.cpp): this machine's input delay,
 // in steps, and the most steps predicted at once since the last call. False
 // outside a network match with rollback.
@@ -821,7 +835,15 @@ extern "C" int mscharged_rollback_network_reset(void)
     s.net.isPrevFramePhasePredictable = true;
     s.net.readWaiting = false;
     s.net.readStartedAt = 0;
+    s.net.lossCount = 0;
     s.net.atGameStart = NetCountsNow();
+    // The router resets on the thread that runs the steps: they all run with
+    // IEEE rounding and denormals, whatever a library left on the thread.
+    const std::uint64_t fp = mscharged::platform::StandardFpEnvironment();
+    s.net.fp = {static_cast<std::uint32_t>(fp), static_cast<std::uint32_t>(mscharged::platform::FpControl())};
+    if (fp & mscharged::platform::kFpNonStandard)
+        Log("FP CONTROL %#llx at the match start, now %#llx\n", static_cast<unsigned long long>(fp),
+            static_cast<unsigned long long>(mscharged::platform::FpControl()));
     for (Before& before : sBefore) before = Before{};
     sRecordNext = 0;
     sRecordStopped = false;

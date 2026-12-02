@@ -45,6 +45,7 @@
 #include "Game/AI/Fielder.h"
 #include "Game/Goalie.h"
 #include "platform/match_stats.h"
+#include "platform/fp_environment.h"
 #include "platform/rollback_state.h"
 
 #if !defined(_WIN32) && !defined(__SWITCH__)
@@ -307,6 +308,7 @@ void Stop(const char* why)
     {
         // Nothing can go back before them any more.
         ++s.net.stoppedPredicted;
+        NoteLoss(kDossierLossStopped, OldestPredicted(), 0);
         Log("STOPPED WITH INPUTS STILL PREDICTED: a misprediction now desyncs\n");
         for (unsigned& first : s.net.firstPredicted) first = 0;
     }
@@ -434,11 +436,13 @@ void ReplayFrame(std::uint64_t frame, int firstTask, int lastTask, unsigned& nex
 // takes back), or (in the test) a change of the game's or tasks' state, or
 // more events than a step keeps. More frames since than are kept is no reason
 // (RollBack replays the steps of the frames gone without them).
-const char* CannotRollBack(unsigned target)
+const char* CannotRollBack(unsigned target, DesyncDossierLossKind& kind)
 {
     State& s = *sState;
     // A place in the ring an undone step took since.
+    kind = kDossierLossSaveGone;
     if (s.steps[target % kRing].frame != target) return "its save was gone";
+    kind = kDossierLossReadInFlight;
     // The end of the last step's frame counts as well.
     const auto producers = mscharged::platform::CurrentGameByteProducers();
     if (producers.pending)
@@ -449,6 +453,7 @@ const char* CannotRollBack(unsigned target)
     if (producers.started != s.steps[target % kRing].readsStarted)
     {
         ++s.stats.skippedStarts;
+        kind = kDossierLossReadStarted;
         return "a disc read started";
     }
     if (!s.options.netplay && !(CurrentPhases() == s.steps[s.latest % kRing].phases))
@@ -459,6 +464,7 @@ const char* CannotRollBack(unsigned target)
     if (s.receivedOverflowed)
     {
         ++s.stats.skippedEvents;
+        kind = kDossierLossTooManyEvents;
         return "too many events";
     }
     for (unsigned f = target; f <= s.latest; ++f)
@@ -467,11 +473,13 @@ const char* CannotRollBack(unsigned target)
         if (step.reading)
         {
             ++s.stats.skippedReads;
+            kind = kDossierLossReadInFlight;
             return "a disc read in flight";
         }
         if (step.readsStarted != s.steps[target % kRing].readsStarted)
         {
             ++s.stats.skippedStarts;
+            kind = kDossierLossReadStarted;
             return "a disc read started";
         }
         if (!s.options.netplay && !(step.phases == s.steps[s.latest % kRing].phases))
@@ -482,6 +490,7 @@ const char* CannotRollBack(unsigned target)
         if (f > target && (step.inputs.overflowed || step.meterOverflowed))
         {
             ++s.stats.skippedEvents;
+            kind = kDossierLossTooManyEvents;
             return "too many events";
         }
     }
@@ -498,11 +507,13 @@ bool RollBack(unsigned target, unsigned replayEnd, int (*replay)(const Mscharged
 {
     State& s = *sState;
     const int depth = static_cast<int>(s.latest - target);
-    if (const char* why = CannotRollBack(target))
+    DesyncDossierLossKind kind;
+    if (const char* why = CannotRollBack(target, kind))
     {
         if (s.options.netplay)
         {
             ++s.net.impossible;
+            NoteLoss(kind, target, replayEnd);
             Log("ROLLBACK IMPOSSIBLE to frame %u from %u: %s\n", target, s.latest, why);
         }
         return false;
@@ -890,6 +901,7 @@ extern "C" void mscharged_rollback_between_steps(int (*replay)(const MschargedRo
     RecordFrame(step);
     LogStep(step);
     const Step& before = s.steps[(frame - 1) % kRing];
+    if (s.options.netplay) s.net.fp.atLastStep = static_cast<std::uint32_t>(mscharged::platform::FpControl());
     // A disc read started with this step's frame: no step predicts for a few
     // steps more (CanPredict), and one that ran on predicted inputs is
     // logged, as a misprediction in it can no longer be corrected.
@@ -899,6 +911,7 @@ extern "C" void mscharged_rollback_between_steps(int (*replay)(const MschargedRo
         if (AnyPredicted(InputsFor(frame)))
         {
             ++s.net.readsOnPredicted;
+            NoteLoss(kDossierLossReadOnPredicted, frame, 0);
             Log("DISC READ STARTED on predicted inputs at frame %u, %u steps after tracking from %u\n", frame,
                 frame - s.trackingFrom, s.trackingFrom);
         }
