@@ -42,6 +42,7 @@
 #include "launcher/update_service.h"
 #include "mscharged/build_version.h"
 #include "overlay/flags.h"
+#include "platform/community.h"
 #include "platform/competitive_rules.h"
 #include "platform/utf8.h"
 #include "platform/parse_float.h"
@@ -13636,7 +13637,7 @@ private:
     {
         const auto& fonts = CurrentFonts();
         auto* draw = ImGui::GetWindowDrawList();
-        const char* invite = "https://discord.gg/de2YaWg";
+        const char* invite = platform::kCommunityInvite;
         const char* about = texts::T("settings.about.community.about");
         const char* thanks = texts::T("settings.about.community.thanks");
         const ImVec2 pos = ImGui::GetCursorScreenPos();

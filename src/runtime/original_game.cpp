@@ -2,6 +2,7 @@
 #include "platform/alert_sound.h"
 #include "platform/app_icon.h"
 #include "platform/hotkey_filter.h"
+#include "platform/community.h"
 #include "platform/screenshot_hotkey.h"
 #include "platform/window_fit.h"
 #include "runtime/original_game.h"
@@ -142,6 +143,9 @@
 #include <SDL3/SDL_video.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_filesystem.h>
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+#include <SDL3/SDL_misc.h> // SDL_OpenURL: the community's invite
+#endif
 #include "platform/native_module_loader.h"
 #if defined(MSCHARGED_AUTOPILOT)
 #include "platform/bank_cue.h"
@@ -187,6 +191,9 @@ std::atomic<bool> sReplayLive{false};
 // the SHOW of the box about friends.
 std::atomic<int> sStatusCancels{0};
 std::atomic<int> sStatusFriends{0};
+// Clicks on the community's Discord badge on the main menu (taken out of the
+// game's events by the hotkey filter), for the host loop.
+std::atomic<int> sCommunityClicks{0};
 
 // Training's options ([gameplay] training_*: saved by the TRAINING page, the
 // pause menu's TRAINING OPTIONS) handed to the game module, which uses them
@@ -2207,6 +2214,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // the top-left corner (set with the overlay; none without it).
         std::optional<mscharged::runtime::HostOverlay::Hint> panelHint;
         std::chrono::steady_clock::time_point panelHintChecked{};
+        // When the game's screen was last asked whether it is the main menu
+        // (where the community's Discord badge shows).
+        std::chrono::steady_clock::time_point communityChecked{};
 #if defined(__SWITCH__)
         std::chrono::steady_clock::time_point loadingChecked{};
 #endif
@@ -4996,6 +5006,21 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     && !(game.in_match && game.mode!=2);
                 hostOverlay->SetHint(menus ? panelHint : replayHint);
             }
+            // The community's Discord badge while the main menu is the game's
+            // screen (nothing over it: no popup, no other menu), a few times a
+            // second; the overlay hides it while Recharged's menus show.
+            if(hostOverlay && now-communityChecked>=std::chrono::milliseconds(250)) {
+                communityChecked=now;
+                constexpr int kMainMenu=1; // SceneList's SCENE_MAIN_MENU
+                ChargedPresenceSnapshot game{};
+                const bool mainMenu=presenceSnapshot && presenceSnapshot(&game,sizeof game) && !game.in_match
+                    && game.scene_count>0 && game.scenes[0]==kMainMenu;
+                std::optional<mscharged::runtime::HostOverlay::Community> community;
+                if(mainMenu)
+                    community=mscharged::runtime::HostOverlay::Community{mscharged::texts::T("menus.community.title"),
+                        mscharged::texts::T("menus.community.text"),mscharged::texts::T("menus.community.hint")};
+                hostOverlay->SetCommunity(std::move(community),now);
+            }
             // Changed game options reach the game between matches.
             if(pendingTweaks && setTweaks && !inMatch()) {
                 setTweaks(*pendingTweaks);
@@ -5056,6 +5081,20 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(hostMenus) hostMenus->OpenFriends();
 #endif
             }
+            // A click on the community's badge: its invite in the browser.
+            if(sCommunityClicks.exchange(0)>0) {
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+                const bool opened=SDL_OpenURL(mscharged::platform::kCommunityInvite);
+                mscharged::platform::SessionLogLine(opened ? "Menus: the community's Discord invite opened"
+                    : std::string("Menus: the community's Discord invite did not open (")+SDL_GetError()+")");
+                // Without a browser: the link to type (without its https://).
+                std::string link=mscharged::platform::kCommunityInvite;
+                if(link.rfind("https://",0)==0) link.erase(0,8);
+                if(hostOverlay)
+                    hostOverlay->ShowMessage(opened ? std::string(mscharged::texts::T("menus.community.opening"))
+                        : mscharged::texts::T("menus.community.failed",{{"link",link}}),now);
+#endif
+            }
             if(hostOverlay) {
                 if(const auto rate=frameRate.Sample(frames,now)) hostOverlay->SetRate(*rate);
                 const auto size=aurora_get_window_size();
@@ -5065,26 +5104,37 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 SDL_GetWindowSize(host.window,&windowWidth,&windowHeight);
                 const float toWindowX=size.native_fb_width ? float(windowWidth)/float(size.native_fb_width) : 1.0f;
                 const float toWindowY=size.native_fb_height ? float(windowHeight)/float(size.native_fb_height) : 1.0f;
-                const auto statusButton=[&]()->std::optional<std::array<float,4>> {
-                    const auto area=hostOverlay->StatusActionArea();
+                const auto inWindow=[&](const std::optional<std::array<float,4>>& area)->std::optional<std::array<float,4>> {
                     if(!area) return std::nullopt;
                     return std::array<float,4>{(*area)[0]*toWindowX,(*area)[1]*toWindowY,(*area)[2]*toWindowX,
                                                (*area)[3]*toWindowY};
                 };
-                bool hover=false;
+                const auto statusButton=[&] { return inWindow(hostOverlay->StatusActionArea()); };
+                const auto communityBadge=[&] { return inWindow(hostOverlay->CommunityArea()); };
+                bool hover=false,communityHover=false;
 #if !defined(__SWITCH__) // no mouse there (and sdl3on2 has no SDL_GetMouseFocus)
-                if(const auto button=statusButton(); button && SDL_GetMouseFocus()==host.window) {
+                if(SDL_GetMouseFocus()==host.window) {
                     float mouseX=0,mouseY=0;
                     SDL_GetMouseState(&mouseX,&mouseY);
-                    hover=mouseX>=(*button)[0] && mouseX<(*button)[2] && mouseY>=(*button)[1] && mouseY<(*button)[3];
+                    const auto under=[&](const std::optional<std::array<float,4>>& area) {
+                        return area && mouseX>=(*area)[0] && mouseX<(*area)[2] && mouseY>=(*area)[1] && mouseY<(*area)[3];
+                    };
+                    hover=under(statusButton());
+                    communityHover=under(communityBadge());
                 }
 #endif
                 hostOverlay->SetStatusHover(hover);
+                hostOverlay->SetCommunityHover(communityHover);
                 hostOverlay->Update(size.native_fb_width,size.native_fb_height,now);
                 if(const auto button=statusButton())
-                    mscharged::platform::SetHotkeyClickArea((*button)[0],(*button)[1],(*button)[2],(*button)[3],
+                    mscharged::platform::SetHotkeyClickArea(mscharged::platform::HostClickStatus,
+                        (*button)[0],(*button)[1],(*button)[2],(*button)[3],
                         friendBoxShown ? +[] { sStatusFriends.fetch_add(1); } : +[] { sStatusCancels.fetch_add(1); });
-                else mscharged::platform::SetHotkeyClickArea(0,0,0,0,nullptr);
+                else mscharged::platform::SetHotkeyClickArea(mscharged::platform::HostClickStatus,0,0,0,0,nullptr);
+                if(const auto badge=communityBadge())
+                    mscharged::platform::SetHotkeyClickArea(mscharged::platform::HostClickCommunity,
+                        (*badge)[0],(*badge)[1],(*badge)[2],(*badge)[3],[] { sCommunityClicks.fetch_add(1); });
+                else mscharged::platform::SetHotkeyClickArea(mscharged::platform::HostClickCommunity,0,0,0,0,nullptr);
             }
             if(windowMemory) windowMemory->Service(now);
 #if defined(__SWITCH__)

@@ -1,6 +1,9 @@
 #include "runtime/host_overlay.h"
 
 #include "launcher/fallback_fonts.h"
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+#include "launcher/ui_kit.h"
+#endif
 #include "platform/name_glyphs.h"
 #include "platform/path.h"
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
@@ -9,7 +12,9 @@
 #endif
 
 #include <aurora/imgui.h>
+#include <aurora/video.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <misc/freetype/imgui_freetype.h>
 
 #include <algorithm>
@@ -39,6 +44,8 @@ constexpr auto kMessageTime = std::chrono::milliseconds(2500);
 constexpr auto kMessageFade = std::chrono::milliseconds(500);
 // Fade steps: the overlay is rebuilt once per step, not every frame.
 constexpr int kOpacitySteps = 8;
+// The community's badge fades in over this long.
+constexpr auto kCommunityFade = std::chrono::milliseconds(300);
 // The catch-up screen's score, in message sizes.
 constexpr float kCatchUpScoreScale = 2.0f;
 // The scorebug's names and games won, in message sizes; a name is cut to
@@ -81,6 +88,42 @@ void Plate(ImDrawList* draw, ImVec2 min, ImVec2 max, float size, int opacity)
     draw->AddRectFilled(min, {min.x + edge, max.y}, WithAlpha(kGold, opacity), round,
                         ImDrawFlags_RoundCornersLeft);
 }
+
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+// Discord's blurple, and the lighter top of its badge (under the mouse
+// lighter still).
+constexpr ImU32 kBlurple = IM_COL32(88, 101, 242, 255);
+constexpr ImU32 kBlurpleLight = IM_COL32(124, 136, 255, 255);
+constexpr ImU32 kBlurpleLit = IM_COL32(150, 160, 255, 255);
+
+// The community's badge: Discord's logo in white on a round blurple badge
+// (lighter at its top) with a soft shadow and a faint rim; under the mouse it
+// grows a little, glows and its rim turns gold, the menus' sign for what the
+// pointer is on.
+void CommunityBadge(ImDrawList* draw, const OverlayBadgeLayout& badge, bool hover, int opacity)
+{
+    const float grow = hover ? std::round(badge.radius * 0.08f) : 0.0f;
+    const float radius = badge.radius + grow;
+    const ImVec2 centre{badge.centre_x, badge.centre_y};
+    const float drop = std::max(1.0f, std::round(badge.radius * 0.12f));
+    draw->AddCircleFilled({centre.x, centre.y + drop}, radius, WithAlpha(IM_COL32(0, 0, 0, 120), opacity), 48);
+    if (hover)
+        for (int ring = 3; ring >= 1; --ring)
+            draw->AddCircleFilled(centre, radius + std::round(badge.radius * 0.14f) * float(ring),
+                                  WithAlpha(IM_COL32(88, 101, 242, 34), opacity), 48);
+    const int first = draw->VtxBuffer.Size;
+    draw->AddCircleFilled(centre, radius, WithAlpha(IM_COL32_WHITE, opacity), 48);
+    ImGui::ShadeVertsLinearColorGradientKeepAlpha(draw, first, draw->VtxBuffer.Size, {centre.x, centre.y - radius},
+                                                 {centre.x, centre.y + radius},
+                                                 hover ? kBlurpleLit : kBlurpleLight, kBlurple);
+    const float rim = std::max(1.0f, std::round(badge.radius * (hover ? 0.12f : 0.06f)));
+    draw->AddCircle(centre, radius - rim * 0.5f, hover ? WithAlpha(kGold, opacity)
+                                                       : WithAlpha(IM_COL32(255, 255, 255, 70), opacity), 48, rim);
+    // The eyes in the badge's colour where they are (a little under its middle).
+    launcher::DrawDiscordMark(draw, centre, radius * 1.16f, WithAlpha(IM_COL32_WHITE, opacity),
+                              WithAlpha(hover ? IM_COL32(110, 122, 250, 255) : IM_COL32(100, 112, 246, 255), opacity));
+}
+#endif
 
 // The width of a key's glyph (KeyGlyph) at text size `size`.
 float KeyGlyphWidth(ImFont* font, float size, const std::string& key)
@@ -165,6 +208,14 @@ void HostOverlay::SetHint(std::optional<Hint> hint) { hint_ = std::move(hint); }
 void HostOverlay::SetStatus(std::optional<Status> status) { status_ = std::move(status); }
 
 void HostOverlay::SetStatusHover(bool hover) { statusHover_ = hover; }
+
+void HostOverlay::SetCommunity(std::optional<Community> community, Clock::time_point now)
+{
+    if (community && !community_) communitySince_ = now;
+    community_ = std::move(community);
+}
+
+void HostOverlay::SetCommunityHover(bool hover) { communityHover_ = hover; }
 
 void HostOverlay::SetCatchUp(std::optional<CatchUp> catchUp) { catchUp_ = std::move(catchUp); }
 
@@ -721,7 +772,27 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     const std::optional<Hint> hint = menus || catchUp || results ? std::nullopt : hint_;
     const std::optional<Status> status = menus || catchUp || results ? std::nullopt : status_;
     const std::optional<Scorebug> scorebug = menus || catchUp || results ? std::nullopt : scorebug_;
-    const bool showing = performance_ || opacity > 0 || menus || hint || status || catchUp || scorebug || results;
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    const std::optional<Community> community = menus || catchUp || results ? std::nullopt : community_;
+#else
+    const std::optional<Community> community;
+#endif
+    // The badge's fade-in, in steps, and the game's picture it stands in.
+    int communityOpacity = 0;
+    if (community) {
+        const auto age = now - communitySince_;
+        communityOpacity = age >= kCommunityFade ? kOpacitySteps
+            : std::max(1, int(std::ceil(std::chrono::duration<double>(age).count() * kOpacitySteps
+                                        / std::chrono::duration<double>(kCommunityFade).count())));
+    }
+    std::array<float, 4> picture{0, 0, float(surface_width), float(surface_height)};
+    AuroraVIPresentedGeometry geometry{};
+    if (community && aurora_get_presented_video_geometry(&geometry) && geometry.viewport_width > 0
+        && geometry.viewport_height > 0 && geometry.surface_width == surface_width
+        && geometry.surface_height == surface_height)
+        picture = {geometry.viewport_x, geometry.viewport_y, geometry.viewport_width, geometry.viewport_height};
+    const bool showing = performance_ || opacity > 0 || menus || hint || status || catchUp || scorebug || results
+                      || community;
     // The results' page now, and whether its parts move (then every frame).
     int resultsPage = -1;
     bool resultsMoving = false;
@@ -735,6 +806,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     }
     // (Its button is where it was drawn last, until it is drawn no more.)
     if (!status || status->action.empty()) statusAction_.reset();
+    if (!community) communityArea_.reset();
     if (!showing) {
         if (drawn_) aurora_imgui_clear_overlay();
         drawn_ = false;
@@ -743,7 +815,10 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     // The menus are live: every frame while they show.
     if (drawn_ && !menus && !shownMenus_ && values == shownValues_ && count == shownCount_ && message_ == shownMessage_
         && opacity == shownOpacity_ && hint == shownHint_ && status == shownStatus_ && catchUp == shownCatchUp_
-        && scorebug == shownScorebug_ && flagAtlas_ == shownFlagAtlas_ && statusHover_ == shownStatusHover_ && surface_width == shownWidth_
+        && scorebug == shownScorebug_ && flagAtlas_ == shownFlagAtlas_ && statusHover_ == shownStatusHover_
+        && community == shownCommunity_ && communityHover_ == shownCommunityHover_
+        && communityOpacity == shownCommunityOpacity_ && (!community || picture == shownPicture_)
+        && surface_width == shownWidth_
         && surface_height == shownHeight_ && results == shownResults_ && resultsPage == shownResultsPage_ && !resultsMoving)
         return;
     const auto size = FpsOverlayFontSize(surface_width, surface_height);
@@ -835,6 +910,47 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         draw->AddText(messageFont_, messageSize, {layout.text_x + edge, layout.text_y}, WithAlpha(kNumber, opacity),
                       message_.c_str());
     }
+    // The community's badge, bottom right in the game's picture, and under
+    // the mouse its plate to its left: a small gold title above its text, a
+    // small hint under them.
+    std::optional<OverlayBadgeLayout> badge;
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    if (community) {
+        const bool bottomRight = performance_ && *performance_ == OverlayCorner::BottomRight;
+        badge = LayoutOverlayBadge(surface_width, surface_height, picture[0], picture[1], picture[2], picture[3],
+                                   bottomRight ? &*performanceLayout : nullptr);
+        const bool lit = communityHover_ && communityOpacity == kOpacitySteps;
+        CommunityBadge(draw, *badge, lit, communityOpacity);
+        communityArea_ = std::array<float, 4>{badge->left, badge->top, badge->right, badge->bottom};
+        if (lit) {
+            const float titleSize = std::round(messageSize * 0.78f);
+            const auto measure = [&](float pixels, const std::string& text) {
+                return messageFont_->CalcTextSizeA(pixels, FLT_MAX, 0, text.c_str()).x;
+            };
+            const float padding = std::round(messageSize * 0.7f), vertical = std::round(messageSize * 0.55f);
+            const float gap = std::round(messageSize * 0.25f), line = std::round(messageSize * 1.1f);
+            const float width = std::ceil(std::max({measure(titleSize, community->title),
+                                                    measure(messageSize, community->text),
+                                                    measure(titleSize, community->hint)}))
+                              + edge;
+            const float height = 2 * vertical + titleSize + gap + line
+                               + (community->hint.empty() ? 0.0f : gap + std::round(titleSize * 1.1f));
+            const float margin = std::max(8.0f, std::round(FpsOverlayShortSide(surface_width, surface_height) * 0.015f));
+            const float right = badge->left - std::round(badge->radius * 0.6f);
+            const float left = std::max(margin, right - width - 2 * padding);
+            const float top = std::clamp(std::round(badge->centre_y - height * 0.5f), margin,
+                                         std::max(margin, float(surface_height) - margin - height));
+            Plate(draw, {left, top}, {right, top + height}, messageSize, kOpacitySteps);
+            const float x = left + padding + edge;
+            const float titleY = top + vertical, textY = std::round(titleY + titleSize + gap);
+            draw->AddText(messageFont_, titleSize, {x, titleY}, kGold, community->title.c_str());
+            draw->AddText(messageFont_, messageSize, {x, textY}, kNumber, community->text.c_str());
+            if (!community->hint.empty())
+                draw->AddText(messageFont_, titleSize, {x, std::round(textY + line + gap)}, kLabel,
+                              community->hint.c_str());
+        }
+    }
+#endif
     // The status: its gold title above its text, bottom right; its button
     // (a gold outline, filled under the mouse) and the hint beside it under
     // them.
@@ -855,7 +971,8 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
                           + edge;
         const bool bottomRight = performance_ && *performance_ == OverlayCorner::BottomRight;
         const auto layout = LayoutOverlayStatus(surface_width, surface_height, messageSize, titleSize, width,
-                                                bottomRight ? &*performanceLayout : nullptr, buttonHeight);
+                                                bottomRight ? &*performanceLayout : nullptr, buttonHeight,
+                                                badge ? &*badge : nullptr);
         Plate(draw, {layout.left, layout.top}, {layout.right, layout.bottom}, messageSize, kOpacitySteps);
         draw->AddText(messageFont_, titleSize, {layout.text_x + edge, layout.title_y}, kGold, status->title.c_str());
         draw->AddText(messageFont_, messageSize, {layout.text_x + edge, layout.text_y}, kNumber, status->text.c_str());
@@ -883,6 +1000,10 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     shownHint_ = hint;
     shownStatus_ = status;
     shownStatusHover_ = statusHover_;
+    shownCommunity_ = community;
+    shownCommunityHover_ = communityHover_;
+    shownCommunityOpacity_ = communityOpacity;
+    shownPicture_ = picture;
     shownCatchUp_ = catchUp;
     shownScorebug_ = scorebug;
     shownResults_ = results;

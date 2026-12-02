@@ -690,10 +690,11 @@ bool MouseButtonAt(Uint8 button, bool down, float x, float y) {
     e.button.x = x; e.button.y = y;
     return SDL_PushEvent(&e);
 }
-int sStatusClicks = 0;
-// The host's button over the game (the status box's CANCEL): a left click on
-// it never reaches the game, press or release, and its release there acts;
-// beside it, and with the right button, the mouse is the player's as before.
+int sStatusClicks = 0, sCommunityClicks = 0;
+// The host's buttons over the game (the status box's CANCEL, the community's
+// badge): a left click on one never reaches the game, press or release, and
+// its release there acts; a press on one released on the other does nothing;
+// beside them, and with the right button, the mouse is the player's as before.
 void StatusButtonCycle() {
     using namespace mscharged::platform;
     ConfigureWpadSDL({0,3,false,false});
@@ -707,8 +708,9 @@ void StatusButtonCycle() {
     Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
     WPADDeviceType type{};
     Until([&] { return WPADProbe(0, &type) == WPAD_ERR_OK; }, "Keyboard & mouse did not connect");
-    sStatusClicks = 0;
-    SetHotkeyClickArea(300, 200, 340, 240, [] { ++sStatusClicks; });
+    sStatusClicks = sCommunityClicks = 0;
+    SetHotkeyClickArea(HostClickStatus, 300, 200, 340, 240, [] { ++sStatusClicks; });
+    SetHotkeyClickArea(HostClickCommunity, 400, 200, 440, 240, [] { ++sCommunityClicks; });
     Check(!MouseButtonAt(SDL_BUTTON_LEFT, true, 320, 224), "A press on the host's button reached the game");
     for (int n = 0; n < 10; ++n) { Service(); SDL_Delay(2); }
     Check(Report().button == 0 && sStatusClicks == 0, "A press on the host's button pressed A or acted early");
@@ -718,6 +720,14 @@ void StatusButtonCycle() {
     Check(!MouseButtonAt(SDL_BUTTON_LEFT, true, 330, 230), "A second press on the button reached the game");
     Check(!MouseButtonAt(SDL_BUTTON_LEFT, false, 10, 10), "The release of a press on the button reached the game");
     Check(sStatusClicks == 1, "A press on the button released beside it acted");
+    // The other button: its own click, never the first one's.
+    Check(!MouseButtonAt(SDL_BUTTON_LEFT, true, 420, 220), "A press on the second button reached the game");
+    Check(!MouseButtonAt(SDL_BUTTON_LEFT, false, 420, 220), "The release on the second button reached the game");
+    Check(sCommunityClicks == 1 && sStatusClicks == 1, "A click on the second button did not act alone");
+    Check(!MouseButtonAt(SDL_BUTTON_LEFT, true, 420, 220), "A third press on a button reached the game");
+    Check(!MouseButtonAt(SDL_BUTTON_LEFT, false, 320, 224), "The release on the other button reached the game");
+    Check(sCommunityClicks == 1 && sStatusClicks == 1, "A press on one button released on the other acted");
+    SetHotkeyClickArea(HostClickCommunity, 0, 0, 0, 0, nullptr);
     // Beside it: A, as without the button; its right button: B.
     Check(MouseButtonAt(SDL_BUTTON_LEFT, true, 10, 10), "A click beside the host's button was taken out");
     Until([&] { return Report().button == WPAD_BUTTON_A; }, "A click beside the host's button did not press A");
@@ -728,12 +738,12 @@ void StatusButtonCycle() {
     Check(MouseButtonAt(SDL_BUTTON_RIGHT, false, 320, 224), "The right button's release was taken out");
     Until([&] { return Report().button == 0; }, "The right button's release kept B");
     // Without a button every click is the game's again.
-    SetHotkeyClickArea(0, 0, 0, 0, nullptr);
+    SetHotkeyClickArea(HostClickStatus, 0, 0, 0, 0, nullptr);
     Check(MouseButtonAt(SDL_BUTTON_LEFT, true, 320, 224), "A click without the host's button was taken out");
     Until([&] { return Report().button == WPAD_BUTTON_A; }, "A click without the host's button did not press A");
     Check(MouseButtonAt(SDL_BUTTON_LEFT, false, 320, 224), "Its release was taken out");
     Until([&] { return Report().button == 0; }, "Its release kept A");
-    Check(sStatusClicks == 1, "A click acted without the host's button");
+    Check(sStatusClicks == 1 && sCommunityClicks == 1, "A click acted without the host's buttons");
     ShutdownHotkeys();
     ShutdownDesktopWpad();
     WPADShutdown();

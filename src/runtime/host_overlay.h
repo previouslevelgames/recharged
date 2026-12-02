@@ -82,6 +82,25 @@ public:
     // Where the status's button was drawn last, in surface pixels (left, top,
     // right, bottom); none while it is not shown.
     std::optional<std::array<float, 4>> StatusActionArea() const { return statusAction_; }
+    // The community's Discord server on the game's main menu: Discord's logo
+    // on a round badge in the picture's bottom-right (where the menu's BACK
+    // is on the left; a status stands above it). Under the mouse it lights up
+    // and a plate beside it says what it is: `title` small and gold above
+    // `text`, `hint` small under them. The host makes it clickable
+    // (CommunityArea). It fades in; hidden while the menus show. None hides
+    // it.
+    struct Community {
+        std::string title;
+        std::string text;
+        std::string hint;
+        bool operator==(const Community&) const = default;
+    };
+    void SetCommunity(std::optional<Community> community, Clock::time_point now);
+    // The mouse is over the badge: it lights up and its plate shows.
+    void SetCommunityHover(bool hover);
+    // Where the badge was drawn last, in surface pixels (left, top, right,
+    // bottom); none while it is not shown.
+    std::optional<std::array<float, 4>> CommunityArea() const { return communityArea_; }
     // A live replay that catches up with its match: a screen over the whole
     // picture (the match draws nothing behind it) with a gold title, the
     // score, how far it got and when it is live, and a bar for that. Over it
@@ -183,6 +202,12 @@ private:
     std::optional<Status> status_, shownStatus_;
     bool statusHover_ = false, shownStatusHover_ = false;
     std::optional<std::array<float, 4>> statusAction_;
+    std::optional<Community> community_, shownCommunity_;
+    Clock::time_point communitySince_{};
+    bool communityHover_ = false, shownCommunityHover_ = false;
+    int shownCommunityOpacity_ = 0;
+    std::array<float, 4> shownPicture_{};
+    std::optional<std::array<float, 4>> communityArea_;
     std::optional<CatchUp> catchUp_, shownCatchUp_;
     std::optional<Scorebug> scorebug_, shownScorebug_;
     std::optional<Results> results_, shownResults_;

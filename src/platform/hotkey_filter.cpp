@@ -28,16 +28,17 @@ std::bitset<SDL_SCANCODE_COUNT> sHeld;
 std::atomic<bool> sTyping{false};
 // While the Recharged Game Menu is open, also the screenshot hotkey acts.
 std::atomic<bool> sInMenu{false};
-// A button of the host's over the game (SetHotkeyClickArea), with sLock
-// held: its area in window coordinates, what its click does, and whether a
-// left press began on it (its release is taken out too).
+// The host's buttons over the game (SetHotkeyClickArea), with sLock held:
+// each one's area in window coordinates and what its click does, and the one
+// a left press began on, or -1 (its release is taken out too).
 struct ClickArea
 {
     float left = 0, top = 0, right = 0, bottom = 0;
     void (*action)() = nullptr;
+    bool Contains(float x, float y) const { return action && x >= left && x < right && y >= top && y < bottom; }
 };
-ClickArea sClickArea;
-bool sClickDown = false;
+std::array<ClickArea, HostClickAreaCount> sClickAreas;
+int sClickDown = -1;
 // The hotkey a press is now, with sLock held.
 HotkeyIndex MatchLocked(SDL_Scancode key, SDL_Keymod mod)
 {
@@ -246,26 +247,28 @@ bool Pass(const SDL_KeyboardEvent& key)
     return false;
 }
 
-// A left click on the host's button: taken out, press and release, so the
-// game never sees it; its release on the button acts.
+// A left click on one of the host's buttons: taken out, press and release,
+// so the game never sees it; its release on the button it began on acts.
 bool PassClick(const SDL_MouseButtonEvent& button)
 {
     if (button.button != SDL_BUTTON_LEFT || button.windowID == 0 || button.windowID != sWindow.load()) return true;
     void (*action)() = nullptr;
     {
         std::lock_guard lock(sLock);
-        const ClickArea& area = sClickArea;
-        const bool inside = area.action && button.x >= area.left && button.x < area.right && button.y >= area.top
-                         && button.y < area.bottom;
         if (button.down)
         {
-            if (!inside) return true;
-            sClickDown = true;
-            return false;
+            for (int index = 0; index < HostClickAreaCount; ++index)
+                if (sClickAreas[index].Contains(button.x, button.y))
+                {
+                    sClickDown = index;
+                    return false;
+                }
+            return true;
         }
-        if (!sClickDown) return true;
-        sClickDown = false;
-        if (inside) action = area.action;
+        if (sClickDown < 0) return true;
+        const ClickArea& area = sClickAreas[sClickDown];
+        sClickDown = -1;
+        if (area.Contains(button.x, button.y)) action = area.action;
     }
     if (action) action();
     return false;
@@ -281,10 +284,11 @@ bool SDLCALL Filter(void*, SDL_Event* event)
 }
 }
 
-void SetHotkeyClickArea(float left, float top, float right, float bottom, void (*action)())
+void SetHotkeyClickArea(HostClickArea which, float left, float top, float right, float bottom, void (*action)())
 {
+    if (which < 0 || which >= HostClickAreaCount) return;
     std::lock_guard lock(sLock);
-    sClickArea = right > left && bottom > top ? ClickArea{left, top, right, bottom, action} : ClickArea{};
+    sClickAreas[which] = right > left && bottom > top ? ClickArea{left, top, right, bottom, action} : ClickArea{};
 }
 
 void InitializeHotkeys(SDL_Window* window)
@@ -318,8 +322,8 @@ void ShutdownHotkeys()
     {
         std::lock_guard lock(sLock);
         sHeld.reset();
-        sClickArea = {};
-        sClickDown = false;
+        sClickAreas = {};
+        sClickDown = -1;
 #if defined(MSCHARGED_AUTOPILOT)
         // A held-back press is forgotten with the window.
         for (int index = 0; index < 3; ++index)
