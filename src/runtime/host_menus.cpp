@@ -256,6 +256,25 @@ void HostMenus::CloseAll()
     ClearPages();
 }
 
+void HostMenus::OpenFriends()
+{
+    if (!pages_.empty() || prompt_) return;
+    platform::SessionLogLine("Menus: PRIVATE MATCH from the corner's box");
+    channel_ = -1;
+    Push(ui::PageId::Menu, 0, {}, Origin::Recharged);
+    Push(ui::PageId::Online);
+    Push(ui::PageId::Play);
+    Push(ui::PageId::Friends);
+    // Over a match in play the game pauses (not a network match: it can't).
+    pausePress_ = !menu_.network_match;
+    Play(ui::Sound::Select);
+}
+
+bool HostMenus::HasPage(ui::PageId id) const
+{
+    return std::any_of(pages_.begin(), pages_.end(), [id](const Page& page) { return page.id == id; });
+}
+
 void HostMenus::TournamentSetDone(bool from_match)
 {
     const Clock::time_point now = Clock::now();

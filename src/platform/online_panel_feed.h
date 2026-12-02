@@ -23,7 +23,8 @@ namespace mscharged::platform
 // Its calls run on a thread of their own, so the game never waits for the
 // server: while the panel is open it asks every few seconds (at once when it
 // opens), and the panel's actions go out there; the next answer shows their
-// result.
+// result. Closed, it asks for the lists alone now and then (not during a
+// match), so that the game hears of friend requests and accepted ones.
 class OnlinePanelFeed
 {
 public:
@@ -106,6 +107,8 @@ public:
         bool found_missing = false;
     };
     Snapshot Latest();
+    // The last answers' version alone (Snapshot::version).
+    std::uint64_t Version();
 
     // The rule set the next challenges play by (its name; empty or unknown:
     // the server's first), as the player chooses it in the panel. From any thread.
@@ -137,6 +140,8 @@ private:
                     std::vector<std::string> discord_friends, Log log);
     void Run();
     void Fetch(ProfileService& api);
+    // The lists alone, into the last answers (the panel closed).
+    void FetchLists(ProfileService& api);
     void FetchDiscordFriends(ProfileService& api, std::vector<ProfilePlayer>& players);
     void Send(std::function<void(ProfileService&)> action, std::string what);
 

@@ -81,6 +81,11 @@ with the score.
   friends, *Friend request sent*, until they are answered (**WITHDRAW
   REQUEST** takes one back); one nobody answers ends after 30 days. **REMOVE
   FRIEND** ends a friendship for both.
+- Outside a match, a box in the bottom-right corner tells you about friend
+  requests waiting for your answer (also right after the game starts) and
+  about your requests accepted while the game runs; its **SHOW** opens
+  **PRIVATE MATCH**. Once **PRIVATE MATCH** has shown them, the box goes
+  until something new comes.
 - **PRIVATE MATCH** lists the requests to you, then your friends (those
   online first), then **FIND A PLAYER** and, under it, the last five players
   you played a set against who aren't friends yet, online or not: send them a

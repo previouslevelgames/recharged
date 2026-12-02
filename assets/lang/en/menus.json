@@ -725,6 +725,18 @@
     "search_title": "UNRANKED MATCH",
     "search_running": "Searching for an opponent · {{time}}",
     "cancel": "CANCEL",
-    "cancel_hint": "or in QUICK PLAY ({{keys}})"
+    "cancel_hint": "or in QUICK PLAY ({{keys}})",
+    "friend_request_title_one": "FRIEND REQUEST",
+    "friend_request_title_other": "FRIEND REQUESTS",
+    "friend_request": "{{name}} wants to be your friend",
+    "friend_requests_one": "{{count}} player wants to be your friend",
+    "friend_requests_other": "{{count}} players want to be your friend",
+    "friend_accepted_title_one": "FRIEND REQUEST ACCEPTED",
+    "friend_accepted_title_other": "FRIEND REQUESTS ACCEPTED",
+    "friend_accepted": "{{name}} is your friend now",
+    "friends_accepted_one": "{{count}} player accepted your friend request",
+    "friends_accepted_other": "{{count}} players accepted your friend requests",
+    "show": "SHOW",
+    "friends_hint": "or in PRIVATE MATCH ({{keys}})"
   }
 }

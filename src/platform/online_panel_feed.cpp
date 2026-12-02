@@ -11,8 +11,10 @@ using namespace std::chrono_literals;
 
 namespace
 {
-// How often the open panel asks again, and after a failed answer.
+// How often the open panel asks again, the closed one for the lists alone
+// (not during a match), and after a failed answer.
 constexpr auto kEvery = 3s;
+constexpr auto kClosed = 10s;
 constexpr auto kRetry = 10s;
 } // namespace
 
@@ -119,6 +121,12 @@ OnlinePanelFeed::Snapshot OnlinePanelFeed::Latest()
     return snapshot_;
 }
 
+std::uint64_t OnlinePanelFeed::Version()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return snapshot_.version;
+}
+
 std::optional<std::string> OnlinePanelFeed::TakeNotice()
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -211,21 +219,26 @@ void OnlinePanelFeed::StopSearch()
 void OnlinePanelFeed::Run()
 {
     std::unique_lock<std::mutex> lock(mutex_);
+    // The first answer at once, open or not: the friend requests waiting.
     auto next = Clock::now();
     while (!stop_)
     {
-        // Wait for an action, the panel to open, or the next ask while open.
-        const auto ready = [this, next] {
-            return stop_ || !actions_.empty() || due_ || (open_ && Clock::now() >= next);
-        };
-        if (open_) wake_.wait_until(lock, next, ready);
-        else wake_.wait(lock, ready);
+        // Wait for an action, the panel to open, or the next ask.
+        const auto ready = [this, &next] { return stop_ || !actions_.empty() || due_ || Clock::now() >= next; };
+        wake_.wait_until(lock, next, ready);
         if (stop_) break;
         auto actions = std::move(actions_);
         actions_.clear();
-        const bool fetch = open_ || due_ || !actions.empty();
+        // Closed, only the lists (friend requests, friends), and not during a
+        // match; everything once open or after an action, and for the first answer.
+        const bool fetch = open_ || due_ || !actions.empty() || !snapshot_.loaded;
+        const bool lists = !fetch && activity_ != "match";
         due_ = false;
-        if (!fetch) continue; // closed while it waited
+        if (!fetch && !lists)
+        {
+            next = Clock::now() + kClosed;
+            continue;
+        }
         auto cancel = std::make_shared<HttpCancel>();
         cancel_ = cancel;
         const std::string activity = activity_, match_kind = match_kind_;
@@ -252,25 +265,32 @@ void OnlinePanelFeed::Run()
             }
         }
         bool failed = false;
-        if (fetch)
+        try
         {
-            try
-            {
-                Fetch(api);
-            }
-            catch (const std::exception& e)
-            {
-                failed = true;
-                std::lock_guard<std::mutex> relock(mutex_);
-                snapshot_.error = e.what();
-            }
+            if (fetch) Fetch(api);
+            else FetchLists(api);
+        }
+        catch (const std::exception& e)
+        {
+            failed = true;
+            std::lock_guard<std::mutex> relock(mutex_);
+            snapshot_.error = e.what();
         }
 
         lock.lock();
         cancel_.reset();
         if (notice) notice_ = notice;
-        next = Clock::now() + (failed ? kRetry : kEvery);
+        next = Clock::now() + (failed ? kRetry : open_ ? kEvery : kClosed);
     }
+}
+
+void OnlinePanelFeed::FetchLists(ProfileService& api)
+{
+    PlayerLists lists = api.Players();
+    std::lock_guard<std::mutex> lock(mutex_);
+    snapshot_.lists = std::move(lists);
+    snapshot_.error.clear();
+    ++snapshot_.version;
 }
 
 void OnlinePanelFeed::Fetch(ProfileService& api)

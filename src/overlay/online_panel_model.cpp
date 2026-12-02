@@ -730,4 +730,65 @@ const OnlinePanelRow* FindRow(const OnlinePanelModel& model, const std::string& 
     if (model.set.stage != OnlinePanelSet::Stage::None && model.set.opponent.key == key) return &model.set.opponent;
     return nullptr;
 }
+
+void FriendNews::Update(const platform::PlayerLists& lists)
+{
+    const auto has = [](const std::vector<std::int64_t>& ids, std::int64_t id) {
+        return std::find(ids.begin(), ids.end(), id) != ids.end();
+    };
+    // Requests: those waiting now that PRIVATE MATCH didn't show (one taken
+    // back and sent again is news again).
+    std::vector<std::int64_t> seen;
+    waiting_.clear();
+    for (const auto& player : lists.requests)
+    {
+        if (has(seen_, player.id)) seen.push_back(player.id);
+        else waiting_.push_back({player.id, player.name});
+    }
+    seen_ = std::move(seen);
+    // Accepted: a request of the last answer's that is a friendship now (not
+    // one taken back, or declined: gone from both lists). Those told before
+    // stay while they are friends, the new ones come after them.
+    std::vector<std::int64_t> friends;
+    for (const auto& player : lists.friends) friends.push_back(player.id);
+    std::vector<Name> accepted;
+    for (const auto& told : accepted_)
+        if (has(friends, told.id)) accepted.push_back(told);
+    if (answered_)
+        for (const auto& player : lists.friends)
+            if (has(sent_, player.id)
+                && std::none_of(accepted.begin(), accepted.end(), [&](const Name& n) { return n.id == player.id; }))
+                accepted.push_back({player.id, player.name});
+    accepted_ = std::move(accepted);
+    sent_.clear();
+    for (const auto& player : lists.requests_sent) sent_.push_back(player.id);
+    answered_ = true;
+}
+
+void FriendNews::Seen()
+{
+    for (const auto& name : waiting_) seen_.push_back(name.id);
+    waiting_.clear();
+    accepted_.clear();
+}
+
+std::optional<FriendNews::Box> FriendNews::Shown() const
+{
+    // Accepted first: the player can challenge them now.
+    if (!accepted_.empty())
+    {
+        const auto count = static_cast<long long>(accepted_.size());
+        return Box{true, texts::Count("menus.status.friend_accepted_title", count),
+                   count == 1 ? T("menus.status.friend_accepted", {{"name", accepted_.front().name}})
+                              : texts::Count("menus.status.friends_accepted", count)};
+    }
+    if (!waiting_.empty())
+    {
+        const auto count = static_cast<long long>(waiting_.size());
+        return Box{false, texts::Count("menus.status.friend_request_title", count),
+                   count == 1 ? T("menus.status.friend_request", {{"name", waiting_.front().name}})
+                              : texts::Count("menus.status.friend_requests", count)};
+    }
+    return std::nullopt;
+}
 } // namespace mscharged::overlay

@@ -125,6 +125,12 @@ public:
     std::optional<std::string> TakePromptStadium();
     // Every page goes (a set going on into the game).
     void CloseAll();
+    // The corner's box about friends was clicked: the Recharged menu opens
+    // on PRIVATE MATCH, with ONLINE and QUICK PLAY under it (B goes back
+    // through them). Nothing while a page or a question shows.
+    void OpenFriends();
+    // A page of `id` is in the stack.
+    bool HasPage(ui::PageId id) const;
     // The set READY started is done, or its search was left: still in the
     // trophy room, its page comes again; out of it (the walk left the
     // game's online menu, `from_match` or not), the room is asked again

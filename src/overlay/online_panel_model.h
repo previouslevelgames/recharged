@@ -368,4 +368,40 @@ const OnlinePanelRow* FindRow(const OnlinePanelModel& model, const std::string& 
 
 // A name's first character in capitals (a whole UTF-8 character), "?" for none.
 std::string Initials(const std::string& name);
+
+// What the corner's box tells about friends while the menus are closed: the
+// player's friend requests accepted since this game started, then the friend
+// requests waiting for the player's answer, until PRIVATE MATCH shows them.
+// Fed each answer of the lists as it comes (ProfileService::Players()).
+class FriendNews
+{
+public:
+    // A new answer of the lists. The first one brings only the requests
+    // waiting: what was accepted before it is not known.
+    void Update(const platform::PlayerLists& lists);
+    // PRIVATE MATCH showed (it lists them all): the news so far is seen; a
+    // request that comes later, or one sent again, is news again.
+    void Seen();
+
+    struct Box
+    {
+        bool accepted = false; // requests of the player's accepted; else requests to answer
+        std::string title, text;
+        bool operator==(const Box&) const = default;
+    };
+    // None without news.
+    std::optional<Box> Shown() const;
+
+private:
+    struct Name
+    {
+        std::int64_t id = 0;
+        std::string name;
+    };
+    bool answered_ = false;
+    std::vector<std::int64_t> sent_; // the player's requests in the last answer
+    std::vector<std::int64_t> seen_; // requests waiting that PRIVATE MATCH showed
+    std::vector<Name> waiting_;      // requests waiting, not seen; the latest first
+    std::vector<Name> accepted_;     // the player's requests accepted, not seen; the first first
+};
 } // namespace mscharged::overlay

@@ -183,8 +183,10 @@ std::atomic<int> sSoundToggles{0};
 // has no speed keys, nor a pause.
 std::atomic<bool> sReplayLive{false};
 // Clicks on the CANCEL of the box that shows what the player waits for (taken
-// out of the game's events by the hotkey filter), for the host loop.
+// out of the game's events by the hotkey filter), for the host loop; and on
+// the SHOW of the box about friends.
 std::atomic<int> sStatusCancels{0};
+std::atomic<int> sStatusFriends{0};
 
 // Training's options ([gameplay] training_*: saved by the TRAINING page, the
 // pause menu's TRAINING OPTIONS) handed to the game module, which uses them
@@ -2486,6 +2488,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                texts::T("menus.status.rematch_waiting",{{"name",name},{"seconds",left}})};
         };
         std::chrono::steady_clock::time_point rematchShown{};
+        // The box about friends when nothing waits (FriendNews: requests to
+        // answer, the player's accepted), its SHOW opening PRIVATE MATCH; and
+        // whether the box shown is it.
+        std::optional<mscharged::runtime::HostOverlay::Status> friendBox;
+        bool friendBoxShown=false;
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
         // RECHARGED_CAPTURE_ONLINE=request's box: since when, and cancelled.
         std::chrono::steady_clock::time_point sampleRequestSince{};
@@ -2669,6 +2676,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         std::string overlayPicturesError;
         std::unique_ptr<mscharged::platform::OnlinePanelFeed> panelFeed;
         bool panelFeedLate=false; // started once more after a sign-in in this game
+        // The friend news the corner's box tells, from the feed's answers (the
+        // last one read), and when the feed last heard what the game does.
+        mscharged::overlay::FriendNews friendNews;
+        std::uint64_t friendNewsVersion=0;
+        std::string friendNewsLogged; // the news the log has (its text)
+        std::chrono::steady_clock::time_point feedActivityAt{};
         auto optionTweaks=launch.settings.tweaks;
         // The player's own Mii (the one sets use) as the face on the Online
         // tab's own card when there is no Discord picture: drawn on a thread
@@ -4940,11 +4953,39 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 overlayPicturesError=error;
                 if(!error.empty()) mscharged::platform::SessionLogLine("Menus: a picture failed ("+error+")");
             }
-            if(overlayOpen && panelFeed) {
+            // A few times a second: what the game does, for the feed's asks
+            // (the lists' too while the menus are closed), and the corner's
+            // box about friends, from each new answer of the lists: seen once
+            // PRIVATE MATCH shows, never during a match.
+            if(panelFeed && now-feedActivityAt>=std::chrono::milliseconds(250)) {
+                feedActivityAt=now;
                 ChargedPresenceSnapshot game{};
                 const char* kind=presenceSnapshot && presenceSnapshot(&game,sizeof game)
                     ? mscharged::platform::MatchKindOf(game) : nullptr;
-                panelFeed->SetActivity(inMatch() ? "match" : "game",kind ? kind : "");
+                const bool playing=inMatch();
+                panelFeed->SetActivity(playing ? "match" : "game",kind ? kind : "");
+                if(const auto version=panelFeed->Version(); version!=friendNewsVersion) {
+                    friendNewsVersion=version;
+                    const auto snapshot=panelFeed->Latest();
+                    if(snapshot.loaded) friendNews.Update(snapshot.lists);
+                }
+                if(hostMenus && hostMenus->HasPage(mscharged::ui::PageId::Friends)) friendNews.Seen();
+                const auto news=friendNews.Shown();
+                if(news && news->text!=friendNewsLogged)
+                    mscharged::platform::SessionLogLine("Online: "+news->title+" ("+news->text+")");
+                friendNewsLogged=news ? news->text : std::string();
+                std::optional<mscharged::runtime::HostOverlay::Status> box;
+                if(news && !playing && hostMenus) {
+                    std::string hint;
+                    if(menuInput) {
+                        const std::string key=mscharged::platform::HotkeyName(hotkeys[mscharged::HotkeyPanel]);
+                        const bool none=key.empty() || key==mscharged::kNoHotkey;
+                        hint=texts::T("menus.status.friends_hint",{{"keys",none ? std::string("HOME") : key+" / HOME"}});
+                    }
+                    box=mscharged::runtime::HostOverlay::Status{news->title,news->text,
+                        texts::T("menus.status.show"),hint};
+                }
+                friendBox=std::move(box);
             }
             // The panel's keys in the corner while the game is in its menus
             // (the title's demo matches count as menus), a few times a second.
@@ -4965,10 +5006,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // What the player asked for and waits for (a rematch, a challenge,
             // a search): for whom, and the seconds until the game calls it off
             // (a search: how long it runs); CANCEL under it, and where else.
-            if(hostOverlay && competitive && now-rematchShown>=std::chrono::milliseconds(250)) {
+            // Else the friend news, its SHOW opening PRIVATE MATCH.
+            if(hostOverlay && now-rematchShown>=std::chrono::milliseconds(250)) {
                 rematchShown=now;
                 std::optional<mscharged::runtime::HostOverlay::Status> status;
-                if(const auto asked=competitive->PendingRequest()) {
+                if(const auto asked=competitive ? competitive->PendingRequest() : std::nullopt) {
                     const auto words=describeRequest(*asked,now);
                     std::string hint;
                     if(menuInput) {
@@ -4980,22 +5022,23 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     status=mscharged::runtime::HostOverlay::Status{words.title,words.text,
                         mscharged::texts::T("menus.status.cancel"),hint};
                 }
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+                // RECHARGED_CAPTURE_ONLINE=request without competitive play:
+                // the box of a challenge waiting a minute, until its CANCEL.
+                else if(!competitive && menuSamples.variant=="request") {
+                    if(sampleRequestSince==std::chrono::steady_clock::time_point{}) sampleRequestSince=now;
+                    const auto left=std::max<long long>(0,60-std::chrono::floor<std::chrono::seconds>(now-sampleRequestSince).count());
+                    if(!sampleRequestCancelled && left)
+                        status=mscharged::runtime::HostOverlay::Status{mscharged::texts::T("menus.status.challenge_title"),
+                            mscharged::texts::T("menus.status.challenge_waiting",{{"name","Luigi"},{"seconds",std::to_string(left)}}),
+                            mscharged::texts::T("menus.status.cancel"),
+                            mscharged::texts::T("menus.status.cancel_hint",{{"keys","F1 / HOME"}})};
+                }
+#endif
+                friendBoxShown=!status && friendBox;
+                if(friendBoxShown) status=friendBox;
                 hostOverlay->SetStatus(std::move(status));
             }
-#if defined(MSCHARGED_HAS_GAME_OVERLAY)
-            // RECHARGED_CAPTURE_ONLINE=request without competitive play: the
-            // box of a challenge waiting a minute, until its CANCEL.
-            if(hostOverlay && !competitive && menuSamples.variant=="request" && now-rematchShown>=std::chrono::milliseconds(250)) {
-                rematchShown=now;
-                if(sampleRequestSince==std::chrono::steady_clock::time_point{}) sampleRequestSince=now;
-                const auto left=std::max<long long>(0,60-std::chrono::floor<std::chrono::seconds>(now-sampleRequestSince).count());
-                hostOverlay->SetStatus(sampleRequestCancelled || !left ? std::nullopt
-                    : std::optional(mscharged::runtime::HostOverlay::Status{mscharged::texts::T("menus.status.challenge_title"),
-                        mscharged::texts::T("menus.status.challenge_waiting",{{"name","Luigi"},{"seconds",std::to_string(left)}}),
-                        mscharged::texts::T("menus.status.cancel"),
-                        mscharged::texts::T("menus.status.cancel_hint",{{"keys","F1 / HOME"}})}));
-            }
-#endif
             // A click on its CANCEL (taken from the game).
             if(sStatusCancels.exchange(0)>0) {
                 if(competitive) competitive->CancelRequest();
@@ -5005,6 +5048,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     hostOverlay->ShowMessage(mscharged::texts::T("menus.messages.your_challenge_cancelled",{{"name","Luigi"}}),now);
                     mscharged::platform::SessionLogLine("Menus: the sample challenge's CANCEL was clicked");
                 }
+#endif
+            }
+            // A click on the friend news's SHOW: PRIVATE MATCH.
+            if(sStatusFriends.exchange(0)>0) {
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+                if(hostMenus) hostMenus->OpenFriends();
 #endif
             }
             if(hostOverlay) {
@@ -5034,7 +5083,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 hostOverlay->Update(size.native_fb_width,size.native_fb_height,now);
                 if(const auto button=statusButton())
                     mscharged::platform::SetHotkeyClickArea((*button)[0],(*button)[1],(*button)[2],(*button)[3],
-                                                            [] { sStatusCancels.fetch_add(1); });
+                        friendBoxShown ? +[] { sStatusFriends.fetch_add(1); } : +[] { sStatusCancels.fetch_add(1); });
                 else mscharged::platform::SetHotkeyClickArea(0,0,0,0,nullptr);
             }
             if(windowMemory) windowMemory->Service(now);

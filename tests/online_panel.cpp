@@ -1074,6 +1074,82 @@ void TestFriendRequests()
     CHECK(model.friend_requests == 0 && requests && requests->rows.empty());
 }
 
+// The corner's box: requests waiting until PRIVATE MATCH shows them, the
+// player's requests accepted since the game started, those first.
+void TestFriendNews()
+{
+    FriendNews news;
+    CHECK(!news.Shown());
+
+    // The first answer: a request waits; Yoshi's request of the player's was
+    // accepted before it (nobody knows when): no news of it.
+    platform::PlayerLists lists;
+    lists.requests = {Player(10, "Toad")};
+    lists.requests_sent = {Player(30, "Yoshi"), Player(31, "Peach")};
+    lists.friends = {Player(20, "Mario")};
+    news.Update(lists);
+    auto box = news.Shown();
+    CHECK(box && !box->accepted && box->title == "FRIEND REQUEST" && box->text == "Toad wants to be your friend");
+
+    // Another one: both, counted.
+    lists.requests = {Player(11, "Koopa"), Player(10, "Toad")};
+    news.Update(lists);
+    box = news.Shown();
+    CHECK(box && box->title == "FRIEND REQUESTS" && box->text == "2 players want to be your friend");
+
+    // PRIVATE MATCH showed them: no news, also with the next answer.
+    news.Seen();
+    CHECK(!news.Shown());
+    news.Update(lists);
+    CHECK(!news.Shown());
+
+    // Yoshi accepts: that first, over a new request; Peach declines (gone
+    // from both lists): no news of her.
+    lists.requests = {Player(12, "Boo"), Player(11, "Koopa"), Player(10, "Toad")};
+    lists.requests_sent.clear();
+    lists.friends = {Player(20, "Mario"), Player(30, "Yoshi")};
+    news.Update(lists);
+    box = news.Shown();
+    CHECK(box && box->accepted && box->title == "FRIEND REQUEST ACCEPTED" && box->text == "Yoshi is your friend now");
+    // It stays with the next answers.
+    news.Update(lists);
+    box = news.Shown();
+    CHECK(box && box->accepted && box->text == "Yoshi is your friend now");
+
+    // Seen: Boo's request too.
+    news.Seen();
+    CHECK(!news.Shown());
+
+    // Two more requests of the player's accepted between two answers.
+    lists.requests_sent = {Player(40, "Wario"), Player(41, "Daisy")};
+    news.Update(lists);
+    CHECK(!news.Shown());
+    lists.requests_sent.clear();
+    lists.friends.push_back(Player(41, "Daisy"));
+    lists.friends.push_back(Player(40, "Wario"));
+    news.Update(lists);
+    box = news.Shown();
+    CHECK(box && box->accepted && box->title == "FRIEND REQUESTS ACCEPTED"
+          && box->text == "2 players accepted your friend requests");
+
+    // One removed again before it was seen: the other alone.
+    lists.friends.pop_back();
+    news.Update(lists);
+    box = news.Shown();
+    CHECK(box && box->text == "Daisy is your friend now");
+    news.Seen();
+
+    // A request taken back and sent again is news again; a seen one taken
+    // back leaves nothing.
+    lists.requests = {Player(11, "Koopa"), Player(10, "Toad")};
+    news.Update(lists);
+    CHECK(!news.Shown());
+    lists.requests = {Player(12, "Boo"), Player(11, "Koopa"), Player(10, "Toad")};
+    news.Update(lists);
+    box = news.Shown();
+    CHECK(box && !box->accepted && box->text == "Boo wants to be your friend");
+}
+
 int main()
 {
     TestPlayer();
@@ -1091,6 +1167,7 @@ int main()
     TestSearch();
     TestFound();
     TestFriendRequests();
+    TestFriendNews();
     if (failures)
     {
         std::fprintf(stderr, "%d online panel checks failed\n", failures);
