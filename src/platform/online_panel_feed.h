@@ -120,6 +120,8 @@ public:
     // `rules`, under `name` (the preset they come from).
     void Challenge(std::int64_t player, std::int64_t rule_set, MatchRules rules, std::string name,
                    bool discord_friend);
+    // The lists show a friend request sent (or one of theirs accepted) at
+    // once, as the server will (for a player they or FIND A PLAYER name).
     void AddFriend(std::int64_t player);
     void RemoveFriend(std::int64_t player);
     void AddMiiFriend(std::int32_t profile);
@@ -165,6 +167,9 @@ private:
     };
     std::vector<Pending> actions_;
     Snapshot snapshot_;
+    // The players AddFriend befriended whose requests the answers may not
+    // have yet (until their actions are taken), as the lists show them.
+    std::vector<ProfilePlayer> befriending_;
     std::optional<std::string> notice_;
     std::thread worker_;
 };

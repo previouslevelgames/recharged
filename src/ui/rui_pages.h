@@ -182,6 +182,7 @@ struct PageActions
     bool forfeit = false; // the online match is left
     bool close = false; // the Recharged menu closes
     bool back = false;  // back a page (CANCEL)
+    std::optional<PageId> back_to; // back to the nearest such page under this one (none: a page, as `back`)
     bool quit = false;  // the game ends (QUIT RECHARGED)
 };
 

@@ -987,6 +987,125 @@ void FeedChallengeRules()
                  R"x("powerup_cheat":"none"},"name":"Competitive (changed)","discord_friend":true})x");
     }
 }
+
+// A friend request sent or accepted shows in the lists at once, as the
+// server will list it: one sent among the requests sent (FIND A PLAYER's
+// answer too), one of theirs accepted among the friends; the server's next
+// answer replaces it, with nothing twice. A player the answers don't name
+// changes nothing until the server says.
+void FeedFriendRequests()
+{
+    if (!HttpUnavailable().empty()) return;
+    using namespace std::chrono_literals;
+    const auto folder = std::filesystem::temp_directory_path()
+        / ("recharged-feed-friends-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::remove_all(folder);
+    const auto session = ProfileSessionFile(folder, "feed.ini");
+    const std::string me = R"({"id":7,"name":"Nelly","discord":"nelly"})";
+    const std::string first = R"({"recent":[{"id":14,"name":"Nina"}],"friends":[],)"
+                              R"("requests":[{"id":13,"name":"Kit","request":"received"}],"requests_sent":[]})";
+    const std::string sent_one = R"({"recent":[{"id":14,"name":"Nina"}],"friends":[],)"
+                                 R"("requests":[{"id":13,"name":"Kit","request":"received"}],)"
+                                 R"("requests_sent":[{"id":12,"name":"Rosa","request":"sent"}]})";
+    const std::string accepted = R"({"recent":[{"id":14,"name":"Nina"}],"friends":[{"id":13,"name":"Kit","friend":true}],)"
+                                 R"("requests":[],"requests_sent":[{"id":12,"name":"Rosa","request":"sent"}]})";
+    const std::string found = R"({"players":[{"id":12,"name":"Rosa"},{"id":13,"name":"Kit","request":"received"}]})";
+    const std::string found_sent = R"({"players":[{"id":12,"name":"Rosa","request":"sent"},)"
+                                   R"({"id":13,"name":"Kit","request":"received"}]})";
+    const std::string none = R"({"match":null})";
+    const std::vector<Exchange> exchanges{
+        {"GET /api/v1/me", 200, me},
+        {"GET /api/v1/players", 200, first},
+        {"GET /api/v1/matches/current", 200, none},
+        {"GET /api/v1/rules", 200,
+         R"({"rule_sets":[{"id":2,"name":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time",)"
+         R"("time":180,"goals":5,"games":3,"stadium":"random"},"hash":"abc"}]})"},
+        {"GET /api/v1/server", 200, R"({"version":"1.3.12","sign_in":{"discord":true,"test":false}})"},
+        // FIND A PLAYER finds Rosa (and Kit, who asked the player).
+        {"GET /api/v1/me", 200, me},
+        {"GET /api/v1/players", 200, first},
+        {"GET /api/v1/players/search?q=Rosa", 200, found},
+        {"GET /api/v1/matches/current", 200, none},
+        // Rosa is asked.
+        {"POST /api/v1/friends", 200, R"({"friends":[]})"},
+        {"GET /api/v1/me", 200, me},
+        {"GET /api/v1/players", 200, sent_one},
+        {"GET /api/v1/players/search?q=Rosa", 200, found_sent},
+        {"GET /api/v1/matches/current", 200, none},
+        // Kit's request accepted (the search left).
+        {"POST /api/v1/friends", 200, R"({"friends":[]})"},
+        {"GET /api/v1/me", 200, me},
+        {"GET /api/v1/players", 200, accepted},
+        {"GET /api/v1/matches/current", 200, none},
+        // Someone the lists don't name.
+        {"POST /api/v1/friends", 200, R"({"friends":[]})"},
+        {"GET /api/v1/me", 200, me},
+        {"GET /api/v1/players", 200, accepted},
+        {"GET /api/v1/matches/current", 200, none},
+    };
+    std::vector<Sent> sent;
+    std::string off;
+    const auto has = [](const std::vector<ProfilePlayer>& players, std::int64_t id) {
+        return std::count_if(players.begin(), players.end(), [id](const ProfilePlayer& p) { return p.id == id; });
+    };
+    {
+        Server server(exchanges, sent);
+        SaveProfileSession(session, {server.Url(), "t0k3n", "Nelly"});
+        auto feed = OnlinePanelFeed::Start(server.Url(), session, "", {}, {}, &off);
+        CHECK(feed != nullptr);
+        if (feed)
+        {
+            const auto wait = [&](std::uint64_t version) {
+                const auto deadline = std::chrono::steady_clock::now() + 30s;
+                while (std::chrono::steady_clock::now() < deadline && feed->Latest().version < version)
+                    std::this_thread::sleep_for(10ms);
+                return feed->Latest().version >= version;
+            };
+            CHECK(wait(1));
+            feed->FindPlayers("Rosa");
+            CHECK(wait(2) && feed->Latest().found.size() == 2);
+
+            // Rosa, found: among the requests sent at once, the latest first.
+            feed->AddFriend(12);
+            auto now = feed->Latest();
+            CHECK(now.version >= 3 && has(now.lists.requests_sent, 12) == 1);
+            if (!now.lists.requests_sent.empty())
+                CHECK(now.lists.requests_sent[0].id == 12 && now.lists.requests_sent[0].name == "Rosa"
+                      && now.lists.requests_sent[0].request == "sent" && !now.lists.requests_sent[0].is_friend);
+            CHECK(now.found.size() == 2 && now.found[0].request == "sent");
+            CHECK(wait(4));
+            now = feed->Latest();
+            CHECK(has(now.lists.requests_sent, 12) == 1 && has(now.lists.requests, 13) == 1);
+
+            // Kit's request accepted: a friend at once, no request left.
+            feed->FindPlayers("");
+            feed->AddFriend(13);
+            now = feed->Latest();
+            CHECK(now.version >= 5 && has(now.lists.friends, 13) == 1 && has(now.lists.requests, 13) == 0);
+            if (!now.lists.friends.empty())
+                CHECK(now.lists.friends.back().is_friend && now.lists.friends.back().request.empty());
+            CHECK(wait(6));
+            now = feed->Latest();
+            CHECK(has(now.lists.friends, 13) == 1 && has(now.lists.requests_sent, 12) == 1);
+
+            // Nobody the lists name: as they were until the server answers.
+            feed->AddFriend(99);
+            now = feed->Latest();
+            CHECK(has(now.lists.requests_sent, 99) == 0 && has(now.lists.friends, 99) == 0);
+            CHECK(wait(7));
+            feed.reset();
+        }
+    }
+    std::filesystem::remove_all(folder);
+    CHECK(sent.size() == exchanges.size());
+    for (const auto& request : sent) CHECK(request.expected);
+    if (sent.size() == exchanges.size())
+    {
+        CHECK(sent[9].body == R"({"player_id":12})");
+        CHECK(sent[14].body == R"({"player_id":13})");
+        CHECK(sent[18].body == R"({"player_id":99})");
+    }
+}
 #endif
 } // namespace
 
@@ -1274,6 +1393,7 @@ int main()
     Profiles();
     FeedDiscordFriends();
     FeedChallengeRules();
+    FeedFriendRequests();
     Tournaments();
 #endif
     Turns();

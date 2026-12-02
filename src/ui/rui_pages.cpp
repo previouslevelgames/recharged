@@ -839,7 +839,9 @@ void DrawProfile(const PageModel& model, PageState& state, List& list, PageActio
 // REQUEST; a Mii's ADD or REMOVE FRIEND (Mii friends are the player's own
 // list). A Discord friend stays Discord's: no buttons but a request's. A
 // player's buttons go back to the list they came from, which shows what
-// changed (and a second press can't undo it on the same spot).
+// changed (and a second press can't undo it on the same spot); a request
+// sent or accepted goes back to PRIVATE MATCH's friends, where the player
+// now is (from FIND A PLAYER too, past its search).
 void FriendButton(const overlay::OnlinePanelRow& row, List& list, PageActions& actions)
 {
     using Request = overlay::OnlinePanelRow::Request;
@@ -854,7 +856,7 @@ void FriendButton(const overlay::OnlinePanelRow& row, List& list, PageActions& a
     const auto befriend = [&](const char* label) {
         if (!list.Plate(label)) return;
         actions.online.add_friend = row.player_id;
-        actions.back = true;
+        actions.back_to = PageId::Friends;
     };
     const auto unfriend = [&](const char* label) {
         if (!list.Plate(label)) return;

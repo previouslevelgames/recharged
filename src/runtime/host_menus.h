@@ -210,6 +210,8 @@ private:
     bool Leaving() const;
     void Apply(const ui::PageActions& actions, bool live, const overlay::GameOverlayModel& model);
     void Back();
+    // Back to the nearest page `id` under the one on top; without one, back a page.
+    void BackTo(ui::PageId id);
     void Resume();
     // The match's pause menu is under the pages (Recharged's or the game's own).
     bool PauseUnder() const { return menu_.pause_under != 0; }

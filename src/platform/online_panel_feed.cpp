@@ -2,6 +2,7 @@
 
 #include "platform/http_client.h"
 
+#include <algorithm>
 #include <chrono>
 
 namespace mscharged::platform
@@ -16,6 +17,57 @@ namespace
 constexpr auto kEvery = 3s;
 constexpr auto kClosed = 10s;
 constexpr auto kRetry = 10s;
+
+// A player the player befriends (a request sent, or one of theirs
+// accepted) as the server's lists will have them: a friend, or among the
+// requests the player sent. Nothing for one the answers don't name.
+std::optional<ProfilePlayer> Befriended(const OnlinePanelFeed::Snapshot& snapshot, std::int64_t id)
+{
+    const auto same = [id](const ProfilePlayer& player) { return player.id == id; };
+    const auto& lists = snapshot.lists;
+    if (const auto theirs = std::find_if(lists.requests.begin(), lists.requests.end(), same);
+        theirs != lists.requests.end())
+    {
+        ProfilePlayer player = *theirs;
+        player.is_friend = true;
+        player.request.clear();
+        player.do_not_disturb = false;
+        return player;
+    }
+    for (const auto* list : {&snapshot.found, &lists.recent})
+        if (const auto known = std::find_if(list->begin(), list->end(), same); known != list->end())
+        {
+            ProfilePlayer player = *known;
+            player.is_friend = false;
+            player.request = "sent";
+            return player;
+        }
+    return std::nullopt;
+}
+
+// Lists them so: a friend once their request is gone, a request sent first
+// among those (the latest first); FIND A PLAYER's answer says so too.
+void List(OnlinePanelFeed::Snapshot& snapshot, const ProfilePlayer& player)
+{
+    const auto same = [&player](const ProfilePlayer& other) { return other.id == player.id; };
+    auto& lists = snapshot.lists;
+    const auto listed = [&](const std::vector<ProfilePlayer>& list) {
+        return std::any_of(list.begin(), list.end(), same);
+    };
+    if (player.is_friend)
+    {
+        lists.requests.erase(std::remove_if(lists.requests.begin(), lists.requests.end(), same), lists.requests.end());
+        if (!listed(lists.friends)) lists.friends.push_back(player);
+    }
+    else if (!listed(lists.friends) && !listed(lists.requests_sent))
+        lists.requests_sent.insert(lists.requests_sent.begin(), player);
+    for (auto& found : snapshot.found)
+        if (found.id == player.id)
+        {
+            found.is_friend = player.is_friend;
+            found.request = player.request;
+        }
+}
 } // namespace
 
 std::unique_ptr<OnlinePanelFeed> OnlinePanelFeed::Start(const std::string& server_setting,
@@ -169,7 +221,20 @@ void OnlinePanelFeed::Challenge(std::int64_t player, std::int64_t rule_set, Matc
 
 void OnlinePanelFeed::AddFriend(std::int64_t player)
 {
-    Send([player](ProfileService& api) { api.AddFriend(player); }, "The friend request");
+    {
+        // The lists show it at once, as the server will: until an answer
+        // asked for after the request replaces them (with the request, in
+        // one go, so that no answer under way leaves it out).
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (const auto befriended = Befriended(snapshot_, player))
+        {
+            List(snapshot_, *befriended);
+            befriending_.push_back(*befriended);
+            ++snapshot_.version;
+        }
+        actions_.push_back({[player](ProfileService& api) { api.AddFriend(player); }, "The friend request"});
+    }
+    wake_.notify_all();
 }
 
 void OnlinePanelFeed::RemoveFriend(std::int64_t player)
@@ -229,6 +294,8 @@ void OnlinePanelFeed::Run()
         if (stop_) break;
         auto actions = std::move(actions_);
         actions_.clear();
+        // The answers asked for now come after these requests: they show them.
+        befriending_.clear();
         // Closed, only the lists (friend requests, friends), and not during a
         // match; everything once open or after an action, and for the first answer.
         const bool fetch = open_ || due_ || !actions.empty() || !snapshot_.loaded;
@@ -290,6 +357,7 @@ void OnlinePanelFeed::FetchLists(ProfileService& api)
     std::lock_guard<std::mutex> lock(mutex_);
     snapshot_.lists = std::move(lists);
     snapshot_.error.clear();
+    for (const auto& player : befriending_) List(snapshot_, player);
     ++snapshot_.version;
 }
 
@@ -418,6 +486,7 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
     std::lock_guard<std::mutex> lock(mutex_);
     fresh.version = snapshot_.version + 1;
     snapshot_ = std::move(fresh);
+    for (const auto& player : befriending_) List(snapshot_, player);
 }
 
 // Which Discord friends play Recharged, with the lists: their online status

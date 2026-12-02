@@ -493,6 +493,19 @@ void HostMenus::Back()
     Pop();
 }
 
+void HostMenus::BackTo(ui::PageId id)
+{
+    // How many pages stay: up to the nearest `id` under the top one.
+    std::size_t keep = pages_.empty() ? 0 : pages_.size() - 1;
+    while (keep > 0 && pages_[keep - 1].id != id) --keep;
+    if (keep == 0 || pages_.back().id == ui::PageId::Prompt || Leaving()) {
+        Back();
+        return;
+    }
+    Play(ui::Sound::Back);
+    while (pages_.size() > keep) Pop();
+}
+
 void HostMenus::Resume()
 {
     ClearPages();
@@ -583,7 +596,8 @@ void HostMenus::Apply(const ui::PageActions& actions, bool live, const overlay::
         ClearPages();
     }
     if (actions.close) CloseRecharged();
-    if (actions.back) Back();
+    if (actions.back_to) BackTo(*actions.back_to);
+    else if (actions.back) Back();
     if (actions.quit && host_.quit) {
         platform::SessionLogLine("Menus: QUIT RECHARGED");
         host_.quit();
