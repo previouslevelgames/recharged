@@ -594,7 +594,8 @@ void DrawPlay(const PageModel& model, List& list, PageActions& actions)
     {
         if (RankedPlate(list, T("menus.play.ranked"), ranked)) actions.ranked.play = true;
     }
-    if (list.Plate(T("menus.play.friends"), nullptr, true, friends.c_str())) actions.open = PageId::Friends;
+    if (list.Plate(T("menus.play.friends"), T("menus.play.friends_about"), true, friends.c_str()))
+        actions.open = PageId::Friends;
     if (const auto& rematch = online.rematch; rematch.shown && !online.signed_out)
     {
         const std::string label = Upper(T("menus.play.rematch", {{"name", rematch.opponent.name}}).c_str());

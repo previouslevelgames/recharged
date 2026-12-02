@@ -218,6 +218,7 @@
   "play": {
     "title": "QUICK PLAY",
     "friends": "PRIVATE MATCH",
+    "friends_about": "Challenge a friend by rules you choose: series, goals or time, stadium and cheats.",
     "random": "UNRANKED MATCH",
     "ranked": "RANKED MATCH",
     "online_count_one": "{{count}} online",
