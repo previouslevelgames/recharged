@@ -151,7 +151,7 @@ inline OverlayMessageLayout LayoutOverlayMessage(std::uint32_t surface_width, st
 // badge): in the game picture's bottom-right, as the menu's BACK is in its
 // bottom-left. In the front end's units (the picture is 448 high): BACK
 // begins 34 in from the picture's side with its middle 411 down; the badge
-// ends as far in from the other side, on the same middle, 26 across. It stays
+// ends as far in from the other side, on the same middle, 42.5 across. It stays
 // inside the surface's margin and above the performance numbers when they
 // share the corner. `picture_*`: the game's picture in the surface.
 struct OverlayBadgeLayout {
@@ -166,7 +166,7 @@ inline OverlayBadgeLayout LayoutOverlayBadge(std::uint32_t surface_width, std::u
     const float margin = std::max(8.0f, std::round(FpsOverlayShortSide(surface_width, surface_height) * 0.015f));
     const float unit = picture_height / 448.0f;
     OverlayBadgeLayout layout{};
-    layout.radius = std::max(10.0f, std::round(13.0f * unit));
+    layout.radius = std::max(16.0f, std::round(21.25f * unit));
     const float diameter = 2 * layout.radius;
     layout.right = std::min(std::round(picture_x + picture_width - 34.0f * unit), float(surface_width) - margin);
     layout.bottom = std::min(std::round(picture_y + 411.0f * unit) + layout.radius, float(surface_height) - margin);

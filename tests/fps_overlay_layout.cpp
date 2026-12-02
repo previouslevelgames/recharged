@@ -127,7 +127,7 @@ int main()
                         const auto badge = LayoutOverlayBadge(size[0], size[1], picture[0], picture[1], picture[2],
                                                               picture[3], below ? &layout : nullptr);
                         const float unit = picture[3] / 448.0f;
-                        Check(badge.radius >= 10 && badge.radius == std::round(badge.radius)
+                        Check(badge.radius >= 16 && badge.radius == std::round(badge.radius)
                             && badge.right - badge.left == 2 * badge.radius
                             && badge.bottom - badge.top == 2 * badge.radius
                             && badge.centre_x == badge.left + badge.radius

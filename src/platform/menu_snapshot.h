@@ -26,8 +26,11 @@ struct ChargedMenuSnapshot
     // It is on its way out (resuming, quitting, to the Credits or back to the
     // main menu): the host's menu goes too.
     int leaving;
-    // The front end's picture's height in its units (the screen's).
+    // The front end's picture's height in its units (the screen's), and its
+    // width (854 in widescreen, else the screen's): the picture's units are
+    // not square in widescreen.
     float fe_height;
+    float fe_width;
     // The pause menu's buttons by ePauseMenuAction (0 Resume, 1 Choose Sides,
     // 2 Audio Options, 3 Visual Options, 4 Statistics, 5 Quit, 6 Controller
     // Map): where a pointer selects them, whether one hovers over them, and
@@ -65,6 +68,9 @@ struct ChargedMenuSnapshot
         unsigned char rgba[4];
     } quads[64];
     int quad_count;
+    // The game left these cursors out of its picture (a page of Recharged's
+    // shows, or CHARGED_MENU_CURSORS_ON_TOP): the host draws them.
+    int quads_hidden;
     // The game's buttons Recharged's pages take instead of the game's own
     // pages (the pause menu's Audio and Visual Options, the main menu's
     // ONLINE): how many presses so far (it only grows), and the last one's
@@ -84,7 +90,7 @@ struct ChargedMenuSnapshot
     // A match against another machine is running (ChargedNetworkMatch).
     // Nothing of Recharged's menus may then change the game (its sounds draw
     // the random numbers both machines share): charged_menu_command takes
-    // only CHARGED_MENU_CURSORS and CHARGED_MENU_FORFEIT then.
+    // only CHARGED_MENU_CURSORS(_ON_TOP) and CHARGED_MENU_FORFEIT then.
     int network_match;
     // The player forfeited it (CHARGED_MENU_FORFEIT): on the way out.
     int forfeiting;
@@ -184,6 +190,9 @@ enum ChargedMenuCommandKind
                                     // (home | away << 16)
     CHARGED_MENU_TRAINING = 16, // a training match's options changed (the TRAINING page): `which` 0 the
                                 // opponent's skill counts at once, 1 the new item replaces the one held
+    CHARGED_MENU_CURSORS_ON_TOP = 17, // the game hands its players' cursors over (`value` 1) for the host to
+                                      // draw over its own things on the game's menus (the community's
+                                      // badge), its menus left as they are; or draws them (0)
 };
 
 // The trophy room: the front end's camera on the trophy of the game's cut

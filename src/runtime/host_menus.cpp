@@ -621,6 +621,7 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
     known_ = menu != nullptr;
     menu_ = known_ ? *menu : ChargedMenuSnapshot{};
     if (menu_.fe_height > 0.0f) feHeight_ = menu_.fe_height;
+    if (menu_.fe_width > 0.0f) feWidth_ = menu_.fe_width;
     const int scene = menu_.menu;
 
     // Each player's hand as the game drew it, around its pointer (the A
@@ -840,6 +841,7 @@ HostMenus::Frame HostMenus::Locate(float width, float height, Clock::time_point 
         vx = geometry.viewport_x, vy = geometry.viewport_y, vw = geometry.viewport_width, vh = geometry.viewport_height;
     }
     frame.unit = vh / feHeight_;
+    frame.unitAcross = feWidth_ > 0.0f ? vw / feWidth_ : frame.unit;
     frame.middle = {vx + vw * 0.5f, vy + vh * 0.5f};
     frame.width = vw;
     return frame;
@@ -1106,6 +1108,44 @@ const std::vector<ChargedMenuSnapshot::Quad>& HostMenus::MouseHand() const
     return hands_[std::size_t(pad)];
 }
 
+void HostMenus::DrawCursorQuad(ImDrawList* draw, const Frame& frame, const ChargedMenuSnapshot::Quad& quad, float dx,
+                               float dy)
+{
+    void* texture = Texture(quad.texture);
+    if (!texture) return;
+    ImVec2 corner[4], uv[4];
+    for (int k = 0; k < 4; ++k) {
+        corner[k] = frame.FromGameUnits(quad.x[k] + dx, quad.y[k] + dy);
+        uv[k] = {quad.u[k], quad.v[k]};
+    }
+    draw->AddImageQuad(ImTextureID(texture), corner[0], corner[1], corner[2], corner[3], uv[0], uv[1], uv[2], uv[3],
+                       IM_COL32(quad.rgba[0], quad.rgba[1], quad.rgba[2], quad.rgba[3]));
+}
+
+void HostMenus::SetCursorsOnTop(bool on)
+{
+    if (on == cursorsOnTop_ || !game_.command) return;
+    // Kept as it was when the game's queue refuses it: asked again next time.
+    ChargedMenuCommand command{CHARGED_MENU_CURSORS_ON_TOP, 0, on ? 1 : 0};
+    if (game_.command(&command, sizeof command)) cursorsOnTop_ = on;
+}
+
+bool HostMenus::GameCursorsToDraw() const
+{
+    return menu_.quads_hidden && menu_.quad_count > 0 && !(shown_ && !leaving_);
+}
+
+void HostMenus::DrawGameCursors(float width, float height)
+{
+    if (!GameCursorsToDraw()) return;
+    // As the game drew them this frame, last handed over first (the front
+    // end's view draws in reverse order).
+    const Frame frame = Locate(width, height, Clock::now());
+    ImDrawList* drawList = ImGui::GetForegroundDrawList();
+    for (int n = std::min(menu_.quad_count, int(std::size(menu_.quads))) - 1; n >= 0; --n)
+        DrawCursorQuad(drawList, frame, menu_.quads[n], 0.0f, 0.0f);
+}
+
 void HostMenus::DrawHands(const Frame& frame, const ui::Input& in, bool overItem)
 {
     // The players' hands on top. On a page: the mouse's and each pointing
@@ -1115,15 +1155,7 @@ void HostMenus::DrawHands(const Frame& frame, const ui::Input& in, bool overItem
     // over first (the front end's view draws in reverse order).
     ImDrawList* drawList = ImGui::GetForegroundDrawList();
     const auto drawQuad = [&](const ChargedMenuSnapshot::Quad& quad, float dx, float dy) {
-        void* texture = Texture(quad.texture);
-        if (!texture) return;
-        ImVec2 corner[4], uv[4];
-        for (int k = 0; k < 4; ++k) {
-            corner[k] = frame.FromUnits(quad.x[k] + dx, quad.y[k] + dy);
-            uv[k] = {quad.u[k], quad.v[k]};
-        }
-        drawList->AddImageQuad(ImTextureID(texture), corner[0], corner[1], corner[2], corner[3], uv[0], uv[1], uv[2],
-                               uv[3], IM_COL32(quad.rgba[0], quad.rgba[1], quad.rgba[2], quad.rgba[3]));
+        DrawCursorQuad(drawList, frame, quad, dx, dy);
     };
     if (leaving_) return;
     if (pages_.empty()) {
@@ -1132,7 +1164,7 @@ void HostMenus::DrawHands(const Frame& frame, const ui::Input& in, bool overItem
         return;
     }
     const auto drawHand = [&](const std::vector<ChargedMenuSnapshot::Quad>& hand, ImVec2 pointer, bool over) {
-        const ImVec2 at = frame.ToUnits(pointer);
+        const ImVec2 at = frame.ToGameUnits(pointer);
         for (auto quad = hand.rbegin(); quad != hand.rend(); ++quad)
             if (quad->texture != CHARGED_MENU_CURSOR_A_TEXTURE || over) drawQuad(*quad, at.x, at.y);
         // No hand of the game's seen yet (a question before its menus, a

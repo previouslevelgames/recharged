@@ -791,8 +791,15 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         && geometry.viewport_height > 0 && geometry.surface_width == surface_width
         && geometry.surface_height == surface_height)
         picture = {geometry.viewport_x, geometry.viewport_y, geometry.viewport_width, geometry.viewport_height};
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    // The game's hands, which it left to the host (over the badge): every
+    // frame, on top of everything.
+    const bool cursors = menus_ && menus_->GameCursorsToDraw();
+#else
+    const bool cursors = false;
+#endif
     const bool showing = performance_ || opacity > 0 || menus || hint || status || catchUp || scorebug || results
-                      || community;
+                      || community || cursors;
     // The results' page now, and whether its parts move (then every frame).
     int resultsPage = -1;
     bool resultsMoving = false;
@@ -813,7 +820,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         return;
     }
     // The menus are live: every frame while they show.
-    if (drawn_ && !menus && !shownMenus_ && values == shownValues_ && count == shownCount_ && message_ == shownMessage_
+    if (drawn_ && !menus && !shownMenus_ && !cursors && values == shownValues_ && count == shownCount_ && message_ == shownMessage_
         && opacity == shownOpacity_ && hint == shownHint_ && status == shownStatus_ && catchUp == shownCatchUp_
         && scorebug == shownScorebug_ && flagAtlas_ == shownFlagAtlas_ && statusHover_ == shownStatusHover_
         && community == shownCommunity_ && communityHover_ == shownCommunityHover_
@@ -992,6 +999,9 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
             statusAction_ = std::array<float, 4>{min.x, min.y, max.x, max.y};
         }
     }
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    if (cursors) menus_->DrawGameCursors(float(surface_width), float(surface_height));
+#endif
     aurora_imgui_end_overlay();
     drawn_ = true;
     shownValues_ = values;

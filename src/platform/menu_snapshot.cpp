@@ -164,6 +164,10 @@ bool sCursors = false;
 // Whether Recharged draws a menu, whose players' cursors it draws too.
 bool MenuShown() { return ShownPauseMenu() || ShownOptions() || sCursors; }
 
+// The host draws the players' cursors over its own things on the game's
+// menus (the community's badge on the main menu): the game leaves them out.
+bool sCursorsOnTop = false;
+
 // The main menu when it is the front end's top scene, or null.
 SHMainMenu* TopMainMenu()
 {
@@ -205,8 +209,10 @@ int sQuadCount = 0;
 int sCapturePad = -1;
 float sViewX = 0.0f, sViewY = 0.0f;
 // Recharged's menu shows: the cursor goes to the host only, the game leaves
-// it out of its picture (else the host just learns the hand's look).
+// it out of its picture (else the host just learns the hand's look); and
+// whether it left any of the quads read next out.
 bool sCaptureHides = false;
+bool sQuadsHidden = false;
 // The header picture's texture (cupscreenheader_default.tga, the orange bar
 // with the game's logo behind a menu's title).
 constexpr unsigned long kHeaderPicture = 0xC1847BD5ul;
@@ -384,7 +390,7 @@ int mscharged_tweak_cursor_capture_begin(const void* instance)
         if (instance == GetPointerInstance(pad)) {
             if (!FERender::m_pRenderScene) return previous;
             sCapturePad = pad;
-            sCaptureHides = MenuShown();
+            sCaptureHides = MenuShown() || sCursorsOnTop;
             sViewX = FERender::m_pRenderScene->m_matView.e[12];
             sViewY = FERender::m_pRenderScene->m_matView.e[13];
             break;
@@ -411,6 +417,7 @@ bool mscharged_tweak_cursor_capture_quad(unsigned long texture, const void* matr
         }
         std::memcpy(out->rgba, source.m_colour[0].c, 4);
     }
+    if (sCaptureHides) sQuadsHidden = true;
     return sCaptureHides;
 }
 
@@ -433,6 +440,7 @@ bool mscharged_tweak_cursor_capture_text(unsigned long texture, const void* matr
         }
         std::memcpy(out->rgba, polys[n].m_colour[0].c, 4);
     }
+    if (sCaptureHides && count > 0) sQuadsHidden = true;
     return sCaptureHides;
 }
 #endif
@@ -626,6 +634,9 @@ void Run(const ChargedMenuCommand& command)
         break;
     case CHARGED_MENU_CURSORS:
         sCursors = command.value != 0;
+        break;
+    case CHARGED_MENU_CURSORS_ON_TOP:
+        sCursorsOnTop = command.value != 0;
         break;
     case CHARGED_MENU_TRAINING:
         // The TRAINING page's new skill (as Choose Sides applies the skills)
@@ -880,7 +891,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_command(cons
     // (its sounds draw the shared random numbers): only the cursors' drawing
     // and the forfeit, refused before they take a place in the queue.
     if (NetworkMatch() != CHARGED_NETWORK_NONE && command->kind != CHARGED_MENU_CURSORS
-        && command->kind != CHARGED_MENU_FORFEIT)
+        && command->kind != CHARGED_MENU_CURSORS_ON_TOP && command->kind != CHARGED_MENU_FORFEIT)
         return false;
     if (sCommandCount >= int(sizeof sCommands / sizeof sCommands[0])) return false;
     sCommands[sCommandCount++] = *command;
@@ -946,12 +957,15 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_snapshot(Cha
     // widescreen; the screen's height (also without a menu: the host's own).
     if (const gl_ScreenInfo* screen = glGetScreenInfo()) {
         s.fe_height = float(screen->ScreenHeight);
+        s.fe_width = float(IsWidescreen() ? 854 : screen->ScreenWidth);
     }
     // The cursors' quads of the frame just drawn, once (also under no menu
     // of Recharged's: the host keeps each player's hand for its pages).
     s.quad_count = sQuadCount;
     std::copy(sQuads, sQuads + sQuadCount, s.quads);
+    s.quads_hidden = sQuadsHidden ? 1 : 0;
     sQuadCount = 0;
+    sQuadsHidden = false;
     for (int pad = 0; pad < 4; ++pad) {
         s.pointer_x[pad] = gFEPointerPositions[pad].x;
         s.pointer_y[pad] = gFEPointerPositions[pad].y;

@@ -5020,6 +5020,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     community=mscharged::runtime::HostOverlay::Community{mscharged::texts::T("menus.community.title"),
                         mscharged::texts::T("menus.community.text"),mscharged::texts::T("menus.community.hint")};
                 hostOverlay->SetCommunity(std::move(community),now);
+                // The game's hands over the badge, not under it: the host
+                // draws them there.
+                if(hostMenus) hostMenus->SetCursorsOnTop(mainMenu);
             }
             // Changed game options reach the game between matches.
             if(pendingTweaks && setTweaks && !inMatch()) {

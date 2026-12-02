@@ -149,6 +149,17 @@ public:
     bool IsShown() const { return shown_; }
     // Inside the host overlay's ImGui frame while shown.
     void Draw(float width, float height, const ui::Fonts& fonts);
+    // The host draws something of its own on the game's menus (the
+    // community's badge on the main menu): the game hands its players'
+    // cursors over (CHARGED_MENU_CURSORS_ON_TOP) for DrawGameCursors to
+    // draw them on top, its menus left as they are.
+    void SetCursorsOnTop(bool on);
+    // The game left its players' cursors out of the frame just read and Draw
+    // does not draw them (no page of these shows): DrawGameCursors does.
+    bool GameCursorsToDraw() const;
+    // Those cursors as the game drew them, last in the host overlay's ImGui
+    // frame: over everything of the host's.
+    void DrawGameCursors(float width, float height);
 
 private:
     // How a page at the stack's bottom came (the pages over it came from it).
@@ -178,10 +189,15 @@ private:
     struct Frame {
         float elapsed, dim, drop, content, pageIn;
         float unit;    // screen pixels per front end unit
+        // Across, for what the game draws (its cursors): its units are
+        // narrower than high in widescreen (854 across the picture, 448 up).
+        float unitAcross;
         ImVec2 middle; // the picture's middle on the screen
         float width;   // the picture's width on the screen
         ImVec2 FromUnits(float x, float y) const { return {middle.x + x * unit, middle.y - y * unit}; }
         ImVec2 ToUnits(ImVec2 at) const { return {(at.x - middle.x) / unit, (middle.y - at.y) / unit}; }
+        ImVec2 FromGameUnits(float x, float y) const { return {middle.x + x * unitAcross, middle.y - y * unit}; }
+        ImVec2 ToGameUnits(ImVec2 at) const { return {(at.x - middle.x) / unitAcross, (middle.y - at.y) / unit}; }
     };
     // The TV as this Draw lays it out.
     struct Tv {
@@ -235,6 +251,9 @@ private:
                      Clock::time_point now);
     void DrawPauseButtons(const Frame& frame, const Tv& tv, const ui::Fonts& fonts);
     void DrawHands(const Frame& frame, const ui::Input& in, bool overItem);
+    // One quad of a cursor as the game drew it, moved by (dx, dy) units.
+    void DrawCursorQuad(ImDrawList* draw, const Frame& frame, const ChargedMenuSnapshot::Quad& quad, float dx,
+                        float dy);
     // The hand the mouse draws: the keyboard player's, else the one of the
     // player the game's menus follow, else any player's.
     const std::vector<ChargedMenuSnapshot::Quad>& MouseHand() const;
@@ -245,6 +264,7 @@ private:
     ChargedMenuSnapshot menu_{};
     bool known_ = false; // menu_ is the game's (else all zero)
     float feHeight_ = 448.0f; // the game's front end: its screen is 448 rows
+    float feWidth_ = 0.0f;    // and its picture this many units across (0: not known yet)
     std::vector<Page> pages_;
     // The front end's Options hub went (BACK, CREDITS): it comes again only
     // with the scene's next visit.
@@ -278,8 +298,10 @@ private:
     void Tournament(TournamentWay way);
     // The trophy room's way: follows the game (its login, the room's camera).
     void ServiceTournament(Clock::time_point now);
-    // The game hands its players' cursors over while a page shows.
+    // The game hands its players' cursors over while a page shows, and for
+    // the host's own things on its menus (SetCursorsOnTop).
     bool cursors_ = false;
+    bool cursorsOnTop_ = false;
     ui::PageState pageState_;
     std::optional<unsigned> taken_; // the module's count of taken presses, once known
     int channel_ = -1;
