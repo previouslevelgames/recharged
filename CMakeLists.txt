@@ -546,6 +546,11 @@ if(BUILD_TESTING)
     target_include_directories(autopilot_pad_tests PRIVATE src)
     target_compile_features(autopilot_pad_tests PRIVATE cxx_std_17)
     add_test(NAME autopilot_pad COMMAND autopilot_pad_tests)
+    # A set's game waits out DWC's friend list sync after its login, at any frame rate.
+    add_executable(login_sync_wait_tests tests/login_sync_wait.cpp)
+    target_include_directories(login_sync_wait_tests PRIVATE src)
+    target_compile_features(login_sync_wait_tests PRIVATE cxx_std_17)
+    add_test(NAME login_sync_wait COMMAND login_sync_wait_tests)
     # Mirror match away kits made from the home kit's textures.
     add_executable(away_kits_tests tests/away_kits.cpp src/platform/away_kits.cpp src/platform/gx_texture.cpp
         src/platform/host_metadata.cpp)

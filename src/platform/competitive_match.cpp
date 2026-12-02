@@ -44,6 +44,7 @@
 #error Competitive play belongs to the isolated original game module
 #endif
 #include "platform/competitive_rules.h"
+#include "platform/login_sync_wait.h"
 #include "platform/menu_snapshot.h"
 
 #include "Game/FE/FrontendSceneCatalog.h"
@@ -91,6 +92,8 @@ unsigned sSetups = 0;
 int sSetStage = CHARGED_SET_NONE;
 RFLCreateID sSetMii{};
 int sSetPopup = -1;
+// The login's wait for DWC's friend list sync, before the search.
+mscharged::platform::LoginSyncWait sLoginSync;
 // The set's Mii is not on this computer: the player chooses one, and every
 // screen stays visible.
 bool sPlayerChoosesMii = false;
@@ -147,6 +150,14 @@ u32 sDwcReport = 0;
 bool OnSet() { return sSetStage != CHARGED_SET_NONE; }
 // The walk is Play RANKED's or TOURNAMENT's: no set.
 bool NoSetWalk() { return sRankedWalk || sRoomWalk; }
+
+// The walk's login begins (its Mii taken, or the player's to choose): the
+// login waits for its own friend list sync.
+void EnterLogin()
+{
+    sSetStage = CHARGED_SET_LOGIN;
+    sLoginSync.Begin();
+}
 
 // Play RANKED's or TOURNAMENT's walk is done (the search began, the online
 // menu came) or stopped: the screens and the title are the player's again.
@@ -1060,7 +1071,7 @@ extern "C" int mscharged_competitive_mii_position(const int* official_indices, i
     if (sRankedWalk) std::fputs("Ranked: the player chooses the Mii\n", stderr);
     else if (sRoomWalk) std::fputs("Trophy room: the player chooses the Mii\n", stderr);
     else std::fputs("Competitive: the set's Mii is not in the Mii database; the player chooses one\n", stderr);
-    sSetStage = CHARGED_SET_LOGIN;
+    EnterLogin();
     sPlayerChoosesMii = true;
     return -1;
 }
@@ -1068,25 +1079,23 @@ extern "C" int mscharged_competitive_mii_position(const int* official_indices, i
 extern "C" bool mscharged_competitive_take_use(void)
 {
     if (sSetStage != CHARGED_SET_OVERLAY || PopupOnTop()) return false;
-    sSetStage = CHARGED_SET_LOGIN;
+    EnterLogin();
     return true;
 }
 
-// DWC refuses to start a search while it updates its servers, the friend
-// list sync that follows the login, which the retail menus always outlast: the
-// set's game waits for it, at most 600 frames (10 s). The Korean game too:
-// it builds the other releases' DWC (tweak patch 0069).
+// The set's game waits for DWC's friend list sync after the login before it
+// searches (platform/login_sync_wait.h). The Korean game too: it builds the
+// other releases' DWC (tweak patch 0069).
 extern "C" bool mscharged_competitive_ranked_waits(void)
 {
-    static int sWaitedFrames = 0;
-    if (sSetStage != CHARGED_SET_LOGIN || sRoomWalk) // TOURNAMENT's walk searches nothing
-    {
-        sWaitedFrames = 0;
-        return false;
-    }
-    if (DWC_GetState() != DWC_STATE_UPDATE_SERVERS || sWaitedFrames >= 600) return false;
-    ++sWaitedFrames;
-    return true;
+    if (sSetStage != CHARGED_SET_LOGIN || sRoomWalk) return false; // TOURNAMENT's walk searches nothing
+    const bool syncing = DWC_GetState() == DWC_STATE_UPDATE_SERVERS;
+    if (sLoginSync.Waits(syncing, mscharged::platform::LoginSyncWait::Clock::now())) return true;
+    if (syncing)
+        std::fprintf(stderr, "%s: DWC still syncs the friend list after %d s; the search starts anyway\n",
+                     sRankedWalk ? "Ranked" : "Competitive",
+                     int(mscharged::platform::LoginSyncWait::kLimit.count()));
+    return false;
 }
 
 extern "C" bool mscharged_competitive_take_ranked(void)
