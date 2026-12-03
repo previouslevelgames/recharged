@@ -375,6 +375,13 @@ private:
     float listBottom_;
     float y_ = 0.0f; // content pixels
     int index_ = 0;
+    // Content pixels: where the last item that can be lit ends; around the
+    // lit item (while it comes into view), where what is above it begins and
+    // where the next item begins (-1: none, the end).
+    float litableEnd_ = 0.0f;
+    float litAbove_ = 0.0f;
+    float litBelow_ = -1.0f;
+    bool litPlaced_ = false;
     std::string help_; // the lit item's (a copy: the page's texts may be its own)
     bool bottom_ = false; // ToBottom: the next item placed goes to the bottom
     bool rail_ = false;

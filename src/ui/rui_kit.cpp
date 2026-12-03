@@ -590,11 +590,19 @@ List::~List()
     if (index_ > 0) state_.lit = std::clamp(state_.lit, 0, index_ - 1);
     state_.height = y_;
     const float view = listBottom_ - rows_.top;
-    // The lit item into view, once.
-    if (state_.reveal && state_.lit_bottom > state_.lit_top)
+    // The lit item into view, once, with what is around it: back to the item
+    // before it (the page's top for the first: its card and captions) and on
+    // to the item after it (the end for the last), as far as that fits.
+    if (state_.reveal && litPlaced_)
     {
-        if (state_.lit_top - 12.0f < state_.target) state_.target = std::max(0.0f, state_.lit_top - 12.0f);
-        if (state_.lit_bottom + 12.0f > state_.target + view) state_.target = state_.lit_bottom + 12.0f - view;
+        const float lo = state_.lit_bottom + 12.0f - view; // its bottom just in view
+        const float hi = state_.lit_top - 12.0f;           // its top just in view
+        const float above = std::min(hi, litAbove_);
+        const float below = std::max(state_.lit_bottom + 12.0f, litBelow_ >= 0.0f ? litBelow_ : y_);
+        if (lo > hi) state_.target = lo;
+        else if (below - view <= above) state_.target = std::clamp(state_.target, below - view, above);
+        else if (state_.target > hi) state_.target = std::max(lo, above);
+        else if (state_.target < lo) state_.target = std::min(hi, below - view);
     }
     state_.reveal = false;
     state_.target = std::clamp(state_.target, 0.0f, std::max(0.0f, y_ - view));
@@ -641,10 +649,15 @@ List::Slot List::Place(float height, bool litable, bool spaced)
             && at.y < slot.bottom + kGap && at.y >= rows_.top && at.y < listBottom_;
         if (slot.lit && state_.reveal)
         {
-            // Its place, for scrolling to it.
+            // Its place, for scrolling to it, and where what is above it
+            // begins (the end of the item before it).
             state_.lit_top = y_;
             state_.lit_bottom = y_ + height;
+            litAbove_ = slot.index == 0 ? 0.0f : litableEnd_;
+            litPlaced_ = true;
         }
+        else if (state_.reveal && slot.index == state_.lit + 1) litBelow_ = y_;
+        litableEnd_ = y_ + height;
     }
     y_ += height + kGap;
     return slot;
