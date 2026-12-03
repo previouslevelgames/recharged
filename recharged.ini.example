@@ -414,6 +414,10 @@ rich_presence = true
 # rollback = true
 # rollback_test = false
 # rollback_log =
+# wii_online = true puts WII ONLINE (LEGACY), the game's own online menu
+# (its friend codes, ranked matches and rankings), back on PLAY ONLINE, the
+# main menu's globe. Off by default; saving never writes it.
+# wii_online = false
 # Competitive play: the address of a Recharged WFC server's profile service
 # (https://, or http:// for a test server on this computer or network).
 # Players sign in to it with Discord or a Mii on the launcher's Online pages,

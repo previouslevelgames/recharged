@@ -3769,6 +3769,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(menuSamples.online) SampleOnline(model.overlay,menuSamples.variant);
                 model.set_match=competitive && competitive->CurrentSet().has_value();
                 model.tournament_match=model.set_match && tournamentSetOn;
+                model.wii_online=launch.settings.wii_online;
             };
             menusHost.image=overlayImage;
             if(tournamentFeed) {
@@ -3930,6 +3931,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 & mscharged::GameTweakBit(mscharged::GameTweak::OverrideRetailMenus);
             mscharged::platform::SessionLogLine(replaced ? "Menus: Recharged's, also for the game's (Override retail menus)"
                                                          : "Menus: Recharged's");
+            if(replaced && launch.settings.wii_online)
+                mscharged::platform::SessionLogLine("Menus: PLAY ONLINE has WII ONLINE (LEGACY) ([online] wii_online)");
         }
 #endif
         // The persisted launcher toggle is authoritative; recordings live with

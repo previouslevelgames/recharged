@@ -5,8 +5,11 @@ or play a [start.gg](https://www.start.gg) tournament without typing in a
 single score. It builds on the online play of 1.1. This is our plan: we are
 working on it, but details can still change if we find better options.
 
-The game's own online mode stays as it is: going online from the main menu
-works as on the Wii, with friend codes, ranked matches and rankings.
+The game's own online mode stays in the game, but out of sight: the main
+menu's globe opens Recharged's **PLAY ONLINE**, and its **WII ONLINE
+(LEGACY)**, the way into the game's own online menu (friend codes, ranked
+matches and rankings as on the Wii), shows only with `wii_online = true` in
+`[online]` of `recharged.ini`.
 
 ## How a match feels
 
@@ -18,7 +21,7 @@ works as on the Wii, with friend codes, ranked matches and rankings.
    game's Recharged Game Menu (**ONLINE** → **LEADERBOARD**): on a server
    with mariostrikers.gg, its ladder of the season (from 1.3.9; the server
    can send it the results of RANKED matches between two Discord players),
-   which the game's own LEADERBOARD (**WII ONLINE (LEGACY)**) shows too, on
+   which the game's own LEADERBOARD (in **WII ONLINE (LEGACY)**) shows too, on
    its MY RANKING and TOP pages, with the site's rating in place of the
    points; the game's online menu shows your rank and rating there under
    your Mii, and the time left of the site's season.

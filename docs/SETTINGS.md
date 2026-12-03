@@ -378,7 +378,9 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   minute), with **CANCEL** (a click, or **CANCEL REQUEST** on QUICK PLAY),
   **LEADERBOARD** (this season's and today's leaders and your place, with a
   player profile; on a server with mariostrikers.gg, its MSC 1v1 ladder of
-  the season instead, whole: place, name, rank, record and ELO) and **WII ONLINE (LEGACY)** (the game's own online menu).
+  the season instead, whole: place, name, rank, record and ELO). From the
+  main menu's globe, **WII ONLINE (LEGACY)** (the game's own online menu)
+  follows only with `wii_online = true` in `[online]` (see Online).
   A player on another version of the game carries its tag (US, EU, JP, KR); a
   set between two versions plays by the European one.
 - **OPTIONS**: **GAMEPLAY**, the gameplay options (saved at once, counting
@@ -585,6 +587,12 @@ beside it. `rollback_test = true` (or `RECHARGED_ROLLBACK_TEST`) instead rolls
 every match back while it is played, offline too, and checks that the replays
 agree: a test of the rollback, not for playing. Saving the settings never
 writes `rollback_test` or `rollback_log`.
+
+`wii_online = true` puts **WII ONLINE (LEGACY)**, the game's own online menu
+(its friend codes, ranked matches and rankings), back on the **PLAY ONLINE**
+page the main menu's globe opens. It is off by default: Recharged's own
+online play (RANKED, private matches, tournaments) covers it. Saving the
+settings never writes it.
 
 ## Competitive play
 

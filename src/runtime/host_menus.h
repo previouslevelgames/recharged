@@ -36,7 +36,8 @@ inline constexpr int kTournamentTrophy = 5;
 //   undrawn (its camera move, its way back), and the OPTIONS hub stands in
 //   for it: GAMEPLAY, SETTINGS, and CREDITS and BACK handed back to it.
 // - The main menu's ONLINE (the globe): the ONLINE hub stands in for the
-//   game's way, which its WII ONLINE takes.
+//   game's way, which its WII ONLINE takes (only with [online] wii_online,
+//   issue #190).
 // - The ONLINE hub's TOURNAMENT: into the trophy room, from the game's online
 //   menu, or from the main menu (the game logs in on the way with the
 //   player's own Mii, its Mii screens unseen), and the TOURNAMENT page over

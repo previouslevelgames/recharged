@@ -517,8 +517,10 @@ const overlay::OnlinePanelPreset* ChosenPreset(const overlay::OnlinePanelModel& 
     return online.presets.empty() ? nullptr : &online.presets[std::size_t(overlay::ChosenOnlinePanelPreset(online))];
 }
 
-// ONLINE: the set going on first, then where to go. While online play waits
-// for an update, why first, and the game's own online stays closed.
+// ONLINE: the set going on first, then where to go. From the main menu's
+// globe with [online] wii_online, last the game's own online menu (WII ONLINE
+// (LEGACY), issue #190: hidden by default). While online play waits for an
+// update, why first, and the game's own online stays closed.
 void DrawOnline(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
@@ -539,7 +541,7 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
         && list.Plate(T("menus.online.tournament"), nullptr, !locked,
                       locked ? overlay::UpdateLockReason(online.update_lock).c_str() : nullptr))
         actions.tournament = true;
-    if (model.from_wheel
+    if (model.from_wheel && model.wii_online
         && list.Plate(T("menus.online.wii_online"), nullptr, !locked,
                       locked ? overlay::UpdateLockReason(online.update_lock).c_str() : nullptr))
         actions.wii_online = true;

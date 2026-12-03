@@ -28,7 +28,7 @@ enum class PageId
     Gameplay,    // Recharged's gameplay options, by category
     Settings,    // the display (the game's match camera first), the sound, the controllers, the rest
     Quit,        // QUIT RECHARGED: are you sure?
-    Online,      // the hub: the player's set, PLAY, PROFILE, LEADERBOARD (and WII ONLINE from the main menu)
+    Online,      // the hub: the player's set, PLAY, PROFILE, LEADERBOARD (and WII ONLINE from the main menu, opt-in)
     Play,        // RANKED MATCH, PRIVATE MATCH (and REMATCH <name> after a set)
     Rematch,     // the last set this game played, asked for again
     Friends,     // PRIVATE MATCH: all of the friends, FIND A PLAYER, the last opponents of a set
@@ -122,8 +122,12 @@ struct PageModel
     bool front_end = false;  // the game's menus, not a match
     bool credits = false;    // the game's Credits can be reached (its Options or its main menu shown)
     bool from_wheel = false; // the ONLINE hub opened from the main menu's globe: WII ONLINE goes on there
+    // [online] wii_online: the hub from the globe has WII ONLINE (LEGACY), the
+    // game's own online menu (off by default, issue #190).
+    bool wii_online = false;
     // The game's online menu is on top at rest: TOURNAMENT goes straight into
-    // the trophy room (from the globe it goes through WII ONLINE first).
+    // the trophy room (from the globe it walks through the game's online
+    // screens unseen).
     bool online_menu = false;
     // The host's tournament pages' models, for this frame.
     const TournamentModel* tournament = nullptr;
