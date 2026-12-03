@@ -1,17 +1,19 @@
-# Recharged — a native PC port of Mario Strikers Charged
+# Recharged
 
 [![Latest release](https://img.shields.io/github/v/release/previouslevelgames/recharged?label=latest%20release)](https://github.com/previouslevelgames/recharged/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/previouslevelgames/recharged/total?label=downloads)](https://github.com/previouslevelgames/recharged/releases)
 [![License CC0 1.0](https://img.shields.io/badge/license-CC0%201.0-lightgrey)](LICENSE)
 
-Play **Mario Strikers Charged** natively on Windows, Linux, macOS and Steam
-Deck. **Recharged** compiles the reconstructed source code of the original
-Wii game into a real PC program. It is not an emulator: the game's own code
-runs unchanged, and Recharged supplies what the Wii hardware used to provide:
-graphics, sound, controllers, disc access and saves.
+**Mario Strikers Charged on your PC.** Recharged is a native port of the Wii
+game for Windows, Linux, macOS and Steam Deck. It is not an emulator: the
+game's own code, reconstructed by
+[mscharged-decomp](https://github.com/yannicksuter/mscharged-decomp), is
+compiled into a PC program, and Recharged provides what the Wii used to:
+graphics, sound, controllers, disc access, saves and the online service
+([how it works](docs/ARCHITECTURE.md)).
 
 <p align="center">
-  <img src="docs/images/launcher.png" width="840" alt="The Recharged launcher, with the disc checked and ready to play">
+  <img src="docs/images/match.jpg" width="840" alt="Mario starts his Super Ability during a match at Bowser Stadium">
 </p>
 
 > [!IMPORTANT]
@@ -57,97 +59,88 @@ macOS 15+, Apple Silicon and Intel<br>
    time from *Applications → Recharged → Recharged.app* in Finder.
 3. In the launcher, add the folder with your game image and press **Play**.
 
-The [install guide](docs/INSTALL.md) covers the first start on Windows and
-macOS. Once installed, the launcher keeps Recharged up to date in place.
+**New to Recharged?** The
+[Recharged guide on MarioStrikers.gg](https://mariostrikers.gg/msc-recharged-guide#guide-welcome)
+takes you from the first start to your first online match: setup, controls,
+your online profile, RANKED and tournaments. Our [install guide](docs/INSTALL.md)
+covers the first start on Windows and macOS. Once installed, the launcher keeps
+Recharged up to date.
 
-## Highlights
+## New in 1.2: the Competitive Update
 
-- **The whole game**, every release in its own languages, with saves like on
-  the Wii.
-- **Online play** through our own
-  [server](https://github.com/previouslevelgames/recharged-wfc-srv): friend
-  codes, ranked matches and rollback netcode.
-- **Up to four players** with keyboard & mouse, gamepads or real Wii Remotes.
-- **Sharp and smooth**: your window's resolution, 4x antialiasing, 4:3 or 16:9,
-  and high frame rates while the game keeps its original speed.
-- **Optional tweaks** such as skipping the intro or unlocking everything, three
-  fixed bugs of the original game, and Dolphin texture packs.
-- **Replays** of every match, with its stats, to watch again or send to a
-  friend ([replays](docs/REPLAYS.md)).
+Online play now happens inside the game. Press **F1** (or HOME on a Wii Remote)
+for the Recharged Game Menu: friends, RANKED, tournaments and the game's options,
+over whatever you are playing.
 
-See the [feature list](docs/FEATURES.md) and the
+<table>
+<tr>
+<td width="50%"><img src="docs/images/private-match.jpg" alt="PRIVATE MATCH: a friend request, and friends with their flags and what they are doing"></td>
+<td width="50%"><img src="docs/images/tournament-bracket.jpg" alt="The bracket of a finished double-elimination tournament, in the trophy room"></td>
+</tr>
+</table>
+
+- **RANKED** plays by the server's official rules. With Discord connected, your
+  rank, title and rating from [MarioStrikers.gg](https://mariostrikers.gg)
+  show in the game, and its ladder is the leaderboard.
+- **Friends and private matches.** Send a friend request, challenge a friend,
+  and both games go straight to the captain draft. Rematches take turns at
+  picking the stadium and drafting first.
+- **Tournaments.** Join from the game, follow the bracket, play your sets from
+  the trophy room and lift the trophy at the end.
+- **Replays.** Every match, offline and online, is kept with its stats. Live
+  matches and whole tournament sets can be watched from the server's **Watch**
+  links.
+- **Cross-region play.** The US, European, Japanese and Korean versions play
+  each other.
+- **Faster rendering.** Older PCs get much higher frame rates with the same
+  picture: an Intel UHD 620 laptop went from 35 fps to a steady 60.
+- **Training** moved into the game: **FREE PLAY** in Strikers 101.
+
+[Competitive play](docs/COMPETITIVE.md) and [replays](docs/REPLAYS.md) go into
+the details.
+
+## What you get
+
+- **The whole game**: every mode, all four releases in their own languages,
+  and saves like on the Wii.
+- **Up to four players** on one PC, with keyboard & mouse, gamepads or real Wii
+  Remotes.
+- **A sharp picture**: 3D at your window's resolution, 16:9 or 4:3,
+  antialiasing, and high frame rates while the game keeps its original speed.
+- **Online matches with rollback netcode**, through our own
+  [server](https://github.com/previouslevelgames/recharged-wfc-srv).
+- **Optional tweaks** such as skipping the intro or unlocking everything, fixes
+  for five bugs of the original game, and Dolphin texture packs.
+- **Steam Deck** support ([guide](docs/STEAM_DECK.md)), and a homebrew version
+  in development for Switch consoles with custom firmware
+  ([guide](docs/SWITCH.md)).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/bowser-stadium.jpg" alt="Fireballs land on the field at Bowser Stadium"></td>
+<td width="50%"><img src="docs/images/launcher.jpg" alt="The launcher's Play page, with the game image found and ready"></td>
+</tr>
+</table>
+
+The [feature list](docs/FEATURES.md) has the rest, and the
 [default controls](docs/FEATURES.md#default-bindings).
-
-## Disclaimer: AI assistance
-
-Recharged is built with AI assistance. We want to be clear about how, and where
-we stand.
-
-We see AI as a power tool. Like a chainsaw, it is dangerous in careless hands
-and a huge multiplier in trained ones. This is a passion project, and AI does
-not change that: it lets a small team take on a project of this size and spend
-its care where it matters, on bringing Mario Strikers Charged to PC.
-
-What AI cannot change is the game itself. Its code comes from
-[mscharged-decomp](https://github.com/yannicksuter/mscharged-decomp),
-reconstructed until it compiles to the exact bytes of the retail Wii
-executable. Rules, physics and timing are the original's: verified, not
-invented.
-
-How we use it:
-
-- **Code.** What Recharged adds around the game (graphics, sound,
-  controllers, the launcher and online play) is mostly crafted by hand. AI
-  coding agents assist along the way, for example with refactoring, tests and
-  repetitive changes. They speed up the work; they don't make the decisions.
-  Design and architecture are ours, every change is reviewed, and nothing ships
-  until it builds and passes its tests on every platform and has been tried in
-  the game.
-- **Debugging and analysis.** AI helps us read crash reports and logs faster
-  and analyse huge time series in depth, such as our performance and frame-time
-  recordings.
-- **Documentation.** English is not our first language. Much of the
-  documentation is corrected or rewritten with LLMs, from our notes and the code.
-
-**Assets are temporary.** To prototype interfaces, we recycle existing
-graphics, and we also allow ourselves to create temporary assets with AI-based
-tools. These are placeholders: the prototyping will be followed by a design
-process that does not involve AI. Designers who want to be part of that are
-very welcome:
-[open an issue](https://github.com/previouslevelgames/recharged/issues).
-
-The responsibility stays with us. Every bug in Recharged is ours, not the
-tool's. And there will be bugs.
-
-We know AI is a contested topic. If you would rather not use software built
-this way, we respect that. If you enjoy playing again, or want to contribute,
-you are very welcome.
-
-## Roadmap
-
-**1.2: competitive play** (in development). Challenge a friend or play a
-[start.gg](https://www.start.gg) tournament, with the same rules for both and
-results that report themselves. [More about the plan](docs/COMPETITIVE.md).
-Plans can still change if we find better options.
 
 ## Questions
 
-**Is this an emulator?** No. The game's original C/C++ code, reconstructed by
-[mscharged-decomp](https://github.com/yannicksuter/mscharged-decomp), is
-compiled for your PC; Recharged implements the Wii's system services natively.
-See [how it works](docs/ARCHITECTURE.md).
-
-**Does Recharged change the game?** No. Rules, physics, timing and presentation
-come from the original code, except for the optional tweaks you turn on and the
-three listed bug fixes.
-
-**Does it run on a Nintendo Switch?** Only as **homebrew**. A homebrew
-version is in development for Switch consoles with custom firmware
-(Atmosphère). It is not an official Switch game and not on the eShop, and an
-unmodified Switch cannot start it. See the [Switch guide](docs/SWITCH.md).
+**Does Recharged change the game?** Rules, physics, timing and presentation
+come from the original code. Recharged adds optional tweaks; two of them,
+Defence priority and Match point, are on by default, and with all of them off
+the game plays as on the Wii. The five bug fixes are always on.
 
 **Something does not work.** See [troubleshooting](docs/TROUBLESHOOTING.md),
 and [CONTRIBUTING](CONTRIBUTING.md) for how to report it.
+
+## Built with AI assistance
+
+Recharged is built with AI assistance, and we would rather say so up front.
+What AI cannot change is the game itself: its code comes from mscharged-decomp,
+reconstructed until it compiles to the exact bytes of the retail Wii
+executable. [How we use AI](docs/AI.md), and where we stand.
 
 ## Documentation
 
@@ -157,6 +150,7 @@ and [CONTRIBUTING](CONTRIBUTING.md) for how to report it.
 | [Steam Deck guide](docs/STEAM_DECK.md) | [Building from source](docs/BUILDING.md) |
 | [Nintendo Switch guide](docs/SWITCH.md) (homebrew) | [Dependencies](extern/README.md) |
 | [Features and controls](docs/FEATURES.md) | [Licenses](LICENSES/README.md) |
+| [Competitive play](docs/COMPETITIVE.md): RANKED, friends, tournaments | [AI assistance](docs/AI.md) |
 | [Replays](docs/REPLAYS.md): watch your matches again, their stats | [Contributing](CONTRIBUTING.md): reports, ideas, pull requests |
 | [Settings](docs/SETTINGS.md): Wii Remotes, saves, updates, options | |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | |
@@ -168,6 +162,8 @@ and [CONTRIBUTING](CONTRIBUTING.md) for how to report it.
   special thanks to its contributors [Jasu14](https://github.com/Jasu14),
   [vZylev](https://github.com/vZylev) and
   [GoldenPalazzo](https://github.com/GoldenPalazzo).
+- [MarioStrikers.gg](https://mariostrikers.gg): the Recharged guide and the
+  RANKED ladder.
 - [Aurora](https://github.com/encounter/aurora) by Luke Street: the
   GameCube/Wii platform layer, with graphics through
   [Dawn](https://dawn.googlesource.com/dawn).
@@ -186,4 +182,5 @@ Recharged's original code, tools and documentation use
 
 Mario Strikers Charged was developed by Next Level Games and published by
 Nintendo. Recharged is an unofficial project, unaffiliated with either company.
-No game files are included or distributed.
+No game files are included or distributed; the screenshots show the game's own
+characters and artwork, which belong to Nintendo.
