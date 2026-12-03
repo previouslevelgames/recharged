@@ -742,9 +742,7 @@
     "friends_hint": "or in PRIVATE MATCH ({{keys}})"
   },
   "community": {
-    "title": "COMMUNITY",
     "text": "Join the Mario Strikers Discord",
-    "hint": "Tournaments, matchmaking and fans of the whole series",
     "opening": "Opening the Mario Strikers Discord in your browser",
     "failed": "Your browser didn't open · the invite: {{link}}"
   }

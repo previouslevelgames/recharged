@@ -92,16 +92,16 @@ void Plate(ImDrawList* draw, ImVec2 min, ImVec2 max, float size, int opacity)
 }
 
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
-// Discord's blurple, and the lighter top of its badge (under the mouse
+// The badge's orange, the game's menus' (lighter at its top, under the pointer
 // lighter still).
-constexpr ImU32 kBlurple = IM_COL32(88, 101, 242, 255);
-constexpr ImU32 kBlurpleLight = IM_COL32(124, 136, 255, 255);
-constexpr ImU32 kBlurpleLit = IM_COL32(150, 160, 255, 255);
+constexpr ImU32 kBadgeOrange = IM_COL32(220, 96, 3, 255);
+constexpr ImU32 kBadgeOrangeTop = IM_COL32(255, 146, 46, 255);
+constexpr ImU32 kBadgeOrangeLit = IM_COL32(255, 170, 80, 255);
 
-// The community's badge: Discord's logo in white on a round blurple badge
-// (lighter at its top) with a soft shadow and a faint rim; under the mouse it
-// grows a little, glows and its rim turns gold, the menus' sign for what the
-// pointer is on.
+// The community's badge: Discord's logo in white on a round orange badge
+// (lighter at its top) with a soft shadow and a dark rim; under the pointer it
+// grows a little, an orange glow fades out around it and its rim turns gold,
+// the menus' sign for what the pointer is on.
 void CommunityBadge(ImDrawList* draw, const OverlayBadgeLayout& badge, bool hover, int opacity)
 {
     const float grow = hover ? std::round(badge.radius * 0.08f) : 0.0f;
@@ -109,18 +109,38 @@ void CommunityBadge(ImDrawList* draw, const OverlayBadgeLayout& badge, bool hove
     const ImVec2 centre{badge.centre_x, badge.centre_y};
     const float drop = std::max(1.0f, std::round(badge.radius * 0.12f));
     draw->AddCircleFilled({centre.x, centre.y + drop}, radius, WithAlpha(IM_COL32(0, 0, 0, 120), opacity), 48);
-    if (hover)
-        for (int ring = 3; ring >= 1; --ring)
-            draw->AddCircleFilled(centre, radius + std::round(badge.radius * 0.14f) * float(ring),
-                                  WithAlpha(IM_COL32(88, 101, 242, 34), opacity), 48);
+    if (hover) {
+        // A band from the badge's edge out, its orange fading to nothing.
+        constexpr int kSegments = 64;
+        const float outer = radius * 1.55f;
+        const ImU32 inner = WithAlpha(IM_COL32(255, 150, 40, 150), opacity), clear = inner & ~IM_COL32_A_MASK;
+        const ImVec2 white = draw->_Data->TexUvWhitePixel;
+        draw->PrimReserve(kSegments * 6, kSegments * 2);
+        const auto first = ImDrawIdx(draw->_VtxCurrentIdx);
+        for (int n = 0; n < kSegments; ++n) {
+            const float angle = float(n) * 6.2831853f / float(kSegments), c = std::cos(angle), s = std::sin(angle);
+            draw->PrimWriteVtx({centre.x + c * radius * 0.96f, centre.y + s * radius * 0.96f}, white, inner);
+            draw->PrimWriteVtx({centre.x + c * outer, centre.y + s * outer}, white, clear);
+        }
+        for (int n = 0; n < kSegments; ++n) {
+            const auto in = ImDrawIdx(first + n * 2), out = ImDrawIdx(in + 1);
+            const auto nextIn = ImDrawIdx(first + (n + 1) % kSegments * 2), nextOut = ImDrawIdx(nextIn + 1);
+            draw->PrimWriteIdx(in);
+            draw->PrimWriteIdx(out);
+            draw->PrimWriteIdx(nextOut);
+            draw->PrimWriteIdx(in);
+            draw->PrimWriteIdx(nextOut);
+            draw->PrimWriteIdx(nextIn);
+        }
+    }
     const int first = draw->VtxBuffer.Size;
     draw->AddCircleFilled(centre, radius, WithAlpha(IM_COL32_WHITE, opacity), 48);
     ImGui::ShadeVertsLinearColorGradientKeepAlpha(draw, first, draw->VtxBuffer.Size, {centre.x, centre.y - radius},
                                                  {centre.x, centre.y + radius},
-                                                 hover ? kBlurpleLit : kBlurpleLight, kBlurple);
+                                                 hover ? kBadgeOrangeLit : kBadgeOrangeTop, kBadgeOrange);
     const float rim = std::max(1.0f, std::round(badge.radius * (hover ? 0.12f : 0.06f)));
     draw->AddCircle(centre, radius - rim * 0.5f, hover ? WithAlpha(kGold, opacity)
-                                                       : WithAlpha(IM_COL32(255, 255, 255, 70), opacity), 48, rim);
+                                                       : WithAlpha(IM_COL32(120, 40, 0, 150), opacity), 48, rim);
     // Discord's own symbol (its eyes are holes: the badge shows through them).
     launcher::DrawDiscordMark(draw, centre, radius * 1.16f, WithAlpha(IM_COL32_WHITE, opacity));
 }
@@ -945,9 +965,8 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         draw->AddText(messageFont_, messageSize, {layout.text_x + edge, layout.text_y}, WithAlpha(kNumber, opacity),
                       message_.c_str());
     }
-    // The community's badge, bottom right in the game's picture, and under
-    // the mouse its plate to its left: a small gold title above its text, a
-    // small hint under them.
+    // The community's badge, bottom right in the game's picture, and while
+    // it is lit its one line on a plate to its left.
     std::optional<OverlayBadgeLayout> badge;
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
     if (community) {
@@ -958,31 +977,18 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         CommunityBadge(draw, *badge, lit, communityOpacity);
         communityArea_ = std::array<float, 4>{badge->left, badge->top, badge->right, badge->bottom};
         if (lit) {
-            const float titleSize = std::round(messageSize * 0.78f);
-            const auto measure = [&](float pixels, const std::string& text) {
-                return messageFont_->CalcTextSizeA(pixels, FLT_MAX, 0, text.c_str()).x;
-            };
-            const float padding = std::round(messageSize * 0.7f), vertical = std::round(messageSize * 0.55f);
-            const float gap = std::round(messageSize * 0.25f), line = std::round(messageSize * 1.1f);
-            const float width = std::ceil(std::max({measure(titleSize, community->title),
-                                                    measure(messageSize, community->text),
-                                                    measure(titleSize, community->hint)}))
-                              + edge;
-            const float height = 2 * vertical + titleSize + gap + line
-                               + (community->hint.empty() ? 0.0f : gap + std::round(titleSize * 1.1f));
+            const float padding = std::round(messageSize * 0.7f), vertical = std::round(messageSize * 0.5f);
+            const float width =
+                std::ceil(messageFont_->CalcTextSizeA(messageSize, FLT_MAX, 0, community->text.c_str()).x) + edge;
+            const float height = 2 * vertical + std::round(messageSize * 1.1f);
             const float margin = std::max(8.0f, std::round(FpsOverlayShortSide(surface_width, surface_height) * 0.015f));
             const float right = badge->left - std::round(badge->radius * 0.6f);
             const float left = std::max(margin, right - width - 2 * padding);
             const float top = std::clamp(std::round(badge->centre_y - height * 0.5f), margin,
                                          std::max(margin, float(surface_height) - margin - height));
             Plate(draw, {left, top}, {right, top + height}, messageSize, kOpacitySteps);
-            const float x = left + padding + edge;
-            const float titleY = top + vertical, textY = std::round(titleY + titleSize + gap);
-            draw->AddText(messageFont_, titleSize, {x, titleY}, kGold, community->title.c_str());
-            draw->AddText(messageFont_, messageSize, {x, textY}, kNumber, community->text.c_str());
-            if (!community->hint.empty())
-                draw->AddText(messageFont_, titleSize, {x, std::round(textY + line + gap)}, kLabel,
-                              community->hint.c_str());
+            draw->AddText(messageFont_, messageSize, {left + padding + edge, top + vertical}, kNumber,
+                          community->text.c_str());
         }
     }
 #endif

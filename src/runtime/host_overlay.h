@@ -92,13 +92,12 @@ public:
     // (CommunityArea). It fades in; hidden while the menus show. None hides
     // it.
     struct Community {
-        std::string title;
-        std::string text;
-        std::string hint;
+        std::string text; // shown while the badge is lit
         bool operator==(const Community&) const = default;
     };
     void SetCommunity(std::optional<Community> community, Clock::time_point now);
-    // The mouse is over the badge: it lights up and its plate shows.
+    // The main menu's player points at the badge: it lights up and its plate
+    // shows.
     void SetCommunityHover(bool hover);
     // Where the badge was drawn last, in surface pixels (left, top, right,
     // bottom); none while it is not shown.

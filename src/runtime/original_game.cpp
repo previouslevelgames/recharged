@@ -5052,8 +5052,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     && game.scene_count>0 && game.scenes[0]==kMainMenu;
                 std::optional<mscharged::runtime::HostOverlay::Community> community;
                 if(mainMenu)
-                    community=mscharged::runtime::HostOverlay::Community{mscharged::texts::T("menus.community.title"),
-                        mscharged::texts::T("menus.community.text"),mscharged::texts::T("menus.community.hint")};
+                    community=mscharged::runtime::HostOverlay::Community{mscharged::texts::T("menus.community.text")};
                 hostOverlay->SetCommunity(std::move(community),now);
                 // The game's hands over the badge, not under it: the host
                 // draws them there.
