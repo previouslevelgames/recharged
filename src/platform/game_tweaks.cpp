@@ -40,7 +40,7 @@ bool sTrainingAwayGoalie = true;
 bool sTrainingSkipGoal;
 int sTrainingAwaySkill = -1;
 bool sTrainingPlayAway;
-// Strikers 101's FREE PLAY (tweak patch 0092) and the pause menu's TRAINING
+// Strikers 101's TRAINING (tweak patch 0092) and the pause menu's TRAINING
 // OPTIONS (tweak patch 0095): their buttons' texts, the host's
 // (charged_configure_training_texts), empty for the module's English.
 unsigned short sFreePlayText[33];
@@ -265,7 +265,7 @@ __attribute__((visibility("default"))) void charged_configure_training_opponent(
 }
 
 // Host entry (Training): the texts of Training's buttons in the game, in the
-// player's language: Strikers 101's FREE PLAY and the pause menu's TRAINING
+// player's language: Strikers 101's TRAINING and the pause menu's TRAINING
 // OPTIONS (UTF-16, at most 32 units each; null for the module's English).
 __attribute__((visibility("default"))) void charged_configure_training_texts(const unsigned short* free_play,
                                                                              const unsigned short* options)

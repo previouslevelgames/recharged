@@ -191,14 +191,14 @@ still unfinished, only `super_team = true` in `recharged.ini`:
   music, which replaces the stadium's music until the match ends, and the HUD
   shows SUDDEN DEATH instead of "First to". A team alone one goal from
   winning changes nothing. Only sound and HUD change. On by default.
-- **Training**: Strikers 101's **FREE PLAY**, at the bottom right of its
-  lessons, starts a training match through Domination's captains, sidekicks,
-  sides and stadium. Its sides are one side only, the other team's card shows
+- **Training**: Strikers 101's **TRAINING** (トレーニング on the Japanese
+  game, 연습 on the Korean one), at the bottom right of its lessons, starts a
+  training match through Domination's captains, sidekicks, sides and stadium. Its sides are one side only, the other team's card shows
   COM: the other team is the opponent. Your team starts every kickoff with the
   chosen item (any power-up, three or five of a shell, banana or Bob-omb where
   the game gives that many, a giant one, or your captain's own) and keeps every
-  item it uses, in a match to 10 goals that never ends on them (the HUD says
-  FREE PLAY), without the cheats of the saved Gameplay options. Only as many of the opponent's four
+  item it uses, in a match to 10 goals that never ends on them (between the scores
+  the HUD shows the button's text), without the cheats of the saved Gameplay options. Only as many of the opponent's four
   fielders as you choose play (none by default; the rest vanish at every
   kickoff, as in the Strikers 101 lessons), at the skill you choose, and its
   goalie can be taken out of the goal; a goal can go straight to the next
