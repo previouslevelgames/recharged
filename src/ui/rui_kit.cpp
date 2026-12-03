@@ -20,15 +20,6 @@ constexpr float kSweepPeriod = 4.8f, kSweepDelay = 0.8f;
 // The screen's rounded corners; the frame's follow them, so its edge is as
 // thin there as along the sides.
 constexpr float kScreenRound = 14.0f, kFrameRound = kScreenRound + kBezel;
-float Noise(std::uint32_t n)
-{
-    n = (n ^ 61u) ^ (n >> 16);
-    n *= 9u;
-    n ^= n >> 4;
-    n *= 0x27d4eb2du;
-    n ^= n >> 15;
-    return float(n & 0xFFFFu) / 65536.0f;
-}
 
 // The game's TITLE shake (pausemenu_v3's 12 keys over 0.574 s, looping), in
 // front end units, eased between its keys.
@@ -211,14 +202,6 @@ void DrawTv(const Painter& p, const Painter& c, const TvLook& look)
     p.Rect(-fw - 2, kFrameTop - 2, fw + 2, frameBottom + 2, p.Col(12, 12, 14), kFrameRound + 2);
     p.Rect(-fw, kFrameTop, fw, frameBottom, p.Col(56, 56, 59), kFrameRound);
     p.Frame(-fw + 1, kFrameTop + 1, fw - 1, frameBottom - 1, p.Col(112, 112, 116, 150), kFrameRound, 2.0f);
-    const std::uint32_t speckles = std::uint32_t(160.0f * fw / kStandardHalfWidth);
-    for (std::uint32_t n = 0; n < speckles; ++n)
-    { // worn metal
-        const float x = -fw + 8 + Noise(n * 2 + 1) * (2 * fw - 16);
-        const float y = kFrameTop + 8 + Noise(n * 2 + 2) * (frameBottom - kFrameTop - 16);
-        const int shade = Noise(n + 977) < 0.5f ? 0 : 255;
-        p.Rect(x, y, x + 1.0f + Noise(n + 41) * 2.5f, y + 1.0f, p.Col(shade, shade, shade, 22));
-    }
     // The bezel's dark recess around the screen.
     p.Rect(-iw - 4, kScreenTop - 4, iw + 4, screenBottom + 4, p.Col(14, 16, 18), kScreenRound + 4);
 
