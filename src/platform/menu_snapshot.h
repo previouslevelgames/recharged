@@ -121,6 +121,15 @@ struct ChargedMenuSnapshot
     // The game's online menu is on top: it tells the player's standing there
     // once the host gives it (charged_menu_hub, tweak patch 0102).
     int online_hub;
+    // The main menu at rest (Recharged's menus on or off), as it takes its
+    // player (the front end's controller, whom it alone follows) each update
+    // (tweak patch 0110): where they point (both -9999 when nowhere, or the
+    // main menu is not at rest), and their presses there, how many so far
+    // (it only grows) and where the last one was. The host's own things on
+    // the main menu (the community's badge) take them as its buttons do.
+    float main_pointer_x, main_pointer_y;
+    unsigned main_presses;
+    float main_press_x, main_press_y;
 };
 
 // A row of mariostrikers.gg's ladder for the game's LEADERBOARD: its place,

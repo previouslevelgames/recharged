@@ -29,12 +29,12 @@ void SetHotkeysTyping(bool typing);
 // searches, not stretches): only the menu's own, fullscreen and screenshot
 // hotkeys act.
 void SetHotkeysInMenu(bool in_menu);
-// The host's buttons over the game: the status box's (CANCEL, SHOW) and the
-// community's badge on the main menu.
+// The host's buttons over the game that the mouse alone clicks: the status
+// box's (CANCEL, SHOW). (The community's badge on the main menu takes the
+// main menu's player instead, as the game's buttons there do.)
 enum HostClickArea
 {
     HostClickStatus,
-    HostClickCommunity,
     HostClickAreaCount
 };
 // A button of the host's over the game: a left click in its area (window

@@ -163,6 +163,15 @@ public:
     // Those cursors as the game drew them, last in the host overlay's ImGui
     // frame: over everything of the host's.
     void DrawGameCursors(float width, float height);
+    // The main menu's player as the game's main menu takes them (its buttons'
+    // way), for the host's own things on it (the community's badge), in the
+    // overlay's surface pixels (`width` x `height`): where they point (their
+    // hand: a Wii Remote, a gamepad's pointer, the mouse where it is theirs),
+    // none while the main menu is not at rest or they point nowhere.
+    std::optional<ImVec2> MainMenuPointer(float width, float height) const;
+    // Where their last A press on the main menu at rest was, once per new
+    // press since the last call (the game's menu took it too); none without.
+    std::optional<ImVec2> TakeMainMenuPress(float width, float height);
 
 private:
     // How a page at the stack's bottom came (the pages over it came from it).
@@ -307,6 +316,7 @@ private:
     bool cursorsOnTop_ = false;
     ui::PageState pageState_;
     std::optional<unsigned> taken_; // the module's count of taken presses, once known
+    std::optional<unsigned> mainPresses_; // its count of the main menu's presses (TakeMainMenuPress), once known
     int channel_ = -1;
     bool pausePress_ = false;
     bool capturePageShown_ = false; // RECHARGED_CAPTURE_PAGE opened its page

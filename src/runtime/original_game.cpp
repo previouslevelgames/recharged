@@ -191,8 +191,8 @@ std::atomic<bool> sReplayLive{false};
 // the SHOW of the box about friends.
 std::atomic<int> sStatusCancels{0};
 std::atomic<int> sStatusFriends{0};
-// Clicks on the community's Discord badge on the main menu (taken out of the
-// game's events by the hotkey filter), for the host loop.
+// Presses on the community's Discord badge on the main menu (its player's A
+// there, which the game's main menu takes as well), for the host loop.
 std::atomic<int> sCommunityClicks{0};
 
 // Training's options ([gameplay] training_*: saved by the TRAINING page, the
@@ -5148,17 +5148,29 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                                (*area)[3]*toWindowY};
                 };
                 const auto statusButton=[&] { return inWindow(hostOverlay->StatusActionArea()); };
-                const auto communityBadge=[&] { return inWindow(hostOverlay->CommunityArea()); };
                 bool hover=false,communityHover=false;
 #if !defined(__SWITCH__) // no mouse there (and sdl3on2 has no SDL_GetMouseFocus)
-                if(SDL_GetMouseFocus()==host.window) {
+                if(const auto button=statusButton(); button && SDL_GetMouseFocus()==host.window) {
                     float mouseX=0,mouseY=0;
                     SDL_GetMouseState(&mouseX,&mouseY);
-                    const auto under=[&](const std::optional<std::array<float,4>>& area) {
-                        return area && mouseX>=(*area)[0] && mouseX<(*area)[2] && mouseY>=(*area)[1] && mouseY<(*area)[3];
+                    hover=mouseX>=(*button)[0] && mouseX<(*button)[2] && mouseY>=(*button)[1] && mouseY<(*button)[3];
+                }
+#endif
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+                // The community's badge takes the main menu's player as the
+                // game's buttons there do (issue #189): their hand over it
+                // (a Wii Remote, a gamepad's pointer, the mouse only where it
+                // is their pointer) lights it, their A on it opens it. The
+                // badge is in surface pixels, as the hand.
+                if(hostMenus) {
+                    const auto badge=hostOverlay->CommunityArea();
+                    const auto onBadge=[&](const std::optional<ImVec2>& at) {
+                        return badge && at && at->x>=(*badge)[0] && at->x<(*badge)[2] && at->y>=(*badge)[1]
+                            && at->y<(*badge)[3];
                     };
-                    hover=under(statusButton());
-                    communityHover=under(communityBadge());
+                    const float surfaceWidth=float(size.native_fb_width),surfaceHeight=float(size.native_fb_height);
+                    communityHover=onBadge(hostMenus->MainMenuPointer(surfaceWidth,surfaceHeight));
+                    if(onBadge(hostMenus->TakeMainMenuPress(surfaceWidth,surfaceHeight))) sCommunityClicks.fetch_add(1);
                 }
 #endif
                 hostOverlay->SetStatusHover(hover);
@@ -5169,10 +5181,6 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         (*button)[0],(*button)[1],(*button)[2],(*button)[3],
                         friendBoxShown ? +[] { sStatusFriends.fetch_add(1); } : +[] { sStatusCancels.fetch_add(1); });
                 else mscharged::platform::SetHotkeyClickArea(mscharged::platform::HostClickStatus,0,0,0,0,nullptr);
-                if(const auto badge=communityBadge())
-                    mscharged::platform::SetHotkeyClickArea(mscharged::platform::HostClickCommunity,
-                        (*badge)[0],(*badge)[1],(*badge)[2],(*badge)[3],[] { sCommunityClicks.fetch_add(1); });
-                else mscharged::platform::SetHotkeyClickArea(mscharged::platform::HostClickCommunity,0,0,0,0,nullptr);
             }
             if(windowMemory) windowMemory->Service(now);
 #if defined(__SWITCH__)

@@ -1163,6 +1163,26 @@ void HostMenus::DrawGameCursors(float width, float height)
         DrawCursorQuad(drawList, frame, menu_.quads[n], 0.0f, 0.0f);
 }
 
+std::optional<ImVec2> HostMenus::MainMenuPointer(float width, float height) const
+{
+    // (-9999 when nowhere: the game's own "no position" is -999.)
+    if (!known_ || menu_.main_pointer_x < -9000.0f || menu_.main_pointer_y < -9000.0f) return std::nullopt;
+    return Locate(width, height, Clock::now()).FromGameUnits(menu_.main_pointer_x, menu_.main_pointer_y);
+}
+
+std::optional<ImVec2> HostMenus::TakeMainMenuPress(float width, float height)
+{
+    // Counted from the first snapshot seen (one before is no press of now).
+    if (!known_) {
+        mainPresses_.reset();
+        return std::nullopt;
+    }
+    const bool pressed = mainPresses_ && menu_.main_presses != *mainPresses_;
+    mainPresses_ = menu_.main_presses;
+    if (!pressed) return std::nullopt;
+    return Locate(width, height, Clock::now()).FromGameUnits(menu_.main_press_x, menu_.main_press_y);
+}
+
 void HostMenus::DrawHands(const Frame& frame, const ui::Input& in, bool overItem)
 {
     // The players' hands on top. On a page: the mouse's and each pointing

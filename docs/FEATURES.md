@@ -341,8 +341,9 @@ and match time, and during an online set your opponent and the games won so
 far ([settings](SETTINGS.md#discord-status)).
 
 Discord's logo in the bottom-right corner of the main menu opens the invite
-to the Mario Strikers community's Discord server in your browser: players of
-the whole series, with tournaments and matchmaking.
+to the Mario Strikers community's Discord server in your browser: point at it
+and press A, as on the menu's own buttons. Players of the whole series meet
+there, with tournaments and matchmaking.
 
 ## Not supported (yet)
 

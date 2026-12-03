@@ -182,6 +182,13 @@ SHMainMenu* RestingMainMenu()
     return menu && !menu->mItemSelected && !menu->mWaitingForLoad ? menu : nullptr;
 }
 
+// The main menu's player as it took them last (tweak patch 0110): where they
+// pointed (kNowhere: nowhere), and their presses there.
+constexpr float kNowhere = -9999.0f;
+float sMainPointerX = kNowhere, sMainPointerY = kNowhere;
+unsigned sMainPresses = 0;
+float sMainPressX = kNowhere, sMainPressY = kNowhere;
+
 // The main menu's ONLINE pressed again the game's way (WII ONLINE): the hook
 // lets this one through.
 bool sPassMainOnline = false;
@@ -742,6 +749,19 @@ bool mscharged_tweak_menu_press_taken(int menu, int button, int pad)
     return true;
 }
 
+void mscharged_tweak_main_menu_pointer(int pad, float x, float y, bool valid, bool pressed)
+{
+    // The main menu follows its player alone (the others' cursors wait), and
+    // takes presses only at rest.
+    if (pad != int(gFEControllerIndex) || !RestingMainMenu()) return;
+    sMainPointerX = valid ? x : kNowhere;
+    sMainPointerY = valid ? y : kNowhere;
+    if (!pressed || !valid) return;
+    ++sMainPresses;
+    sMainPressX = x;
+    sMainPressY = y;
+}
+
 bool mscharged_tweak_menu_scene_hidden(unsigned long scene)
 {
     static const unsigned long pauseMenu = nlStringLowerHash("art/fe/pausemenu_v3.fen");
@@ -971,6 +991,13 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_snapshot(Cha
         s.pointer_x[pad] = gFEPointerPositions[pad].x;
         s.pointer_y[pad] = gFEPointerPositions[pad].y;
     }
+    // The main menu's player, while it is at rest (it took them last then).
+    const bool mainResting = RestingMainMenu() != nullptr;
+    s.main_pointer_x = mainResting ? sMainPointerX : kNowhere;
+    s.main_pointer_y = mainResting ? sMainPointerY : kNowhere;
+    s.main_presses = sMainPresses;
+    s.main_press_x = sMainPressX;
+    s.main_press_y = sMainPressY;
     // Not before its scene is loaded and created (its buttons' instances are
     // set then); a quit under way turns the picture black (the game returns
     // to its menus).
