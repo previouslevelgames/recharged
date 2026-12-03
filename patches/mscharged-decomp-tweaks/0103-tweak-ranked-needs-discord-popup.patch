@@ -1,0 +1,70 @@
+From: mscharged-port
+Subject: The online menu's RANKED MATCH says when RANKED needs Discord
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A server with Discord sign-in meets only Discord players in RANKED outside
+a set (RANKED_NEEDS_DISCORD): a game whose player has no Discord finds
+nobody there, and its RANKED search went on and on without a word.
+Recharged's own RANKED MATCH is greyed for that player, with the reason;
+the game's online menu's now says it too, once the host tells it
+(charged_menu_hub in menu_snapshot.cpp): its RANKED MATCH shows a popup
+with Recharged's words in the no-friends popup's layout (one OK) and the
+menu stays. A set's way into its RANKED search does not go through the
+button and is not stopped.
+
+New hooks, mscharged_tweak_ranked_allowed and
+mscharged_tweak_take_ranked_message, tell it; while the host says nothing
+RANKED goes as before.
+
+diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
+index 7311cfb..ea1bf59 100644
+--- a/include/mscharged_tweaks.h
++++ b/include/mscharged_tweaks.h
+@@ -337,6 +337,11 @@ bool mscharged_tweak_ladder_row(int index, int* place, unsigned short* name, int
+ // game's own).
+ bool mscharged_tweak_hub_standing(const unsigned short** rank, const unsigned short** rating);
+ int mscharged_tweak_season_seconds_left(void);
++// The online menu's RANKED MATCH (tweak patch 0103): false when RANKED would
++// find nobody for this player (the server meets only Discord players there),
++// and then the words its popup says instead of the game's, once.
++bool mscharged_tweak_ranked_allowed(void);
++const unsigned short* mscharged_tweak_take_ranked_message(void);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/src/Game/FE/fePopupMenu.cpp b/src/Game/FE/fePopupMenu.cpp
+index e6f73ef..6c1a038 100644
+--- a/src/Game/FE/fePopupMenu.cpp
++++ b/src/Game/FE/fePopupMenu.cpp
+@@ -723,6 +723,10 @@ void FEPopupMenu::Create(ePopupMenu type, Function<FnVoidVoid> option1,
+         // popup and says why in its own words.
+         const unsigned short* portMessage
+             = type == POPUP_ONLINE_SAVE_DATA_REQUIRED ? mscharged_tweak_take_online_lock_message() : 0;
++        // Tweak patch 0103: the online menu's RANKED MATCH without Discord
++        // borrows the no-friends popup (one OK) for its own words.
++        if (!portMessage && type == POPUP_NETWORK_NO_FRIENDS)
++            portMessage = mscharged_tweak_take_ranked_message();
+         if (portMessage)
+             mPopup.pMessage = new (8, false) WStr(portMessage);
+         else
+diff --git a/src/Game/SH/SHOnlineHub.cpp b/src/Game/SH/SHOnlineHub.cpp
+index a6e85b0..4b1c7f8 100644
+--- a/src/Game/SH/SHOnlineHub.cpp
++++ b/src/Game/SH/SHOnlineHub.cpp
+@@ -492,6 +492,16 @@ void SHOnlineHub::OnPointerPress(unsigned int index, void* context)
+         }
+         break;
+     case ONLINE_HUB_RANKED_MATCH:
++#if defined(MSCHARGED_TWEAKS)
++        // Tweak patch 0103: a player RANKED would find nobody for (the
++        // server meets only Discord players there) is told why, in the
++        // no-friends popup's layout (fePopupMenu.cpp), and stays.
++        if (!mscharged_tweak_ranked_allowed())
++        {
++            ShowOnlineHubDialog(this, POPUP_NETWORK_NO_FRIENDS);
++            break;
++        }
++#endif
+         change = true;
+         break;
+     case ONLINE_HUB_RANKINGS:

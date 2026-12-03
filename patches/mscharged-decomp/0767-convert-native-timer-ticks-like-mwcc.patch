@@ -1,0 +1,56 @@
+From: mscharged-port
+Subject: Convert native timer ticks the way MWCC does
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+Classification: native compiler/ABI compatibility
+
+Timer::SetSeconds, Countdown and Countup turn seconds into 1/1024 s ticks
+with (u32)(1024.0f * seconds + 0.5f). MWCC's __cvt_fp2unsigned turns a
+negative value into 0 and saturates past the word. Natively the cast is
+undefined there and the two PC targets disagree: x86-64 wraps a negative
+value into a huge tick count, arm64 (fcvtzu) saturates it to 0, so a Mac
+and a Windows PC can run the same step to different timers.
+
+Natively the three conversions use VariantFloatToWiiWord, the existing
+replica of __cvt_fp2unsigned (as 0700 does for the time-up checks).
+
+diff --git a/src/NL/nlTimer.cpp b/src/NL/nlTimer.cpp
+--- a/src/NL/nlTimer.cpp
++++ b/src/NL/nlTimer.cpp
+@@ -1,9 +1,18 @@
+ #include "NL/nlTimer.h"
++#if defined(MSCHARGED_NATIVE)
++#include "platform/variant_numeric_abi.h"
++
++// MWCC's __cvt_fp2unsigned: negative to 0, past the word its largest value.
++// A C cast is undefined there, and x86-64 and arm64 answer differently.
++#define TIMER_TICKS(seconds) mscharged::platform::VariantFloatToWiiWord(1024.0f * (seconds) + 0.5f)
++#else
++#define TIMER_TICKS(seconds) (u32)(1024.0f * (seconds) + 0.5f)
++#endif
+ 
+ void Timer::SetSeconds(float seconds)
+ {
+     m_uWasRunning = m_uPackedTime != 0;
+-    m_uPackedTime = (u32)(1024.0f * seconds + 0.5f);
++    m_uPackedTime = TIMER_TICKS(seconds);
+ }
+ 
+ f32 Timer::GetSeconds() const
+@@ -16,7 +25,7 @@
+     m_uWasRunning = m_uPackedTime != 0;
+     if (m_uWasRunning != 0)
+     {
+-        const u32 subTicks = (u32)(1024.0f * deltaTime + 0.5f);
++        const u32 subTicks = TIMER_TICKS(deltaTime);
+         if (subTicks > m_uPackedTime)
+             m_uPackedTime = 0;
+         else
+@@ -31,7 +40,7 @@
+ bool Timer::Countup(float deltaTime, float thresholdSeconds)
+ {
+     m_uWasRunning = m_uPackedTime != 0;
+-    const u32 addTicks = (u32)(1024.0f * deltaTime + 0.5f);
++    const u32 addTicks = TIMER_TICKS(deltaTime);
+ 
+     m_uPackedTime = m_uPackedTime + addTicks;
+ 

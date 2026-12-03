@@ -62,7 +62,7 @@ We review every pull request with care and expect the same care in return.
 ### AI tools
 
 Using AI tools is fine; we use them too (see the
-[disclaimer](README.md#disclaimer-ai-assistance)). What counts is that you own
+[disclaimer](docs/AI.md)). What counts is that you own
 the result: you have read and understood every line, you can explain it, and
 you have tested it.
 

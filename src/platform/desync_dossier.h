@@ -16,15 +16,17 @@
 // words followed by its `count` DesyncDossierFields. From version 2 a
 // DesyncDossierMatch follows, then its `input_steps` times a
 // DesyncDossierInputStep followed by its `machines` DesyncDossierMachineInputs.
-// Fixed-size strings are NUL-padded.
+// From version 3 a DesyncDossierLosses follows, then its `listed`
+// DesyncDossierLosses. Fixed-size strings are NUL-padded.
 
 #include <cstdint>
 
 constexpr char kDesyncDossierMagic[4] = {'R', 'C', 'D', 'S'};
-// Version 2 (1.1.7) adds the game as the rollback played it and the inputs of
-// the steps before the desync. Version 1 (1.1.6) has the header and the
-// fields alone; the host still sends its files.
-constexpr std::uint32_t kDesyncDossierVersion = 2;
+// Version 3 (after 1.2.0) adds the mispredictions the rollback could no longer
+// correct, each with its step and why. Version 2 (1.1.7) adds the game as the
+// rollback played it and the inputs of the steps before the desync. Version 1
+// (1.1.6) has the header and the fields alone; the host still sends its files.
+constexpr std::uint32_t kDesyncDossierVersion = 3;
 constexpr std::uint32_t kDesyncDossierFirstVersion = 1;
 // The steps whose fields a dossier lists, oldest first. Version 1: the step
 // before the desync's and the desync's (checksums are sent every other step,
@@ -153,13 +155,62 @@ struct DesyncDossierMachineInput
 };
 static_assert(sizeof(DesyncDossierMachineInput) == 216, "the dossier's machine input layout is the server's");
 
+// Version 3: what made a misprediction the rollback could no longer correct
+// (one desyncs as soon as it changed the match), or could have made one.
+enum DesyncDossierLossKind : std::uint32_t
+{
+    kDossierLossSaveGone = 1,         // a rollback could not go back: its save was gone
+    kDossierLossReadInFlight = 2,     // nor with a disc read in flight
+    kDossierLossReadStarted = 3,      // nor past a disc read that started
+    kDossierLossTooManyEvents = 4,    // nor with more events than a step keeps
+    kDossierLossKeptReadInFlight = 5, // a predicted step kept, not undone: a disc read in flight
+    kDossierLossKeptReadStarted = 6,  // and one that started
+    kDossierLossUndoFailed = 7,       // a predicted step not undone: the save before it was gone
+    kDossierLossStopped = 8,          // tracking stopped with inputs still predicted
+    kDossierLossReadOnPredicted = 9,  // a disc read started in a step that ran on predicted inputs
+};
+
+// Version 3: the losses in the game, the first ones listed.
+constexpr std::uint32_t kDesyncDossierLosses = 8;
+struct DesyncDossierLosses
+{
+    std::uint32_t count;  // in the game, through the desync's finding
+    std::uint32_t listed; // that follow: the first, at most kDesyncDossierLosses
+};
+static_assert(sizeof(DesyncDossierLosses) == 8, "the dossier's losses layout is the server's");
+
+struct DesyncDossierLoss
+{
+    std::uint32_t frame;  // the step: the one a rollback went back to, kept, or the first still predicted
+    std::uint32_t latest; // the last step that had run
+    std::uint32_t kind;   // a DesyncDossierLossKind
+    // A refused rollback's last step to run again: `frame` when it undid a
+    // step that predicted (the goal's, say), `latest` or more when it
+    // corrected a misprediction. 0 for the other kinds.
+    std::uint32_t replayEnd;
+};
+static_assert(sizeof(DesyncDossierLoss) == 16, "the dossier's loss layout is the server's");
+
+// Version 3, after the losses: the floating-point control register of the
+// thread that runs the steps (MXCSR on x86-64, the low word of FPCR on arm64,
+// 0 elsewhere), as the match found it before setting IEEE rounding and
+// denormals, and at the last step that ran.
+struct DesyncDossierFpControl
+{
+    std::uint32_t atStart;
+    std::uint32_t atLastStep;
+};
+static_assert(sizeof(DesyncDossierFpControl) == 8, "the dossier's floating-point layout is the server's");
+
 // The largest dossier.
 constexpr unsigned kDesyncDossierMaxBytes =
     sizeof(DesyncDossierHeader)
     + kDesyncDossierSteps * (sizeof(DesyncDossierStep) + kDesyncDossierFields * sizeof(DesyncDossierField))
     + sizeof(DesyncDossierMatch)
     + kDesyncDossierInputSteps
-          * (sizeof(DesyncDossierInputStep) + kDesyncDossierMachines * sizeof(DesyncDossierMachineInput));
+          * (sizeof(DesyncDossierInputStep) + kDesyncDossierMachines * sizeof(DesyncDossierMachineInput))
+    + sizeof(DesyncDossierLosses) + kDesyncDossierLosses * sizeof(DesyncDossierLoss)
+    + sizeof(DesyncDossierFpControl);
 
 #ifdef __cplusplus
 extern "C" {

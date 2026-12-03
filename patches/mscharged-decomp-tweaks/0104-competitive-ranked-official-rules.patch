@@ -1,0 +1,120 @@
+From: mscharged-port
+Subject: Competitive play: RANKED outside a set by the server's official rules
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+An admin of the profile server can make one rule set official: RANKED
+outside a set then plays by it (src/platform/competitive_match.cpp). Two
+games of a RANKED match must have the same rules, or it goes out of sync:
+
+- as a RANKED search starts (StartMatchmakingThread, on the game's
+  thread), the module takes the official rules there are, which its match
+  then plays by, and gives their key (the first 31 bits of their hash; 0
+  for the game's own rules);
+- matchmaking says the key in the game's session (RR) and in the search's
+  filter (" and RR = <n>", 0 too, before the rejected profiles, which may
+  fill it); the server lists to a search only the games with its key, so
+  an older Recharged, which says none, never meets this one;
+- fair ball contests follow the official rules as a set's do (0083):
+  mscharged_competitive_ruled_game is a set's game or such a match.
+
+Without official rules RANKED keeps the game's own (RR 0).
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+index 6879be0..e3a5629 100644
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -154,6 +154,16 @@ void mscharged_competitive_game_resume(const int* scores, float seconds);
+ bool mscharged_competitive_set_game(void);
+ #endif
+ 
++#if defined(MSCHARGED_TWEAKS)
++// RANKED by the server's official rules (tweak patch 0104). As a RANKED
++// search starts: the official rules there are now, which its match then
++// plays by, and the key its search says in matchmaking (RR), 0 for the
++// game's own rules. Then whether the online match plays by a set's or the
++// official rules, which say its tweaks.
++int mscharged_competitive_ranked_search(void);
++bool mscharged_competitive_ruled_game(void);
++#endif
++
+ #if defined(MSCHARGED_TWEAKS)
+ // The set's rules have no Defence priority, so the home side wins the ball
+ // contests: in this RANKED draft against the set's opponent the player away
+diff --git a/src/Game/Game.cpp b/src/Game/Game.cpp
+index 566306d..058c157 100644
+--- a/src/Game/Game.cpp
++++ b/src/Game/Game.cpp
+@@ -1487,11 +1487,12 @@ void cGame::PreUpdate(float deltaTime)
+ // matches always play with it, so that both machines update the players in
+ // the same order. Tweak patch 0083: a Recharged set's game, and its replay,
+ // plays with it only when the set's rules have it, whatever either player
+-// chose (both machines have the same rules).
++// chose (both machines have the same rules); tweak patch 0104: a RANKED
++// match by the official rules too.
+ static bool FairBallContests()
+ {
+     if (mscharged_competitive_tweak(MSCHARGED_TWEAK_FAIR_BALL_CONTESTS)) return true;
+-    if (mscharged_competitive_set_game()) return false;
++    if (mscharged_competitive_ruled_game()) return false;
+     return mscharged_tweak_enabled(MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) || GameInfoManager::Instance()->IsOnline();
+ }
+ 
+diff --git a/src/Game/NetworkLobby.cpp b/src/Game/NetworkLobby.cpp
+index f8ab099..29e1305 100644
+--- a/src/Game/NetworkLobby.cpp
++++ b/src/Game/NetworkLobby.cpp
+@@ -1,6 +1,7 @@
+ #include <dwc/dwc_main.h>
+ #if defined(MSCHARGED_TWEAKS)
+ #include "mscharged_sim_profile.h"
++#include "mscharged_competitive.h"
+ #endif
+ #include <dwc/dwc_match.h>
+ #include <dwc/dwc_transport.h>
+@@ -77,6 +78,12 @@ static void NewClientCallback(int index, void* param);
+ static void FriendMatchCallback(DWCError error, BOOL cancelled, BOOL self,
+     BOOL isServer, int index, void* param);
+ 
++#if defined(MSCHARGED_TWEAKS)
++// Tweak patch 0104: the key of the official rules the RANKED search under
++// way plays by (0: the game's own), taken on the game's thread as it starts.
++static int sRankedRules = 0;
++#endif
++
+ void NetworkLobby::InitializeReceiveBuffers()
+ {
+     for (int i = 0; i < 4; ++i)
+@@ -664,10 +671,23 @@ bool NetworkLobby::StartMatchmaking()
+     DWC_AddMatchKeyInt(0, "AP", (int*)&mVersionWord);
+     DWC_AddMatchKeyInt(3, "PT", &mMatchmakingPoints);
+     DWC_AddMatchKeyInt(4, "CO", (int*)&mCountryMatchGroup);
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0104: the official rules this search plays RANKED by (0:
++    // the game's own), in its session and its filter, so that the server
++    // pairs it only with games of the same rules, and never with an older
++    // Recharged's, which says none. Before the rejected profiles, which may
++    // fill the filter.
++    DWC_AddMatchKeyInt(5, "RR", &sRankedRules);
++#endif
+ 
+     char filter[128];
+     nlSNPrintf(filter, sizeof(filter), "AP = %d and GT = %d and CO = %d",
+         mVersionWord, mMatchFlags, mCountryMatchGroup);
++#if defined(MSCHARGED_TWEAKS)
++    char rules[32];
++    nlSNPrintf(rules, sizeof(rules), " and RR = %d", sRankedRules);
++    nlStrNCat(filter, filter, rules, sizeof(filter));
++#endif
+     for (int i = 0; i < gRejectedOpponentProfileIds.GetCount(); ++i)
+     {
+         char rejectedProfile[64];
+@@ -720,6 +740,9 @@ static void* MatchmakingThreadFunc(void* param)
+ 
+ void NetworkLobby::StartMatchmakingThread()
+ {
++#if defined(MSCHARGED_TWEAKS)
++    sRankedRules = mscharged_competitive_ranked_search();
++#endif
+     mMatchmakingThreadRunning = true;
+     bool created = OSCreateThread((OSThread*)mMatchmakingThread, MatchmakingThreadFunc, 0,
+         mMatchmakingThreadStack + sizeof(mMatchmakingThreadStack),

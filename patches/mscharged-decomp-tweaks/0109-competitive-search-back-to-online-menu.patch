@@ -1,0 +1,108 @@
+From: mscharged-port
+Subject: Competitive play: a walk's RANKED search goes back to the online menu
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A set's walk (and the Game Menu's Play RANKED) goes from the login or the
+online menu straight into the RANKED search (0056), past the RANKED screen
+where the player chooses one player or two. The search's Back and its
+errors went back to that screen, which the player had never seen: a set
+whose search failed left its game there, still logged in, and the next set
+waited until the player found the way back to the online menu.
+
+- The search's way back (mscharged_tweak_search_back_scene, 0075) is now
+  the online menu for any search a walk went into, not only a set's from
+  Recharged's trophy room. A set that failed there leaves for the main
+  menu from the online menu (0064); one the player left stays in it.
+- A set called off during its search still leaves the online menus
+  outside the trophy room (0058): that path now asks for the room itself
+  (mscharged_tweak_online_menu_held) rather than for the way back.
+- The player count screens of RANKED MATCH and FRIEND MATCH
+  (SHOnlinePlayerCount) let a set that went while the player is on them go
+  on into its search, as the online menu does
+  (mscharged_competitive_take_online_menu).
+
+A search the player starts from the online menu's RANKED keeps the retail
+way back.
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+index 0f09b23..a15cd46 100644
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -49,7 +49,8 @@ bool mscharged_competitive_take_use(void);
+ // The login succeeded: true to go on into the RANKED search (once) instead
+ // of the online menu.
+ bool mscharged_competitive_take_ranked(void);
+-// The online menu, once ready: true to go on into the RANKED search now
++// The online menu (or the player count screen of its RANKED MATCH or
++// FRIEND MATCH: tweak patch 0109), once ready: true to go on into the RANKED search now
+ // (once), for a set that went while the player was in it.
+ bool mscharged_competitive_take_online_menu(void);
+ // The login succeeded, before the RANKED step: true while the set's game
+diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
+index bbf6bbe..d7f68b4 100644
+--- a/include/mscharged_tweaks.h
++++ b/include/mscharged_tweaks.h
+@@ -250,7 +250,9 @@ void mscharged_tweak_fe_transition_called(const char* name);
+ bool mscharged_tweak_trophy_room_to_game(void);
+ // The RANKED search's screen back to `scene` (its Back, and after its
+ // errors): a set's search from Recharged's trophy room goes back to the
+-// online menu instead (SCENE_ONLINE_MENU), whose room is still there.
++// online menu instead (SCENE_ONLINE_MENU), whose room is still there. So
++// does any search a set's or Play RANKED's walk went into from the login or
++// the online menu (tweak patch 0109): the walk passed by the RANKED screen.
+ int mscharged_tweak_search_back_scene(int scene);
+ // While the host draws the pause menu, a player's cursor (wiicursor.fen's
+ // cursor0-3) is drawn by the host on top of it: the front end marks the
+diff --git a/src/Game/SH/SHOnlineMatchmakingDraft.cpp b/src/Game/SH/SHOnlineMatchmakingDraft.cpp
+index 2afbf8a..2cf4ce9 100644
+--- a/src/Game/SH/SHOnlineMatchmakingDraft.cpp
++++ b/src/Game/SH/SHOnlineMatchmakingDraft.cpp
+@@ -422,7 +422,9 @@ void SHOnlineMatchmakingDraft::Update(float fDeltaT)
+         FEAudio::StopAnimAudioEvent(0x89B1FC93, (void*)0x2A);
+         // A set's search from Recharged's trophy room (tweak patch 0075):
+         // back to the online menu, whose room is still there, as its Back.
+-        if (mReturnScene == SCENE_ONLINE_MENU)
++        // (Its Back goes there from any search of a walk, tweak patch 0109;
++        // a set called off elsewhere still leaves the online menus.)
++        if (mscharged_tweak_online_menu_held())
+         {
+             GameSceneManager::Instance()->Push(SCENE_ONLINE_MENU, SCREEN_BACK, true);
+             FEMusic::StartStreamIfDifferent(8);
+diff --git a/src/Game/SH/SHOnlinePlayerCount.cpp b/src/Game/SH/SHOnlinePlayerCount.cpp
+index dc73b23..12b09ac 100644
+--- a/src/Game/SH/SHOnlinePlayerCount.cpp
++++ b/src/Game/SH/SHOnlinePlayerCount.cpp
+@@ -27,6 +27,9 @@
+ #include "NL/nlPrint.h"
+ #include "NL/nlString.h"
+ #include "Game/TweakValue.inl"
++#if defined(MSCHARGED_TWEAKS)
++#include "mscharged_competitive.h"
++#endif
+ 
+ static int s_nTournamentLowBound = 3;
+ static int s_nTournamentHiBound = 6;
+@@ -139,6 +142,23 @@ void SHOnlinePlayerCount::Update(float fDeltaT)
+         }
+     }
+ 
++#if defined(MSCHARGED_TWEAKS)
++    // Competitive play: a set (or Play RANKED) that went while the player is
++    // on this screen goes on into its RANKED search for one player, as from
++    // the online menu (tweak patch 0056).
++    if (mTransitionState == StateInteractive && mscharged_competitive_take_online_menu())
++    {
++        SHNavigation* scene = GetNavigationScene();
++        if (scene != 0)
++        {
++            scene->HideButtons();
++        }
++        InitializeOnlineMatch(false, false, true);
++        GameSceneManager::Instance()->Push(SCENE_ONLINE_MATCHMAKING_DRAFT, SCREEN_FORWARD, true);
++        return;
++    }
++#endif
++
+     if (!GameSceneManager::Instance()->IsOnStack(SCENE_POPUP_MENU)
+         && g_pFriendManager->FindHostInvitation())
+     {
