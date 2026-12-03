@@ -8,6 +8,7 @@
 #error Game tweaks belong to the isolated original game module built with MSCHARGED_TWEAKS
 #endif
 #include "mscharged_tweaks.h"
+#include "NL/nlLocalization.h"
 #include "platform/game_tweak_state.h"
 #include "platform/tweak_frame_state.h"
 
@@ -66,9 +67,20 @@ const char16_t kOnlineUncheckedText[] =
     u"to check again.";
 static_assert(sizeof(char16_t) == sizeof(unsigned short), "The game's text is UTF-16");
 // The main menu's Online button (tweak patch 0097): its localization key (the
-// hash of the key's name) and its text.
+// hash of the key's name) and its text in the game's languages, in letters
+// its title font has on that disc. The US disc's font has no Í, and the
+// Korean one no 온 (온라인, online): ONLINE in Latin letters there.
 constexpr unsigned long kOnlineButtonKey = 0x1455335C;
 const char16_t kOnlineButtonText[] = u"PLAY ONLINE";
+const char16_t kOnlineButtonFrench[] = u"JOUER EN LIGNE";
+const char16_t kOnlineButtonGerman[] = u"ONLINE SPIELEN";
+const char16_t kOnlineButtonSpanish[] = u"JUGAR EN L\u00CDNEA"; // JUGAR EN LÍNEA
+const char16_t kOnlineButtonNASpanish[] = u"JUGAR ONLINE";
+const char16_t kOnlineButtonItalian[] = u"GIOCA ONLINE";
+const char16_t kOnlineButtonJapanese[] = u"\u30AA\u30F3\u30E9\u30A4\u30F3\u30D7\u30EC\u30A4"; // オンラインプレイ
+#if defined(VERSION_R4QK01)
+const char16_t kOnlineButtonKorean[] = u"ONLINE \uB300\uC804"; // ONLINE 대전
+#endif
 // Wider view (display.wider_view, issue #91): the window's picture shape
 // divided by 16:9 while the wider view fills it, 1 otherwise; and whether the
 // match's stadium was drawn since the host last asked (it fills the window
@@ -462,11 +474,40 @@ const unsigned short* mscharged_tweak_take_online_lock_message(void)
     return message;
 }
 
+// The Online button's text in the game's language (the disc's region and,
+// on the US and European discs, the Wii's language).
+static const char16_t* OnlineButtonText()
+{
+    if (!g_pLocalization) return kOnlineButtonText;
+    switch (g_pLocalization->m_CurrentLanguage)
+    {
+    case nlLocalization::LangFrench:
+    case nlLocalization::LangNAFrench:
+        return kOnlineButtonFrench;
+    case nlLocalization::LangGerman:
+        return kOnlineButtonGerman;
+    case nlLocalization::LangSpanish:
+        return kOnlineButtonSpanish;
+    case nlLocalization::LangNASpanish:
+        return kOnlineButtonNASpanish;
+    case nlLocalization::LangItalian:
+        return kOnlineButtonItalian;
+    case nlLocalization::LangJapanese:
+        return kOnlineButtonJapanese;
+#if defined(VERSION_R4QK01)
+    case nlLocalization::LangKorean:
+        return kOnlineButtonKorean;
+#endif
+    default:
+        return kOnlineButtonText;
+    }
+}
+
 const unsigned short* mscharged_tweak_loc_text(unsigned long key)
 {
     // The main menu's Online button (NINTENDO Wi-Fi CONNECTION): Nintendo's
     // service is gone, the button opens Recharged's online play.
-    if (key == kOnlineButtonKey) return reinterpret_cast<const unsigned short*>(kOnlineButtonText);
+    if (key == kOnlineButtonKey) return reinterpret_cast<const unsigned short*>(OnlineButtonText());
     return nullptr;
 }
 

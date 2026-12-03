@@ -10,8 +10,8 @@ in Japanese). Nintendo's service is gone: the button opens Recharged's online
 play, and with Override retail menus its PLAY ONLINE page.
 TLTextInstance::GetString and Render ask mscharged_tweak_loc_text
 (src/platform/game_tweaks.cpp) for each localized text they look up; for this
-key it gives PLAY ONLINE, in every language (Recharged's own texts are
-English; the Japanese texts use the same capitals). No other scene of the disc
+key it gives PLAY ONLINE in the game's language (ONLINE SPIELEN, JOUER EN
+LIGNE, オンラインプレイ and so on), in letters the disc's title font has. No other scene of the disc
 shows the key, and no game code looks it up by name. The menu's description
 of the button and the game's messages that name Nintendo Wi-Fi Connection keep
 their texts.
