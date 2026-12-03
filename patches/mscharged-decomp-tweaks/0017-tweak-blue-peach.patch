@@ -13,7 +13,8 @@ HasAlternateSwapTexture swaps Peach's and her goalie's kit for it, her
 sidekicks load their _alt team textures, and the player indicators and the
 defensive play overlay take its colour (Peach's alternate colour). The game
 has no blue version of her menu pictures, Mega Strike hand, stadium banners
-or crowd, so those stay pink. In a match of Peach against herself (Mirror
+or crowd; patch 0111 makes her pictures and hand, the rest stays pink. In a
+match of Peach against herself (Mirror
 match) the away team wears the blue kit, as without the tweak.
 
 diff --git a/include/Game/DB/CharacterInfo.h b/include/Game/DB/CharacterInfo.h

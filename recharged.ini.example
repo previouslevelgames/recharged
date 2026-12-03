@@ -277,8 +277,8 @@ panel_hint = true
 # thunder_island_walls: Thunder Island's open sides get the (invisible)
 # electric fence of every other stadium: the ball and items bounce off, and
 # knocked players are electrocuted instead of falling off. Online unchanged.
-# blue_peach: Peach's team wears her unused blue kit on the field (Peach,
-# sidekicks, goalie); menus, Mega Strike hand, banners and crowd stay pink.
+# blue_peach: Peach's team wears her unused blue kit, in the menus and on the
+# field (Peach, sidekicks, goalie); her banners and crowd stay pink.
 # robot_goalies: both goalies wear the Super Team's robot goalie skin from
 # Super Mario Strikers, which the disc still holds unused. Only the look.
 # super_team: the captain and sidekicks of super_team_side (away, home or both)

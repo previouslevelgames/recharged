@@ -1,0 +1,793 @@
+From: mscharged-port
+Subject: Tweak: Blue Peach also in the menus
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+Issue #195: with "Blue Peach", Peach wore her blue kit on the field only;
+every menu showed her pink. The menus already dress a mirror match's away
+team in its away kit (patch 0015): the captain select portrait and box, the
+hologram, the sidekick images, Choose Sides and pointer colours, the match
+loading picture, the HUD icon, the goal banner emblem, the super ability
+picture and the Mega Strike hand, made from the home pictures where the
+game has none. Those hooks now ask one question, WearsAwayKit: a mirror
+match's dressed team, or Peach's team with Blue Peach (BluePeachKit). At
+most one team of a match wears its away kit, on either side; a screen that
+shows one team alone (the Cup, online) asks with no opponent. Captain select
+shows Peach blue as soon as she is pointed at. Peach's stadium banners, the
+crowd and the newspaper photo stay pink, as in a mirror match.
+
+diff --git a/include/Game/DB/CharacterInfo.h b/include/Game/DB/CharacterInfo.h
+index 1aa0424..e5b1959 100644
+--- a/include/Game/DB/CharacterInfo.h
++++ b/include/Game/DB/CharacterInfo.h
+@@ -101,4 +101,18 @@ int MirrorMatchDressedSide();
+ bool BluePeachKit(const CharacterInfo& team, const CharacterInfo& opponent);
+ #endif
+ 
++#if defined(MSCHARGED_TWEAKS)
++// Port tweaks "Mirror match" and "Blue Peach": whether the team on `side`
++// wears its captain's away kit, in the menus as on the field: a mirror
++// match's dressed team (MirrorMatchAwayKit) and Peach's team with Blue Peach
++// (BluePeachKit). At most one team of a match wears it. Where a screen shows
++// one team alone, or the other team has no captain yet, the opponent is the
++// invalid character (captain -1).
++bool WearsAwayKit(int side, const CharacterInfo& team, const CharacterInfo& opponent);
++bool CaptainsWearAwayKit(int side, int captain, int opponentCaptain);
++// The side of the match between `home` and `away` whose team wears its away
++// kit, or -1.
++int AwayKitSide(const CharacterInfo& home, const CharacterInfo& away);
++#endif
++
+ #endif // GAME_DB_CHARACTERINFO_H
+diff --git a/src/Game/AI/GoalieActions.cpp b/src/Game/AI/GoalieActions.cpp
+index ba2a73f..b8595c1 100644
+--- a/src/Game/AI/GoalieActions.cpp
++++ b/src/Game/AI/GoalieActions.cpp
+@@ -7011,10 +7011,9 @@ void Goalie::InitActionMegaStrike(float numBalls, float accuracy)
+     cFielder* opponent = m_pTeam->GetOtherTeam()->GetCaptain();
+     if (NeedsAlternateColour(teamInfo, *opponent->GetCharacterInfoData())
+ #if defined(MSCHARGED_TWEAKS)
+-        // Port tweak "Mirror match": with one captain on both teams, the away
+-        // team's hand is the away kit's (made where the game has none,
+-        // CharacterLoader).
+-        || MirrorMatchAwayKit(m_pTeam->m_nSide, teamInfo, *opponent->GetCharacterInfoData())
++        // Port tweaks "Mirror match" and "Blue Peach": the hand of a team in
++        // its away kit (made where the game has none, CharacterLoader).
++        || WearsAwayKit(m_pTeam->m_nSide, teamInfo, *opponent->GetCharacterInfoData())
+ #endif
+     )
+     {
+diff --git a/src/Game/CharacterLoader.cpp b/src/Game/CharacterLoader.cpp
+index 764fffb..fccef73 100644
+--- a/src/Game/CharacterLoader.cpp
++++ b/src/Game/CharacterLoader.cpp
+@@ -145,16 +145,17 @@ static void MirrorMatchMakeAwayKit(eCharacterClass captain, MirrorMatchTexture k
+     }
+ }
+ 
+-// The away captain's Mega Strike hand (<captain>/mega_hand_alt, see
+-// Goalie::InitActionMegaStrike) comes with the game's whole away kits only.
+-// For Mario, Luigi, Peach, Wario and Waluigi it is made: his extra textures
+-// load once more (he shares the home captain's, loaded with his template) and
+-// their two hand textures take the away kit's colour and names.
++// The Mega Strike hand of a captain in his away kit (<captain>/mega_hand_alt,
++// see Goalie::InitActionMegaStrike; Mirror match, Blue Peach) comes with the
++// game's whole away kits only. For Mario, Luigi, Peach, Wario and Waluigi it
++// is made: his extra textures load once more (in a mirror match he shares the
++// home captain's, loaded with his template) and their two hand textures take
++// the away kit's colour and names.
+ static bool MirrorMatchMakesAwayHand(eCharacterClass captain0, eCharacterClass captain1, int team)
+ {
+-    return captain0 == captain1 && team == MirrorMatchDressedSide() && mscharged_tweak_enabled(MSCHARGED_TWEAK_MIRROR_MATCH)
+-        && mscharged_tweak_away_kit_colour(GetCharacterInfo(captain0).mName) != 0
+-        && !HasWholeAwayKit(GetCharacterInfo(captain0));
++    const CharacterInfo& own = GetCharacterInfo(team == 0 ? captain0 : captain1);
++    const CharacterInfo& other = GetCharacterInfo(team == 0 ? captain1 : captain0);
++    return WearsAwayKit(team, own, other) && mscharged_tweak_away_kit_colour(own.mName) != 0 && !HasWholeAwayKit(own);
+ }
+ 
+ static void MirrorMatchMakeAwayHand(eCharacterClass captain)
+@@ -1567,7 +1568,8 @@ bool CharacterLoader::FinalizeLoadingCaptainOrGoalieAlternateSwapTexture()
+     }
+ 
+ #if defined(MSCHARGED_TWEAKS)
+-    // Port tweak "Mirror match": the away captain's Mega Strike hand.
++    // Port tweaks "Mirror match" and "Blue Peach": the Mega Strike hand of a
++    // captain in his away kit.
+     if (mCurrent->bCaptain && MirrorMatchMakesAwayHand(mCaptain[0], mCaptain[1], mCurrent->nTeamID))
+     {
+         MirrorMatchMakeAwayHand(mCurrent->cc);
+diff --git a/src/Game/DB/BasicGameInfo.cpp b/src/Game/DB/BasicGameInfo.cpp
+index 837cb28..2c4c874 100644
+--- a/src/Game/DB/BasicGameInfo.cpp
++++ b/src/Game/DB/BasicGameInfo.cpp
+@@ -311,3 +311,25 @@ bool BluePeachKit(const CharacterInfo& team, const CharacterInfo& opponent)
+         && mscharged_tweak_enabled(MSCHARGED_TWEAK_BLUE_PEACH);
+ }
+ #endif
++
++#if defined(MSCHARGED_TWEAKS)
++bool WearsAwayKit(int side, const CharacterInfo& team, const CharacterInfo& opponent)
++{
++    return MirrorMatchAwayKit(side, team, opponent) || BluePeachKit(team, opponent);
++}
++
++bool CaptainsWearAwayKit(int side, int captain, int opponentCaptain)
++{
++    return WearsAwayKit(side, GetCharacterInfo(GetCharacterIndexFromCaptain(captain)),
++        GetCharacterInfo(GetCharacterIndexFromCaptain(opponentCaptain)));
++}
++
++int AwayKitSide(const CharacterInfo& home, const CharacterInfo& away)
++{
++    if (WearsAwayKit(0, home, away))
++    {
++        return 0;
++    }
++    return WearsAwayKit(1, away, home) ? 1 : -1;
++}
++#endif
+diff --git a/src/Game/FE/Overlay/OverlayHandlerGoal.cpp b/src/Game/FE/Overlay/OverlayHandlerGoal.cpp
+index bdf2e4b..d2589c2 100644
+--- a/src/Game/FE/Overlay/OverlayHandlerGoal.cpp
++++ b/src/Game/FE/Overlay/OverlayHandlerGoal.cpp
+@@ -38,13 +38,14 @@
+ #include "NL/gl/gl.h"
+ #include "NL/gl/glTexture.h"
+ 
+-// Port tweak "Mirror match": with one captain on both teams, the away team's
+-// goal banner shows his emblem in its away kit where the port makes the kit.
+-// One banner shows at a time, so the emblem's texture holds the home or the
+-// away version, switched in place as AsyncImage swaps images: nothing is added
+-// to the match's resource pool. The texture switched (0 before the away
+-// team's first banner of the match), whether it holds the away version, and
+-// both versions (header and levels).
++// Port tweaks "Mirror match" and "Blue Peach": the goal banner of a team in
++// its away kit shows the captain's emblem in that kit where the port makes
++// the kit. In a mirror match both teams show the same emblem and one banner
++// shows at a time, so the emblem's texture holds the home or the away version,
++// switched in place as AsyncImage swaps images: nothing is added to the
++// match's resource pool. The texture switched (0 before the team's first
++// banner of the match), whether it holds the away version, and both versions
++// (header and levels).
+ static unsigned long sMirrorMatchEmblem;
+ static bool sMirrorMatchEmblemAway;
+ static unsigned long sMirrorMatchEmblemSize;
+@@ -54,23 +55,26 @@ static void MirrorMatchShowEmblem(TLComponentInstance* component, int side)
+ {
+     const CharacterInfo& home = GetCharacterInfo(GetCharacterIndexFromCaptain(GameInfoManager::Instance()->GetTeam(0)));
+     const CharacterInfo& away = GetCharacterInfo(GetCharacterIndexFromCaptain(GameInfoManager::Instance()->GetTeam(1)));
+-    if (component == 0 || !MirrorMatchAwayKit(MirrorMatchDressedSide(), away, home) || HasWholeAwayKit(away))
++    const int awaySide = AwayKitSide(home, away);
++    const CharacterInfo& team = awaySide == 0 ? home : away;
++    if (component == 0 || awaySide < 0 || HasWholeAwayKit(team))
+     {
+         return;
+     }
+     char szImage[32];
+-    nlSNPrintf(szImage, sizeof(szImage), "lowerthird_%s", away.mName);
+-    TLImageInstance* image = FEFinder<TLImageInstance, 2>::Find(component, away.mName, szImage);
++    nlSNPrintf(szImage, sizeof(szImage), "lowerthird_%s", team.mName);
++    TLImageInstance* image = FEFinder<TLImageInstance, 2>::Find(component, team.mName, szImage);
+     if (image == 0 || image->m_pTextureResource == 0)
+     {
+         return;
+     }
+     unsigned long texture = image->m_pTextureResource->GetTextureHandle();
+-    bool showAway = side == MirrorMatchDressedSide();
++    // Only a mirror match shows the emblem for both teams.
++    bool showAway = side == awaySide || home.mIndex != away.mIndex;
+     if (texture != sMirrorMatchEmblem)
+     {
+         if (!showAway
+-            || !MirrorMatchMakePicture(texture, away.mName, sMirrorMatchEmblems[0], sMirrorMatchEmblems[1],
++            || !MirrorMatchMakePicture(texture, team.mName, sMirrorMatchEmblems[0], sMirrorMatchEmblems[1],
+                 sizeof(sMirrorMatchEmblems[0]), &sMirrorMatchEmblemSize))
+         {
+             return;
+diff --git a/src/Game/FE/Overlay/OverlayHandlerHUD.cpp b/src/Game/FE/Overlay/OverlayHandlerHUD.cpp
+index 6163ef4..0927146 100644
+--- a/src/Game/FE/Overlay/OverlayHandlerHUD.cpp
++++ b/src/Game/FE/Overlay/OverlayHandlerHUD.cpp
+@@ -45,8 +45,8 @@ static unsigned long HUD_SLIDE_IN_HASH = nlStringLowerHash(HUD_SLIDE_IN_NAME);
+ static unsigned long HUD_SLIDE_OUT_HASH = nlStringLowerHash(HUD_SLIDE_OUT_NAME);
+ 
+ #if defined(MSCHARGED_TWEAKS)
+-// Port tweak "Mirror match": with one captain on both teams, the away team's
+-// captain icon shows his away kit where the port makes it: it is recoloured
++// Port tweaks "Mirror match" and "Blue Peach": the captain icon of a team in
++// its away kit shows that kit where the port makes it: it is recoloured
+ // once its load completes, before AsyncImage::Update adds it. The captain
+ // whose icon is made, or 0, and the side of that icon.
+ static const char* sMirrorMatchIconCaptain;
+@@ -464,9 +464,9 @@ void HUDOverlay::SetTeamIcons()
+         GetCharacterIndexFromCaptain(nlSingleton<GameInfoManager>::Instance()->GetTeam(0)));
+     const CharacterInfo& info1 = GetCharacterInfo(
+         GetCharacterIndexFromCaptain(nlSingleton<GameInfoManager>::Instance()->GetTeam(1)));
+-    sMirrorMatchIconSide = MirrorMatchDressedSide();
+-    sMirrorMatchIconCaptain
+-        = MirrorMatchAwayKit(sMirrorMatchIconSide, info1, info0) && !HasWholeAwayKit(info1) ? info1.mName : 0;
++    sMirrorMatchIconSide = AwayKitSide(info0, info1);
++    const CharacterInfo& team = sMirrorMatchIconSide == 0 ? info0 : info1;
++    sMirrorMatchIconCaptain = sMirrorMatchIconSide >= 0 && !HasWholeAwayKit(team) ? team.mName : 0;
+ #endif
+ }
+ 
+diff --git a/src/Game/FE/Overlay/OverlayHandlerSuperAbility.cpp b/src/Game/FE/Overlay/OverlayHandlerSuperAbility.cpp
+index 8d1e649..1a9a63f 100644
+--- a/src/Game/FE/Overlay/OverlayHandlerSuperAbility.cpp
++++ b/src/Game/FE/Overlay/OverlayHandlerSuperAbility.cpp
+@@ -20,8 +20,8 @@ eTeamID gSuperAbilityTeam;
+ #if defined(MSCHARGED_TWEAKS)
+ int gSuperAbilitySide;
+ 
+-// Port tweak "Mirror match": with one captain on both teams, the away team's
+-// picture shows his away kit where the port makes it: it is recoloured once
++// Port tweaks "Mirror match" and "Blue Peach": the picture of a team in its
++// away kit shows that kit where the port makes it: it is recoloured once
+ // its load completes, before AsyncImage::Update adds it. The captain whose
+ // picture is made, or 0.
+ static const char* sMirrorMatchPictureCaptain;
+@@ -108,8 +108,8 @@ void SuperAbilityOverlay::Start()
+ #if defined(MSCHARGED_TWEAKS)
+     const CharacterInfo& home = GetCharacterInfo(GetCharacterIndexFromCaptain(GameInfoManager::Instance()->GetTeam(0)));
+     const CharacterInfo& away = GetCharacterInfo(GetCharacterIndexFromCaptain(GameInfoManager::Instance()->GetTeam(1)));
+-    sMirrorMatchPictureCaptain = MirrorMatchAwayKit(gSuperAbilitySide, away, home) && !HasWholeAwayKit(away)
+-        ? away.mName
+-        : 0;
++    const int awaySide = AwayKitSide(home, away);
++    const CharacterInfo& team = awaySide == 0 ? home : away;
++    sMirrorMatchPictureCaptain = awaySide >= 0 && gSuperAbilitySide == awaySide && !HasWholeAwayKit(team) ? team.mName : 0;
+ #endif
+ }
+diff --git a/src/Game/FE/feCaptainComponent.cpp b/src/Game/FE/feCaptainComponent.cpp
+index 6590ad7..a08b858 100644
+--- a/src/Game/FE/feCaptainComponent.cpp
++++ b/src/Game/FE/feCaptainComponent.cpp
+@@ -83,6 +83,14 @@ void FECaptainComponent::ApplyTeamColour(TLInstance* instance, int captain, unsi
+         const CharacterInfo& info = GetCharacterInfo(GetCharacterIndexFromCaptain(captain));
+         const CharacterInfo& opponent = GetCharacterInfo(GetCharacterIndexFromCaptain(0));
+         colour = GetTeamColour(info, opponent, false);
++#if defined(MSCHARGED_TWEAKS)
++        // Port tweak "Blue Peach": Peach's team, shown alone, wears her blue
++        // kit.
++        if (CaptainsWearAwayKit(mSide, captain, -1))
++        {
++            colour = GetAwayKitColour(info);
++        }
++#endif
+     }
+     else
+     {
+@@ -99,11 +107,11 @@ void FECaptainComponent::ApplyTeamColour(TLInstance* instance, int captain, unsi
+             colour = GetTeamColour(info1, info0, true);
+         }
+ #if defined(MSCHARGED_TWEAKS)
+-        // Port tweak "Mirror match": with one captain on both teams, the side
+-        // tells them apart.
+-        if (MirrorMatchAwayKit(mSide, info1, info0))
++        // Port tweaks "Mirror match" and "Blue Peach": a team in its away kit
++        // (with one captain on both teams, the side tells them apart).
++        if (WearsAwayKit(mSide, captain == team0 ? info0 : info1, captain == team0 ? info1 : info0))
+         {
+-            colour = GetAwayKitColour(info1);
++            colour = GetAwayKitColour(captain == team0 ? info0 : info1);
+         }
+ #endif
+     }
+@@ -277,25 +285,27 @@ TLImageInstance* FECaptainComponent::FindCaptainImage(int captain, bool left)
+ }
+ 
+ #if defined(MSCHARGED_TWEAKS)
+-// Port tweak "Mirror match": with one captain on both teams, the away team's
+-// captain on the field plan wears his away kit where the port makes it (the
+-// game's pictures of the others show none): a recoloured copy of his picture
+-// (MirrorMatchAwayPicture), shown through this resource.
++// Port tweaks "Mirror match" and "Blue Peach": the captain on the field plan
++// of a team in its away kit (a mirror match's away team, Peach's team) wears
++// it where the port makes it (the game's pictures of the others show none): a
++// recoloured copy of his picture (MirrorMatchAwayPicture), shown through this
++// resource. One team at a time wears it.
+ static FETextureResource sAwayCaptainImage;
+ 
+ static void MirrorMatchShowAwayCaptain(const FECaptainComponent* component, TLImageInstance* image)
+ {
+-    if (GameInfoManager::Instance()->IsInCupMode() || GameInfoManager::Instance()->mIsOnlineMode)
++    // In the Cup and online this screen shows one team alone.
++    int opponent = -1;
++    if (!GameInfoManager::Instance()->IsInCupMode() && !GameInfoManager::Instance()->mIsOnlineMode)
+     {
+-        return;
++        opponent = GameInfoManager::Instance()->GetTeam((short)!component->mSide);
+     }
+-    const CharacterInfo& info0 = GetCharacterInfo(GetCharacterIndexFromCaptain(GameInfoManager::Instance()->GetTeam(0)));
+-    const CharacterInfo& info1 = GetCharacterInfo(GetCharacterIndexFromCaptain(GameInfoManager::Instance()->GetTeam(1)));
+-    if (!MirrorMatchAwayKit(component->mSide, info1, info0) || HasWholeAwayKit(info1))
++    const CharacterInfo& team = GetCharacterInfo(GetCharacterIndexFromCaptain(component->mCaptain));
++    if (!CaptainsWearAwayKit(component->mSide, component->mCaptain, opponent) || HasWholeAwayKit(team))
+     {
+         return;
+     }
+-    unsigned long texture = MirrorMatchAwayPicture(image->m_pTextureResource->GetTextureHandle(), info1.mName);
++    unsigned long texture = MirrorMatchAwayPicture(image->m_pTextureResource->GetTextureHandle(), team.mName);
+     if (texture == 0)
+     {
+         return;
+diff --git a/src/Game/FE/feCharacterPDAComponent.cpp b/src/Game/FE/feCharacterPDAComponent.cpp
+index 1b625b0..14cc167 100644
+--- a/src/Game/FE/feCharacterPDAComponent.cpp
++++ b/src/Game/FE/feCharacterPDAComponent.cpp
+@@ -26,25 +26,51 @@
+ #include "Game/FE/feTextureResource.h"
+ #include "Game/FE/tlImageInstance.h"
+ 
+-// Port tweak "Mirror match": the away PDA's portrait of a captain whose away
+-// kit the port makes is a recoloured copy (MirrorMatchAwayPicture). The
+-// portrait of his slide shows it through this resource while the PDA shows the
+-// away kit, and its own texture resource otherwise.
+-static FETextureResource sAwayPortrait;
+-static FETextureResource* sHomePortrait;
+-static TLImageInstance* sAwayPortraitImage;
+-static const FECharacterPDAComponent* sAwayPortraitPDA;
++// Port tweaks "Mirror match" and "Blue Peach": the PDA's portrait of a
++// captain in an away kit the port makes (WearsAwayKit) is a recoloured copy
++// (MirrorMatchAwayPicture). The portrait of his slide shows it through the
++// PDA's resource while the PDA shows the away kit, and its own texture
++// resource otherwise. A screen has up to two PDAs, and both may show Peach in
++// her blue kit while the teams choose.
++struct AwayPortrait
++{
++    const FECharacterPDAComponent* mPDA;
++    TLImageInstance* mImage;
++    FETextureResource* mHome;
++    FETextureResource mAway;
++};
++static AwayPortrait sAwayPortraits[2];
++
++static AwayPortrait* FindAwayPortrait(const FECharacterPDAComponent* pda, bool add)
++{
++    for (int i = 0; i < 2; i++)
++    {
++        if (sAwayPortraits[i].mPDA == pda)
++        {
++            return &sAwayPortraits[i];
++        }
++    }
++    for (int i = 0; i < 2 && add; i++)
++    {
++        if (sAwayPortraits[i].mPDA == 0)
++        {
++            return &sAwayPortraits[i];
++        }
++    }
++    return 0;
++}
+ 
+ static void MirrorMatchShowHomePortrait(const FECharacterPDAComponent* pda)
+ {
+-    if (sAwayPortraitPDA == pda && sAwayPortraitImage != 0)
++    AwayPortrait* portrait = FindAwayPortrait(pda, false);
++    if (portrait != 0)
+     {
+-        if (sAwayPortraitImage->m_pTextureResource == &sAwayPortrait)
++        if (portrait->mImage != 0 && portrait->mImage->m_pTextureResource == &portrait->mAway)
+         {
+-            sAwayPortraitImage->m_pTextureResource = sHomePortrait;
++            portrait->mImage->m_pTextureResource = portrait->mHome;
+         }
+-        sAwayPortraitImage = 0;
+-        sAwayPortraitPDA = 0;
++        portrait->mImage = 0;
++        portrait->mPDA = 0;
+     }
+ }
+ 
+@@ -59,18 +85,20 @@ static void MirrorMatchShowAwayPortrait(const FECharacterPDAComponent* pda, TLCo
+     {
+         return;
+     }
+-    unsigned long texture = MirrorMatchAwayPicture(image->m_pTextureResource->GetTextureHandle(), szTeam);
++    AwayPortrait* portrait = FindAwayPortrait(pda, true);
++    unsigned long texture
++        = portrait != 0 ? MirrorMatchAwayPicture(image->m_pTextureResource->GetTextureHandle(), szTeam) : 0;
+     if (texture == 0)
+     {
+         return;
+     }
+-    sAwayPortrait.SetTextureHandle(texture);
+-    sAwayPortrait.m_hashID = texture;
+-    sAwayPortrait.m_bValid = true;
+-    sHomePortrait = image->m_pTextureResource;
+-    image->m_pTextureResource = &sAwayPortrait;
+-    sAwayPortraitImage = image;
+-    sAwayPortraitPDA = pda;
++    portrait->mAway.SetTextureHandle(texture);
++    portrait->mAway.m_hashID = texture;
++    portrait->mAway.m_bValid = true;
++    portrait->mHome = image->m_pTextureResource;
++    image->m_pTextureResource = &portrait->mAway;
++    portrait->mImage = image;
++    portrait->mPDA = pda;
+ }
+ #endif
+ 
+@@ -106,10 +134,11 @@ FECharacterPDAComponent::~FECharacterPDAComponent()
+ {
+ #if defined(MSCHARGED_TWEAKS)
+     // Port tweak "Mirror match": the portrait goes with its scene.
+-    if (sAwayPortraitPDA == this)
++    AwayPortrait* portrait = FindAwayPortrait(this, false);
++    if (portrait != 0)
+     {
+-        sAwayPortraitImage = 0;
+-        sAwayPortraitPDA = 0;
++        portrait->mImage = 0;
++        portrait->mPDA = 0;
+     }
+ #endif
+     for (int i = 0; i < 4; ++i)
+@@ -367,7 +396,17 @@ void FECharacterPDAComponent::SetCaptainInfo(int captain, int, unsigned long fla
+         {
+             component->SetActiveSlide(GetTeamName((eTeamID)captain), true, false);
+ #if defined(MSCHARGED_TWEAKS)
+-            MirrorMatchShowHomePortrait(this);
++            // Port tweak "Blue Peach": Peach, chosen or pointed at, wears her
++            // blue kit. A mirror match's away kit shows once both teams have
++            // their captain (ApplyCaptainColours).
++            if (CaptainsWearAwayKit(mSide, captain, -1) && !HasWholeAwayKit(info))
++            {
++                MirrorMatchShowAwayPortrait(this, component, captain);
++            }
++            else
++            {
++                MirrorMatchShowHomePortrait(this);
++            }
+ #endif
+         }
+     }
+@@ -762,11 +801,11 @@ void FECharacterPDAComponent::ApplyCaptainColours(int captain, int opponent)
+     teamColour = GetTeamColour(teamInfo, opponentInfo, true);
+     bool alternate = NeedsAlternateColour(teamInfo, opponentInfo);
+ #if defined(MSCHARGED_TWEAKS)
+-    // Port tweak "Mirror match": with one captain on both teams, the away
+-    // team's PDA shows his away kit: the game's slide for it, or the home
+-    // slide with a recoloured portrait.
++    // Port tweaks "Mirror match" and "Blue Peach": the PDA of a team in its
++    // away kit (a mirror match's away team, Peach's team) shows it: the
++    // game's slide for it, or the home slide with a recoloured portrait.
+     bool madeAwayKit = false;
+-    if (MirrorMatchAwayKit(mSide, teamInfo, opponentInfo))
++    if (WearsAwayKit(mSide, teamInfo, opponentInfo))
+     {
+         teamColour = GetAwayKitColour(teamInfo);
+         alternate = HasWholeAwayKit(teamInfo);
+@@ -825,11 +864,11 @@ void FECharacterPDAComponent::TintInstanceForCaptain(TLInstance* instance, int c
+             colour = GetTeamColour(info1, info0, true);
+         }
+ #if defined(MSCHARGED_TWEAKS)
+-        // Port tweak "Mirror match": with one captain on both teams, the side
+-        // tells them apart.
+-        if (MirrorMatchAwayKit(mSide, info1, info0))
++        // Port tweaks "Mirror match" and "Blue Peach": a team in its away kit
++        // (with one captain on both teams, the side tells them apart).
++        if (WearsAwayKit(mSide, captain == team0 ? info0 : info1, captain == team0 ? info1 : info0))
+         {
+-            colour = GetAwayKitColour(info1);
++            colour = GetAwayKitColour(captain == team0 ? info0 : info1);
+         }
+ #endif
+     }
+@@ -838,6 +877,14 @@ void FECharacterPDAComponent::TintInstanceForCaptain(TLInstance* instance, int c
+         const CharacterInfo& info = GetCharacterInfo(GetCharacterIndexFromCaptain(captain));
+         const CharacterInfo& opponent = GetCharacterInfo(GetCharacterIndexFromCaptain(0));
+         colour = GetTeamColour(info, opponent, false);
++#if defined(MSCHARGED_TWEAKS)
++        // Port tweak "Blue Peach": Peach alone (in the Cup, online, or pointed
++        // at among the captains) wears her blue kit.
++        if (CaptainsWearAwayKit(mSide, captain, -1))
++        {
++            colour = GetAwayKitColour(info);
++        }
++#endif
+     }
+ 
+     nlColour assetColour = { colour.c[0], colour.c[1], colour.c[2], alpha };
+diff --git a/src/Game/Render/FrontEndPresentation_interp.cpp b/src/Game/Render/FrontEndPresentation_interp.cpp
+index d92ca80..ad96f16 100644
+--- a/src/Game/Render/FrontEndPresentation_interp.cpp
++++ b/src/Game/Render/FrontEndPresentation_interp.cpp
+@@ -29,6 +29,11 @@ void FrontEndPresentation::DoFunctionCall(unsigned int function)
+         if (side == -1 && GameInfoManager::Instance()->mCurrentMode == GameInfoManager::GM_CUP)
+         {
+             side = CupManager::s_pInstance->mPendingCupTeam;
++#if defined(MSCHARGED_TWEAKS)
++            // Port tweak "Blue Peach": the Cup's team, shown alone, is Peach's
++            // in her blue kit.
++            alternate = CaptainsWearAwayKit(0, side, -1);
++#endif
+         }
+         else
+         {
+@@ -36,10 +41,10 @@ void FrontEndPresentation::DoFunctionCall(unsigned int function)
+             int opponent = GameInfoManager::Instance()->GetTeam((short)!side);
+             alternate = CaptainsNeedAlternateColour(captain, opponent);
+ #if defined(MSCHARGED_TWEAKS)
+-            // Port tweak "Mirror match": with one captain on both teams, the
+-            // away team's hologram wears his away kit (made where the game has
+-            // none, FEModelManager).
+-            if (MirrorMatchCaptainsAwayKit(side, captain, opponent))
++            // Port tweaks "Mirror match" and "Blue Peach": the hologram of a
++            // team in its away kit wears it (made where the game has none,
++            // FEModelManager): a mirror match's away team, Peach's team.
++            if (CaptainsWearAwayKit(side, captain, opponent))
+             {
+                 alternate = true;
+             }
+diff --git a/src/Game/SH/SHChooseSidekicks.cpp b/src/Game/SH/SHChooseSidekicks.cpp
+index e134d01..0454737 100644
+--- a/src/Game/SH/SHChooseSidekicks.cpp
++++ b/src/Game/SH/SHChooseSidekicks.cpp
+@@ -45,17 +45,19 @@
+ static int sSidekickButtonIDs[8] = { 1, 0, 5, 4, 3, 2, 6, 7 };
+ 
+ #if defined(MSCHARGED_TWEAKS)
+-// Port tweak "Mirror match": with one captain on both teams, the away team's
+-// sidekick images (positions and attributes) show his away kit. The game has
+-// them for the captains it has a whole away kit for (<image>_alt). For the
+-// others the home images load and each is recoloured once its read completes,
+-// before AsyncImage::Update adds it (UpdateAsyncImages): it is compared with the
+-// same image of the kit's two reference teams, from the same bundle. The
+-// captain whose images are made, or 0, and the images still to recolour.
+-static const char* sMirrorMatchCaptain;
+-static bool sMirrorMatchPending[2][8];
+-
+-static void MirrorMatchRecolourImage(AsyncImage* image, bool& pending, const char* szKind, int sidekick)
++// Port tweaks "Mirror match" and "Blue Peach": the sidekick images (positions
++// and attributes) of a team in its away kit (a mirror match's away team,
++// Peach's team) show it. The game has them for the captains it has a whole
++// away kit for (<image>_alt). For the others the home images load and each is
++// recoloured once its read completes, before AsyncImage::Update adds it
++// (UpdateAsyncImages): it is compared with the same image of the kit's two
++// reference teams, from the same bundle. Per side: the captain whose images
++// are made, or 0, and the images still to recolour.
++static const char* sMirrorMatchCaptain[2];
++static bool sMirrorMatchPending[2][2][8];
++
++static void MirrorMatchRecolourImage(AsyncImage* image, bool& pending, const char* szCaptain, const char* szKind,
++    int sidekick)
+ {
+     if (!pending || image == 0 || image->mLoadState != LS_LOAD_COMPLETE || image->m_loadBuffer == 0)
+     {
+@@ -70,7 +72,7 @@ static void MirrorMatchRecolourImage(AsyncImage* image, bool& pending, const cha
+     {
+         char szPath[64];
+         nlSNPrintf(szPath, sizeof(szPath), "fe/sidekick_images/%s_%s_%s", szKind, szSidekick,
+-            mscharged_tweak_away_kit_reference(sMirrorMatchCaptain, i));
++            mscharged_tweak_away_kit_reference(szCaptain, i));
+         u32 index = bundle->FindHashIndex(BundleFile::HashFilename(szPath), false);
+         BundleFileDirectoryEntry entry;
+         if (index == -1U || !bundle->GetFileInfoByIndex(index, &entry))
+@@ -89,7 +91,7 @@ static void MirrorMatchRecolourImage(AsyncImage* image, bool& pending, const cha
+             sizes[i] = entry.m_length;
+         }
+     }
+-    if (!mscharged_tweak_recolour_away_texture(sMirrorMatchCaptain, MSCHARGED_AWAY_TEAM_TEXTURE, image->m_loadBuffer,
++    if (!mscharged_tweak_recolour_away_texture(szCaptain, MSCHARGED_AWAY_TEAM_TEXTURE, image->m_loadBuffer,
+             image->mTextureSize, references[0], sizes[0], references[1], sizes[1]))
+     {
+         nlPrintf("Mirror match: the %s %s image keeps the home colours\n", szSidekick, szKind);
+@@ -1455,11 +1457,14 @@ void ChooseSidekicksSceneV2::LoadSidekickImages(int firstCaptain, int secondCapt
+     TLComponentInstance* firstPda = FEFinder<TLComponentInstance, 4>::Find(attributes, "Slide1", "attributes_sidekicks", "sidekicks_pda");
+     TLComponentInstance* secondPda = 0;
+ #if defined(MSCHARGED_TWEAKS)
+-    sMirrorMatchCaptain = 0;
+-    for (int i = 0; i < 8; ++i)
++    for (int side = 0; side < 2; ++side)
+     {
+-        sMirrorMatchPending[0][i] = false;
+-        sMirrorMatchPending[1][i] = false;
++        sMirrorMatchCaptain[side] = 0;
++        for (int i = 0; i < 8; ++i)
++        {
++            sMirrorMatchPending[side][0][i] = false;
++            sMirrorMatchPending[side][1][i] = false;
++        }
+     }
+ #endif
+     if (secondCaptain != -1)
+@@ -1467,10 +1472,10 @@ void ChooseSidekicksSceneV2::LoadSidekickImages(int firstCaptain, int secondCapt
+         firstAlt = CaptainsNeedAlternateColour(firstCaptain, secondCaptain);
+         secondAlt = CaptainsNeedAlternateColour(secondCaptain, firstCaptain);
+ #if defined(MSCHARGED_TWEAKS)
+-        // Port tweak "Mirror match": with one captain on both teams, the away
+-        // team's images show his away kit: the game's, or the home images
+-        // recoloured as they load.
+-        if (MirrorMatchCaptainsAwayKit(1, secondCaptain, firstCaptain))
++        // Port tweaks "Mirror match" and "Blue Peach": the images of a team in
++        // its away kit show it: the game's, or the home images recoloured as
++        // they load.
++        if (CaptainsWearAwayKit(1, secondCaptain, firstCaptain))
+         {
+             const CharacterInfo& info = GetCharacterInfo(GetCharacterIndexFromCaptain(secondCaptain));
+             if (HasWholeAwayKit(info))
+@@ -1479,7 +1484,7 @@ void ChooseSidekicksSceneV2::LoadSidekickImages(int firstCaptain, int secondCapt
+             }
+             else
+             {
+-                sMirrorMatchCaptain = info.mName;
++                sMirrorMatchCaptain[1] = info.mName;
+             }
+         }
+ #endif
+@@ -1487,6 +1492,21 @@ void ChooseSidekicksSceneV2::LoadSidekickImages(int firstCaptain, int secondCapt
+         TLComponentInstance* attributes = FEFinder<TLComponentInstance, 4>::Find<TLSlide>(right->GetActiveSlide(), "attributes_sidekicks");
+         secondPda = FEFinder<TLComponentInstance, 4>::Find(attributes, "Slide1", "attributes_sidekicks", "sidekicks_pda");
+     }
++#if defined(MSCHARGED_TWEAKS)
++    // The first team's, alone in the Cup and online.
++    if (CaptainsWearAwayKit(0, firstCaptain, secondCaptain))
++    {
++        const CharacterInfo& info = GetCharacterInfo(GetCharacterIndexFromCaptain(firstCaptain));
++        if (HasWholeAwayKit(info))
++        {
++            firstAlt = true;
++        }
++        else
++        {
++            sMirrorMatchCaptain[0] = info.mName;
++        }
++    }
++#endif
+ 
+     for (int i = 0; i < 8; ++i)
+     {
+@@ -1504,6 +1524,9 @@ void ChooseSidekicksSceneV2::LoadSidekickImages(int firstCaptain, int secondCapt
+         mPositionImages[0][i]->SetImageInstance(image);
+         mPositionImages[0][i]->QueueLoad(positionPath, false);
+         mPositionsLoaded[0][i] = false;
++#if defined(MSCHARGED_TWEAKS)
++        sMirrorMatchPending[0][0][i] = sMirrorMatchCaptain[0] != 0;
++#endif
+ 
+         char attributeName[32];
+         nlSNPrintf(attributeName, sizeof(attributeName), "attributes_%s_mario", sidekick.mName);
+@@ -1517,6 +1540,9 @@ void ChooseSidekicksSceneV2::LoadSidekickImages(int firstCaptain, int secondCapt
+         mAttributeImages[0][i]->SetImageInstance(attributeImage);
+         mAttributeImages[0][i]->QueueLoad(attributePath, false);
+         mAttributesLoaded[0][i] = false;
++#if defined(MSCHARGED_TWEAKS)
++        sMirrorMatchPending[0][1][i] = sMirrorMatchCaptain[0] != 0;
++#endif
+ 
+         if (secondCaptain != -1)
+         {
+@@ -1535,7 +1561,7 @@ void ChooseSidekicksSceneV2::LoadSidekickImages(int firstCaptain, int secondCapt
+             mPositionImages[1][i]->QueueLoad(positionPath, false);
+             mPositionsLoaded[1][i] = false;
+ #if defined(MSCHARGED_TWEAKS)
+-            sMirrorMatchPending[0][i] = sMirrorMatchCaptain != 0;
++            sMirrorMatchPending[1][0][i] = sMirrorMatchCaptain[1] != 0;
+ #endif
+ 
+             char attributeName[32];
+@@ -1551,7 +1577,7 @@ void ChooseSidekicksSceneV2::LoadSidekickImages(int firstCaptain, int secondCapt
+             mAttributeImages[1][i]->QueueLoad(attributePath, false);
+             mAttributesLoaded[1][i] = false;
+ #if defined(MSCHARGED_TWEAKS)
+-            sMirrorMatchPending[1][i] = sMirrorMatchCaptain != 0;
++            sMirrorMatchPending[1][1][i] = sMirrorMatchCaptain[1] != 0;
+ #endif
+         }
+     }
+@@ -1564,6 +1590,11 @@ void ChooseSidekicksSceneV2::UpdateAsyncImages()
+ {
+     for (int i = 0; i < 8; ++i)
+     {
++#if defined(MSCHARGED_TWEAKS)
++        MirrorMatchRecolourImage(mPositionImages[0][i], sMirrorMatchPending[0][0][i], sMirrorMatchCaptain[0], "position", i);
++        MirrorMatchRecolourImage(mAttributeImages[0][i], sMirrorMatchPending[0][1][i], sMirrorMatchCaptain[0], "attributes",
++            i);
++#endif
+         if (!mPositionsLoaded[0][i] && mPositionImages[0][i] != 0)
+         {
+             mPositionsLoaded[0][i] = mPositionImages[0][i]->Update(true);
+@@ -1573,8 +1604,9 @@ void ChooseSidekicksSceneV2::UpdateAsyncImages()
+             mAttributesLoaded[0][i] = mAttributeImages[0][i]->Update(true);
+         }
+ #if defined(MSCHARGED_TWEAKS)
+-        MirrorMatchRecolourImage(mPositionImages[1][i], sMirrorMatchPending[0][i], "position", i);
+-        MirrorMatchRecolourImage(mAttributeImages[1][i], sMirrorMatchPending[1][i], "attributes", i);
++        MirrorMatchRecolourImage(mPositionImages[1][i], sMirrorMatchPending[1][0][i], sMirrorMatchCaptain[1], "position", i);
++        MirrorMatchRecolourImage(mAttributeImages[1][i], sMirrorMatchPending[1][1][i], sMirrorMatchCaptain[1], "attributes",
++            i);
+ #endif
+         if (!mPositionsLoaded[1][i] && mPositionImages[1][i] != 0)
+         {
+diff --git a/src/Game/SH/SHChooseSides.cpp b/src/Game/SH/SHChooseSides.cpp
+index 69d67cb..3aaddb4 100644
+--- a/src/Game/SH/SHChooseSides.cpp
++++ b/src/Game/SH/SHChooseSides.cpp
+@@ -164,11 +164,14 @@ void SHChooseSides2::SceneCreated()
+     mTeamColours[0] = GetTeamColour(info0, info1, true);
+     mTeamColours[1] = GetTeamColour(info1, info0, true);
+ #if defined(MSCHARGED_TWEAKS)
+-    // Port tweak "Mirror match": with one captain on both teams, the away
+-    // team wears his away kit.
+-    if (MirrorMatchAwayKit(MirrorMatchDressedSide(), info1, info0))
++    // Port tweaks "Mirror match" and "Blue Peach": a team in its away kit.
++    if (WearsAwayKit(0, info0, info1))
+     {
+-        mTeamColours[MirrorMatchDressedSide()] = GetAwayKitColour(info1);
++        mTeamColours[0] = GetAwayKitColour(info0);
++    }
++    if (WearsAwayKit(1, info1, info0))
++    {
++        mTeamColours[1] = GetAwayKitColour(info1);
+     }
+ #endif
+ 
+diff --git a/src/Game/SH/SHLoading.cpp b/src/Game/SH/SHLoading.cpp
+index 5bf8c80..563ed39 100644
+--- a/src/Game/SH/SHLoading.cpp
++++ b/src/Game/SH/SHLoading.cpp
+@@ -221,9 +221,9 @@ void BaseLoadingScene::OnHomeButtonPressed()
+ }
+ 
+ #if defined(MSCHARGED_TWEAKS)
+-// Port tweak "Mirror match": with one captain on both teams, the away team's
+-// picture shows his away kit where the port makes it (this screen has one
+-// picture per captain): a recoloured copy of the screen's picture
++// Port tweaks "Mirror match" and "Blue Peach": the picture of a team in its
++// away kit shows it where the port makes it (this screen has one picture per
++// captain): a recoloured copy of the screen's picture
+ // (MirrorMatchAwayPicture), shown through this resource. The screen is made
+ // before its own resources load, so the copy lies among the match's front-end
+ // textures and goes with them when the match ends.
+@@ -231,11 +231,11 @@ static FETextureResource sAwayTeamLogo;
+ 
+ static void MirrorMatchShowAwayLogo(FEPresentation* presentation, const CharacterInfo& home, const CharacterInfo& away)
+ {
+-    // The dressed team's picture: the home team's in the LUIGI place, the
+-    // away team's in the MARIO place (SetTeamLogo). Online only a set's
+-    // mirror match has one captain on both teams.
+-    const int side = MirrorMatchDressedSide();
+-    if (GameInfoManager::Instance()->IsInCupMode() || !MirrorMatchAwayKit(side, away, home) || HasWholeAwayKit(away))
++    // The team's picture: the home team's in the LUIGI place, the away
++    // team's in the MARIO place (SetTeamLogo).
++    const int side = AwayKitSide(home, away);
++    const CharacterInfo& team = side == 0 ? home : away;
++    if (side < 0 || HasWholeAwayKit(team))
+     {
+         return;
+     }
+@@ -247,7 +247,7 @@ static void MirrorMatchShowAwayLogo(FEPresentation* presentation, const Characte
+     }
+     // The screen's textures are not set up yet; a front-end texture's handle is
+     // its resource's hash.
+-    unsigned long texture = MirrorMatchAwayPicture(image->m_pTextureResource->m_hashID, away.mName,
++    unsigned long texture = MirrorMatchAwayPicture(image->m_pTextureResource->m_hashID, team.mName,
+         "art/fe/GameLoadingUI.res");
+     if (texture == 0)
+     {
+diff --git a/src/Game/SH/SHNavigation.cpp b/src/Game/SH/SHNavigation.cpp
+index 22e3c34..514ba78 100644
+--- a/src/Game/SH/SHNavigation.cpp
++++ b/src/Game/SH/SHNavigation.cpp
+@@ -531,11 +531,14 @@ void SHNavigation::SetPointerTeamColours()
+     teamColours[0] = GetTeamColour(info0, info1, true);
+     teamColours[1] = GetTeamColour(info1, info0, true);
+ #if defined(MSCHARGED_TWEAKS)
+-    // Port tweak "Mirror match": with one captain on both teams, the away
+-    // team wears his away kit.
+-    if (MirrorMatchAwayKit(MirrorMatchDressedSide(), info1, info0))
++    // Port tweaks "Mirror match" and "Blue Peach": a team in its away kit.
++    if (WearsAwayKit(0, info0, info1))
+     {
+-        teamColours[MirrorMatchDressedSide()] = GetAwayKitColour(info1);
++        teamColours[0] = GetAwayKitColour(info0);
++    }
++    if (WearsAwayKit(1, info1, info0))
++    {
++        teamColours[1] = GetAwayKitColour(info1);
+     }
+ #endif
+ 

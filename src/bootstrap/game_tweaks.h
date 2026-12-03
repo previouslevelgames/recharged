@@ -60,7 +60,8 @@ inline constexpr std::array<GameTweakInfo, 15> kGameTweaks{{
      "Both teams can pick the same captain, the away team in an away kit."},
     {GameTweak::ThunderIslandWalls, "thunder_island_walls", "Thunder Island walls",
      "Thunder Island's open sides get the electric fence of every other stadium."},
-    {GameTweak::BluePeach, "blue_peach", "Blue Peach", "Peach's team wears her unused blue kit on the field."},
+    {GameTweak::BluePeach, "blue_peach", "Blue Peach",
+     "Peach's team wears her unused blue kit, in the menus and on the field."},
     {GameTweak::FairBallContests, "fair_ball_contests", "Defence priority",
      "When both teams reach a loose ball at once, the defending team gets it. Based on Feder's Gecko code for the "
      "Wii.",
