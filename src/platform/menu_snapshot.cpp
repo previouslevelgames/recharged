@@ -531,6 +531,10 @@ void ReadGameOptions(ChargedMenuSnapshot& s)
 // The game the results screen shows (CHARGED_MENU_GAME_RESULTS): the scene
 // reads it each frame while it is up.
 BasicGameInfo sResultsGame;
+// The teams' stats for the next results screen (CHARGED_MENU_GAME_STATS):
+// the parts' values by side, and which parts came (a bit each).
+unsigned sResultsStats[2][2];
+unsigned sResultsStatsParts = 0;
 
 bool GameResultsUp()
 {
@@ -539,10 +543,12 @@ bool GameResultsUp()
 }
 
 // The cup's results screen of a game over the trophy room, as the cup's hub
-// shows a matchup's: only the captains and the goals known, the other
-// numbers nought.
+// shows a matchup's: the captains, the goals, and the teams' stats when they
+// came before (else noughts).
 void ShowGameResults(int homeCaptain, int awayCaptain, int homeGoals, int awayGoals)
 {
+    const bool stats = sResultsStatsParts == 0xF;
+    sResultsStatsParts = 0;
     if (ChargedTrophyRoomState() != CHARGED_TROPHY_ROOM_IN || GameResultsUp()) return;
     if (homeCaptain < TEAM_MARIO || homeCaptain > TEAM_PETEY || awayCaptain < TEAM_MARIO || awayCaptain > TEAM_PETEY)
         return;
@@ -556,15 +562,26 @@ void ShowGameResults(int homeCaptain, int awayCaptain, int homeGoals, int awayGo
     for (int side = 0; side < 2; ++side) {
         sResultsGame.mTeamIndex[side] = captains[side];
         sResultsGame.mSides[side].Initialize(eTeamID(captains[side]));
-        sResultsGame.mSides[side].mPlayerTotalStats.mNumGoalsFor = u16(goals[side]);
+        PlayerStats& shown = sResultsGame.mSides[side].mPlayerTotalStats;
+        shown.mNumGoalsFor = u16(goals[side]);
+        if (stats) {
+            const unsigned first = sResultsStats[side][0], second = sResultsStats[side][1];
+            shown.mNumShotsOnGoal = u16(first & 0xFF);
+            shown.mNumSTSAttempts = u16(first >> 8 & 0xFF);
+            shown.mNumHitsMade = u16(first >> 16 & 0xFF);
+            shown.mNumSteals = u16(first >> 24 & 0xFF);
+            shown.mNumMegaStrikeAttempts = u16(second & 0xFF);
+            shown.mNumMegaStrikeGoals = u16(second >> 8 & 0xFF);
+            shown.mBallPossessionTime = second >> 16; // tenths of a second: only the share shows
+        }
         sResultsGame.SetFinalScore(side, short(goals[side]));
     }
     auto* results = static_cast<GameResultsScene*>(manager->Push(SCENE_GAME_RESULTS, SCREEN_NOTHING, false));
     if (!results) return;
     results->SetResultsData(&sResultsGame, hub, nullptr);
     results->SetDisplayMode(NEWS_CUP_GAME_RESULTS);
-    std::fprintf(stderr, "Menus: a game's results screen over the trophy room (%d %d - %d %d)\n", homeCaptain,
-                 homeGoals, awayGoals, awayCaptain);
+    std::fprintf(stderr, "Menus: a game's results screen over the trophy room (%d %d - %d %d%s)\n", homeCaptain,
+                 homeGoals, awayGoals, awayCaptain, stats ? ", with stats" : "");
 }
 
 // One of the host's commands, in the game's frame.
@@ -672,6 +689,12 @@ void Run(const ChargedMenuCommand& command)
             if (RestingMainMenu() && ChargedTrophyRoomPrepare(command.which)) ChargedCompetitiveRoomWalk();
         } else if (command.value) ChargedTrophyRoomEnter(command.which);
         else ChargedTrophyRoomLeave(command.which != 0);
+        break;
+    case CHARGED_MENU_GAME_STATS:
+        if (command.which >= 0 && command.which < 4) {
+            sResultsStats[command.which / 2][command.which % 2] = unsigned(command.value);
+            sResultsStatsParts |= 1u << command.which;
+        }
         break;
     case CHARGED_MENU_GAME_RESULTS:
         ShowGameResults(command.which & 0xFF, (command.which >> 8) & 0xFF, command.value & 0xFFFF,

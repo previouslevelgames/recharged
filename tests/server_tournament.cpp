@@ -232,6 +232,9 @@ void Games()
     broke.away_captain = "bowser_jr";
     broke.home_score = 2;
     broke.interrupted = true;
+    // The first game with its teams' stats (the second reported without).
+    won.home_stats = platform::GameTeamStats{11, 2, 6, 3, 1, 1, 5200};
+    won.away_stats = platform::GameTeamStats{4, 0, 9, 5, 0, 0, 3100};
     feed.page->sets[0].played = {won, broke};
     const auto model = runtime::ServerTournament(feed);
     CHECK(model.bracket.size() == 1 && model.bracket[0].games.size() == 2);
@@ -239,7 +242,10 @@ void Games()
     const auto& first = model.bracket[0].games[0];
     CHECK(first.text == "Game 1: Bowser Jr. 10 - 1 Donkey Kong");
     CHECK(first.captains[0] == 9 && first.captains[1] == 3 && first.goals[0] == 10 && first.goals[1] == 1);
+    CHECK(first.stats && (*first.stats)[0].shots_on_goal == 11 && (*first.stats)[0].possession == 5200
+          && (*first.stats)[1].hits == 9 && (*first.stats)[1].steals == 5 && (*first.stats)[0].mega_strike_goals == 1);
     CHECK(model.bracket[0].games[1].text == "Game 2: Donkey Kong 2 - 0 Bowser Jr. (broke off)");
+    CHECK(!model.bracket[0].games[1].stats);
     // A captain the game does not know: no line for that game.
     feed.page->sets[0].played[0].home_captain = "unknown";
     CHECK(runtime::ServerTournament(feed).bracket[0].games.size() == 1);

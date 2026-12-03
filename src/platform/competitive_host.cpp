@@ -134,6 +134,33 @@ bool SameRanked(const std::optional<CompetitiveHost::RankedRules>& a,
     if (a.has_value() != b.has_value()) return false;
     return !a || (a->name == b->name && a->key == b->key && a->about == b->about && SameRules(a->rules, b->rules));
 }
+
+GameTeamStats TeamStatsOf(const ChargedTeamStats& stats)
+{
+    GameTeamStats out;
+    out.shots_on_goal = stats.shots_on_goal;
+    out.skillshots = stats.skillshots;
+    out.hits = stats.hits;
+    out.steals = stats.steals;
+    out.mega_strikes = stats.mega_strikes;
+    out.mega_strike_goals = stats.mega_strike_goals;
+    out.possession = stats.possession;
+    return out;
+}
+
+// A server before 1.3.16 refuses games' stats (422 for the unknown fields):
+// the games without them. False when they had none.
+bool DropStats(std::vector<MatchGame>& games)
+{
+    bool dropped = false;
+    for (auto& game : games)
+        if (game.my_stats || game.opponent_stats)
+        {
+            game.my_stats = game.opponent_stats = std::nullopt;
+            dropped = true;
+        }
+    return dropped;
+}
 } // namespace
 
 std::unique_ptr<CompetitiveHost> CompetitiveHost::Start(const std::string& server_setting,
@@ -599,6 +626,11 @@ void CompetitiveHost::TakeOnlineGames()
         game.opponent_captain = CaptainKey(seen.captains[theirs]);
         game.stadium = StadiumKey(seen.stadium);
         if (game.my_captain.empty() || game.opponent_captain.empty() || game.stadium.empty()) return;
+        if (seen.stats_known)
+        {
+            game.my_stats = TeamStatsOf(seen.stats[mine]);
+            game.opponent_stats = TeamStatsOf(seen.stats[theirs]);
+        }
         if (seen.ending == 2 || seen.ending == 4)
         {
             // Only the last game can have broken off.
@@ -819,9 +851,18 @@ void CompetitiveHost::Run()
             api.Cancel(set);
             Said("set " + std::to_string(set) + ": the game closes; the set is called off");
         }
-        for (const auto& report : reports)
+        for (auto& report : reports)
         {
-            const auto settled = api.Report(report.match, report.games);
+            ProfileMatch settled;
+            try
+            {
+                settled = api.Report(report.match, report.games);
+            }
+            catch (const ProfileError& e)
+            {
+                if (!(e.Status() == 400 || e.Status() == 422) || !DropStats(report.games)) throw;
+                settled = api.Report(report.match, report.games);
+            }
             Said("set " + std::to_string(report.match) + ": the game closes; its series is reported ("
                  + settled.state + ")");
         }
@@ -998,17 +1039,22 @@ void CompetitiveHost::Work(ProfileService& api)
     if (forfeit)
     {
         bool booked = false;
-        try
+        for (bool again = true; again;)
         {
-            api.Forfeit(forfeit, forfeit_games);
-            booked = true;
-            Said("forfeited set " + std::to_string(forfeit) + " after " + std::to_string(forfeit_games.size())
-                 + " games");
-        }
-        catch (const ProfileError& e)
-        {
-            if (e.Cancelled()) throw;
-            Said("the forfeit of set " + std::to_string(forfeit) + " was not taken: " + e.what());
+            again = false;
+            try
+            {
+                api.Forfeit(forfeit, forfeit_games);
+                booked = true;
+                Said("forfeited set " + std::to_string(forfeit) + " after " + std::to_string(forfeit_games.size())
+                     + " games");
+            }
+            catch (const ProfileError& e)
+            {
+                if (e.Cancelled()) throw;
+                again = (e.Status() == 400 || e.Status() == 422) && DropStats(forfeit_games);
+                if (!again) Said("the forfeit of set " + std::to_string(forfeit) + " was not taken: " + e.what());
+            }
         }
         std::lock_guard<std::mutex> lock(mutex_);
         forfeit_answered_ = true;
@@ -1563,9 +1609,14 @@ void CompetitiveHost::Work(ProfileService& api)
                 reports_.insert(reports_.begin(), reports.begin() + std::ptrdiff_t(n), reports.end());
                 throw;
             }
+            auto& games = reports[n].games;
+            if ((e.Status() == 400 || e.Status() == 422) && DropStats(games))
+            {
+                --n;
+                continue;
+            }
             // A server before 1.2.8 doesn't know a game that broke off (it
             // answers 422 for the unknown fields): the series without it.
-            auto& games = reports[n].games;
             if ((e.Status() == 400 || e.Status() == 422) && !games.empty() && games.back().interrupted)
             {
                 games.pop_back();

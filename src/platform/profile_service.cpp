@@ -80,6 +80,35 @@ bool LocalHost(const std::string& host)
 
 std::string Integer(std::int64_t value) { return std::to_string(value); }
 
+// A team's stats in a game ({"shots_on_goal", ...}); none unless all are
+// there.
+std::optional<GameTeamStats> ParseTeamStats(const JsonValue& value)
+{
+    if (!value.IsObject()) return std::nullopt;
+    GameTeamStats stats;
+    for (auto [name, field] : {std::pair{"shots_on_goal", &stats.shots_on_goal},
+                               std::pair{"skillshots", &stats.skillshots}, std::pair{"hits", &stats.hits},
+                               std::pair{"steals", &stats.steals}, std::pair{"mega_strikes", &stats.mega_strikes},
+                               std::pair{"mega_strike_goals", &stats.mega_strike_goals},
+                               std::pair{"possession", &stats.possession}})
+    {
+        const auto number = value[name].Integer();
+        if (!number || *number < 0 || *number > 1000000) return std::nullopt;
+        *field = int(*number);
+    }
+    return stats;
+}
+
+// A team's stats as a report sends them.
+void AppendTeamStats(std::string& out, const GameTeamStats& stats)
+{
+    out += "{\"shots_on_goal\":" + std::to_string(stats.shots_on_goal) + ",\"skillshots\":"
+        + std::to_string(stats.skillshots) + ",\"hits\":" + std::to_string(stats.hits)
+        + ",\"steals\":" + std::to_string(stats.steals) + ",\"mega_strikes\":"
+        + std::to_string(stats.mega_strikes) + ",\"mega_strike_goals\":" + std::to_string(stats.mega_strike_goals)
+        + ",\"possession\":" + std::to_string(stats.possession) + '}';
+}
+
 WfcProfile ParseWfc(const JsonValue& value)
 {
     WfcProfile profile;
@@ -348,6 +377,9 @@ TournamentPage ParseTournamentPage(const JsonValue& value)
             played.home_score = int(game["home_score"].Integer().value_or(0));
             played.away_score = int(game["away_score"].Integer().value_or(0));
             played.interrupted = game["interrupted"].Bool();
+            played.home_stats = ParseTeamStats(game["home_stats"]);
+            played.away_stats = ParseTeamStats(game["away_stats"]);
+            if (!played.home_stats || !played.away_stats) played.home_stats = played.away_stats = std::nullopt;
             set.played.push_back(std::move(played));
         }
         page.sets.push_back(std::move(set));
@@ -1313,6 +1345,14 @@ std::string GamesBody(const std::vector<MatchGame>& games)
             std::snprintf(played, sizeof played, "%.3f", std::clamp(double(game.played), 0.0, 1.0));
             body += ",\"interrupted\":true,\"played\":";
             body += played;
+        }
+        // Servers from 1.3.16 keep the stats (older ones refuse them).
+        if (game.my_stats && game.opponent_stats)
+        {
+            body += ",\"my_stats\":";
+            AppendTeamStats(body, *game.my_stats);
+            body += ",\"opponent_stats\":";
+            AppendTeamStats(body, *game.opponent_stats);
         }
         body += '}';
     }

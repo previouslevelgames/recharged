@@ -6,6 +6,21 @@
 // after a game frame, on the thread that runs the game's tasks. Numbers are
 // the game's own enums.
 
+// What the game's results screen shows of a team in one game besides its
+// goals (its PlayerStats totals, MatchSummary::DisplayMatchSummary): shots on
+// goal, Skillshots tried, hits, steals, Mega Strikes tried and scored, and the
+// hundredths of a second it had the ball (the screen shows each team's share).
+struct ChargedTeamStats
+{
+    int shots_on_goal;
+    int skillshots;
+    int hits;
+    int steals;
+    int mega_strikes;
+    int mega_strike_goals;
+    int possession;
+};
+
 // One game of the series, as this machine saw it end.
 struct ChargedOnlineGame
 {
@@ -21,6 +36,9 @@ struct ChargedOnlineGame
     // them in), 0 unknown; and the frame it failed on.
     int sync_check;
     int sync_frame;
+    // Each team's stats as the game counted them (home, away); none when 0.
+    int stats_known;
+    struct ChargedTeamStats stats[2];
 };
 
 // An error code the game showed its player (GetOnlineErrorPopup: the popups

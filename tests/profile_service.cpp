@@ -432,7 +432,10 @@ void Requests()
         MatchGame broke_off{1, 0, "mario", "bowser", "vice"};
         broke_off.interrupted = true;
         broke_off.played = 0.4f;
-        api.Report(12, {{3, 1, "mario", "bowser", "the_palace"}, broke_off});
+        MatchGame won{3, 1, "mario", "bowser", "the_palace"};
+        won.my_stats = GameTeamStats{12, 3, 9, 4, 2, 1, 6150};
+        won.opponent_stats = GameTeamStats{};
+        api.Report(12, {won, broke_off});
         try
         {
             api.Accept(12);
@@ -549,7 +552,11 @@ void Requests()
         CHECK(sent[2].body == R"({"opponent":"sam","rule_set":2})" && sent[2].authorization == "Bearer t0k3n");
         CHECK(sent[3].body == R"({"profile_id":1000000000,"rules_hash":"abc"})");
         CHECK(sent[4].body == R"({"games":[{"my_score":3,"opponent_score":1,"my_captain":"mario",)"
-                              R"("opponent_captain":"bowser","stadium":"the_palace"},{"my_score":1,"opponent_score":0,)"
+                              R"("opponent_captain":"bowser","stadium":"the_palace","my_stats":{"shots_on_goal":12,)"
+                              R"("skillshots":3,"hits":9,"steals":4,"mega_strikes":2,"mega_strike_goals":1,)"
+                              R"("possession":6150},"opponent_stats":{"shots_on_goal":0,"skillshots":0,"hits":0,)"
+                              R"("steals":0,"mega_strikes":0,"mega_strike_goals":0,"possession":0}},)"
+                              R"({"my_score":1,"opponent_score":0,)"
                               R"("my_captain":"mario","opponent_captain":"bowser","stadium":"vice",)"
                               R"("interrupted":true,"played":0.400}]})");
         CHECK(sent[5].body == "{}");
@@ -1127,7 +1134,13 @@ void Tournaments()
           R"("state":"ready","home":7,"away":8,"winner":null,"decided_by":null,"home_wins":null,)"
           R"("from":[{"seed":0},{"seed":1}],)"
           R"("away_wins":null,"match":null,"game_home":8,"played":[{"home_captain":"mario","away_captain":)"
-          R"("bowser","home_score":3,"away_score":10,"stadium":"the_palace","interrupted":false}]},{"id":31,"index":1,"side":"grand_final","round":1,"position":0,)"
+          R"("bowser","home_score":3,"away_score":10,"stadium":"the_palace","interrupted":false,)"
+          R"("home_stats":{"shots_on_goal":5,"skillshots":1,"hits":7,"steals":2,"mega_strikes":0,)"
+          R"("mega_strike_goals":0,"possession":4210},"away_stats":{"shots_on_goal":14,"skillshots":4,)"
+          R"("hits":3,"steals":6,"mega_strikes":2,"mega_strike_goals":2,"possession":5790}},)"
+          R"({"home_captain":"bowser","away_captain":"mario","home_score":1,"away_score":0,"stadium":null,)"
+          R"("interrupted":false,"home_stats":null,"away_stats":null}]},)"
+          R"({"id":31,"index":1,"side":"grand_final","round":1,"position":0,)"
           R"("games":5,"state":"pending","home":null,"away":null,"winner":null,"decided_by":null,)"
           R"("from":[{"winner":30},{"loser":30}],)"
           R"("home_wins":null,"away_wins":null,"match":null}],"me":{"player":7,"entrant":true,"eligible":true,)"
@@ -1166,10 +1179,19 @@ void Tournaments()
               && shown.sets[0].away == 8 && shown.sets[0].games == 5 && shown.sets[0].home_wins == -1
               && shown.sets[0].match == 0 && shown.sets[1].home == 0 && shown.sets[1].side == "grand_final"
               && shown.sets[0].game_home == 8 && shown.sets[1].game_home == 0);
-        CHECK(shown.sets[0].played.size() == 1 && shown.sets[0].played[0].home_captain == "mario"
+        CHECK(shown.sets[0].played.size() == 2 && shown.sets[0].played[0].home_captain == "mario"
               && shown.sets[0].played[0].away_captain == "bowser" && shown.sets[0].played[0].home_score == 3
               && shown.sets[0].played[0].away_score == 10 && !shown.sets[0].played[0].interrupted
               && shown.sets[1].played.empty());
+        // Its stats; none for a game reported without them.
+        if (shown.sets[0].played.size() == 2)
+        {
+            const auto& stats = shown.sets[0].played[0];
+            CHECK(stats.home_stats && stats.away_stats && stats.home_stats->shots_on_goal == 5
+                  && stats.home_stats->possession == 4210 && stats.away_stats->mega_strikes == 2
+                  && stats.away_stats->mega_strike_goals == 2 && stats.away_stats->steals == 6);
+            CHECK(!shown.sets[0].played[1].home_stats && !shown.sets[0].played[1].away_stats);
+        }
         using Kind = TournamentFrom::Kind;
         CHECK(shown.sets[0].from[1].kind == Kind::Seed && shown.sets[0].from[1].value == 1
               && shown.sets[1].from[0].kind == Kind::Winner && shown.sets[1].from[1].kind == Kind::Loser

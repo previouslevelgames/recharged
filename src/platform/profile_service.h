@@ -345,6 +345,16 @@ struct ProfileSearch
     int asked = 0;
 };
 
+// What the game's results screen shows of a team in one game besides its
+// goals: shots on goal, Skillshots tried, hits, steals, Mega Strikes tried
+// and scored, and the hundredths of a second it had the ball (servers from
+// 1.3.16 keep them).
+struct GameTeamStats
+{
+    int shots_on_goal = 0, skillshots = 0, hits = 0, steals = 0, mega_strikes = 0, mega_strike_goals = 0;
+    int possession = 0;
+};
+
 // One game of a series, as one side saw it.
 struct MatchGame
 {
@@ -358,6 +368,9 @@ struct MatchGame
     // server counts it once a third was played (servers from 1.2.8 on).
     bool interrupted = false;
     float played = 0.0f;
+    // Both teams' stats as the game counted them, or neither (the game's
+    // record was missed).
+    std::optional<GameTeamStats> my_stats, opponent_stats;
 };
 
 // A match as one of its players sees it.
@@ -479,12 +492,14 @@ struct TournamentFrom
 
 // A game a tournament set played: each team's captain (the game's name)
 // and goals, home and away as the set has them; `interrupted` when it broke
-// off (or was forfeited) at this score.
+// off (or was forfeited) at this score; both teams' stats when its reports
+// had them (servers from 1.3.16, games since Recharged sends them).
 struct TournamentPlayedGame
 {
     std::string home_captain, away_captain;
     int home_score = 0, away_score = 0;
     bool interrupted = false;
+    std::optional<GameTeamStats> home_stats, away_stats;
 };
 
 struct TournamentSet

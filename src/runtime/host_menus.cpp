@@ -583,6 +583,14 @@ void HostMenus::Apply(const ui::PageActions& actions, bool live, const overlay::
         // Over the trophy room: these pages wait under the game's screen.
         const auto& game = *actions.game_results;
         platform::SessionLogLine("Menus: BRACKET " + game.text + " on the game's results screen");
+        if (game.stats)
+            for (int side = 0; side < 2; ++side) {
+                const auto& stats = (*game.stats)[side];
+                Command(CHARGED_MENU_GAME_STATS, side * 2,
+                        ChargedMenuGameStatsPart0(stats.shots_on_goal, stats.skillshots, stats.hits, stats.steals));
+                Command(CHARGED_MENU_GAME_STATS, side * 2 + 1,
+                        ChargedMenuGameStatsPart1(stats.mega_strikes, stats.mega_strike_goals, stats.possession));
+            }
         Command(CHARGED_MENU_GAME_RESULTS, game.captains[0] | game.captains[1] << 8,
                 game.goals[0] | game.goals[1] << 16);
     }

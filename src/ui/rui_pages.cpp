@@ -1289,11 +1289,12 @@ void DrawBracket(const PageModel& model, List& list, PageActions& actions)
     if (const auto pressed = list.Bracket(bracket, model.bracket_picked, losers ? T(ash ? "menus.bracket.main" : "menus.bracket.winners") : nullptr,
                                           T(ash ? "menus.bracket.ash" : "menus.bracket.losers")))
         actions.bracket_pick = bracket[*pressed].id;
-    // Under it, the picked set's games: each its result on the game's screen.
+    // Under it, the picked set's games: each its result on the game's screen
+    // (a game reported without its stats has only its line).
     if (picked)
         for (const auto& game : picked->games)
         {
-            if (list.Plate(game.text.c_str())) actions.game_results = game;
+            if (list.Plate(game.text.c_str(), nullptr, game.stats.has_value())) actions.game_results = game;
         }
     else if (std::any_of(bracket.begin(), bracket.end(), [](const BracketSet& set) { return !set.games.empty(); }))
         list.Note(T("menus.bracket.pick"));

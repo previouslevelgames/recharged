@@ -168,6 +168,17 @@ void mscharged_tweak_online_game_result(int result, int homeScore, int awayScore
                 game.captains[0] = current->mTeamIndex[0];
                 game.captains[1] = current->mTeamIndex[1];
                 game.stadium = current->mStadiumIndex;
+                // What its results screen shows (the game's StatsTracker
+                // counts this game's into the sides of the game it plays).
+                for (int side = 0; side < 2; ++side)
+                {
+                    const PlayerStats& stats = current->mSides[side].mPlayerTotalStats;
+                    game.stats[side] = {stats.mNumShotsOnGoal,      stats.mNumSTSAttempts,
+                                        stats.mNumHitsMade,         stats.mNumSteals,
+                                        stats.mNumMegaStrikeAttempts, stats.mNumMegaStrikeGoals,
+                                        int(stats.mBallPossessionTime)};
+                }
+                game.stats_known = 1;
             }
         game.ending = result;
         if (g_pGame->m_pGameClock) game.seconds = g_pGame->m_pGameClock->m_fTimer;

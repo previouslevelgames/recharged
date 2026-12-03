@@ -119,6 +119,22 @@ std::vector<ui::BracketSet> Bracket(const platform::TournamentPage& page, std::i
             game.captains[1] = platform::CaptainIndex(played.away_captain);
             game.goals[0] = played.home_score;
             game.goals[1] = played.away_score;
+            if (played.home_stats && played.away_stats)
+            {
+                game.stats.emplace();
+                const platform::GameTeamStats* teams[2] = {&*played.home_stats, &*played.away_stats};
+                for (int side = 0; side < 2; ++side)
+                {
+                    auto& stats = (*game.stats)[side];
+                    stats.shots_on_goal = teams[side]->shots_on_goal;
+                    stats.skillshots = teams[side]->skillshots;
+                    stats.hits = teams[side]->hits;
+                    stats.steals = teams[side]->steals;
+                    stats.mega_strikes = teams[side]->mega_strikes;
+                    stats.mega_strike_goals = teams[side]->mega_strike_goals;
+                    stats.possession = teams[side]->possession;
+                }
+            }
             const char* home = platform::CaptainName(game.captains[0]);
             const char* away = platform::CaptainName(game.captains[1]);
             ++number;

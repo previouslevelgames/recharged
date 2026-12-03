@@ -206,7 +206,29 @@ enum ChargedMenuCommandKind
     CHARGED_MENU_CURSORS_ON_TOP = 17, // the game hands its players' cursors over (`value` 1) for the host to
                                       // draw over its own things on the game's menus (the community's
                                       // badge), its menus left as they are; or draws them (0)
+    CHARGED_MENU_GAME_STATS = 18, // before CHARGED_MENU_GAME_RESULTS: a team's stats for its results screen,
+                                  // side and part in `which` (side * 2 + part), the part in `value`
+                                  // (ChargedMenuGameStatsPart0/1); without all four parts it shows noughts
 };
+
+#ifdef __cplusplus
+// A team's stats on the game's results screen in the values of its two
+// CHARGED_MENU_GAME_STATS commands, each number as far as it fits: part 0 its
+// shots on goal, Skillshots tried, hits and steals, a byte each; part 1 its
+// Mega Strikes tried and scored, a byte each, and the tenths of a second it
+// had the ball (from hundredths) in the high 16 bits.
+inline unsigned ChargedMenuStatByte(int n) { return unsigned(n < 0 ? 0 : n > 255 ? 255 : n); }
+inline int ChargedMenuGameStatsPart0(int shots_on_goal, int skillshots, int hits, int steals)
+{
+    return int(ChargedMenuStatByte(shots_on_goal) | ChargedMenuStatByte(skillshots) << 8
+               | ChargedMenuStatByte(hits) << 16 | ChargedMenuStatByte(steals) << 24);
+}
+inline int ChargedMenuGameStatsPart1(int mega_strikes, int mega_strike_goals, int possession)
+{
+    const unsigned tenths = possession < 0 ? 0u : possession / 10 > 0xFFFF ? 0xFFFFu : unsigned(possession / 10);
+    return int(ChargedMenuStatByte(mega_strikes) | ChargedMenuStatByte(mega_strike_goals) << 8 | tenths << 16);
+}
+#endif
 
 // The trophy room: the front end's camera on the trophy of the game's cut
 // online tournament (its fe_presentation script, as NetTournManager calls it),

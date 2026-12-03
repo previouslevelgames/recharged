@@ -1,6 +1,8 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -25,14 +27,25 @@ enum class BracketSetState
     Done,
 };
 
+// A team's numbers on the game's results screen besides its goals: shots on
+// goal, Skillshots tried, hits, steals, Mega Strikes tried and scored, and
+// the hundredths of a second it had the ball.
+struct BracketTeamStats
+{
+    int shots_on_goal = 0, skillshots = 0, hits = 0, steals = 0, mega_strikes = 0, mega_strike_goals = 0;
+    int possession = 0;
+};
+
 // A game a set played: its line under the bracket, and what the game's
-// results screen shows of it (the captains, eTeamID, and the goals, home
-// first).
+// results screen shows of it (the captains, eTeamID, the goals and the
+// teams' stats, home first). A game reported without stats (before
+// Recharged sent them) has no results screen: its line only.
 struct BracketGame
 {
     std::string text;
     int captains[2] = {-1, -1};
     int goals[2] = {0, 0};
+    std::optional<std::array<BracketTeamStats, 2>> stats;
 };
 
 struct BracketSet
