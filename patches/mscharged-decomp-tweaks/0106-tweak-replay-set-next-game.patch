@@ -1,0 +1,50 @@
+From: mscharged-port
+Subject: Tweak: a watched set's next game starts from the title
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A spectator watches a set's games one after the other in one window. When a
+game's replay has played and the set's next game arrives, the port leaves the
+finished match through the game's own FrontEnd::ReturnToFE (as the network
+error popup and the idle reset of the show build do). The front end's
+loading then goes back to the title instead of the main menu, as it does for
+the demo match, and the title starts the next replay's match as it started
+the first (tweak patch 0071). The mode stays the replay's.
+
+Without a waiting game (anything but a watched set) the front end goes where
+it always went.
+
+diff --git a/include/mscharged_replay.h b/include/mscharged_replay.h
+index 12e2852..0008214 100644
+--- a/include/mscharged_replay.h
++++ b/include/mscharged_replay.h
+@@ -77,6 +77,9 @@ float mscharged_tweak_replay_effects_time(float dt);
+ // instead of going to the main menu, once; then, from its update, the start.
+ bool mscharged_tweak_take_replay_start(void);
+ void mscharged_tweak_replay_start_match(void);
++// Leaving a match for the front end: whether a watched set's next game waits
++// (the port handed it over), which the title starts as it started the first.
++bool mscharged_tweak_replay_back_to_title(void);
+ // After the loading chose the difficulty: a recorded match notes it, a replay
+ // sets the recorded one again.
+ void mscharged_tweak_replay_difficulty(void);
+diff --git a/src/Game/AsyncLoading.cpp b/src/Game/AsyncLoading.cpp
+index efbed8c..fa61298 100644
+--- a/src/Game/AsyncLoading.cpp
++++ b/src/Game/AsyncLoading.cpp
+@@ -1737,6 +1737,16 @@ void InitializeFrontEndState2(AsyncLoadingManager* manager)
+             GameSceneManager::Instance()->Push(SCENE_ONLINE_MENU, SCREEN_NOTHING, false);
+             FrontEndPresentation::GetInstance()->Call("TransitionGameToOnlineMainMenu");
+         }
++#if defined(MSCHARGED_TWEAKS)
++        // Port tweak "Match replays": a watched set's game is over and its next
++        // one waits. Back to the title, as the demo match goes back, where the
++        // replay starts it; the mode stays the replay's.
++        else if (mscharged_tweak_replay_back_to_title())
++        {
++            GameSceneManager::Instance()->Push(SCENE_TITLE, SCREEN_NOTHING, false);
++            FrontEndPresentation::GetInstance()->Call("StartTitleScreenSequence");
++        }
++#endif
+         else if (GameInfoManager::Instance()->IsInDemoMode())
+         {
+             GameSceneManager::Instance()->Push(SCENE_TITLE, SCREEN_NOTHING, false);

@@ -1,9 +1,20 @@
 #include "runtime/host_overlay.h"
 
+#include "launcher/fallback_fonts.h"
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+#include "launcher/ui_kit.h"
+#endif
+#include "platform/name_glyphs.h"
 #include "platform/path.h"
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+#include "overlay/flags.h"
+#include "runtime/host_menus.h"
+#endif
 
 #include <aurora/imgui.h>
+#include <aurora/video.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <misc/freetype/imgui_freetype.h>
 
 #include <algorithm>
@@ -17,20 +28,171 @@ namespace mscharged::runtime {
 namespace {
 // Printable ASCII and the multiplication sign of sizes (1920 × 1080).
 constexpr ImWchar kGlyphs[] = {0x0020, 0x007E, 0x00D7, 0x00D7, 0};
+// Messages and the menus show players' names and Recharged's texts: what the
+// font has for them (Latin letters with accents, Greek, Cyrillic), the general
+// punctuation, currency and letterlike symbols; other characters come from
+// the system's fonts.
+constexpr ImWchar kTextGlyphs[] = {0x0020, 0x024F, 0x0370, 0x03FF, 0x0400, 0x052F, 0x2000, 0x206F,
+                                   0x20A0, 0x20CF, 0x2100, 0x214F, 0};
 constexpr ImU32 kNumber = IM_COL32(255, 255, 255, 255);
 constexpr ImU32 kLabel = IM_COL32(211, 215, 221, 255);
 constexpr ImU32 kDivider = IM_COL32(211, 215, 221, 190);
 constexpr ImU32 kShadow = IM_COL32(0, 0, 0, 200);
+constexpr ImU32 kGold = IM_COL32(255, 200, 60, 255); // the plates' edge, a status's title
 // A message stays this long, then fades out over the last part.
 constexpr auto kMessageTime = std::chrono::milliseconds(2500);
 constexpr auto kMessageFade = std::chrono::milliseconds(500);
+// A hint with an end fades out over this long after it.
+constexpr auto kHintFade = std::chrono::milliseconds(1000);
 // Fade steps: the overlay is rebuilt once per step, not every frame.
-constexpr int kOpacitySteps = 8;
+constexpr int kOpacitySteps = 16;
+// The community's badge fades in over this long.
+constexpr auto kCommunityFade = std::chrono::milliseconds(300);
+// The catch-up screen's score, in message sizes.
+constexpr float kCatchUpScoreScale = 2.0f;
+// The scorebug's names and games won, in message sizes; a name is cut to
+// this many message sizes.
+constexpr float kScorebugNameScale = 1.35f, kScorebugNumberScale = 1.8f, kScorebugNameWidth = 12.0f;
+// The results screen's names, captains and stats' labels, games won and
+// stats, and score, in message sizes.
+constexpr float kResultsNameScale = 2.0f, kResultsRowScale = 1.2f, kResultsNumberScale = 2.0f,
+                kResultsScoreScale = 5.5f;
+// Each of its pages shows this long; its parts fly in over the page's first
+// moments (one after the other) and it fades out over its last.
+constexpr double kResultsPage = 10.0, kResultsEnter = 0.45, kResultsStagger = 0.08, kResultsLeave = 0.35;
 
 ImU32 WithAlpha(ImU32 color, int opacity)
 {
     const auto alpha = (color >> IM_COL32_A_SHIFT) & 0xFF;
     return (color & ~IM_COL32_A_MASK) | (ImU32(alpha * opacity / kOpacitySteps) << IM_COL32_A_SHIFT);
+}
+
+// How far below the top of a line of `font`'s text at `pixels` the middle of
+// its capitals lies. A name, a number and a flag side by side centre on one
+// line through that: placed by their line boxes, the letters stand above a
+// flag's middle.
+float CapitalsMiddle(ImFont* font, float pixels)
+{
+    const ImFontGlyph* glyph = font ? font->FindGlyphNoFallback('H') : nullptr;
+    if (!glyph || font->FontSize <= 0) return pixels * 0.5f;
+    return (glyph->Y0 + glyph->Y1) * 0.5f * pixels / font->FontSize;
+}
+
+// A plate in the look of Recharged's menus for a message or the hint: dark
+// glass with a soft shadow and a gold edge at its left.
+void Plate(ImDrawList* draw, ImVec2 min, ImVec2 max, float size, int opacity)
+{
+    const float round = std::round(size * 0.3f), edge = std::max(2.0f, std::round(size * 0.16f));
+    const float drop = std::max(1.0f, std::round(size * 0.12f));
+    draw->AddRectFilled({min.x, min.y + drop}, {max.x, max.y + drop}, WithAlpha(IM_COL32(0, 0, 0, 110), opacity), round);
+    draw->AddRectFilled(min, max, WithAlpha(IM_COL32(18, 20, 26, 215), opacity), round);
+    draw->AddRect(min, max, WithAlpha(IM_COL32(255, 255, 255, 34), opacity), round, 0, 1.0f);
+    draw->AddRectFilled(min, {min.x + edge, max.y}, WithAlpha(kGold, opacity), round,
+                        ImDrawFlags_RoundCornersLeft);
+}
+
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+// The badge's orange, the game's menus' (lighter at its top, under the pointer
+// lighter still).
+constexpr ImU32 kBadgeOrange = IM_COL32(220, 96, 3, 255);
+constexpr ImU32 kBadgeOrangeTop = IM_COL32(255, 146, 46, 255);
+constexpr ImU32 kBadgeOrangeLit = IM_COL32(255, 170, 80, 255);
+
+// The community's badge: Discord's logo in white on a round orange badge
+// (lighter at its top) with a soft shadow and a dark rim; under the pointer it
+// grows a little, an orange glow fades out around it and its rim turns gold,
+// the menus' sign for what the pointer is on.
+void CommunityBadge(ImDrawList* draw, const OverlayBadgeLayout& badge, bool hover, int opacity)
+{
+    const float grow = hover ? std::round(badge.radius * 0.08f) : 0.0f;
+    const float radius = badge.radius + grow;
+    const ImVec2 centre{badge.centre_x, badge.centre_y};
+    const float drop = std::max(1.0f, std::round(badge.radius * 0.12f));
+    draw->AddCircleFilled({centre.x, centre.y + drop}, radius, WithAlpha(IM_COL32(0, 0, 0, 120), opacity), 48);
+    if (hover) {
+        // A band from the badge's edge out, its orange fading to nothing.
+        constexpr int kSegments = 64;
+        const float outer = radius * 1.55f;
+        const ImU32 inner = WithAlpha(IM_COL32(255, 150, 40, 150), opacity), clear = inner & ~IM_COL32_A_MASK;
+        const ImVec2 white = draw->_Data->TexUvWhitePixel;
+        draw->PrimReserve(kSegments * 6, kSegments * 2);
+        const auto first = ImDrawIdx(draw->_VtxCurrentIdx);
+        for (int n = 0; n < kSegments; ++n) {
+            const float angle = float(n) * 6.2831853f / float(kSegments), c = std::cos(angle), s = std::sin(angle);
+            draw->PrimWriteVtx({centre.x + c * radius * 0.96f, centre.y + s * radius * 0.96f}, white, inner);
+            draw->PrimWriteVtx({centre.x + c * outer, centre.y + s * outer}, white, clear);
+        }
+        for (int n = 0; n < kSegments; ++n) {
+            const auto in = ImDrawIdx(first + n * 2), out = ImDrawIdx(in + 1);
+            const auto nextIn = ImDrawIdx(first + (n + 1) % kSegments * 2), nextOut = ImDrawIdx(nextIn + 1);
+            draw->PrimWriteIdx(in);
+            draw->PrimWriteIdx(out);
+            draw->PrimWriteIdx(nextOut);
+            draw->PrimWriteIdx(in);
+            draw->PrimWriteIdx(nextOut);
+            draw->PrimWriteIdx(nextIn);
+        }
+    }
+    const int first = draw->VtxBuffer.Size;
+    draw->AddCircleFilled(centre, radius, WithAlpha(IM_COL32_WHITE, opacity), 48);
+    ImGui::ShadeVertsLinearColorGradientKeepAlpha(draw, first, draw->VtxBuffer.Size, {centre.x, centre.y - radius},
+                                                 {centre.x, centre.y + radius},
+                                                 hover ? kBadgeOrangeLit : kBadgeOrangeTop, kBadgeOrange);
+    const float rim = std::max(1.0f, std::round(badge.radius * (hover ? 0.12f : 0.06f)));
+    draw->AddCircle(centre, radius - rim * 0.5f, hover ? WithAlpha(kGold, opacity)
+                                                       : WithAlpha(IM_COL32(120, 40, 0, 150), opacity), 48, rim);
+    // Discord's own symbol (its eyes are holes: the badge shows through them).
+    launcher::DrawDiscordMark(draw, centre, radius * 1.16f, WithAlpha(IM_COL32_WHITE, opacity));
+}
+#endif
+
+// The width of a key's glyph (KeyGlyph) at text size `size`.
+float KeyGlyphWidth(ImFont* font, float size, const std::string& key)
+{
+    const float height = std::round(size * 1.45f);
+    if (key == "HOME") return height;
+    return std::max(height, std::round(font->CalcTextSizeA(size * 0.82f, FLT_MAX, 0, key.c_str()).x + size * 0.9f));
+}
+
+// A key as the player presses it, left-aligned at `at` and centred on
+// `middle`: the Wii Remote's round HOME button with its house; else a key of
+// the keyboard, with depth, its name on its top face.
+void KeyGlyph(ImDrawList* draw, ImFont* font, float size, float x, float middle, const std::string& key,
+              int opacity = kOpacitySteps)
+{
+    const auto color = [opacity](ImU32 value) { return WithAlpha(value, opacity); };
+    const float height = std::round(size * 1.45f), width = KeyGlyphWidth(font, size, key);
+    const float top = std::round(middle - height * 0.5f), bottom = top + height;
+    if (key == "HOME")
+    {
+        const ImVec2 centre{x + height * 0.5f, middle};
+        const float radius = height * 0.5f;
+        draw->AddCircleFilled({centre.x, centre.y + size * 0.08f}, radius, color(IM_COL32(0, 0, 0, 120)), 32);
+        draw->AddCircleFilled(centre, radius, color(IM_COL32(150, 156, 166, 255)), 32);
+        draw->AddCircleFilled(centre, radius * 0.86f, color(IM_COL32(236, 238, 242, 255)), 32);
+        // The house: its roof and its body, in the Remote's blue.
+        const float w = radius * 0.95f, h = radius * 0.8f;
+        const ImU32 blue = color(IM_COL32(52, 118, 210, 255));
+        const float roof = centre.y - h * 0.08f, ground = centre.y + h * 0.5f;
+        draw->AddTriangleFilled({centre.x - w * 0.6f, roof}, {centre.x, centre.y - h * 0.62f},
+                                {centre.x + w * 0.6f, roof}, blue);
+        draw->AddRectFilled({centre.x - w * 0.38f, roof - 0.5f}, {centre.x + w * 0.38f, ground}, blue);
+        draw->AddRectFilled({centre.x - w * 0.1f, centre.y + h * 0.12f}, {centre.x + w * 0.1f, ground},
+                            color(IM_COL32(236, 238, 242, 255)));
+        return;
+    }
+    const float round = std::round(size * 0.28f), lip = std::max(2.0f, std::round(size * 0.2f));
+    draw->AddRectFilled({x, top + size * 0.08f}, {x + width, bottom + size * 0.08f}, color(IM_COL32(0, 0, 0, 120)),
+                        round);
+    draw->AddRectFilled({x, top}, {x + width, bottom}, color(IM_COL32(30, 33, 40, 255)), round);
+    const ImU32 light = color(IM_COL32(86, 91, 102, 255)), dark = color(IM_COL32(60, 64, 73, 255));
+    draw->AddRectFilledMultiColor({x + 2, top + 2}, {x + width - 2, bottom - lip}, light, light, dark, dark);
+    draw->AddRect({x, top}, {x + width, bottom}, color(IM_COL32(150, 156, 168, 200)), round, 0, 1.0f);
+    const float text = size * 0.82f;
+    const ImVec2 measured = font->CalcTextSizeA(text, FLT_MAX, 0, key.c_str());
+    draw->AddText(font, text, {std::round(x + (width - measured.x) * 0.5f),
+                               std::round(top + (height - lip - measured.y) * 0.5f + 1.0f)},
+                  color(IM_COL32(250, 250, 250, 255)), key.c_str());
 }
 } // namespace
 
@@ -42,9 +204,23 @@ HostOverlay::HostOverlay(const std::filesystem::path& font, std::optional<Overla
     if (input) fontData_.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
     if (fontData_.empty())
         std::fprintf(stderr, "Host overlay: font %s unavailable; using the built-in font.\n", PathUtf8(font).c_str());
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    // The UI kit's own pictures (Discord's logo) as Aurora's textures.
+    launcher::SetTextureMaker(
+        [](void*, int width, int height, const unsigned char* rgba) {
+            return aurora_imgui_add_texture(std::uint32_t(width), std::uint32_t(height), rgba);
+        },
+        nullptr);
+#endif
 }
 
-HostOverlay::~HostOverlay() { aurora_imgui_clear_overlay(); }
+HostOverlay::~HostOverlay()
+{
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    launcher::SetTextureMaker(nullptr, nullptr);
+#endif
+    aurora_imgui_clear_overlay();
+}
 
 void HostOverlay::SetRate(double rate) { value_ = OverlayNumber(rate, 999); }
 
@@ -56,12 +232,43 @@ void HostOverlay::ShowMessage(std::string text, Clock::time_point now)
     messageShown_ = now;
 }
 
-void HostOverlay::BuildFonts(float size)
+void HostOverlay::SetMenus(HostMenus* menus) { menus_ = menus; }
+
+void HostOverlay::SetPerformance(std::optional<OverlayCorner> corner)
+{
+    performance_ = corner;
+    if (performance_ && !usage_) usage_.emplace();
+    else if (!performance_) usage_.reset();
+}
+
+void HostOverlay::SetHint(std::optional<Hint> hint) { hint_ = std::move(hint); }
+
+void HostOverlay::SetStatus(std::optional<Status> status) { status_ = std::move(status); }
+
+void HostOverlay::SetStatusHover(bool hover) { statusHover_ = hover; }
+
+void HostOverlay::SetCommunity(std::optional<Community> community, Clock::time_point now)
+{
+    if (community && !community_) communitySince_ = now;
+    community_ = std::move(community);
+}
+
+void HostOverlay::SetCommunityHover(bool hover) { communityHover_ = hover; }
+
+void HostOverlay::SetCatchUp(std::optional<CatchUp> catchUp) { catchUp_ = std::move(catchUp); }
+
+void HostOverlay::SetScorebug(std::optional<Scorebug> scorebug) { scorebug_ = std::move(scorebug); }
+
+void HostOverlay::SetResults(std::optional<Results> results) { results_ = std::move(results); }
+
+void HostOverlay::BuildFonts(float size, float menuScale)
 {
     ImGuiIO& io = ImGui::GetIO();
     for (;;) {
         io.Fonts->Clear();
         io.Fonts->Flags |= ImFontAtlasFlags_NoMouseCursors;
+        // Names and texts may need characters the font lacks: from the system's fonts.
+        launcher::PrepareNameGlyphs();
         ImFontConfig config;
         config.FontDataOwnedByAtlas = false;
         config.FontBuilderFlags = ImGuiFreeTypeBuilderFlags_LightHinting;
@@ -71,10 +278,36 @@ void HostOverlay::BuildFonts(float size)
             return io.Fonts->AddFontFromMemoryTTF(fontData_.data(), static_cast<int>(fontData_.size()), pixels,
                                                   &config, kGlyphs);
         };
+        const auto addText = [&](float pixels) {
+            config.SizePixels = pixels;
+            if (fontData_.empty()) return io.Fonts->AddFontDefault(&config);
+            ImFont* font = io.Fonts->AddFontFromMemoryTTF(fontData_.data(), static_cast<int>(fontData_.size()),
+                                                          pixels, &config, kTextGlyphs);
+            if (font) launcher::MergeNameGlyphs(*io.Fonts, pixels);
+            return font;
+        };
         label_ = add(size);
-        messageFont_ = add(MessageFontSize(size));
+        messageFont_ = addText(MessageFontSize(size));
+        catchUpFont_ = addText(std::round(MessageFontSize(size) * kCatchUpScoreScale));
+        scorebugName_ = addText(std::round(MessageFontSize(size) * kScorebugNameScale));
+        resultsRow_ = addText(std::round(MessageFontSize(size) * kResultsRowScale));
         config.FontBuilderFlags |= ImGuiFreeTypeBuilderFlags_Bold;
+        resultsName_ = addText(std::round(MessageFontSize(size) * kResultsNameScale));
         number_ = add(size);
+        scorebugNumber_ = add(std::round(MessageFontSize(size) * kScorebugNumberScale));
+        resultsNumber_ = add(std::round(MessageFontSize(size) * kResultsNumberScale));
+        resultsScore_ = add(std::round(MessageFontSize(size) * kResultsScoreScale));
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+        // Recharged's menus' (when there are any), at the size they draw
+        // them (a lit plate's a little larger than the rest).
+        menuFonts_ = {};
+        if (menuScale > 0.0f) {
+            menuFonts_.title = addText(std::round(ui::kTitleSize * menuScale));
+            menuFonts_.plate = addText(std::round(ui::kPlateSize * ui::kLitPlateScale * menuScale));
+            menuFonts_.row = addText(std::round(ui::kRowSize * menuScale));
+            menuFonts_.small = addText(std::round(ui::kSmallSize * menuScale));
+        }
+#endif
         if (io.Fonts->Build() || fontData_.empty()) break;
         std::fprintf(stderr, "Host overlay: unreadable font; using the built-in font.\n");
         fontData_.clear();
@@ -82,6 +315,463 @@ void HostOverlay::BuildFonts(float size)
     // Waits for presentations that still show the previous atlas.
     aurora_imgui_update_overlay_fonts();
     builtSize_ = size;
+    builtMenuScale_ = menuScale;
+}
+
+void HostOverlay::DrawCatchUp(const CatchUp& catchUp, std::uint32_t surface_width, std::uint32_t surface_height,
+                              float size)
+{
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    const float width = float(surface_width), height = float(surface_height);
+    // The match draws nothing behind it: a dark screen in the menus' colours.
+    draw->AddRectFilledMultiColor({0, 0}, {width, height}, IM_COL32(18, 22, 32, 255), IM_COL32(18, 22, 32, 255),
+                                  IM_COL32(8, 9, 14, 255), IM_COL32(8, 9, 14, 255));
+    const float titleSize = std::round(size * 0.9f), scoreSize = std::round(size * kCatchUpScoreScale);
+    const float gap = std::round(size * 0.9f), barHeight = std::max(4.0f, std::round(size * 0.35f));
+    const float barWidth = std::round(std::min(width * 0.6f, size * 26.0f));
+    const auto measure = [&](ImFont* font, float pixels, const std::string& text) {
+        return font->CalcTextSizeA(pixels, FLT_MAX, 0, text.c_str());
+    };
+    const ImVec2 title = measure(messageFont_, titleSize, catchUp.title);
+    const ImVec2 score = catchUp.score.empty() ? ImVec2{0, 0} : measure(catchUpFont_, scoreSize, catchUp.score);
+    const ImVec2 progress = measure(messageFont_, size, catchUp.progress);
+    const float total = title.y + (catchUp.score.empty() ? 0 : gap + score.y) + gap * 1.4f + barHeight + gap * 0.7f
+                      + progress.y;
+    float y = std::round((height - total) * 0.5f);
+    const auto centred = [&](ImFont* font, float pixels, const ImVec2& extent, ImU32 colour, const std::string& text) {
+        const float x = std::round((width - extent.x) * 0.5f);
+        draw->AddText(font, pixels, {x + 1, y + 1}, kShadow, text.c_str());
+        draw->AddText(font, pixels, {x, y}, colour, text.c_str());
+        y += extent.y;
+    };
+    centred(messageFont_, titleSize, title, kGold, catchUp.title);
+    if (!catchUp.score.empty()) {
+        y += gap;
+        centred(catchUpFont_, scoreSize, score, kNumber, catchUp.score);
+    }
+    y += gap * 1.4f;
+    // The bar: how far it got towards the live match.
+    const float left = std::round((width - barWidth) * 0.5f), round = barHeight * 0.5f;
+    draw->AddRectFilled({left, y}, {left + barWidth, y + barHeight}, IM_COL32(255, 255, 255, 40), round);
+    const float filled = std::round(barWidth * float(std::clamp(catchUp.percent, 0, 100)) / 100.0f);
+    if (filled > 0) draw->AddRectFilled({left, y}, {left + std::max(filled, barHeight), y + barHeight}, kGold, round);
+    y += barHeight + gap * 0.7f;
+    centred(messageFont_, size, progress, kLabel, catchUp.progress);
+}
+
+void HostOverlay::DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_width, std::uint32_t surface_height,
+                               float size)
+{
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    const float width = float(surface_width), height = float(surface_height);
+    const float nameSize = std::round(size * kScorebugNameScale), numberSize = std::round(size * kScorebugNumberScale);
+    const float captionSize = std::round(size * 0.85f);
+    const float pad = std::round(size * 0.8f), gap = std::round(size * 0.55f);
+    const float rowHeight = std::round(size * 2.7f), round = std::round(size * 0.35f);
+    const float edge = std::max(2.0f, std::round(size * 0.16f)), shadow = std::max(1.0f, std::round(size / 12.0f));
+    const float flagHeight = std::round(nameSize * 0.8f), flagWidth = std::round(flagHeight * 4.0f / 3.0f);
+    const auto measure = [](ImFont* font, float pixels, const std::string& text) {
+        return font->CalcTextSizeA(pixels, FLT_MAX, 0, text.c_str()).x;
+    };
+    // A name no wider than kScorebugNameWidth message sizes: longer ones are
+    // cut, whole characters, with an ellipsis.
+    const auto fit = [&](const std::string& name) {
+        const float most = std::round(size * kScorebugNameWidth);
+        if (measure(scorebugName_, nameSize, name) <= most) return name;
+        std::string cut = name;
+        while (!cut.empty() && measure(scorebugName_, nameSize, cut + "\xE2\x80\xA6") > most) {
+            while (!cut.empty() && (static_cast<unsigned char>(cut.back()) & 0xC0) == 0x80) cut.pop_back();
+            if (!cut.empty()) cut.pop_back();
+        }
+        return cut + "\xE2\x80\xA6";
+    };
+    // A country: its flag, else its letters in an outlined box (no atlas, or
+    // none for it).
+    struct Country {
+        float width = 0.0f;
+        bool flag = false;
+        float u0 = 0, v0 = 0, u1 = 0, v1 = 0;
+    };
+    const auto country = [&](const std::string& code) {
+        Country out;
+        if (code.empty()) return out;
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+        if (const int cell = overlay::FlagCell(code); flagAtlas_ && cell >= 0) {
+            const auto uv = overlay::FlagCellUv(cell);
+            out = {flagWidth, true, uv.u0, uv.v0, uv.u1, uv.v1};
+            return out;
+        }
+#endif
+        out.width = std::round(measure(messageFont_, captionSize, code) + captionSize * 0.8f);
+        return out;
+    };
+    const auto drawCountry = [&](const std::string& code, const Country& look, float x, float middle) {
+        const ImVec2 min{x, std::round(middle - flagHeight * 0.5f)}, max{x + look.width, min.y + flagHeight};
+        if (look.flag) {
+            draw->AddImageRounded(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(flagAtlas_)), min, max,
+                                  {look.u0, look.v0}, {look.u1, look.v1}, IM_COL32_WHITE, 2.0f);
+            draw->AddRect(min, max, IM_COL32(255, 255, 255, 40), 2.0f, 0, 1.0f);
+            return;
+        }
+        draw->AddRect(min, max, IM_COL32(240, 240, 240, 150), 3.0f, 0, 1.0f);
+        const float textWidth = measure(messageFont_, captionSize, code);
+        draw->AddText(messageFont_, captionSize,
+                      {std::round(x + (look.width - textWidth) * 0.5f),
+                       std::round(middle - CapitalsMiddle(messageFont_, captionSize))},
+                      kNumber, code.c_str());
+    };
+    const std::string homeName = fit(scorebug.home.name), awayName = fit(scorebug.away.name);
+    const Country homeCountry = country(scorebug.home.country), awayCountry = country(scorebug.away.country);
+    const auto sideWidth = [&](const std::string& name, const Country& look) {
+        return measure(scorebugName_, nameSize, name) + (look.width > 0 ? look.width + gap : 0.0f);
+    };
+    // Both sides as wide as the wider: the middle stays in the picture's middle.
+    const float side =
+        std::ceil(std::max(sideWidth(homeName, homeCountry), sideWidth(awayName, awayCountry)));
+    // The middle: each side's games won in a box, or VS for a single game.
+    const std::string versus = "VS";
+    const float numberBox = std::round(numberSize * 1.35f);
+    const float middleWidth =
+        scorebug.set ? 2 * numberBox : std::round(measure(scorebugNumber_, captionSize * 1.15f, versus) + 2 * gap);
+    const float total = 2 * pad + 2 * side + 4 * gap + middleWidth;
+    const float left = std::round((width - total) * 0.5f), right = left + total;
+    const float bottom = std::round(height - size * 1.3f), top = bottom - rowHeight;
+    const float middle = std::round((top + bottom) * 0.5f);
+    // The caption's tab first: the plate's shadow falls over its foot.
+    const float centre = std::round(width * 0.5f);
+    if (scorebug.set && !scorebug.caption.empty()) {
+        const float tabWidth = std::round(measure(messageFont_, captionSize, scorebug.caption) + 2 * pad);
+        const float tabHeight = std::round(captionSize * 1.75f);
+        const ImVec2 min{std::round(centre - tabWidth * 0.5f), top - tabHeight}, max{min.x + tabWidth, top + round};
+        draw->AddRectFilled(min, max, IM_COL32(18, 20, 26, 225), round, ImDrawFlags_RoundCornersTop);
+        draw->AddRect(min, max, IM_COL32(255, 255, 255, 34), round, ImDrawFlags_RoundCornersTop, 1.0f);
+        const float textY = std::round(min.y + (tabHeight - captionSize) * 0.5f);
+        draw->AddText(messageFont_, captionSize, {min.x + pad + 1, textY + 1}, kShadow, scorebug.caption.c_str());
+        draw->AddText(messageFont_, captionSize, {min.x + pad, textY}, kGold, scorebug.caption.c_str());
+    }
+    // The plate: the menus' dark glass, gold at both ends.
+    const float drop = std::max(1.0f, std::round(size * 0.12f));
+    draw->AddRectFilled({left, top + drop}, {right, bottom + drop}, IM_COL32(0, 0, 0, 110), round);
+    draw->AddRectFilled({left, top}, {right, bottom}, IM_COL32(18, 20, 26, 225), round);
+    draw->AddRect({left, top}, {right, bottom}, IM_COL32(255, 255, 255, 34), round, 0, 1.0f);
+    draw->AddRectFilled({left, top}, {left + edge, bottom}, kGold, round, ImDrawFlags_RoundCornersLeft);
+    draw->AddRectFilled({right - edge, top}, {right, bottom}, kGold, round, ImDrawFlags_RoundCornersRight);
+    // The middle, darker.
+    const float middleLeft = std::round(centre - middleWidth * 0.5f), middleRight = middleLeft + middleWidth;
+    draw->AddRectFilled({middleLeft, top}, {middleRight, bottom}, IM_COL32(6, 7, 10, 235));
+    if (scorebug.set) {
+        draw->AddLine({centre, top + std::round(rowHeight * 0.22f)}, {centre, bottom - std::round(rowHeight * 0.22f)},
+                      IM_COL32(255, 255, 255, 60), 1.0f);
+        const auto wins = [&](int count, int other, float boxLeft) {
+            const std::string text = std::to_string(count);
+            const float x = std::round(boxLeft + (numberBox - measure(scorebugNumber_, numberSize, text)) * 0.5f);
+            const float y = std::round(middle - CapitalsMiddle(scorebugNumber_, numberSize));
+            draw->AddText(scorebugNumber_, numberSize, {x + shadow, y + shadow}, kShadow, text.c_str());
+            // The side ahead in the set in gold.
+            draw->AddText(scorebugNumber_, numberSize, {x, y}, count > other ? kGold : kNumber, text.c_str());
+        };
+        wins(scorebug.home.wins, scorebug.away.wins, middleLeft);
+        wins(scorebug.away.wins, scorebug.home.wins, centre);
+    } else {
+        const float vsSize = std::round(captionSize * 1.15f);
+        draw->AddText(scorebugNumber_, vsSize,
+                      {std::round(centre - measure(scorebugNumber_, vsSize, versus) * 0.5f),
+                       std::round(middle - CapitalsMiddle(scorebugNumber_, vsSize))},
+                      kGold, versus.c_str());
+    }
+    // Each side in the middle of its half, between its gold end and the
+    // middle (a short name beside a long one sits in its half's middle, not
+    // at one end of it): home's flag then name, away's name then flag.
+    const float nameY = std::round(middle - CapitalsMiddle(scorebugName_, nameSize));
+    const auto name = [&](float x, const std::string& text) {
+        draw->AddText(scorebugName_, nameSize, {x + shadow, nameY + shadow}, kShadow, text.c_str());
+        draw->AddText(scorebugName_, nameSize, {x, nameY}, kNumber, text.c_str());
+    };
+    float x = std::round((left + edge + middleLeft - sideWidth(homeName, homeCountry)) * 0.5f);
+    if (homeCountry.width > 0) {
+        drawCountry(scorebug.home.country, homeCountry, x, middle);
+        x += homeCountry.width + gap;
+    }
+    name(x, homeName);
+    x = std::round((middleRight + right - edge - sideWidth(awayName, awayCountry)) * 0.5f);
+    name(x, awayName);
+    if (awayCountry.width > 0)
+        drawCountry(scorebug.away.country, awayCountry, x + measure(scorebugName_, nameSize, awayName) + gap, middle);
+}
+
+namespace {
+// A country of the results screen: its flag from the atlas (overlay/flags.h),
+// else its letters in an outlined box; its width at flag height `height`
+// (0 for none).
+struct CountryMark {
+    float width = 0.0f;
+    bool flag = false;
+    float u0 = 0, v0 = 0, u1 = 0, v1 = 0;
+};
+
+CountryMark MeasureCountry(void* atlas, ImFont* font, float fontSize, const std::string& code, float height)
+{
+    CountryMark mark;
+    if (code.empty()) return mark;
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    if (const int cell = overlay::FlagCell(code); atlas && cell >= 0) {
+        const auto uv = overlay::FlagCellUv(cell);
+        return {std::round(height * 4.0f / 3.0f), true, uv.u0, uv.v0, uv.u1, uv.v1};
+    }
+#else
+    (void)atlas;
+#endif
+    mark.width = std::round(font->CalcTextSizeA(fontSize, FLT_MAX, 0, code.c_str()).x + fontSize * 0.8f);
+    return mark;
+}
+
+void DrawCountryMark(ImDrawList* draw, void* atlas, ImFont* font, float fontSize, const std::string& code,
+                     const CountryMark& mark, float x, float middle, float height, ImU32 tint)
+{
+    if (mark.width <= 0) return;
+    const ImVec2 min{std::round(x), std::round(middle - height * 0.5f)}, max{min.x + mark.width, min.y + height};
+    const ImU32 alpha = tint & IM_COL32_A_MASK;
+    if (mark.flag) {
+        draw->AddImageRounded(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(atlas)), min, max,
+                              {mark.u0, mark.v0}, {mark.u1, mark.v1}, IM_COL32(255, 255, 255, 0) | alpha, 2.0f);
+        draw->AddRect(min, max, IM_COL32(255, 255, 255, 40 * (alpha >> IM_COL32_A_SHIFT) / 255), 2.0f, 0, 1.0f);
+        return;
+    }
+    draw->AddRect(min, max, IM_COL32(240, 240, 240, 150 * (alpha >> IM_COL32_A_SHIFT) / 255), 3.0f, 0, 1.0f);
+    const float textWidth = font->CalcTextSizeA(fontSize, FLT_MAX, 0, code.c_str()).x;
+    draw->AddText(font, fontSize,
+                  {std::round(x + (mark.width - textWidth) * 0.5f), std::round(middle - CapitalsMiddle(font, fontSize))},
+                  tint, code.c_str());
+}
+
+// A colour at `amount` (0..1) of its own opacity.
+ImU32 Faded(ImU32 colour, float amount)
+{
+    const auto alpha = float((colour >> IM_COL32_A_SHIFT) & 0xFF) * std::clamp(amount, 0.0f, 1.0f);
+    return (colour & ~IM_COL32_A_MASK) | (ImU32(std::lround(alpha)) << IM_COL32_A_SHIFT);
+}
+
+// How far a part has come in (0..1), `t` the share of its way, easing out.
+float EaseOut(double t)
+{
+    t = std::clamp(t, 0.0, 1.0);
+    return float(1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t));
+}
+} // namespace
+
+void HostOverlay::DrawResults(const Results& results, std::uint32_t surface_width, std::uint32_t surface_height,
+                              float size, Clock::time_point now)
+{
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    const float width = float(surface_width), height = float(surface_height), centre = std::round(width * 0.5f);
+    const bool motion = results.motion;
+    const double elapsed = std::max(0.0, std::chrono::duration<double>(now - results.since).count());
+    const int pages = 1 + (results.stats.empty() ? 0 : 1) + (results.games.empty() ? 0 : 1);
+    const int pageIndex = int(elapsed / kResultsPage) % pages;
+    // The page shown: the score, the stats, then the set (those it has).
+    const int page = pageIndex == 0 ? 0 : pageIndex == 1 && !results.stats.empty() ? 1 : 2;
+    const double into = std::fmod(elapsed, kResultsPage);
+    // The screen comes up over a moment; each page's parts after one another.
+    const float screen = motion ? EaseOut(elapsed / 0.5) : 1.0f;
+    const float head = motion ? EaseOut((elapsed - 0.1) / kResultsEnter) : 1.0f;
+    const float leaving = motion && pages > 1 && into > kResultsPage - kResultsLeave
+        ? float((kResultsPage - into) / kResultsLeave) : 1.0f;
+    const auto part = [&](int n) {
+        return (motion ? EaseOut((into - 0.15 - n * kResultsStagger) / kResultsEnter) : 1.0f) * leaving;
+    };
+    const float nameSize = std::round(size * kResultsNameScale), rowSize = std::round(size * kResultsRowScale);
+    const float numberSize = std::round(size * kResultsNumberScale), scoreSize = std::round(size * kResultsScoreScale);
+    const float titleSize = std::round(size * 1.1f), shadow = std::max(1.0f, std::round(size / 12.0f));
+    const float gap = std::round(size * 0.6f), slide = size * 5.0f;
+    const auto measure = [](ImFont* font, float pixels, const std::string& value) {
+        return font->CalcTextSizeA(pixels, FLT_MAX, 0, value.c_str()).x;
+    };
+    const auto text = [&](ImFont* font, float pixels, float x, float y, ImU32 colour, const std::string& value,
+                          float amount) {
+        if (value.empty() || amount <= 0.0f) return;
+        draw->AddText(font, pixels, {std::round(x) + shadow, std::round(y) + shadow}, Faded(kShadow, amount),
+                      value.c_str());
+        draw->AddText(font, pixels, {std::round(x), std::round(y)}, Faded(colour, amount), value.c_str());
+    };
+    const auto centred = [&](ImFont* font, float pixels, float x, float y, ImU32 colour, const std::string& value,
+                             float amount) { text(font, pixels, x - measure(font, pixels, value) * 0.5f, y, colour, value, amount); };
+    // A name no wider than `most`: longer ones cut, whole characters, with an ellipsis.
+    const auto fit = [&](const std::string& name, float most) {
+        if (measure(resultsName_, nameSize, name) <= most) return name;
+        std::string cut = name;
+        while (!cut.empty() && measure(resultsName_, nameSize, cut + "\xE2\x80\xA6") > most) {
+            while (!cut.empty() && (static_cast<unsigned char>(cut.back()) & 0xC0) == 0x80) cut.pop_back();
+            if (!cut.empty()) cut.pop_back();
+        }
+        return cut + "\xE2\x80\xA6";
+    };
+
+    // The background: the menus' dark colours, a faint gold line under the players.
+    const ImU32 top = Faded(IM_COL32(22, 27, 40, 255), screen), bottom = Faded(IM_COL32(7, 8, 12, 255), screen);
+    draw->AddRectFilledMultiColor({0, 0}, {width, height}, top, top, bottom, bottom);
+
+    // The title.
+    centred(messageFont_, titleSize, centre, std::round(height * 0.07f) - (1.0f - head) * size, kGold, results.title,
+            head);
+
+    // The players: a plate across, each side's flag and name in the middle
+    // of its half, between them the games each won (a set) or VS.
+    const float flagHeight = std::round(nameSize * 0.8f);
+    const float captionSize = std::round(size * 0.85f);
+    const std::string homeName = fit(results.home.name, width * 0.3f), awayName = fit(results.away.name, width * 0.3f);
+    const CountryMark homeMark = MeasureCountry(flagAtlas_, messageFont_, captionSize, results.home.country, flagHeight);
+    const CountryMark awayMark = MeasureCountry(flagAtlas_, messageFont_, captionSize, results.away.country, flagHeight);
+    const auto sideWidth = [&](const std::string& name, const CountryMark& mark) {
+        return measure(resultsName_, nameSize, name) + (mark.width > 0 ? mark.width + gap : 0.0f);
+    };
+    const float side = std::ceil(std::max(sideWidth(homeName, homeMark), sideWidth(awayName, awayMark)));
+    const float numberBox = std::round(numberSize * 1.5f);
+    const std::string versus = "VS";
+    const float middleWidth = results.set ? 2 * numberBox : std::round(measure(resultsNumber_, numberSize, versus) + 3 * gap);
+    const float pad = std::round(size * 1.2f), rowHeight = std::round(nameSize * 2.0f);
+    const float plateHalf = std::round(middleWidth * 0.5f + 3 * gap + side + pad);
+    const float plateMiddle = std::round(height * 0.2f);
+    const float plateTop = plateMiddle - rowHeight * 0.5f, plateBottom = plateTop + rowHeight;
+    const float round = std::round(size * 0.4f), edge = std::max(2.0f, std::round(size * 0.18f));
+    {
+        const float grow = (1.0f - head) * size * 3.0f; // the plate opens out from the middle
+        const float left = centre - plateHalf + grow, right = centre + plateHalf - grow;
+        draw->AddRectFilled({left, plateTop + shadow * 2}, {right, plateBottom + shadow * 2}, Faded(IM_COL32(0, 0, 0, 110), head), round);
+        draw->AddRectFilled({left, plateTop}, {right, plateBottom}, Faded(IM_COL32(18, 20, 26, 235), head), round);
+        draw->AddRect({left, plateTop}, {right, plateBottom}, Faded(IM_COL32(255, 255, 255, 34), head), round, 0, 1.0f);
+        draw->AddRectFilled({left, plateTop}, {left + edge, plateBottom}, Faded(kGold, head), round, ImDrawFlags_RoundCornersLeft);
+        draw->AddRectFilled({right - edge, plateTop}, {right, plateBottom}, Faded(kGold, head), round, ImDrawFlags_RoundCornersRight);
+        const float middleLeft = std::round(centre - middleWidth * 0.5f);
+        draw->AddRectFilled({middleLeft, plateTop}, {middleLeft + middleWidth, plateBottom}, Faded(IM_COL32(6, 7, 10, 240), head));
+        if (results.set) {
+            draw->AddLine({centre, plateTop + rowHeight * 0.22f}, {centre, plateBottom - rowHeight * 0.22f},
+                          Faded(IM_COL32(255, 255, 255, 60), head), 1.0f);
+            const auto wins = [&](int count, int other, float boxLeft) {
+                const std::string value = std::to_string(count);
+                text(resultsNumber_, numberSize, boxLeft + (numberBox - measure(resultsNumber_, numberSize, value)) * 0.5f,
+                     plateMiddle - CapitalsMiddle(resultsNumber_, numberSize), count > other ? kGold : kNumber, value,
+                     head);
+            };
+            wins(results.home.wins, results.away.wins, middleLeft);
+            wins(results.away.wins, results.home.wins, centre);
+        } else
+            centred(resultsNumber_, numberSize * 0.7f, centre,
+                    plateMiddle - CapitalsMiddle(resultsNumber_, numberSize * 0.7f), kGold, versus, head);
+        // Each side in the middle of its half (between its gold end and the
+        // middle, as the plate stands once open), sliding in from its end.
+        const float nameY = plateMiddle - CapitalsMiddle(resultsName_, nameSize), away = (1.0f - head) * slide;
+        const float plateLeft = centre - plateHalf, plateRight = centre + plateHalf;
+        float x = std::round((plateLeft + edge + middleLeft - sideWidth(homeName, homeMark)) * 0.5f) - away;
+        if (homeMark.width > 0) {
+            DrawCountryMark(draw, flagAtlas_, messageFont_, captionSize, results.home.country, homeMark, x, plateMiddle,
+                            flagHeight, Faded(kNumber, head));
+            x += homeMark.width + gap;
+        }
+        text(resultsName_, nameSize, x, nameY, kNumber, homeName, head);
+        x = std::round((middleLeft + middleWidth + plateRight - edge - sideWidth(awayName, awayMark)) * 0.5f) + away;
+        text(resultsName_, nameSize, x, nameY, kNumber, awayName, head);
+        if (awayMark.width > 0)
+            DrawCountryMark(draw, flagAtlas_, messageFont_, captionSize, results.away.country, awayMark,
+                            x + measure(resultsName_, nameSize, awayName) + gap, plateMiddle, flagHeight,
+                            Faded(kNumber, head));
+    }
+    // The set's winner under them.
+    centred(resultsRow_, rowSize, centre, plateBottom + rowSize * 0.9f, kGold, results.headline, head);
+
+    // The page: its title, then its parts, above the page dots.
+    const float pageTop = std::round(height * 0.38f), pageBottom = std::round(height * 0.885f - size * 1.2f);
+    const std::string& pageTitle = page == 0 ? results.score_title : page == 1 ? results.stats_title : results.set_title;
+    centred(messageFont_, titleSize, centre, pageTop, kLabel, pageTitle, part(0));
+    if (page == 0 && !results.score) {
+        // Before a set's first game: the game to come, large.
+        const float upcomingSize = std::round(scoreSize * 0.6f);
+        const float middle = std::round(height * 0.58f), in = (1.0f - part(1)) * slide;
+        centred(resultsScore_, upcomingSize, centre + in, middle - upcomingSize * 0.58f, kGold, results.upcoming,
+                part(1));
+    } else if (page == 0) {
+        // The last game's score, large, each side's captain under its goals.
+        const float middle = std::round(height * 0.58f);
+        const std::string home = std::to_string(results.home.goals), away = std::to_string(results.away.goals);
+        const float dashWidth = std::round(scoreSize * 0.3f), dashHeight = std::max(3.0f, std::round(scoreSize * 0.07f));
+        const float spread = std::round(scoreSize * 0.3f) + dashWidth * 0.5f;
+        const float homeWidth = measure(resultsScore_, scoreSize, home), awayWidth = measure(resultsScore_, scoreSize, away);
+        const float digits = part(1), captains = part(2);
+        const float scoreY = middle - scoreSize * 0.58f, in = (1.0f - digits) * slide;
+        const float homeX = centre - spread - homeWidth - in, awayX = centre + spread + in;
+        text(resultsScore_, scoreSize, homeX, scoreY, results.home.goals > results.away.goals ? kGold : kNumber, home,
+             digits);
+        text(resultsScore_, scoreSize, awayX, scoreY, results.away.goals > results.home.goals ? kGold : kNumber, away,
+             digits);
+        draw->AddRectFilled({centre - dashWidth * 0.5f, middle - dashHeight * 0.5f},
+                            {centre + dashWidth * 0.5f, middle + dashHeight * 0.5f}, Faded(kLabel, digits), dashHeight * 0.5f);
+        const float captainY = middle + scoreSize * 0.55f + gap - (1.0f - captains) * size;
+        centred(resultsRow_, rowSize, homeX + in + homeWidth * 0.5f, captainY, kLabel, results.home.captain, captains);
+        centred(resultsRow_, rowSize, awayX - in + awayWidth * 0.5f, captainY, kLabel, results.away.captain, captains);
+    } else if (page == 1) {
+        // The stats side by side: each side's number at its end, the label
+        // between them, a bar from the middle for each side's share; the
+        // side ahead in gold. The rows come in from alternate sides.
+        const std::size_t rows = std::min<std::size_t>(results.stats.size(), 9);
+        const float first = pageTop + titleSize * 1.9f;
+        // As much room as the rows have, at most their own height each.
+        const float lineHeight = std::floor(std::min(rowSize * 2.3f, (pageBottom - first) / float(std::max<std::size_t>(rows, 1))));
+        const float half = std::round(std::min(width * 0.36f, size * 21.0f));
+        const float barHeight = std::max(3.0f, std::round(size * 0.22f));
+        for (std::size_t n = 0; n < rows; ++n) {
+            const auto& row = results.stats[n];
+            const float amount = part(1 + int(n)), dx = (1.0f - amount) * slide * (n % 2 ? 1.0f : -1.0f);
+            const float y = first + float(n) * lineHeight;
+            const std::string home = std::to_string(row.home) + (row.percent ? "%" : "");
+            const std::string away = std::to_string(row.away) + (row.percent ? "%" : "");
+            const float valueSize = std::round(numberSize * 0.62f);
+            text(resultsNumber_, valueSize, centre - half + dx, y - valueSize * 0.1f, row.home > row.away ? kGold : kNumber, home, amount);
+            text(resultsNumber_, valueSize, centre + half - measure(resultsNumber_, valueSize, away) + dx, y - valueSize * 0.1f,
+                 row.away > row.home ? kGold : kNumber, away, amount);
+            centred(resultsRow_, rowSize, centre + dx, y, kLabel, row.label, amount);
+            const float barY = y + std::min(rowSize * 1.3f, lineHeight - barHeight - 2.0f), reach = half - gap;
+            const int total = row.home + row.away;
+            const float homeShare = total > 0 ? float(row.home) / float(total) : 0.0f;
+            const float awayShare = total > 0 ? float(row.away) / float(total) : 0.0f;
+            draw->AddRectFilled({centre - reach + dx, barY}, {centre + reach + dx, barY + barHeight},
+                                Faded(IM_COL32(255, 255, 255, 26), amount), barHeight * 0.5f);
+            const float grow = amount; // the bars grow out from the middle as the row comes in
+            if (homeShare > 0)
+                draw->AddRectFilled({centre - 1 - reach * homeShare * grow + dx, barY}, {centre - 1 + dx, barY + barHeight},
+                                    Faded(row.home > row.away ? kGold : IM_COL32(235, 238, 244, 200), amount), barHeight * 0.5f);
+            if (awayShare > 0)
+                draw->AddRectFilled({centre + 1 + dx, barY}, {centre + 1 + reach * awayShare * grow + dx, barY + barHeight},
+                                    Faded(row.away > row.home ? kGold : IM_COL32(235, 238, 244, 200), amount), barHeight * 0.5f);
+        }
+    } else {
+        // The set's games: which game, each side's goals at its side, the
+        // winner's in gold.
+        const std::size_t games = std::min<std::size_t>(results.games.size(), 9);
+        const float first = pageTop + titleSize * 2.2f;
+        const float lineHeight = std::floor(std::min(numberSize * 1.35f,
+                                                     (pageBottom - first) / float(std::max<std::size_t>(games, 1))));
+        const float half = std::round(std::min(width * 0.2f, size * 11.0f));
+        for (std::size_t n = 0; n < games; ++n) {
+            const auto& game = results.games[n];
+            const float amount = part(1 + int(n)), dy = (1.0f - amount) * size * 1.5f;
+            const float y = first + float(n) * lineHeight + dy;
+            centred(resultsRow_, rowSize, centre, y + (numberSize - rowSize) * 0.35f, kLabel, game.label, amount);
+            const std::string home = std::to_string(game.home), away = std::to_string(game.away);
+            text(resultsNumber_, numberSize, centre - half - measure(resultsNumber_, numberSize, home), y,
+                 game.home > game.away ? kGold : kNumber, home, amount);
+            text(resultsNumber_, numberSize, centre + half, y, game.away > game.home ? kGold : kNumber, away, amount);
+        }
+    }
+
+    // Which page shows (dots), and what comes next.
+    if (pages > 1) {
+        const float radius = std::max(2.0f, std::round(size * 0.22f)), step = radius * 4.0f;
+        const float y = std::round(height * 0.885f);
+        for (int n = 0; n < pages; ++n) {
+            const float x = centre + (float(n) - float(pages - 1) * 0.5f) * step;
+            draw->AddCircleFilled({x, y}, radius, Faded(n == pageIndex ? kGold : IM_COL32(255, 255, 255, 70), screen), 16);
+        }
+    }
+    centred(messageFont_, size, centre, std::round(height * 0.92f), kLabel, results.status, screen);
 }
 
 void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_height, Clock::time_point now)
@@ -108,18 +798,105 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         }
         if (opacity == 0) message_.clear();
     }
-    const bool showing = performance_ || opacity > 0;
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    const bool menus = menus_ && menus_->IsShown();
+#else
+    const bool menus = false;
+#endif
+    // The results and catch-up screens cover the corners' hint and status
+    // (the results the catch-up screen too).
+    const std::optional<Results> results = menus ? std::nullopt : results_;
+    const std::optional<CatchUp> catchUp = results ? std::nullopt : catchUp_;
+    std::optional<Hint> hint = menus || catchUp || results ? std::nullopt : hint_;
+    // A hint with an end: full until then, then fading out in steps, then gone.
+    int hintOpacity = kOpacitySteps;
+    if (hint && hint->until) {
+        if (now >= *hint->until + kHintFade) hint.reset();
+        else if (now > *hint->until) {
+            const double left = std::chrono::duration<double, std::milli>(*hint->until + kHintFade - now).count();
+            hintOpacity = std::clamp(int(std::ceil(left * kOpacitySteps / double(kHintFade.count()))), 1, kOpacitySteps);
+        }
+    }
+    const std::optional<Status> status = menus || catchUp || results ? std::nullopt : status_;
+    const std::optional<Scorebug> scorebug = menus || catchUp || results ? std::nullopt : scorebug_;
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    const std::optional<Community> community = menus || catchUp || results ? std::nullopt : community_;
+#else
+    const std::optional<Community> community;
+#endif
+    // The badge's fade-in, in steps, and the game's picture it stands in.
+    int communityOpacity = 0;
+    if (community) {
+        const auto age = now - communitySince_;
+        communityOpacity = age >= kCommunityFade ? kOpacitySteps
+            : std::max(1, int(std::ceil(std::chrono::duration<double>(age).count() * kOpacitySteps
+                                        / std::chrono::duration<double>(kCommunityFade).count())));
+    }
+    std::array<float, 4> picture{0, 0, float(surface_width), float(surface_height)};
+    AuroraVIPresentedGeometry geometry{};
+    if (community && aurora_get_presented_video_geometry(&geometry) && geometry.viewport_width > 0
+        && geometry.viewport_height > 0 && geometry.surface_width == surface_width
+        && geometry.surface_height == surface_height)
+        picture = {geometry.viewport_x, geometry.viewport_y, geometry.viewport_width, geometry.viewport_height};
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    // The game's hands, which it left to the host (over the badge): every
+    // frame, on top of everything.
+    const bool cursors = menus_ && menus_->GameCursorsToDraw();
+#else
+    const bool cursors = false;
+#endif
+    const bool showing = performance_ || opacity > 0 || menus || hint || status || catchUp || scorebug || results
+                      || community || cursors;
+    // The results' page now, and whether its parts move (then every frame).
+    int resultsPage = -1;
+    bool resultsMoving = false;
+    if (results) {
+        const int pages = 1 + (results->stats.empty() ? 0 : 1) + (results->games.empty() ? 0 : 1);
+        const double elapsed = std::max(0.0, std::chrono::duration<double>(now - results->since).count());
+        resultsPage = int(elapsed / kResultsPage) % pages;
+        const double into = std::fmod(elapsed, kResultsPage);
+        resultsMoving = results->motion
+            && (into < kResultsEnter + 12 * kResultsStagger || (pages > 1 && into > kResultsPage - kResultsLeave));
+    }
+    // (Its button is where it was drawn last, until it is drawn no more.)
+    if (!status || status->action.empty()) statusAction_.reset();
+    if (!community) communityArea_.reset();
     if (!showing) {
         if (drawn_) aurora_imgui_clear_overlay();
         drawn_ = false;
         return;
     }
-    if (drawn_ && values == shownValues_ && count == shownCount_ && message_ == shownMessage_ && opacity == shownOpacity_
-        && surface_width == shownWidth_ && surface_height == shownHeight_)
+    // The menus are live: every frame while they show.
+    if (drawn_ && !menus && !shownMenus_ && !cursors && values == shownValues_ && count == shownCount_ && message_ == shownMessage_
+        && opacity == shownOpacity_ && hint == shownHint_ && hintOpacity == shownHintOpacity_
+        && status == shownStatus_ && catchUp == shownCatchUp_
+        && scorebug == shownScorebug_ && flagAtlas_ == shownFlagAtlas_ && statusHover_ == shownStatusHover_
+        && community == shownCommunity_ && communityHover_ == shownCommunityHover_
+        && communityOpacity == shownCommunityOpacity_ && (!community || picture == shownPicture_)
+        && surface_width == shownWidth_
+        && surface_height == shownHeight_ && results == shownResults_ && resultsPage == shownResultsPage_ && !resultsMoving)
         return;
     const auto size = FpsOverlayFontSize(surface_width, surface_height);
-    if (size != builtSize_) BuildFonts(size);
+    // Rebuilt for another size, or for characters of names they lack.
+    // Recharged's menus' fonts: design pixels to the picture's (0: no menus).
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    const float menuScale = menus_ ? float(surface_height) / ui::kDesignHeight : 0.0f;
+#else
+    const float menuScale = 0.0f;
+#endif
+    if (size != builtSize_ || menuScale != builtMenuScale_
+        || platform::NameGlyphsVersion() != launcher::NameGlyphsBuilt())
+        BuildFonts(size, menuScale);
     aurora_imgui_begin_overlay(surface_width, surface_height);
+    // The results or catch-up screen under everything else.
+    if (results) DrawResults(*results, surface_width, surface_height, MessageFontSize(size), now);
+    if (catchUp) DrawCatchUp(*catchUp, surface_width, surface_height, MessageFontSize(size));
+    // The menus first: the performance numbers and messages stay on top.
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    if (menus) menus_->Draw(float(surface_width), float(surface_height), menuFonts_);
+#endif
+    // A watched match's players under the corners' numbers and messages.
+    if (scorebug) DrawScorebug(*scorebug, surface_width, surface_height, MessageFontSize(size));
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     const float shadow = std::max(1.0f, std::round(size / 15.0f));
     std::optional<FpsOverlayLayout> performanceLayout;
@@ -150,22 +927,134 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         }
         performanceLayout = layout;
     }
-    if (opacity > 0) {
-        const float messageSize = MessageFontSize(size);
-        const float width = messageFont_->CalcTextSizeA(messageSize, FLT_MAX, 0, message_.c_str()).x;
-        const bool belowPerformance = performance_ && *performance_ == OverlayCorner::TopLeft;
+    const float messageSize = MessageFontSize(size);
+    const bool belowPerformance = performance_ && *performance_ == OverlayCorner::TopLeft;
+    // The hint: its keys as glyphs (a key of the keyboard, the Wii Remote's
+    // HOME), then its text, on a plate in the menus' look.
+    float below = 0; // how far a message moves down for it
+    const float edge = std::max(2.0f, std::round(messageSize * 0.16f)); // the plates' gold edge
+    if (hint) {
+        const float gap = std::round(messageSize * 0.45f);
+        const auto measure = [&](const std::string& text) {
+            return messageFont_->CalcTextSizeA(messageSize, FLT_MAX, 0, text.c_str()).x;
+        };
+        float width = measure(hint->text) + edge;
+        for (const auto& key : hint->keys) width += KeyGlyphWidth(messageFont_, messageSize, key) + gap;
         const auto layout = LayoutOverlayMessage(surface_width, surface_height, messageSize, width,
                                                  belowPerformance ? &*performanceLayout : nullptr);
-        draw->AddRectFilled({layout.left, layout.top}, {layout.right, layout.bottom},
-                            WithAlpha(IM_COL32(16, 18, 22, 190), opacity), std::round(messageSize * 0.35f));
-        draw->AddText(messageFont_, messageSize, {layout.text_x, layout.text_y}, WithAlpha(kNumber, opacity),
+        const float grow = std::round(messageSize * 0.45f);
+        const float top = layout.top, bottom = layout.bottom + 2 * grow, text_y = layout.text_y + grow;
+        Plate(draw, {layout.left, top}, {layout.right, bottom}, messageSize, hintOpacity);
+        float x = layout.text_x + edge;
+        const float middle = (top + bottom) * 0.5f;
+        for (const auto& key : hint->keys) {
+            KeyGlyph(draw, messageFont_, messageSize, x, middle, key, hintOpacity);
+            x += KeyGlyphWidth(messageFont_, messageSize, key) + gap;
+        }
+        draw->AddText(messageFont_, messageSize, {x, text_y}, WithAlpha(kNumber, hintOpacity), hint->text.c_str());
+        below = bottom - top + std::round(messageSize * 0.4f);
+    }
+    if (opacity > 0) {
+        const float width = messageFont_->CalcTextSizeA(messageSize, FLT_MAX, 0, message_.c_str()).x + edge;
+        auto layout = LayoutOverlayMessage(surface_width, surface_height, messageSize, width,
+                                           belowPerformance ? &*performanceLayout : nullptr);
+        layout.top += below;
+        layout.bottom += below;
+        layout.text_y += below;
+        Plate(draw, {layout.left, layout.top}, {layout.right, layout.bottom}, messageSize, opacity);
+        draw->AddText(messageFont_, messageSize, {layout.text_x + edge, layout.text_y}, WithAlpha(kNumber, opacity),
                       message_.c_str());
     }
+    // The community's badge, bottom right in the game's picture, and while
+    // it is lit its one line on a plate to its left.
+    std::optional<OverlayBadgeLayout> badge;
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    if (community) {
+        const bool bottomRight = performance_ && *performance_ == OverlayCorner::BottomRight;
+        badge = LayoutOverlayBadge(surface_width, surface_height, picture[0], picture[1], picture[2], picture[3],
+                                   bottomRight ? &*performanceLayout : nullptr);
+        const bool lit = communityHover_ && communityOpacity == kOpacitySteps;
+        CommunityBadge(draw, *badge, lit, communityOpacity);
+        communityArea_ = std::array<float, 4>{badge->left, badge->top, badge->right, badge->bottom};
+        if (lit) {
+            const float padding = std::round(messageSize * 0.7f), vertical = std::round(messageSize * 0.5f);
+            const float width =
+                std::ceil(messageFont_->CalcTextSizeA(messageSize, FLT_MAX, 0, community->text.c_str()).x) + edge;
+            const float height = 2 * vertical + std::round(messageSize * 1.1f);
+            const float margin = std::max(8.0f, std::round(FpsOverlayShortSide(surface_width, surface_height) * 0.015f));
+            const float right = badge->left - std::round(badge->radius * 0.6f);
+            const float left = std::max(margin, right - width - 2 * padding);
+            const float top = std::clamp(std::round(badge->centre_y - height * 0.5f), margin,
+                                         std::max(margin, float(surface_height) - margin - height));
+            Plate(draw, {left, top}, {right, top + height}, messageSize, kOpacitySteps);
+            draw->AddText(messageFont_, messageSize, {left + padding + edge, top + vertical}, kNumber,
+                          community->text.c_str());
+        }
+    }
+#endif
+    // The status: its gold title above its text, bottom right; its button
+    // (a gold outline, filled under the mouse) and the hint beside it under
+    // them.
+    if (status) {
+        const float titleSize = std::round(messageSize * 0.78f);
+        const auto measure = [&](float pixels, const std::string& text) {
+            return messageFont_->CalcTextSizeA(pixels, FLT_MAX, 0, text.c_str()).x;
+        };
+        const bool action = !status->action.empty();
+        const float actionSize = titleSize;
+        const float buttonPadding = std::round(actionSize * 0.9f), hintGap = std::round(messageSize * 0.6f);
+        const float buttonWidth = action ? std::ceil(measure(actionSize, status->action)) + 2 * buttonPadding : 0.0f;
+        const float buttonHeight = action ? std::round(actionSize * 1.9f) : 0.0f;
+        const float actionRow = action ? buttonWidth + (status->hint.empty() ? 0.0f
+                                                         : hintGap + measure(titleSize, status->hint))
+                                       : 0.0f;
+        const float width = std::max({measure(titleSize, status->title), measure(messageSize, status->text), actionRow})
+                          + edge;
+        const bool bottomRight = performance_ && *performance_ == OverlayCorner::BottomRight;
+        const auto layout = LayoutOverlayStatus(surface_width, surface_height, messageSize, titleSize, width,
+                                                bottomRight ? &*performanceLayout : nullptr, buttonHeight,
+                                                badge ? &*badge : nullptr);
+        Plate(draw, {layout.left, layout.top}, {layout.right, layout.bottom}, messageSize, kOpacitySteps);
+        draw->AddText(messageFont_, titleSize, {layout.text_x + edge, layout.title_y}, kGold, status->title.c_str());
+        draw->AddText(messageFont_, messageSize, {layout.text_x + edge, layout.text_y}, kNumber, status->text.c_str());
+        if (action) {
+            const ImVec2 min{layout.text_x + edge, layout.action_y};
+            const ImVec2 max{min.x + buttonWidth, min.y + buttonHeight};
+            const float round = std::round(buttonHeight * 0.3f);
+            const float stroke = std::max(1.0f, std::round(actionSize * 0.1f));
+            if (statusHover_) draw->AddRectFilled(min, max, kGold, round);
+            else draw->AddRectFilled(min, max, IM_COL32(255, 255, 255, 18), round);
+            draw->AddRect(min, max, kGold, round, 0, stroke);
+            const float labelY = std::round(min.y + (buttonHeight - actionSize) * 0.5f);
+            draw->AddText(messageFont_, actionSize, {min.x + buttonPadding, labelY},
+                          statusHover_ ? IM_COL32(18, 20, 26, 255) : kNumber, status->action.c_str());
+            if (!status->hint.empty())
+                draw->AddText(messageFont_, titleSize, {max.x + hintGap, labelY}, kLabel, status->hint.c_str());
+            statusAction_ = std::array<float, 4>{min.x, min.y, max.x, max.y};
+        }
+    }
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    if (cursors) menus_->DrawGameCursors(float(surface_width), float(surface_height));
+#endif
     aurora_imgui_end_overlay();
     drawn_ = true;
     shownValues_ = values;
     shownCount_ = count;
     shownMessage_ = message_;
+    shownHint_ = hint;
+    shownHintOpacity_ = hintOpacity;
+    shownStatus_ = status;
+    shownStatusHover_ = statusHover_;
+    shownCommunity_ = community;
+    shownCommunityHover_ = communityHover_;
+    shownCommunityOpacity_ = communityOpacity;
+    shownPicture_ = picture;
+    shownCatchUp_ = catchUp;
+    shownScorebug_ = scorebug;
+    shownResults_ = results;
+    shownResultsPage_ = resultsPage;
+    shownFlagAtlas_ = flagAtlas_;
+    shownMenus_ = menus;
     shownOpacity_ = opacity;
     shownWidth_ = surface_width;
     shownHeight_ = surface_height;

@@ -1,0 +1,47 @@
+From: mscharged-port
+Subject: Menus: the main menu's player points and presses on Recharged's badge
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+Recharged draws its community badge on the main menu (the host's Discord
+badge, issue #189). The main menu takes its player's pointer and press each
+update (SHMainMenu::Update: the front end's controller, A where the pointer
+is); this hands the same event to the module
+(mscharged_tweak_main_menu_pointer), so the badge lights under the player's
+own hand and opens on their A, whatever points: a Wii Remote, a gamepad's
+pointer stick or gyro, or the mouse where it is the player's pointer. The
+menu keeps the event as before: nothing of the game lies under the badge.
+
+diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
+index d7f68b4..f2b9179 100644
+--- a/include/mscharged_tweaks.h
++++ b/include/mscharged_tweaks.h
+@@ -235,6 +235,13 @@ bool mscharged_tweak_menu_scene_hidden(unsigned long scene);
+ bool mscharged_tweak_menu_press_taken(int menu, int button, int pad);
+ // Once a frame (BeginFrameTask): what the host asked the game's menus to do.
+ void mscharged_tweak_menus_frame(void);
++// The main menu's pointer event of the player its menus follow
++// (gFEControllerIndex), as its buttons take it each update: where the
++// player points in front end units (`valid` false: nowhere), and whether
++// they pressed there. The host's own things on the main menu (the
++// community's badge) take them as well (tweak patch 0110); the menu keeps
++// them.
++void mscharged_tweak_main_menu_pointer(int pad, float x, float y, bool valid, bool pressed);
+ // The game's online menu, on top and at rest, waits: Recharged's trophy room
+ // shows the front end's world in its place, and its buttons, its Back and
+ // its friends' invitations do nothing meanwhile.
+diff --git a/src/Game/SH/SHMainMenu.cpp b/src/Game/SH/SHMainMenu.cpp
+index 0d891bd..c844a5a 100644
+--- a/src/Game/SH/SHMainMenu.cpp
++++ b/src/Game/SH/SHMainMenu.cpp
+@@ -284,6 +284,11 @@ void SHMainMenu::Update(float fDeltaT)
+             event.mIndex = pad;
+             event.mPosition = GetPointerPosition(pad, &valid);
+             event.mPressed = g_pFEInput->JustPressed((eFEINPUT_PAD)pad, 0x1E, true, 0);
++#if defined(MSCHARGED_TWEAKS)
++            // Recharged's own things on the main menu (the community's badge)
++            // take the player's pointer and presses as its buttons do.
++            mscharged_tweak_main_menu_pointer(pad, event.mPosition.x, event.mPosition.y, valid != 0, event.mPressed);
++#endif
+             if (mBackButton.UpdateBackButton(event, fDeltaT))
+             {
+                 FEAudio::PlayAnimAudioEvent(0x29267FA1, 0, 0, true);

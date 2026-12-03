@@ -1,0 +1,64 @@
+From: mscharged-port
+Subject: Recharged's trophy room: TOURNAMENT from the main menu cuts behind its doors
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+Recharged's TOURNAMENT from the main menu goes into the trophy room
+(src/platform/trophy_room.cpp) while the game logs in with the player's
+own Mii, its Mii screens unseen (competitive_match.cpp). The camera used
+to fly 2 s straight across the front end's world from the online menu's
+camera to the trophy's looping orbit (trophycentreofgold).
+
+The game's own way out of the main menu (TransitionFromMainMenu) zooms
+into the ball and starts the navigation's doors; their first update calls
+the next transition (gNextFETransition, here
+TransitionMainMenuToOnlineMatch: a cut to the online menu's camera, then
+the Mii list). The game's cup goes on from there with a cut to its hub,
+and the cut tournament (TransitionOnlineMenuToTournament) cut to the
+trophy the same way.
+
+A new hook, mscharged_tweak_fe_transition_called, tells the module which
+transition the navigation called, right after the call: on the way to the
+trophy room, the camera cuts on to the trophy behind the same doors. The
+other transitions go as before.
+
+diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
+index 2776fe0..9664d99 100644
+--- a/include/mscharged_tweaks.h
++++ b/include/mscharged_tweaks.h
+@@ -239,6 +239,10 @@ void mscharged_tweak_menus_frame(void);
+ // shows the front end's world in its place, and its buttons, its Back and
+ // its friends' invitations do nothing meanwhile.
+ bool mscharged_tweak_online_menu_held(void);
++// The navigation called the front end's next transition `name` (behind its
++// doors, gNextFETransition): Recharged's TOURNAMENT from the main menu puts
++// the camera on the trophy room's trophy as the main menu goes online.
++void mscharged_tweak_fe_transition_called(const char* name);
+ // A match of a set started in Recharged's trophy room: the loading scene's
+ // 3D transition plays the cut online tournament's way into its games
+ // (TransitionOnlineTournamentToGame: the captains' holograms before the
+diff --git a/src/Game/SH/SHNavigation.cpp b/src/Game/SH/SHNavigation.cpp
+index f498a05..22e3c34 100644
+--- a/src/Game/SH/SHNavigation.cpp
++++ b/src/Game/SH/SHNavigation.cpp
+@@ -31,6 +31,9 @@
+ #include "Game/FE/fePageControls.h"
+ #include "Game/FE/feInlineHasher.h"
+ #include "Game/FE/feFinder_impl.h"
++#if defined(MSCHARGED_TWEAKS)
++#include "mscharged_tweaks.h"
++#endif
+ 
+ bool sPointerInputEnabled = true;
+ bool sPointerHidden;
+@@ -157,6 +160,11 @@ void SHNavigation::Update(float fDeltaT)
+             mTransitionPending = false;
+             const char* functionName = gNextFETransition.c_str();
+             FrontEndPresentation::GetInstance()->Call(functionName);
++#if defined(MSCHARGED_TWEAKS)
++            // Recharged's TOURNAMENT from the main menu: the camera cuts to
++            // the trophy room behind these doors.
++            mscharged_tweak_fe_transition_called(functionName);
++#endif
+         }
+ 
+         if (mTransition->GetActiveSlide()->m_time >= 0.6f)

@@ -1,0 +1,60 @@
+From: mscharged-port
+Subject: Tweak: a replay's match goes on only with its set's next game
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A replay plays one game: its recording ends with it. In a series (a set's
+games are one series of the game's) the game's post-game would go on by
+itself into the series' next game (RestartSinglePlayerGame, or the
+network rematch's countdown) or leave for the menus, and a spectator saw a
+next game played by nobody. While the match is a replay's, ContinuePostGame
+now hands over to the port: a watched set's next game, once its recording
+came, goes on in the same match as its players' game did (the resets of
+NetworkSession::RematchGame, then the recording's seed and setup,
+PlaybackRecordedGame, and cGame::BeginGame), so it starts from all that the
+match kept from the games before; until then, and after the set's last game,
+the match stays at its end. A next game of another match starts from the
+title (tweak patch 0106).
+
+diff --git a/include/mscharged_replay.h b/include/mscharged_replay.h
+index 0008214..6a0b789 100644
+--- a/include/mscharged_replay.h
++++ b/include/mscharged_replay.h
+@@ -80,6 +80,9 @@ void mscharged_tweak_replay_start_match(void);
+ // Leaving a match for the front end: whether a watched set's next game waits
+ // (the port handed it over), which the title starts as it started the first.
+ bool mscharged_tweak_replay_back_to_title(void);
++// The post-game goes on (ContinuePostGame): whether the match is a replay's,
++// which the port goes on with (a watched set's next game) or keeps at its end.
++bool mscharged_tweak_replay_post_game(void);
+ // After the loading chose the difficulty: a recorded match notes it, a replay
+ // sets the recorded one again.
+ void mscharged_tweak_replay_difficulty(void);
+diff --git a/src/Game/SH/SHPausePostGame.cpp b/src/Game/SH/SHPausePostGame.cpp
+index 0ebd732..e9e6b1a 100644
+--- a/src/Game/SH/SHPausePostGame.cpp
++++ b/src/Game/SH/SHPausePostGame.cpp
+@@ -29,6 +29,9 @@
+ #include "NL/nlString.h"
+ #include "NL/nlFunction.inl"
+ #include "mscharged_tweaks.h"
++#if defined(MSCHARGED_TWEAKS)
++#include "mscharged_replay.h"
++#endif
+ 
+ int gPostGameCountdownSeconds = 10;
+ 
+@@ -93,6 +96,14 @@ static inline bool ShouldSavePostGameStats()
+ 
+ void ContinuePostGame(bool online)
+ {
++#if defined(MSCHARGED_TWEAKS)
++    // Port tweak "Match replays": a replay's match ends with its recording.
++    // It goes on only with a watched set's next game, from that game's own
++    // recording (the port starts it here, or as it comes); never by itself
++    // into a game played by nobody, nor back to the menus.
++    if (mscharged_tweak_replay_post_game())
++        return;
++#endif
+     const GameplaySettings* settings = GameInfoManager::Instance()->GetCurrentSettings();
+     if (IsCurrentSeriesComplete())
+     {

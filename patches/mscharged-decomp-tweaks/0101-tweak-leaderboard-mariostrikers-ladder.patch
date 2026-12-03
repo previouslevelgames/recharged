@@ -1,0 +1,294 @@
+From: mscharged-port
+Subject: LEADERBOARD: mariostrikers.gg's ladder in place of the game's boards
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+The game's LEADERBOARD (SHOnlineRanking: MY RANKING, FRIENDS, TOP, and
+the day's two) shows the boards the server keeps of the game's RANKED
+points. On a server with mariostrikers.gg, Recharged's leaderboards are
+the site's MSC 1v1 ladder of the season instead, and so is this screen
+now, once the host gives it (charged_menu_ladder in menu_snapshot.cpp):
+each row's place, the player's name on the site (up to 16 characters),
+their wins and losses, and their rating in the score's column. The ladder
+has two pages, MY RANKING (around the player's own row, highlighted) and
+TOP (from the first); the page buttons go between them. A ladder that
+comes, changes or goes while the screen shows is shown at once, without
+the page's sound.
+
+New hooks, mscharged_tweak_ladder_count, _you, _version and _row, give the
+ladder's rows; a count of -1 (the host has none: a server without
+mariostrikers.gg, or none yet) keeps the game's own boards. The game
+still asks for its boards, unseen.
+
+diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
+index 9664d99..a3c1731 100644
+--- a/include/mscharged_tweaks.h
++++ b/include/mscharged_tweaks.h
+@@ -320,6 +320,16 @@ float mscharged_tweak_resume_clock(void);
+ // (`winner_side`), the host's (false: the game's own texts).
+ bool mscharged_tweak_tournament_trophy_texts(int winner_side, const unsigned short** title,
+                                              const unsigned short** description);
++// The game's LEADERBOARD shows mariostrikers.gg's ladder (tweak patch 0101)
++// once the host has it: its rows (-1: none, the game's own boards), the
++// player's own row (-1: not on it), a number that changes when they do, and
++// a row's place, name (at most `capacity` characters with the 0 that ends
++// it), wins, losses and rating; false past the last row.
++int mscharged_tweak_ladder_count(void);
++int mscharged_tweak_ladder_you(void);
++unsigned int mscharged_tweak_ladder_version(void);
++bool mscharged_tweak_ladder_row(int index, int* place, unsigned short* name, int capacity, int* wins, int* losses,
++                                int* rating);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/src/Game/SH/SHOnlineRanking.cpp b/src/Game/SH/SHOnlineRanking.cpp
+index 4a4786e..c43d496 100644
+--- a/src/Game/SH/SHOnlineRanking.cpp
++++ b/src/Game/SH/SHOnlineRanking.cpp
+@@ -24,6 +24,7 @@
+ #include "NL/nlLocalizationLookup.h"
+ #include "NL/nlMath.h"
+ #include "NL/nlstring_tmpl.h"
++#include "mscharged_tweaks.h"
+ 
+ #include <string.h>
+ 
+@@ -57,6 +58,56 @@ static inline NetworkLeaderboardCategory* GetLeaderboardCategoryRef(
+     return stats->GetCategory(category);
+ }
+ 
++#if defined(MSCHARGED_TWEAKS)
++// Tweak patch 0101: once the host has mariostrikers.gg's ladder, the screen
++// shows it in place of the game's boards, on two pages: MY RANKING (around
++// the player's own row) and TOP (from the first). The game still asks for
++// its boards, unseen.
++static unsigned int sLadderVersion = 0;
++
++static inline bool LadderShown()
++{
++    return mscharged_tweak_ladder_count() >= 0;
++}
++
++// The pages the ladder has (MY RANKING and TOP, sLeaderboardCategories).
++static inline bool LadderPage(int selection)
++{
++    return selection == 0 || selection == 2;
++}
++
++// The rows of a page: the ladder's, else its board's.
++static inline int RowCount(int category)
++{
++    if (LadderShown())
++        return mscharged_tweak_ladder_count();
++    return GetLeaderboardCategory(category)->GetCount();
++}
++
++// The player's own row on a page, -1 for none.
++static inline int OwnRow(int category)
++{
++    if (LadderShown())
++        return mscharged_tweak_ladder_you();
++    return GetLeaderboardCategory(category)->mLocalPlayerIndex;
++}
++
++// The page `step` (1 or -1) from `selection`, of the ladder's pages while it
++// shows.
++static inline int StepSelection(int selection, int step)
++{
++    do
++    {
++        selection += step;
++        if (selection < 0)
++            selection = 4;
++        if (selection >= 5)
++            selection = 0;
++    } while (LadderShown() && !LadderPage(selection));
++    return selection;
++}
++#endif
++
+ static inline TLComponentInstance* FindScrollBar(SHOnlineRanking* scene)
+ {
+     return FEFinder<TLComponentInstance, 4>::Find(
+@@ -131,12 +182,23 @@ void SHOnlineRanking::SceneCreated()
+     u16* friendCodeInput = g_pFriendManager->mFriendCodeInput;
+     mLeaderboardSelection = friendCodeInput[0];
+     memset(friendCodeInput, 0, sizeof(g_pFriendManager->mFriendCodeInput));
++#if defined(MSCHARGED_TWEAKS)
++    sLadderVersion = mscharged_tweak_ladder_version();
++    if (LadderShown() && !LadderPage(mLeaderboardSelection))
++        mLeaderboardSelection = 0;
++    mLeaderboardCategory = sLeaderboardCategories[mLeaderboardSelection];
++
++    UpdateScrollBar(this, RowCount(mLeaderboardCategory));
++
++    mMyRank = OwnRow(mLeaderboardCategory);
++#else
+     mLeaderboardCategory = sLeaderboardCategories[mLeaderboardSelection];
+ 
+     UpdateScrollBar(
+         this, GetLeaderboardCategory(mLeaderboardCategory)->GetCount());
+ 
+     mMyRank = GetLeaderboardCategory(mLeaderboardCategory)->mLocalPlayerIndex;
++#endif
+     UpdateRows();
+     UpdateHeader();
+ 
+@@ -238,10 +300,35 @@ void SHOnlineRanking::Update(float fDeltaT)
+     if (NetworkStatsManager::Instance()->mLeaderboardRequestComplete)
+     {
+         NetworkStatsManager::Instance()->mLeaderboardRequestComplete = false;
++#if defined(MSCHARGED_TWEAKS)
++        mMyRank = OwnRow(mLeaderboardCategory);
++        UpdateRows();
++        return;
++    }
++
++    // The ladder came, changed or went: its page shown again, at the
++    // player's own row on MY RANKING, without the page's sound.
++    if (mscharged_tweak_ladder_version() != sLadderVersion)
++    {
++        sLadderVersion = mscharged_tweak_ladder_version();
++        if (LadderShown() && !LadderPage(mLeaderboardSelection))
++            mLeaderboardSelection = 0;
++        mLeaderboardCategory = sLeaderboardCategories[mLeaderboardSelection];
++        UpdateHeader();
++        mMyRank = OwnRow(mLeaderboardCategory);
++        mFirstVisibleRank = 0;
++        if ((mLeaderboardCategory == 0 || mLeaderboardCategory == 2) && mMyRank >= 0)
++            mFirstVisibleRank = nlMax(0, nlMin(mMyRank - 5, RowCount(mLeaderboardCategory) - 10));
++        UpdateScrollBar(this, RowCount(mLeaderboardCategory));
++        UpdateRows();
++        return;
++    }
++#else
+         mMyRank = GetLeaderboardCategory(mLeaderboardCategory)->mLocalPlayerIndex;
+         UpdateRows();
+         return;
+     }
++#endif
+ 
+     if (!GameSceneManager::Instance()->IsOnStack(SCENE_POPUP_MENU)
+         && g_pFriendManager->FindHostInvitation())
+@@ -312,6 +399,14 @@ void SHOnlineRanking::Update(float fDeltaT)
+ 
+         if (mPageControls->IsButtonPressed(1))
+         {
++#if defined(MSCHARGED_TWEAKS)
++            mLeaderboardSelection = StepSelection(mLeaderboardSelection, -1);
++            mLeaderboardCategory
++                = sLeaderboardCategories[mLeaderboardSelection];
++            SelectLeaderboardCategory();
++
++            UpdateScrollBar(this, RowCount(mLeaderboardCategory));
++#else
+             --mLeaderboardSelection;
+             if (mLeaderboardSelection < 0)
+                 mLeaderboardSelection = 4;
+@@ -321,9 +416,18 @@ void SHOnlineRanking::Update(float fDeltaT)
+ 
+             UpdateScrollBar(this,
+                 GetLeaderboardCategoryRef((int)mLeaderboardCategory)->mCount);
++#endif
+         }
+         else if (mPageControls->IsButtonPressed(0))
+         {
++#if defined(MSCHARGED_TWEAKS)
++            mLeaderboardSelection = StepSelection(mLeaderboardSelection, 1);
++            mLeaderboardCategory
++                = sLeaderboardCategories[mLeaderboardSelection];
++            SelectLeaderboardCategory();
++
++            UpdateScrollBar(this, RowCount(mLeaderboardCategory));
++#else
+             ++mLeaderboardSelection;
+             if (mLeaderboardSelection >= 5)
+                 mLeaderboardSelection = 0;
+@@ -333,6 +437,7 @@ void SHOnlineRanking::Update(float fDeltaT)
+ 
+             UpdateScrollBar(this,
+                 GetLeaderboardCategoryRef((int)mLeaderboardCategory)->mCount);
++#endif
+         }
+     }
+ 
+@@ -375,6 +480,15 @@ void SHOnlineRanking::SelectLeaderboardCategory()
+     FEAudio::PlayAnimAudioEvent(0x375C885A, 0, 0, 1);
+     UpdateHeader();
+ 
++#if defined(MSCHARGED_TWEAKS)
++    mMyRank = OwnRow(mLeaderboardCategory);
++
++    if ((mLeaderboardCategory == 0 || mLeaderboardCategory == 2)
++        && mMyRank >= 0)
++    {
++        mFirstVisibleRank = mMyRank - 5;
++        int maximum = RowCount(mLeaderboardCategory) - 10;
++#else
+     mMyRank = GetLeaderboardCategory(mLeaderboardCategory)->mLocalPlayerIndex;
+ 
+     if ((mLeaderboardCategory == 0 || mLeaderboardCategory == 2)
+@@ -383,6 +497,7 @@ void SHOnlineRanking::SelectLeaderboardCategory()
+         mFirstVisibleRank = mMyRank - 5;
+         int maximum
+             = GetLeaderboardCategory(mLeaderboardCategory)->GetCount() - 10;
++#endif
+         if (mFirstVisibleRank > maximum)
+             mFirstVisibleRank = maximum;
+         if (mFirstVisibleRank < 0)
+@@ -398,9 +513,14 @@ void SHOnlineRanking::SelectLeaderboardCategory()
+ 
+ bool SHOnlineRanking::PopulateRow(int row, int leaderboardIndex)
+ {
++#if defined(MSCHARGED_TWEAKS)
++    if (leaderboardIndex >= RowCount(mLeaderboardCategory))
++        return false;
++#else
+     if (leaderboardIndex
+         >= GetLeaderboardCategory(mLeaderboardCategory)->GetCount())
+         return false;
++#endif
+ 
+     if (leaderboardIndex == mMyRank)
+     {
+@@ -418,6 +538,28 @@ bool SHOnlineRanking::PopulateRow(int row, int leaderboardIndex)
+         = &NetworkStatsManager::Instance()
+                ->GetCategory(mLeaderboardCategory)
+                ->mMetadata[leaderboardIndex];
++#if defined(MSCHARGED_TWEAKS)
++    // A ladder's row in place of the board's: its place, name (the site's,
++    // up to 16 characters: a Mii's has 10), record and rating (the score's
++    // column).
++    const u16* name = player->mName;
++    static u16 sLadderName[17];
++    static NetworkRankingMeta sLadderMetadata;
++    if (LadderShown())
++    {
++        int place = 0, wins = 0, losses = 0, rating = 0;
++        if (!mscharged_tweak_ladder_row(leaderboardIndex, &place, sLadderName,
++                17, &wins, &losses, &rating))
++            return false;
++        sLadderMetadata.Reset();
++        sLadderMetadata.mDisplayRank = place;
++        sLadderMetadata.mWins = wins;
++        sLadderMetadata.mLosses = losses;
++        sLadderMetadata.mScore = rating;
++        name = sLadderName;
++        metadata = &sLadderMetadata;
++    }
++#endif
+ 
+     for (int stat = LEADERBOARD_DISPLAY_RANK; stat < 5; ++stat)
+     {
+@@ -428,8 +570,12 @@ bool SHOnlineRanking::PopulateRow(int row, int leaderboardIndex)
+                 metadata->mDisplayRank);
+             break;
+         case LEADERBOARD_DISPLAY_NAME:
++#if defined(MSCHARGED_TWEAKS)
++            nlSNPrintf(mRowText[row][stat], 40, (const u16*)L"%ls", name);
++#else
+             nlSNPrintf(mRowText[row][stat], 40, (const u16*)L"%ls",
+                 player->mName);
++#endif
+             break;
+         case LEADERBOARD_DISPLAY_RECORD:
+             nlStrNCpy(mRowText[row][stat],

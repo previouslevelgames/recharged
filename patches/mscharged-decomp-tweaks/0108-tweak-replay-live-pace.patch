@@ -1,0 +1,49 @@
+From: mscharged-port
+Subject: Tweak: a live replay's steps follow its stream's pace
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A live replay (a spectator of an online match) plays the players' steps as
+the server passes them on. They come unevenly: once both players' games have
+a step's inputs (every 100 ms, later when an input came late, up to a second
+or more), a little slower than 50 a second on the whole, and none while a
+cutscene plays. Holding or doubling steps to keep up made the picture stop
+and rush. FixedUpdateTask::Run now adds the frame's time to the fixed
+update's clock at the rate the port gives (match_replay.cpp: a little slower
+with less of the stream in hand, a little faster with more), so the steps
+run evenly and the picture stays smooth. The steps themselves are the
+recorded ones. Every other match gets 1: its clock runs as it always did.
+
+diff --git a/include/mscharged_replay.h b/include/mscharged_replay.h
+index 7ca0fe1..68c6f2f 100644
+--- a/include/mscharged_replay.h
++++ b/include/mscharged_replay.h
+@@ -49,6 +49,9 @@ int mscharged_tweak_replay_extra_updates(void);
+ // the tick's share of the time, or the step began a load the next steps wait
+ // for). False for a match.
+ bool mscharged_tweak_replay_tick_over(void);
++// Each fixed update: how fast a live replay's steps run now (the clock's
++// rate), 1 for every other match.
++float mscharged_tweak_replay_rate(void);
+ // Whether a live replay catches up as fast as the computer can now: it
+ // starts no sound but the tracked ones meanwhile, its sound being off.
+ bool mscharged_tweak_replay_turbo(void);
+diff --git a/src/Game/Task/FixedUpdateTask.cpp b/src/Game/Task/FixedUpdateTask.cpp
+index 8889024..38e08a9 100644
+--- a/src/Game/Task/FixedUpdateTask.cpp
++++ b/src/Game/Task/FixedUpdateTask.cpp
+@@ -390,7 +390,15 @@ void FixedUpdateTask::Run(float dt)
+                 mTimeScaleTransitionStart, mTargetTimeScale, percent);
+         }
+ 
++#if defined(MSCHARGED_TWEAKS)
++        // Port tweak "Match replays": a live replay's steps run as fast as
++        // its stream comes (a little slower or faster than the match's own
++        // pace), through this clock, so that its picture stays smooth. Every
++        // other match: 1.
++        mAccumulatedDeltaT += dt * mTimeScale * mscharged_tweak_replay_rate();
++#else
+         mAccumulatedDeltaT += dt * mTimeScale;
++#endif
+         mInterpolationDeltaT = mAccumulatedDeltaT;
+ 
+         while (g_bRunSimAndRenderInLockStep
