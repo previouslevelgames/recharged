@@ -101,6 +101,10 @@ struct ChargedMenuSnapshot
     // The game's online menu is on top at rest: the trophy room can be
     // entered now (its command would be taken).
     int online_menu;
+    // The main menu is on top at rest and the room can be prepared: the way
+    // into the trophy room from the main menu can start now (its command,
+    // `value` 2, would be taken), Recharged's menus on or off.
+    int room_walk;
     // The game's results screen of a game (CHARGED_MENU_GAME_RESULTS) is
     // up, over the trophy room: Recharged's pages wait under it.
     int game_results;

@@ -125,10 +125,21 @@ struct PageModel
     // [online] wii_online: the hub from the globe has WII ONLINE (LEGACY), the
     // game's own online menu (off by default, issue #190).
     bool wii_online = false;
-    // The game's online menu is on top at rest: TOURNAMENT goes straight into
-    // the trophy room (from the globe it walks through the game's online
-    // screens unseen).
-    bool online_menu = false;
+    // Where TOURNAMENT (and a tournament set's TROPHY ROOM) goes from where
+    // the game is now, the same whichever way the ONLINE hub opened (the
+    // globe, F1 or HOME; issue #192).
+    enum class TournamentReach {
+        Elsewhere, // not from here (greyed): from the main menu
+        Match,     // a match runs (greyed)
+        // Into the trophy room: from the game's online menu at rest straight
+        // in, from the main menu at rest through the game's online screens
+        // unseen.
+        Go,
+        // The room's pages are under the Recharged menu, or the way into the
+        // room is on: back to them.
+        There,
+    };
+    TournamentReach tournament_reach = TournamentReach::Elsewhere;
     // The host's tournament pages' models, for this frame.
     const TournamentModel* tournament = nullptr;
     const TournamentListModel* tournaments = nullptr;

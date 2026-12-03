@@ -428,7 +428,7 @@ void HostMenus::ServiceTournament(Clock::time_point now)
         else if (now > *tournamentReturn_) {
             tournamentReturn_.reset();
             platform::SessionLogLine("Menus: TOURNAMENT not back in the trophy room (the online menu never came)");
-        } else if (idle && (menu_.online_menu || menu_.main_menu)) {
+        } else if (idle && (menu_.online_menu || menu_.room_walk)) {
             tournamentReturn_.reset();
             tournamentOwn_ = true;
             if (menu_.online_menu) {
@@ -548,6 +548,18 @@ void HostMenus::Apply(const ui::PageActions& actions, bool live, const overlay::
         else LeaveMatch();
     }
     if (actions.tournament) {
+        // Already there (the room's pages under the Recharged menu), or on
+        // the way: the Recharged menu goes, back to the room's pages (the
+        // player's own TOURNAMENT on top when their set's card asked).
+        if (Opened(Origin::TrophyRoom) || tournament_ != TournamentWay::None) {
+            CloseRecharged();
+            if (actions.tournament_own) {
+                if (tournament_ != TournamentWay::None) tournamentOwn_ = true;
+                else if (pages_.back().id != ui::PageId::Tournament || !pages_.back().key.empty())
+                    Push(ui::PageId::Tournament);
+            }
+            return;
+        }
         // Into the trophy room: from the game's online menu, or from the main
         // menu through the game's login unseen (its BACK then goes back to the
         // main menu). These pages go meanwhile.
@@ -924,13 +936,17 @@ void HostMenus::BuildModel(ui::PageModel& model)
     model.image = host_.image ? &host_.image : nullptr;
     model.prompt = prompt_ ? &*prompt_ : nullptr;
     model.from_wheel = Opened(Origin::Wheel);
-    model.online_menu = menu_.online_menu != 0;
+    model.front_end = known_ ? menu_.front_end != 0 : true;
+    using Reach = ui::PageModel::TournamentReach;
+    model.tournament_reach = Opened(Origin::TrophyRoom) || tournament_ != TournamentWay::None ? Reach::There
+        : menu_.online_menu || menu_.room_walk                                                ? Reach::Go
+        : model.front_end                                                                    ? Reach::Elsewhere
+                                                                                              : Reach::Match;
     model.tournament = &tournamentModel_;
     model.tournaments = &tournamentListModel_;
     model.bracket_picked = bracketPicked_;
     model.network_match = menu_.network_match != 0;
     model.forfeiting = menu_.forfeiting != 0 || forfeitAsked_;
-    model.front_end = known_ ? menu_.front_end != 0 : true;
     model.credits = known_ && ((menu_.menu == CHARGED_MENU_OPTIONS && menu_.ready) || menu_.main_menu);
     model.game.known = known_;
     model.game.music = menu_.music_volume;

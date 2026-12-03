@@ -445,6 +445,21 @@ void OpenSetup(const PageModel& model, PageState& state, PageActions& actions, c
 
 void Choices(List& list, const char* label, const std::vector<platform::RuleChoice>& choices, std::string& key);
 
+// A plate into the trophy room (TOURNAMENT, a tournament set's TROPHY ROOM):
+// greyed where it can't go from, why on it, or while online play waits for an
+// update (back to the room's pages it always goes).
+bool TournamentPlate(const PageModel& model, List& list, const char* label)
+{
+    using Reach = PageModel::TournamentReach;
+    const auto lock = model.overlay.online.update_lock;
+    std::string why;
+    if (model.tournament_reach == Reach::Elsewhere) why = T("menus.online.tournament_main_menu");
+    else if (model.tournament_reach == Reach::Match) why = T("menus.blocked.in_match");
+    else if (model.tournament_reach == Reach::Go && lock != overlay::UpdateLock::None)
+        why = overlay::UpdateLockReason(lock);
+    return list.Plate(label, nullptr, why.empty(), why.empty() ? nullptr : why.c_str());
+}
+
 // The player's set (what it is, and what they can do now), wherever it is shown.
 void DrawSet(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
@@ -477,7 +492,7 @@ void DrawSet(const PageModel& model, PageState& state, List& list, PageActions& 
     if (set.can_decline && list.Plate(T("menus.you.decline"))) actions.online.decline = true;
     if (set.can_ready && list.Plate(T("menus.you.ready"))) actions.online.ready = true;
     // A tournament's set: on to the trophy room, the player's tournament.
-    if (set.trophy_room && (model.from_wheel || model.online_menu) && list.Plate(T("menus.you.trophy_room")))
+    if (set.trophy_room && TournamentPlate(model, list, T("menus.you.trophy_room")))
     {
         actions.tournament = true;
         actions.tournament_own = true;
@@ -517,10 +532,11 @@ const overlay::OnlinePanelPreset* ChosenPreset(const overlay::OnlinePanelModel& 
     return online.presets.empty() ? nullptr : &online.presets[std::size_t(overlay::ChosenOnlinePanelPreset(online))];
 }
 
-// ONLINE: the set going on first, then where to go. From the main menu's
-// globe with [online] wii_online, last the game's own online menu (WII ONLINE
-// (LEGACY), issue #190: hidden by default). While online play waits for an
-// update, why first, and the game's own online stays closed.
+// ONLINE: the set going on first, then where to go, the same whichever way it
+// opened (TOURNAMENT greyed where it can't go from, issue #192). From the main
+// menu's globe with [online] wii_online, last the game's own online menu (WII
+// ONLINE (LEGACY), issue #190: hidden by default). While online play waits for
+// an update, why first, and the game's own online stays closed.
 void DrawOnline(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
@@ -537,10 +553,7 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
         actions.open = PageId::Play;
     if (list.Plate(T("menus.online.profile"))) actions.open = PageId::Profile;
     if (list.Plate(T("menus.online.leaderboard"))) actions.open = PageId::Leaderboard;
-    if ((model.from_wheel || model.online_menu)
-        && list.Plate(T("menus.online.tournament"), nullptr, !locked,
-                      locked ? overlay::UpdateLockReason(online.update_lock).c_str() : nullptr))
-        actions.tournament = true;
+    if (TournamentPlate(model, list, T("menus.online.tournament"))) actions.tournament = true;
     if (model.from_wheel && model.wii_online
         && list.Plate(T("menus.online.wii_online"), nullptr, !locked,
                       locked ? overlay::UpdateLockReason(online.update_lock).c_str() : nullptr))

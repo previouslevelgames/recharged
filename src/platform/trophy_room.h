@@ -21,8 +21,10 @@ bool ChargedTrophyRoomEnter(int persona);
 // camera cuts to it behind the main menu's doors as the main menu goes
 // online, and the room is in once the online menu is at rest after the
 // login. Gone again when the game goes back to the main menu meanwhile. False
-// unless the room is out, no walk is on and the cut tournament is inactive.
+// unless ChargedTrophyRoomCanPrepare.
 bool ChargedTrophyRoomPrepare(int persona);
+// The room is out, no walk is on and the cut tournament is inactive.
+bool ChargedTrophyRoomCanPrepare();
 // Out of the room (on the way in, once in): back to the online menu (a cut
 // to its camera), or `to_main_menu` as the online menu's Back goes (the
 // trophy stays in sight until the online menu is gone).

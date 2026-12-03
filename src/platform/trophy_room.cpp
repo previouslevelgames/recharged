@@ -274,12 +274,16 @@ bool ChargedTrophyRoomEnter(int persona)
     return true;
 }
 
-bool ChargedTrophyRoomPrepare(int persona)
+bool ChargedTrophyRoomCanPrepare()
 {
     NetTournManager* tournament = NetTournManager::Instance();
-    if (sState != CHARGED_TROPHY_ROOM_OUT || sDiscardLoad || ChargedCompetitiveWalking() || !tournament
-        || tournament->mState != NET_TOURN_INACTIVE || !GameSceneManager::Instance())
-        return false;
+    return sState == CHARGED_TROPHY_ROOM_OUT && !sDiscardLoad && !ChargedCompetitiveWalking() && tournament
+        && tournament->mState == NET_TOURN_INACTIVE && GameSceneManager::Instance();
+}
+
+bool ChargedTrophyRoomPrepare(int persona)
+{
+    if (!ChargedTrophyRoomCanPrepare()) return false;
     BeginTrophy(persona);
     sState = CHARGED_TROPHY_ROOM_ARRIVING;
     std::fprintf(stderr, "Trophy room: arriving from the main menu (trophy %d)\n", persona);

@@ -944,6 +944,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_snapshot(Cha
     s.forfeiting = sForfeiting ? 1 : 0;
     s.trophy_room = ChargedTrophyRoomState();
     s.online_menu = ChargedTrophyRoomCanEnter() ? 1 : 0;
+    s.room_walk = RestingMainMenu() && ChargedTrophyRoomCanPrepare() ? 1 : 0;
     s.game_results = GameResultsUp() ? 1 : 0;
     s.leaderboard = TopScene(GameSceneManager::Instance(), SCENE_ONLINE_RANKING) ? 1 : 0;
     s.online_hub = TopScene(GameSceneManager::Instance(), SCENE_ONLINE_MENU) ? 1 : 0;
