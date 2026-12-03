@@ -584,7 +584,7 @@ Values Parse(const std::string& contents, std::string* updated = nullptr, Values
                 // update check, which always runs since updates are enforced,
                 // the challenge sound's, which always plays, and the
                 // launcher's Start training's captains, stadium and side
-                // (training starts from Strikers 101's FREE PLAY).
+                // (training starts from Strikers 101's TRAINING).
                 drop = updated && ((OwnedSection(section) && !kept.count(full_key))
                     || full_key == "display.show_fps" || full_key == "controls.deadzone"
                     || full_key == "controls.speaker_format" || full_key == "gameplay.no_hud"

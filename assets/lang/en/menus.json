@@ -23,7 +23,7 @@
     "quit": "QUIT"
   },
   "training": {
-    "free_play": "FREE PLAY",
+    "free_play": "TRAINING",
     "options": "TRAINING OPTIONS",
     "title": "TRAINING",
     "note": "Changes count at once, the opponent's fielders and a goalie coming back from the next kickoff.",

@@ -6,12 +6,14 @@
 #include "bootstrap/game_tweaks.h"
 #include "bootstrap/sound_groups.h"
 #include "mscharged_tweaks.h"
+#include "NL/nlLocalization.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
+#include <string_view>
 #include <thread>
 
 extern "C" void charged_configure_tweaks(unsigned mask);
@@ -38,6 +40,8 @@ extern "C" bool mscharged_tweak_replay_awaiting_first(void) { return false; }
 // The original match (Game.cpp), present while a match runs.
 class cGame;
 cGame* g_pGame;
+// The game's texts (nlLocalization.cpp): none loaded until a check sets them.
+nlLocalization* g_pLocalization;
 
 namespace
 {
@@ -550,6 +554,24 @@ int main()
             "The Online button does not say PLAY ONLINE");
         Check(!mscharged_tweak_loc_text(0x4256773AUL) && !mscharged_tweak_loc_text(0),
             "Another localized text was replaced");
+        // In the game's language, once its texts are loaded.
+        nlLocalization localization{};
+        g_pLocalization = &localization;
+        const auto says = [](nlLocalization::nlLanguage language, std::u16string_view text) {
+            g_pLocalization->m_CurrentLanguage = language;
+            const unsigned short* shown = mscharged_tweak_loc_text(0x1455335CUL);
+            return shown && std::equal(text.begin(), text.end(), shown) && shown[text.size()] == 0;
+        };
+        Check(says(nlLocalization::LangEnglish, u"PLAY ONLINE") && says(nlLocalization::LangUKEnglish, u"PLAY ONLINE")
+                  && says(nlLocalization::LangGerman, u"ONLINE SPIELEN")
+                  && says(nlLocalization::LangFrench, u"JOUER EN LIGNE")
+                  && says(nlLocalization::LangNAFrench, u"JOUER EN LIGNE")
+                  && says(nlLocalization::LangSpanish, u"JUGAR EN L\u00CDNEA")
+                  && says(nlLocalization::LangNASpanish, u"JUGAR ONLINE")
+                  && says(nlLocalization::LangItalian, u"GIOCA ONLINE")
+                  && says(nlLocalization::LangJapanese, u"\u30AA\u30F3\u30E9\u30A4\u30F3\u30D7\u30EC\u30A4"),
+            "The Online button is not in the game's language");
+        g_pLocalization = nullptr;
 
         // Back to the original rate and to no tweaks: the original game again.
         charged_configure_frame_pacing(nullptr);

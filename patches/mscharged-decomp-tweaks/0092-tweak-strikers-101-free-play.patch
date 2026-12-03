@@ -37,7 +37,7 @@ The way back is the lessons' list too:
   does a replay of a FREE PLAY match.
 
 Between the two scores, where the HUD says FIRST TO 10 (HUD_FIRST_TO), a
-training match says FREE PLAY: the host's text for the button, or FREE PLAY
+training match says TRAINING: the host's text for the button, or TRAINING
 when the host gives none.
 
 diff --git a/include/Game/SH/SHChallengeSelect.h b/include/Game/SH/SHChallengeSelect.h
@@ -143,12 +143,12 @@ index 7532873..7ad0aca 100644
          memcpy(mClockBuffer, formatted.c_str(), sizeof(mClockBuffer));
 +#if defined(MSCHARGED_TWEAKS)
 +        // Port tweak "Training": a training match, which no score ends, says
-+        // FREE PLAY there (the host's text, Strikers 101's button's).
++        // TRAINING there (the host's text, Strikers 101's button's).
 +        GameInfoManager* pInfo = nlSingleton<GameInfoManager>::Instance();
 +        if (g_bTrainingMatch && pInfo->IsInFriendlyMode() && !pInfo->IsOnline())
 +        {
 +            const unsigned short* pFreePlay = mscharged_tweak_training_free_play_text();
-+            static const unsigned short sFreePlay[] = { 'F', 'R', 'E', 'E', ' ', 'P', 'L', 'A', 'Y', 0 };
++            static const unsigned short sFreePlay[] = { 'T', 'R', 'A', 'I', 'N', 'I', 'N', 'G', 0 };
 +            if (pFreePlay == 0)
 +            {
 +                pFreePlay = sFreePlay;
@@ -278,7 +278,7 @@ index 68d49bd..1756144 100644
 +// are left out: training plays its own match). The captains share the
 +// lessons' camera (fechoosecaptains), so they come straight after the list's
 +// out slide.
-+static const unsigned short sFreePlayDefault[] = { 'F', 'R', 'E', 'E', ' ', 'P', 'L', 'A', 'Y', 0 };
++static const unsigned short sFreePlayDefault[] = { 'T', 'R', 'A', 'I', 'N', 'I', 'N', 'G', 0 };
 +
 +void ChallengeSelectScene::InitializeFreePlay()
 +{

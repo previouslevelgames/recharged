@@ -1312,10 +1312,21 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     mscharged::platform::FindNativeModuleSymbol(module,"charged_presence_snapshot"))));
             // Training: the item of the team that trains and its opponent.
             ConfigureTraining(module,launch.settings);
-            // And its buttons' texts in the game (Strikers 101's FREE PLAY).
+            // And its buttons' texts in the game (Strikers 101's TRAINING).
             if(auto* configureTrainingTexts=reinterpret_cast<void(*)(const unsigned short*,const unsigned short*)>(
                    mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_training_texts"))) {
-                const std::u16string freePlay=mscharged::platform::ScreenName(texts::T("menus.training.free_play"));
+                // The game draws them in its disc's font. The Japanese and
+                // Korean games always play in their own language (main.cpp
+                // picks it by region) and their fonts hold that language's
+                // letters, but not every Recharged language's: theirs is the
+                // game's own word (both fonts have these letters).
+                std::u16string freePlay;
+                if(std::strncmp(release->game_id,"R4QJ",4)==0)
+                    freePlay=u"トレーニング"; // トレーニング
+                else if(std::strncmp(release->game_id,"R4QK",4)==0)
+                    freePlay=u"연습"; // 연습
+                else
+                    freePlay=mscharged::platform::ScreenName(texts::T("menus.training.free_play"));
                 const std::u16string options=mscharged::platform::ScreenName(texts::T("menus.training.options"));
                 configureTrainingTexts(reinterpret_cast<const unsigned short*>(freePlay.c_str()),
                                        reinterpret_cast<const unsigned short*>(options.c_str()));

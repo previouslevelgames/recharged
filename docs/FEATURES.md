@@ -191,14 +191,14 @@ still unfinished, only `super_team = true` in `recharged.ini`:
   music, which replaces the stadium's music until the match ends, and the HUD
   shows SUDDEN DEATH instead of "First to". A team alone one goal from
   winning changes nothing. Only sound and HUD change. On by default.
-- **Training**: Strikers 101's **FREE PLAY**, at the bottom right of its
-  lessons, starts a training match through Domination's captains, sidekicks,
-  sides and stadium. Its sides are one side only, the other team's card shows
+- **Training**: Strikers 101's **TRAINING** (トレーニング on the Japanese
+  game, 연습 on the Korean one), at the bottom right of its lessons, starts a
+  training match through Domination's captains, sidekicks, sides and stadium. Its sides are one side only, the other team's card shows
   COM: the other team is the opponent. Your team starts every kickoff with the
   chosen item (any power-up, three or five of a shell, banana or Bob-omb where
   the game gives that many, a giant one, or your captain's own) and keeps every
-  item it uses, in a match to 10 goals that never ends on them (the HUD says
-  FREE PLAY), without the cheats of the saved Gameplay options. Only as many of the opponent's four
+  item it uses, in a match to 10 goals that never ends on them (between the scores
+  the HUD shows the button's text), without the cheats of the saved Gameplay options. Only as many of the opponent's four
   fielders as you choose play (none by default; the rest vanish at every
   kickoff, as in the Strikers 101 lessons), at the skill you choose, and its
   goalie can be taken out of the goal; a goal can go straight to the next
@@ -317,8 +317,9 @@ server instead. It is set up already; only a private instance of the server
 ([recharged-wfc-srv](https://github.com/previouslevelgames/recharged-wfc-srv))
 needs `[online] server` ([settings](SETTINGS.md#online)). Friend
 codes are typed on the game's friend code screen, as described under Controls.
-The main menu's NINTENDO Wi-Fi CONNECTION button says **PLAY ONLINE** and opens
-Recharged's online menu; the game's own one is there as **WII ONLINE (LEGACY)**
+The main menu's NINTENDO Wi-Fi CONNECTION button says **PLAY ONLINE** (in the
+game's language: ONLINE SPIELEN, JOUER EN LIGNE, JUGAR EN LÍNEA, GIOCA ONLINE,
+オンラインプレイ, ONLINE 대전) and opens Recharged's online menu; the game's own one is there as **WII ONLINE (LEGACY)**
 only with `wii_online = true` ([settings](SETTINGS.md#online)).
 
 The launcher's Play page shows the server's message when it has one (a
