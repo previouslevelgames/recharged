@@ -42,8 +42,10 @@ constexpr ImU32 kGold = IM_COL32(255, 200, 60, 255); // the plates' edge, a stat
 // A message stays this long, then fades out over the last part.
 constexpr auto kMessageTime = std::chrono::milliseconds(2500);
 constexpr auto kMessageFade = std::chrono::milliseconds(500);
+// A hint with an end fades out over this long after it.
+constexpr auto kHintFade = std::chrono::milliseconds(1000);
 // Fade steps: the overlay is rebuilt once per step, not every frame.
-constexpr int kOpacitySteps = 8;
+constexpr int kOpacitySteps = 16;
 // The community's badge fades in over this long.
 constexpr auto kCommunityFade = std::chrono::milliseconds(300);
 // The catch-up screen's score, in message sizes.
@@ -136,39 +138,42 @@ float KeyGlyphWidth(ImFont* font, float size, const std::string& key)
 // A key as the player presses it, left-aligned at `at` and centred on
 // `middle`: the Wii Remote's round HOME button with its house; else a key of
 // the keyboard, with depth, its name on its top face.
-void KeyGlyph(ImDrawList* draw, ImFont* font, float size, float x, float middle, const std::string& key)
+void KeyGlyph(ImDrawList* draw, ImFont* font, float size, float x, float middle, const std::string& key,
+              int opacity = kOpacitySteps)
 {
+    const auto color = [opacity](ImU32 value) { return WithAlpha(value, opacity); };
     const float height = std::round(size * 1.45f), width = KeyGlyphWidth(font, size, key);
     const float top = std::round(middle - height * 0.5f), bottom = top + height;
     if (key == "HOME")
     {
         const ImVec2 centre{x + height * 0.5f, middle};
         const float radius = height * 0.5f;
-        draw->AddCircleFilled({centre.x, centre.y + size * 0.08f}, radius, IM_COL32(0, 0, 0, 120), 32);
-        draw->AddCircleFilled(centre, radius, IM_COL32(150, 156, 166, 255), 32);
-        draw->AddCircleFilled(centre, radius * 0.86f, IM_COL32(236, 238, 242, 255), 32);
+        draw->AddCircleFilled({centre.x, centre.y + size * 0.08f}, radius, color(IM_COL32(0, 0, 0, 120)), 32);
+        draw->AddCircleFilled(centre, radius, color(IM_COL32(150, 156, 166, 255)), 32);
+        draw->AddCircleFilled(centre, radius * 0.86f, color(IM_COL32(236, 238, 242, 255)), 32);
         // The house: its roof and its body, in the Remote's blue.
         const float w = radius * 0.95f, h = radius * 0.8f;
-        const ImU32 blue = IM_COL32(52, 118, 210, 255);
+        const ImU32 blue = color(IM_COL32(52, 118, 210, 255));
         const float roof = centre.y - h * 0.08f, ground = centre.y + h * 0.5f;
         draw->AddTriangleFilled({centre.x - w * 0.6f, roof}, {centre.x, centre.y - h * 0.62f},
                                 {centre.x + w * 0.6f, roof}, blue);
         draw->AddRectFilled({centre.x - w * 0.38f, roof - 0.5f}, {centre.x + w * 0.38f, ground}, blue);
         draw->AddRectFilled({centre.x - w * 0.1f, centre.y + h * 0.12f}, {centre.x + w * 0.1f, ground},
-                            IM_COL32(236, 238, 242, 255));
+                            color(IM_COL32(236, 238, 242, 255)));
         return;
     }
     const float round = std::round(size * 0.28f), lip = std::max(2.0f, std::round(size * 0.2f));
-    draw->AddRectFilled({x, top + size * 0.08f}, {x + width, bottom + size * 0.08f}, IM_COL32(0, 0, 0, 120), round);
-    draw->AddRectFilled({x, top}, {x + width, bottom}, IM_COL32(30, 33, 40, 255), round);
-    draw->AddRectFilledMultiColor({x + 2, top + 2}, {x + width - 2, bottom - lip}, IM_COL32(86, 91, 102, 255),
-                                  IM_COL32(86, 91, 102, 255), IM_COL32(60, 64, 73, 255), IM_COL32(60, 64, 73, 255));
-    draw->AddRect({x, top}, {x + width, bottom}, IM_COL32(150, 156, 168, 200), round, 0, 1.0f);
+    draw->AddRectFilled({x, top + size * 0.08f}, {x + width, bottom + size * 0.08f}, color(IM_COL32(0, 0, 0, 120)),
+                        round);
+    draw->AddRectFilled({x, top}, {x + width, bottom}, color(IM_COL32(30, 33, 40, 255)), round);
+    const ImU32 light = color(IM_COL32(86, 91, 102, 255)), dark = color(IM_COL32(60, 64, 73, 255));
+    draw->AddRectFilledMultiColor({x + 2, top + 2}, {x + width - 2, bottom - lip}, light, light, dark, dark);
+    draw->AddRect({x, top}, {x + width, bottom}, color(IM_COL32(150, 156, 168, 200)), round, 0, 1.0f);
     const float text = size * 0.82f;
     const ImVec2 measured = font->CalcTextSizeA(text, FLT_MAX, 0, key.c_str());
     draw->AddText(font, text, {std::round(x + (width - measured.x) * 0.5f),
                                std::round(top + (height - lip - measured.y) * 0.5f + 1.0f)},
-                  IM_COL32(250, 250, 250, 255), key.c_str());
+                  color(IM_COL32(250, 250, 250, 255)), key.c_str());
 }
 } // namespace
 
@@ -769,7 +774,16 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     // (the results the catch-up screen too).
     const std::optional<Results> results = menus ? std::nullopt : results_;
     const std::optional<CatchUp> catchUp = results ? std::nullopt : catchUp_;
-    const std::optional<Hint> hint = menus || catchUp || results ? std::nullopt : hint_;
+    std::optional<Hint> hint = menus || catchUp || results ? std::nullopt : hint_;
+    // A hint with an end: full until then, then fading out in steps, then gone.
+    int hintOpacity = kOpacitySteps;
+    if (hint && hint->until) {
+        if (now >= *hint->until + kHintFade) hint.reset();
+        else if (now > *hint->until) {
+            const double left = std::chrono::duration<double, std::milli>(*hint->until + kHintFade - now).count();
+            hintOpacity = std::clamp(int(std::ceil(left * kOpacitySteps / double(kHintFade.count()))), 1, kOpacitySteps);
+        }
+    }
     const std::optional<Status> status = menus || catchUp || results ? std::nullopt : status_;
     const std::optional<Scorebug> scorebug = menus || catchUp || results ? std::nullopt : scorebug_;
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
@@ -821,7 +835,8 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     }
     // The menus are live: every frame while they show.
     if (drawn_ && !menus && !shownMenus_ && !cursors && values == shownValues_ && count == shownCount_ && message_ == shownMessage_
-        && opacity == shownOpacity_ && hint == shownHint_ && status == shownStatus_ && catchUp == shownCatchUp_
+        && opacity == shownOpacity_ && hint == shownHint_ && hintOpacity == shownHintOpacity_
+        && status == shownStatus_ && catchUp == shownCatchUp_
         && scorebug == shownScorebug_ && flagAtlas_ == shownFlagAtlas_ && statusHover_ == shownStatusHover_
         && community == shownCommunity_ && communityHover_ == shownCommunityHover_
         && communityOpacity == shownCommunityOpacity_ && (!community || picture == shownPicture_)
@@ -896,14 +911,14 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
                                                  belowPerformance ? &*performanceLayout : nullptr);
         const float grow = std::round(messageSize * 0.45f);
         const float top = layout.top, bottom = layout.bottom + 2 * grow, text_y = layout.text_y + grow;
-        Plate(draw, {layout.left, top}, {layout.right, bottom}, messageSize, kOpacitySteps);
+        Plate(draw, {layout.left, top}, {layout.right, bottom}, messageSize, hintOpacity);
         float x = layout.text_x + edge;
         const float middle = (top + bottom) * 0.5f;
         for (const auto& key : hint->keys) {
-            KeyGlyph(draw, messageFont_, messageSize, x, middle, key);
+            KeyGlyph(draw, messageFont_, messageSize, x, middle, key, hintOpacity);
             x += KeyGlyphWidth(messageFont_, messageSize, key) + gap;
         }
-        draw->AddText(messageFont_, messageSize, {x, text_y}, kNumber, hint->text.c_str());
+        draw->AddText(messageFont_, messageSize, {x, text_y}, WithAlpha(kNumber, hintOpacity), hint->text.c_str());
         below = bottom - top + std::round(messageSize * 0.4f);
     }
     if (opacity > 0) {
@@ -1008,6 +1023,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     shownCount_ = count;
     shownMessage_ = message_;
     shownHint_ = hint;
+    shownHintOpacity_ = hintOpacity;
     shownStatus_ = status;
     shownStatusHover_ = statusHover_;
     shownCommunity_ = community;

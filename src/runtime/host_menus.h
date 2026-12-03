@@ -141,6 +141,8 @@ public:
     void TournamentSetStarts();
     // The trophy room shows (its camera there), as the game's last snapshot says.
     bool InTrophyRoom() const;
+    // The Recharged menu has opened from its keys (F1, HOME, F2) in this run.
+    bool KeyOpened() const { return keyOpened_; }
     // The game leaves the online match the player forfeited (Host::forfeit).
     void LeaveMatch();
     // Each host frame, after the game's frame and MenuInput::Service: the
@@ -307,6 +309,7 @@ private:
     int channel_ = -1;
     bool pausePress_ = false;
     bool capturePageShown_ = false; // RECHARGED_CAPTURE_PAGE opened its page
+    bool keyOpened_ = false;        // KeyOpened
     // The player forfeited the online match: on the way out (the game leaves
     // it once the host has told the server).
     bool forfeitAsked_ = false;

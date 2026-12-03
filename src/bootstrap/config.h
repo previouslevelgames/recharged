@@ -141,6 +141,10 @@ struct Settings
         return keys;
     }
     bool show_hud = true;
+    // hotkeys.panel_hint: the corner shows the Recharged Game Menu's keys for
+    // a few seconds once the game's menus show, until the menu has been opened
+    // once; the game then sets it false (issue #191).
+    bool panel_hint = true;
     // Gamepad profiles ([gamepad_profile1], [gamepad_profile2], ...): a name
     // and the inputs of each action ("a | start"); sticks = split, swapped or
     // shared (GamepadSticks), and from before it swap_sticks = true for

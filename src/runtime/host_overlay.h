@@ -56,10 +56,12 @@ public:
     void ShowMessage(std::string text, Clock::time_point now);
     // A lasting hint in the top-left corner (the menus' key while the game is
     // in its menus): its keys as keycaps, then `text`. Hidden while the menus
-    // show; messages show below it. None hides it.
+    // show; messages show below it. None hides it. With `until` it shows until
+    // then, fades out and is gone.
     struct Hint {
         std::vector<std::string> keys;
         std::string text;
+        std::optional<Clock::time_point> until;
         bool operator==(const Hint&) const = default;
     };
     void SetHint(std::optional<Hint> hint);
@@ -206,6 +208,7 @@ private:
     Clock::time_point communitySince_{};
     bool communityHover_ = false, shownCommunityHover_ = false;
     int shownCommunityOpacity_ = 0;
+    int shownHintOpacity_ = 0;
     std::array<float, 4> shownPicture_{};
     std::optional<std::array<float, 4>> communityArea_;
     std::optional<CatchUp> catchUp_, shownCatchUp_;

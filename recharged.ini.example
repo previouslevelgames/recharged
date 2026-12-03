@@ -189,6 +189,9 @@ shake_nunchuk = Q
 # overlay on its Game options tab.
 # show_hud = false: matches start with them hidden, for clean recordings; the
 # Mega Strike meter and its defence stay.
+# panel_hint: once the game's menus show, the top-left corner shows panel's
+# key (and HOME) for a few seconds, then fades out; the game sets it false the
+# first time the overlay opens, and true shows it again.
 screenshot = P
 hud = H
 stretch = F
@@ -198,6 +201,7 @@ fullscreen = Alt+Return
 panel = F1
 game_options = F2
 show_hud = true
+panel_hint = true
 
 # Gamepad profiles ([gamepad_profile1] to [gamepad_profile16]), made on the
 # launcher's Controls page: a unique name (not that of a built-in profile,

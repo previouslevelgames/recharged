@@ -131,6 +131,7 @@ Values Encode(const Settings& s)
     for (std::size_t n = 0; n < HotkeyCount; ++n)
         values.emplace(std::string("hotkeys.") + kHotkeys[n].key, s.hotkeys[n]);
     values.emplace("hotkeys.show_hud", s.show_hud ? "true" : "false");
+    values.emplace("hotkeys.panel_hint", s.panel_hint ? "true" : "false");
     for (std::size_t n = 0; n < kGameTweaks.size(); ++n)
         values.emplace(std::string("gameplay.") + kGameTweaks[n].key, s.tweaks[n] ? "true" : "false");
     for (std::size_t n = 0; n < kSoundGroups.size(); ++n)
@@ -319,6 +320,7 @@ Settings Decode(const Values& values, bool builtin = false)
         boolean("gameplay.no_hud", no_hud);
         s.show_hud = !no_hud;
     }
+    boolean("hotkeys.panel_hint", s.panel_hint);
     // [gamepad_profileN]: numbered from 1, each with a unique name.
     for (auto it = values.lower_bound("gamepad_profile"); it != values.end() && it->first.rfind("gamepad_profile", 0) == 0;
          ++it)

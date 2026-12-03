@@ -2211,7 +2211,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         }
         std::chrono::steady_clock::time_point lastCompetitive{};
         // While the game is in its menus: which keys open the online panel, in
-        // the top-left corner (set with the overlay; none without it).
+        // the top-left corner for a few seconds (set with the overlay; none
+        // without it, or once the panel has been opened: hotkeys.panel_hint).
         std::optional<mscharged::runtime::HostOverlay::Hint> panelHint;
         std::chrono::steady_clock::time_point panelHintChecked{};
         // When the game's screen was last asked whether it is the main menu
@@ -3706,7 +3707,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(panelFeed && !launch.discord_friends.empty())
                 mscharged::platform::SessionLogLine("Menus: "+std::to_string(launch.discord_friends.size())
                     +" Discord friends from the launcher");
-            {
+            if(launch.settings.panel_hint) {
                 const std::string key=mscharged::platform::HotkeyName(hotkeys[mscharged::HotkeyPanel]);
                 const bool none=key.empty() || key==mscharged::kNoHotkey;
                 panelHint=mscharged::runtime::HostOverlay::Hint{
@@ -4997,14 +4998,45 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
                 friendBox=std::move(box);
             }
+            // The panel opened from its keys: the corner's hint has done its
+            // job, from now on (issue #191).
+            if(launch.settings.panel_hint && hostMenus && hostMenus->KeyOpened()) {
+                launch.settings.panel_hint=false;
+                try {
+                    mscharged::SaveSettings(launch.config.path,[](mscharged::Settings& s) { s.panel_hint=false; });
+                    mscharged::platform::SessionLogLine("Menus: the menu's keys show no more in the corner"
+                                                        " (it was opened; hotkeys.panel_hint = false)");
+                } catch(const std::exception& error) {
+                    mscharged::platform::SessionLogLine(
+                        std::string("Menus: that the menu was opened is not saved: ")+error.what());
+                }
+                if(panelHint) {
+                    panelHint.reset();
+                    if(hostOverlay) hostOverlay->SetHint(replayHint);
+                }
+            }
             // The panel's keys in the corner while the game is in its menus
-            // (the title's demo matches count as menus), a few times a second.
+            // (the title's demo matches count as menus), a few times a second:
+            // for a few seconds from the first menu past the start's screens
+            // (logos, legal text, the intro movie, loading), then fading out.
             if(hostOverlay && panelHint && now-panelHintChecked>=std::chrono::milliseconds(250)) {
                 panelHintChecked=now;
                 ChargedPresenceSnapshot game{};
                 const bool menus=presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.scene_count>0
                     && !(game.in_match && game.mode!=2);
-                hostOverlay->SetHint(menus ? panelHint : replayHint);
+                if(menus && !panelHint->until) {
+                    // SceneList: LEGAL, SUPER_LOADING, BOOT_LOADING(_JPN), MOVIE_PLAYER,
+                    // NLG_LOGO, INTRO_MOVIE; ASYNC_LOADING, WIDESCREEN_LOADING.
+                    const int top=game.scenes[0];
+                    const bool start=(top>=16 && top<=22) || top==25 || top==26;
+                    if(!start) panelHint->until=now+std::chrono::seconds(5);
+                }
+                if(panelHint->until && now>=*panelHint->until+std::chrono::seconds(2)) {
+                    // Faded out (HostOverlay): it shows no more in this run.
+                    panelHint.reset();
+                    hostOverlay->SetHint(replayHint);
+                }
+                else hostOverlay->SetHint(menus && panelHint->until ? panelHint : replayHint);
             }
             // The community's Discord badge while the main menu is the game's
             // screen (nothing over it: no popup, no other menu), a few times a

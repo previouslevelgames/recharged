@@ -332,6 +332,7 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
     }
     channel_ = channel;
     Push(ui::PageId::Menu, 0, {}, Origin::Recharged);
+    keyOpened_ = true;
     // F2: straight to Recharged's gameplay options.
     if (key == MenuInput::MenuKey::Options) {
         Push(ui::PageId::Options);

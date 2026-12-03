@@ -821,6 +821,18 @@ int main()
             Require(LoadConfig(path).settings.show_hud, "gameplay.no_hud overrode hotkeys.show_hud");
             std::ofstream(path) << "[gameplay]\nno_hud = false\n";
             Require(LoadConfig(path).settings.show_hud, "gameplay.no_hud = false hid the HUD");
+            // The menu's keys in the corner until the game turns them off
+            // (issue #191).
+            Require(defaults.panel_hint && LoadConfig(path).settings.panel_hint, "The menu's hint is off by default");
+            SaveSettings(path, [](Settings& s) { s.panel_hint = false; });
+            const auto hintOff = LoadConfig(path);
+            Require(!hintOff.settings.panel_hint && hintOff.contents.find("panel_hint = false") != std::string::npos
+                        && hintOff.settings.show_hud,
+                    "hotkeys.panel_hint = false did not round trip");
+            std::ofstream(path) << "[hotkeys]\npanel_hint = maybe\n";
+            bool rejected = false;
+            try { LoadConfig(path); } catch (const std::runtime_error&) { rejected = true; }
+            Require(rejected, "hotkeys.panel_hint = maybe was accepted");
             // A hotkey an older INI does not name stays unused where a
             // [keyboard] action has its default key; one it names keeps it,
             // and none leaves a hotkey unused.
