@@ -867,6 +867,7 @@ public:
         if (flags_) SDL_DestroyTexture(flags_);
         alert_sound_.reset(); // before SDL's audio goes
         set_presence_.reset();
+        SetTextureMaker(nullptr, nullptr); // its textures go with the renderer
         if (renderer_) SDL_DestroyRenderer(renderer_);
         if (window_) SDL_DestroyWindow(window_);
         SDL_Quit();
@@ -1005,6 +1006,19 @@ public:
         window_ui_ready_ = true;
         Require(ImGui_ImplSDLRenderer3_Init(renderer_), "Cannot initialize UI renderer");
         renderer_ui_ready_ = true;
+        // Pictures the UI kit draws itself (Discord's logo) become this renderer's textures.
+        SetTextureMaker(
+            [](void* context, int width, int height, const unsigned char* rgba) -> ImTextureID
+            {
+                SDL_Texture* texture = SDL_CreateTexture(static_cast<SDL_Renderer*>(context), SDL_PIXELFORMAT_RGBA32,
+                                                         SDL_TEXTUREACCESS_STATIC, width, height);
+                if (!texture) return ImTextureID{};
+                SDL_UpdateTexture(texture, nullptr, rgba, width * 4);
+                SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+                SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
+                return static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture));
+            },
+            renderer_);
         RefreshGamepad();
         RefreshDisplays();
         // Screenshots on a real video driver map the window so it learns its
@@ -6306,7 +6320,7 @@ private:
             draw->AddRectFilled({icon.x - badge * 0.5f, icon.y - badge * 0.5f},
                                 {icon.x + badge * 0.5f, icon.y + badge * 0.5f}, Col(choice.tint, n == 0 ? 1.0f : 0.16f),
                                 Dp(12));
-            if (n == 0) DrawDiscordMark(draw, icon, Dp(22), IM_COL32_WHITE, Col(choice.tint));
+            if (n == 0) DrawDiscordMark(draw, icon, Dp(22), IM_COL32_WHITE);
             else DrawIcon(draw, Icon::Person, icon, Dp(19), Col(choice.tint));
             DrawLabel(draw, fonts.heading, {at.x + pad + badge + Dp(14), icon.y - FontSize(fonts.heading) * 0.5f},
                       Col(color::text), choice.title);
@@ -13664,7 +13678,7 @@ private:
                                                      {center.x, center.y - badge * 0.5f},
                                                      {center.x, center.y + badge * 0.5f}, Col(lighter),
                                                      Col(color::discord));
-        DrawDiscordMark(draw, center, badge * 0.56f, IM_COL32_WHITE, Col(Mix(lighter, color::discord, 0.5f)));
+        DrawDiscordMark(draw, center, badge * 0.56f, IM_COL32_WHITE);
 
         float y = pos.y + pad;
         DrawTracked(draw, fonts.caption, {text_x, y}, Col(Mix(color::discord, color::text, 0.45f)),

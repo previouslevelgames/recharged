@@ -1,5 +1,6 @@
 #include "launcher/ui_kit.h"
 
+#include "launcher/discord_symbol.h"
 #include "launcher/fallback_fonts.h"
 
 #include "imgui_internal.h"
@@ -7,8 +8,10 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <map>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 namespace mscharged::launcher
 {
@@ -1531,44 +1534,55 @@ void DrawChevronDown(ImDrawList* draw, ImVec2 center, float size, ImU32 color)
     draw->AddPolyline(points, 3, color, 0, std::max(1.5f, size * 0.14f));
 }
 
-void DrawDiscordMark(ImDrawList* draw, ImVec2 center, float width, ImU32 color, ImU32 eyes)
+namespace
 {
-    // Discord's published logo (127.14 x 96.36), sampled and scaled to a width
-    // of 1 around its centre. Filled as one outline it lost its arms, so each
-    // arm is a polygon of its own and the body, drawn last, covers the joins.
-    static constexpr ImVec2 left_arm[] = {
-        {-0.4958f, 0.2519f}, {-0.4389f, 0.2904f}, {-0.3791f, 0.3241f}, {-0.3167f, 0.3527f},
-        {-0.2427f, 0.3790f}, {-0.2138f, 0.3364f}, {-0.1885f, 0.2916f}, {-0.2321f, 0.2731f},
-        {-0.2739f, 0.2508f}};
-    static constexpr ImVec2 right_arm[] = {
-        {0.2739f, 0.2508f}, {0.2320f, 0.2731f}, {0.1884f, 0.2916f}, {0.2136f, 0.3365f},
-        {0.2426f, 0.3790f}, {0.2965f, 0.3607f}, {0.3576f, 0.3347f}, {0.4082f, 0.3086f},
-        {0.4647f, 0.2739f}, {0.4958f, 0.2520f}};
-    // The body runs from the top right down the left side, along the mouth
-    // between the arms and up the right side.
-    static constexpr ImVec2 body[] = {
-        {0.3471f, -0.3155f}, {0.2460f, -0.3540f}, {0.1408f, -0.3790f}, {0.1144f, -0.3252f},
-        {0.0573f, -0.3317f}, {-0.0001f, -0.3338f}, {-0.0575f, -0.3317f}, {-0.1146f, -0.3252f},
-        {-0.1410f, -0.3790f}, {-0.2463f, -0.3539f}, {-0.3475f, -0.3153f}, {-0.3881f, -0.2501f},
-        {-0.4261f, -0.1759f}, {-0.4524f, -0.1114f}, {-0.4749f, -0.0380f}, {-0.4900f, 0.0349f},
-        {-0.4981f, 0.1076f}, {-0.4999f, 0.1799f}, {-0.4958f, 0.2519f}, {-0.2739f, 0.2508f},
-        {-0.2529f, 0.2351f}, {-0.1889f, 0.2608f}, {-0.1320f, 0.2768f}, {-0.0738f, 0.2870f},
-        {-0.0049f, 0.2916f}, {0.0640f, 0.2882f}, {0.1320f, 0.2768f}, {0.1983f, 0.2576f},
-        {0.2529f, 0.2351f}, {0.2739f, 0.2508f}, {0.4958f, 0.2520f}, {0.4988f, 0.1203f},
-        {0.4937f, 0.0619f}, {0.4846f, 0.0050f}, {0.4638f, -0.0776f}, {0.4345f, -0.1572f},
-        {0.3973f, -0.2337f}};
-    auto fill = [&](const auto& shape) {
-        ImVec2 points[std::size(body)];
-        for (std::size_t i = 0; i < std::size(shape); ++i)
-            points[i] = {center.x + shape[i].x * width, center.y + shape[i].y * width};
-        draw->AddConcavePolyFilled(points, int(std::size(shape)), color);
-    };
-    fill(left_arm);
-    fill(right_arm);
-    fill(body);
-    for (const float x : {-0.1661f, 0.1661f})
-        draw->AddEllipseFilled({center.x + x * width, center.y + 0.0378f * width}, {0.0901f * width, 0.1000f * width},
-                               eyes);
+TextureMaker sTextureMaker = nullptr;
+void* sTextureContext = nullptr;
+// Discord's logo made so far, by its width in pixels (0: it could not be made).
+std::map<int, ImTextureID> sDiscordMarks;
+
+// The logo's width in pixels for a wish of `pixels`: small ones as asked,
+// larger ones down to steps 4 % apart, so a window being resized makes few
+// textures (the game's overlay cannot free one).
+int DiscordMarkPixels(float pixels)
+{
+    const int asked = std::max(8, int(pixels));
+    if (asked < 48) return asked;
+    const int steps = int(std::floor(std::log(float(asked) / 48.0f) / std::log(1.04f)));
+    return std::min(asked, int(std::lround(48.0f * std::pow(1.04f, float(steps)))));
+}
+} // namespace
+
+void SetTextureMaker(TextureMaker maker, void* context)
+{
+    sTextureMaker = maker;
+    sTextureContext = context;
+    sDiscordMarks.clear();
+}
+
+void DrawDiscordMark(ImDrawList* draw, ImVec2 center, float width, ImU32 color)
+{
+    // Drawn pixel for pixel: at its own size (the screen's pixels, not the
+    // layout's), its corner on a pixel.
+    const float density = ImGui::GetIO().DisplayFramebufferScale.x > 0.0f ? ImGui::GetIO().DisplayFramebufferScale.x
+                                                                           : 1.0f;
+    const int pixels = DiscordMarkPixels(width * density);
+    auto made = sDiscordMarks.find(pixels);
+    if (made == sDiscordMarks.end())
+    {
+        if (!sTextureMaker) return;
+        const DiscordSymbolRaster raster = RasterizeDiscordSymbol(pixels);
+        std::vector<unsigned char> rgba(raster.alpha.size() * 4, 255);
+        for (std::size_t n = 0; n < raster.alpha.size(); ++n) rgba[n * 4 + 3] = raster.alpha[n];
+        made = sDiscordMarks.emplace(pixels, sTextureMaker(sTextureContext, raster.width, raster.height, rgba.data()))
+                   .first;
+    }
+    if (!made->second) return;
+    const float w = float(pixels) / density;
+    const float h = std::ceil(float(pixels) * 0.75f - 0.001f) / density;
+    const ImVec2 min{std::round((center.x - w * 0.5f) * density) / density,
+                     std::round((center.y - h * 0.5f) * density) / density};
+    draw->AddImage(made->second, min, {min.x + w, min.y + h}, {0, 0}, {1, 1}, color);
 }
 
 bool DiscordButton(const char* id, const char* label, ImVec2 size, bool hero)
@@ -1600,7 +1614,7 @@ bool DiscordButton(const char* id, const char* label, ImVec2 size, bool hero)
     const ImVec2 text = TextSize(font, label);
     const float mark = hero ? Dp(26) : Dp(20), gap = hero ? Dp(12) : Dp(10);
     const float left = pos.x + (size.x - (text.x + mark + gap)) * 0.5f;
-    DrawDiscordMark(draw, {left + mark * 0.5f, pos.y + size.y * 0.5f}, mark, IM_COL32_WHITE, Col(fill));
+    DrawDiscordMark(draw, {left + mark * 0.5f, pos.y + size.y * 0.5f}, mark, IM_COL32_WHITE);
     const ImVec2 at{left + mark + gap, pos.y + (size.y - text.y) * 0.5f};
     if (hero)
     {

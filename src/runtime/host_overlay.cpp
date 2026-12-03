@@ -121,9 +121,8 @@ void CommunityBadge(ImDrawList* draw, const OverlayBadgeLayout& badge, bool hove
     const float rim = std::max(1.0f, std::round(badge.radius * (hover ? 0.12f : 0.06f)));
     draw->AddCircle(centre, radius - rim * 0.5f, hover ? WithAlpha(kGold, opacity)
                                                        : WithAlpha(IM_COL32(255, 255, 255, 70), opacity), 48, rim);
-    // The eyes in the badge's colour where they are (a little under its middle).
-    launcher::DrawDiscordMark(draw, centre, radius * 1.16f, WithAlpha(IM_COL32_WHITE, opacity),
-                              WithAlpha(hover ? IM_COL32(110, 122, 250, 255) : IM_COL32(100, 112, 246, 255), opacity));
+    // Discord's own symbol (its eyes are holes: the badge shows through them).
+    launcher::DrawDiscordMark(draw, centre, radius * 1.16f, WithAlpha(IM_COL32_WHITE, opacity));
 }
 #endif
 
@@ -185,9 +184,23 @@ HostOverlay::HostOverlay(const std::filesystem::path& font, std::optional<Overla
     if (input) fontData_.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
     if (fontData_.empty())
         std::fprintf(stderr, "Host overlay: font %s unavailable; using the built-in font.\n", PathUtf8(font).c_str());
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    // The UI kit's own pictures (Discord's logo) as Aurora's textures.
+    launcher::SetTextureMaker(
+        [](void*, int width, int height, const unsigned char* rgba) {
+            return aurora_imgui_add_texture(std::uint32_t(width), std::uint32_t(height), rgba);
+        },
+        nullptr);
+#endif
 }
 
-HostOverlay::~HostOverlay() { aurora_imgui_clear_overlay(); }
+HostOverlay::~HostOverlay()
+{
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    launcher::SetTextureMaker(nullptr, nullptr);
+#endif
+    aurora_imgui_clear_overlay();
+}
 
 void HostOverlay::SetRate(double rate) { value_ = OverlayNumber(rate, 999); }
 

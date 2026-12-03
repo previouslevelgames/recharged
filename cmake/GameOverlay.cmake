@@ -15,10 +15,18 @@ if(BUILD_TESTING)
 endif()
 
 # The launcher's palette and widgets (pure ImGui), and the fallback fonts the game's menus share.
-add_library(charged_ui_kit STATIC src/launcher/ui_kit.cpp src/launcher/fallback_fonts.cpp)
+add_library(charged_ui_kit STATIC src/launcher/ui_kit.cpp src/launcher/fallback_fonts.cpp
+    src/launcher/discord_symbol.cpp)
 target_include_directories(charged_ui_kit PUBLIC src)
 target_compile_features(charged_ui_kit PUBLIC cxx_std_17)
 target_link_libraries(charged_ui_kit PUBLIC charged_launcher_ui charged_name_glyphs)
+if(BUILD_TESTING)
+    # Discord's logo from its official outline (the badges link to Discord).
+    add_executable(discord_symbol_tests tests/discord_symbol.cpp src/launcher/discord_symbol.cpp)
+    target_include_directories(discord_symbol_tests PRIVATE src)
+    target_compile_features(discord_symbol_tests PRIVATE cxx_std_17)
+    add_test(NAME discord_symbol COMMAND discord_symbol_tests)
+endif()
 
 # Players' pictures (their avatars): downloaded (charged_http) and decoded
 # (SDL's PNG) on a thread of its own, made textures by the host when drawn.

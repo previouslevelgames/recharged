@@ -98,6 +98,11 @@ specify a redistribution license. The Recharged logo
 `docs/images/launcher.png` shows the launcher with this header and the logo. See
 [artwork provenance](../assets/launcher/README.md).
 
+Discord's logo (the outline of its symbol in `src/launcher/discord_symbol.cpp`,
+as [Discord's brand page](https://discord.com/branding) publishes it) is
+Discord's trademark, shown as its brand guidelines allow on the buttons and the
+badge that link to Discord. It is outside the CC0 dedication.
+
 The launcher's Roboto Medium font comes from the pinned Dear ImGui font bundle
 and uses Apache 2.0, as recorded in its
 font inventory. The font, its embedded notices

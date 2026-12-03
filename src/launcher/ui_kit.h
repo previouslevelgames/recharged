@@ -173,9 +173,18 @@ bool KeyCapButton(const char* id, const char* key, bool waiting);
 bool KeyComboButton(const char* id, const std::vector<std::string>& keys, bool waiting);
 void DrawChevron(ImDrawList* draw, ImVec2 center, float size, ImU32 color);
 void DrawChevronDown(ImDrawList* draw, ImVec2 center, float size, ImU32 color);
-// The Discord logo, `width` wide (three quarters as tall), its eyes in `eyes`:
-// the colour it sits on.
-void DrawDiscordMark(ImDrawList* draw, ImVec2 center, float width, ImU32 color, ImU32 eyes);
+// Discord's logo, its official symbol (launcher/discord_symbol.h), about
+// `width` wide (three quarters as tall) around `center` in `color`; its eyes
+// are holes that show what it sits on. A texture the kit makes once per size
+// (sizes snap to a few steps, each drawn pixel for pixel) with the texture
+// maker below; nothing without one.
+void DrawDiscordMark(ImDrawList* draw, ImVec2 center, float width, ImU32 color);
+// How the kit makes the textures of its own pictures (Discord's logo): from
+// `rgba`, `width` x `height` pixels in rows top to bottom; 0 for none. The
+// launcher sets its renderer's, the game's overlay Aurora's. Setting one (or
+// none) forgets the textures the one before made (their owner frees them).
+using TextureMaker = ImTextureID (*)(void* context, int width, int height, const unsigned char* rgba);
+void SetTextureMaker(TextureMaker maker, void* context);
 // A button in Discord's colour with its logo, for a link to a Discord server.
 // `hero`: the big call to action, a pill with a bold label and a glow.
 bool DiscordButton(const char* id, const char* label, ImVec2 size, bool hero = false);
