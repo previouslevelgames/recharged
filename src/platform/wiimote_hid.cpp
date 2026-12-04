@@ -164,6 +164,9 @@ struct Remote {
     bool ir_visible = false;
     Clock::time_point next_debug_log{};
     int led_channel = -2;
+    // Taken out of the players while the game runs (SetWiimoteHidChannels):
+    // not a player until it connects again.
+    bool sits_out = false;
     Clock::time_point next_mode_restore{}, last_data{}, next_data_restore{};
     bool sensors = false;
     SDL_JoystickID virtual_id = 0;
@@ -465,7 +468,7 @@ int PlayerChannel(const Remote& remote) {
     if (!settings.fixed_players) return -1;
     const auto it = settings.channels.find(remote.id);
     if (it != settings.channels.end() && it->second >= 0) return it->second;
-    return settings.free_join ? -1 : -2;
+    return settings.free_join && !remote.sits_out ? -1 : -2;
 }
 
 void AttachVirtual(Remote& remote) {
@@ -556,6 +559,7 @@ void Lost(Remote& remote, const char* why) {
     }
     DetachVirtual(remote);
     remote.present = remote.ready = remote.probing = remote.waiting = false;
+    remote.sits_out = false;
     remote.queue.clear();
     remote.extension = remote.nunchuk = false;
     remote.rumble = false;
@@ -1089,15 +1093,24 @@ void ServiceWiimoteHid() {
     UpdateBluetoothSearch(driver, now);
 }
 
-void SetWiimoteHidChannels(std::map<std::string, int> channels) {
+void SetWiimoteHidChannels(std::map<std::string, int> channels, bool others_sit_out) {
     auto& driver = State();
     if (!driver.initialized) return;
     RequireOwner();
     driver.settings.channels = std::move(channels);
     for (auto& remote : driver.remotes) {
-        if (!remote->virtual_id) continue;
+        if (!remote->ready) continue;
+        if (driver.settings.channels.count(remote->id)) remote->sits_out = false;
+        else if (others_sit_out) remote->sits_out = true;
         const int channel = PlayerChannel(*remote);
-        if (channel >= 0) mscharged::platform::SetNativeWpadFixedChannel(remote->virtual_id, channel);
+        if (channel == -2) {
+            // No longer a player: WPAD sees it leave, its lights go out.
+            if (remote->virtual_id) {
+                DetachVirtual(*remote);
+                AttachVirtual(*remote);
+            }
+        } else if (!remote->virtual_id) AttachVirtual(*remote);
+        else mscharged::platform::SetNativeWpadFixedChannel(remote->virtual_id, channel);
     }
 }
 

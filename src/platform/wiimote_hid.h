@@ -82,8 +82,10 @@ void InitializeWiimoteHid(WiimoteHidSettings settings);
 // silent remotes.
 void ServiceWiimoteHid();
 // Owner thread: the players' WPAD channels by remote id after the players
-// closed up (InitializeWiimoteHid keeps them otherwise).
-void SetWiimoteHidChannels(std::map<std::string, int> channels);
+// closed up (InitializeWiimoteHid keeps them otherwise), or after the game's
+// PLAYERS page changed them. With `others_sit_out` the connected remotes not
+// among them stop playing until they connect again (free joining skips them).
+void SetWiimoteHidChannels(std::map<std::string, int> channels, bool others_sit_out = false);
 // controls.rumble changed while the game runs (owner thread): whether a
 // remote that becomes a player rumbles (WiimoteHidSettings::bind_rumble).
 void SetWiimoteHidBindRumble(bool on);

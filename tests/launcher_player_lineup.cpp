@@ -105,8 +105,36 @@ int main()
 
         Require(JoinList({"a"}) == "a" && JoinList({"a", "b"}) == "a and b" && JoinList({"a", "b", "c"}) == "a, b and c",
                 "Lists read naturally");
+
+        // The game's PLAYERS page: a choice swaps with the player who had the
+        // controller, OFF takes a player out and the others move up, and
+        // nobody left means keyboard & mouse as player 1.
+        using mscharged::platform::ChoosePlayer;
+        using Lineup = std::array<std::string, 4>;
+        Require(ChoosePlayer({"keyboard", "gamepad1", "off", "off"}, 0, "gamepad1") ==
+                    Lineup{"gamepad1", "keyboard", "off", "off"},
+                "Choosing another player's controller swaps the two");
+        Require(ChoosePlayer({"keyboard", "gamepad1", "off", "off"}, 2, kRemote) ==
+                    Lineup{"keyboard", "gamepad1", kRemote, "off"},
+                "A free controller takes the player");
+        Require(ChoosePlayer({"keyboard", "off", "off", "off"}, 3, kRemote) == Lineup{"keyboard", kRemote, "off", "off"},
+                "Players close up from player 1");
+        Require(ChoosePlayer({"keyboard", "gamepad1", kRemote, "off"}, 0, "off") ==
+                    Lineup{"gamepad1", kRemote, "off", "off"},
+                "OFF takes the player out and the others move up");
+        Require(ChoosePlayer({"gamepad1", "off", "off", "off"}, 0, "off") == Lineup{"keyboard", "off", "off", "off"},
+                "Nobody left: keyboard & mouse are player 1");
+        Require(ChoosePlayer({"", "gamepad2", "off", "off"}, 1, "gamepad2") == Lineup{"gamepad2", "off", "off", "off"},
+                "Empty entries count as off");
+        // Changed while the game runs: the connected ones close up, the
+        // others wait in order.
+        const auto live = mscharged::platform::PlanPlayers(Lineup{"gamepad1", "keyboard", kRemote, "off"},
+            [](const std::string& id) { return id == kRemote; });
+        Require(live.channel[1] == 0 && live.channel[2] == 1 && live.channel[0] == 2 && live.waiting[0] &&
+                    !live.waiting[2] && !live.keyboard_stands_in,
+                "A live change places players by the start rule");
         std::puts("Launcher player lineup passed (missing remotes and gamepads wait, gamepad order, close-up, "
-                  "stand-in, notes, short notes).");
+                  "stand-in, notes, short notes, in-game choices).");
         return 0;
     }
     catch (const std::exception& error)

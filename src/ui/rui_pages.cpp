@@ -268,11 +268,52 @@ void DrawDisplay(const PageModel& model, List& list, PageActions& actions)
     }
 }
 
+using Controller = overlay::GameSettingsModel::Controller;
+// A controller's picture.
+DeviceIcon DeviceIconOf(Controller::Kind kind)
+{
+    switch (kind)
+    {
+    case Controller::Kind::Keyboard: return DeviceIcon::Keyboard;
+    case Controller::Kind::Remote: return DeviceIcon::Remote;
+    case Controller::Kind::Nunchuk: return DeviceIcon::Nunchuk;
+    case Controller::Kind::Gamepad: return DeviceIcon::Gamepad;
+    case Controller::Kind::Off: break;
+    }
+    return DeviceIcon::None;
+}
+
 void DrawControls(const PageModel& model, List& list, PageActions& actions)
 {
     using overlay::GameSetting;
     using overlay::GameSettingChange;
     const auto& settings = model.overlay.settings;
+    // Who plays as which player: each opens its choice of controllers.
+    list.Caption(T("menus.controls.players_caption"));
+    const bool players = settings.players_live && !model.network_match;
+    if (!settings.players_live) list.Note(T("menus.controls.players_fixed"));
+    else if (model.network_match) list.Note(T("menus.controls.players_network"));
+    for (std::size_t n = 0; n < settings.players.size(); ++n)
+    {
+        const auto& player = settings.players[n];
+        const std::string label = T("menus.controls.player", {{"number", std::to_string(n + 1)}});
+        if (!players)
+        {
+            list.Note((label + ": " + player.name).c_str());
+            continue;
+        }
+        // Its controller under it: grey, orange while it is not connected, dim for nobody.
+        const Tone tone = player.kind == Controller::Kind::Off ? Tone::Away
+                          : !player.connected                  ? Tone::Busy
+                                                               : Tone::Neutral;
+        if (list.DeviceRow(DeviceIconOf(player.kind), label.c_str(), player.name.c_str(), tone, player.battery, false,
+                           true, player.about.empty() ? T("menus.controls.player_about") : player.about.c_str()))
+        {
+            actions.open = PageId::Controller;
+            actions.open_key = std::to_string(n);
+        }
+    }
+
     list.Caption(T("menus.controls.rumble_caption"));
     SettingSwitch(list, actions, T("menus.controls.rumble"), settings.rumble, GameSetting::Rumble,
                   T("menus.controls.rumble_about"));
@@ -307,6 +348,72 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
             actions.setting = GameSettingChange{GameSetting::SpeakerVolume, *volume};
     }
     list.Note(T("menus.controls.launcher_note"));
+}
+
+// The controllers to play as a player (key: the player, "0"-"3"): the one
+// chosen plays as them, the one that played as them swaps with it; OFF takes
+// the player out.
+void DrawController(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    const int player = key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' : 0;
+    const std::string number = std::to_string(player + 1);
+    if (!settings.players_live || model.network_match)
+    {
+        list.Note(settings.players_live ? T("menus.controls.players_network") : T("menus.controls.players_fixed"));
+        if (list.Plate(T("menus.footer.back"))) actions.back = true;
+        return;
+    }
+    list.Note(T("menus.controls.choose_note", {{"number", number}}).c_str());
+    for (std::size_t n = 0; n < settings.controllers.size(); ++n)
+    {
+        const auto& controller = settings.controllers[n];
+        // Where it plays now: this player, another one (they swap), nobody.
+        int plays = -1;
+        for (std::size_t p = 0; p < settings.players.size(); ++p)
+            if (settings.players[p].id == controller.id) plays = int(p);
+        std::string status, about = controller.about;
+        Tone tone = Tone::Neutral;
+        const std::string other = std::to_string(plays + 1);
+        if (!controller.connected)
+        {
+            status = plays >= 0 ? T("menus.controls.status_waiting", {{"number", other}})
+                                : std::string(T("menus.controls.status_missing"));
+            tone = Tone::Away;
+        }
+        else if (plays == player)
+        {
+            status = T("menus.controls.status_here", {{"number", number}});
+            tone = Tone::Good;
+        }
+        else if (plays >= 0) status = T("menus.controls.status_other", {{"number", other}});
+        else status = T("menus.controls.status_free");
+        if (plays >= 0 && plays != player)
+        {
+            const std::string swap = T("menus.controls.swap_about", {{"player", other}, {"number", number}});
+            about = about.empty() ? swap : about + " " + swap;
+        }
+        else if (plays != player)
+        {
+            const std::string choose = T("menus.controls.choose_about", {{"number", number}});
+            about = about.empty() ? choose : about + " " + choose;
+        }
+        if (list.DeviceRow(DeviceIconOf(controller.kind), controller.name.c_str(), status.c_str(), tone,
+                           controller.battery, plays == player, false, about.empty() ? nullptr : about.c_str()))
+        {
+            actions.setting = GameSettingChange{GameSetting::Player, int(n), player};
+            actions.back = true;
+        }
+    }
+    const bool nobody = settings.players[std::size_t(player)].kind == Controller::Kind::Off;
+    if (list.DeviceRow(DeviceIcon::None, T("menus.controls.off"), T("menus.controls.status_nobody"), Tone::Away, -1,
+                       nobody, false, T("menus.controls.off_about", {{"number", number}}).c_str()))
+    {
+        actions.setting = GameSettingChange{GameSetting::Player, -1, player};
+        actions.back = true;
+    }
 }
 
 void DrawAdvanced(const PageModel& model, List& list, PageActions& actions)
@@ -1358,6 +1465,9 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Tournament: return T("menus.tournament.title");
     case PageId::Bracket: return T("menus.bracket.title");
     case PageId::Training: return T("menus.training.title");
+    case PageId::Controller:
+        return T("menus.controls.player_title",
+                 {{"number", std::to_string(key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' + 1 : 1)}});
     }
     return "";
 }
@@ -1441,6 +1551,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::Forfeit: DrawForfeit(model, list, actions); break;
     case PageId::Training: DrawTraining(model, list, actions); break;
     case PageId::FindPlayer: DrawFindPlayer(model, state, list, actions); break;
+    case PageId::Controller: DrawController(key, model, list, actions); break;
     }
 }
 } // namespace mscharged::ui

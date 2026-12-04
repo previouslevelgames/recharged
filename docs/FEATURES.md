@@ -68,6 +68,9 @@ come from the reconstructed source, unchanged.
   ([#60](https://github.com/previouslevelgames/recharged/issues/60)).
 - **Mouse beside a controller**: a single player on a Wii Remote or gamepad
   can also point and press A/B with the mouse.
+- **Controllers join while the game runs**, as on a Wii: one switched on
+  later takes its player or the next free one, and **SETTINGS → Controls** in
+  the game changes who plays as which player at once.
 
 ### Default bindings
 

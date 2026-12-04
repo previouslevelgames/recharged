@@ -287,6 +287,15 @@ when player 1's controller connects. A Wii Remote or gamepad that is not in
 the lineup takes the next free player when it connects, as on a Wii; that
 does not change the lineup.
 
+**Changing players in the game.** *Controls* in the game's **SETTINGS** lists
+players 1-4 with their controllers (also the ones that joined freely); choose
+a player to give them keyboard & mouse, a connected Wii Remote or gamepad, or
+**OFF**. A controller that already plays as another player swaps places with
+this player's, and the players close up by the same rule as at start. The
+change counts at once and is saved as the lineup. A controller that is
+connected but no longer in the lineup sits out until it connects again. The
+players cannot change during a network match.
+
 **Keys and gamepad profiles.** The sliders button beside a player opens its
 keys (`[keyboard]`) or its gamepad profile (`[gamepad_profileN]`). Each action
 takes up to two keys, or up to three gamepad inputs; the middle and side mouse buttons (`Mouse Middle`,
@@ -402,9 +411,9 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   **SETTINGS**: *Display* (fullscreen, the picture's shape and style, the 3D
   resolution, Performance mode, VSync, the frame rate, the performance
   numbers), *Sound* (master volume, mute, the sound levels, the challenge
-  sound), *Controls* (rumble, the HUD at kickoff, the mouse pointer, the Wii
-  Remote settings) and *Advanced* (the Discord status, the launcher, the
-  graphics API and card, the diagnostics).
+  sound), *Controls* (who plays as players 1-4, rumble, the HUD at kickoff,
+  the mouse pointer, the Wii Remote settings) and *Advanced* (the Discord
+  status, the launcher, the graphics API and card, the diagnostics).
 
 The D-pad, the arrow keys or the mouse pick an item, A or Enter presses it, − and
 + (Q and E) switch a page's categories, and B, Escape or Backspace go back a

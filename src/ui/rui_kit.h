@@ -189,6 +189,15 @@ int DrawCategories(const Painter& content, const Fonts& fonts, const Input& inpu
                    float* height = nullptr);
 
 // A line's colour by what it says (the overlay's tones).
+// What a controller is drawn as (List::DeviceRow).
+enum class DeviceIcon
+{
+    Keyboard, // keyboard & mouse
+    Remote,   // a Wii Remote
+    Nunchuk,  // a Wii Remote with its Nunchuk
+    Gamepad,
+    None,     // nobody plays (OFF)
+};
 enum class Tone
 {
     Neutral, // light grey
@@ -299,6 +308,12 @@ public:
     // tone, a tag at the right ("EU"); true when pressed (their page).
     bool PlayerRow(const Person& person, const char* name, const char* status, Tone tone, const char* tag = nullptr,
                    const char* about = nullptr);
+    // A controller (PLAYERS): its picture (dim when `tone` is Away), `title`
+    // and a status line under it in its tone, its battery at the right
+    // (percent; -1: none); `chosen`: a picker's current one (a tick); `opens`:
+    // a page beside (a chevron). True when pressed.
+    bool DeviceRow(DeviceIcon icon, const char* title, const char* status, Tone tone, int battery, bool chosen,
+                   bool opens, const char* about = nullptr);
     // A line of a card in its own colour (0xRRGGBB) and with a glow about it
     // (none: none) instead of the card's colours.
     struct LineLook

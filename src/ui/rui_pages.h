@@ -46,6 +46,7 @@ enum class PageId
     Bracket,     // the tournament's bracket (the player's pool)
     Training,    // a training match's options (the pause menu's TRAINING OPTIONS)
     FindPlayer,  // FIND A PLAYER: a name typed, the players found, each to their page
+    Controller,  // the controller that plays as a player (key: the player, "0"-"3")
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual
