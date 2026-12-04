@@ -224,6 +224,10 @@ void mscharged_tweak_stats_item(int side, int player, int type, int count)
 void mscharged_tweak_stats_tracked(int stat, int side, int player, int param0, int param1, int param2, int)
 {
     if (!Counting() || side < 0 || side > 1 || sStats.event_count >= kMaxStatEvents) return;
+    // The moments the launcher's stats screens show (goals, shots, items,
+    // hits, steals, fouls) keep the last of a match's room: the others stop
+    // short of it.
+    const auto detail = [] { return sStats.event_count >= kMaxStatEvents - kMainStatEvents; };
     StatEvent event;
     event.stat = std::uint8_t(stat);
     event.side = std::uint8_t(side);
@@ -262,6 +266,31 @@ void mscharged_tweak_stats_tracked(int stat, int side, int player, int param0, i
     case STATS_HITS_MADE:
     case STATS_ATTACK_SUCCESSES:
     case STATS_FOULS:
+        PlaceOf(side, event.player, event);
+        break;
+    case STATS_SHOTS_ON_GOAL:
+    {
+        // A goalie's save or a shot off the post. A goal's and a Mega
+        // Strike's come right after their own moment, in the same step: those
+        // are left out.
+        if (detail()) return;
+        const StatEvent* last = sStats.event_count ? &sStats.events[sStats.event_count - 1] : nullptr;
+        if (last && last->frame == Frame() && last->side == side
+            && (last->stat == STATS_GOALS_FOR || last->stat == STATS_MEGASTRIKE_ATTEMPTS))
+            return;
+        event.count = std::uint8_t(param0 > 0 && param0 < 256 ? param0 : 1);
+        PlaceOf(side, event.player, event);
+        break;
+    }
+    // A pass is one or the other (its STATS_PASSES_MADE comes with it).
+    case STATS_VOLLEY_PASSES:
+    case STATS_NON_VOLLEY_PASSES:
+    case STATS_PASSES_RECEIVED:
+    case STATS_PASSES_INTERCEPTED:
+    case STATS_DEKES:
+    case STATS_ATTACK_ATTEMPTS:
+    case STATS_POWERUPS_HIT: // the player the item hit
+        if (detail()) return;
         PlaceOf(side, event.player, event);
         break;
     default:

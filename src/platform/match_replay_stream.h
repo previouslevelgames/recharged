@@ -80,11 +80,18 @@ inline constexpr std::uint32_t kCheckpointSteps = 25;
 inline constexpr int kMaxSkips = 128;      // parts of cutscenes skipped, per game
 inline constexpr int kStatKinds = 39;      // the game's ePlayerStats
 inline constexpr int kMaxStatEvents = 1024;
+// The last of them only goals, shots, Mega Strikes, items, hits, steals and
+// fouls take (the launcher's stats screens show those): passes, saves, dekes
+// and the like stop short of them.
+inline constexpr int kMainStatEvents = 256;
 inline constexpr int kMaxNameBytes = 64;   // a player's name, UTF-8 with its end
 
 // A moment of the match the stats keep (tweak patch 0085): what the game
-// counted (StatsTracker::TrackStat) for a goal, a shot, an item, a hit, a
-// steal or a foul, when and where.
+// counted (StatsTracker::TrackStat) for a goal, a shot, a Mega Strike, an
+// item, a hit, a steal or a foul, and in later builds also for a pass
+// (volley or not), a pass received or intercepted, a goalie's save or a shot
+// off the post, a deke, a steal attempt and an item that hit a player: when,
+// who and where.
 struct StatEvent
 {
     std::uint32_t frame = 0;  // the fixed step it happened in (the game's frame count)

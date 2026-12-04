@@ -277,6 +277,48 @@ void SockName(const UdpPair& udp, int closed)
     CheckResult(SOClose(eph), SO_SUCCESS, "getsockname: SOClose on the ephemeral-port socket");
 }
 
+// A datagram sent to a port nobody listens on draws an ICMP "port
+// unreachable". The Wii's SO never reports it on a UDP socket (nor do Linux
+// and macOS on an unconnected one); Winsock fails the next receive with
+// WSAECONNRESET unless SIO_UDP_CONNRESET is off. GameSpy's GT2 closes the
+// connection it finds for that error, and SO gives it no sender address, so
+// a stale one from its stack ended online matches ("connection lost").
+void UdpPortUnreachable(const UdpPair& udp)
+{
+    const int gone = SOSocket2(SO_PF_INET, SO_SOCK_DGRAM, 0);
+    Check(gone >= 0, "unreachable: SOSocket2 for the port that closes");
+    SOSockAddrIn gone_addr = Loopback(0);
+    CheckResult(SOBind(gone, &gone_addr), SO_SUCCESS, "unreachable: SOBind on 127.0.0.1:0");
+    gone_addr = { .len = sizeof(SOSockAddrIn) };
+    CheckResult(SOGetSockName(gone, &gone_addr), SO_SUCCESS, "unreachable: SOGetSockName of the port that closes");
+    CheckResult(SOClose(gone), SO_SUCCESS, "unreachable: SOClose, nobody listens on the port now");
+
+    const int s = SOSocket2(SO_PF_INET, SO_SOCK_DGRAM, 0);
+    Check(s >= 0, "unreachable: SOSocket2 for the sender");
+    SOSockAddrIn s_addr = Loopback(0);
+    CheckResult(SOBind(s, &s_addr), SO_SUCCESS, "unreachable: SOBind the sender on 127.0.0.1:0");
+    s_addr = { .len = sizeof(SOSockAddrIn) };
+    CheckResult(SOGetSockName(s, &s_addr), SO_SUCCESS, "unreachable: SOGetSockName of the sender");
+    CheckResult(SOFcntl(s, SO_F_SETFL, SO_O_NONBLOCK), SO_SUCCESS, "unreachable: make the sender non-blocking");
+
+    u8 buf[64];
+    for (int n = 0; n < 3; ++n)
+    {
+        CheckResult(SOSendTo(s, kPayload, sizeof(kPayload), 0, &gone_addr), (int)sizeof(kPayload),
+            "unreachable: SOSendTo to the closed port");
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        SOSockAddrIn from = { .len = sizeof(SOSockAddrIn) };
+        CheckResult(SORecvFrom(s, buf, sizeof(buf), 0, &from), SO_EAGAIN,
+            "unreachable: the port's ICMP error must not reach SORecvFrom (no SO_ECONNRESET)");
+    }
+    CheckResult(SOSendTo(udp.tx, kPayload, sizeof(kPayload), 0, &s_addr), (int)sizeof(kPayload),
+        "unreachable: SOSendTo to the sender afterwards");
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    CheckResult(SORecvFrom(s, buf, sizeof(buf), 0, NULL), (int)sizeof(kPayload),
+        "unreachable: the sender still receives datagrams");
+    CheckResult(SOClose(s), SO_SUCCESS, "unreachable: SOClose on the sender");
+}
+
 // The options NHTTP and GameSpy set: SO_SO_RCVBUF and SO_SO_SNDBUF. Linux
 // doubles a buffer size it is given and reports the doubled value, so the
 // value read back is only checked to be at least the one set.
@@ -1024,6 +1066,7 @@ int main()
         CleanupAndRestart(closed);
         const UdpPair udp = Udp(closed);
         SockName(udp, closed);
+        UdpPortUnreachable(udp);
         SockOpt(udp, closed);
         Poll(udp, closed);
         Shutdown(udp, closed);

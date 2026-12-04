@@ -1,0 +1,47 @@
+From: mscharged-port
+Subject: Competitive play: a set's draft host reads Defence priority in the set's rules
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+Without Defence priority in a set's rules the player away drafts first
+(0084): the draft host names that player's machine (mFirstMachine, 0081)
+and the game start puts the sides back (0079). The host asked the module
+mscharged_competitive_draft_away_first, which goes by the draft the game
+has. The host decides in SendDraftToEveryone, before any machine (its own
+too) has the draft, so that was still the draft before: none in a game's
+first draft, or one against another player. The module then read the
+official RANKED rules (or none) in place of the set's, and where the two
+differ on Defence priority the player without the set's turn drafted
+first, while the sides still went by the turn.
+
+The host now asks mscharged_competitive_set_away_first with the draft it
+sends, which reads the set's own rules, the ones that give this machine
+its side (mscharged_competitive_set_side).
+
+diff --git a/src/Game/NetworkSession.cpp b/src/Game/NetworkSession.cpp
+index 926a91d..120cf26 100644
+--- a/src/Game/NetworkSession.cpp
++++ b/src/Game/NetworkSession.cpp
+@@ -392,6 +392,10 @@ void NetworkSession::SendGameStartToEveryone()
+ // Competitive play (src/platform/competitive_match.cpp): nonzero when the
+ // draft is a set's game, between the player and the set's opponent.
+ extern "C" int mscharged_competitive_set_draft(const NetMessageDraft* message);
++// The set's rules have no Defence priority, so in the set's draft `message`
++// the player away drafts first (tweak patch 0117): by the message, as the
++// draft host asks it before any machine has the draft.
++extern "C" bool mscharged_competitive_set_away_first(const NetMessageDraft* message);
+ 
+ // The host picks a network match's simulation profile from its machines'
+ // own (their draft entries) and whether the match is the game's own RANKED
+@@ -425,7 +429,11 @@ static void ChooseDraftFirstMachine(NetMessageDraft* message, int local)
+     if (!IsOnlineRankedMatch() || message->mMachineCount != 2 || !mscharged_competitive_set_draft(message))
+         return;
+     const int wanted = mscharged_competitive_set_side();
+-    const int first = mscharged_competitive_draft_away_first() ? 1 : 0;
++    // Tweak patch 0117: by the set's rules in the draft being sent. The draft
++    // the game has is still the one before (none in a game's first draft),
++    // so mscharged_competitive_draft_away_first read the official RANKED
++    // rules (or none) there instead of the set's.
++    const int first = mscharged_competitive_set_away_first(message) ? 1 : 0;
+     if (wanted >= 0 && (local == 0 || local == 1))
+         message->mFirstMachine = (s8)(wanted == first ? local : 1 - local);
+ }

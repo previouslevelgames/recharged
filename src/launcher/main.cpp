@@ -226,7 +226,7 @@ bool ColorSwatches(const char* id, int* chosen, int count, const std::function<I
         if (n % per_row) ImGui::SameLine(0, Dp(10));
         ImGui::PushID(c);
         const ImVec2 at = ImGui::GetCursorScreenPos();
-        if (ImGui::InvisibleButton("##swatch", {size, size}))
+        if (ClickArea("##swatch", {size, size}))
         {
             changed = *chosen != c;
             *chosen = c;
@@ -380,7 +380,7 @@ bool Pills(const char* id, const std::vector<const char*>& labels, int* selected
         }
         ImGui::SetCursorScreenPos({start.x + x, start.y + y});
         ImGui::PushID(n);
-        if (ImGui::InvisibleButton("##pill", {pill, height}) && *selected != n)
+        if (ClickArea("##pill", {pill, height}) && *selected != n)
         {
             *selected = n;
             changed = true;
@@ -627,6 +627,7 @@ struct Options
     bool experimental_frontend = false;
     bool experimental_options = false;
     bool direct_game = false;  // --disc without a runtime mode: the game, to play
+    bool play = false;         // --play: the game with the INI's disc, without the launcher
     bool frame_arguments = false;
     bool scene_arguments = false;
     bool standalone_assets = false;
@@ -999,10 +1000,16 @@ public:
         ImGui::CreateContext();
         auto& io = ImGui::GetIO();
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+        // Escape and a gamepad's B keep the focus (they close dialogs and
+        // menus): a pad would otherwise lose its place on the page.
+        io.ConfigNavEscapeClearFocusItem = false;
         io.IniFilename = nullptr; // UI state must not create a public imgui.ini.
         io.LogFilename = nullptr;
         RebuildScale();
         Require(ImGui_ImplSDL3_InitForSDLRenderer(window_, renderer_), "Cannot initialize window UI");
+        // The launcher hands the gamepads to ImGui itself (FeedGamepads): the
+        // backend's own takes only the first one.
+        ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, nullptr, 0);
         window_ui_ready_ = true;
         Require(ImGui_ImplSDLRenderer3_Init(renderer_), "Cannot initialize UI renderer");
         renderer_ui_ready_ = true;
@@ -1120,6 +1127,7 @@ public:
             UpdateMiiFaces();
             ImGui_ImplSDLRenderer3_NewFrame();
             ImGui_ImplSDL3_NewFrame();
+            FeedGamepads();
             ImGui::NewFrame();
             if (options_.smoke_test) page_ = int(frame / 4) % PageCount;
             hero_visible_ = false;
@@ -1538,7 +1546,7 @@ private:
         ImGui::SetCursorScreenPos({pos.x + strip + pad_x, pos.y + pad_y});
         ImGui::SetNextWindowSizeConstraints({text_width, 0.0f}, {text_width, Dp(150)});
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4{0, 0, 0, 0});
-        ImGui::BeginChild("##message", {text_width, 0.0f}, ImGuiChildFlags_AutoResizeY);
+        ImGui::BeginChild("##message", {text_width, 0.0f}, ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_NavFlattened);
         const float notes = ImGui::GetContentRegionAvail().x - (ImGui::GetScrollMaxY() > 0 ? Dp(10) : 0);
         DrawReleaseNotes(server_message_blocks_, notes, LightNotePalette());
         ImGui::EndChild();
@@ -2053,7 +2061,7 @@ private:
     {
         const auto& fonts = CurrentFonts();
         const ImVec2 pos = ImGui::GetCursorScreenPos();
-        const bool pressed = ImGui::InvisibleButton("##update_status", size);
+        const bool pressed = ClickArea("##update_status", size);
         const bool held = ImGui::IsItemActive();
         const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 12.0f);
         auto* draw = ImGui::GetWindowDrawList();
@@ -2123,7 +2131,7 @@ private:
     bool DrawRefreshButton(const PillLook& look, float size)
     {
         const ImVec2 pos = ImGui::GetCursorScreenPos();
-        const bool pressed = ImGui::InvisibleButton("##update_status", {size, size});
+        const bool pressed = ClickArea("##update_status", {size, size});
         const bool held = ImGui::IsItemActive();
         const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 12.0f);
         auto* draw = ImGui::GetWindowDrawList();
@@ -2355,7 +2363,7 @@ private:
             const bool current = running && !mine.commit.empty() && build.version.commit.rfind(mine.commit, 0) == 0;
             const ImVec2 pos = ImGui::GetCursorScreenPos();
             ImGui::PushID(build.pull_request);
-            if (ImGui::InvisibleButton("##test_build", {row_width, row_height})) choice = build.pull_request;
+            if (ClickArea("##test_build", {row_width, row_height})) choice = build.pull_request;
             if (followed) ImGui::SetItemDefaultFocus();
             const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered() || ImGui::IsItemFocused(), 14.0f);
             ImGui::PopID();
@@ -2530,7 +2538,8 @@ private:
     static void DrawNotesPane(const std::vector<NoteBlock>& notes, float height, const char* empty)
     {
         ImGui::SetNextWindowSizeConstraints({0, Dp(24)}, {FLT_MAX, height});
-        ImGui::BeginChild("##notes", {ImGui::GetContentRegionAvail().x, 0}, ImGuiChildFlags_AutoResizeY);
+        ImGui::BeginChild("##notes", {ImGui::GetContentRegionAvail().x, 0},
+                          ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_NavFlattened);
         {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {Dp(10), 0.0f});
             const float text_width = ImGui::GetContentRegionAvail().x - (ImGui::GetScrollMaxY() > 0 ? Dp(10) : 0);
@@ -3571,6 +3580,71 @@ private:
         SDL_free(ids);
     }
 
+    // The gamepads drive the launcher as they drive the game's own menus
+    // (#147): every one of them (ImGui's SDL backend takes the first only),
+    // the left stick as the D-pad, the right stick scrolling (KeepNavFocus).
+    // While a gamepad input is waited for (NavEnableGamepad off) they are
+    // released; while a stick preview is on screen the sticks are tested
+    // there instead (they would move the focus or a slider under it).
+    void FeedGamepads()
+    {
+        auto& io = ImGui::GetIO();
+        const bool on = (io.ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) != 0;
+        const float sticks = on && !sticks_tested_ ? 1.0f : 0.0f;
+        sticks_tested_ = false;
+        if (on && std::any_of(pads_.begin(), pads_.end(), [](SDL_Gamepad* pad) { return pad != nullptr; }))
+            io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+        const auto held = [&](SDL_GamepadButton button) {
+            return on && std::any_of(pads_.begin(), pads_.end(),
+                                     [&](SDL_Gamepad* pad) { return pad && SDL_GetGamepadButton(pad, button); });
+        };
+        // How far an axis is pushed one way past `dead` (of 32767), 0 to 1.
+        const auto push = [&](SDL_GamepadAxis axis, float sign, float dead) {
+            float most = 0.0f;
+            for (auto* pad : pads_)
+                if (on && pad)
+                    most = std::max(most, std::clamp((float(SDL_GetGamepadAxis(pad, axis)) * sign - dead)
+                                                         / (32767.0f - dead), 0.0f, 1.0f));
+            return most;
+        };
+        // The left stick presses one D-pad direction at a time: pushed past
+        // half way, until it comes back under a third (no flicker between
+        // two directions on a diagonal).
+        constexpr float dead = 8000.0f; // as SDL_gamepad.h suggests
+        const float x = sticks * (push(SDL_GAMEPAD_AXIS_LEFTX, 1.0f, dead) - push(SDL_GAMEPAD_AXIS_LEFTX, -1.0f, dead));
+        const float y = sticks * (push(SDL_GAMEPAD_AXIS_LEFTY, 1.0f, dead) - push(SDL_GAMEPAD_AXIS_LEFTY, -1.0f, dead));
+        const float along[4] = {-x, x, -y, y}; // left, right, up, down
+        if (stick_direction_ >= 0 && along[stick_direction_] < 0.33f) stick_direction_ = -1;
+        for (int d = 0; d < 4 && stick_direction_ < 0; ++d)
+            if (along[d] > 0.5f && along[d] >= std::fabs(along[(d + 2) % 4])) // the other axis's push
+                stick_direction_ = d;
+        io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, held(SDL_GAMEPAD_BUTTON_DPAD_LEFT) || stick_direction_ == 0);
+        io.AddKeyEvent(ImGuiKey_GamepadDpadRight, held(SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || stick_direction_ == 1);
+        io.AddKeyEvent(ImGuiKey_GamepadDpadUp, held(SDL_GAMEPAD_BUTTON_DPAD_UP) || stick_direction_ == 2);
+        io.AddKeyEvent(ImGuiKey_GamepadDpadDown, held(SDL_GAMEPAD_BUTTON_DPAD_DOWN) || stick_direction_ == 3);
+        constexpr std::pair<ImGuiKey, SDL_GamepadButton> buttons[] = {
+            {ImGuiKey_GamepadStart, SDL_GAMEPAD_BUTTON_START},
+            {ImGuiKey_GamepadBack, SDL_GAMEPAD_BUTTON_BACK},
+            {ImGuiKey_GamepadFaceLeft, SDL_GAMEPAD_BUTTON_WEST},
+            {ImGuiKey_GamepadFaceRight, SDL_GAMEPAD_BUTTON_EAST},
+            {ImGuiKey_GamepadFaceUp, SDL_GAMEPAD_BUTTON_NORTH},
+            {ImGuiKey_GamepadFaceDown, SDL_GAMEPAD_BUTTON_SOUTH},
+            {ImGuiKey_GamepadL1, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
+            {ImGuiKey_GamepadR1, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
+            {ImGuiKey_GamepadL3, SDL_GAMEPAD_BUTTON_LEFT_STICK},
+            {ImGuiKey_GamepadR3, SDL_GAMEPAD_BUTTON_RIGHT_STICK}};
+        for (const auto& [key, button] : buttons) io.AddKeyEvent(key, held(button));
+        const auto analog = [&](ImGuiKey key, float value) { io.AddKeyAnalogEvent(key, value > 0.1f, value); };
+        analog(ImGuiKey_GamepadL2, push(SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 1.0f, 0.0f));
+        analog(ImGuiKey_GamepadR2, push(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 1.0f, 0.0f));
+        analog(ImGuiKey_GamepadRStickLeft, sticks * push(SDL_GAMEPAD_AXIS_RIGHTX, -1.0f, dead));
+        analog(ImGuiKey_GamepadRStickRight, sticks * push(SDL_GAMEPAD_AXIS_RIGHTX, 1.0f, dead));
+        analog(ImGuiKey_GamepadRStickUp, sticks * push(SDL_GAMEPAD_AXIS_RIGHTY, -1.0f, dead));
+        analog(ImGuiKey_GamepadRStickDown, sticks * push(SDL_GAMEPAD_AXIS_RIGHTY, 1.0f, dead));
+        // (No GamepadLStick keys: ImGui would scroll the page with them while
+        // the stick moves the focus.)
+    }
+
     void RefreshDisplays()
     {
         displays_.clear();
@@ -3949,8 +4023,11 @@ private:
             | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoBackground
             | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         ImGui::PopStyleVar();
+        TurnPageWithShoulders();
+        nav_play_ = {};
         const float sidebar = size.x < Dp(1000) ? Dp(216) : Dp(244);
         DrawSidebar(sidebar, size.y);
+        PrepareNavEnter();
         DrawMain({sidebar, 0}, {size.x - sidebar, size.y}, quit);
         if (competitive_go_)
         {
@@ -3977,7 +4054,193 @@ private:
             restart_ = true;
             quit = true;
         }
+        KeepNavFocus();
         ImGui::End();
+    }
+
+    // ---------------------------------------------------- keyboard and gamepad focus (#147)
+    // ImGui moves the focus between the items; these keep it useful on a
+    // launcher driven by a gamepad alone (a Steam Deck in Gaming Mode).
+
+    static bool DialogOpen()
+    {
+        return ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    }
+
+    // Where the focus goes home to: the Play button on the Play page, else the
+    // page's row in the sidebar.
+    NavTarget NavHome() const { return page_ == PagePlay && nav_play_.id ? nav_play_ : nav_rows_[page_]; }
+
+    bool NavOnSidebar(ImGuiID id) const
+    {
+        return id && std::any_of(std::begin(nav_rows_), std::end(nav_rows_),
+                                 [&](const NavTarget& row) { return row.id == id; });
+    }
+
+    // Puts the focus on `target` (an item of the launcher window drawn this
+    // frame), shown if it was shown or `show`; any move or init on its way is
+    // dropped.
+    static void FocusNav(const NavTarget& target, bool show)
+    {
+        ImGuiContext& g = *GImGui;
+        ImGuiWindow* window = ImGui::GetCurrentWindow();
+        const bool shown = g.NavCursorVisible;
+        ImGui::SetFocusID(target.id, window);
+        window->NavRectRel[ImGuiNavLayer_Main] = ImGui::WindowRectAbsToRel(window, ImRect(target.min, target.max));
+        g.NavInitRequest = false;
+        g.NavInitResult.ID = 0;
+        ImGui::NavMoveRequestCancel();
+        if (shown || show) ImGui::SetNavCursorVisibleAfterMove();
+    }
+
+    // LB and RB turn to the previous and next page, as the sidebar lists them
+    // (the Online pages only when they can open), and the focus follows
+    // (NavHome).
+    void TurnPageWithShoulders()
+    {
+        const bool back = ImGui::IsKeyPressed(ImGuiKey_GamepadL1), next = ImGui::IsKeyPressed(ImGuiKey_GamepadR1);
+        if (back == next || GImGui->ActiveId != 0 || DialogOpen() || gyro_preview_pad_) return;
+        const bool online = OnlineBlocker().empty();
+        int page = page_;
+        do page = (page + (next ? 1 : PageCount - 1)) % PageCount;
+        while (!online && OnlinePage(page) && page != page_);
+        page_ = page;
+        nav_follow_ = 0;
+        nav_follow_until_ = ImGui::GetTime() + 0.6;
+    }
+
+    // Right from a sidebar row finds nothing beside it when the page's items
+    // are all higher or lower (a short page): ImGui then also looks for the
+    // page's first item (KeepNavFocus takes it).
+    void PrepareNavEnter()
+    {
+        ImGuiContext& g = *GImGui;
+        nav_enter_ = g.NavMoveScoringItems && g.NavMoveDir == ImGuiDir_Right && !g.NavInitRequest
+            && NavOnSidebar(g.NavId) && !DialogOpen();
+        if (!nav_enter_) return;
+        g.NavInitRequest = g.NavInitRequestFromMove = true;
+        g.NavInitResult.ID = 0;
+    }
+
+    void KeepNavFocus()
+    {
+        ImGuiContext& g = *GImGui;
+        ImGuiWindow* window = ImGui::GetCurrentWindow();
+        const bool was_active = nav_last_active_ != 0;
+        nav_last_active_ = g.ActiveId;
+        const int drawn = nav_drawn_page_, before = nav_page_;
+        nav_page_ = drawn;
+        nav_drawn_page_ = -1;
+        ImGuiWindow* page_window = nav_page_window_;
+        nav_page_window_ = nullptr;
+        // ImGui keeps where moves came from (to stay in a column or row)
+        // relative to the window the focus was in, and reads it relative to
+        // the one it is in: across the sidebar and the cards (each its own
+        // window) a move then aims far off and finds nothing. Start afresh
+        // in each window.
+        if (g.NavWindow != nav_window_)
+        {
+            nav_window_ = g.NavWindow;
+            if (nav_window_)
+            {
+                ImGui::NavClearPreferredPosForAxis(ImGuiAxis_X);
+                ImGui::NavClearPreferredPosForAxis(ImGuiAxis_Y);
+            }
+        }
+        // B (or Escape) not taken by the page (ReplayStatsView).
+        const bool cancel = (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)
+                             || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) && !nav_cancel_taken_;
+        nav_cancel_taken_ = false;
+        if (nav_enter_)
+        {
+            nav_enter_ = false;
+            if (g.NavMoveResultLocal.ID == 0 && g.NavMoveResultOther.ID == 0 && g.NavInitResult.ID != 0)
+                g.NavMoveResultLocal = g.NavInitResult;
+            g.NavInitRequest = g.NavInitRequestFromMove = false;
+            g.NavInitResult.ID = 0;
+        }
+
+        // A (or Space) while the focus is hidden shows it, in sight: ImGui
+        // acts only on a shown focus, so the next press acts.
+        if (g.ActiveId == 0 && g.NavId != 0 && !g.NavCursorVisible && g.NavWindow
+            && (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false) || ImGui::IsKeyPressed(ImGuiKey_Space, false)))
+        {
+            ImGui::SetNavCursorVisibleAfterMove();
+            ImGui::ScrollToRectEx(g.NavWindow,
+                                  ImGui::WindowRectRelToAbs(g.NavWindow, g.NavWindow->NavRectRel[ImGuiNavLayer_Main]));
+            nav_scrolled_ = nullptr;
+        }
+
+        // (A dialog closed: ImGui puts the focus back where it was.)
+        const bool dialog = nav_dialog_;
+        nav_dialog_ = DialogOpen();
+        if (nav_dialog_ || dialog || g.ActiveId != 0 || was_active) return;
+        if (g.NavWindow && g.NavWindow->RootWindowForNav != window) return;
+
+        // The right stick scrolls what has the focus (a list), else the page.
+        // The focus stays, hidden (its tooltip too); the next move starts
+        // from the part in sight, as ImGui does within one window.
+        const float stick = ImGui::GetKeyData(ImGuiKey_GamepadRStickDown)->AnalogValue
+            - ImGui::GetKeyData(ImGuiKey_GamepadRStickUp)->AnalogValue;
+        if (std::fabs(stick) > 0.15f)
+        {
+            ImGuiWindow* scrolled = g.NavWindow;
+            while (scrolled && scrolled != window && scrolled->ScrollMax.y <= 0.0f) scrolled = scrolled->ParentWindow;
+            if (!scrolled || scrolled == window) scrolled = page_window;
+            if (scrolled)
+            {
+                ImGui::SetScrollY(scrolled, scrolled->Scroll.y + stick * Dp(700) * ImGui::GetIO().DeltaTime);
+                g.NavCursorVisible = false;
+                nav_scrolled_ = scrolled;
+            }
+        }
+        if (g.NavJustMovedToId) nav_scrolled_ = nullptr;
+        if (ImGuiWindow* nav = g.NavWindow;
+            nav_scrolled_ && nav && ImGui::IsWindowChildOf(nav, nav_scrolled_, false, false))
+        {
+            ImRect sight = nav_scrolled_->InnerClipRect;
+            const float pad = std::min(sight.GetHeight() * 0.5f, nav->FontRefSize * 0.5f);
+            sight.Min.y += pad;
+            sight.Max.y -= pad;
+            ImRect item = ImGui::WindowRectRelToAbs(nav, nav->NavRectRel[ImGuiNavLayer_Main]);
+            if (!sight.Contains(item))
+            {
+                item.ClipWithFull({{-FLT_MAX, sight.Min.y}, {FLT_MAX, sight.Max.y}});
+                nav->NavRectRel[ImGuiNavLayer_Main] = ImGui::WindowRectAbsToRel(nav, item);
+            }
+        }
+
+        const NavTarget home = NavHome();
+        if (!home.id) return;
+        // The start: the focus goes home, shown once a gamepad is there.
+        if (!nav_started_)
+        {
+            const bool pad = std::any_of(pads_.begin(), pads_.end(), [](SDL_Gamepad* p) { return p != nullptr; });
+            nav_started_ = pad || ImGui::GetTime() > 2.0;
+            if (g.NavId == 0 || (pad && g.NavId == home.id && !g.NavCursorVisible))
+            {
+                FocusNav(home, pad);
+                nav_home_ = home.id;
+                return;
+            }
+        }
+        // LB or RB: the new page's home.
+        if (ImGui::GetTime() < nav_follow_until_ && (nav_follow_ == 0 || g.NavId == nav_follow_))
+        {
+            if (home.id != g.NavId) FocusNav(home, true);
+            nav_follow_ = home.id;
+            return;
+        }
+        // No focus, or its item went with the page it was on, or B (or
+        // Escape) on the page: home. Home moved while the focus was put
+        // there (the Play button came on): along.
+        if (g.NavId != nav_home_) nav_home_ = 0;
+        if (g.NavId == 0 || (drawn != before && !g.NavIdIsAlive) || (cancel && g.NavId != home.id)
+            || (nav_home_ && nav_home_ != home.id))
+        {
+            FocusNav(home, cancel);
+            nav_home_ = home.id;
+        }
     }
 
     void DrawSidebar(float width, float height)
@@ -4030,16 +4293,29 @@ private:
                 if (blocker.empty())
                     for (int p = i; p < i + info.count; ++p) pages.push_back({PageName(p), page_icons[p], page_ == p});
                 ImGui::BeginDisabled(!blocker.empty());
+                std::vector<NavTarget> rows(1 + pages.size());
                 const int clicked = NavGroup(NavGroupName(group), info.icon, open_group == group, pages, width - Dp(24),
                                              row - Dp(4), is_online && competitive_ ? &dot : nullptr,
-                                             is_online && signed_in);
+                                             is_online && signed_in, rows.data());
                 ImGui::EndDisabled();
+                // A folded group's pages are reached through its row.
+                for (int p = i; p < i + info.count; ++p)
+                {
+                    const std::size_t at = std::size_t(1 + p - i);
+                    nav_rows_[p] = !blocker.empty() ? NavTarget{}
+                                 : at < rows.size() && rows[at].id ? rows[at]
+                                                                   : rows[0];
+                }
                 if (!blocker.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                     ImGui::SetTooltip("%s", blocker.c_str());
                 if (clicked == 0) page_ = group_page_[group];
                 if (clicked > 0) page_ = i + clicked - 1;
             }
-            else if (NavItem(PageName(i), page_icons[i], page_ == i, width - Dp(24), row - Dp(4))) page_ = i;
+            else
+            {
+                if (NavItem(PageName(i), page_icons[i], page_ == i, width - Dp(24), row - Dp(4))) page_ = i;
+                nav_rows_[i] = LastNavTarget();
+            }
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y + Dp(4));
         }
 
@@ -4073,7 +4349,7 @@ private:
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         const float tracking = Dp(0.8f);
         const ImVec2 size{Dp(38) + TrackedWidth(fonts.caption, label.c_str(), tracking), Dp(26)};
-        const bool pressed = ImGui::InvisibleButton("##test_build", size);
+        const bool pressed = ClickArea("##test_build", size);
         const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 12.0f);
         const ImVec2 max{pos.x + size.x, pos.y + size.y};
         draw->AddRectFilled(pos, max, Col(color::warning, 0.10f + 0.08f * hover), size.y * 0.5f);
@@ -4106,12 +4382,14 @@ private:
         const ImVec2 content{size.x, size.y - bar};
         // An Online page without a usable game image (it went away): the Game page.
         if (OnlinePage(page_) && !OnlineBlocker().empty()) page_ = PageGame;
+        nav_drawn_page_ = page_;
         ImGui::SetCursorPos(origin);
         if (page_ == PagePlay) DrawPlayPage(origin, content, quit);
         else
         {
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(36, 30));
-            ImGui::BeginChild("##page", content, ImGuiChildFlags_AlwaysUseWindowPadding);
+            ImGui::BeginChild("##page", content, ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
+            nav_page_window_ = ImGui::GetCurrentWindow();
             // The Mii editor opened or closed: the page from its top.
             if (page_scroll_top_)
             {
@@ -4122,7 +4400,7 @@ private:
             const float column = std::min(available, Dp(900));
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (available - column) * 0.5f);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
-            ImGui::BeginChild("##column", {column, 0}, ImGuiChildFlags_AutoResizeY);
+            ImGui::BeginChild("##column", {column, 0}, ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_NavFlattened);
             ImGui::BeginDisabled(!config_ok_ && page_ != PageAbout);
             if (mii_editor_.open && mii_editor_.page == page_) MiiEditorPage();
             else if (preset_edit_ && page_ == PageRules) PresetEditorPage();
@@ -4299,6 +4577,7 @@ private:
         if (PrimaryButton("play", texts::T("launcher.play.button"), {button_width, button}, blocker.empty(),
                           Icon::Play, true))
             Play(quit);
+        nav_play_ = blocker.empty() ? LastNavTarget() : NavTarget{};
         if (!blocker.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", blocker.c_str());
         DrawPlayStatus(blocker, status_right, bottom, left);
@@ -4356,7 +4635,7 @@ private:
         const ImVec2 label = TextSize(fonts.caption, text.c_str());
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         const ImVec2 size{layout.width, height};
-        const bool pressed = ImGui::InvisibleButton(id, size);
+        const bool pressed = ClickArea(id, size);
         const bool hovered = ImGui::IsItemHovered();
         const float hover = Animate(ImGui::GetItemID(), hovered, 12.0f);
         auto* draw = ImGui::GetWindowDrawList();
@@ -6809,7 +7088,7 @@ private:
             if (n % std::size_t(columns)) ImGui::SameLine(0, gap);
             ImGui::PushID(int(n));
             const ImVec2 min = ImGui::GetCursorScreenPos(), max{min.x + tile, min.y + height};
-            if (ImGui::InvisibleButton("##mii", {tile, height}))
+            if (ClickArea("##mii", {tile, height}))
             {
                 chosen_id = mii.create_id;
                 clicked = true;
@@ -6948,7 +7227,7 @@ private:
         const auto& fonts = CurrentFonts();
         const float back = Dp(40);
         const ImVec2 at = ImGui::GetCursorScreenPos();
-        const bool pressed = ImGui::InvisibleButton(id, {back, back});
+        const bool pressed = ClickArea(id, {back, back});
         const bool over = ImGui::IsItemHovered();
         if (over) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         if (over) ImGui::SetTooltip("%s", texts::T("match_setup.buttons.back_without_saving"));
@@ -7055,7 +7334,8 @@ private:
         // As tall as the left column: the head stays in view while the parts scroll.
         const float panel = std::max(Dp(300), top + left_height - ImGui::GetCursorScreenPos().y);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(2, 4));
-        ImGui::BeginChild("##mii_parts", {right, panel}, ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::BeginChild("##mii_parts", {right, panel},
+                          ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
         if (editor.section_shown != editor.section)
         {
             ImGui::SetScrollY(0.0f);
@@ -7275,7 +7555,7 @@ private:
             if (n % columns) ImGui::SameLine(0, gap);
             ImGui::PushID(v);
             const ImVec2 min = ImGui::GetCursorScreenPos(), max{min.x + tile, min.y + tile};
-            if (ImGui::InvisibleButton("##part", {tile, tile})) value = v;
+            if (ClickArea("##part", {tile, tile})) value = v;
             const bool hovered = ImGui::IsItemHovered();
             if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             const float hover = Animate(ImGui::GetItemID(), hovered, 14.0f);
@@ -8272,7 +8552,7 @@ private:
             if (captain % columns) ImGui::SameLine(0, gap);
             ImGui::PushID(captain);
             const ImVec2 min = ImGui::GetCursorScreenPos(), max{min.x + width, min.y + height};
-            if (ImGui::InvisibleButton("##captain", {width, height})) lineup_captain_ = captain;
+            if (ClickArea("##captain", {width, height})) lineup_captain_ = captain;
             const bool selected = captain == lineup_captain_;
             const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 14.0f);
             const float active = Animate(ImGui::GetID("##selected"), selected, 12.0f);
@@ -8370,7 +8650,7 @@ private:
             const ImVec2 c = spot(kSidekickSpots[slot]);
             ImGui::PushID(int(slot));
             ImGui::SetCursorScreenPos({c.x - radius, c.y - radius});
-            if (ImGui::InvisibleButton("##sidekick", {radius * 2, radius * 2}))
+            if (ClickArea("##sidekick", {radius * 2, radius * 2}))
             {
                 lineup_slot_ = int(slot);
                 ImGui::OpenPopup("##sidekick_menu");
@@ -8407,7 +8687,7 @@ private:
             {
                 ImGui::PushID(sidekick);
                 const ImVec2 pos = ImGui::GetCursorScreenPos(), size{width, Dp(36)};
-                const bool pressed = ImGui::InvisibleButton("##row", size);
+                const bool pressed = ClickArea("##row", size);
                 const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 14.0f);
                 if (hover > 0.0f)
                     draw->AddRectFilled(pos, {pos.x + size.x, pos.y + size.y}, Col(color::text, 0.06f * hover), Dp(7));
@@ -9395,7 +9675,7 @@ private:
         // The folder itself is a button too: it opens the folder dialog.
         ImGui::SetCursorScreenPos(pos);
         ImGui::BeginDisabled(!can_select);
-        const bool picked = ImGui::InvisibleButton("##game_folder", {label_x - Dp(14) - pos.x, height});
+        const bool picked = ClickArea("##game_folder", {label_x - Dp(14) - pos.x, height});
         ImGui::EndDisabled();
         const float hover = Animate(ImGui::GetID("##folder_hover"), ImGui::IsItemHovered() && can_select, 12.0f);
         draw->AddRectFilled(pos, max, Col(Mix(Mix(color::field, color::card, 0.45f), color::field, hover)), Dp(12));
@@ -11765,6 +12045,11 @@ private:
                                    .c_str());
             return;
         }
+        // While the focus is on this card (its sliders), the sticks are tried
+        // here and do not move it (FeedGamepads).
+        if (ImGuiWindow* focus = GImGui->NavWindow;
+            focus && ImGui::IsWindowChildOf(focus, ImGui::GetCurrentWindow(), false, false))
+            sticks_tested_ = true;
         ImGui::Dummy(Dp(0, 8));
         const auto& fonts = CurrentFonts();
         auto* draw = ImGui::GetWindowDrawList();
@@ -12003,7 +12288,7 @@ private:
             ImGui::Dummy({0, Dp(6)});
             ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4{0, 0, 0, 0});
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
-            ImGui::BeginChild("##replay_list", {width, height});
+            ImGui::BeginChild("##replay_list", {width, height}, ImGuiChildFlags_NavFlattened);
             auto* list = ImGui::GetWindowDrawList();
             const float row = ImGui::GetContentRegionAvail().x - (ImGui::GetScrollMaxY() > 0 ? Dp(8) : 0.0f);
             // Only the lines in view are laid out (all of them are listed).
@@ -12042,7 +12327,7 @@ private:
                 const float stats_size = Dp(34), stats_room = stats_size + Dp(10);
                 const float watch_width = row - stats_room;
                 ImGui::BeginDisabled(!can);
-                const bool pressed = ImGui::InvisibleButton("##replay", {watch_width, line});
+                const bool pressed = ClickArea("##replay", {watch_width, line});
                 ImGui::EndDisabled();
                 const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
                 const float hover = Animate(ImGui::GetItemID(), hovered && can, 14.0f);
@@ -12091,7 +12376,7 @@ private:
                 ImGui::SetCursorScreenPos({pos.x + row - stats_size - Dp(4), middle - stats_size * 0.5f});
                 const bool has_stats = readable && info.stats;
                 ImGui::BeginDisabled(!has_stats);
-                const bool stats_pressed = ImGui::InvisibleButton("##stats", {stats_size, stats_size});
+                const bool stats_pressed = ClickArea("##stats", {stats_size, stats_size});
                 ImGui::EndDisabled();
                 const bool stats_hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
                 const float stats_hover = Animate(ImGui::GetItemID(), stats_hovered && has_stats, 14.0f);
@@ -12387,6 +12672,7 @@ private:
             || (CancelPressed() && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)))
         {
             CloseReplayStats();
+            nav_cancel_taken_ = true;
             return;
         }
         if (!replay_stats_)
@@ -13041,7 +13327,7 @@ private:
 
         ImGui::SetCursorScreenPos(pos);
         ImGui::BeginDisabled(!can_select);
-        const bool picked = ImGui::InvisibleButton("##texture_folder", {refresh_x - Dp(10) - pos.x, height});
+        const bool picked = ClickArea("##texture_folder", {refresh_x - Dp(10) - pos.x, height});
         ImGui::EndDisabled();
         const float hover = Animate(ImGui::GetID("##texture_folder_hover"), ImGui::IsItemHovered() && can_select, 12.0f);
         draw->AddRectFilled(pos, max, Col(Mix(Mix(color::field, color::card, 0.45f), color::field, hover)), Dp(12));
@@ -13605,7 +13891,7 @@ private:
             float hover = 0.0f;
             if (links)
             {
-                const bool pressed = ImGui::InvisibleButton("##pill", size);
+                const bool pressed = ClickArea("##pill", size);
                 hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 12.0f);
                 const std::string url = std::string("https://github.com/") + names[i];
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", url.c_str());
@@ -13953,6 +14239,31 @@ private:
     std::map<SDL_JoystickID, std::array<bool, platform::GamepadStickDirectionCount>> stick_held_;
     std::set<std::pair<SDL_JoystickID, platform::GamepadInput>> pad_inputs_held_;
     bool pad_capture_release_ = false;
+    // Keyboard and gamepad focus (#147, KeepNavFocus): the D-pad direction
+    // the left stick presses (left, right, up, down; -1 none), whether a live
+    // stick preview was on screen (the sticks then only move it), the Play
+    // button and each page's sidebar row as drawn this frame (no ID: not
+    // drawn), the page whose contents were drawn (this frame, the last), the
+    // ##page child, whether Right from a sidebar row may enter the page, the
+    // row LB/RB moved the focus to (until when it follows the group's
+    // unfolding), the item active last frame, and whether the start is over.
+    int stick_direction_ = -1;
+    bool sticks_tested_ = false;
+    NavTarget nav_play_;
+    NavTarget nav_rows_[PageCount];
+    int nav_drawn_page_ = -1;
+    int nav_page_ = -1;
+    ImGuiWindow* nav_page_window_ = nullptr;
+    ImGuiWindow* nav_scrolled_ = nullptr;
+    ImGuiWindow* nav_window_ = nullptr;
+    bool nav_enter_ = false;
+    ImGuiID nav_follow_ = 0;
+    double nav_follow_until_ = 0.0;
+    ImGuiID nav_last_active_ = 0;
+    bool nav_cancel_taken_ = false;
+    bool nav_dialog_ = false;
+    ImGuiID nav_home_ = 0;
+    bool nav_started_ = false;
     // Wii Remote / DolphinBar detection for the Controls and Play pages (non-blocking).
     platform::WiimoteHidProbe wii_probe_;
     // Windows: Bluetooth Wii Remotes; scans continuously while Controls is open.
@@ -14280,8 +14591,10 @@ int main(int argc, char** argv)
         }
         if (arg == "--help")
         {
-            std::cout << "Usage: recharged [launch settings] [--launcher] [--version]\n" << LaunchOptionsHelp <<
+            std::cout << "Usage: recharged [launch settings] [--play] [--launcher] [--version]\n"
+                      << LaunchOptionsHelp <<
                          "Supplying --disc/--disk starts the original game runtime directly when included in this build.\n"
+                         "--play starts it with the image chosen in the launcher (the launcher opens without one).\n"
                          "--non-interactive makes that run a startup diagnostic: it ends once its first frame is captured,\n"
                          "or fails after 90 s.\n"
                          "Use --launcher to open settings; launcher checks and explicit runtime modes keep their selected mode.\n"
@@ -14323,6 +14636,7 @@ int main(int argc, char** argv)
         }
         if (arg == "--smoke-test") options.smoke_test = true;
         else if (arg == "--launcher") options.launcher = true;
+        else if (arg == "--play") options.play = true;
         else if (arg == "--experimental-startup") options.experimental_startup = true;
         else if (arg == "--experimental-scene") options.experimental_scene = true;
         else if (arg == "--experimental-frontend") options.experimental_frontend = true;
@@ -14428,7 +14742,25 @@ int main(int argc, char** argv)
     // --disc starts the game without the launcher. A replay without --disc
     // opens the launcher, which finds the image it was recorded with and
     // starts it.
-    if (!runtime_modes && options.launch.disc && !launcher_requested)
+    // --play (#147) starts the game with the settings' disc the same way; with
+    // no usable disc set there it opens the launcher, which shows why. (A
+    // replay still goes through the launcher: it finds the image it needs.)
+    if (options.launch.replay) options.play = false;
+    if (!runtime_modes && options.play && !options.launch.disc && !launcher_requested)
+    {
+        try
+        {
+            const char* base = SDL_GetBasePath();
+            const auto launch = LoadLaunch(options.launch, base ? PathFromUtf8(base) : fs::path());
+            std::error_code error;
+            options.play = !launch.disc_path.empty() && fs::is_regular_file(launch.disc_path, error);
+        }
+        catch (const std::exception&)
+        {
+            options.play = false;
+        }
+    }
+    if (!runtime_modes && (options.launch.disc || options.play) && !launcher_requested)
     {
         options.experimental_frontend = true;
         options.direct_game = true;
@@ -14518,7 +14850,8 @@ int main(int argc, char** argv)
             std::vector<char*> arguments;
             for (int i = 0; i < argc; ++i)
                 if (std::string_view(argv[i]) != "--experimental-frontend" &&
-                    std::string_view(argv[i]) != "--experimental-options") arguments.push_back(argv[i]);
+                    std::string_view(argv[i]) != "--experimental-options" && std::string_view(argv[i]) != "--play")
+                    arguments.push_back(argv[i]);
             arguments.push_back(nullptr);
             return RunOriginalGame(static_cast<int>(arguments.size()) - 1, arguments.data(),
                 nullptr, options.direct_game, options.experimental_options ?

@@ -765,12 +765,22 @@ void FillGradient(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 first, ImU32 s
     ImGui::ShadeVertsLinearColorGradientKeepAlpha(draw, start, end, min, to, first, second);
 }
 
+bool ClickArea(const char* id, ImVec2 size, ImGuiButtonFlags flags)
+{
+    return ImGui::InvisibleButton(id, size, flags | ImGuiButtonFlags_EnableNav);
+}
+
+NavTarget LastNavTarget()
+{
+    return {ImGui::GetItemID(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
+}
+
 bool NavItem(const char* label, Icon icon, bool selected, float width, float height)
 {
     ImGui::PushID(label);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const ImVec2 size{width, height > 0.0f ? height : Dp(44)};
-    const bool pressed = ImGui::InvisibleButton("##nav", size);
+    const bool pressed = ClickArea("##nav", size);
     const bool hovered = ImGui::IsItemHovered();
     const float hover = Animate(ImGui::GetID("##hover"), hovered || selected, 12.0f);
     const float active = Animate(ImGui::GetID("##active"), selected, 12.0f);
@@ -797,8 +807,9 @@ float NavGroupPagesHeight(std::size_t pages)
 }
 
 int NavGroup(const char* label, Icon icon, bool open, const std::vector<NavPage>& pages, float width,
-             float row_height, const ImVec4* status, bool pulse)
+             float row_height, const ImVec4* status, bool pulse, NavTarget* rows)
 {
+    if (rows) std::fill(rows, rows + 1 + pages.size(), NavTarget{});
     ImGui::PushID(label);
     auto* draw = ImGui::GetWindowDrawList();
     const auto& fonts = CurrentFonts();
@@ -821,7 +832,8 @@ int NavGroup(const char* label, Icon icon, bool open, const std::vector<NavPage>
     }
 
     // The group's row: its icon on a badge, tinted while open, and a chevron that turns.
-    if (ImGui::InvisibleButton("##group", {width, row})) clicked = 0;
+    if (ClickArea("##group", {width, row})) clicked = 0;
+    if (rows) rows[0] = LastNavTarget();
     const float hover = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered(), 12.0f);
     if (hover > 0.0f && shown < 1.0f)
         draw->AddRectFilled(pos, {max.x, pos.y + row}, Col(color::field, hover * (1.0f - shown)), Dp(10));
@@ -872,7 +884,10 @@ int NavGroup(const char* label, Icon icon, bool open, const std::vector<NavPage>
             const float y = first + step * float(n - 1), middle = y + page_row * 0.5f;
             ImGui::SetCursorScreenPos({pos.x, y});
             ImGui::PushID(n);
-            if (ImGui::InvisibleButton("##page", {width, page_row})) clicked = n;
+            // The rows of a folding panel are for the mouse only.
+            if (open ? ClickArea("##page", {width, page_row}) : ImGui::InvisibleButton("##page", {width, page_row}))
+                clicked = n;
+            if (rows && open) rows[n] = LastNavTarget();
             const float over = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered() || page.selected, 12.0f);
             const float active = Animate(ImGui::GetID("##active"), page.selected, 12.0f);
             ImGui::PopID();
@@ -903,7 +918,7 @@ bool PrimaryButton(const char* id, const char* label, ImVec2 size, bool enabled,
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::BeginDisabled(!enabled);
-    const bool pressed = ImGui::InvisibleButton("##primary", size);
+    const bool pressed = ClickArea("##primary", size);
     const bool hovered = ImGui::IsItemHovered();
     const bool held = ImGui::IsItemActive();
     ImGui::EndDisabled();
@@ -956,13 +971,13 @@ SplitPress SplitPrimaryButton(const char* id, const char* label, ImVec2 size, co
     SplitPress result;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::BeginDisabled(!enabled);
-    result.button = ImGui::InvisibleButton("##button", size) && enabled;
+    result.button = ClickArea("##button", size) && enabled;
     result.button_hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
     const bool button_held = ImGui::IsItemActive();
     ImGui::EndDisabled();
     const float split = pos.x + size.x;
     ImGui::SetCursorScreenPos({split, pos.y});
-    result.segment = ImGui::InvisibleButton("##segment", {segment.width, size.y});
+    result.segment = ClickArea("##segment", {segment.width, size.y});
     result.segment_hovered = ImGui::IsItemHovered();
     const bool segment_held = ImGui::IsItemActive();
     const float button_hover = Animate(ImGui::GetID("##button_hover"), result.button_hovered && enabled, 10.0f);
@@ -1044,7 +1059,7 @@ bool SecondaryButton(const char* id, const char* label, ImVec2 size, bool enable
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::BeginDisabled(!enabled);
-    const bool pressed = ImGui::InvisibleButton("##secondary", size);
+    const bool pressed = ClickArea("##secondary", size);
     const bool hovered = ImGui::IsItemHovered();
     const bool held = ImGui::IsItemActive();
     ImGui::EndDisabled();
@@ -1073,7 +1088,7 @@ bool GhostButton(const char* id, const char* label, ImVec2 size, bool enabled, I
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::BeginDisabled(!enabled);
-    const bool pressed = ImGui::InvisibleButton("##ghost", size);
+    const bool pressed = ClickArea("##ghost", size);
     const bool hovered = ImGui::IsItemHovered();
     const bool held = ImGui::IsItemActive();
     ImGui::EndDisabled();
@@ -1114,7 +1129,7 @@ bool Toggle(const char* id, bool* value)
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const ImVec2 size = Dp(48, 28);
-    const bool pressed = ImGui::InvisibleButton("##toggle", size);
+    const bool pressed = ClickArea("##toggle", size);
     if (pressed) *value = !*value;
     const bool hovered = ImGui::IsItemHovered();
     const float on = Animate(ImGui::GetID("##on"), *value, 14.0f);
@@ -1130,7 +1145,7 @@ bool MenuAction(const char* id, const char* label, float width)
     const auto& fonts = CurrentFonts();
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const ImVec2 size{width, Dp(38)};
-    const bool pressed = ImGui::InvisibleButton("##row", size);
+    const bool pressed = ClickArea("##row", size);
     const float hover = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered(), 14.0f);
     auto* draw = ImGui::GetWindowDrawList();
     if (hover > 0.0f) draw->AddRectFilled(pos, Add(pos, size), Col(color::text, 0.06f * hover), Dp(7));
@@ -1182,7 +1197,7 @@ bool Segmented(const char* id, int* selected, const std::vector<const char*>& it
     {
         ImGui::SetCursorScreenPos({pos.x + segment * float(index), pos.y});
         ImGui::PushID(index);
-        if (ImGui::InvisibleButton("##segment", {segment, height}) && *selected != index)
+        if (ClickArea("##segment", {segment, height}) && *selected != index)
         {
             *selected = index;
             changed = true;
@@ -1239,7 +1254,7 @@ bool SegmentedIcons(const char* id, int* selected, std::initializer_list<Segment
         const SegmentItem& item = items_begin[index];
         ImGui::SetCursorScreenPos({pos.x + segment * float(index), pos.y});
         ImGui::PushID(index);
-        if (ImGui::InvisibleButton("##segment", {segment, size.y}))
+        if (ClickArea("##segment", {segment, size.y}))
         {
             if (pressed) *pressed = index;
             if (*selected != index)
@@ -1330,7 +1345,8 @@ bool StepSlider(const char* id, int* value, int minimum, int maximum, float widt
     // Shown: the value as it reads left to right.
     int shown = reversed ? minimum + maximum - *value : *value;
     bool changed = false;
-    // The minus and plus buttons: one step left or right as shown.
+    // The minus and plus buttons: one step left or right as shown. For the
+    // mouse only: the keyboard and gamepads step with the slider between them.
     const auto step = [&](const char* button_id, float x, int direction) {
         ImGui::SetCursorScreenPos({x, pos.y});
         const bool enabled = direction < 0 ? shown > minimum : shown < maximum;
@@ -1463,7 +1479,7 @@ bool KeyCapButton(const char* id, const char* key, bool waiting)
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const ImVec2 label = TextSize(fonts.caption, key);
     const ImVec2 size{std::max(Dp(30), label.x + Dp(18)), Dp(28)};
-    const bool pressed = ImGui::InvisibleButton(id, {size.x, size.y + Dp(2)});
+    const bool pressed = ClickArea(id, {size.x, size.y + Dp(2)});
     const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 12.0f);
     const float pulse = waiting ? 0.5f + 0.5f * std::sin(float(ImGui::GetTime()) * 6.0f) : 0.0f;
     auto* draw = ImGui::GetWindowDrawList();
@@ -1492,7 +1508,7 @@ bool KeyComboButton(const char* id, const std::vector<std::string>& keys, bool w
         width += widths.back() + (widths.size() > 1 ? gap * 2 + plus.x : 0.0f);
     }
     const float height = Dp(28);
-    const bool pressed = ImGui::InvisibleButton(id, {std::max(width, Dp(30)), height + Dp(2)});
+    const bool pressed = ClickArea(id, {std::max(width, Dp(30)), height + Dp(2)});
     const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 12.0f);
     const float pulse = waiting ? 0.5f + 0.5f * std::sin(float(ImGui::GetTime()) * 6.0f) : 0.0f;
     auto* draw = ImGui::GetWindowDrawList();
@@ -1589,7 +1605,7 @@ bool DiscordButton(const char* id, const char* label, ImVec2 size, bool hero)
 {
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const bool pressed = ImGui::InvisibleButton("##discord", size);
+    const bool pressed = ClickArea("##discord", size);
     const bool held = ImGui::IsItemActive();
     const float hover = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered(), 12.0f);
     if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -1636,8 +1652,10 @@ void BeginCard(const char* id, const char* title, const char* subtitle, Icon ico
     ImGui::PushStyleColor(ImGuiCol_Border, color::border);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, Dp(16));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(22, 20));
+    // Flattened: the keyboard and gamepads move from card to card as on one
+    // page, rather than entering each card with A and leaving it with B.
     ImGui::BeginChild(id, {width, 0}, ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY
-        | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
+        | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar);
     const auto& fonts = CurrentFonts();
     if (title)
     {
