@@ -10537,16 +10537,17 @@ private:
     }
 
     // Each connected Wii Remote shows on its lights which player it is if the
-    // game starts now, lights off when it does not play, as the game does; it
-    // rumbles briefly when it becomes a player (with rumble on).
+    // game starts now, lights off when it is not in the lineup (in the game it
+    // then takes the next free player); it rumbles briefly when it becomes a
+    // player (with rumble on).
     void UpdateRemoteLights()
     {
         const auto lineup = StartLineup();
         std::map<std::string, int> shown;
         for (const auto& remote : wii_status_.remotes)
         {
-            const auto it = std::find(lineup.playing.begin(), lineup.playing.end(), remote.id);
-            const int player = it == lineup.playing.end() ? -1 : int(it - lineup.playing.begin());
+            const auto it = std::find(draft_.players.begin(), draft_.players.end(), remote.id);
+            const int player = it == draft_.players.end() ? -1 : lineup.player[std::size_t(it - draft_.players.begin())];
             const auto before = remote_players_.find(remote.id);
             if (before == remote_players_.end() || before->second != player)
             {
@@ -10668,8 +10669,8 @@ private:
 
     // controls.player1-4: keyboard & mouse, a Wii Remote (in a DolphinBar
     // slot or paired over Bluetooth), a gamepad or off. Players fill in order
-    // and each device plays once. Controllers missing when the game starts
-    // drop out; with nobody left keyboard & mouse is player 1, alone.
+    // and each device plays once. Controllers that are not connected join
+    // when they connect (platform/start_players.h).
     void PlayersCard()
     {
         const auto& status = wii_status_;

@@ -33,71 +33,80 @@ int main()
 {
     try
     {
-        // A single player whose Wii Remote is off: keyboard & mouse plays.
+        // A single player whose Wii Remote is off: keyboard & mouse stands in
+        // as player 1, and the Remote joins as player 1 when it connects.
         std::array<std::string, 4> players{kRemote, "off", "off", "off"};
         auto lineup = PredictLineup(players, Connected(false), 0);
-        Require(lineup.missing[0] && lineup.playing.size() == 1 && lineup.playing[0] == "keyboard",
-                "A missing remote leaves keyboard & mouse as player 1");
+        Require(lineup.missing[0] && lineup.player[0] == 0 && lineup.keyboard_stands_in,
+                "A missing remote keeps player 1, keyboard & mouse stands in");
         RequireNote(MissingControllersNote(players, lineup),
-                    "Player 1's Wii Remote is not connected, so the game starts with keyboard & mouse as player 1.");
-        RequireBrief(MissingControllersBrief(players, lineup), "Wii Remote not connected", "keyboard & mouse plays");
+                    "Player 1's Wii Remote is not connected. It joins when it connects; until then keyboard & mouse "
+                    "play as player 1.");
+        RequireBrief(MissingControllersBrief(players, lineup), "Wii Remote not connected",
+                     "keyboard & mouse plays until then");
         // Not checked yet (or connected): nothing is missing and nothing is said.
         lineup = PredictLineup(players, Connected(true), 0);
-        Require(!lineup.missing[0] && lineup.playing.size() == 1 && lineup.playing[0] == kRemote, "Connected remote plays");
+        Require(!lineup.missing[0] && lineup.player[0] == 0 && !lineup.keyboard_stands_in, "Connected remote plays");
         RequireNote(MissingControllersNote(players, lineup), "");
         RequireBrief(MissingControllersBrief(players, lineup), "", "");
 
-        // Player 2's DolphinBar remote is missing: player 1 plays alone.
+        // Player 2's DolphinBar remote is missing: it keeps player 2.
         players = {"keyboard", "remote2", "off", "off"};
         lineup = PredictLineup(players, Connected(false), 0);
-        Require(!lineup.missing[0] && lineup.missing[1] && lineup.playing.size() == 1, "Player 2 drops out");
+        Require(!lineup.missing[0] && lineup.missing[1] && lineup.player[0] == 0 && lineup.player[1] == 1 &&
+                    !lineup.keyboard_stands_in,
+                "Player 2 waits as player 2");
         RequireNote(MissingControllersNote(players, lineup),
-                    "Player 2's Wii Remote is not connected, so the game starts with keyboard & mouse as player 1.");
+                    "Player 2's Wii Remote is not connected. It joins as player 2 when it connects.");
         RequireBrief(MissingControllersBrief(players, lineup), "Player 2's Wii Remote not connected",
-                     "keyboard & mouse plays alone");
+                     "joins when it connects");
 
         // Gamepads stay in gamepad order, as in the game: with one connected,
-        // gamepad 1 plays (as player 1) and player 1's gamepad 2 drops out.
+        // gamepad 1 plays (as player 1) and player 1's gamepad 2 joins as
+        // player 2.
         players = {"gamepad2", "gamepad1", "off", "off"};
         lineup = PredictLineup(players, Connected(true), 1);
-        Require(lineup.missing[0] && !lineup.missing[1] && lineup.playing.size() == 1 && lineup.playing[0] == "gamepad1",
+        Require(lineup.missing[0] && !lineup.missing[1] && lineup.player[1] == 0 && lineup.player[0] == 1,
                 "Gamepad players keep gamepad order");
         RequireNote(MissingControllersNote(players, lineup),
-                    "Player 1's gamepad 2 is not connected, so the game starts with gamepad 1 as player 1.");
+                    "Player 1's gamepad 2 is not connected. It joins as player 2 when it connects.");
         RequireBrief(MissingControllersBrief(players, lineup), "Player 1's gamepad 2 not connected",
-                     "gamepad 1 plays alone");
+                     "joins when it connects");
         Require(!PredictLineup(players, Connected(true), 2).missing[0], "Two gamepads: both play");
 
-        // Two missing, two left: they close up in order.
+        // Two missing, two connected: the connected ones close up, the
+        // missing ones follow in lineup order.
         players = {kRemote, "keyboard", kOtherRemote, "gamepad1"};
         lineup = PredictLineup(players, [](const std::string& id) { return id == kOtherRemote; }, 0);
-        Require(lineup.missing[0] && !lineup.missing[1] && !lineup.missing[2] && lineup.missing[3]
-                    && lineup.playing.size() == 2 && lineup.playing[0] == "keyboard" && lineup.playing[1] == kOtherRemote,
+        Require(lineup.missing[0] && !lineup.missing[1] && !lineup.missing[2] && lineup.missing[3] &&
+                    lineup.player[1] == 0 && lineup.player[2] == 1 && lineup.player[0] == 2 && lineup.player[3] == 3,
                 "The others close up in order");
         RequireNote(MissingControllersNote(players, lineup),
-                    "Player 1's Wii Remote and player 4's gamepad 1 are not connected, so the game starts with 2 "
-                    "players: keyboard & mouse and Wii Remote.");
-        RequireBrief(MissingControllersBrief(players, lineup), "2 controllers not connected", "2 players start");
+                    "Player 1's Wii Remote and player 4's gamepad 1 are not connected. They join as players 3 and 4 "
+                    "when they connect.");
+        RequireBrief(MissingControllersBrief(players, lineup), "2 controllers not connected",
+                     "they join when they connect");
 
-        // The longest note: every controller but keyboard & mouse missing.
-        players = {kRemote, "gamepad1", "keyboard", "off"};
+        // The longest note: every controller missing, nobody to close up.
+        players = {kRemote, "gamepad1", "off", "off"};
         lineup = WorstLineup(players);
-        Require(lineup.missing[0] && lineup.missing[1] && !lineup.missing[2] && lineup.playing.size() == 1,
-                "Worst case keeps only keyboard & mouse");
+        Require(lineup.missing[0] && lineup.missing[1] && lineup.player[0] == 0 && lineup.player[1] == 1 &&
+                    lineup.keyboard_stands_in,
+                "Worst case: keyboard & mouse stands in, both wait in order");
         RequireNote(MissingControllersNote(players, lineup),
-                    "Player 1's Wii Remote and player 2's gamepad 1 are not connected, so the game starts with "
-                    "keyboard & mouse as player 1.");
+                    "Player 1's Wii Remote and player 2's gamepad 1 are not connected. They join when they connect; "
+                    "until then keyboard & mouse play as player 1.");
         RequireNote(MissingControllersNote({"keyboard", "off", "off", "off"}, WorstLineup({"keyboard", "off", "off", "off"})),
                     "");
         // A gamepad alone: its own name, capitalised.
         players = {"gamepad1", "off", "off", "off"};
         RequireBrief(MissingControllersBrief(players, WorstLineup(players)), "Gamepad 1 not connected",
-                     "keyboard & mouse plays");
+                     "keyboard & mouse plays until then");
 
         Require(JoinList({"a"}) == "a" && JoinList({"a", "b"}) == "a and b" && JoinList({"a", "b", "c"}) == "a, b and c",
                 "Lists read naturally");
-        std::puts("Launcher player lineup passed (missing remotes and gamepads, gamepad order, close-up, notes, "
-                  "short notes).");
+        std::puts("Launcher player lineup passed (missing remotes and gamepads wait, gamepad order, close-up, "
+                  "stand-in, notes, short notes).");
         return 0;
     }
     catch (const std::exception& error)

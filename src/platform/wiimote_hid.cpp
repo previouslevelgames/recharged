@@ -458,13 +458,14 @@ bool SDLCALL VirtualSensors(void* userdata, bool enabled) {
     return true;
 }
 
-// The fixed WPAD channel of this remote's player, -1 for none, or -2 when
-// the remote is not a player.
+// The fixed WPAD channel of this remote's player, -1 for none (it takes the
+// lowest free one), or -2 when the remote is not a player.
 int PlayerChannel(const Remote& remote) {
     const auto& settings = State().settings;
     if (!settings.fixed_players) return -1;
     const auto it = settings.channels.find(remote.id);
-    return it != settings.channels.end() && it->second >= 0 ? it->second : -2;
+    if (it != settings.channels.end() && it->second >= 0) return it->second;
+    return settings.free_join ? -1 : -2;
 }
 
 void AttachVirtual(Remote& remote) {
@@ -513,10 +514,16 @@ void AttachVirtual(Remote& remote) {
         remote.nunchuk_source = mscharged::platform::AttachNativeWpadNunchukSource(remote.virtual_id);
     remote.logged_battery = mscharged::platform::WiimoteBatteryPercent(remote.battery);
     remote.logged_low = remote.battery_low;
+    // A remote outside the lineup says which player it became once WPAD has
+    // given it a channel (UpdateLeds).
+    const bool free = State().settings.fixed_players && channel < 0;
     SDL_Log("%s Wii Remote%s connected via %s%s%s, %s", Time().c_str(), remote.plus ? " Plus" : "",
             remote.adapter ? Describe(remote).c_str() : (Describe(remote) + " (" + remote.id + ")").c_str(),
             remote.nunchuk ? " with Nunchuk" : "",
-            channel >= 0 ? (" as player " + std::to_string(channel + 1)).c_str() : "", Battery(remote).c_str());
+            channel >= 0 ? (" as player " + std::to_string(channel + 1)).c_str()
+            : free       ? " (not in the player lineup: it takes the next free player)"
+                         : "",
+            Battery(remote).c_str());
 }
 
 void DetachVirtual(Remote& remote) {
@@ -860,6 +867,8 @@ void UpdateLeds(Remote& remote, Clock::time_point now) {
     const bool player = channel >= 0 && channel < 4;
     Post(remote, {0x11, player ? std::uint8_t(0x10u << channel) : std::uint8_t(0xf0)});
     if (player) StartBindRumble(remote, now);
+    if (player && State().settings.fixed_players && PlayerChannel(remote) == -1)
+        SDL_Log("Wii Remote (%s) plays as player %d", Describe(remote).c_str(), channel + 1);
 }
 
 bool Open(Remote& remote) {
@@ -1051,7 +1060,10 @@ void InitializeWiimoteHid(WiimoteHidSettings settings) {
         bool pending = false;
         for (auto& remote : driver.remotes) {
             ServiceRemote(*remote, now);
-            pending |= remote->probing || (remote->present && !remote->ready);
+            // Only the lineup's remotes decide who plays at start; the others
+            // join whenever they are ready.
+            const bool lineup = !settings.fixed_players || settings.channels.count(remote->id);
+            pending |= lineup && (remote->probing || (remote->present && !remote->ready));
         }
         if (!pending) break;
         std::this_thread::sleep_for(5ms);
@@ -1087,6 +1099,17 @@ void SetWiimoteHidChannels(std::map<std::string, int> channels) {
         const int channel = PlayerChannel(*remote);
         if (channel >= 0) mscharged::platform::SetNativeWpadFixedChannel(remote->virtual_id, channel);
     }
+}
+
+bool WiimoteHidPlayerArrived(int channel) {
+    auto& driver = State();
+    if (!driver.initialized || channel < 0) return false;
+    RequireOwner();
+    return std::any_of(driver.remotes.begin(), driver.remotes.end(), [&](const auto& remote) {
+        if (!remote->virtual_id || !driver.settings.fixed_players) return false;
+        const auto it = driver.settings.channels.find(remote->id);
+        return it != driver.settings.channels.end() && it->second == channel;
+    });
 }
 
 void SetWiimoteHidBindRumble(bool on) {
