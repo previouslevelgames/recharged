@@ -90,6 +90,22 @@ ImVec2 TextSize(ImFont* font, const char* text);
 void FillGradient(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 top_left, ImU32 bottom_right,
                   float rounding, bool horizontal);
 
+// The invisible button under a widget drawn by hand. Unlike ImGui's own
+// InvisibleButton (left out of navigation since ImGui 1.91.4) the keyboard
+// and gamepads reach it, and ImGui rings it while it has their focus (#147).
+// Areas that only show a tooltip keep InvisibleButton.
+bool ClickArea(const char* id, ImVec2 size, ImGuiButtonFlags flags = 0);
+
+// An item the keyboard and gamepad focus can be put on: its ID (0 for none)
+// and place on the screen.
+struct NavTarget
+{
+    ImGuiID id = 0;
+    ImVec2 min, max;
+};
+// The item drawn last, as a NavTarget.
+NavTarget LastNavTarget();
+
 // height 0: the usual row (44 dp).
 bool NavItem(const char* label, Icon icon, bool selected, float width, float height = 0.0f);
 struct NavPage
@@ -103,9 +119,12 @@ struct NavPage
 // row, 1 and up for one on a page, -1 for none. row_height 0: the usual row
 // (44 dp), as NavItem. Without pages the row stands alone (no chevron);
 // `status`, when given, is a dot in that colour after the label; `pulse`
-// sends rings out of it, as a live connection's.
+// sends rings out of it, as a live connection's. `rows`, when given (1 +
+// pages entries), receives the group's row, then each page's (none for pages
+// not drawn while the panel is folded).
 int NavGroup(const char* label, Icon icon, bool open, const std::vector<NavPage>& pages, float width,
-             float row_height = 0.0f, const ImVec4* status = nullptr, bool pulse = false);
+             float row_height = 0.0f, const ImVec4* status = nullptr, bool pulse = false,
+             NavTarget* rows = nullptr);
 // The height an open NavGroup adds under its row for that many pages.
 float NavGroupPagesHeight(std::size_t pages);
 bool PrimaryButton(const char* id, const char* label, ImVec2 size, bool enabled, Icon icon = Icon::None,
