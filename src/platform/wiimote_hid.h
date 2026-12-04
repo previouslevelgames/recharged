@@ -1,5 +1,6 @@
 #pragma once
 
+#include "platform/wiimote_bluetooth.h"
 #include "platform/wiimote_ir.h"
 #include "platform/wiimote_ids.h"
 
@@ -89,6 +90,18 @@ void SetWiimoteHidChannels(std::map<std::string, int> channels, bool others_sit_
 // controls.rumble changed while the game runs (owner thread): whether a
 // remote that becomes a player rumbles (WiimoteHidSettings::bind_rumble).
 void SetWiimoteHidBindRumble(bool on);
+// The game's BLUETOOTH page (owner thread; Windows, wiimote_bluetooth.h): the
+// driver's own search, so its continuous scanning and the page's requests
+// never run two inquiries. Without the driver: unsupported, nothing to do.
+WiimoteBluetoothStatus GetWiimoteHidBluetooth();
+enum class WiimoteBluetoothRequest { Refresh, Sync, Reset };
+void RequestWiimoteHidBluetooth(WiimoteBluetoothRequest request);
+// controls.bluetooth_search changed while the game runs.
+void SetWiimoteHidBluetoothSearch(bool on);
+// The BLUETOOTH page shows: with continuous scanning on, the driver scans
+// while it does (1+2 connects a new Remote there), not only for a missing
+// player's Remote.
+void SetWiimoteHidBluetoothPage(bool open);
 // A connected remote has the player on this WPAD channel in the lineup
 // (WiimoteHidSettings::channels); it may still wait for the channel.
 bool WiimoteHidPlayerArrived(int channel);

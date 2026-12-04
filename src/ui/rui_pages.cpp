@@ -313,6 +313,13 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
             actions.open_key = std::to_string(n);
         }
     }
+    // Windows: the game pairs Wii Remotes itself; elsewhere the system does.
+    if (settings.bluetooth)
+    {
+        if (list.Row(T("menus.bluetooth.row"), T("menus.bluetooth.row_value"), T("menus.bluetooth.row_about")))
+            actions.open = PageId::Bluetooth;
+    }
+    else if (settings.bluetooth_system) list.Note(T("menus.bluetooth.system_note"));
 
     list.Caption(T("menus.controls.rumble_caption"));
     SettingSwitch(list, actions, T("menus.controls.rumble"), settings.rumble, GameSetting::Rumble,
@@ -413,6 +420,38 @@ void DrawController(const std::string& key, const PageModel& model, List& list, 
     {
         actions.setting = GameSettingChange{GameSetting::Player, -1, player};
         actions.back = true;
+    }
+}
+
+// Wii Remotes over Bluetooth (Windows): SYNC pairs one for good, a search
+// connects one after 1+2, continuous scanning, and forgetting them all.
+void DrawBluetooth(const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    if (!settings.bluetooth_adapter)
+    {
+        list.Note(T("menus.bluetooth.no_adapter"));
+        return;
+    }
+    const bool idle = !settings.bluetooth_syncing && !settings.bluetooth_resetting;
+    list.Note(settings.bluetooth_syncing     ? T("menus.bluetooth.syncing")
+              : settings.bluetooth_resetting ? T("menus.bluetooth.forgetting")
+                                             : T("menus.bluetooth.about"));
+    if (list.Plate(settings.bluetooth_syncing ? T("menus.bluetooth.sync_busy") : T("menus.bluetooth.sync"),
+                   T("menus.bluetooth.sync_about"), idle))
+        actions.setting = GameSettingChange{GameSetting::BluetoothSync};
+    if (list.Plate(T("menus.bluetooth.refresh"), T("menus.bluetooth.refresh_about"), idle))
+        actions.setting = GameSettingChange{GameSetting::BluetoothRefresh};
+    SettingSwitch(list, actions, T("menus.bluetooth.scanning"), settings.bluetooth_scanning,
+                  GameSetting::BluetoothScanning, T("menus.bluetooth.scanning_about"));
+    if (list.Plate(T("menus.bluetooth.reset"), T("menus.bluetooth.reset_about"), idle))
+        actions.setting = GameSettingChange{GameSetting::BluetoothReset};
+    if (!settings.bluetooth_result.empty())
+    {
+        list.Caption(T("menus.bluetooth.result"));
+        list.Note(settings.bluetooth_result.c_str());
     }
 }
 
@@ -1465,6 +1504,7 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Tournament: return T("menus.tournament.title");
     case PageId::Bracket: return T("menus.bracket.title");
     case PageId::Training: return T("menus.training.title");
+    case PageId::Bluetooth: return T("menus.bluetooth.title");
     case PageId::Controller:
         return T("menus.controls.player_title",
                  {{"number", std::to_string(key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' + 1 : 1)}});
@@ -1552,6 +1592,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::Training: DrawTraining(model, list, actions); break;
     case PageId::FindPlayer: DrawFindPlayer(model, state, list, actions); break;
     case PageId::Controller: DrawController(key, model, list, actions); break;
+    case PageId::Bluetooth: DrawBluetooth(model, list, actions); break;
     }
 }
 } // namespace mscharged::ui
