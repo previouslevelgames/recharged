@@ -32,17 +32,17 @@ NativeHardwareWindowCloseStatus GetNativeHardwareWindowCloseStatus();
 // Compose input with an existing SDK hardware owner. The exact STM input is
 // borrowed from that owner's initialized device and is never retired here.
 // These functions do not register/replace any SDK hardware endpoint.
-// Who plays (controls.player1-4): the WPAD channel (player - 1) of keyboard &
-// mouse, of each Wii Remote (by id, wiimote_ids.h: a DolphinBar slot or a
-// Bluetooth address) and of each gamepad, -1 = not a player. Controllers
-// missing at start drop out and the others close up; with nobody left
-// keyboard & mouse is player 1 and plays alone.
+// Who plays (controls.player1-4, start_players.h): keyboard & mouse, a Wii
+// Remote (by id, wiimote_ids.h: a DolphinBar slot or a Bluetooth address), a
+// gamepad or off. The connected controllers close up from player 1; the
+// others keep the next players and join when they connect, with keyboard &
+// mouse standing in as player 1 while nobody is there.
 struct NativePlayers {
     bool fixed = false; // false: remotes, then keyboard & mouse, as they connect
-    int keyboard = 0;
-    std::map<std::string, int> remotes;
-    // WPAD channel of the n-th connected standard gamepad, or -1.
-    std::array<int, 4> gamepads{-1, -1, -1, -1};
+    std::array<std::string, 4> lineup{"keyboard", "off", "off", "off"};
+    // A Wii Remote or gamepad outside the lineup that connects takes the
+    // lowest free player, as on a Wii.
+    bool free_join = false;
     // controls.mouse_pointer: the mouse also points for player 1 when that
     // player is a Wii Remote or gamepad and plays alone.
     bool mouse_with_controller = false;

@@ -1180,16 +1180,16 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // controls.speaker_volume the Remotes' speaker volume (BT.SPKV, 0-127
         // as the HOME Menu's 10 steps of 12.7; 0 sends no speaker sound).
         // controls.player1-4 fix who plays as which player.
+        // A Wii Remote or gamepad outside the lineup that connects takes the
+        // next free player, as on a Wii; not in a watcher (it plays beside the
+        // player's own game) nor in the second of two test instances on one
+        // computer (RECHARGED_NET_PAIR=1), which leave the controllers alone.
         mscharged::platform::NativePlayers players{};
         players.fixed = true;
-        players.keyboard = -1;
         players.mouse_with_controller = launch.settings.mouse_pointer;
-        for (int player = 0; player < 4; ++player) {
-            const auto& device = watcher ? std::string(player == 0 ? "keyboard" : "off") : launch.settings.players[player];
-            if (device == "keyboard") players.keyboard = player;
-            else if (device.rfind("gamepad", 0) == 0) players.gamepads[device.back() - '1'] = player;
-            else if (device != "off") players.remotes[device] = player;
-        }
+        if (!watcher) players.lineup = launch.settings.players;
+        const char* netPair = std::getenv("RECHARGED_NET_PAIR");
+        players.free_join = !watcher && !(netPair && std::string(netPair) == "1");
         // [hotkeys]: the host's hotkeys, which the keyboard player never presses.
         const auto hotkeys=mscharged::platform::ParseHotkeys(launch.settings.hotkeys);
         mscharged::platform::SetHotkeys(hotkeys);

@@ -118,8 +118,9 @@ mute = false
 # Bluetooth, e.g. remote-9ce635c69076; the launcher lists connected ones),
 # gamepad1-gamepad4 (the n-th connected Xbox, PlayStation or other standard
 # gamepad, played as Wii Remote + Nunchuk) or off. Players fill in order and
-# each device plays once. Controllers missing when the game starts are left
-# out and the others close up in order.
+# each device plays once. Controllers missing when the game starts join when
+# they connect; the connected ones close up from player 1. A Wii Remote or
+# gamepad that is not listed takes the next free player when it connects.
 player1 = keyboard
 player2 = off
 player3 = off

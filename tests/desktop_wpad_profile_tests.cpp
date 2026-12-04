@@ -776,7 +776,7 @@ void LateGamepadCycle() {
     mscharged::platform::DesktopWpadSettings settings{};
     settings.keyboard = true;
     settings.keyboard_channel = 0;
-    settings.keyboard_until_gamepad = true;
+    settings.keyboard_stands_in = true;
     settings.gamepads = settings.gamepad_players = true;
     settings.gamepad_channels = {0, -1, -1, -1};
     mscharged::platform::SetNativeWpadReservedChannels(0b1);
@@ -819,6 +819,50 @@ void LateGamepadCycle() {
 }
 // Mouse buttons press the keyboard actions bound to them (#62); left and right
 // click are A and B while no action takes them.
+// A pad outside the lineup (free_gamepads) plays as the lowest free player
+// that no lineup controller keeps, like a controller switched on at a Wii;
+// the lineup's gamepad still comes first in gamepad order, and a free pad
+// that leaves gives its player back.
+void FreeGamepadCycle() {
+    mscharged::platform::ConfigureWpadSDL({0,3,false,false});
+    mscharged::platform::DesktopWpadSettings settings{};
+    settings.gamepads = settings.gamepad_players = settings.free_gamepads = true;
+    // Player 1 is the lineup's gamepad, player 2 the keyboard's (kept free of pads).
+    settings.keyboard = true;
+    settings.keyboard_channel = 1;
+    settings.gamepad_channels = {0, -1, -1, -1};
+    mscharged::platform::SetNativeWpadReservedChannels(0b11);
+    mscharged::platform::InitializeDesktopWpad(window, settings);
+    WPADInit();
+    Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    WPADDeviceType type{};
+    const auto connected = [&](int port) { return WPADProbe(port, &type) == WPAD_ERR_OK; };
+    const auto pressed = [](int port) {
+        WPADFSStatus status{};
+        WPADRead(port, reinterpret_cast<WPADStatus*>(&status));
+        return status.button;
+    };
+    {
+        GenericPad first;
+        Until([&] { return connected(0); }, "The lineup's gamepad did not connect as player 1");
+        {
+            GenericPad extra;
+            Until([&] { return connected(2); }, "A pad outside the lineup did not take the next free player (3)");
+            Check(WPADSetDataFormat(2, WPAD_FMT_FS_BTN_ACC_DPD) == WPAD_ERR_OK, "Freestyle format was rejected");
+            SDL_SetJoystickVirtualButton(extra.joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
+            Until([&] { return pressed(2) == WPAD_BUTTON_A; }, "The free pad did not play as player 3");
+            SDL_SetJoystickVirtualButton(extra.joystick, SDL_GAMEPAD_BUTTON_SOUTH, false);
+            Until([&] { return pressed(2) == 0; }, "The free pad kept a press");
+            Check(connected(0) && connected(1), "The free pad moved a lineup player");
+        }
+        Until([&] { return !connected(2); }, "The free pad's player stayed taken after it left");
+        GenericPad again;
+        Until([&] { return connected(2); }, "A free pad did not take player 3 again");
+    }
+    mscharged::platform::ShutdownDesktopWpad();
+    WPADShutdown();
+    mscharged::platform::SetNativeWpadReservedChannels(0);
+}
 void MouseKeysCycle() {
     using namespace mscharged::platform;
     Check(ParseKeyBinding("mouse 4 | Return") == KeyBinding{kMouseKeyBase + SDL_BUTTON_X1, SDL_SCANCODE_RETURN}
@@ -1687,6 +1731,7 @@ int main() {
         ControllerFamilyCycle();
         MousePlayerCycle();
         LateGamepadCycle();
+        FreeGamepadCycle();
         MouseKeysCycle();
         PanelHoldCycle();
         WatchHoldCycle();

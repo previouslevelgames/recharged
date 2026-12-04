@@ -35,10 +35,12 @@ struct WiimoteHidSettings {
     // configuration: 0x80 in the American game, 0x08 in the European one.
     std::uint8_t speaker_reg01 = 0x08;
     // Players by remote id (wiimote_ids.h): WPAD channel (player - 1); a
-    // remote without an entry is not a player. Without fixed players every
-    // remote plays, DolphinBar slots first.
+    // remote without an entry is not a player, or with free_join plays as the
+    // lowest free player (like a Wii). Without fixed players every remote
+    // plays, DolphinBar slots first.
     bool fixed_players = false;
     std::map<std::string, int> channels;
+    bool free_join = false;
     // Continuous scanning (controls.bluetooth_search, Windows): while a
     // player's directly connected remote is missing, scan over Bluetooth so
     // 1+2 connects it again (wiimote_bluetooth.h).
@@ -85,6 +87,9 @@ void SetWiimoteHidChannels(std::map<std::string, int> channels);
 // controls.rumble changed while the game runs (owner thread): whether a
 // remote that becomes a player rumbles (WiimoteHidSettings::bind_rumble).
 void SetWiimoteHidBindRumble(bool on);
+// A connected remote has the player on this WPAD channel in the lineup
+// (WiimoteHidSettings::channels); it may still wait for the channel.
+bool WiimoteHidPlayerArrived(int channel);
 void ShutdownWiimoteHid();
 WiimoteHidStatus GetWiimoteHidStatus();
 // The driver runs and has opened at least one Wii Remote HID device.

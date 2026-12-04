@@ -276,9 +276,16 @@ connects again during a game.
 **Who plays** is set on the **Controls** page: each of players 1-4 is keyboard
 & mouse, a Wii Remote, a gamepad, or off (`controls.player1` to `player4`:
 `keyboard`, `remote1`-`remote4` for DolphinBar slots, `remote-<address>` for a
-Bluetooth Remote, `gamepad1`-`gamepad4`, `off`). Players fill in order.
-Controllers missing when the game starts are left out, and keyboard & mouse is
-player 1 when nobody is left. The page also shows each Remote's battery level.
+Bluetooth Remote, `gamepad1`-`gamepad4`, `off`). Players fill in order. The
+page also shows each Remote's battery level.
+
+**Switching controllers on during the game.** A controller of the lineup that
+is not connected when the game starts joins when it connects: the connected
+ones close up from player 1, the missing ones keep the players after them.
+While none is connected, keyboard & mouse plays as player 1 and hands it over
+when player 1's controller connects. A Wii Remote or gamepad that is not in
+the lineup takes the next free player when it connects, as on a Wii; that
+does not change the lineup.
 
 **Keys and gamepad profiles.** The sliders button beside a player opens its
 keys (`[keyboard]`) or its gamepad profile (`[gamepad_profileN]`). Each action

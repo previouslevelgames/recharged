@@ -58,10 +58,14 @@ struct DesktopWpadSettings {
     // controls.rumble_strength: how strongly a gamepad's motors run when the
     // game rumbles (0-100 %). Wii Remotes have an on/off motor.
     int rumble_strength = 100;
-    // Keyboard & mouse only stand in on keyboard_channel because no configured
-    // controller was there at start: the gamepad that joins on that channel
-    // takes it over, and keyboard & mouse stop playing.
-    bool keyboard_until_gamepad = false;
+    // Keyboard & mouse only stand in on keyboard_channel because no controller
+    // of the lineup was there at start: the gamepad that joins on that channel
+    // takes it over (a Wii Remote: EndDesktopKeyboardStandIn), and keyboard &
+    // mouse stop playing.
+    bool keyboard_stands_in = false;
+    // With gamepad_players: a pad beyond the lineup's (gamepad_channels -1)
+    // plays as the lowest free player, as a controller does on a Wii.
+    bool free_gamepads = false;
 };
 
 // Native desktop buttons are carried by explicit SDL virtual core-Wii devices.
@@ -93,4 +97,9 @@ bool DesktopMousePoints();
 // controls.rumble_strength changed while the game runs (owner thread): the
 // gamepads' next rumble runs at `percent`.
 void SetDesktopRumbleStrength(int percent);
+// The WPAD channel keyboard & mouse stand in on (keyboard_stands_in), or -1.
+int DesktopKeyboardStandInChannel();
+// The controller keyboard & mouse stood in for connected (`device`, for the
+// log): keyboard & mouse stop playing and leave it their channel.
+void EndDesktopKeyboardStandIn(const char* device);
 } // namespace mscharged::platform
