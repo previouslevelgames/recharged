@@ -181,8 +181,8 @@ typedef bool (*ChargedConfigureCompetitiveFunction)(const ChargedCompetitiveRule
 typedef bool (*ChargedConfigureRankedRulesFunction)(const ChargedCompetitiveRules* rules, unsigned size, int key);
 // Game module entry, between frames: the player's ELO on mariostrikers.gg
 // (below 0: none). A RANKED draft sorts the players by the one they have as
-// it begins (the lower at home); a player without one counts 500, the site's
-// ELO before a first match.
+// it begins (the lower drafts first); a player without one counts 500, the
+// site's ELO before a first match.
 typedef bool (*ChargedConfigureRankedEloFunction)(int elo);
 #ifdef __cplusplus
 }

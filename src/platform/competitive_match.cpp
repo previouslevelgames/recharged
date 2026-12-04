@@ -584,9 +584,10 @@ extern "C" int mscharged_competitive_ranked_search(void)
 extern "C" int mscharged_competitive_search_rules(void) { return sSearchKey; }
 
 // Tweak patch 0105: the score of this player's entry in a RANKED draft, by
-// which the game sorts the teams (the lower at home, drafting first): their
-// mariostrikers.gg ELO now, 500 (the site's start) without one. The entry
-// goes to the other machine, so both sort the same scores.
+// which the game sorts the teams (the lower drafts first, or the higher by
+// 0112): their
+// mariostrikers.gg ELO now, 500 (the site's start) without one. The entry goes
+// to the other machine, so both sort the same scores.
 extern "C" int mscharged_competitive_draft_score(void)
 {
     const int score = sOwnElo >= 0 ? sOwnElo : kStartingElo;
@@ -908,7 +909,7 @@ float mscharged_tweak_resume_clock(void) { return sGameResumes ? sGameSeconds : 
 
 extern "C" void mscharged_competitive_sides_swapped(int side)
 {
-    std::fprintf(stderr, "Competitive: the game's sides swapped for the set's turn: this player is %s\n",
+    std::fprintf(stderr, "Competitive: the game's sides swapped: this player is %s\n",
                  side == 0 ? "home" : "away");
 }
 
@@ -1356,6 +1357,16 @@ extern "C" bool mscharged_competitive_draft_away_first(void)
 {
     const ChargedCompetitiveRules* rules = DraftRules();
     return rules && !((rules->tweaks >> MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) & 1u);
+}
+
+// A RANKED match outside a set by official rules without Defence priority:
+// the higher ELO (tweak patch 0105) drafts first and plays away, as the
+// player with a set's first pick does, and the lower ELO plays at home. Each
+// machine orders its draft and swaps the sides at the game start by it,
+// whatever the draft host says (tweak patch 0112).
+extern "C" bool mscharged_competitive_ranked_away_first(void)
+{
+    return OfficialApplies() && mscharged_competitive_draft_away_first();
 }
 
 // Mirror match for the tweak's hooks (game_tweaks.cpp): from the set's draft

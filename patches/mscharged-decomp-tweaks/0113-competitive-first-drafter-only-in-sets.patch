@@ -1,0 +1,39 @@
+From: mscharged-port
+Subject: Competitive play: a set's first drafter only in a set's draft
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A set's game drafts first the team of the machine its draft host names in
+the draft message (mFirstMachine, 0081). Every machine took that name, set
+or not, so a modified draft host could name itself in any RANKED draft and
+draft first whatever the players' ELO. A machine now takes it only in a
+set's draft (against the set's opponent), the draft the host names it for;
+any other keeps the sorted order (0105, 0112).
+
+diff --git a/src/Game/NetworkDraft.cpp b/src/Game/NetworkDraft.cpp
+index ec8e6cd..9aff1c7 100644
+--- a/src/Game/NetworkDraft.cpp
++++ b/src/Game/NetworkDraft.cpp
+@@ -22,6 +22,10 @@
+ #endif
+ #if defined(MSCHARGED_TWEAKS)
+ #include "mscharged_competitive.h"
++
++// Competitive play (src/platform/competitive_match.cpp): nonzero when the
++// draft is a set's game, between the player and the set's opponent.
++extern "C" int mscharged_competitive_set_draft(const NetMessageDraft* message);
+ #endif
+ 
+ static NetworkDraft* sNetworkDraft;
+@@ -123,8 +127,10 @@ void NetworkDraft::BeginSortedDraft(NetMessageDraft* message)
+ #endif
+ #if defined(MSCHARGED_TWEAKS)
+     // Tweak patch 0081: a set's game drafts first the team of the machine
+-    // its host named (the player at home in it), on every machine.
+-    if (mTeamCount == 2 && message->mFirstMachine >= 0
++    // its host named (the player at home in it), on every machine. Tweak
++    // patch 0113: only a set's draft; any other keeps its own order,
++    // whatever the draft host names.
++    if (mTeamCount == 2 && message->mFirstMachine >= 0 && mscharged_competitive_set_draft(message)
+         && mTeams[1].mPlayers[0].mPeerIndex == message->mFirstMachine)
+     {
+         NetworkDraftTeam first = mTeams[1];
