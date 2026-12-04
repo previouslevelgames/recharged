@@ -4095,6 +4095,7 @@ private:
         // Bluetooth inquiries can disturb other Bluetooth devices: search only
         // while the Controls page is open (never in development captures).
         bluetooth_search_.SetActive(page_ == PageControls && config_ok_ && draft_.bluetooth_search && !capture_);
+        NoticeBluetoothOutcome();
         // Which Wii Remotes answer: for the Players card, and for the Play
         // page when a player uses a remote.
         if (page_ == PageControls || (page_ == PagePlay && RemotePlayer())) PollWiimotes();
@@ -10316,6 +10317,38 @@ private:
                          {"address", address.size() > 8 ? address.substr(address.size() - 8) : address}});
     }
 
+    // A Bluetooth pairing or connection, or a Sync that found none, as the
+    // notice: the "Last:" line under Bluetooth pairing is easy to miss, and a
+    // Remote connected without pairing turns up again only after 1+2 (#167).
+    void NoticeBluetoothOutcome()
+    {
+        const auto search = bluetooth_search_.Status();
+        if (search.outcomes == bluetooth_outcomes_) return;
+        bluetooth_outcomes_ = search.outcomes;
+        // Its last three bytes, as the Players card names a remote.
+        const auto& address = search.remote;
+        const std::string remote = address.size() > 8 ? address.substr(address.size() - 8) : address;
+        using Outcome = platform::WiimoteBluetoothOutcome;
+        switch (search.outcome)
+        {
+        case Outcome::Paired:
+            Notice(texts::T("settings.controls.bluetooth.notices.paired", {{"remote", remote}}), NoticeKind::Success);
+            break;
+        case Outcome::Connected:
+            Notice(texts::T("settings.controls.bluetooth.notices.connected", {{"remote", remote}}),
+                   NoticeKind::Warning);
+            break;
+        case Outcome::NotPaired:
+            Notice(texts::T("settings.controls.bluetooth.notices.not_paired", {{"remote", remote}}),
+                   NoticeKind::Warning);
+            break;
+        case Outcome::NotFound:
+            Notice(texts::T("settings.controls.bluetooth.notices.not_found"), NoticeKind::Info);
+            break;
+        case Outcome::None: break;
+        }
+    }
+
     // Windows: connect and pair Wii Remotes over Bluetooth (wiimote_bluetooth.h).
     void BluetoothRows()
     {
@@ -13924,6 +13957,7 @@ private:
     platform::WiimoteHidProbe wii_probe_;
     // Windows: Bluetooth Wii Remotes; scans continuously while Controls is open.
     platform::WiimoteBluetoothSearch bluetooth_search_;
+    int bluetooth_outcomes_ = 0; // the search's outcomes shown as notices
     platform::WiimoteHidStatus wii_status_{};
     // The player each connected remote shows on its lights (-1: none).
     std::map<std::string, int> remote_players_;

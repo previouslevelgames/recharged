@@ -86,7 +86,7 @@
       "scanning": {
         "name": "Continuous scanning",
         "no_adapter": "No Bluetooth adapter found.",
-        "on": "Press 1+2 on a Wii Remote to connect it, here and when a player's Remote drops out of a game.",
+        "on": "Press 1+2 on a Wii Remote to connect it until it turns off, or its red SYNC button to pair it for good. This also works when a player's Remote drops out of a game.",
         "off": "Off: after 1+2 press Refresh, or pair the Remote with Sync.",
         "tooltip": "Searching can briefly disturb other Bluetooth devices, such as headphones.\nIn a game it searches only while a player's Wii Remote is missing."
       },
@@ -98,12 +98,18 @@
         "last": "Last: {{result}}."
       },
       "refresh": "Refresh",
-      "refresh_tooltip": "Search once (4 s): press 1+2 on the Remote first.",
+      "refresh_tooltip": "Search once (4 s): press 1+2 or the red SYNC button on the Remote first.",
       "sync": "Sync",
       "syncing": "Syncing...",
-      "sync_tooltip": "Pair Wii Remotes for good (about 12 s), as on a Wii.\nA paired Remote connects with any button, also in a game.",
+      "sync_tooltip": "Pair a Wii Remote for good, as on a Wii (up to 12 s).\nA paired Remote connects with any button, also in a game.",
       "reset": "Reset",
-      "reset_tooltip": "Forget every Wii Remote Windows remembers, for one that no longer connects\n(for example after it was synced with a Wii again). Sync it again afterwards."
+      "reset_tooltip": "Forget every Wii Remote Windows remembers, for one that no longer connects\n(for example after it was synced with a Wii again). Sync it again afterwards.",
+      "notices": {
+        "paired": "Wii Remote {{remote}} paired: any button connects it from now on.",
+        "connected": "Wii Remote {{remote}} connected until it turns off. To keep it: Sync, then its red SYNC button.",
+        "not_paired": "Wii Remote {{remote}} is not paired: turn it off, press Sync, then its red SYNC button.",
+        "not_found": "Sync found no new Wii Remote: press Sync, then the red SYNC button under the battery cover."
+      }
     },
     "hotkeys": {
       "title": "Hotkeys",

@@ -473,6 +473,12 @@ bool CompetitiveHost::TakeOwnTicket(std::optional<SignedRankedTicket>& ticket)
     return true;
 }
 
+bool CompetitiveHost::RankedTicketMissing()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return login_profile_ && (!own_ticket_ || own_elo_profile_ != login_profile_);
+}
+
 std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
 {
     std::lock_guard<std::mutex> lock(mutex_);

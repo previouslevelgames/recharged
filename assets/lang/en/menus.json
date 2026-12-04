@@ -349,6 +349,8 @@
     "blocked_set": "In a set",
     "blocked_search": "Searching",
     "blocked_discord": "Needs Discord: connect it in the launcher",
+    "blocked_signed_out": "Needs signing in: sign in in the launcher, then start the game again",
+    "blocked_ticket": "Waiting for the server's RANKED ticket",
     "your_place": "YOUR PLACE",
     "season": "This season",
     "today": "Today",
@@ -381,7 +383,9 @@
     "rank_none": "Rank: -",
     "rank_needs_discord": "Rank: connect Discord",
     "elo_none": "ELO: -",
-    "ranked_needs_discord": "RANKED is for players who connected Discord: connect it in the launcher, on Online, Player profile."
+    "ranked_needs_discord": "RANKED is for players who connected Discord: connect it in the launcher, on Online, Player profile.",
+    "ranked_signed_out": "RANKED needs the launcher signed in to the server: sign in on its Online pages, then start the game again.",
+    "ranked_no_ticket": "RANKED is waiting for the server's ticket of your ELO: try again in a moment."
   },
   "match": {
     "title": "MATCH",

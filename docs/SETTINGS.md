@@ -230,11 +230,15 @@ extensions are not supported.
   pairs Remotes itself, without the Windows Bluetooth settings:
   - **Sync** pairs a Remote for good, as on a Wii: press Sync, then the red
     SYNC button under the Remote's battery cover. From then on any button
-    connects it, in the launcher and in the game.
+    connects it, in the launcher and in the game. Sync ends once it has found
+    a Remote, after at most about 12 s.
   - **Continuous scanning** (`[controls] bluetooth_search`, on by default)
-    connects a Remote when you press 1+2 while the Controls page is open, and
-    during a game while a player's Remote has dropped out. Such a connection
-    lasts until the Remote turns off. **Refresh** searches once.
+    searches while the Controls page is open, and during a game while a
+    player's Remote has dropped out. A Remote whose red SYNC button you press
+    is paired for good, as with Sync; one you press 1+2 on is only connected,
+    until it turns off. **Refresh** searches once.
+  - The launcher's status bar says whether a Remote was paired or only
+    connected.
   - **Reset** forgets every Wii Remote Windows remembers, for one that no
     longer connects (for example after it was synced with a Wii again); sync
     it again afterwards.
@@ -362,10 +366,12 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   choose there; from another menu it goes on once you are back on the main
   menu or the online menu (or the screen after its RANKED MATCH or FRIEND
   MATCH), and until then **RANKED MATCH** opens a page with
-  **STOP**; on a server where RANKED is for Discord players, from WFC server
-  1.3.9, it is grey without Discord: *Needs Discord*, connect it in the
-  launcher; the game's own RANKED MATCH in its online menu says so in a
-  popup instead of searching),
+  **STOP**; it is grey when the game started without the launcher signed in
+  to the server (*Needs signing in*), since a RANKED draft needs the
+  server's ticket of your ELO; on a server where RANKED is for Discord
+  players, from WFC server 1.3.9, it is grey without Discord: *Needs
+  Discord*, connect it in the launcher; the game's own RANKED MATCH in its
+  online menu says so in a popup instead of searching),
   **PRIVATE MATCH** (friend requests to you, while there are any; your
   friends, online or not, and your requests waiting for an answer; **FIND A
   PLAYER**, which finds anyone by a name typed, as forgiving as it can be;

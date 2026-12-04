@@ -230,7 +230,13 @@ the server's key: the signature, that it is the WFC profile the game met in
 matchmaking, and that the two tickets were signed at most two minutes apart.
 When a check fails, or a game has no ticket, both games leave the draft as
 when the opponent leaves, and the log says why ("the RANKED draft does not go
-on").
+on"). Only a game started with the launcher signed in to the server asks for
+tickets: without that, **Play RANKED** is grey (*Needs signing in*) and the
+game's own RANKED MATCH in its online menu says so in a popup, so that it
+never meets an opponent it would leave at the draft. Signed in, the same
+holds for the few seconds after the game logs in to WFC until the server's
+first ticket comes (longer while mariostrikers.gg hasn't answered for a new
+player): *Waiting for the server's RANKED ticket*.
 
 Players of different versions (USA, Europe, Japan, Korea) can play each
 other. The versions differ inside, so a set between two versions plays by the

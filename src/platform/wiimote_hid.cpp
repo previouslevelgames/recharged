@@ -988,8 +988,8 @@ void ServiceRemote(Remote& remote, Clock::time_point now) {
 
 // Continuous scanning in the game (WiimoteHidSettings::bluetooth_search):
 // scans while a player's directly connected remote is gone, so 1+2 brings it
-// back; a remote paired with Sync comes back with any button anyway. Checked
-// once a second; the scan runs on its own thread.
+// back and its SYNC button pairs it; a paired remote comes back with any
+// button anyway. Checked once a second; the scan runs on its own thread.
 void UpdateBluetoothSearch(Driver& driver, Clock::time_point now) {
     if (!driver.settings.bluetooth_search || now < driver.next_bluetooth_check) return;
     driver.next_bluetooth_check = now + 1s;
@@ -1007,8 +1007,8 @@ void UpdateBluetoothSearch(Driver& driver, Clock::time_point now) {
     driver.bluetooth_active = search;
     driver.bluetooth->SetActive(search);
     if (search)
-        SDL_Log("%s Wii Remote: scanning over Bluetooth for player %s (press 1+2 on the Remote)", Time().c_str(),
-                missing.c_str());
+        SDL_Log("%s Wii Remote: scanning over Bluetooth for player %s (press 1+2 or SYNC on the Remote)",
+                Time().c_str(), missing.c_str());
     else SDL_Log("%s Wii Remote: every player's Remote is connected; Bluetooth scanning stopped", Time().c_str());
 }
 

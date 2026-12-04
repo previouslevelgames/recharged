@@ -3507,11 +3507,19 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     else if(competitive && competitive->CurrentSet())
                         ranked.blocked=texts::T("menus.ranked.blocked_set");
                     else if(snapshot.search) ranked.blocked=texts::T("menus.ranked.blocked_search");
+                    // A RANKED draft goes by the server's tickets, which only
+                    // competitive play asks for (the launcher signed in as the
+                    // game started): without it every draft would end at once.
+                    else if(!competitive) ranked.blocked=texts::T("menus.ranked.blocked_signed_out");
                     // The server's RANKED meets only Discord players (a test
                     // player counts on a test server).
                     else if(snapshot.ranked_needs_discord && snapshot.me.account!="discord"
                             && snapshot.me.account!="test")
                         ranked.blocked=texts::T("menus.ranked.blocked_discord");
+                    // Logged in, the server's ticket comes within seconds;
+                    // without it the draft would end at once.
+                    else if(competitive->RankedTicketMissing())
+                        ranked.blocked=texts::T("menus.ranked.blocked_ticket");
                     ranked.can_play=ranked.blocked.empty() && !ranked.going;
                     ranked.official=rankedOfficial ? rankedOfficial->name : std::string();
                     ranked.official_rules=rankedOfficial ? rankedOfficial->about : std::string();
@@ -4919,11 +4927,26 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                && snapshot.me.account!="test")
                                 line(standing.ranked_blocked,sizeof standing.ranked_blocked,
                                      tx::T("menus.online_hub.ranked_needs_discord"));
+                            // Nor while the server's ticket hasn't come.
+                            else if(competitive && competitive->RankedTicketMissing())
+                                line(standing.ranked_blocked,sizeof standing.ranked_blocked,
+                                     tx::T("menus.online_hub.ranked_no_ticket"));
                             const bool same=gameLadder.hub
                                 && std::memcmp(&*gameLadder.hub,&standing,sizeof standing)==0;
                             if(!same && menuHub(&standing,sizeof standing)) gameLadder.hub=standing;
                         }
                     }
+                } else if(menuHub && !competitive && known && menu.online_hub) {
+                    // Without competitive play (the launcher signed out as
+                    // the game started) no RANKED draft can go: the online
+                    // menu's RANKED MATCH says so in its popup (tweak patch
+                    // 0103), as Play RANKED is grey.
+                    ChargedHubStanding standing{};
+                    std::snprintf(standing.ranked_blocked,sizeof standing.ranked_blocked,"%s",
+                                  mscharged::texts::T("menus.online_hub.ranked_signed_out"));
+                    const bool same=gameLadder.hub
+                        && std::memcmp(&*gameLadder.hub,&standing,sizeof standing)==0;
+                    if(!same && menuHub(&standing,sizeof standing)) gameLadder.hub=standing;
                 }
                 if(forfeitWaits && (competitive->ForfeitAnswered() || now-forfeitAsked>std::chrono::seconds(2))) {
                     forfeitWaits=false;

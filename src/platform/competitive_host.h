@@ -231,6 +231,10 @@ public:
     // a newer one since the last call; `ticket` is then what the module
     // should have (nullopt: none).
     bool TakeOwnTicket(std::optional<SignedRankedTicket>& ticket);
+    // The game is logged in to WFC and the server gave no RANKED ticket for
+    // its profile yet (the site hasn't answered, or a server before 1.3.17):
+    // a RANKED draft outside a set would end at once.
+    bool RankedTicketMissing();
 
     // A challenge to this player while the game is in its menus (not in a
     // match, not a set's game): what the host's card asks, or none.
