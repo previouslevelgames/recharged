@@ -382,7 +382,8 @@
     "rank_none": "Rank: -",
     "rank_needs_discord": "Rank: connect Discord",
     "elo_none": "ELO: -",
-    "ranked_needs_discord": "RANKED is for players who connected Discord: connect it in the launcher, on Online, Player profile."
+    "ranked_needs_discord": "RANKED is for players who connected Discord: connect it in the launcher, on Online, Player profile.",
+    "ranked_signed_out": "RANKED needs the launcher signed in to the server: sign in on its Online pages, then start the game again."
   },
   "match": {
     "title": "MATCH",

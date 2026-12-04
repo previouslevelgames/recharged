@@ -4928,6 +4928,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             if(!same && menuHub(&standing,sizeof standing)) gameLadder.hub=standing;
                         }
                     }
+                } else if(menuHub && !competitive && known && menu.online_hub) {
+                    // Without competitive play (the launcher signed out as
+                    // the game started) no RANKED draft can go: the online
+                    // menu's RANKED MATCH says so in its popup (tweak patch
+                    // 0103), as Play RANKED is grey.
+                    ChargedHubStanding standing{};
+                    std::snprintf(standing.ranked_blocked,sizeof standing.ranked_blocked,"%s",
+                                  mscharged::texts::T("menus.online_hub.ranked_signed_out"));
+                    const bool same=gameLadder.hub
+                        && std::memcmp(&*gameLadder.hub,&standing,sizeof standing)==0;
+                    if(!same && menuHub(&standing,sizeof standing)) gameLadder.hub=standing;
                 }
                 if(forfeitWaits && (competitive->ForfeitAnswered() || now-forfeitAsked>std::chrono::seconds(2))) {
                     forfeitWaits=false;
