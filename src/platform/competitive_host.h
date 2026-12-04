@@ -225,6 +225,12 @@ public:
     // when it changed since the last call; `elo` is then what the module
     // should have (nullopt: none).
     bool TakeOwnElo(std::optional<std::int64_t>& elo);
+    // The player's RANKED ticket, asked with their ELO (every 30 seconds in
+    // RANKED), for the module (charged_configure_ranked_ticket), whose
+    // RANKED draft entry carries it. On the game's thread: true when there is
+    // a newer one since the last call; `ticket` is then what the module
+    // should have (nullopt: none).
+    bool TakeOwnTicket(std::optional<SignedRankedTicket>& ticket);
 
     // A challenge to this player while the game is in its menus (not in a
     // match, not a set's game): what the host's card asks, or none.
@@ -364,6 +370,11 @@ private:
     unsigned own_elo_profile_ = 0, own_elo_version_ = 0, own_elo_taken_ = 0;
     std::chrono::steady_clock::time_point next_own_elo_{};
     bool own_elo_unasked_ = false;
+    // The player's latest RANKED ticket (asked with their ELO), its version
+    // and the one the game took; whether the log said there is none.
+    std::optional<SignedRankedTicket> own_ticket_;
+    unsigned own_ticket_version_ = 0, own_ticket_taken_ = 0;
+    bool own_ticket_missing_said_ = false;
 
     // A set's game: the set, the module's stage of it (ChargedSetStage), the
     // series reports not out yet, whether the set was called off or its

@@ -214,12 +214,23 @@ meets a game by other rules. Without official rules, RANKED plays by the
 game's own. An older Recharged, which says no rules in its search, never meets
 this one in RANKED, whatever rules either plays by.
 
-Who plays at home in a RANKED match outside a set (and drafts first) goes by
+Who drafts first and who plays at home in a RANKED match outside a set go by
 the players' ELO on mariostrikers.gg, not the game's RANKED points: the lower
-ELO is at home. A player without one there counts as 500, the site's ELO
-before a first match; with the same ELO the game's own order decides. Each
-game says the ELO it has as the draft begins, asked again as the game goes
-into RANKED.
+ELO plays at home. They also draft first, unless the official rules have no
+defence priority (the home side then wins the ball contests): the higher ELO
+then drafts first and plays away, as the player with a set's first pick does.
+A player without one there counts as 500, the site's ELO before a first match;
+with the same ELO the game's own order decides.
+
+No game can tell another ELO than its player's: the Recharged WFC server (from
+1.3.17) signs it. Every 30 seconds in RANKED the game asks for its player's
+ticket, the server's signature of their WFC profile, their ELO and the time,
+and sends it with its draft entry. Each game checks the other's ticket with
+the server's key: the signature, that it is the WFC profile the game met in
+matchmaking, and that the two tickets were signed at most two minutes apart.
+When a check fails, or a game has no ticket, both games leave the draft as
+when the opponent leaves, and the log says why ("the RANKED draft does not go
+on").
 
 Players of different versions (USA, Europe, Japan, Korea) can play each
 other. The versions differ inside, so a set between two versions plays by the

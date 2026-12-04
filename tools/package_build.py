@@ -71,7 +71,8 @@ exec "$(dirname "$0")/Recharged.app/Contents/MacOS/recharged" "$@"
 PUBLIC_FILES = ("README.md", "LICENSE", "recharged.ini.example", "docs/INSTALL.md", "docs/STEAM_DECK.md",
                 "docs/SWITCH.md", "docs/FEATURES.md", "docs/SETTINGS.md", "docs/REPLAYS.md", "docs/TROUBLESHOOTING.md",
                 "docs/ARCHITECTURE.md", "docs/BUILDING.md", "docs/COMPETITIVE.md", "docs/AI.md", "LICENSES/README.md",
-                "LICENSES/Apache-2.0.txt", "extern/README.md")
+                "LICENSES/Apache-2.0.txt", "extern/README.md",
+                "src/third_party/monocypher/LICENCE.md")
 # Ubuntu 24.04, the oldest system a Linux package supports: glibc 2.39 and the
 # GCC 14 runtime (libstdc++6 14). SteamOS 3.7 (Steam Deck): glibc 2.40 and the
 # GCC 14 runtime (gcc-libs 14.2), from Valve's package mirror. A Linux package
@@ -95,7 +96,8 @@ SWITCH_PUBLIC_FILES = ("README.md", "LICENSE", "recharged.ini.example", "docs/SW
                        "docs/SETTINGS.md", "docs/TROUBLESHOOTING.md", "docs/AI.md", "LICENSES/README.md",
                        "LICENSES/Apache-2.0.txt", "LICENSES/switch/README.md", "LICENSES/switch/libnx.txt",
                        "LICENSES/switch/SDL2.txt", "LICENSES/switch/libdrm_nouveau.txt", "LICENSES/switch/nod.txt",
-                       "LICENSES/switch/bzip2.txt", "LICENSES/switch/liblzma.txt", "extern/README.md")
+                       "LICENSES/switch/bzip2.txt", "LICENSES/switch/liblzma.txt", "extern/README.md",
+                       "src/third_party/monocypher/LICENCE.md")
 
 
 class PackageError(ValueError):

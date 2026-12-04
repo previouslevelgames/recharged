@@ -66,6 +66,23 @@ struct MarioStrikersStanding
     std::string RankShown() const;
 };
 
+// A RANKED ticket (servers from 1.3.17): the server's signature of the
+// player's own ELO, which their RANKED draft entry carries
+// (platform/ranked_ticket.h), and the server's key that checks it.
+struct SignedRankedTicket
+{
+    std::string ticket; // kRankedTicketBytes
+    std::string key;    // kRankedTicketKeyBytes
+};
+
+// One of the signed-in player's own WFC profiles: their standing, and the
+// RANKED ticket of their ELO.
+struct OwnStanding
+{
+    std::optional<MarioStrikersStanding> standing;
+    std::optional<SignedRankedTicket> ticket;
+};
+
 // How mariostrikers.gg shows a title of a look (title_style): its colour and
 // the glow about it (0xRRGGBB; no glow for none), as the site's
 // player-popup.css. An unknown look is the plain one, grey.
@@ -833,6 +850,10 @@ public:
     // plays for: none for a player without one, and until the server's site
     // answered (servers from 1.3.9; 404 before).
     std::optional<MarioStrikersStanding> WfcStanding(unsigned profile_id);
+    // One of the signed-in player's own WFC profiles: its standing as
+    // WfcStanding, and its RANKED ticket once the server's site answered for
+    // the player (none before, and from servers before 1.3.17).
+    OwnStanding WfcOwnStanding(unsigned profile_id);
     ReadyAnswer Ready(std::int64_t match, std::int64_t profile_id, const std::string& rules_hash);
     ProfileMatch Report(std::int64_t match, const std::vector<MatchGame>& games);
     // The player gives the set up while it plays: the games played to the end

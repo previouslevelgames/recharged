@@ -1,0 +1,95 @@
+From: mscharged-port
+Subject: Competitive play: in official RANKED without Defence priority the higher ELO drafts first and plays away
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A RANKED match outside a set sorts its draft by the players' ELO (0105):
+the lower ELO drafts first and, as StartNetworkedGame puts the draft's
+first team at home, plays at home too. Without Defence priority the home
+side also wins the ball contests, so a set's game gives the first pick to
+the player away (0084). RANKED by official rules without Defence priority
+now splits the two: the higher ELO drafts first and the game start swaps
+the sides as 0079 does, so the higher ELO plays away and the lower ELO at
+home.
+
+Outside a set's game each machine orders the draft and decides the swap by
+its own rules, not by the draft host's game start message (mSwapSides): no
+machine can give itself the other side. A machine that decides otherwise
+goes out of sync. With Defence priority and by the game's own rules RANKED
+keeps the sorted order, the lower ELO drafting first at home; a set's game
+still swaps by the draft host's message.
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+index 005b137..122a13f 100644
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -167,7 +167,7 @@ bool mscharged_competitive_ruled_game(void);
+ 
+ #if defined(MSCHARGED_TWEAKS)
+ // The score of this player's entry in a RANKED draft, which sorts the teams
+-// by it (the lower at home): their mariostrikers.gg ELO now, 500 (the
++// by it (the lower drafts first): their mariostrikers.gg ELO now, 500 (the
+ // site's start) without one (tweak patch 0105).
+ int mscharged_competitive_draft_score(void);
+ #endif
+@@ -180,6 +180,15 @@ int mscharged_competitive_draft_score(void);
+ bool mscharged_competitive_draft_away_first(void);
+ #endif
+ 
++#if defined(MSCHARGED_TWEAKS)
++// A RANKED match outside a set by official rules without Defence priority
++// (the home side wins the ball contests): the higher ELO drafts first and
++// plays away, as the player with a set's first pick does, so the lower ELO
++// plays at home. Each machine orders the draft and swaps the sides by it, not
++// by the draft host's messages (tweak patch 0112).
++bool mscharged_competitive_ranked_away_first(void);
++#endif
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/Game/NetworkDraft.cpp b/src/Game/NetworkDraft.cpp
+index 6f1689b..ec8e6cd 100644
+--- a/src/Game/NetworkDraft.cpp
++++ b/src/Game/NetworkDraft.cpp
+@@ -109,6 +109,18 @@ void NetworkDraft::BeginSortedDraft(NetMessageDraft* message)
+ #else
+     qsort(mTeams, mTeamCount, sizeof(NetworkDraftTeam), CompareDraftTeams);
+ #endif
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0112: RANKED by official rules without Defence priority
++    // drafts the higher ELO first (the game start then puts that team away);
++    // the same ELOs keep the sorted order.
++    if (mTeamCount == 2 && mscharged_competitive_ranked_away_first()
++        && mTeams[0].mPlayers[0].mStats.mScore < mTeams[1].mPlayers[0].mStats.mScore)
++    {
++        NetworkDraftTeam first = mTeams[1];
++        mTeams[1] = mTeams[0];
++        mTeams[0] = first;
++    }
++#endif
+ #if defined(MSCHARGED_TWEAKS)
+     // Tweak patch 0081: a set's game drafts first the team of the machine
+     // its host named (the player at home in it), on every machine.
+diff --git a/src/Game/NetworkSession.cpp b/src/Game/NetworkSession.cpp
+index 1621290..926a91d 100644
+--- a/src/Game/NetworkSession.cpp
++++ b/src/Game/NetworkSession.cpp
+@@ -2294,7 +2294,17 @@ void NetworkSession::StartNetworkedGame(NetMessageGameStart* message)
+     // Tweak patch 0079: the draft host swapped the sides for a set's turn:
+     // the draft's two teams and the lineups in this message trade places
+     // on every machine, before anything reads them.
+-    if (message->mSwapSides != 0 && IsOnlineRankedMatch() && message->mTournamentGame == 0 && mMachineCount == 2
++    bool swapSides = message->mSwapSides != 0;
++    // Tweak patch 0112: outside a set's game each machine decides the swap
++    // by its own rules, whatever the draft host says: RANKED by official
++    // rules without Defence priority (the home side wins the ball contests)
++    // swaps, as a set's game does (0084), so the draft's first team, the
++    // higher ELO's, plays away and the lower ELO at home; any other RANKED
++    // match keeps the draft's order. A machine that decides otherwise goes
++    // out of sync.
++    if (mscharged_competitive_set_side() < 0)
++        swapSides = mscharged_competitive_ranked_away_first();
++    if (swapSides && IsOnlineRankedMatch() && message->mTournamentGame == 0 && mMachineCount == 2
+         && NetworkDraft::Instance()->mTeamCount == 2)
+     {
+         NetworkDraftTeam* teams = NetworkDraft::Instance()->mTeams;

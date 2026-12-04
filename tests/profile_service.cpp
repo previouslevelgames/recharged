@@ -412,6 +412,16 @@ void Requests()
          R"({"mariostrikers":{"rank":"Unranked","tier":"Unranked","elo":500,"placement":{"played":1,"required":5},)"
          R"("title":"MSL WORLD","title_style":"msl-world"}})"},
         {"GET /api/v1/wfc/1000000006/mariostrikers", 200, R"({"mariostrikers":null})"},
+        // The player's own profile: with its RANKED ticket (1.3.17); none
+        // while the site has not answered, and none of a broken one.
+        {"GET /api/v1/wfc/1000000007/mariostrikers", 200,
+         R"({"mariostrikers":null,"ranked_ticket":{"ticket":")"
+             + Base64Encode(std::string(76, 'T')) + R"(","key":")" + Base64Encode(std::string(32, 'K'))
+             + R"("}})"},
+        {"GET /api/v1/wfc/1000000007/mariostrikers", 200, R"({"mariostrikers":null})"},
+        {"GET /api/v1/wfc/1000000007/mariostrikers", 200,
+         R"({"mariostrikers":null,"ranked_ticket":{"ticket":"VFRU","key":")" + Base64Encode(std::string(32, 'K'))
+             + R"("}})"},
     };
     std::vector<Sent> sent;
     {
@@ -542,6 +552,11 @@ void Requests()
         CHECK(standing && standing->rank == "Unranked" && standing->elo == 500 && standing->title == "MSL WORLD"
               && standing->title_style == "msl-world" && standing->RankShown() == "Unranked (1/5)");
         CHECK(!api.WfcStanding(1000000006));
+        auto own = api.WfcOwnStanding(1000000007);
+        CHECK(!own.standing && own.ticket && own.ticket->ticket == std::string(76, 'T')
+              && own.ticket->key == std::string(32, 'K'));
+        CHECK(!api.WfcOwnStanding(1000000007).ticket);
+        CHECK(!api.WfcOwnStanding(1000000007).ticket);
     }
     CHECK(sent.size() == exchanges.size());
     for (const auto& request : sent) CHECK(request.expected);

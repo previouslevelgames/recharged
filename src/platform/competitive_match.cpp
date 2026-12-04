@@ -47,6 +47,7 @@
 #include "platform/competitive_rules.h"
 #include "platform/login_sync_wait.h"
 #include "platform/menu_snapshot.h"
+#include "platform/ranked_ticket.h"
 
 #include "Game/FE/FrontendSceneCatalog.h"
 #include "Game/FE/feText.h"
@@ -147,6 +148,17 @@ int sSearchKey = -1;
 // before a first match for none.
 int sOwnElo = -1;
 constexpr int kStartingElo = 500;
+
+// The player's latest RANKED ticket the host gave, with the server's key
+// (charged_configure_ranked_ticket), which their RANKED draft entry carries;
+// none before the first. What the log said of it last: its profile and ELO,
+// -1 none, -2 one the key does not check.
+bool sOwnTicketGiven = false;
+ChargedRankedTicket sOwnTicket{};
+long long sOwnTicketSaid = -1;
+// The last RANKED draft's tickets did not check: the draft scene leaves it
+// (tweak patch 0114).
+bool sDraftRefused = false;
 
 // [advanced] log_level = debug: the DWC reports that go to the log: its
 // information, errors and warnings, the login, matchmaking (NAT negotiation,
@@ -566,11 +578,114 @@ extern "C" __attribute__((visibility("default"))) bool charged_configure_ranked_
     return true;
 }
 
+extern "C" __attribute__((visibility("default"))) bool charged_configure_ranked_ticket(const ChargedRankedTicket* ticket,
+                                                                                       unsigned size)
+{
+    if (ticket && size != sizeof(ChargedRankedTicket)) return false;
+    sOwnTicketGiven = ticket != nullptr;
+    sOwnTicket = ticket ? *ticket : ChargedRankedTicket{};
+    // A new one comes every 30 seconds in RANKED: the log says what changes.
+    const auto fields =
+        ticket ? mscharged::platform::CheckRankedTicket(sOwnTicket.ticket, sOwnTicket.key) : std::nullopt;
+    const long long said = !ticket ? -1 : !fields ? -2 : (long long)fields->profile << 32 | (unsigned)fields->elo;
+    if (said != sOwnTicketSaid)
+    {
+        sOwnTicketSaid = said;
+        if (fields)
+            std::fprintf(stderr, "Competitive: the server's RANKED ticket says ELO %d for WFC profile %u\n",
+                         fields->elo, fields->profile);
+        else
+            std::fputs(ticket ? "Competitive: the server's RANKED ticket does not check with its key\n"
+                              : "Competitive: no RANKED ticket\n",
+                       stderr);
+    }
+    return true;
+}
+
+// Tweak patch 0114 (dwc_main.c): the WFC profile DWC's matchmaking connected
+// aid `aid` to, which the Recharged WFC server passed on; 0 for none.
+extern "C" int DWCi_GetProfileIDOfAID(u8 aid);
+extern "C" int mscharged_competitive_set_draft(const NetMessageDraft* message);
+
+namespace
+{
+// The WFC profile the game is logged in as, 0 when it is not.
+unsigned LoginProfile()
+{
+    if (!DWCi_CheckLogin()) return 0;
+    const DWCAccUserData* user = DWCi_GetUserData();
+    return user && user->gs_profile_id > 0 ? unsigned(user->gs_profile_id) : 0;
+}
+} // namespace
+
+// Tweak patch 0114: this player's RANKED draft entry carries their latest
+// ticket, zero without one (the other machine then leaves the draft).
+extern "C" void mscharged_competitive_draft_ticket(unsigned char* ticket)
+{
+    if (!ticket) return;
+    if (sOwnTicketGiven)
+        std::memcpy(ticket, sOwnTicket.ticket, sizeof sOwnTicket.ticket);
+    else
+    {
+        std::memset(ticket, 0, sizeof sOwnTicket.ticket);
+        std::fputs("Competitive: the RANKED draft entry goes without a ticket: the server gave none\n", stderr);
+    }
+}
+
+// Tweak patch 0114: a RANKED draft outside a set sorts its two players by
+// the ELO of the server's tickets in their entries, which each machine checks
+// with the server's key that came with its own ticket: the signature, that
+// this machine's ticket is the WFC profile it is logged in as and the other's
+// the profile DWC connected that machine to, and that the two were signed at
+// most two minutes apart. 1 when they check (`scores`: each entry's ELO, 500
+// for none), 0 when they do not (the draft scene leaves the draft, as one
+// whose opponent left), -1 for any other draft.
+extern "C" int mscharged_competitive_draft_tickets(const NetMessageDraft* message, int* scores)
+{
+    sDraftRefused = false;
+    if (!message || !scores || !IsOnlineRankedMatch() || message->mMachineCount != 2
+        || mscharged_competitive_set_draft(message))
+        return -1;
+    mscharged::platform::DraftTicketEntry entries[2];
+    for (int machine = 0; machine < 2; ++machine)
+    {
+        const NetworkDraftMachineInfo& entry = message->mEntries[machine];
+        const bool own = entry.mMachineIndex == message->mMachineIndex;
+        entries[machine].machine = entry.mMachineIndex;
+        entries[machine].ticket = entry.mRankedTicket;
+        entries[machine].profile =
+            own ? LoginProfile() : unsigned(DWCi_GetProfileIDOfAID(u8(entry.mMachineIndex)));
+    }
+    const mscharged::platform::DraftTickets checked = mscharged::platform::CheckDraftTickets(
+        entries, message->mMachineIndex, sOwnTicketGiven ? sOwnTicket.key : nullptr);
+    if (checked.refusal)
+    {
+        std::fprintf(stderr, "Competitive: the RANKED draft does not go on: %s; the game leaves it\n",
+                     checked.refusal);
+        sDraftRefused = true;
+        return 0;
+    }
+    for (int machine = 0; machine < 2; ++machine)
+        scores[machine] = checked.elo[machine] >= 0 ? checked.elo[machine] : kStartingElo;
+    const int own = message->mEntries[0].mMachineIndex == message->mMachineIndex ? 0 : 1;
+    std::fprintf(stderr, "Competitive: the RANKED draft goes by the server's tickets: this player ELO %d, the opponent %d\n",
+                 scores[own], scores[1 - own]);
+    return 1;
+}
+
+extern "C" bool mscharged_competitive_draft_refused(void)
+{
+    const bool refused = sDraftRefused;
+    sDraftRefused = false;
+    return refused;
+}
+
 // Tweak patch 0104, on the game's thread as a RANKED search starts: it takes
 // the official rules there are now, and its match plays by them. The key it
 // says in matchmaking (0: the game's own rules).
 extern "C" int mscharged_competitive_ranked_search(void)
 {
+    sDraftRefused = false;
     sSearchOfficial = sOfficialGiven;
     sSearch = sOfficial;
     if (sSearchOfficial)
@@ -584,9 +699,10 @@ extern "C" int mscharged_competitive_ranked_search(void)
 extern "C" int mscharged_competitive_search_rules(void) { return sSearchKey; }
 
 // Tweak patch 0105: the score of this player's entry in a RANKED draft, by
-// which the game sorts the teams (the lower at home, drafting first): their
-// mariostrikers.gg ELO now, 500 (the site's start) without one. The entry
-// goes to the other machine, so both sort the same scores.
+// which the game sorts the teams (the lower drafts first, or the higher by
+// 0112): their
+// mariostrikers.gg ELO now, 500 (the site's start) without one. The entry goes
+// to the other machine, so both sort the same scores.
 extern "C" int mscharged_competitive_draft_score(void)
 {
     const int score = sOwnElo >= 0 ? sOwnElo : kStartingElo;
@@ -908,7 +1024,7 @@ float mscharged_tweak_resume_clock(void) { return sGameResumes ? sGameSeconds : 
 
 extern "C" void mscharged_competitive_sides_swapped(int side)
 {
-    std::fprintf(stderr, "Competitive: the game's sides swapped for the set's turn: this player is %s\n",
+    std::fprintf(stderr, "Competitive: the game's sides swapped: this player is %s\n",
                  side == 0 ? "home" : "away");
 }
 
@@ -1356,6 +1472,16 @@ extern "C" bool mscharged_competitive_draft_away_first(void)
 {
     const ChargedCompetitiveRules* rules = DraftRules();
     return rules && !((rules->tweaks >> MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) & 1u);
+}
+
+// A RANKED match outside a set by official rules without Defence priority:
+// the higher ELO (tweak patch 0105) drafts first and plays away, as the
+// player with a set's first pick does, and the lower ELO plays at home. Each
+// machine orders its draft and swaps the sides at the game start by it,
+// whatever the draft host says (tweak patch 0112).
+extern "C" bool mscharged_competitive_ranked_away_first(void)
+{
+    return OfficialApplies() && mscharged_competitive_draft_away_first();
 }
 
 // Mirror match for the tweak's hooks (game_tweaks.cpp): from the set's draft

@@ -181,9 +181,20 @@ typedef bool (*ChargedConfigureCompetitiveFunction)(const ChargedCompetitiveRule
 typedef bool (*ChargedConfigureRankedRulesFunction)(const ChargedCompetitiveRules* rules, unsigned size, int key);
 // Game module entry, between frames: the player's ELO on mariostrikers.gg
 // (below 0: none). A RANKED draft sorts the players by the one they have as
-// it begins (the lower at home); a player without one counts 500, the site's
-// ELO before a first match.
+// it begins (the lower drafts first); a player without one counts 500, the
+// site's ELO before a first match.
 typedef bool (*ChargedConfigureRankedEloFunction)(int elo);
+// The player's RANKED ticket (platform/ranked_ticket.h): the server's
+// signature of their ELO, which their RANKED draft entry carries, and the
+// server's key, which checks the opponent's.
+struct ChargedRankedTicket
+{
+    unsigned char ticket[76];
+    unsigned char key[32];
+};
+// Game module entry, between frames: the player's latest RANKED ticket, or
+// null for none. False when `size` is not this build's struct.
+typedef bool (*ChargedConfigureRankedTicketFunction)(const struct ChargedRankedTicket* ticket, unsigned size);
 #ifdef __cplusplus
 }
 

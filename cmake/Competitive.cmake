@@ -46,3 +46,13 @@ if(BUILD_TESTING)
     add_test(NAME profile_service COMMAND profile_service_tests)
     set_tests_properties(profile_service PROPERTIES TIMEOUT 60)
 endif()
+# RANKED tickets: the server's Ed25519 signature of each player's ELO, which
+# the game module checks with Monocypher (src/third_party/monocypher).
+set(MSCHARGED_RANKED_TICKET_SOURCES src/platform/ranked_ticket.cpp src/third_party/monocypher/monocypher.c
+    src/third_party/monocypher/monocypher-ed25519.c)
+if(BUILD_TESTING AND NOT TARGET ranked_ticket_tests)
+    add_executable(ranked_ticket_tests tests/ranked_ticket.cpp ${MSCHARGED_RANKED_TICKET_SOURCES})
+    target_include_directories(ranked_ticket_tests PRIVATE src)
+    target_compile_features(ranked_ticket_tests PRIVATE cxx_std_17)
+    add_test(NAME ranked_ticket COMMAND ranked_ticket_tests)
+endif()

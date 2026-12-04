@@ -1,0 +1,199 @@
+From: mscharged-port
+Subject: Competitive play: a RANKED draft goes by the server's tickets of the players' ELO
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A RANKED draft outside a set sorts its players by the ELO each machine's
+entry says (0105), which a modified game could say as it liked. The
+Recharged WFC server signs each player's ELO: a ticket of their WFC
+profile, their ELO and the time, under the server's Ed25519 signature
+(src/platform/ranked_ticket.h). A RANKED machine's entry now carries the
+player's latest ticket (mRankedTicket, sent in RANKED only, two machines
+in a draft), and the draft sorts by the ELO of the tickets.
+
+Each machine checks both entries' tickets with the server's key that came
+with its own: the signature, that its own ticket is the WFC profile it is
+logged in as and the other's the profile DWC's matchmaking connected that
+machine to (DWCi_GetProfileIDOfAID: the server browser's list or the
+reservation the master server passed on), and that the two were signed at
+most two minutes apart (a game asks for its own every 30 seconds in
+RANKED), so a ticket seen in an earlier draft does not pass. When any
+check fails the draft scene leaves the draft as one whose opponent left,
+on both machines. A set's draft keeps its own order (0081).
+
+diff --git a/include/Game/NetworkMessages.h b/include/Game/NetworkMessages.h
+index d874a46..2b7df26 100644
+--- a/include/Game/NetworkMessages.h
++++ b/include/Game/NetworkMessages.h
+@@ -51,6 +51,10 @@ struct NetworkDraftMachineInfo
+         mGuestEnabled = 0;
+ #if defined(MSCHARGED_TWEAKS)
+         mSimProfile = 0;
++        for (unsigned i = 0; i < sizeof(mRankedTicket); ++i)
++        {
++            mRankedTicket[i] = 0;
++        }
+ #endif
+     }
+ 
+@@ -64,6 +68,9 @@ struct NetworkDraftMachineInfo
+     // Tweak patch 0067: the machine's own simulation profile (0 when it
+     // does not say: the entries of a LAN draft).
+     u8 mSimProfile;
++    // Tweak patch 0114: in RANKED, the server's ticket of the player's ELO
++    // (src/platform/ranked_ticket.h), zero without one; only RANKED sends it.
++    u8 mRankedTicket[76];
+ #endif
+ }; // size: 0x80
+ 
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+index 122a13f..5035fb7 100644
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -180,6 +180,15 @@ int mscharged_competitive_draft_score(void);
+ bool mscharged_competitive_draft_away_first(void);
+ #endif
+ 
++#if defined(MSCHARGED_TWEAKS)
++// The player's RANKED ticket (76 bytes, zero without one) for their RANKED
++// draft entry: the server's signature of their ELO (tweak patch 0114).
++void mscharged_competitive_draft_ticket(unsigned char* ticket);
++// The last RANKED draft's tickets did not check: true once, and the draft
++// scene leaves the draft (tweak patch 0114).
++bool mscharged_competitive_draft_refused(void);
++#endif
++
+ #if defined(MSCHARGED_TWEAKS)
+ // A RANKED match outside a set by official rules without Defence priority
+ // (the home side wins the ball contests): the higher ELO drafts first and
+diff --git a/src/Game/NetworkDraft.cpp b/src/Game/NetworkDraft.cpp
+index 9aff1c7..7ad096c 100644
+--- a/src/Game/NetworkDraft.cpp
++++ b/src/Game/NetworkDraft.cpp
+@@ -26,6 +26,11 @@
+ // Competitive play (src/platform/competitive_match.cpp): nonzero when the
+ // draft is a set's game, between the player and the set's opponent.
+ extern "C" int mscharged_competitive_set_draft(const NetMessageDraft* message);
++// Tweak patch 0114: a RANKED draft outside a set checks the server's tickets
++// in its two entries: 1 when they check, `scores` then each entry's ELO;
++// 0 when they do not (the draft scene leaves the draft); -1 for any other
++// draft, which keeps the entries' scores.
++extern "C" int mscharged_competitive_draft_tickets(const NetMessageDraft* message, int* scores);
+ #endif
+ 
+ static NetworkDraft* sNetworkDraft;
+@@ -105,6 +110,18 @@ void NetworkDraft::BeginSortedDraft(NetMessageDraft* message)
+         memcpy(player.mMiiData, entry.mMiiData, sizeof(player.mMiiData));
+         player.mPeerIndex = (s8)entry.mMachineIndex;
+     }
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0114: a RANKED draft outside a set sorts by the ELO of the
++    // server's tickets, not by the scores the entries say.
++    {
++        int scores[2];
++        if (mTeamCount == 2 && mscharged_competitive_draft_tickets(message, scores) > 0)
++        {
++            mTeams[0].mPlayers[0].mStats.mScore = scores[0];
++            mTeams[1].mPlayers[0].mStats.mScore = scores[1];
++        }
++    }
++#endif
+ 
+ #if defined(MSCHARGED_NATIVE)
+     // CompareDraftTeams ties teams of the same score, and host qsorts order
+diff --git a/src/Game/NetworkDraftMessages.cpp b/src/Game/NetworkDraftMessages.cpp
+index 5e058a8..f96e01f 100644
+--- a/src/Game/NetworkDraftMessages.cpp
++++ b/src/Game/NetworkDraftMessages.cpp
+@@ -1,4 +1,7 @@
+ #include "Game/NetworkMessages.h"
++#if defined(MSCHARGED_TWEAKS)
++#include "Game/GameInfo.h"
++#endif
+ 
+ void NetMessageDraft::Serialize(NetworkMessageSerializer* serializer)
+ {
+@@ -21,6 +24,9 @@ void NetMessageDraft::Serialize(NetworkMessageSerializer* serializer)
+         serializer->Transfer(&entry->mGuestEnabled, sizeof(entry->mGuestEnabled));
+ #if defined(MSCHARGED_TWEAKS)
+         serializer->Transfer(&entry->mSimProfile, sizeof(entry->mSimProfile));
++        // Tweak patch 0114: a RANKED draft's entries carry their tickets.
++        if (IsOnlineRankedMatch() && mMachineCount == 2)
++            serializer->Transfer(entry->mRankedTicket, sizeof(entry->mRankedTicket));
+ #endif
+     }
+ }
+@@ -35,6 +41,9 @@ void NetMessageDraftMachineInfo::Serialize(NetworkMessageSerializer* serializer)
+     serializer->Transfer(&mEntry.mGuestEnabled, sizeof(mEntry.mGuestEnabled));
+ #if defined(MSCHARGED_TWEAKS)
+     serializer->Transfer(&mEntry.mSimProfile, sizeof(mEntry.mSimProfile));
++    // Tweak patch 0114: so does a RANKED machine's entry for its draft host.
++    if (IsOnlineRankedMatch())
++        serializer->Transfer(mEntry.mRankedTicket, sizeof(mEntry.mRankedTicket));
+ #endif
+ }
+ 
+diff --git a/src/Game/NetworkLobby.cpp b/src/Game/NetworkLobby.cpp
+index 191775f..28d4b7e 100644
+--- a/src/Game/NetworkLobby.cpp
++++ b/src/Game/NetworkLobby.cpp
+@@ -1146,6 +1146,9 @@ void NetworkLobby::BuildLocalMachineInfo(
+     if (IsOnlineRankedMatch())
+     {
+         info->mStats.mScore = mscharged_competitive_draft_score();
++        // Tweak patch 0114: with the server's ticket of that ELO, which the
++        // other machine checks.
++        mscharged_competitive_draft_ticket(info->mRankedTicket);
+     }
+ #endif
+ 
+diff --git a/src/Game/SH/SHOnlineMatchmakingDraft.cpp b/src/Game/SH/SHOnlineMatchmakingDraft.cpp
+index 2cf4ce9..b79a6b8 100644
+--- a/src/Game/SH/SHOnlineMatchmakingDraft.cpp
++++ b/src/Game/SH/SHOnlineMatchmakingDraft.cpp
+@@ -370,6 +370,12 @@ void SHOnlineMatchmakingDraft::Update(float fDeltaT)
+     else
+     {
+         UpdateDraftStatuses();
++#if defined(MSCHARGED_TWEAKS)
++        // Tweak patch 0114: a RANKED draft whose tickets did not check ends
++        // as one whose opponent left.
++        if (mscharged_competitive_draft_refused())
++            NetworkDraft::Instance()->mState = NET_DRAFT_DISCONNECTED;
++#endif
+         if (NetworkDraft::Instance()->mState == NET_DRAFT_DISCONNECTED)
+         {
+ #if defined(MSCHARGED_NATIVE) && defined(MSCHARGED_DIAGNOSTIC_FRONTEND_LAN)
+diff --git a/src/RVL_SDK/dwc/dwc_main.c b/src/RVL_SDK/dwc/dwc_main.c
+index 6e6d4a7..f3501fd 100644
+--- a/src/RVL_SDK/dwc/dwc_main.c
++++ b/src/RVL_SDK/dwc/dwc_main.c
+@@ -995,6 +995,29 @@ void DWCi_ClearGT2ConnectionList(void)
+     memset(stConnectionInfoList, 0, sizeof(stConnectionInfoList));
+ }
+ 
++#if defined(MSCHARGED_TWEAKS)
++/* Tweak patch 0114: the WFC profile DWC's matchmaking connected aid `aid` to
++   (the server browser's list gave the host's, the reservation the master
++   server passed on gave the other's); 0 for none. */
++int DWCi_GetProfileIDOfAID(u8 aid)
++{
++    int i;
++
++    if (stpDwcCnt == NULL)
++    {
++        return 0;
++    }
++    for (i = 0; i <= stpDwcCnt->matchcnt.gt2NumConnection && i < DWC_MAX_CONNECTIONS; i++)
++    {
++        if (stpDwcCnt->matchcnt.aidList[i] == aid)
++        {
++            return stpDwcCnt->matchcnt.sbPidList[i];
++        }
++    }
++    return 0;
++}
++#endif
++
+ GT2Connection* DWCi_GetGT2ConnectionByIdx(int index)
+ {
+     return &stGt2ConnectionList[index];

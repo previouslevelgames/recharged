@@ -49,5 +49,10 @@ launcher-only build). The build then prepares patched copies of them under
   `tools/setup_windows_graphics.py` at pinned versions and checksums
   ([`windows_graphics.json`](../tools/windows_graphics.json)).
 
+One small library is no submodule: [Monocypher](https://monocypher.org)'s
+Ed25519 check (4.0.2), copied unchanged into
+[`src/third_party/monocypher`](../src/third_party/monocypher/README.md) and taken
+under CC0-1.0 as Recharged's own code. It checks the server's RANKED tickets.
+
 The license texts are in each checkout, and in every package under
 `LICENSES/dependencies/`; see [license scope and notices](../LICENSES/README.md).
