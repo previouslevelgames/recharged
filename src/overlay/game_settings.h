@@ -57,6 +57,25 @@ struct GameSettingsModel
     bool sensor_bar_top = false; // the sensor bar above the screen (from the next start)
     int ir_sensitivity = 3;     // the Wii Remotes' pointer, 1-5 (from the next start)
     int speaker_volume = 70;    // the Wii Remotes' speakers, 0-100 % (0 off)
+    // The players (controls.player1-4): by player, the controller that plays
+    // as them now; the controllers to choose from (keyboard & mouse, the
+    // connected Wii Remotes and gamepads, the lineup's that are not
+    // connected); whether they can change now (not in a watcher, nor while a
+    // network match runs).
+    struct Controller
+    {
+        // What it is (its picture).
+        enum class Kind { Keyboard, Remote, Nunchuk, Gamepad, Off };
+        std::string id;     // "keyboard", a Wii Remote id, "gamepad1"-"gamepad4", "off"
+        std::string name;   // as shown ("Wii Remote (DolphinBar slot 1) + Nunchuk")
+        std::string about;  // a line about it: not connected, its battery
+        bool connected = true;
+        Kind kind = Kind::Off;
+        int battery = -1;   // percent; -1: none known
+    };
+    bool players_live = false;
+    std::array<Controller, 4> players;
+    std::vector<Controller> controllers;
     // Discord: the game shown on the player's profile (builds with a Discord application).
     bool discord_available = false;
     bool discord_status = true;
@@ -126,6 +145,7 @@ enum class GameSetting
     SensorBar,         // value: 0 below the screen, 1 above it
     IrSensitivity,     // value: 1-5
     SpeakerVolume,     // value: 0-100
+    Player,            // group: the player (0-3); value: the index in controllers, -1 off
     DiscordStatus,
     TrainingItem,      // value: the kTrainingItems index
     TrainingFielders,  // value: 0-4

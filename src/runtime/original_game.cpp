@@ -58,6 +58,8 @@
 #include "platform/stm_device.h"
 #include "platform/ios_device.h"
 #include "platform/hardware_owner.h"
+#include "platform/start_players.h"
+#include "platform/wiimote_ids.h"
 #include "platform/desktop_presented_dpd.h"
 #include "platform/ai.h"
 #include "platform/console.h"
@@ -2923,6 +2925,76 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::SessionLogLine("Display: picture "+picture+(launch.settings.tv_border
                 ? ", TV border" : "")+" (Settings)");
         };
+        // The PLAYERS rows (CONTROLS): each player's controller and the ones
+        // to choose from, named as the launcher names them; the ids of the
+        // controllers last shown, which a choice refers to.
+        std::vector<std::string> playerControllers;
+        auto buildPlayers=[&](mscharged::overlay::GameSettingsModel& settings) {
+            namespace mp=mscharged::platform;
+            const auto now=mp::GetNativePlayers();
+            const auto name=[](const std::string& id,const mp::NativePlayerDevice* device)->std::string {
+                if(id=="keyboard") return texts::T("menus.controls.keyboard");
+                if(id.empty() || id=="off") return texts::T("menus.controls.off");
+                if(const int pad=mp::LineupGamepad(id);pad>=0) {
+                    const std::string number=std::to_string(pad+1);
+                    if(device && !device->name.empty())
+                        return texts::T("settings.controls.players.gamepad_named",{{"number",number},
+                            {"name",device->name}});
+                    return texts::T("menus.controls.gamepad",{{"number",number}});
+                }
+                const std::string model=texts::T(device && device->plus ? "settings.controls.remote.wii_remote_plus"
+                                                                          : "settings.controls.remote.wii_remote");
+                const int slot=mp::WiimoteDolphinBarSlot(id);
+                std::string remote=slot>=0
+                    ? texts::T("settings.controls.remote.in_dolphinbar",{{"model",model},
+                        {"slot",std::to_string(slot+1)}})
+                    : texts::T("settings.controls.remote.over_bluetooth",{{"model",model},
+                        {"address",mp::WiimoteBluetoothAddress(id)}});
+                if(device && device->nunchuk)
+                    remote=texts::T("settings.controls.players.remote_nunchuk",{{"remote",remote}});
+                return remote;
+            };
+            const auto deviceOf=[&now](const std::string& id)->const mp::NativePlayerDevice* {
+                for(const auto& device:now.devices) if(device.id==id && device.connected) return &device;
+                return nullptr;
+            };
+            const auto battery=[](const mp::NativePlayerDevice* device)->std::string {
+                if(!device || device->battery<0) return {};
+                return texts::T("menus.controls.battery_about",{{"value",std::to_string(device->battery)}});
+            };
+            using Kind=mscharged::overlay::GameSettingsModel::Controller::Kind;
+            const auto kindOf=[](const std::string& id,const mp::NativePlayerDevice* device) {
+                if(id=="keyboard") return Kind::Keyboard;
+                if(id.empty() || id=="off") return Kind::Off;
+                if(mp::LineupGamepad(id)>=0) return Kind::Gamepad;
+                return device && device->nunchuk ? Kind::Nunchuk : Kind::Remote;
+            };
+            settings.players_live=now.live;
+            for(std::size_t n=0;n<4;++n) {
+                auto& player=settings.players[n];
+                const auto& id=now.players[n];
+                const auto* device=deviceOf(id);
+                player.id=id;
+                player.name=name(id,device);
+                player.connected=!now.waiting[n];
+                player.about=battery(device);
+                player.kind=kindOf(id,device);
+                player.battery=device ? device->battery : -1;
+                if(now.waiting[n]) {
+                    player.name=texts::T("menus.controls.missing",{{"name",player.name}});
+                    player.about=texts::T(n==0 && now.keyboard_stands_in ? "menus.controls.waiting_keyboard_about"
+                                                                         : "menus.controls.waiting_about");
+                }
+            }
+            settings.controllers.clear();
+            playerControllers.clear();
+            for(const auto& device:now.devices) {
+                const auto* connected=device.connected ? &device : nullptr;
+                settings.controllers.push_back({device.id,name(device.id,connected),battery(connected),device.connected,
+                    kindOf(device.id,connected),connected ? device.battery : -1});
+                playerControllers.push_back(device.id);
+            }
+        };
         // The modern picture to go back to from the TV's.
         std::string modernPicture=launch.settings.picture=="soft" ? std::string("sharp") : launch.settings.picture;
         auto buildSettings=[&](mscharged::overlay::GameSettingsModel& settings) {
@@ -2984,6 +3056,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             settings.sensor_bar_top=launch.settings.sensor_bar=="top";
             settings.ir_sensitivity=launch.settings.ir_sensitivity;
             settings.speaker_volume=launch.settings.speaker_volume;
+            buildPlayers(settings);
             settings.discord_available=!discordApplication.empty() && presenceSnapshot;
             settings.discord_status=launch.settings.discord_status;
             settings.master_volume=launch.settings.master_volume;
@@ -3245,6 +3318,19 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     mscharged::platform::SetNativeWpadSpeakerVolume(static_cast<std::uint8_t>((volume*127+50)/100));
                 launch.settings.speaker_volume=volume;
                 save=[volume](mscharged::Settings& s) { s.speaker_volume=volume; };
+                break;
+            }
+            case GameSetting::Player: {
+                // As the controllers play now (the free ones too), with the
+                // chosen one as that player; at once, and from the next start.
+                if(change.group<0 || change.group>3) break;
+                const std::string device=change.value>=0 && std::size_t(change.value)<playerControllers.size()
+                    ? playerControllers[std::size_t(change.value)] : std::string("off");
+                const auto lineup=mscharged::platform::ChoosePlayer(mscharged::platform::GetNativePlayers().players,
+                    change.group,device);
+                if(!mscharged::platform::SetNativePlayers(lineup)) break;
+                launch.settings.players=lineup;
+                save=[lineup](mscharged::Settings& s) { s.players=lineup; };
                 break;
             }
             case GameSetting::DiscordStatus:

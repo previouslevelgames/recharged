@@ -863,6 +863,86 @@ void FreeGamepadCycle() {
     WPADShutdown();
     mscharged::platform::SetNativeWpadReservedChannels(0);
 }
+// The game's PLAYERS page changes the players while the game runs
+// (SetDesktopPlayers): keyboard & mouse and a gamepad swap players, keyboard
+// & mouse stop playing, and a gamepad without a player sits out (still open,
+// not a free player) until it is chosen again.
+void LivePlayersCycle() {
+    using namespace mscharged::platform;
+    ConfigureWpadSDL({0,3,false,false});
+    DesktopWpadSettings settings{};
+    settings.gamepads = settings.gamepad_players = settings.free_gamepads = true;
+    settings.keyboard = true;
+    settings.keyboard_channel = 0;
+    settings.gamepad_channels = {1, -1, -1, -1};
+    SetNativeWpadReservedChannels(0b11);
+    InitializeDesktopWpad(window, settings);
+    WPADInit();
+    Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    WPADDeviceType type{};
+    const auto connected = [&](int port) { return WPADProbe(port, &type) == WPAD_ERR_OK; };
+    const auto keyboardOn = [&](int port) {
+        Event(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_RETURN);
+        Until([&] { return Report(port).button == WPAD_BUTTON_A; }, "Keyboard & mouse did not play as that player");
+        Event(SDL_EVENT_KEY_UP, SDL_SCANCODE_RETURN);
+        Until([&] { return Report(port).button == 0; }, "Keyboard kept a press");
+    };
+    {
+        GenericPad pad;
+        const auto padOn = [&](int port) {
+            SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
+            Until([&] { return Report(port).button == WPAD_BUTTON_A; }, "The gamepad did not play as that player");
+            SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, false);
+            Until([&] { return Report(port).button == 0; }, "The gamepad kept a press");
+        };
+        Until([&] { return connected(0) && connected(1); }, "Keyboard & mouse and the gamepad did not connect");
+        keyboardOn(0);
+        padOn(1);
+        Check(DesktopGamepads()[0].connected && DesktopGamepads()[0].channel == 1, "The gamepad's player is not listed");
+
+        // They swap: the gamepad is player 1, keyboard & mouse player 2.
+        settings.keyboard_channel = 1;
+        settings.gamepad_channels = {0, -1, -1, -1};
+        SetDesktopPlayers(settings);
+        Until([&] { return DesktopKeyboardWpadChannel() == 1 && DesktopGamepads()[0].channel == 0; },
+              "The swap did not move both players");
+        Until([&] { return connected(0) && connected(1); }, "The swapped players did not connect again");
+        padOn(0);
+        keyboardOn(1);
+
+        // Keyboard & mouse stop playing: player 2 leaves.
+        settings.keyboard = false;
+        settings.keyboard_channel = -1;
+        SetNativeWpadReservedChannels(0b1);
+        SetDesktopPlayers(settings);
+        Until([&] { return !connected(1); }, "Keyboard & mouse kept player 2");
+        Check(DesktopKeyboardWpadChannel() == -1, "Keyboard & mouse still have a player");
+        padOn(0);
+
+        // The gamepad sits out, keyboard & mouse are player 1 again: the
+        // pad stays open but is no free player.
+        settings.keyboard = true;
+        settings.keyboard_channel = 0;
+        settings.gamepad_channels = {-1, -1, -1, -1};
+        SetDesktopPlayers(settings);
+        Until([&] { return DesktopKeyboardWpadChannel() == 0 && DesktopGamepads()[0].channel == -1; },
+              "The gamepad did not sit out");
+        Check(DesktopGamepads()[0].connected, "The gamepad that sits out was closed");
+        for (int n = 0; n != 10; ++n) { Service(); SDL_Delay(2); }
+        Check(!connected(1) && !connected(2), "The gamepad that sits out joined as a free player");
+        keyboardOn(0);
+
+        // Chosen again: it plays as player 2.
+        settings.gamepad_channels = {1, -1, -1, -1};
+        SetNativeWpadReservedChannels(0b11);
+        SetDesktopPlayers(settings);
+        Until([&] { return connected(1); }, "The gamepad chosen again did not connect");
+        padOn(1);
+    }
+    ShutdownDesktopWpad();
+    WPADShutdown();
+    SetNativeWpadReservedChannels(0);
+}
 void MouseKeysCycle() {
     using namespace mscharged::platform;
     Check(ParseKeyBinding("mouse 4 | Return") == KeyBinding{kMouseKeyBase + SDL_BUTTON_X1, SDL_SCANCODE_RETURN}
@@ -1732,6 +1812,7 @@ int main() {
         MousePlayerCycle();
         LateGamepadCycle();
         FreeGamepadCycle();
+        LivePlayersCycle();
         MouseKeysCycle();
         PanelHoldCycle();
         WatchHoldCycle();

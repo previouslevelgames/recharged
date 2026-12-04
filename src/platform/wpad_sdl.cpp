@@ -803,7 +803,18 @@ void ServiceWpadSDL() {
     for (s32 index = 0; index < WPAD_MAX_CONTROLLERS; ++index) {
         auto& channel = state.channels[index];
         channel.disconnected_this_service = false;
-        if (channel.pad && !SDL_GamepadConnected(channel.pad)) {
+        // A device whose player changed while it plays (its fixed channel, or
+        // the reserved channels for a device without one) leaves its channel
+        // and connects again where it belongs below, as a Wii Remote that
+        // reconnects as another player.
+        bool moved = false;
+        if (channel.pad && SDL_GamepadConnected(channel.pad)) {
+            int fixed = -1;
+            for (const auto& [joystick, wanted] : state.fixed_channels)
+                if (joystick == channel.id) fixed = wanted;
+            moved = fixed >= 0 ? fixed != index : (state.reserved_channels & (1u << index)) != 0;
+        }
+        if (channel.pad && (moved || !SDL_GamepadConnected(channel.pad))) {
             // Original WPAD completes pending commands with NO_CONTROLLER
             // before clearing its control block and calling connectCB.
             if (channel.dpd_pending) {

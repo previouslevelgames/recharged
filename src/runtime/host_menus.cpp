@@ -934,7 +934,8 @@ HostMenus::ModelNeeds HostMenus::Needs() const
     if (std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return page.id == ui::PageId::FindPlayer; }))
         needs.find_players = pageState_.find.looked_for;
     needs.settings = !pages_.empty()
-        && (pages_.back().id == ui::PageId::Settings || pages_.back().id == ui::PageId::Training);
+        && (pages_.back().id == ui::PageId::Settings || pages_.back().id == ui::PageId::Training
+            || pages_.back().id == ui::PageId::Controller);
     return needs;
 }
 

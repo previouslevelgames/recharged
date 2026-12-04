@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 struct SDL_Window;
 
@@ -50,6 +51,36 @@ struct NativePlayers {
 void InitializeNativeHardwareInput(SDL_Window* window, WpadSDLSettings settings,
     StmInput borrowed_stm, DesktopWpadSettings desktop = {}, NativePlayers players = {});
 void ServiceNativeHardwareInput();
+
+// The game's PLAYERS page (owner thread, between frames). A controller it can
+// offer: keyboard & mouse, each connected Wii Remote and gamepad, and the
+// lineup's controllers that are not connected.
+struct NativePlayerDevice {
+    std::string id;   // lineup id: "keyboard", a Wii Remote id, "gamepad1"-"gamepad4"
+    std::string name; // a gamepad's name
+    bool connected = false;
+    bool plus = false, nunchuk = false; // a Wii Remote's
+    int battery = -1;                   // percent (a Wii Remote's, a wireless gamepad's); -1: none
+};
+struct NativePlayersNow {
+    // The players can change now: the lineup is fixed and free joining is on
+    // (not in a watcher, nor in the second of two test instances).
+    bool live = false;
+    // Each player's controller (by WPAD channel), also one that joined
+    // freely; "off": nobody.
+    std::array<std::string, 4> players{"off", "off", "off", "off"};
+    // That controller is not connected: it joins as that player when it
+    // connects. Meanwhile keyboard & mouse may stand in as player 1.
+    std::array<bool, 4> waiting{};
+    bool keyboard_stands_in = false;
+    std::vector<NativePlayerDevice> devices;
+};
+NativePlayersNow GetNativePlayers();
+// The players become `lineup` (as controls.player1-4) by the rule the game
+// started with (start_players.h): the connected controllers close up from
+// player 1, the others join when they connect. Connected controllers not in
+// it stop playing until they connect again. False while not live.
+bool SetNativePlayers(const std::array<std::string, 4>& lineup);
 void ShutdownNativeHardwareInput();
 
 // After native SDL/SDK host setup, before loading the original source module.

@@ -161,11 +161,9 @@ bool SDLCALL Rumble(void* opaque, Uint16 low, Uint16 high) {
     }
     return true;
 }
-std::unique_ptr<Device> MakeDevice(SDL_Gamepad* input = nullptr) {
-    auto result = std::make_unique<Device>();
-    result->owner = std::this_thread::get_id();
-    result->input = input;
-    if (input) result->input_id = SDL_GetGamepadID(input);
+// The device's virtual core-Wii joystick: what WPAD sees of it. A gamepad
+// that sits out (SetDesktopPlayers) keeps its controller open without one.
+void AttachVirtualDevice(Device& device) {
     const SDL_VirtualJoystickSensorDesc sensor{SDL_SENSOR_ACCEL, 100.0f};
     SDL_VirtualJoystickDesc descriptor;
     SDL_INIT_INTERFACE(&descriptor);
@@ -182,35 +180,52 @@ std::unique_ptr<Device> MakeDevice(SDL_Gamepad* input = nullptr) {
     descriptor.name = "Nintendo Wii Remote";
     descriptor.nsensors = 1;
     descriptor.sensors = &sensor;
-    descriptor.userdata = result.get();
+    descriptor.userdata = &device;
     descriptor.SetSensorsEnabled = Sensors;
     descriptor.Rumble = Rumble;
-    result->virtual_id = SDL_AttachVirtualJoystick(&descriptor);
-    Require(result->virtual_id != 0, "Create explicit desktop virtual core-Wii device");
-    result->virtual_joystick = SDL_OpenJoystick(result->virtual_id);
-    if (!result->virtual_joystick) {
-        SDL_DetachVirtualJoystick(result->virtual_id);
+    device.virtual_id = SDL_AttachVirtualJoystick(&descriptor);
+    Require(device.virtual_id != 0, "Create explicit desktop virtual core-Wii device");
+    device.virtual_joystick = SDL_OpenJoystick(device.virtual_id);
+    if (!device.virtual_joystick) {
+        SDL_DetachVirtualJoystick(device.virtual_id);
+        device.virtual_id = 0;
         throw std::runtime_error(SDL_GetError());
     }
+}
+// Detach the virtual driver before its userdata or borrowed actual pad can
+// retire. Existing WPAD observes a real SDL detach at its next owner service.
+void DetachVirtualDevice(Device& device) {
+    if (!device.virtual_id) return;
+    if (device.dpd_source.generation)
+        mscharged::platform::DetachNativeWpadDpdSource(device.dpd_source);
+    device.dpd_source = {};
+    if (device.nunchuk_source.generation)
+        mscharged::platform::DetachNativeWpadNunchukSource(device.nunchuk_source);
+    device.nunchuk_source = {};
+    if (device.gyro) {
+        std::lock_guard lock(Get().mutex);
+        Get().gyro_motion.erase(device.input_id);
+    }
+    device.gyro = false;
+    const auto id = device.virtual_id;
+    mscharged::platform::SetNativeWpadFixedChannel(id, -1);
+    SDL_CloseJoystick(device.virtual_joystick);
+    device.virtual_joystick = nullptr;
+    device.virtual_id = 0;
+    device.channel = device.joined = -1;
+    Require(SDL_DetachVirtualJoystick(id), "Retire desktop virtual core-Wii device");
+}
+std::unique_ptr<Device> MakeDevice(SDL_Gamepad* input = nullptr) {
+    auto result = std::make_unique<Device>();
+    result->owner = std::this_thread::get_id();
+    result->input = input;
+    if (input) result->input_id = SDL_GetGamepadID(input);
+    AttachVirtualDevice(*result);
     return result;
 }
 void Retire(std::unique_ptr<Device>& device) {
     if (!device) return;
-    // Detach the virtual driver before its userdata or borrowed actual pad can
-    // retire. Existing WPAD observes a real SDL detach at its next owner service.
-    if (device->dpd_source.generation)
-        mscharged::platform::DetachNativeWpadDpdSource(device->dpd_source);
-    if (device->nunchuk_source.generation)
-        mscharged::platform::DetachNativeWpadNunchukSource(device->nunchuk_source);
-    if (device->gyro) {
-        std::lock_guard lock(Get().mutex);
-        Get().gyro_motion.erase(device->input_id);
-    }
-    const auto id = device->virtual_id;
-    mscharged::platform::SetNativeWpadFixedChannel(id, -1);
-    SDL_CloseJoystick(device->virtual_joystick);
-    device->virtual_joystick = nullptr;
-    Require(SDL_DetachVirtualJoystick(id), "Retire desktop virtual core-Wii device");
+    DetachVirtualDevice(*device);
     if (device->input) SDL_CloseGamepad(device->input);
     device.reset();
 }
@@ -807,7 +822,9 @@ void ServiceDesktopWpad() {
         if (keyboard_input) nunchuk = KeyboardNunchuk(keyboard_keys, state.settings.keys);
         Report(keyboard, buttons, now, state.settings.mouse ? &observation : nullptr, &nunchuk);
     }
-    for (auto& pad : state.pads) if (pad) {
+    // A pad that sits out (SetDesktopPlayers) plays no part until it is
+    // chosen again or connects again.
+    for (auto& pad : state.pads) if (pad && pad->virtual_id) {
         UpdateStickDirections(*pad, focused);
         std::array<bool, 11> buttons{};
         // WPAD order: A, B, 1, 2, +, -, HOME, up, down, left, right.
@@ -843,6 +860,87 @@ void SetDesktopRumbleStrength(int percent) {
     if (!state.ready) return;
     RequireOwner();
     state.settings.rumble_strength = std::clamp(percent, 0, 100);
+}
+void SetDesktopPlayers(const DesktopWpadSettings& players) {
+    RequireOwner();
+    auto& state = Get();
+    if (players.mouse_player_channel < -1 || players.mouse_player_channel >= WPAD_MAX_CONTROLLERS ||
+        (players.mouse_player_channel >= 0 && (!players.mouse || players.keyboard)))
+        throw std::invalid_argument("The mouse joins a controller player only without keyboard & mouse playing");
+    if (players.keyboard_channel < -1 || players.keyboard_channel >= WPAD_MAX_CONTROLLERS)
+        throw std::invalid_argument("Keyboard & mouse player outside Wii hardware ports");
+    for (const int channel : players.gamepad_channels)
+        if (channel < -1 || channel >= WPAD_MAX_CONTROLLERS)
+            throw std::invalid_argument("Gamepad player outside Wii hardware ports");
+    if ((players.nunchuk && !players.keyboard) || (players.share_mouse_with_remotes && !players.mouse))
+        throw std::invalid_argument("The desktop Nunchuk and shared mouse camera need keyboard & mouse");
+    // The keyboard remote's camera and Nunchuk come with it: when they change
+    // it connects again.
+    const bool remake = state.settings.mouse != players.mouse || state.settings.nunchuk != players.nunchuk;
+    const bool shared = state.settings.share_mouse_with_remotes;
+    const int mouse_player = state.settings.mouse_player_channel;
+    {
+        std::lock_guard lock(state.mutex);
+        auto& settings = state.settings;
+        settings.keyboard = players.keyboard;
+        settings.mouse = players.mouse;
+        settings.nunchuk = players.nunchuk;
+        settings.share_mouse_with_remotes = players.share_mouse_with_remotes;
+        settings.keyboard_channel = players.keyboard_channel;
+        settings.mouse_player_channel = players.mouse_player_channel;
+        settings.gamepads = settings.gamepads || players.gamepads;
+        settings.gamepad_players = players.gamepad_players;
+        settings.gamepad_channels = players.gamepad_channels;
+        settings.keyboard_stands_in = players.keyboard_stands_in;
+        settings.free_gamepads = players.free_gamepads;
+    }
+    if (shared && !players.share_mouse_with_remotes) SetNativeWpadSharedPointer(nullptr);
+    if (mouse_player >= 0 && players.mouse_player_channel < 0) SetNativeWpadMousePlayer(-1, nullptr, false, false);
+    const bool keyboard = players.keyboard || (players.mouse && players.mouse_player_channel < 0);
+    if (state.keyboard && (!keyboard || remake)) Retire(state.keyboard);
+    if (keyboard && !state.keyboard) AttachKeyboard(state);
+    else if (state.keyboard)
+        mscharged::platform::SetNativeWpadFixedChannel(state.keyboard->virtual_id, players.keyboard_channel);
+    for (int index = 0; index < int(state.pads.size()); ++index) {
+        auto& pad = state.pads[std::size_t(index)];
+        if (!pad || !players.gamepad_players) continue;
+        const char* name = SDL_GetGamepadName(pad->input);
+        const int channel = players.gamepad_channels[std::size_t(index)];
+        if (channel < 0) {
+            // No longer a player: it sits out until it connects again.
+            if (pad->virtual_id) {
+                DetachVirtualDevice(*pad);
+                SDL_Log("Gamepad %d (%s) sits out", index + 1, name ? name : "controller");
+            }
+        } else if (!pad->virtual_id) {
+            AttachVirtualDevice(*pad);
+            AttachGamepadPlayer(state, *pad, index);
+        } else if (pad->channel != channel) {
+            pad->channel = channel;
+            mscharged::platform::SetNativeWpadFixedChannel(pad->virtual_id, channel);
+        }
+    }
+}
+std::array<DesktopGamepad, 4> DesktopGamepads() {
+    std::array<DesktopGamepad, 4> pads{};
+    auto& state = Get();
+    if (!state.ready) return pads;
+    RequireOwner();
+    for (std::size_t n = 0; n < pads.size(); ++n) {
+        const auto& pad = state.pads[n];
+        if (!pad) continue;
+        const char* name = SDL_GetGamepadName(pad->input);
+        pads[n].connected = true;
+        pads[n].name = name ? name : "";
+        pads[n].channel = pad->virtual_id ? GetNativeWpadChannel(pad->virtual_id) : -1;
+        pads[n].type = int(SDL_GetGamepadType(pad->input));
+        pads[n].gyro = SDL_GamepadHasSensor(pad->input, SDL_SENSOR_GYRO);
+        int percent = -1;
+        const auto power = SDL_GetGamepadPowerInfo(pad->input, &percent);
+        if ((power == SDL_POWERSTATE_ON_BATTERY || power == SDL_POWERSTATE_CHARGING) && percent >= 0)
+            pads[n].battery = std::min(percent, 100);
+    }
+    return pads;
 }
 int DesktopKeyboardStandInChannel() {
     auto& state = Get();

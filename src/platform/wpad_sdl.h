@@ -52,7 +52,10 @@ bool GetNativeWpadCameraEnabled(std::uint32_t joystick_id);
 // Player assignment for native providers (controls.player1-4). A joystick
 // with a fixed channel connects only to that WPAD channel (player - 1) and
 // waits while it is busy; -1 removes the assignment. Joysticks without one
-// take the lowest free channel outside the reserved mask.
+// take the lowest free channel outside the reserved mask. A connected
+// joystick whose place changes (its fixed channel, or its channel becoming
+// reserved) leaves its channel at the next service and connects again where
+// it belongs: the game sees a disconnect and a connect, as on a Wii.
 void SetNativeWpadFixedChannel(std::uint32_t joystick_id, int channel);
 void SetNativeWpadReservedChannels(std::uint32_t mask);
 std::size_t WpadSDLConnectedChannels();

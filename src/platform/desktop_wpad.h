@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 
 struct SDL_Window;
 
@@ -97,6 +98,27 @@ bool DesktopMousePoints();
 // controls.rumble_strength changed while the game runs (owner thread): the
 // gamepads' next rumble runs at `percent`.
 void SetDesktopRumbleStrength(int percent);
+// The players changed while the game runs (the game's PLAYERS page; owner
+// thread): the player fields of `players` (keyboard, mouse, nunchuk,
+// share_mouse_with_remotes, keyboard_channel, mouse_player_channel,
+// gamepad_players, gamepad_channels, keyboard_stands_in, free_gamepads) take
+// effect. Keyboard & mouse start or stop playing or take their new player;
+// each open gamepad takes its new player, and one without a player sits out
+// (its controller stays open, WPAD sees it leave) until it is chosen again
+// or connects again. WPAD moves the devices whose player changed
+// (SetNativeWpadFixedChannel).
+void SetDesktopPlayers(const DesktopWpadSettings& players);
+// The open gamepads by gamepad number (owner thread): a pad that sits out is
+// connected with channel -1; a free pad plays on the channel WPAD gave it.
+struct DesktopGamepad {
+    bool connected = false;
+    std::string name;
+    int channel = -1;
+    int type = 0;      // its SDL_GamepadType
+    bool gyro = false; // it has a gyro
+    int battery = -1;  // percent, on battery (a wired pad, or none known: -1)
+};
+std::array<DesktopGamepad, 4> DesktopGamepads();
 // The WPAD channel keyboard & mouse stand in on (keyboard_stands_in), or -1.
 int DesktopKeyboardStandInChannel();
 // The controller keyboard & mouse stood in for connected (`device`, for the
