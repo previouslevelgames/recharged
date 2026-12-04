@@ -197,6 +197,10 @@ function(mscharged_add_original_frontend_diagnostic target version suffix)
     # Competitive play: the match's rules (tweak patch 0055) and the game's WFC
     # login, read by the host after a frame.
     target_sources(${target} PRIVATE src/platform/competitive_match.cpp)
+    # RANKED tickets: the server's signature of each player's ELO, which the
+    # RANKED draft checks (Monocypher's Ed25519).
+    target_sources(${target} PRIVATE src/platform/ranked_ticket.cpp src/third_party/monocypher/monocypher.c
+                                      src/third_party/monocypher/monocypher-ed25519.c)
     # [gameplay] tweaks: the hooks of patches/mscharged-decomp-tweaks (their
     # MSCHARGED_TWEAKS definition is set above, before the selections).
     target_sources(${target} PRIVATE src/platform/game_tweaks.cpp src/platform/gx_texture.cpp src/platform/away_kits.cpp)

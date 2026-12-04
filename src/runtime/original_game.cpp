@@ -2134,6 +2134,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // the players (tweak patch 0105).
         auto configureRankedElo=reinterpret_cast<ChargedConfigureRankedEloFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_elo"));
+        // And the server's ticket of that ELO, which the player's RANKED draft
+        // entry carries (tweak patch 0114).
+        auto configureRankedTicket=reinterpret_cast<ChargedConfigureRankedTicketFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_ticket"));
         std::unique_ptr<mscharged::platform::CompetitiveHost> competitive;
         sCompetitive=&competitive;
         struct CompetitiveForPowerOff { ~CompetitiveForPowerOff() { sCompetitive=nullptr; } } competitiveForPowerOff;
@@ -2294,6 +2298,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     sizeof(ChargedCompetitiveRules),rankedOfficial ? rankedOfficial->key : 0);
             if(std::optional<std::int64_t> elo; configureRankedElo && competitive->TakeOwnElo(elo))
                 configureRankedElo(elo && *elo>=0 && *elo<1000000 ? int(*elo) : -1);
+            if(std::optional<mscharged::platform::SignedRankedTicket> ticket;
+               configureRankedTicket && competitive->TakeOwnTicket(ticket)) {
+                ChargedRankedTicket given{};
+                if(ticket) {
+                    std::memcpy(given.ticket,ticket->ticket.data(),sizeof given.ticket);
+                    std::memcpy(given.key,ticket->key.data(),sizeof given.key);
+                }
+                configureRankedTicket(ticket ? &given : nullptr,sizeof given);
+            }
             const auto set=competitive->CurrentSet();
             if(set) presenceSet=mscharged::platform::SetText{set->opponent,set->won,set->lost,set->games};
             else presenceSet.reset();

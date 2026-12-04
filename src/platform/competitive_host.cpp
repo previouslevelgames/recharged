@@ -35,8 +35,11 @@ constexpr int kRankedAsks = 5;
 constexpr auto kRankedAgain = 3s;
 // The official RANKED rules change rarely: asked this often.
 constexpr auto kOfficialEvery = 60s;
-// How often the player's own ELO is asked.
+// How often the player's own ELO is asked; in RANKED with their RANKED
+// ticket, so that the one their draft sends is at most this old (a draft
+// takes two tickets signed at most two minutes apart).
 constexpr auto kOwnEloEvery = 60s;
+constexpr auto kOwnTicketEvery = 30s;
 // cGame's eGameState.
 constexpr int kGamePreGame = 0, kGameKickoff = 1, kGameEnd = 3, kGameUnloading = 4, kGamePlay = 5;
 // GameInfoManager::eGameMode: the title screen's demo match.
@@ -458,6 +461,15 @@ bool CompetitiveHost::TakeOwnElo(std::optional<std::int64_t>& elo)
     if (own_elo_taken_ == own_elo_version_) return false;
     own_elo_taken_ = own_elo_version_;
     elo = own_elo_;
+    return true;
+}
+
+bool CompetitiveHost::TakeOwnTicket(std::optional<SignedRankedTicket>& ticket)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (own_ticket_taken_ == own_ticket_version_) return false;
+    own_ticket_taken_ = own_ticket_version_;
+    ticket = own_ticket_;
     return true;
 }
 
@@ -961,8 +973,9 @@ void CompetitiveHost::AskRankedRules(ProfileService& api, Clock::time_point now)
 }
 
 // The player's ELO on mariostrikers.gg, once a minute after the game's WFC
-// login and as the game goes into RANKED. A failure keeps the one there was,
-// until the next ask.
+// login, and as the game goes into RANKED and every 30 seconds there with
+// their RANKED ticket (sooner while the server has none). A failure keeps the
+// ones there were, until the next ask.
 void CompetitiveHost::AskOwnElo(ProfileService& api, Clock::time_point now)
 {
     unsigned profile = 0;
@@ -971,12 +984,15 @@ void CompetitiveHost::AskOwnElo(ProfileService& api, Clock::time_point now)
         if (own_elo_unasked_ || !login_profile_ || (now < next_own_elo_ && login_profile_ == own_elo_profile_))
             return;
         profile = login_profile_;
-        next_own_elo_ = now + kOwnEloEvery;
+        next_own_elo_ = now + (ranked_on_ ? kOwnTicketEvery : kOwnEloEvery);
     }
     std::optional<std::int64_t> elo;
+    std::optional<SignedRankedTicket> ticket;
     try
     {
-        if (auto standing = api.WfcStanding(profile)) elo = standing->elo;
+        auto own = api.WfcOwnStanding(profile);
+        if (own.standing) elo = own.standing->elo;
+        ticket = std::move(own.ticket);
     }
     catch (const ProfileError& e)
     {
@@ -990,14 +1006,36 @@ void CompetitiveHost::AskOwnElo(ProfileService& api, Clock::time_point now)
     {
         return;
     }
+    std::string ticket_said;
+    bool elo_news = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        const bool same = profile == own_elo_profile_ && elo == own_elo_;
+        // Each ticket is newer than the last (its time): the game takes it.
+        // None now keeps the last one, which another profile's would not.
+        if (ticket || profile != own_elo_profile_)
+        {
+            if (ticket && !own_ticket_) ticket_said = "RANKED drafts send the server's ticket of this ELO";
+            if (ticket) own_ticket_missing_said_ = false;
+            own_ticket_ = std::move(ticket);
+            ++own_ticket_version_;
+        }
+        // A RANKED draft needs one: asked again soon.
+        if (!own_ticket_ && ranked_on_)
+        {
+            next_own_elo_ = std::min(next_own_elo_, now + kRankedAgain);
+            if (!own_ticket_missing_said_) ticket_said = "RANKED has no ticket of this ELO from the server yet";
+            own_ticket_missing_said_ = true;
+        }
+        elo_news = profile != own_elo_profile_ || elo != own_elo_;
         own_elo_profile_ = profile;
-        if (same) return;
-        own_elo_ = elo;
-        ++own_elo_version_;
+        if (elo_news)
+        {
+            own_elo_ = elo;
+            ++own_elo_version_;
+        }
     }
+    if (!ticket_said.empty()) Said(ticket_said);
+    if (!elo_news) return;
     Said(elo ? "RANKED drafts by the ELO " + std::to_string(*elo) + " on mariostrikers.gg"
              : std::string("RANKED drafts by an ELO of 0 (none on mariostrikers.gg)"));
 }

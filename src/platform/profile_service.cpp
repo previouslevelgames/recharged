@@ -3,6 +3,7 @@
 #include "platform/name_glyphs.h"
 
 #include "platform/base64.h"
+#include "platform/ranked_ticket.h"
 #include "platform/http_client.h"
 #include "platform/json.h"
 #include "platform/path.h"
@@ -1121,6 +1122,19 @@ std::optional<MarioStrikersStanding> ProfileService::WfcStanding(unsigned profil
                                .body["mariostrikers"]);
     if (standing.Empty()) return std::nullopt;
     return standing;
+}
+
+OwnStanding ProfileService::WfcOwnStanding(unsigned profile_id)
+{
+    const auto answer = Call("GET", "/api/v1/wfc/" + std::to_string(profile_id) + "/mariostrikers", nullptr);
+    OwnStanding own;
+    if (auto standing = ParseMarioStrikers(answer.body["mariostrikers"]); !standing.Empty())
+        own.standing = std::move(standing);
+    const auto ticket = Base64Decode(answer.body["ranked_ticket"]["ticket"].Text());
+    const auto key = Base64Decode(answer.body["ranked_ticket"]["key"].Text());
+    if (ticket && key && ticket->size() == kRankedTicketBytes && key->size() == kRankedTicketKeyBytes)
+        own.ticket = SignedRankedTicket{*ticket, *key};
+    return own;
 }
 
 std::vector<ProfilePlayer> FindDiscordPlayers(ProfileService& api, const std::vector<std::string>& discord_ids)
