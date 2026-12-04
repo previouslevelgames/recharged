@@ -256,6 +256,12 @@ bool AgainstOpponent()
 
 bool Applies() { return sPending && RankedOnline() && AgainstOpponent(); }
 
+// The set's rules have no Defence priority (the home side wins the ball
+// contests): the player away drafts first in its games (tweak patch 0084).
+// Both the side by the set's turn and the draft host's first drafter go by
+// it (tweak patch 0117).
+bool SetAwayFirst() { return !((sRules.tweaks >> MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) & 1u); }
+
 // RANKED by the official rules its search took: a RANKED match that is no
 // set's.
 bool OfficialApplies() { return sSearchOfficial && RankedOnline() && !Applies(); }
@@ -1005,14 +1011,13 @@ extern "C" bool mscharged_competitive_game_start(int* scores, float* seconds)
 // A tournament's side by its bracket (charged_configure_set_side), else a
 // set's by its turn (the rules' first_pick): the player with the first pick
 // is on the side that drafts first, at home with Defence priority and away
-// without it (mscharged_competitive_draft_away_first, tweak patch 0084).
+// without it (SetAwayFirst, tweak patch 0084).
 extern "C" int mscharged_competitive_set_side(void)
 {
     if (sSetStage == CHARGED_SET_NONE || NoSetWalk()) return -1;
     if (sSetSide >= 0) return sSetSide;
     if (!sPending || (sRules.first_pick != 0 && sRules.first_pick != 1)) return -1;
-    const bool away_first = !((sRules.tweaks >> MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) & 1u);
-    return (sRules.first_pick == 1) != away_first ? 0 : 1;
+    return (sRules.first_pick == 1) != SetAwayFirst() ? 0 : 1;
 }
 
 int mscharged_tweak_resume_score(int side)
@@ -1477,11 +1482,23 @@ extern "C" bool mscharged_competitive_draft_mirror(void)
 
 // The set's rules (or the official ones) have no Defence priority (the home
 // side wins the ball contests): in this RANKED draft the player away drafts
-// first (tweak patch 0084). The rules as above.
+// first (tweak patch 0084). The rules as above, by the draft the game has; a
+// set's draft host asks mscharged_competitive_set_away_first instead.
 extern "C" bool mscharged_competitive_draft_away_first(void)
 {
     const ChargedCompetitiveRules* rules = DraftRules();
     return rules && !((rules->tweaks >> MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) & 1u);
+}
+
+// The draft host sends `message`, a set's draft (tweak patch 0117), whose
+// rules have no Defence priority: the player away drafts first (0084). The
+// host decides before any machine has the draft, so the draft the game has
+// is still the one before (none in a game's first draft), and DraftRules
+// would read the official RANKED rules (or none) in place of the set's. This
+// reads the set's own, as mscharged_competitive_set_side does.
+extern "C" bool mscharged_competitive_set_away_first(const NetMessageDraft* message)
+{
+    return mscharged_competitive_set_draft(message) && SetAwayFirst();
 }
 
 // A RANKED match outside a set by official rules without Defence priority:
