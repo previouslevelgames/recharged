@@ -1420,6 +1420,16 @@ extern "C" const MschargedCompetitiveSettings* mscharged_competitive_begin(void)
     return &sSettings;
 }
 
+// The loading screen (tweak patch 0116) is made before the match's setup
+// above, while the game's settings still say RANKED's own series (a best of
+// 3): it asks here for the series the setup will give the match, the same
+// rules mscharged_competitive_begin takes, without taking them.
+extern "C" int mscharged_competitive_series_games(int games)
+{
+    const ChargedCompetitiveRules* rules = DraftRules();
+    return rules ? rules->games : games;
+}
+
 // A replay of a set's match (match_replay.cpp) plays by the set's tweaks it
 // recorded, whatever set (or none) this game is in.
 static bool sReplaying = false;
