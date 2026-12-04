@@ -321,6 +321,13 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
     }
     else if (settings.bluetooth_system) list.Note(T("menus.bluetooth.system_note"));
 
+    // What each controller's buttons press.
+    list.Caption(T("menus.keys.caption"));
+    if (list.Row(T("menus.controls.keyboard"),
+                 settings.keys_default ? T("menus.keys.default_value") : T("menus.keys.changed_value"),
+                 T("menus.keys.row_about")))
+        actions.open = PageId::Keys;
+
     list.Caption(T("menus.controls.rumble_caption"));
     SettingSwitch(list, actions, T("menus.controls.rumble"), settings.rumble, GameSetting::Rumble,
                   T("menus.controls.rumble_about"));
@@ -452,6 +459,96 @@ void DrawBluetooth(const PageModel& model, List& list, PageActions& actions)
     {
         list.Caption(T("menus.bluetooth.result"));
         list.Note(settings.bluetooth_result.c_str());
+    }
+}
+
+// An action's keys as a row shows them: "Return, Space"; NONE without one.
+std::string KeysText(const std::array<std::string, 2>& keys)
+{
+    std::string text;
+    for (const auto& key : keys)
+        if (!key.empty()) text += (text.empty() ? "" : ", ") + key;
+    return text.empty() ? std::string(T("menus.keys.none")) : text;
+}
+
+// The action (the page's key, its kKeyActions index), or KeyActionCount.
+std::size_t KeyActionOf(const std::string& key)
+{
+    std::size_t action = 0;
+    for (const char c : key)
+    {
+        if (c < '0' || c > '9' || action > KeyActionCount) return KeyActionCount;
+        action = action * 10 + std::size_t(c - '0');
+    }
+    return key.empty() || action >= KeyActionCount ? KeyActionCount : action;
+}
+
+// The keyboard & mouse keys: each action with its keys, each to its own page
+// (DrawKey), as the launcher's keyboard groups them.
+void DrawKeys(const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    list.Note(T("menus.keys.about"));
+    for (std::size_t n = 0; n < KeyActionCount; ++n)
+    {
+        if (n == KeyActionA) list.Caption(T("menus.keys.remote_caption"));
+        if (n == KeyActionStickUp) list.Caption(T("menus.keys.nunchuk_caption"));
+        const auto& action = kKeyActions[n];
+        const std::string keys = settings.key_waiting_action == int(n) ? std::string(T("menus.keys.waiting"))
+                                                                      : KeysText(settings.keys[n]);
+        if (list.Row(texts::KeyActionName(action), keys.c_str(), texts::KeyActionAbout(action)))
+        {
+            actions.open = PageId::Key;
+            actions.open_key = std::to_string(n);
+        }
+    }
+    list.Note(T("menus.keys.mouse_note"));
+    if (list.Plate(T("menus.keys.reset"), T("menus.keys.reset_about"), !settings.keys_default))
+        actions.setting = GameSettingChange{GameSetting::ResetKeys};
+    if (!settings.keys_result.empty())
+    {
+        list.Caption(T("menus.keys.result"));
+        list.Note(settings.keys_result.c_str());
+    }
+}
+
+// An action's keys (key: its kKeyActions index): each waits for a new key or
+// mouse button when chosen; the second can go.
+void DrawKey(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    const std::size_t n = KeyActionOf(key);
+    if (n == KeyActionCount)
+    {
+        actions.back = true;
+        return;
+    }
+    const auto& keys = settings.keys[n];
+    const bool waits = settings.key_waiting_action == int(n);
+    const std::string name = texts::KeyActionName(kKeyActions[n]);
+    list.Note(waits ? T("menus.keys.waiting_note", {{"action", name}}).c_str() : T("menus.keys.key_about"));
+    const char* slots[2] = {T("menus.keys.first"), T("menus.keys.second")};
+    for (int slot = 0; slot < 2; ++slot)
+    {
+        // A second key only once there is a first.
+        if (slot == 1 && keys[0].empty()) break;
+        const bool waiting = waits && settings.key_waiting_slot == slot;
+        const std::string value = waiting                    ? std::string(T("menus.keys.waiting"))
+                                  : keys[std::size_t(slot)].empty() ? std::string(T("menus.keys.none"))
+                                                                    : keys[std::size_t(slot)];
+        if (list.Row(slots[slot], value.c_str(), slot == 0 ? T("menus.keys.first_about") : T("menus.keys.second_about")))
+            actions.setting = GameSettingChange{GameSetting::KeyWait, waiting ? -1 : slot, int(n)};
+    }
+    if (list.Plate(T("menus.keys.remove"), T("menus.keys.remove_about"), !keys[1].empty() && !waits))
+        actions.setting = GameSettingChange{GameSetting::KeyRemove, 0, int(n)};
+    if (!settings.keys_result.empty())
+    {
+        list.Caption(T("menus.keys.result"));
+        list.Note(settings.keys_result.c_str());
     }
 }
 
@@ -1505,6 +1602,10 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Bracket: return T("menus.bracket.title");
     case PageId::Training: return T("menus.training.title");
     case PageId::Bluetooth: return T("menus.bluetooth.title");
+    case PageId::Keys: return T("menus.keys.title");
+    case PageId::Key:
+        return KeyActionOf(key) < KeyActionCount ? Upper(texts::KeyActionName(kKeyActions[KeyActionOf(key)]))
+                                                 : std::string(T("menus.keys.title"));
     case PageId::Controller:
         return T("menus.controls.player_title",
                  {{"number", std::to_string(key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' + 1 : 1)}});
@@ -1593,6 +1694,8 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::FindPlayer: DrawFindPlayer(model, state, list, actions); break;
     case PageId::Controller: DrawController(key, model, list, actions); break;
     case PageId::Bluetooth: DrawBluetooth(model, list, actions); break;
+    case PageId::Keys: DrawKeys(model, list, actions); break;
+    case PageId::Key: DrawKey(key, model, list, actions); break;
     }
 }
 } // namespace mscharged::ui

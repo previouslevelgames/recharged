@@ -935,7 +935,8 @@ HostMenus::ModelNeeds HostMenus::Needs() const
         needs.find_players = pageState_.find.looked_for;
     needs.settings = !pages_.empty()
         && (pages_.back().id == ui::PageId::Settings || pages_.back().id == ui::PageId::Training
-            || pages_.back().id == ui::PageId::Controller || pages_.back().id == ui::PageId::Bluetooth);
+            || pages_.back().id == ui::PageId::Controller || pages_.back().id == ui::PageId::Bluetooth
+            || pages_.back().id == ui::PageId::Keys || pages_.back().id == ui::PageId::Key);
     return needs;
 }
 

@@ -81,6 +81,9 @@ NativePlayersNow GetNativePlayers();
 // player 1, the others join when they connect. Connected controllers not in
 // it stop playing until they connect again. False while not live.
 bool SetNativePlayers(const std::array<std::string, 4>& lineup);
+// The keyboard & mouse keys become `keys` (the game's KEYS page), at once.
+// False before the input started or off its thread.
+bool SetNativeKeys(const KeyBindings& keys);
 void ShutdownNativeHardwareInput();
 
 // After native SDL/SDK host setup, before loading the original source module.

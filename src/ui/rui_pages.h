@@ -48,6 +48,8 @@ enum class PageId
     FindPlayer,  // FIND A PLAYER: a name typed, the players found, each to their page
     Controller,  // the controller that plays as a player (key: the player, "0"-"3")
     Bluetooth,   // Wii Remotes over Bluetooth (Windows): Sync, search, forget
+    Keys,        // the keyboard & mouse keys, by action, each to its own page
+    Key,         // an action's keys (key: its kKeyActions index): each waits for a new one
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual

@@ -303,7 +303,10 @@ players cannot change during a network match.
 keys (`[keyboard]`) or its gamepad profile (`[gamepad_profileN]`). Each action
 takes up to two keys, or up to three gamepad inputs; the middle and side mouse buttons (`Mouse Middle`,
 `Mouse 4`, `Mouse 5`) can take a key's place, while left and right click stay
-A and B. One gamepad input can press several actions at once (a press does
+A and B. The keys can also change in the game: *Controls* → **Buttons** →
+*Keyboard & mouse* lists the actions; choose one, then a key, and press the new
+key or mouse button. It counts at once and is saved; a left or right click
+stops waiting. One gamepad input can press several actions at once (a press does
 all of them); the profile page marks it in orange. A gamepad profile also
 sets, for both sticks:
 

@@ -98,6 +98,9 @@ bool DesktopMousePoints();
 // controls.rumble_strength changed while the game runs (owner thread): the
 // gamepads' next rumble runs at `percent`.
 void SetDesktopRumbleStrength(int percent);
+// The keys changed while the game runs (the game's KEYS page; owner thread):
+// the keyboard & mouse actions take `keys` from the next report.
+void SetDesktopKeys(const KeyBindings& keys);
 // The players changed while the game runs (the game's PLAYERS page; owner
 // thread): the player fields of `players` (keyboard, mouse, nunchuk,
 // share_mouse_with_remotes, keyboard_channel, mouse_player_channel,

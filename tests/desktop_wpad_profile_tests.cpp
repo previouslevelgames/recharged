@@ -274,6 +274,48 @@ void CustomKeysCycle() {
         Check(mscharged::platform::HotkeyKeys(standard[mscharged::HotkeyFullscreen]) == fullscreen
                   && mscharged::platform::HotkeyKeys({}).empty() && mscharged::platform::HotkeyLabel({}).empty(),
               "Hotkey labels");
+        // A key given to an action (the launcher's keyboard view, the game's
+        // KEYS page): a hotkey's key and another action's only key are
+        // refused; another action's second key moves.
+        using mscharged::platform::AssignKey;
+        using Assigned = mscharged::platform::KeyAssignment;
+        const auto defaultKeys = mscharged::platform::DefaultKeyBindings();
+        auto assigned = AssignKey(defaultKeys, standard, mscharged::KeyActionA, 0, SDL_SCANCODE_F);
+        Check(assigned.result == Assigned::IsHotkey && assigned.hotkey == mscharged::HotkeyStretch
+                  && assigned.bindings == defaultKeys,
+              "A hotkey's key was given to an action");
+        assigned = AssignKey(defaultKeys, standard, mscharged::KeyActionA, 1, SDL_SCANCODE_Z);
+        Check(assigned.result == Assigned::OnlyKey && assigned.other == mscharged::KeyActionOne
+                  && assigned.bindings == defaultKeys,
+              "Another action's only key was taken from it");
+        assigned = AssignKey(defaultKeys, standard, mscharged::KeyActionB, 1, SDL_SCANCODE_SPACE);
+        Check(assigned.result == Assigned::Moved && assigned.other == mscharged::KeyActionA
+                  && assigned.bindings[mscharged::KeyActionA] == KeyBinding{SDL_SCANCODE_RETURN, SDL_SCANCODE_UNKNOWN}
+                  && assigned.bindings[mscharged::KeyActionB] == KeyBinding{SDL_SCANCODE_ESCAPE, SDL_SCANCODE_SPACE},
+              "Another action's second key did not move");
+        assigned = AssignKey(defaultKeys, standard, mscharged::KeyActionA, 1, SDL_SCANCODE_RETURN);
+        Check(assigned.result == Assigned::Unchanged && assigned.bindings == defaultKeys, "An action's own key changed it");
+        assigned = AssignKey(defaultKeys, standard, mscharged::KeyActionA, 0, SDL_SCANCODE_G);
+        Check(assigned.result == Assigned::Set
+                  && assigned.bindings[mscharged::KeyActionA] == KeyBinding{SDL_SCANCODE_G, SDL_SCANCODE_SPACE},
+              "A free key did not take the first key's place");
+        const auto middle = mscharged::platform::MouseKeyInput(SDL_BUTTON_MIDDLE);
+        assigned = AssignKey(defaultKeys, standard, mscharged::KeyActionZ, 1, middle);
+        Check(assigned.result == Assigned::Set
+                  && assigned.bindings[mscharged::KeyActionZ] == KeyBinding{SDL_SCANCODE_V, middle},
+              "The middle mouse button did not become a second key");
+        auto empty = defaultKeys;
+        empty[mscharged::KeyActionC] = {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN};
+        assigned = AssignKey(empty, standard, mscharged::KeyActionC, 1, SDL_SCANCODE_G);
+        Check(assigned.bindings[mscharged::KeyActionC] == KeyBinding{SDL_SCANCODE_G, SDL_SCANCODE_UNKNOWN},
+              "A second key without a first did not become the first");
+        Check(AssignKey(defaultKeys, standard, mscharged::KeyActionA, 0, SDL_SCANCODE_UNKNOWN).result
+                      == Assigned::Unknown
+                  && AssignKey(defaultKeys, standard, mscharged::KeyActionCount, 0, SDL_SCANCODE_G).result
+                         == Assigned::Unknown
+                  && AssignKey(defaultKeys, standard, mscharged::KeyActionA, 2, SDL_SCANCODE_G).result
+                         == Assigned::Unknown,
+              "An unknown key, action or slot was assigned");
     }
     settings.keys[mscharged::KeyActionA] = mscharged::platform::ParseKeyBinding("F1");
     settings.keys[mscharged::KeyActionB] = mscharged::platform::ParseKeyBinding("Return");
@@ -1590,6 +1632,88 @@ bool Key(Uint32 type, SDL_Scancode key, SDL_Keymod mod, bool repeat = false, SDL
     e.key.repeat = repeat;
     return SDL_PushEvent(&e);
 }
+// The game's KEYS page waits for a key (SetKeyCapture): the next press,
+// its repeats and its release stay out of the game, hotkeys included; the
+// middle or a side mouse button is a key too, a left click stops the wait.
+// The keys then change while the game runs (SetDesktopKeys).
+void KeyCaptureCycle() {
+    using namespace mscharged::platform;
+    ConfigureWpadSDL({0,3,false,false});
+    DesktopWpadSettings settings{};
+    settings.keyboard = settings.mouse = true;
+    settings.pointer_projection = WholeWindow;
+    InitializeDesktopWpad(window, settings);
+    SetHotkeys({});
+    InitializeHotkeys(window);
+    int screenshots = 0;
+    static int* sScreenshots = nullptr;
+    sScreenshots = &screenshots;
+    SetHotkeyAction(mscharged::HotkeyScreenshot, [] { ++*sScreenshots; });
+    WPADInit();
+    Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    WPADDeviceType type{};
+    Until([&] { return WPADProbe(0, &type) == WPAD_ERR_OK; }, "Keyboard & mouse did not connect");
+    const auto quiet = [] { for (int n = 0; n < 10; ++n) { Service(); SDL_Delay(2); } };
+    Check(!TakeKeyCapture(), "A key was kept without a wait");
+    // The key that chose the row: pressed before the wait, its release is the game's.
+    Check(Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_RETURN, SDL_KMOD_NONE), "Return was taken out without a wait");
+    Until([&] { return Report().button == WPAD_BUTTON_A; }, "Return did not press A");
+    SetKeyCapture(true);
+    Check(Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_RETURN, SDL_KMOD_NONE, true), "A held key's repeat was kept");
+    Check(Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_RETURN, SDL_KMOD_NONE), "The release of a key pressed before was kept");
+    Until([&] { return Report().button == 0; }, "Return's release kept A");
+    Check(!TakeKeyCapture(), "A repeat or release ended the wait");
+    // The next press is kept, with its repeats and release.
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_G, SDL_KMOD_NONE), "The key pressed while waiting reached the game");
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_G, SDL_KMOD_NONE, true), "Its repeat reached the game");
+    Check(!Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_G, SDL_KMOD_NONE), "Its release reached the game");
+    auto kept = TakeKeyCapture();
+    Check(kept && *kept == SDL_SCANCODE_G, "The key pressed while waiting was not kept");
+    Check(!TakeKeyCapture(), "A kept key was taken twice");
+    Check(Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_G, SDL_KMOD_NONE), "A key after the wait was taken out");
+    Check(Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_G, SDL_KMOD_NONE), "Its release was taken out");
+    // A hotkey's key is kept, not done.
+    SetKeyCapture(true);
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_P, SDL_KMOD_NONE), "The screenshot key reached the game");
+    Check(!Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_P, SDL_KMOD_NONE), "The screenshot key's release reached the game");
+    kept = TakeKeyCapture();
+    Check(kept && *kept == SDL_SCANCODE_P && screenshots == 0, "A hotkey acted while a key waited");
+    // The middle mouse button is a key; a left click stops the wait.
+    SetKeyCapture(true);
+    Check(!MouseButtonAt(SDL_BUTTON_MIDDLE, true, 320, 224), "The middle button reached the game while waiting");
+    Check(!MouseButtonAt(SDL_BUTTON_MIDDLE, false, 320, 224), "Its release reached the game");
+    kept = TakeKeyCapture();
+    Check(kept && *kept == MouseKeyInput(SDL_BUTTON_MIDDLE), "The middle button was not kept");
+    SetKeyCapture(true);
+    Check(!MouseButtonAt(SDL_BUTTON_LEFT, true, 320, 224), "A left click reached the game while waiting");
+    quiet();
+    Check(Report().button == 0, "A left click that stopped the wait pressed A");
+    Check(!MouseButtonAt(SDL_BUTTON_LEFT, false, 320, 224), "Its release reached the game");
+    kept = TakeKeyCapture();
+    Check(kept && *kept == kKeyNone, "A left click did not stop the wait");
+    // A wait given up keeps nothing.
+    SetKeyCapture(true);
+    SetKeyCapture(false);
+    Check(Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_G, SDL_KMOD_NONE), "A key was taken out after the wait was given up");
+    Check(Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_G, SDL_KMOD_NONE), "Its release was taken out");
+    Check(!TakeKeyCapture(), "A wait given up kept a key");
+    // The new keys count at once: A is now G alone, Return presses nothing.
+    auto keys = DefaultKeyBindings();
+    keys[mscharged::KeyActionA] = {SDL_SCANCODE_G, kKeyNone};
+    SetDesktopKeys(keys);
+    Check(Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_G, SDL_KMOD_NONE), "G was taken out");
+    Until([&] { return Report().button == WPAD_BUTTON_A; }, "G given to A did not press A");
+    Check(Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_G, SDL_KMOD_NONE), "G's release was taken out");
+    Until([&] { return Report().button == 0; }, "G's release kept A");
+    Check(Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_RETURN, SDL_KMOD_NONE), "Return was taken out");
+    quiet();
+    Check(Report().button == 0, "Return still pressed A after the keys changed");
+    Check(Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_RETURN, SDL_KMOD_NONE), "Return's release was taken out");
+    SetHotkeyAction(mscharged::HotkeyScreenshot, nullptr);
+    ShutdownHotkeys();
+    ShutdownDesktopWpad();
+    WPADShutdown();
+}
 // Hotkeys pressed with Ctrl, Shift or Alt (issue #91): Alt+Enter (Option+Return
 // on a Mac) switches the window between fullscreen and a window (issue #77)
 // and its Enter never presses the keyboard's A; a hotkey set to another
@@ -1817,6 +1941,7 @@ int main() {
         PanelHoldCycle();
         WatchHoldCycle();
         StatusButtonCycle();
+        KeyCaptureCycle();
         StickDirectionCycle();
         GyroPointerChecks();
         GyroPadCycle(true);

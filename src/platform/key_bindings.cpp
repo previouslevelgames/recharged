@@ -230,4 +230,45 @@ KeyBindings DefaultKeyBindings() {
     for (std::size_t n = 0; n < KeyActionCount; ++n) bindings[n] = ParseKeyBinding(kKeyActions[n].defaults);
     return bindings;
 }
+KeyAssignment AssignKey(const KeyBindings& bindings, const Hotkeys& hotkeys, std::size_t action, int slot,
+                        KeyInput input) {
+    KeyAssignment result;
+    result.bindings = bindings;
+    if (action >= KeyActionCount || slot < 0 || slot > 1 || KeyInputName(input).empty()) {
+        result.result = KeyAssignment::Unknown;
+        return result;
+    }
+    if (const auto hotkey = hotkeys.Find(input); hotkey != HotkeyCount) {
+        result.result = KeyAssignment::IsHotkey;
+        result.hotkey = hotkey;
+        return result;
+    }
+    auto& mine = result.bindings[action];
+    if (mine[0] == input || mine[1] == input) return result;
+    for (std::size_t other = 0; other < KeyActionCount; ++other) {
+        const auto& binding = bindings[other];
+        if (other == action) continue;
+        if ((binding[0] == input && binding[1] == kKeyNone) || (binding[1] == input && binding[0] == kKeyNone)) {
+            result.result = KeyAssignment::OnlyKey;
+            result.other = other;
+            result.bindings = bindings;
+            return result;
+        }
+    }
+    result.result = KeyAssignment::Set;
+    for (std::size_t other = 0; other < KeyActionCount; ++other) {
+        auto& binding = result.bindings[other];
+        if (other == action) continue;
+        for (int k = 0; k < 2; ++k)
+            if (binding[std::size_t(k)] == input) {
+                binding = {binding[std::size_t(1 - k)], kKeyNone};
+                result.result = KeyAssignment::Moved;
+                result.other = other;
+                break;
+            }
+    }
+    mine[std::size_t(slot)] = input;
+    if (mine[0] == kKeyNone) mine = {mine[1], kKeyNone};
+    return result;
+}
 } // namespace mscharged::platform

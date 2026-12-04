@@ -89,4 +89,18 @@ std::string HotkeyLabel(const Hotkey& hotkey);
 // its default keys (also without the hotkeys).
 KeyBindings ParseKeyBindings(const std::array<std::string, KeyActionCount>& texts, const Hotkeys& hotkeys);
 KeyBindings DefaultKeyBindings();
+
+// A key or mouse button given to slot `slot` (0 or 1) of `action` (the
+// launcher's keyboard view and the game's KEYS page): it leaves another action
+// that has it, unless it is that action's only key; a hotkey's key pressed
+// alone is refused. A first slot left empty takes the second key.
+struct KeyAssignment {
+    enum Result { Unchanged, Set, Moved, IsHotkey, OnlyKey, Unknown };
+    Result result = Unchanged;
+    KeyBindings bindings{};              // after it (as given unless Set or Moved)
+    std::size_t other = KeyActionCount;  // Moved: the action it left; OnlyKey: the one it stays with
+    HotkeyIndex hotkey = HotkeyCount;    // IsHotkey: the hotkey it is
+};
+KeyAssignment AssignKey(const KeyBindings& bindings, const Hotkeys& hotkeys, std::size_t action, int slot,
+                        KeyInput input);
 } // namespace mscharged::platform
