@@ -10968,46 +10968,32 @@ private:
         const int action = input_capture_.action, slot = input_capture_.slot;
         input_capture_.Cancel();
         const std::string name = platform::KeyInputName(code);
-        if (name.empty()) return;
-        if (const auto hotkey = DraftHotkeys().Find(code); hotkey != HotkeyCount)
+        const auto assignment = platform::AssignKey(DraftBindings(), DraftHotkeys(), std::size_t(action), slot, code);
+        switch (assignment.result)
         {
+        case platform::KeyAssignment::IsHotkey:
             Notice(texts::T("settings.controls.keyboard.is_hotkey",
-                            {{"key", name}, {"hotkey", texts::HotkeyActionName(kHotkeys[hotkey])}}),
+                            {{"key", name}, {"hotkey", texts::HotkeyActionName(kHotkeys[assignment.hotkey])}}),
                    NoticeKind::Warning);
             return;
+        case platform::KeyAssignment::OnlyKey:
+            Notice(texts::T("settings.controls.keyboard.only_key",
+                            {{"key", name}, {"action", texts::KeyActionName(kKeyActions[assignment.other])}}),
+                   NoticeKind::Warning);
+            return;
+        case platform::KeyAssignment::Set:
+        case platform::KeyAssignment::Moved: break;
+        default: return;
         }
-        auto bindings = DraftBindings();
-        auto& mine = bindings[action];
-        if (mine[0] == code || mine[1] == code) return;
-        int moved = -1;
-        for (std::size_t other = 0; other < KeyActionCount; ++other)
-        {
-            if (int(other) == action) continue;
-            auto& binding = bindings[other];
-            for (int k = 0; k < 2; ++k)
-            {
-                if (binding[k] != code) continue;
-                if (binding[1 - k] == platform::kKeyNone)
-                {
-                    Notice(texts::T("settings.controls.keyboard.only_key",
-                                    {{"key", name}, {"action", texts::KeyActionName(kKeyActions[other])}}),
-                           NoticeKind::Warning);
-                    return;
-                }
-                binding = {binding[1 - k], platform::kKeyNone};
-                moved = int(other);
-            }
-        }
-        mine[slot] = code;
-        if (mine[0] == platform::kKeyNone) mine = {mine[1], platform::kKeyNone};
-        draft_.keys[action] = platform::FormatKeyBinding(mine);
-        if (moved >= 0) draft_.keys[moved] = platform::FormatKeyBinding(bindings[moved]);
+        const bool moved = assignment.result == platform::KeyAssignment::Moved;
+        draft_.keys[std::size_t(action)] = platform::FormatKeyBinding(assignment.bindings[std::size_t(action)]);
+        if (moved) draft_.keys[assignment.other] = platform::FormatKeyBinding(assignment.bindings[assignment.other]);
         dirty_ = true;
-        Notice(moved >= 0 ? texts::T("settings.controls.keyboard.now_presses_moved",
-                                     {{"key", name}, {"action", texts::KeyActionName(kKeyActions[action])},
-                                      {"from", texts::KeyActionName(kKeyActions[moved])}})
-                          : texts::T("settings.controls.keyboard.now_presses",
-                                     {{"key", name}, {"action", texts::KeyActionName(kKeyActions[action])}}),
+        Notice(moved ? texts::T("settings.controls.keyboard.now_presses_moved",
+                                {{"key", name}, {"action", texts::KeyActionName(kKeyActions[std::size_t(action)])},
+                                 {"from", texts::KeyActionName(kKeyActions[assignment.other])}})
+                     : texts::T("settings.controls.keyboard.now_presses",
+                                {{"key", name}, {"action", texts::KeyActionName(kKeyActions[std::size_t(action)])}}),
                NoticeKind::Info);
     }
 

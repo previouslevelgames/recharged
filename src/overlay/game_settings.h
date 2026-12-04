@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bootstrap/key_actions.h"
 #include "bootstrap/sound_groups.h"
 
 #include <array>
@@ -86,6 +87,15 @@ struct GameSettingsModel
     bool bluetooth_scanning = true;
     bool bluetooth_syncing = false, bluetooth_resetting = false;
     std::string bluetooth_result;
+    // The keyboard & mouse keys ([keyboard]): by action (kKeyActions' order),
+    // the names of its one or two keys ("" for none); the action and the key
+    // (0 or 1) that wait for a new key (-1: none); whether they are the
+    // defaults; what the latest key pressed did.
+    std::array<std::array<std::string, 2>, KeyActionCount> keys{};
+    int key_waiting_action = -1;
+    int key_waiting_slot = -1;
+    bool keys_default = true;
+    std::string keys_result;
     // Discord: the game shown on the player's profile (builds with a Discord application).
     bool discord_available = false;
     bool discord_status = true;
@@ -160,6 +170,9 @@ enum class GameSetting
     BluetoothRefresh,
     BluetoothSync,
     BluetoothReset,
+    KeyWait,           // group: the action (kKeyActions); value: its key, 0 or 1, waits for a new one (-1: no more)
+    KeyRemove,         // group: the action; its second key goes
+    ResetKeys,
     DiscordStatus,
     TrainingItem,      // value: the kTrainingItems index
     TrainingFielders,  // value: 0-4

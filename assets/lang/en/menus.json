@@ -230,7 +230,7 @@
     "speaker": "Speaker volume",
     "speaker_about": "The Remotes' speakers. Turning them off or on counts from the next start.",
     "speaker_off": "OFF",
-    "launcher_note": "Pairing, the pointer's calibration and the keys and buttons are set up in the launcher."
+    "launcher_note": "The pointer's calibration and the gamepads' buttons are set up in the launcher."
   },
   "bluetooth": {
     "title": "BLUETOOTH",
@@ -252,6 +252,33 @@
     "reset": "FORGET PAIRED REMOTES",
     "reset_about": "For a Remote that no longer connects, for example after a Wii synced it. Sync it again afterwards.",
     "result": "LAST RESULT"
+  },
+  "keys": {
+    "caption": "BUTTONS",
+    "default_value": "Default keys",
+    "changed_value": "Own keys",
+    "row_about": "The keys and mouse buttons of the keyboard & mouse player. Changes count at once.",
+    "title": "KEYS",
+    "about": "Choose an action to give it a new key. Each action takes up to two keys or mouse buttons.",
+    "remote_caption": "WII REMOTE",
+    "nunchuk_caption": "NUNCHUK & MOTION",
+    "mouse_note": "Left and right click are A and B while no action takes them. The hotkeys are set up in the launcher.",
+    "none": "NONE",
+    "waiting": "PRESS A KEY...",
+    "reset": "RESET KEYS",
+    "reset_about": "Every action gets its default keys back.",
+    "reset_done": "Every action has its default keys again.",
+    "result": "LAST CHANGE",
+    "key_about": "Choose a key, then press the new key, or the middle or a side mouse button.",
+    "waiting_note": "Press the new key for {{action}}, or the middle or a side mouse button. A left or right click stops waiting.",
+    "first": "Key",
+    "first_about": "The action's key. A key another action has moves here, unless it is that action's only one.",
+    "second": "Second key",
+    "second_about": "A second key or mouse button for the same action.",
+    "remove": "REMOVE SECOND KEY",
+    "remove_about": "The action keeps only its first key.",
+    "removed": "{{action}} keeps only {{key}}.",
+    "is_hotkey": "{{key}} is the hotkey {{hotkey}} and can't press an action."
   },
   "online": {
     "title": "PLAY ONLINE",

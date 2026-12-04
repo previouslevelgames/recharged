@@ -507,6 +507,13 @@ NativePlayersNow GetNativePlayers() {
     return now;
 }
 
+bool SetNativeKeys(const KeyBindings& keys) {
+    auto& state = State();
+    if (!OnOwnerThread(state)) return false;
+    state.keyboard_profile.keys = keys;
+    SetDesktopKeys(keys);
+    return true;
+}
 bool SetNativePlayers(const std::array<std::string, 4>& lineup) {
     auto& state = State();
     if (!OnOwnerThread(state) || !state.live_players) return false;

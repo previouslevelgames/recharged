@@ -2929,6 +2929,72 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // to choose from, named as the launcher names them; the ids of the
         // controllers last shown, which a choice refers to.
         std::vector<std::string> playerControllers;
+        // The KEYS pages: the action and its key (0 or 1) that wait for a new
+        // key (-1: none; the hotkey filter keeps the next press for
+        // TakeKeyCapture), and what the latest key pressed there did.
+        int keyWaitAction=-1,keyWaitSlot=-1;
+        std::string keysResult;
+        // The keys changed there: they count at once and are saved.
+        auto keysChanged=[&](const std::array<std::string,mscharged::KeyActionCount>& keys) {
+            namespace mp=mscharged::platform;
+            launch.settings.keys=keys;
+            mp::SetNativeKeys(mp::ParseKeyBindings(keys,mp::ParseHotkeys(launch.settings.hotkeys)));
+            const auto save=[keys](mscharged::Settings& s) { s.keys=keys; };
+            save(advanced);
+            try {
+                mscharged::SaveSettings(launch.config.path,save);
+            } catch(const std::exception& error) {
+                overlayNotice=texts::T("menus.notices.setting_not_saved",{{"error",error.what()}});
+            }
+        };
+        auto stopKeyWait=[&] {
+            if(keyWaitAction<0) return;
+            keyWaitAction=keyWaitSlot=-1;
+            mscharged::platform::SetKeyCapture(false);
+        };
+        // A key (or mouse button) pressed while one waited: it takes that
+        // key's place, as in the launcher's keyboard view (AssignKey).
+        auto keyPressed=[&](int input) {
+            namespace mp=mscharged::platform;
+            const std::size_t action=std::size_t(keyWaitAction);
+            const int slot=keyWaitSlot;
+            stopKeyWait();
+            if(input==mp::kKeyNone || action>=mscharged::KeyActionCount) return;
+            const std::string name=mp::KeyInputName(input);
+            const auto hotkeys=mp::ParseHotkeys(launch.settings.hotkeys);
+            const auto assignment=mp::AssignKey(mp::ParseKeyBindings(launch.settings.keys,hotkeys),hotkeys,action,slot,
+                input);
+            const char* actionName=texts::KeyActionName(mscharged::kKeyActions[action]);
+            switch(assignment.result) {
+            case mp::KeyAssignment::IsHotkey:
+                keysResult=texts::T("menus.keys.is_hotkey",{{"key",name},
+                    {"hotkey",texts::HotkeyActionName(mscharged::kHotkeys[assignment.hotkey])}});
+                return;
+            case mp::KeyAssignment::OnlyKey:
+                keysResult=texts::T("settings.controls.keyboard.only_key",{{"key",name},
+                    {"action",texts::KeyActionName(mscharged::kKeyActions[assignment.other])}});
+                return;
+            case mp::KeyAssignment::Unchanged:
+                keysResult=texts::T("settings.controls.keyboard.now_presses",{{"key",name},{"action",actionName}});
+                return;
+            case mp::KeyAssignment::Set:
+            case mp::KeyAssignment::Moved:
+                break;
+            default: return;
+            }
+            auto keys=launch.settings.keys;
+            keys[action]=mp::FormatKeyBinding(assignment.bindings[action]);
+            const bool moved=assignment.result==mp::KeyAssignment::Moved;
+            if(moved) keys[assignment.other]=mp::FormatKeyBinding(assignment.bindings[assignment.other]);
+            keysChanged(keys);
+            keysResult=moved ? texts::T("settings.controls.keyboard.now_presses_moved",{{"key",name},
+                                   {"action",actionName},
+                                   {"from",texts::KeyActionName(mscharged::kKeyActions[assignment.other])}})
+                             : texts::T("settings.controls.keyboard.now_presses",{{"key",name},{"action",actionName}});
+            mscharged::platform::SessionLogLine("Keys: "+std::string(mscharged::kKeyActions[action].key)+" = "
+                +keys[action]+(moved ? std::string(", ")+mscharged::kKeyActions[assignment.other].key+" = "
+                                       +keys[assignment.other] : std::string())+" (KEYS page)");
+        };
         auto buildPlayers=[&](mscharged::overlay::GameSettingsModel& settings) {
             namespace mp=mscharged::platform;
             const auto now=mp::GetNativePlayers();
@@ -3057,6 +3123,18 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             settings.ir_sensitivity=launch.settings.ir_sensitivity;
             settings.speaker_volume=launch.settings.speaker_volume;
             buildPlayers(settings);
+            // The KEYS pages: each action's keys, by name.
+            {
+                namespace mp=mscharged::platform;
+                const auto bindings=mp::ParseKeyBindings(launch.settings.keys,
+                    mp::ParseHotkeys(launch.settings.hotkeys));
+                for(std::size_t n=0;n<mscharged::KeyActionCount;++n)
+                    for(std::size_t k=0;k<2;++k) settings.keys[n][k]=mp::KeyInputName(bindings[n][k]);
+                settings.key_waiting_action=keyWaitAction;
+                settings.key_waiting_slot=keyWaitSlot;
+                settings.keys_default=launch.settings.keys==mscharged::Settings::DefaultKeys();
+                settings.keys_result=keysResult;
+            }
             // Windows: the BLUETOOTH page, as the launcher's pairing rows.
             {
                 const auto bluetooth=mscharged::platform::GetWiimoteHidBluetooth();
@@ -3381,6 +3459,40 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 break;
             case GameSetting::BluetoothReset:
                 mscharged::platform::RequestWiimoteHidBluetooth(mscharged::platform::WiimoteBluetoothRequest::Reset);
+                break;
+            // The KEYS pages: a key waits for the next press (taken in the
+            // host frame, keyPressed), the second key goes, all reset.
+            case GameSetting::KeyWait:
+                stopKeyWait();
+                if(change.value<0 || change.value>1 || change.group<0
+                   || std::size_t(change.group)>=mscharged::KeyActionCount)
+                    break;
+                keyWaitAction=change.group;
+                keyWaitSlot=change.value;
+                mscharged::platform::SetKeyCapture(true);
+                break;
+            case GameSetting::KeyRemove: {
+                namespace mp=mscharged::platform;
+                if(change.group<0 || std::size_t(change.group)>=mscharged::KeyActionCount) break;
+                const std::size_t action=std::size_t(change.group);
+                stopKeyWait();
+                const auto bindings=mp::ParseKeyBindings(launch.settings.keys,
+                    mp::ParseHotkeys(launch.settings.hotkeys));
+                if(bindings[action][1]==mp::kKeyNone) break;
+                auto keys=launch.settings.keys;
+                keys[action]=mp::FormatKeyBinding({bindings[action][0],mp::kKeyNone});
+                keysChanged(keys);
+                keysResult=texts::T("menus.keys.removed",{{"action",
+                    texts::KeyActionName(mscharged::kKeyActions[action])},{"key",mp::KeyInputName(bindings[action][0])}});
+                mscharged::platform::SessionLogLine("Keys: "+std::string(mscharged::kKeyActions[action].key)+" = "
+                    +keys[action]+" (KEYS page)");
+                break;
+            }
+            case GameSetting::ResetKeys:
+                stopKeyWait();
+                keysChanged(mscharged::Settings::DefaultKeys());
+                keysResult=texts::T("menus.keys.reset_done");
+                mscharged::platform::SessionLogLine("Keys: the defaults (KEYS page)");
                 break;
             case GameSetting::DiscordStatus:
                 launch.settings.discord_status=on;
@@ -5001,6 +5113,16 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // The BLUETOOTH page scans while it shows (Windows).
                 mscharged::platform::SetWiimoteHidBluetoothPage(hostMenus->IsShown()
                     && hostMenus->HasPage(mscharged::ui::PageId::Bluetooth));
+                // A key of the KEYS pages waits while they show; the key
+                // pressed takes its place.
+                if(keyWaitAction>=0) {
+                    if(!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Key)) stopKeyWait();
+                    else if(const auto pressed=mscharged::platform::TakeKeyCapture()) keyPressed(*pressed);
+                }
+                // Their LAST CHANGE goes with them.
+                if(!keysResult.empty()
+                   && (!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Keys)))
+                    keysResult.clear();
                 // The game's LEADERBOARD and online menu: the leaderboards
                 // fetched while one shows; mariostrikers.gg's ladder sent to
                 // the LEADERBOARD as it changes (none: the game's own

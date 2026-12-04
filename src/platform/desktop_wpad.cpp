@@ -861,6 +861,12 @@ void SetDesktopRumbleStrength(int percent) {
     RequireOwner();
     state.settings.rumble_strength = std::clamp(percent, 0, 100);
 }
+void SetDesktopKeys(const KeyBindings& keys) {
+    auto& state = Get();
+    if (!state.ready) return;
+    RequireOwner();
+    state.settings.keys = keys;
+}
 void SetDesktopPlayers(const DesktopWpadSettings& players) {
     RequireOwner();
     auto& state = Get();
