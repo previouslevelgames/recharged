@@ -63,6 +63,7 @@ table names the principal ones.
 | fmt | MIT terms and exception |
 | xxHash | BSD |
 | Tracy | BSD |
+| Monocypher (`src/third_party/monocypher`, its Ed25519 check) | CC0 1.0 (selected from BSD-2-Clause or CC0); its `LICENCE.md` is in the packages at the same path |
 | Abseil | Apache 2.0 |
 | LLVM-MinGW runtime (Windows) | Apache 2.0 with LLVM exception (`libc++`, `libunwind`); mingw-w64 runtime and winpthreads notices |
 | DirectX shader compilers (Windows) | Microsoft DXC and Windows SDK redistributables; versions and hashes in [windows_graphics.json](../tools/windows_graphics.json) |
