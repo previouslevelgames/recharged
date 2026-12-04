@@ -226,22 +226,25 @@ extensions are not supported.
 
 - **DolphinBar:** press SYNC on the bar, then SYNC under the Remote's battery
   cover.
-- **Bluetooth on Windows:** the launcher's **Controls** page connects and
-  pairs Remotes itself, without the Windows Bluetooth settings:
+- **Bluetooth on Windows:** the launcher's **Controls** page and the game's
+  **Settings → Controls → Bluetooth** connect and pair Remotes themselves,
+  without the Windows Bluetooth settings:
   - **Sync** pairs a Remote for good, as on a Wii: press Sync, then the red
     SYNC button under the Remote's battery cover. From then on any button
     connects it, in the launcher and in the game. Sync ends once it has found
     a Remote, after at most about 12 s.
   - **Continuous scanning** (`[controls] bluetooth_search`, on by default)
-    searches while the Controls page is open, and during a game while a
-    player's Remote has dropped out. A Remote whose red SYNC button you press
-    is paired for good, as with Sync; one you press 1+2 on is only connected,
-    until it turns off. **Refresh** searches once.
-  - The launcher's status bar says whether a Remote was paired or only
-    connected.
-  - **Reset** forgets every Wii Remote Windows remembers, for one that no
-    longer connects (for example after it was synced with a Wii again); sync
-    it again afterwards.
+    searches while the launcher's Controls page or the game's Bluetooth page
+    is open, and during a game while a player's Remote has dropped out. A
+    Remote whose red SYNC button you press is paired for good, as with Sync;
+    one you press 1+2 on is only connected, until it turns off. **Refresh**
+    (**Search once** in the game) searches once.
+  - The launcher's status bar and the game's Bluetooth page say whether a
+    Remote was paired or only connected. A Remote that connects during a
+    game takes the next free player.
+  - **Reset** (**Forget paired Remotes** in the game) forgets every Wii
+    Remote Windows remembers, for one that no longer connects (for example
+    after it was synced with a Wii again); sync it again afterwards.
 
   Searching can briefly disturb other Bluetooth devices such as headphones.
 - **Bluetooth elsewhere:** press SYNC and connect "Nintendo RVL-CNT-01" in

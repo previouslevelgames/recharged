@@ -232,6 +232,27 @@
     "speaker_off": "OFF",
     "launcher_note": "Pairing, the pointer's calibration and the keys and buttons are set up in the launcher."
   },
+  "bluetooth": {
+    "title": "BLUETOOTH",
+    "row": "Bluetooth",
+    "row_value": "Pair Wii Remotes",
+    "row_about": "Connect and pair Wii Remotes over Bluetooth. A paired Remote then connects with any button.",
+    "system_note": "A Wii Remote paired in the system's Bluetooth settings, or in a DolphinBar, joins when it connects.",
+    "no_adapter": "No Bluetooth adapter found.",
+    "about": "Press SYNC, then the red SYNC button under the Remote's battery cover: it is paired for good. 1+2 connects a Remote until it turns off.",
+    "syncing": "Press the red SYNC button under the Remote's battery cover now.",
+    "forgetting": "Forgetting the paired Wii Remotes...",
+    "sync": "SYNC",
+    "sync_busy": "SYNCING...",
+    "sync_about": "Pairs a Wii Remote for good, as on a Wii (up to 12 s).",
+    "refresh": "SEARCH ONCE",
+    "refresh_about": "Searches for 4 s: press 1+2 or SYNC on the Remote first.",
+    "scanning": "Continuous scanning",
+    "scanning_about": "Searches while this page is open or a player's Remote is missing. It can briefly disturb Bluetooth headphones.",
+    "reset": "FORGET PAIRED REMOTES",
+    "reset_about": "For a Remote that no longer connects, for example after a Wii synced it. Sync it again afterwards.",
+    "result": "LAST RESULT"
+  },
   "online": {
     "title": "PLAY ONLINE",
     "play": "QUICK PLAY",

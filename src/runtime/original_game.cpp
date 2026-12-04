@@ -3057,6 +3057,40 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             settings.ir_sensitivity=launch.settings.ir_sensitivity;
             settings.speaker_volume=launch.settings.speaker_volume;
             buildPlayers(settings);
+            // Windows: the BLUETOOTH page, as the launcher's pairing rows.
+            {
+                const auto bluetooth=mscharged::platform::GetWiimoteHidBluetooth();
+                settings.bluetooth=bluetooth.supported;
+#if !defined(_WIN32)
+                settings.bluetooth_system=true;
+#endif
+                settings.bluetooth_adapter=bluetooth.adapter;
+                settings.bluetooth_scanning=launch.settings.bluetooth_search;
+                settings.bluetooth_syncing=bluetooth.syncing;
+                settings.bluetooth_resetting=bluetooth.resetting;
+                // Its last three bytes, as the launcher names a Remote.
+                const auto& address=bluetooth.remote;
+                const std::string remote=address.size()>8 ? address.substr(address.size()-8) : address;
+                using Outcome=mscharged::platform::WiimoteBluetoothOutcome;
+                switch(bluetooth.outcome) {
+                case Outcome::Paired:
+                    settings.bluetooth_result=texts::T("settings.controls.bluetooth.notices.paired",
+                        {{"remote",remote}});
+                    break;
+                case Outcome::Connected:
+                    settings.bluetooth_result=texts::T("settings.controls.bluetooth.notices.connected",
+                        {{"remote",remote}});
+                    break;
+                case Outcome::NotPaired:
+                    settings.bluetooth_result=texts::T("settings.controls.bluetooth.notices.not_paired",
+                        {{"remote",remote}});
+                    break;
+                case Outcome::NotFound:
+                    settings.bluetooth_result=texts::T("settings.controls.bluetooth.notices.not_found");
+                    break;
+                case Outcome::None: settings.bluetooth_result=bluetooth.last; break;
+                }
+            }
             settings.discord_available=!discordApplication.empty() && presenceSnapshot;
             settings.discord_status=launch.settings.discord_status;
             settings.master_volume=launch.settings.master_volume;
@@ -3333,6 +3367,21 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 save=[lineup](mscharged::Settings& s) { s.players=lineup; };
                 break;
             }
+            // The BLUETOOTH page (Windows): the Wii Remote driver's own search.
+            case GameSetting::BluetoothScanning:
+                launch.settings.bluetooth_search=on;
+                if(!watcher) mscharged::platform::SetWiimoteHidBluetoothSearch(on);
+                save=[on](mscharged::Settings& s) { s.bluetooth_search=on; };
+                break;
+            case GameSetting::BluetoothRefresh:
+                mscharged::platform::RequestWiimoteHidBluetooth(mscharged::platform::WiimoteBluetoothRequest::Refresh);
+                break;
+            case GameSetting::BluetoothSync:
+                mscharged::platform::RequestWiimoteHidBluetooth(mscharged::platform::WiimoteBluetoothRequest::Sync);
+                break;
+            case GameSetting::BluetoothReset:
+                mscharged::platform::RequestWiimoteHidBluetooth(mscharged::platform::WiimoteBluetoothRequest::Reset);
+                break;
             case GameSetting::DiscordStatus:
                 launch.settings.discord_status=on;
                 if(on && !discordPresence) startDiscord();
@@ -3876,12 +3925,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // leaderboards; RECHARGED_CAPTURE_PROMPT a challenge until answered;
         // RECHARGED_CAPTURE_MATCH_MENU the menus as over an online match (the 1
         // button opens the match menu anywhere; the game knows of none, so
-        // nothing is forfeited).
+        // nothing is forfeited); RECHARGED_CAPTURE_BLUETOOTH the BLUETOOTH page
+        // on any system ("" idle, "syncing", "paired", "no-adapter"; nothing
+        // is searched).
         struct {
             bool online=std::getenv("RECHARGED_CAPTURE_ONLINE")!=nullptr;
             std::string variant=online ? std::getenv("RECHARGED_CAPTURE_ONLINE") : "";
             bool prompt=std::getenv("RECHARGED_CAPTURE_PROMPT")!=nullptr;
             bool match=std::getenv("RECHARGED_CAPTURE_MATCH_MENU")!=nullptr;
+            const char* bluetooth=std::getenv("RECHARGED_CAPTURE_BLUETOOTH");
         } menuSamples;
         if(hostOverlay && menuInput && menuSnapshot && menuCommand) {
             mscharged::runtime::HostMenus::Host menusHost;
@@ -3889,6 +3941,18 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 buildOverlayModel(model.overlay,needs.leaderboard,needs.online,needs.settings,needs.stats,
                                   needs.find_players);
                 if(menuSamples.online) SampleOnline(model.overlay,menuSamples.variant);
+                if(menuSamples.bluetooth && needs.settings) {
+                    auto& settings=model.overlay.settings;
+                    const std::string variant=menuSamples.bluetooth;
+                    settings.bluetooth=true;
+                    settings.bluetooth_system=false;
+                    settings.bluetooth_adapter=variant!="no-adapter";
+                    settings.bluetooth_syncing=variant=="syncing";
+                    settings.bluetooth_resetting=false;
+                    settings.bluetooth_result=variant=="paired"
+                        ? texts::T("settings.controls.bluetooth.notices.paired",{{"remote","D1:D4:C0"}})
+                        : std::string();
+                }
                 model.set_match=competitive && competitive->CurrentSet().has_value();
                 model.tournament_match=model.set_match && tournamentSetOn;
                 model.wii_online=launch.settings.wii_online;
@@ -4934,6 +4998,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 const bool known=menuSnapshot(&menu,sizeof menu);
                 if(known && menuSamples.match) menu.network_match=CHARGED_NETWORK_ONLINE;
                 hostMenus->Service(known ? &menu : nullptr,now);
+                // The BLUETOOTH page scans while it shows (Windows).
+                mscharged::platform::SetWiimoteHidBluetoothPage(hostMenus->IsShown()
+                    && hostMenus->HasPage(mscharged::ui::PageId::Bluetooth));
                 // The game's LEADERBOARD and online menu: the leaderboards
                 // fetched while one shows; mariostrikers.gg's ladder sent to
                 // the LEADERBOARD as it changes (none: the game's own

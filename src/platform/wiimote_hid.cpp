@@ -190,9 +190,11 @@ struct Driver {
     unsigned scans = 0;
     Clock::time_point next_open_retry{};
     bool reported_other_mode = false;
-    // Windows: scans over Bluetooth while a player's remote is missing.
+    // Windows: scans over Bluetooth while a player's remote is missing or
+    // the game's BLUETOOTH page is open; its Sync, Refresh and Reset too.
     std::unique_ptr<mscharged::platform::WiimoteBluetoothSearch> bluetooth;
     bool bluetooth_active = false;
+    bool bluetooth_page = false;
     Clock::time_point next_bluetooth_check{};
 };
 Driver& State() { static Driver driver; return driver; }
@@ -1001,11 +1003,14 @@ void ServiceRemote(Remote& remote, Clock::time_point now) {
 
 // Continuous scanning in the game (WiimoteHidSettings::bluetooth_search):
 // scans while a player's directly connected remote is gone, so 1+2 brings it
-// back and its SYNC button pairs it; a paired remote comes back with any
-// button anyway. Checked once a second; the scan runs on its own thread.
+// back and its SYNC button pairs it (a paired remote comes back with any
+// button anyway), and while the game's BLUETOOTH page is open, so 1+2
+// connects a new one there. Checked once a second; the scan runs on its own
+// thread.
 void UpdateBluetoothSearch(Driver& driver, Clock::time_point now) {
-    if (!driver.settings.bluetooth_search || now < driver.next_bluetooth_check) return;
+    if (now < driver.next_bluetooth_check) return;
     driver.next_bluetooth_check = now + 1s;
+    if (!driver.settings.bluetooth_search && !driver.bluetooth_active) return;
     std::string missing;
     for (const auto& [id, channel] : driver.settings.channels) {
         if (channel < 0 || mscharged::platform::WiimoteDolphinBarSlot(id) >= 0) continue;
@@ -1013,15 +1018,19 @@ void UpdateBluetoothSearch(Driver& driver, Clock::time_point now) {
                                        [&](const auto& remote) { return remote->ready && remote->id == id; });
         if (!ready) missing += (missing.empty() ? "" : ", ") + std::to_string(channel + 1);
     }
-    const bool search = !missing.empty();
+    const bool search = driver.settings.bluetooth_search && (driver.bluetooth_page || !missing.empty());
     if (search == driver.bluetooth_active) return;
     if (!driver.bluetooth) driver.bluetooth = std::make_unique<mscharged::platform::WiimoteBluetoothSearch>();
     if (!driver.bluetooth->Status().supported) return;
     driver.bluetooth_active = search;
     driver.bluetooth->SetActive(search);
-    if (search)
+    if (search && !missing.empty())
         SDL_Log("%s Wii Remote: scanning over Bluetooth for player %s (press 1+2 or SYNC on the Remote)",
                 Time().c_str(), missing.c_str());
+    else if (search)
+        SDL_Log("%s Wii Remote: scanning over Bluetooth while the BLUETOOTH page is open", Time().c_str());
+    else if (!driver.settings.bluetooth_search)
+        SDL_Log("%s Wii Remote: continuous Bluetooth scanning switched off", Time().c_str());
     else SDL_Log("%s Wii Remote: every player's Remote is connected; Bluetooth scanning stopped", Time().c_str());
 }
 
@@ -1132,6 +1141,57 @@ void SetWiimoteHidBindRumble(bool on) {
     driver.settings.bind_rumble = on;
 }
 
+// The driver's Bluetooth search, made on first use.
+static mscharged::platform::WiimoteBluetoothSearch* BluetoothSearch(Driver& driver) {
+    if (!driver.initialized) return nullptr;
+    if (!driver.bluetooth) driver.bluetooth = std::make_unique<mscharged::platform::WiimoteBluetoothSearch>();
+    return driver.bluetooth.get();
+}
+
+WiimoteBluetoothStatus GetWiimoteHidBluetooth() {
+    auto& driver = State();
+    if (!driver.initialized) return {};
+    RequireOwner();
+    return BluetoothSearch(driver)->Status();
+}
+
+void RequestWiimoteHidBluetooth(WiimoteBluetoothRequest request) {
+    auto& driver = State();
+    if (!driver.initialized) return;
+    RequireOwner();
+    auto* search = BluetoothSearch(driver);
+    switch (request) {
+    case WiimoteBluetoothRequest::Refresh:
+        SDL_Log("%s Wii Remote: searching over Bluetooth once (BLUETOOTH page)", Time().c_str());
+        search->Refresh();
+        break;
+    case WiimoteBluetoothRequest::Sync:
+        SDL_Log("%s Wii Remote: Sync (BLUETOOTH page): press the red SYNC button on the Remote", Time().c_str());
+        search->Sync();
+        break;
+    case WiimoteBluetoothRequest::Reset:
+        SDL_Log("%s Wii Remote: forgetting the Wii Remotes Windows remembers (BLUETOOTH page)", Time().c_str());
+        search->Reset();
+        break;
+    }
+}
+
+void SetWiimoteHidBluetoothSearch(bool on) {
+    auto& driver = State();
+    if (!driver.initialized) return;
+    RequireOwner();
+    driver.settings.bluetooth_search = on;
+    driver.next_bluetooth_check = {};
+}
+
+void SetWiimoteHidBluetoothPage(bool open) {
+    auto& driver = State();
+    if (!driver.initialized || driver.bluetooth_page == open) return;
+    RequireOwner();
+    driver.bluetooth_page = open;
+    driver.next_bluetooth_check = {};
+}
+
 void ShutdownWiimoteHid() {
     auto& driver = State();
     if (!driver.initialized) return;
@@ -1149,6 +1209,7 @@ void ShutdownWiimoteHid() {
     driver.remotes.clear();
     driver.bluetooth.reset();
     driver.bluetooth_active = false;
+    driver.bluetooth_page = false;
     driver.initialized = false;
     driver.owner = {};
     SDL_hid_exit();

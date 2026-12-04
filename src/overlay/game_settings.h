@@ -76,6 +76,16 @@ struct GameSettingsModel
     bool players_live = false;
     std::array<Controller, 4> players;
     std::vector<Controller> controllers;
+    // Bluetooth (Windows, where the game connects and pairs Wii Remotes
+    // itself; elsewhere the system does): offered, an adapter found,
+    // continuous scanning (controls.bluetooth_search), a Sync or
+    // Reset running, and the latest result.
+    bool bluetooth = false;
+    bool bluetooth_system = false; // the system pairs them (Linux, macOS)
+    bool bluetooth_adapter = true;
+    bool bluetooth_scanning = true;
+    bool bluetooth_syncing = false, bluetooth_resetting = false;
+    std::string bluetooth_result;
     // Discord: the game shown on the player's profile (builds with a Discord application).
     bool discord_available = false;
     bool discord_status = true;
@@ -146,6 +156,10 @@ enum class GameSetting
     IrSensitivity,     // value: 1-5
     SpeakerVolume,     // value: 0-100
     Player,            // group: the player (0-3); value: the index in controllers, -1 off
+    BluetoothScanning,
+    BluetoothRefresh,
+    BluetoothSync,
+    BluetoothReset,
     DiscordStatus,
     TrainingItem,      // value: the kTrainingItems index
     TrainingFielders,  // value: 0-4

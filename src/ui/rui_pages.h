@@ -47,6 +47,7 @@ enum class PageId
     Training,    // a training match's options (the pause menu's TRAINING OPTIONS)
     FindPlayer,  // FIND A PLAYER: a name typed, the players found, each to their page
     Controller,  // the controller that plays as a player (key: the player, "0"-"3")
+    Bluetooth,   // Wii Remotes over Bluetooth (Windows): Sync, search, forget
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual
