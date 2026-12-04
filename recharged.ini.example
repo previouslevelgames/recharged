@@ -129,8 +129,8 @@ player4 = off
 mouse_pointer = true
 # Windows, continuous scanning: connect a Wii Remote over Bluetooth when you
 # press 1+2 on it, while the launcher's Controls page is open and during a game
-# while a player's Remote has dropped out. (Sync on the Controls page pairs a
-# Remote for good: it then connects with any button.)
+# while a player's Remote has dropped out; its red SYNC button pairs it for
+# good, as Sync on the Controls page does: it then connects with any button.
 bluetooth_search = true
 # Rumble on Wii Remotes and gamepads; how strongly gamepads rumble (0-100).
 rumble = true
