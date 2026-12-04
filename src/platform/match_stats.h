@@ -3,9 +3,10 @@
 // Match stats for replays, inside the original game module (tweak patch
 // 0085). The game's StatsTracker counts every player's shots, goals, passes,
 // hits, items... for the match; the recorder keeps its totals in the replay,
-// with the moments the stats screens of the launcher show (goals, shots,
-// items, hits, steals, fouls: when, who and where) and who played. Nothing
-// here changes the game: the hooks only read.
+// with its moments (the goals, shots, items, hits, steals and fouls the
+// launcher's stats screens show, and passes, saves, dekes and the like for
+// the server's stats: when, who and where) and who played. Nothing here
+// changes the game: the hooks only read.
 //
 // Online, the steps a player's machine predicts run again when the other
 // machine's inputs differ (the rollback): the moments of the steps it undoes
