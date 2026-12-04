@@ -1,0 +1,172 @@
+From: mscharged-port
+Subject: Rollback: the goal banner's emblem is read before the match (issue #199)
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A rollback cannot go back past a disc read in a step (tweak patch 0043). The
+goal banner of a team in a kit the port makes (Mirror match, Blue Peach,
+from tweak patches 0015, 0062 and 0111) read the captain's emblem from the
+disc at the team's first banner of the match, to make its away version:
+in GoalOverlay::SetWinnerTitle, called by cGame::CheckForGoal inside the
+goal's step. Online, when that step had run with predicted inputs, the
+rollback could neither take the goal back nor correct the prediction
+(ROLLBACK IMPOSSIBLE), the match desynced, and the game went back to the
+main menu (issue #199: a goal ended the match). The desyncs of the recorded
+matches all had a made kit: Diddy Kong against Peach, Luigi against Peach,
+Waluigi against Waluigi.
+
+The front end's update now reads and makes both versions of the emblem once
+the goal overlay exists, before kickoff, and like the overlays' images not
+while a rollback replays or steps are still predicted. A goal's banner only
+switches the texture in place. An emblem not read keeps the disc's version.
+
+diff --git a/src/Game/FE/Overlay/OverlayHandlerGoal.cpp b/src/Game/FE/Overlay/OverlayHandlerGoal.cpp
+index d2589c2..d34fcef 100644
+--- a/src/Game/FE/Overlay/OverlayHandlerGoal.cpp
++++ b/src/Game/FE/Overlay/OverlayHandlerGoal.cpp
+@@ -37,52 +37,106 @@
+ #include "Game/FE/tlImageInstance.h"
+ #include "NL/gl/gl.h"
+ #include "NL/gl/glTexture.h"
++#include "mscharged_rollback.h"
+ 
+ // Port tweaks "Mirror match" and "Blue Peach": the goal banner of a team in
+ // its away kit shows the captain's emblem in that kit where the port makes
+ // the kit. In a mirror match both teams show the same emblem and one banner
+ // shows at a time, so the emblem's texture holds the home or the away version,
+ // switched in place as AsyncImage swaps images: nothing is added to the
+-// match's resource pool. The texture switched (0 before the team's first
+-// banner of the match), whether it holds the away version, and both versions
+-// (header and levels).
++// match's resource pool. Both versions are read and made before the match
++// needs them (issue #199): a goal's banner comes up inside a step, and a
++// rollback cannot go back past a disc read in a step, so an online goal on
++// predicted inputs ended the match. Whether the emblem was read, the texture
++// switched (0 when there is none), whether it holds the away version, and
++// both versions (header and levels).
++static bool sMirrorMatchEmblemRead;
+ static unsigned long sMirrorMatchEmblem;
+ static bool sMirrorMatchEmblemAway;
+ static unsigned long sMirrorMatchEmblemSize;
+ static unsigned char sMirrorMatchEmblems[2][0x10000];
+ 
+-static void MirrorMatchShowEmblem(TLComponentInstance* component, int side)
++// The emblem image in banner `component` of the team in a port-made away kit,
++// with that team's side and captain and whether the match is a mirror match.
++// 0 when no team wears such a kit (`*awaySide` -1, or the captain's whole kit
++// is the game's) or the banner shows no emblem.
++static TLImageInstance* MirrorMatchEmblemImage(
++    TLComponentInstance* component, int* awaySide, const char** captain, bool* mirror)
+ {
+     const CharacterInfo& home = GetCharacterInfo(GetCharacterIndexFromCaptain(GameInfoManager::Instance()->GetTeam(0)));
+     const CharacterInfo& away = GetCharacterInfo(GetCharacterIndexFromCaptain(GameInfoManager::Instance()->GetTeam(1)));
+-    const int awaySide = AwayKitSide(home, away);
+-    const CharacterInfo& team = awaySide == 0 ? home : away;
+-    if (component == 0 || awaySide < 0 || HasWholeAwayKit(team))
++    *awaySide = AwayKitSide(home, away);
++    const CharacterInfo& team = *awaySide == 0 ? home : away;
++    *captain = team.mName;
++    *mirror = home.mIndex == away.mIndex;
++    if (*awaySide < 0 || HasWholeAwayKit(team))
+     {
+-        return;
++        *awaySide = -1;
++        return 0;
++    }
++    if (component == 0)
++    {
++        return 0;
+     }
+     char szImage[32];
+     nlSNPrintf(szImage, sizeof(szImage), "lowerthird_%s", team.mName);
+     TLImageInstance* image = FEFinder<TLImageInstance, 2>::Find(component, team.mName, szImage);
+     if (image == 0 || image->m_pTextureResource == 0)
++    {
++        return 0;
++    }
++    return image;
++}
++
++// Reads the emblem once the goal overlay's banner exists, from the front
++// end's update, before the match: never while a rollback replays steps or
++// steps are still predicted, like the overlays' images (tweak patch 0043).
++static void MirrorMatchReadEmblem(TLSlide* slide)
++{
++    if (sMirrorMatchEmblemRead || slide == 0)
+     {
+         return;
+     }
+-    unsigned long texture = image->m_pTextureResource->GetTextureHandle();
+-    // Only a mirror match shows the emblem for both teams.
+-    bool showAway = side == awaySide || home.mIndex != away.mIndex;
+-    if (texture != sMirrorMatchEmblem)
++    TLComponentInstance* component = FEFinder<TLComponentInstance, 4>::Find<TLSlide>(slide, "Layer", "lowerthirdgraphic");
++    int awaySide;
++    const char* captain;
++    bool mirror;
++    TLImageInstance* image = MirrorMatchEmblemImage(component, &awaySide, &captain, &mirror);
++    if (awaySide < 0)
++    {
++        sMirrorMatchEmblemRead = true;
++        return;
++    }
++    unsigned long texture = image != 0 ? image->m_pTextureResource->GetTextureHandle() : 0;
++    if (texture == 0 || mscharged_rollback_read_waits())
++    {
++        return;
++    }
++    sMirrorMatchEmblemRead = true;
++    if (MirrorMatchMakePicture(texture, captain, sMirrorMatchEmblems[0], sMirrorMatchEmblems[1],
++            sizeof(sMirrorMatchEmblems[0]), &sMirrorMatchEmblemSize))
+     {
+-        if (!showAway
+-            || !MirrorMatchMakePicture(texture, team.mName, sMirrorMatchEmblems[0], sMirrorMatchEmblems[1],
+-                sizeof(sMirrorMatchEmblems[0]), &sMirrorMatchEmblemSize))
+-        {
+-            return;
+-        }
+         sMirrorMatchEmblem = texture;
+         sMirrorMatchEmblemAway = false;
+     }
+-    if (showAway == sMirrorMatchEmblemAway || !glTextureLoad(texture))
++}
++
++// Switches the emblem for the banner of side `side`. An emblem not read
++// before keeps the disc's version: no read starts here.
++static void MirrorMatchShowEmblem(TLComponentInstance* component, int side)
++{
++    int awaySide;
++    const char* captain;
++    bool mirror;
++    TLImageInstance* image = MirrorMatchEmblemImage(component, &awaySide, &captain, &mirror);
++    if (image == 0)
++    {
++        return;
++    }
++    unsigned long texture = image->m_pTextureResource->GetTextureHandle();
++    // Only a mirror match shows the emblem for both teams.
++    bool showAway = side == awaySide || !mirror;
++    if (texture == 0 || texture != sMirrorMatchEmblem || showAway == sMirrorMatchEmblemAway || !glTextureLoad(texture))
+     {
+         return;
+     }
+@@ -101,6 +155,12 @@ GoalOverlay::~GoalOverlay()
+ void GoalOverlay::Update(float fDeltaT)
+ {
+     BaseSceneHandler::Update(fDeltaT);
++#if defined(MSCHARGED_TWEAKS)
++    if (mIsCreated)
++    {
++        MirrorMatchReadEmblem(mPresentation->GetActiveSlide());
++    }
++#endif
+ 
+     if (!mIsInOvertime && g_pGame->m_eGameState == GS_OVERTIME)
+     {
+@@ -139,6 +199,7 @@ GoalOverlay::GoalOverlay()
+ {
+ #if defined(MSCHARGED_TWEAKS)
+     // Port tweak "Mirror match": each match loads its banners anew.
++    sMirrorMatchEmblemRead = false;
+     sMirrorMatchEmblem = 0;
+     sMirrorMatchEmblemAway = false;
+ #endif
