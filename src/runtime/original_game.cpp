@@ -3507,6 +3507,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     else if(competitive && competitive->CurrentSet())
                         ranked.blocked=texts::T("menus.ranked.blocked_set");
                     else if(snapshot.search) ranked.blocked=texts::T("menus.ranked.blocked_search");
+                    // A RANKED draft goes by the server's tickets, which only
+                    // competitive play asks for (the launcher signed in as the
+                    // game started): without it every draft would end at once.
+                    else if(!competitive) ranked.blocked=texts::T("menus.ranked.blocked_signed_out");
                     // The server's RANKED meets only Discord players (a test
                     // player counts on a test server).
                     else if(snapshot.ranked_needs_discord && snapshot.me.account!="discord"

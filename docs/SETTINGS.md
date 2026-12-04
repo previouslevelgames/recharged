@@ -362,10 +362,12 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   choose there; from another menu it goes on once you are back on the main
   menu or the online menu (or the screen after its RANKED MATCH or FRIEND
   MATCH), and until then **RANKED MATCH** opens a page with
-  **STOP**; on a server where RANKED is for Discord players, from WFC server
-  1.3.9, it is grey without Discord: *Needs Discord*, connect it in the
-  launcher; the game's own RANKED MATCH in its online menu says so in a
-  popup instead of searching),
+  **STOP**; it is grey when the game started without the launcher signed in
+  to the server (*Needs signing in*), since a RANKED draft needs the
+  server's ticket of your ELO; on a server where RANKED is for Discord
+  players, from WFC server 1.3.9, it is grey without Discord: *Needs
+  Discord*, connect it in the launcher; the game's own RANKED MATCH in its
+  online menu says so in a popup instead of searching),
   **PRIVATE MATCH** (friend requests to you, while there are any; your
   friends, online or not, and your requests waiting for an answer; **FIND A
   PLAYER**, which finds anyone by a name typed, as forgiving as it can be;
