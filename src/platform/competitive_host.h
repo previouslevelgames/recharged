@@ -281,6 +281,11 @@ private:
     void AskRankedStandings(ProfileService& api, std::chrono::steady_clock::time_point now);
     void AskRankedRules(ProfileService& api, std::chrono::steady_clock::time_point now);
     void AskOwnElo(ProfileService& api, std::chrono::steady_clock::time_point now);
+    // When the next ask after a rated RANKED series is due (none: max).
+    std::chrono::steady_clock::time_point RatedDue() const;
+    // That ask came: the player's ELO, and in RANKED the standings, are
+    // asked now.
+    void TakeRatedAsk(std::chrono::steady_clock::time_point now);
     void Said(const std::string& line);
     // Wakes the worker for new work (no wake-up gets lost while it works).
     void Kick();
@@ -383,6 +388,12 @@ private:
     unsigned own_elo_profile_ = 0, own_elo_version_ = 0, own_elo_taken_ = 0;
     std::chrono::steady_clock::time_point next_own_elo_{};
     bool own_elo_unasked_ = false;
+    // A RANKED series this game saw end outside a set (its module's count,
+    // game thread only), when, and how many of the asks after it
+    // (kRatedAfter) went: the site rates it within seconds.
+    unsigned rated_series_ = 0;
+    std::chrono::steady_clock::time_point rated_from_{};
+    std::size_t rated_asks_ = 0;
     // The player's latest RANKED ticket (asked with their ELO), its version
     // and the one the game took; whether the log said there is none.
     std::optional<SignedRankedTicket> own_ticket_;

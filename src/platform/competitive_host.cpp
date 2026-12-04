@@ -7,6 +7,7 @@
 #include "platform/match_kind.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <iterator>
 #include <tuple>
@@ -41,6 +42,10 @@ constexpr auto kOfficialEvery = 60s;
 // takes two tickets signed at most two minutes apart).
 constexpr auto kOwnEloEvery = 60s;
 constexpr auto kOwnTicketEvery = 30s;
+// After a RANKED series outside a set: the server sends it to mariostrikers.gg
+// as both games end and asks the players' standings again 5, 15 and 45
+// seconds after the site took it, so they are asked here a little after.
+constexpr std::array kRatedAfter{8s, 20s, 50s};
 // cGame's eGameState.
 constexpr int kGamePreGame = 0, kGameKickoff = 1, kGameEnd = 3, kGameUnloading = 4, kGamePlay = 5;
 // GameInfoManager::eGameMode: the title screen's demo match.
@@ -636,6 +641,36 @@ void CompetitiveHost::ObserveOnline(const ChargedOnlineMatchSnapshot& online)
 {
     online_ = online;
     online_known_ = true;
+    // A RANKED series over: its new ELO is asked for in a few seconds.
+    if (!online.ranked || !online.ended || !online.series || online.series == rated_series_) return;
+    rated_series_ = online.series;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (set_) return; // a set's series is not rated on the site
+        rated_from_ = Clock::now();
+        rated_asks_ = 0;
+        kick_ = true;
+    }
+    wake_.notify_all();
+}
+
+Clock::time_point CompetitiveHost::RatedDue() const
+{
+    return rated_asks_ < kRatedAfter.size() ? rated_from_ + kRatedAfter[rated_asks_] : Clock::time_point::max();
+}
+
+void CompetitiveHost::TakeRatedAsk(Clock::time_point now)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (now < RatedDue()) return;
+    while (now >= RatedDue()) ++rated_asks_;
+    next_own_elo_ = {};
+    // The standings RANKED shows (rank, placement): asked once more.
+    if (ranked_on_)
+    {
+        ranked_asks_ = std::min(ranked_asks_, kRankedAsks - 1);
+        next_ranked_ = {};
+    }
 }
 
 void CompetitiveHost::TakeOnlineGames()
@@ -806,6 +841,7 @@ void CompetitiveHost::Run()
             std::lock_guard<std::mutex> relock(mutex_);
             next = ReadyDue() ? std::min(next_match_, next_ready_) : next_match_;
             if (ranked_on_ && ranked_asks_ < kRankedAsks) next = std::min(next, next_ranked_);
+            next = std::min(next, RatedDue());
         }
         catch (const ProfileError& e)
         {
@@ -1087,6 +1123,7 @@ void CompetitiveHost::Work(ProfileService& api)
         again_stadium = again_stadium_;
         again_match_ = 0;
     }
+    TakeRatedAsk(now);
     AskRankedStandings(api, now);
     AskRankedRules(api, now);
     AskOwnElo(api, now);
