@@ -771,6 +771,11 @@ explains how to make one.
 off by default) opens the launcher again when you close the game. A game that
 stops with an error message closes as before.
 
+**Gamepads** work in the launcher as well as the mouse: the D-pad or left
+stick moves between the buttons, A presses, B goes back to the page's entry
+in the sidebar, LB and RB turn the pages and the right stick scrolls. On the
+keyboard the arrow keys, Space and Escape do the same.
+
 The **welcome guide** opens over the launcher at its first start
 (`[launcher] show_welcome`); **Get started** closes it for good. The light bulb
 in the bar at the bottom of every page, beside **Revert**, opens it again.
@@ -823,6 +828,10 @@ into the game, with the settings from `recharged.ini`:
 ./recharged --disc "/path/to/Mario Strikers Charged.rvz"
 ```
 
+`--play` does the same with the image chosen in the launcher (a Steam
+*Launch Option*, for example). Without the launcher there are no automatic
+updates: start without it now and then.
+
 These options override the INI for one run, without saving:
 
 | Option | Effect |
@@ -835,7 +844,8 @@ These options override the INI for one run, without saving:
 | `--no-tweaks` | All `[gameplay]` tweaks off (the bug fixes stay) |
 | `--replay FILE` | Play a replay ([replays](REPLAYS.md)); a `.msc` file alone does the same |
 | `--config FILE` | Use another INI file |
-| `--launcher` | Open the launcher even with `--disc` |
+| `--play` | Start the game with the image chosen in the launcher (the launcher opens when none is chosen) |
+| `--launcher` | Open the launcher even with `--disc` or `--play` |
 
 `recharged --help` lists them all.
 

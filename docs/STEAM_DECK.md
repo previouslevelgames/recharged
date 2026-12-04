@@ -95,9 +95,11 @@ Non-Steam*, select the game, open the controller icon and apply the
 **Gamepad** template. Steam then presents the Deck's sticks and buttons to the
 game as a standard gamepad.
 
-To click in the launcher with the trackpad as well, choose *Edit Layout →
-Trackpads*: right trackpad *As Mouse*, click *Left Mouse Click*, and keep the
-rest of the Gamepad template.
+The launcher works with these controls too: the D-pad or left stick moves
+between the buttons, A presses, B goes back to the page's entry on the left,
+L1 and R1 turn the pages and the right stick scrolls. To click with the
+trackpad as well, choose *Edit Layout → Trackpads*: right trackpad *As Mouse*,
+click *Left Mouse Click*, and keep the rest of the Gamepad template.
 
 ## 8. First start: disc and controls
 
@@ -139,11 +141,16 @@ the mapping, create a named gamepad profile on the **Controls** page.
 
 From now on, start the game from your library and press **Play**.
 
+To skip the launcher, type `--play` into the game's *Launch Options* (its
+*Properties* in Steam): the game then starts straight away with the image
+chosen on the **Game** page. Clear it again to change settings or to update.
+
 ## Updates, saves and removal
 
 - **Updates:** when a new release is out, the launcher installs it in place by
   itself, shows its notes (the right stick scrolls them) and restarts. Your
-  settings and saves stay. Online play needs the newest release.
+  settings and saves stay. Online play needs the newest release. With
+  `--play` the launcher does not run, so start once without it to update.
 - **Saves** are in `/home/deck/Games/recharged/data/nand`.
   Copy that folder to back them up.
 - **Removal:** in Steam choose *Manage → Remove non-Steam game from your
@@ -155,7 +162,7 @@ From now on, start the game from your library and press **Play**.
 | --- | --- |
 | Buttons do nothing | Steam layout is *Gamepad* and the launcher's player 1 is `gamepad1` |
 | No gamepad in the launcher | Quit, start the game through Steam in Gaming Mode, reopen *Controls* |
-| Cannot click in the launcher | Hold STEAM and use the right trackpad as a mouse; STEAM + R2 clicks |
+| The launcher ignores the buttons | Steam layout is *Gamepad* (step 7); holding STEAM, the right trackpad is a mouse and R2 clicks |
 | Disc is rejected | It must be the USA version (R4QE01, revision 1) or the European one (R4QP01, revision 1 or 2) |
 | Steam returns straight to Play | *Is executable*, *Target* and *Start In* (step 5) |
 | Stalls or crashes | Attach `logs/recharged.log` from the game folder to an [issue](https://github.com/previouslevelgames/recharged/issues) |
