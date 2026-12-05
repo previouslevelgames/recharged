@@ -163,4 +163,10 @@ int DesktopKeyboardStandInChannel();
 // The controller keyboard & mouse stood in for connected (`device`, for the
 // log): keyboard & mouse stop playing and leave it their channel.
 void EndDesktopKeyboardStandIn(const char* device);
+// Player `channel`'s controller left and nobody took its place: keyboard &
+// mouse (as `profile` has them: keys, mouse, Nunchuk) stand in on that
+// channel, as at start, until a controller of that player joins on it (a
+// mouse that pointed for a controller points for it again then). False while
+// keyboard & mouse play already (owner thread).
+bool StartDesktopKeyboardStandIn(int channel, const DesktopWpadSettings& profile);
 } // namespace mscharged::platform

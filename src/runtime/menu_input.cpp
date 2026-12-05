@@ -316,6 +316,9 @@ void MenuInput::Service(Clock::time_point now)
     // The pages' input: the players' buttons as keys, the pause pressed
     // again while the game refuses it.
     platform::SetHotkeysInMenu(true);
+    // Keyboard & mouse may start or stop standing in for player 1 while the
+    // pages are open: the pages follow each frame.
+    PlayersChanged();
     const auto buttons = platform::TakeNativeWpadPanelButtons();
     PointHands(buttons);
     FeedControllers(buttons);

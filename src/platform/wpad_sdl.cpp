@@ -1019,6 +1019,12 @@ std::size_t WpadSDLConnectedChannels() {
     for (auto& channel : State().channels) count += channel.pad != nullptr;
     return count;
 }
+bool WpadSDLChannelEmpty(int channel) {
+    RequireOwner();
+    auto& state = State();
+    return state.initialized && channel >= 0 && channel < int(state.channels.size())
+        && state.channels[std::size_t(channel)].pad == nullptr;
+}
 }
 
 extern "C" {

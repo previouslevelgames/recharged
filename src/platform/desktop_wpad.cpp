@@ -1129,6 +1129,31 @@ int DesktopKeyboardStandInChannel() {
     if (!state.ready || !state.keyboard || !state.settings.keyboard_stands_in) return -1;
     return state.settings.keyboard_channel;
 }
+bool StartDesktopKeyboardStandIn(int channel, const DesktopWpadSettings& profile) {
+    auto& state = Get();
+    if (!state.ready || state.keyboard) return false;
+    RequireOwner();
+    if (channel < 0 || channel >= WPAD_MAX_CONTROLLERS)
+        throw std::invalid_argument("Keyboard & mouse player outside Wii hardware ports");
+    const int mouse_player = state.settings.mouse_player_channel;
+    {
+        std::lock_guard lock(state.mutex);
+        auto& settings = state.settings;
+        settings.keyboard = true;
+        settings.mouse = profile.mouse && settings.pointer_projection != nullptr;
+        settings.nunchuk = profile.nunchuk;
+        settings.share_mouse_with_remotes = settings.mouse && profile.share_mouse_with_remotes;
+        settings.keyboard_channel = channel;
+        settings.keyboard_stands_in = true;
+        // The mouse is keyboard & mouse's meanwhile; afterwards it points
+        // again for the controller it pointed for.
+        settings.mouse_after_stand_in = mouse_player;
+        settings.mouse_player_channel = -1;
+    }
+    if (mouse_player >= 0) SetNativeWpadMousePlayer(-1, nullptr, false, false);
+    AttachKeyboard(state);
+    return true;
+}
 void EndDesktopKeyboardStandIn(const char* device) {
     auto& state = Get();
     if (!state.ready || !state.keyboard || !state.settings.keyboard_stands_in) return;
