@@ -351,6 +351,7 @@
     "blocked_discord": "Needs Discord: connect it in the launcher",
     "blocked_signed_out": "Needs signing in: sign in in the launcher, then start the game again",
     "blocked_ticket": "Waiting for the server's RANKED ticket",
+    "blocked_mariostrikers": "Needs your mariostrikers.gg profile: start Recharged again",
     "your_place": "YOUR PLACE",
     "season": "This season",
     "today": "Today",
@@ -385,7 +386,8 @@
     "elo_none": "ELO: -",
     "ranked_needs_discord": "RANKED is for players who connected Discord: connect it in the launcher, on Online, Player profile.",
     "ranked_signed_out": "RANKED needs the launcher signed in to the server: sign in on its Online pages, then start the game again.",
-    "ranked_no_ticket": "RANKED is waiting for the server's ticket of your ELO: try again in a moment."
+    "ranked_no_ticket": "RANKED is waiting for the server's ticket of your ELO: try again in a moment.",
+    "ranked_needs_mariostrikers": "RANKED needs your profile on mariostrikers.gg, which rates it: start Recharged again. If this stays, sign out in the launcher (Online, Player profile) and connect Discord again."
   },
   "match": {
     "title": "MATCH",

@@ -94,6 +94,17 @@ is (*GAME 2 · BEST OF 3*). **O** hides the bar and shows it again; Recharged
 remembers it for the next games you watch (`show_players` below). The bar needs
 an online server of version 1.3.7 or later; with an older one it stays away.
 
+### Live games
+
+The launcher's **Live** page lists the RANKED matches and tournament sets being
+played on the online server: both players with their flags, their captains and
+sidekicks, the score of the game being played and the games each has won, the
+tournament and its round, and how many watch. Pick one, then **Watch**: it plays
+as a match watched live (above). Friends' matches are not listed. The server
+may limit how many watch a game: when its seats are taken, its line says
+*Full*; try again when someone leaves. The page needs an online server of
+version 1.3.22 or later.
+
 ### Watching a whole set, or streaming it
 
 A set's games play one after the other in the same window: it never closes
