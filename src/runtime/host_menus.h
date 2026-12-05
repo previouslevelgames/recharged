@@ -132,6 +132,8 @@ public:
     void OpenFriends();
     // A page of `id` is in the stack.
     bool HasPage(ui::PageId id) const;
+    // The page on top is of `id`: its key ("" for one without); none otherwise.
+    std::optional<std::string> TopPageKey(ui::PageId id) const;
     // The set READY started is done, or its search was left: still in the
     // trophy room, its page comes again; out of it (the walk left the
     // game's online menu, `from_match` or not), the room is asked again

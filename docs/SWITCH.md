@@ -8,24 +8,22 @@
 > starts `recharged.nro` from the SD card. Setting up custom firmware is not
 > covered here.
 
-The Switch build is in development and has no release yet. These steps are
-for its test builds.
+Every Recharged release has a Switch package.
 
 ## What you need
 
 - **A Switch with custom firmware:** Atmosphère with the Homebrew Menu.
 - **Your own disc image** of Mario Strikers Charged as `.rvz`, `.iso` or
-  `.wbfs`: the USA version (game ID `R4QE01`, revision 1) or the European
-  version, *Mario Strikers Charged Football* (`R4QP01`, revision 1 or 2). No
-  game files are included.
+  `.wbfs`: USA (game ID `R4QE01`, revision 1), Europe, as *Mario Strikers
+  Charged Football* (`R4QP01`, revision 1 or 2), Japan (`R4QJ01`) or Korea
+  (`R4QK01`). No game files are included.
 - **Room on the SD card** for the image: about 1.8 GB as `.rvz`, 2.1 GB as
   `.wbfs` and 4.7 GB as `.iso`.
 
 ## Install
 
-1. Download `recharged-<version>-switch-aarch64.zip` from the newest Switch
-   test build: a pre-release named `test-pr101-…` on the
-   [releases page](https://github.com/previouslevelgames/recharged/releases).
+1. Download `recharged-<version>-switch-aarch64.zip` from the
+   [latest release](https://github.com/previouslevelgames/recharged/releases/latest).
 2. Unpack it to the root of the SD card. This creates `/switch/recharged/`
    with `recharged.nro`.
 3. Copy the disc image to `/switch/recharged/game/`. A FAT32 card holds no

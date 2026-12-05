@@ -70,6 +70,7 @@
 #include "platform/texture_packs.h"
 #include "platform/session_log.h"
 #include "platform/gamepad_bindings.h"
+#include "platform/gamepad_labels.h"
 #include "platform/graphics_cards.h"
 #include "platform/gyro_pointer.h"
 #include "platform/key_bindings.h"
@@ -10106,16 +10107,16 @@ private:
             };
             table(texts::T("settings.controls.pad_tooltip.buttons"), "##pad_buttons", [&] {
                 for (std::size_t n = 0; n < GamepadActionC; ++n)
-                    row(PadBindingLabel(bindings[n], type), PadActionName(n));
+                    row(platform::GamepadBindingLabel(bindings[n], type), texts::PadActionName(n));
             });
             table(texts::T("settings.controls.pad_tooltip.nunchuk_motion"), "##pad_sticks", [&] {
                 row(NunchukStickName(profile), texts::T("settings.controls.pad.nunchuk_stick"));
                 for (std::size_t n = GamepadActionC; n < GamepadActionRecenterPointer; ++n)
-                    row(PadBindingLabel(bindings[n], type), PadActionName(n));
+                    row(platform::GamepadBindingLabel(bindings[n], type), texts::PadActionName(n));
                 row(PointerName(profile), texts::T("settings.controls.pad.pointer"));
                 if (profile.gyro_pointer)
-                    row(PadBindingLabel(bindings[GamepadActionRecenterPointer], type),
-                        PadActionName(GamepadActionRecenterPointer));
+                    row(platform::GamepadBindingLabel(bindings[GamepadActionRecenterPointer], type),
+                        texts::PadActionName(GamepadActionRecenterPointer));
             });
             ImGui::Dummy({0, Dp(6)});
             const std::string inner = std::to_string(profile.inner_deadzone),
@@ -10142,93 +10143,6 @@ private:
         return pad ? SDL_GetGamepadType(pad) : SDL_GAMEPAD_TYPE_STANDARD;
     }
 
-    // A gamepad input as printed on that kind of controller.
-    static std::string PadInputLabel(platform::GamepadInput input, SDL_GamepadType type)
-    {
-        const bool ps = type == SDL_GAMEPAD_TYPE_PS3 || type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5;
-        const bool nintendo = type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO
-            || type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT
-            || type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT
-            || type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR;
-        const bool gamecube = type == SDL_GAMEPAD_TYPE_GAMECUBE;
-        const auto pick = [&](const char* xbox, const char* playstation, const char* switch_,
-                              const char* cube = nullptr) {
-            return std::string(gamecube && cube ? cube : ps ? playstation : nintendo || gamecube ? switch_ : xbox);
-        };
-        if (input == platform::kGamepadTriggerBase + SDL_GAMEPAD_AXIS_LEFT_TRIGGER) return pick("LT", "L2", "ZL", "L");
-        if (input == platform::kGamepadTriggerBase + SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) return pick("RT", "R2", "ZR", "R");
-        if (platform::IsGamepadStickDirection(input))
-        {
-            const int direction = input - platform::kGamepadStickBase;
-            const std::string stick = direction >= platform::RightStickUp
-                ? pick(texts::T("settings.controls.pad.right_stick"), texts::T("settings.controls.pad.right_stick"),
-                       texts::T("settings.controls.pad.right_stick"), texts::T("settings.controls.pad.c_stick"))
-                : std::string(texts::T("settings.controls.pad.left_stick"));
-            switch (direction % 4)
-            {
-            case 0: return texts::T("settings.controls.pad.stick_up", {{"stick", stick}});
-            case 1: return texts::T("settings.controls.pad.stick_down", {{"stick", stick}});
-            case 2: return texts::T("settings.controls.pad.stick_left", {{"stick", stick}});
-            default: return texts::T("settings.controls.pad.stick_right", {{"stick", stick}});
-            }
-        }
-        if (input < 0 || input >= SDL_GAMEPAD_BUTTON_COUNT) return texts::T("settings.controls.pad.not_set");
-        const auto button = SDL_GamepadButton(input);
-        if (button <= SDL_GAMEPAD_BUTTON_NORTH)
-        {
-            switch (SDL_GetGamepadButtonLabelForType(type, button))
-            {
-            case SDL_GAMEPAD_BUTTON_LABEL_A: return "A";
-            case SDL_GAMEPAD_BUTTON_LABEL_B: return "B";
-            case SDL_GAMEPAD_BUTTON_LABEL_X: return "X";
-            case SDL_GAMEPAD_BUTTON_LABEL_Y: return "Y";
-            case SDL_GAMEPAD_BUTTON_LABEL_CROSS: return texts::T("settings.controls.pad.cross");
-            case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: return texts::T("settings.controls.pad.circle");
-            case SDL_GAMEPAD_BUTTON_LABEL_SQUARE: return texts::T("settings.controls.pad.square");
-            case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: return texts::T("settings.controls.pad.triangle");
-            default: break;
-            }
-            static const char* const face[] = {"A", "B", "X", "Y"};
-            return face[button];
-        }
-        switch (button)
-        {
-        case SDL_GAMEPAD_BUTTON_BACK:
-            return pick(texts::T("settings.controls.pad.back"), texts::T("settings.controls.pad.share"),
-                        texts::T("settings.controls.pad.minus"));
-        case SDL_GAMEPAD_BUTTON_GUIDE:
-            return pick(texts::T("settings.controls.pad.guide"), "PS", texts::T("settings.controls.pad.home"));
-        case SDL_GAMEPAD_BUTTON_START:
-            return pick(texts::T("settings.controls.pad.start"), texts::T("settings.controls.pad.options"),
-                        texts::T("settings.controls.pad.plus"), texts::T("settings.controls.pad.start"));
-        case SDL_GAMEPAD_BUTTON_LEFT_STICK:
-            return pick(texts::T("settings.controls.pad.left_stick_click"), "L3",
-                        texts::T("settings.controls.pad.left_stick_click"));
-        case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
-            return pick(texts::T("settings.controls.pad.right_stick_click"), "R3",
-                        texts::T("settings.controls.pad.right_stick_click"));
-        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return pick("LB", "L1", "L");
-        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return pick("RB", "R1", "R", "Z");
-        case SDL_GAMEPAD_BUTTON_DPAD_UP: return texts::T("settings.controls.pad.dpad_up");
-        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return texts::T("settings.controls.pad.dpad_down");
-        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return texts::T("settings.controls.pad.dpad_left");
-        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return texts::T("settings.controls.pad.dpad_right");
-        case SDL_GAMEPAD_BUTTON_MISC1:
-            return pick(texts::T("settings.controls.pad.share"), texts::T("settings.controls.pad.mic"),
-                        texts::T("settings.controls.pad.capture"));
-        case SDL_GAMEPAD_BUTTON_MISC3:
-            return gamecube ? texts::T("settings.controls.pad.r_click") : texts::T("settings.controls.pad.misc3");
-        case SDL_GAMEPAD_BUTTON_MISC4:
-            return gamecube ? texts::T("settings.controls.pad.l_click") : texts::T("settings.controls.pad.misc4");
-        case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1: return texts::T("settings.controls.pad.paddle", {{"paddle", "R1"}});
-        case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1: return texts::T("settings.controls.pad.paddle", {{"paddle", "L1"}});
-        case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2: return texts::T("settings.controls.pad.paddle", {{"paddle", "R2"}});
-        case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2: return texts::T("settings.controls.pad.paddle", {{"paddle", "L2"}});
-        case SDL_GAMEPAD_BUTTON_TOUCHPAD: return texts::T("settings.controls.pad.touchpad");
-        default: return texts::T("settings.controls.pad.button", {{"number", std::to_string(int(button))}});
-        }
-    }
-
     // The stick of the Nunchuk stick and what moves the pointer.
     static const char* NunchukStickName(const Settings::PadProfile& profile)
     {
@@ -10240,29 +10154,6 @@ private:
         return profile.gyro_pointer                    ? texts::T("settings.controls.pad.gyro")
             : profile.sticks == GamepadSticks::Split ? texts::T("settings.controls.pad.right_stick")
                                                      : texts::T("settings.controls.pad.left_stick");
-    }
-
-    // A gamepad action's name and note (kGamepadActions) in the player's
-    // language: the Wii input's (common.json's pad_actions), and the gyro
-    // pointer's recentring.
-    static const char* PadActionName(std::size_t action)
-    {
-        if (action == GamepadActionRecenterPointer) return texts::T("settings.controls.pad.recenter_pointer.name");
-        return texts::TableText("pad_actions", kGamepadActions[action].key, "name");
-    }
-    static const char* PadActionAbout(std::size_t action)
-    {
-        if (!kGamepadActions[action].note) return nullptr;
-        if (action == GamepadActionRecenterPointer) return texts::T("settings.controls.pad.recenter_pointer.about");
-        return texts::TableText("pad_actions", kGamepadActions[action].key, "about");
-    }
-
-    static std::string PadBindingLabel(const platform::GamepadBinding& binding, SDL_GamepadType type)
-    {
-        std::string text = PadInputLabel(binding[0], type);
-        for (std::size_t n = 1; n < platform::GamepadBindingSize(binding); ++n)
-            text += " / " + PadInputLabel(binding[n], type);
-        return text;
     }
 
     void WindowSizeControl()
@@ -10537,16 +10428,17 @@ private:
     }
 
     // Each connected Wii Remote shows on its lights which player it is if the
-    // game starts now, lights off when it does not play, as the game does; it
-    // rumbles briefly when it becomes a player (with rumble on).
+    // game starts now, lights off when it is not in the lineup (in the game it
+    // then takes the next free player); it rumbles briefly when it becomes a
+    // player (with rumble on).
     void UpdateRemoteLights()
     {
         const auto lineup = StartLineup();
         std::map<std::string, int> shown;
         for (const auto& remote : wii_status_.remotes)
         {
-            const auto it = std::find(lineup.playing.begin(), lineup.playing.end(), remote.id);
-            const int player = it == lineup.playing.end() ? -1 : int(it - lineup.playing.begin());
+            const auto it = std::find(draft_.players.begin(), draft_.players.end(), remote.id);
+            const int player = it == draft_.players.end() ? -1 : lineup.player[std::size_t(it - draft_.players.begin())];
             const auto before = remote_players_.find(remote.id);
             if (before == remote_players_.end() || before->second != player)
             {
@@ -10668,8 +10560,8 @@ private:
 
     // controls.player1-4: keyboard & mouse, a Wii Remote (in a DolphinBar
     // slot or paired over Bluetooth), a gamepad or off. Players fill in order
-    // and each device plays once. Controllers missing when the game starts
-    // drop out; with nobody left keyboard & mouse is player 1, alone.
+    // and each device plays once. Controllers that are not connected join
+    // when they connect (platform/start_players.h).
     void PlayersCard()
     {
         const auto& status = wii_status_;
@@ -10934,46 +10826,32 @@ private:
         const int action = input_capture_.action, slot = input_capture_.slot;
         input_capture_.Cancel();
         const std::string name = platform::KeyInputName(code);
-        if (name.empty()) return;
-        if (const auto hotkey = DraftHotkeys().Find(code); hotkey != HotkeyCount)
+        const auto assignment = platform::AssignKey(DraftBindings(), DraftHotkeys(), std::size_t(action), slot, code);
+        switch (assignment.result)
         {
+        case platform::KeyAssignment::IsHotkey:
             Notice(texts::T("settings.controls.keyboard.is_hotkey",
-                            {{"key", name}, {"hotkey", texts::HotkeyActionName(kHotkeys[hotkey])}}),
+                            {{"key", name}, {"hotkey", texts::HotkeyActionName(kHotkeys[assignment.hotkey])}}),
                    NoticeKind::Warning);
             return;
+        case platform::KeyAssignment::OnlyKey:
+            Notice(texts::T("settings.controls.keyboard.only_key",
+                            {{"key", name}, {"action", texts::KeyActionName(kKeyActions[assignment.other])}}),
+                   NoticeKind::Warning);
+            return;
+        case platform::KeyAssignment::Set:
+        case platform::KeyAssignment::Moved: break;
+        default: return;
         }
-        auto bindings = DraftBindings();
-        auto& mine = bindings[action];
-        if (mine[0] == code || mine[1] == code) return;
-        int moved = -1;
-        for (std::size_t other = 0; other < KeyActionCount; ++other)
-        {
-            if (int(other) == action) continue;
-            auto& binding = bindings[other];
-            for (int k = 0; k < 2; ++k)
-            {
-                if (binding[k] != code) continue;
-                if (binding[1 - k] == platform::kKeyNone)
-                {
-                    Notice(texts::T("settings.controls.keyboard.only_key",
-                                    {{"key", name}, {"action", texts::KeyActionName(kKeyActions[other])}}),
-                           NoticeKind::Warning);
-                    return;
-                }
-                binding = {binding[1 - k], platform::kKeyNone};
-                moved = int(other);
-            }
-        }
-        mine[slot] = code;
-        if (mine[0] == platform::kKeyNone) mine = {mine[1], platform::kKeyNone};
-        draft_.keys[action] = platform::FormatKeyBinding(mine);
-        if (moved >= 0) draft_.keys[moved] = platform::FormatKeyBinding(bindings[moved]);
+        const bool moved = assignment.result == platform::KeyAssignment::Moved;
+        draft_.keys[std::size_t(action)] = platform::FormatKeyBinding(assignment.bindings[std::size_t(action)]);
+        if (moved) draft_.keys[assignment.other] = platform::FormatKeyBinding(assignment.bindings[assignment.other]);
         dirty_ = true;
-        Notice(moved >= 0 ? texts::T("settings.controls.keyboard.now_presses_moved",
-                                     {{"key", name}, {"action", texts::KeyActionName(kKeyActions[action])},
-                                      {"from", texts::KeyActionName(kKeyActions[moved])}})
-                          : texts::T("settings.controls.keyboard.now_presses",
-                                     {{"key", name}, {"action", texts::KeyActionName(kKeyActions[action])}}),
+        Notice(moved ? texts::T("settings.controls.keyboard.now_presses_moved",
+                                {{"key", name}, {"action", texts::KeyActionName(kKeyActions[std::size_t(action)])},
+                                 {"from", texts::KeyActionName(kKeyActions[assignment.other])}})
+                     : texts::T("settings.controls.keyboard.now_presses",
+                                {{"key", name}, {"action", texts::KeyActionName(kKeyActions[std::size_t(action)])}}),
                NoticeKind::Info);
     }
 
@@ -11396,7 +11274,7 @@ private:
         std::string actions;
         for (std::size_t other = 0; other < GamepadActionCount; ++other)
             if (other != action && platform::GamepadBindingHas(bindings[other], input))
-                actions += (actions.empty() ? "" : ", ") + std::string(PadActionName(other));
+                actions += (actions.empty() ? "" : ", ") + std::string(texts::PadActionName(other));
         return actions;
     }
 
@@ -11414,7 +11292,7 @@ private:
             || platform::GamepadInputName(input).empty())
             return;
         auto& profile = draft_.pad_profiles[std::size_t(edit_profile_)];
-        const std::string name = PadInputLabel(input, PageType());
+        const std::string name = platform::GamepadInputLabel(input, PageType());
         auto bindings = platform::ParseGamepadBindings(profile.inputs);
         auto& mine = bindings[std::size_t(action)];
         if (platform::GamepadBindingHas(mine, input)) return;
@@ -11425,9 +11303,9 @@ private:
         const auto shared = SharedPadActions(bindings, std::size_t(action), input);
         Notice(shared.empty()
                    ? texts::T("settings.controls.gamepad.now_presses",
-                              {{"button", name}, {"action", PadActionName(std::size_t(action))}})
+                              {{"button", name}, {"action", texts::PadActionName(std::size_t(action))}})
                    : texts::T("settings.controls.gamepad.now_presses_shared",
-                              {{"button", name}, {"action", PadActionName(std::size_t(action))}, {"others", shared}}),
+                              {{"button", name}, {"action", texts::PadActionName(std::size_t(action))}, {"others", shared}}),
                shared.empty() ? NoticeKind::Info : NoticeKind::Warning);
     }
 
@@ -11645,8 +11523,8 @@ private:
                     ImGui::PushID(int(n));
                     ImGui::TableNextRow(ImGuiTableRowFlags_None, Dp(40));
                     ImGui::TableSetColumnIndex(0);
-                    TextColored(CurrentFonts().label, color::text, PadActionName(n));
-                    if (const char* note = PadActionAbout(n))
+                    TextColored(CurrentFonts().label, color::text, texts::PadActionName(n));
+                    if (const char* note = texts::PadActionAbout(n))
                     {
                         ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Dp(6));
                         TextColored(CurrentFonts().caption, color::muted, note);
@@ -11660,7 +11538,7 @@ private:
                         const auto input = bindings[n][std::size_t(slot)];
                         const bool waiting = input_capture_.WaitsFor(InputCapture::Kind::Pad, int(n), slot);
                         const std::string label = waiting ? texts::T("settings.controls.gamepad.press_button")
-                            : input != platform::kGamepadNone ? PadInputLabel(input, type)
+                            : input != platform::kGamepadNone ? platform::GamepadInputLabel(input, type)
                             : slot == 0 ? texts::T("settings.controls.pad.not_set") : "+";
                         if (slot) ImGui::SameLine(0, Dp(6));
                         ImGui::PushID(slot);
@@ -11702,7 +11580,7 @@ private:
                         if (!others.empty())
                             shared += (shared.empty() ? "" : "; ")
                                 + texts::T("settings.controls.gamepad.also_presses",
-                                           {{"button", PadInputLabel(bindings[n][k], type)}, {"others", others}});
+                                           {{"button", platform::GamepadInputLabel(bindings[n][k], type)}, {"others", others}});
                     }
                     if (!shared.empty())
                     {
@@ -11987,7 +11865,7 @@ private:
         draw->AddCircleFilled(dot, Dp(6), Col(color::accent_hi));
         const std::string centre = recenter_binding[0] != platform::kGamepadNone
             ? texts::T("settings.controls.gamepad.gyro_preview.button_centres",
-                       {{"button", PadInputLabel(recenter_binding[0], SDL_GetGamepadType(pad))}})
+                       {{"button", platform::GamepadInputLabel(recenter_binding[0], SDL_GetGamepadType(pad))}})
             : std::string(texts::T("settings.controls.gamepad.gyro_preview.click_centres"));
         TextWrappedColored(fonts.caption, color::muted,
                            (texts::T("settings.controls.gamepad.gyro_preview.turn", {{"name", name}}) + " " + centre)
@@ -12140,7 +12018,7 @@ private:
             const float mark = bottom - (bottom - top) * profile.trigger_press / 100.0f;
             draw->AddRectFilled({left - Dp(4), mark - Dp(1)}, {left + bar_w + Dp(4), mark + Dp(1)}, Col(color::accent_hi));
             draw->AddRect({left, top}, {left + bar_w, bottom}, Col(color::border), Dp(6), 0, Dp(1.5f));
-            const auto name = PadInputLabel(platform::kGamepadTriggerBase + which, SDL_GetGamepadType(pad));
+            const auto name = platform::GamepadInputLabel(platform::kGamepadTriggerBase + which, SDL_GetGamepadType(pad));
             centred(left + bar_w * 0.5f, origin.y + radius * 2 + Dp(6), fonts.caption, color::muted, name);
             centred(left + bar_w * 0.5f, origin.y + radius * 2 + Dp(22), fonts.caption,
                     pressed ? color::accent : color::dim,

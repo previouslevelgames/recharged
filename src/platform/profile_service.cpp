@@ -1134,6 +1134,7 @@ OwnStanding ProfileService::WfcOwnStanding(unsigned profile_id)
     const auto key = Base64Decode(answer.body["ranked_ticket"]["key"].Text());
     if (ticket && key && ticket->size() == kRankedTicketBytes && key->size() == kRankedTicketKeyBytes)
         own.ticket = SignedRankedTicket{*ticket, *key};
+    own.needs_site_profile = answer.body["ranked_blocked"].Text() == "mariostrikers_profile";
     return own;
 }
 

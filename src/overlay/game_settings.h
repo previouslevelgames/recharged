@@ -1,5 +1,7 @@
 #pragma once
 
+#include "bootstrap/gamepad_actions.h"
+#include "bootstrap/key_actions.h"
 #include "bootstrap/sound_groups.h"
 
 #include <array>
@@ -57,6 +59,95 @@ struct GameSettingsModel
     bool sensor_bar_top = false; // the sensor bar above the screen (from the next start)
     int ir_sensitivity = 3;     // the Wii Remotes' pointer, 1-5 (from the next start)
     int speaker_volume = 70;    // the Wii Remotes' speakers, 0-100 % (0 off)
+    // The players (controls.player1-4): by player, the controller that plays
+    // as them now; the controllers to choose from (keyboard & mouse, the
+    // connected Wii Remotes and gamepads, the lineup's that are not
+    // connected); whether they can change now (not in a watcher, nor while a
+    // network match runs).
+    struct Controller
+    {
+        // What it is (its picture).
+        enum class Kind { Keyboard, Remote, Nunchuk, Gamepad, Off };
+        std::string id;     // "keyboard", a Wii Remote id, "gamepad1"-"gamepad4", "off"
+        std::string name;   // as shown ("Wii Remote (DolphinBar slot 1) + Nunchuk")
+        std::string about;  // a line about it: not connected, its battery
+        bool connected = true;
+        Kind kind = Kind::Off;
+        int battery = -1;   // percent; -1: none known
+    };
+    bool players_live = false;
+    std::array<Controller, 4> players;
+    std::vector<Controller> controllers;
+    // Bluetooth (Windows, where the game connects and pairs Wii Remotes
+    // itself; elsewhere the system does): offered, an adapter found,
+    // continuous scanning (controls.bluetooth_search), a Sync or
+    // Reset running, and the latest result.
+    bool bluetooth = false;
+    bool bluetooth_system = false; // the system pairs them (Linux, macOS)
+    bool bluetooth_adapter = true;
+    bool bluetooth_scanning = true;
+    bool bluetooth_syncing = false, bluetooth_resetting = false;
+    std::string bluetooth_result;
+    // The keyboard & mouse keys ([keyboard]): by action (kKeyActions' order),
+    // the names of its one or two keys ("" for none); the action and the key
+    // (0 or 1) that wait for a new key (-1: none); whether they are the
+    // defaults; what the latest key pressed did.
+    std::array<std::array<std::string, 2>, KeyActionCount> keys{};
+    int key_waiting_action = -1;
+    int key_waiting_slot = -1;
+    bool keys_default = true;
+    std::string keys_result;
+    // The gamepads' profiles (controls.gamepad1_profile-gamepad4_profile and
+    // [gamepad_profileN]), by gamepad number: shown when it is connected or
+    // a player of the lineup; its controller; the profiles to choose from
+    // (the built-in ones first) and the one it plays with, which is built in
+    // (a change makes an own copy) or not; that profile's sticks
+    // (GamepadSticks), dead zones and trigger press point (percent), real
+    // Nunchuk stick, gyro pointer and speed; whether the pad has a gyro.
+    struct Gamepad
+    {
+        bool shown = false;
+        bool connected = false;
+        std::string controller;
+        std::vector<std::string> profiles;
+        int profile = 0;
+        std::string profile_name;
+        bool builtin = true;
+        int sticks = 0;
+        int inner_deadzone = 15, outer_deadzone = 71, trigger_press = 50;
+        bool octagon_stick = false;
+        bool gyro_pointer = false;
+        int gyro_speed = 100;
+        bool gyro = false;
+        // Its BUTTONS pages: each action's inputs (kGamepadActions; up to
+        // three, as this kind of controller names them) and what else they
+        // press ("RT also presses B", empty: nothing).
+        std::array<std::vector<std::string>, GamepadActionCount> inputs{};
+        std::array<std::string, GamepadActionCount> shared{};
+        // Its sticks and triggers now (the page's test, while it is
+        // connected), as the launcher's dead-zone preview shows them.
+        struct Stick
+        {
+            enum class Role { Unused, Buttons, Nunchuk, Pointer, NunchukPointer };
+            Role role = Role::Unused;
+            bool octagon = false; // the Nunchuk stick in a real Nunchuk's gate
+            float dead = 0;       // then the game's dead band along each axis, a fraction of the gate
+            float x = 0, y = 0;   // where it is: -1..1, y down (in the gate for an octagon)
+            float pushed = 0;     // how far the game reads it, 0..1 (after the dead zones)
+        };
+        struct Trigger
+        {
+            std::string name; // as this controller names it (LT, ZL, L2)
+            float travel = 0; // 0..1
+            bool pressed = false;
+        };
+        std::array<Stick, 2> sticks_now{};
+        std::array<Trigger, 2> triggers_now{};
+    };
+    std::array<Gamepad, 4> gamepads{};
+    std::string gamepads_result; // what the latest change did (a copy made, no room for one, a new button)
+    // The gamepad, action and input (0-2) waiting for a press (-1: none).
+    int pad_waiting = -1, pad_waiting_action = -1, pad_waiting_input = -1;
     // Discord: the game shown on the player's profile (builds with a Discord application).
     bool discord_available = false;
     bool discord_status = true;
@@ -126,6 +217,26 @@ enum class GameSetting
     SensorBar,         // value: 0 below the screen, 1 above it
     IrSensitivity,     // value: 1-5
     SpeakerVolume,     // value: 0-100
+    Player,            // group: the player (0-3); value: the index in controllers, -1 off
+    BluetoothScanning,
+    BluetoothRefresh,
+    BluetoothSync,
+    BluetoothReset,
+    KeyWait,           // group: the action (kKeyActions); value: its key, 0 or 1, waits for a new one (-1: no more)
+    KeyRemove,         // group: the action; its second key goes
+    ResetKeys,
+    // The GAMEPAD pages; group: the gamepad (0-3).
+    PadProfile,        // value: the index in Gamepad::profiles
+    PadSticks,         // value: GamepadSticks (0 split, 1 swapped, 2 shared)
+    PadOctagon,
+    PadInnerDeadzone,  // value: percent
+    PadOuterDeadzone,  // value: percent
+    PadTriggerPress,   // value: percent
+    PadGyro,
+    PadGyroSpeed,      // value: percent
+    // The BUTTONS pages; group: gamepad * kPadActionGroup + action.
+    PadButtonWait,     // value: the input (0-2) that waits for a press (-1: no more)
+    PadButtonRemove,   // the action's last input goes
     DiscordStatus,
     TrainingItem,      // value: the kTrainingItems index
     TrainingFielders,  // value: 0-4
@@ -138,6 +249,9 @@ enum class GameSetting
 // recharged.ini has them (display.fps_overlay_corner, display.frame_rate).
 inline constexpr const char* kPerformanceCorners[] = {"top-left", "top-right", "bottom-left", "bottom-right"};
 inline constexpr const char* kFrameRates[] = {"original", "display", "30", "60", "120", "144", "unlimited"};
+
+// PadButtonWait/PadButtonRemove's group: the gamepad times this plus the action.
+inline constexpr int kPadActionGroup = 32;
 
 // A setting changed on the page; switches carry their new state in `value` (0 or 1).
 // `live`: a slider being dragged: applied now, saved once it is let go.

@@ -1,0 +1,77 @@
+Subject: Map the audio driver hint and SDL_GetCurrentAudioDriver
+Upstream-base: fbe120f5020f8bdcb9cbf5ae28d9859b29781119
+
+Recharged opens SDL's dummy audio driver when a PC has no sound output and
+checks which driver started. SDL2 has both: the hint is named SDL_AUDIODRIVER
+there, and SDL_GetCurrentAudioDriver gives the same answer as SDL3's.
+
+diff --git a/README.md b/README.md
+index 070bd39..41abf9b 100644
+--- a/README.md
++++ b/README.md
+@@ -59,6 +59,8 @@ exist.
+ - On Switch, `SDL_GetPreferredLocales` gives the console's language unless
+   `SDL_HINT_PREFERRED_LOCALES` is set.
+ - `SDL_GetClipboardText` is SDL2's. On Switch, which has no clipboard, it gives an empty string.
++- `SDL_HINT_AUDIO_DRIVER` sets SDL2's `SDL_AUDIODRIVER` hint, and `SDL_GetCurrentAudioDriver` is
++  SDL2's: driver names are SDL2's. On Switch the only one is `switch`.
+ - On Switch, `SDL_GetBasePath` is the folder of the running `.nro`, taken from the `sdmc:/` path the
+   Homebrew Menu passes as `argv[0]`. Without such a path it is SDL2's answer, which on Switch is
+   none.
+diff --git a/include/SDL3/SDL.h b/include/SDL3/SDL.h
+index c48ab11..f072792 100644
+--- a/include/SDL3/SDL.h
++++ b/include/SDL3/SDL.h
+@@ -639,6 +639,7 @@ enum {
+ #define SDL_HINT_VIDEO_WAYLAND_MODE_SCALING S3_HINT_VIDEO_WAYLAND_MODE_SCALING
+ #define SDL_HINT_PREFERRED_LOCALES S3_HINT_PREFERRED_LOCALES
+ #define SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES S3_HINT_AUDIO_DEVICE_SAMPLE_FRAMES
++#define SDL_HINT_AUDIO_DRIVER S3_HINT_AUDIO_DRIVER
+ #define SDL_HINT_AUTO_UPDATE_JOYSTICKS S3_HINT_AUTO_UPDATE_JOYSTICKS
+ #define SDL_HintPriority S3_HintPriority
+ #define SDL_HINT_DEFAULT S3_HINT_DEFAULT
+@@ -1304,6 +1305,7 @@ enum {
+ #define SDL_AudioStreamDataCompleteCallback S3_AudioStreamDataCompleteCallback
+ #define SDL_CreateAudioStream S3_CreateAudioStream
+ #define SDL_OpenAudioDeviceStream S3_OpenAudioDeviceStream
++#define SDL_GetCurrentAudioDriver S3_GetCurrentAudioDriver
+ #define SDL_GetAudioStreamDevice S3_GetAudioStreamDevice
+ #define SDL_PauseAudioStreamDevice S3_PauseAudioStreamDevice
+ #define SDL_ResumeAudioStreamDevice S3_ResumeAudioStreamDevice
+diff --git a/include/SDL3/s3_defs.h b/include/SDL3/s3_defs.h
+index 8b19dc0..dd41848 100644
+--- a/include/SDL3/s3_defs.h
++++ b/include/SDL3/s3_defs.h
+@@ -171,6 +171,8 @@ extern bool S3_SetAppMetadataProperty(const char* name, const char* value);
+ #define S3_HINT_VIDEO_WAYLAND_MODE_SCALING "SDL_VIDEO_WAYLAND_MODE_SCALING"
+ #define S3_HINT_PREFERRED_LOCALES "SDL_PREFERRED_LOCALES"
+ #define S3_HINT_AUDIO_DEVICE_SAMPLE_FRAMES "SDL_AUDIO_DEVICE_SAMPLE_FRAMES"
++// SDL2's name for SDL3's SDL_AUDIO_DRIVER, so SDL2's audio start reads it.
++#define S3_HINT_AUDIO_DRIVER "SDL_AUDIODRIVER"
+ #define S3_HINT_AUTO_UPDATE_JOYSTICKS "SDL_AUTO_UPDATE_JOYSTICKS"
+ 
+ typedef enum S3_HintPriority {
+@@ -1356,6 +1358,7 @@ typedef void(S3_CALL* S3_AudioStreamDataCompleteCallback)(void* userdata, const
+ 
+ extern S3_AudioStream* S3_CreateAudioStream(const S3_AudioSpec* src_spec, const S3_AudioSpec* dst_spec);
+ extern S3_AudioStream* S3_OpenAudioDeviceStream(S3_AudioDeviceID devid, const S3_AudioSpec* spec, S3_AudioStreamCallback callback, void* userdata);
++extern const char* S3_GetCurrentAudioDriver(void);
+ extern S3_AudioDeviceID S3_GetAudioStreamDevice(S3_AudioStream* stream);
+ extern bool S3_PauseAudioStreamDevice(S3_AudioStream* stream);
+ extern bool S3_ResumeAudioStreamDevice(S3_AudioStream* stream);
+diff --git a/src/s3_audio.c b/src/s3_audio.c
+index b48f6e1..5645c1d 100644
+--- a/src/s3_audio.c
++++ b/src/s3_audio.c
+@@ -1454,6 +1454,11 @@ S3_AudioStream* S3_OpenAudioDeviceStream(S3_AudioDeviceID devid, const S3_AudioS
+     return stream;
+ }
+ 
++const char* S3_GetCurrentAudioDriver(void)
++{
++    return SDL_GetCurrentAudioDriver();
++}
++
+ S3_AudioDeviceID S3_GetAudioStreamDevice(S3_AudioStream* stream)
+ {
+     if (stream == NULL) {

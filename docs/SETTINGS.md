@@ -226,22 +226,25 @@ extensions are not supported.
 
 - **DolphinBar:** press SYNC on the bar, then SYNC under the Remote's battery
   cover.
-- **Bluetooth on Windows:** the launcher's **Controls** page connects and
-  pairs Remotes itself, without the Windows Bluetooth settings:
+- **Bluetooth on Windows:** the launcher's **Controls** page and the game's
+  **Settings → Controls → Bluetooth** connect and pair Remotes themselves,
+  without the Windows Bluetooth settings:
   - **Sync** pairs a Remote for good, as on a Wii: press Sync, then the red
     SYNC button under the Remote's battery cover. From then on any button
     connects it, in the launcher and in the game. Sync ends once it has found
     a Remote, after at most about 12 s.
   - **Continuous scanning** (`[controls] bluetooth_search`, on by default)
-    searches while the Controls page is open, and during a game while a
-    player's Remote has dropped out. A Remote whose red SYNC button you press
-    is paired for good, as with Sync; one you press 1+2 on is only connected,
-    until it turns off. **Refresh** searches once.
-  - The launcher's status bar says whether a Remote was paired or only
-    connected.
-  - **Reset** forgets every Wii Remote Windows remembers, for one that no
-    longer connects (for example after it was synced with a Wii again); sync
-    it again afterwards.
+    searches while the launcher's Controls page or the game's Bluetooth page
+    is open, and during a game while a player's Remote has dropped out. A
+    Remote whose red SYNC button you press is paired for good, as with Sync;
+    one you press 1+2 on is only connected, until it turns off. **Refresh**
+    (**Search once** in the game) searches once.
+  - The launcher's status bar and the game's Bluetooth page say whether a
+    Remote was paired or only connected. A Remote that connects during a
+    game takes the next free player.
+  - **Reset** (**Forget paired Remotes** in the game) forgets every Wii
+    Remote Windows remembers, for one that no longer connects (for example
+    after it was synced with a Wii again); sync it again afterwards.
 
   Searching can briefly disturb other Bluetooth devices such as headphones.
 - **Bluetooth elsewhere:** press SYNC and connect "Nintendo RVL-CNT-01" in
@@ -276,17 +279,45 @@ connects again during a game.
 **Who plays** is set on the **Controls** page: each of players 1-4 is keyboard
 & mouse, a Wii Remote, a gamepad, or off (`controls.player1` to `player4`:
 `keyboard`, `remote1`-`remote4` for DolphinBar slots, `remote-<address>` for a
-Bluetooth Remote, `gamepad1`-`gamepad4`, `off`). Players fill in order.
-Controllers missing when the game starts are left out, and keyboard & mouse is
-player 1 when nobody is left. The page also shows each Remote's battery level.
+Bluetooth Remote, `gamepad1`-`gamepad4`, `off`). Players fill in order. The
+page also shows each Remote's battery level.
+
+**Switching controllers on during the game.** A controller of the lineup that
+is not connected when the game starts joins when it connects: the connected
+ones close up from player 1, the missing ones keep the players after them.
+While none is connected, keyboard & mouse plays as player 1 and hands it over
+when player 1's controller connects. The same happens when player 1's
+controller switches off or loses its connection during the game: 3 seconds
+later keyboard & mouse take over player 1 until it is back. A Wii Remote or
+gamepad that is not in the lineup takes the next free player when it
+connects, as on a Wii; that does not change the lineup.
+
+**Changing players in the game.** *Controls* in the game's **SETTINGS** lists
+players 1-4 with their controllers (also the ones that joined freely); choose
+a player to give them keyboard & mouse, a connected Wii Remote or gamepad, or
+**OFF**. A controller that already plays as another player swaps places with
+this player's, and the players close up by the same rule as at start. The
+change counts at once and is saved as the lineup. A controller that is
+connected but no longer in the lineup sits out until it connects again. The
+players cannot change during a network match.
 
 **Keys and gamepad profiles.** The sliders button beside a player opens its
 keys (`[keyboard]`) or its gamepad profile (`[gamepad_profileN]`). Each action
 takes up to two keys, or up to three gamepad inputs; the middle and side mouse buttons (`Mouse Middle`,
 `Mouse 4`, `Mouse 5`) can take a key's place, while left and right click stay
-A and B. One gamepad input can press several actions at once (a press does
-all of them); the profile page marks it in orange. A gamepad profile also
-sets, for both sticks:
+A and B. The keys can also change in the game: *Controls* → **Buttons** →
+*Keyboard & mouse* lists the actions; choose one, then a key, and press the new
+key or mouse button. It counts at once and is saved; a left or right click
+stops waiting. One gamepad input can press several actions at once (a press does
+all of them); the profile page marks it in orange. In the game, *Controls* →
+**Buttons** → *Gamepad N* picks the gamepad's profile and changes its sticks,
+dead zones, trigger press point and gyro pointer, with its sticks and triggers
+shown live (while that page shows, they press and steer nothing; its D-pad and
+buttons work the page), and under *Buttons* which
+gamepad inputs press each Wii button: choose one, then press the new input on
+that gamepad (it waits ten seconds; meanwhile that gamepad presses nothing
+else). Renaming or deleting profiles stays in the launcher. A gamepad profile
+also sets, for both sticks:
 
 - **Inner dead zone** (`inner_deadzone`, 0-30 %, default 15): the stick rests
   until it is tilted this far. Raise it if a worn stick drifts.
@@ -395,9 +426,9 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   **SETTINGS**: *Display* (fullscreen, the picture's shape and style, the 3D
   resolution, Performance mode, VSync, the frame rate, the performance
   numbers), *Sound* (master volume, mute, the sound levels, the challenge
-  sound), *Controls* (rumble, the HUD at kickoff, the mouse pointer, the Wii
-  Remote settings) and *Advanced* (the Discord status, the launcher, the
-  graphics API and card, the diagnostics).
+  sound), *Controls* (who plays as players 1-4, rumble, the HUD at kickoff,
+  the mouse pointer, the Wii Remote settings) and *Advanced* (the Discord
+  status, the launcher, the graphics API and card, the diagnostics).
 
 The D-pad, the arrow keys or the mouse pick an item, A or Enter presses it, − and
 + (Q and E) switch a page's categories, and B, Escape or Backspace go back a
@@ -406,7 +437,7 @@ gamepad's pointer stick or gyro (not a stick shared with the Nunchuk stick):
 the player's hand shows once it moves, and A presses what it points at; after
 the D-pad, A presses the lit item until the hand moves again. The mouse points
 only as in the game: for the keyboard & mouse player, or with **Mouse pointer**
-on for a controller playing alone (Settings → Controls, from the next start). When the game's menus first show
+on for a controller playing alone (Settings → Controls, at once). When the game's menus first show
 after the start, the top-left corner shows the menu's keys (F1 or HOME) for a
 few seconds, until you have opened the menu once (`panel_hint` in
 `[hotkeys]`; set it to `true` to see it again). A challenge you sent from the

@@ -72,6 +72,9 @@ public:
     // in the game, only for the keyboard & mouse player or, with
     // controls.mouse_pointer, beside a controller playing alone.
     bool MousePoints() const { return mousePoints_; }
+    // The players or controls.mouse_pointer changed while the pages are open:
+    // KeyboardChannel and MousePoints follow at once.
+    void PlayersChanged();
     // A player's hand on the pages: where their Wii Remote (or a gamepad's
     // pointer stick or gyro) points, in the overlay's surface pixels, as the
     // game would place its own. It shows once it moved since the pages opened

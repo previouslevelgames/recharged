@@ -65,9 +65,9 @@
       "remote_missing": "{{remote}}  (not connected)",
       "remote_nunchuk": "{{remote}} + Nunchuk",
       "swap": "{{device}}  (swap with player {{player}})",
-      "missing_tooltip": "Not connected. Connect it before you start the game.",
+      "missing_tooltip": "Not connected. It joins when it connects, also during the game.",
       "keys_tooltip": "Keyboard & mouse keys",
-      "drop_out_rule": "Controllers that are not connected when the game starts drop out. With nobody left, keyboard & mouse plays as player 1.",
+      "drop_out_rule": "A controller that is not connected joins as its player when it connects, also during the game. Until one is there, keyboard & mouse plays as player 1. Controllers not listed here take the next free player.",
       "access": {
         "name": "Wii Remote access",
         "udev": "A Wii Remote is connected, but this user can't open it. Install the udev rule (copy the commands, run them in a terminal), then turn the remote off and on.",
