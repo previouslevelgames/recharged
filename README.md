@@ -5,7 +5,8 @@
 [![License CC0 1.0](https://img.shields.io/badge/license-CC0%201.0-lightgrey)](LICENSE)
 
 **Mario Strikers Charged on your PC.** Recharged is a native port of the Wii
-game for Windows, Linux, macOS and Steam Deck. It is not an emulator: the
+game for Windows, Linux, macOS and Steam Deck, and a homebrew version for
+Nintendo Switch consoles with custom firmware. It is not an emulator: the
 game's own code, reconstructed by
 [mscharged-decomp](https://github.com/yannicksuter/mscharged-decomp), is
 compiled into a PC program, and Recharged provides what the Wii used to:
@@ -30,25 +31,30 @@ then download the package named below it:
 
 <table>
 <tr>
-<td align="center" width="25%">
+<td align="center" width="20%">
 <a href="https://github.com/previouslevelgames/recharged/releases/latest"><img alt="Download for Windows" src="https://img.shields.io/github/v/release/previouslevelgames/recharged?style=for-the-badge&label=Windows&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&labelColor=0078D4&color=005A9E"></a><br>
 Windows 10 / 11, x64<br>
 <code>windows-x86_64.zip</code>
 </td>
-<td align="center" width="25%">
+<td align="center" width="20%">
 <a href="https://github.com/previouslevelgames/recharged/releases/latest"><img alt="Download for Linux" src="https://img.shields.io/github/v/release/previouslevelgames/recharged?style=for-the-badge&label=Linux&logo=linux&logoColor=black&labelColor=FCC624&color=1F1F1F"></a><br>
 Linux x86_64, Vulkan<br>
 <code>linux-x86_64.tar.gz</code>
 </td>
-<td align="center" width="25%">
+<td align="center" width="20%">
 <a href="https://github.com/previouslevelgames/recharged/releases/latest"><img alt="Download for Steam Deck" src="https://img.shields.io/github/v/release/previouslevelgames/recharged?style=for-the-badge&label=Steam%20Deck&logo=steam&logoColor=white&labelColor=1A9FFF&color=0B6FC0"></a><br>
 SteamOS 3.7+, see the <a href="docs/STEAM_DECK.md">guide</a><br>
 <code>steamdeck-x86_64.tar.gz</code>
 </td>
-<td align="center" width="25%">
+<td align="center" width="20%">
 <a href="https://github.com/previouslevelgames/recharged/releases/latest"><img alt="Download for macOS" src="https://img.shields.io/github/v/release/previouslevelgames/recharged?style=for-the-badge&label=macOS&logo=apple&logoColor=white&labelColor=000000&color=3A3A3C"></a><br>
 macOS 15+, Apple Silicon and Intel<br>
 <code>macos-universal.dmg</code>
+</td>
+<td align="center" width="20%">
+<a href="https://github.com/previouslevelgames/recharged/releases/latest"><img alt="Download for Nintendo Switch" src="https://img.shields.io/github/v/release/previouslevelgames/recharged?style=for-the-badge&label=Switch&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTTQgNWgxNmE0IDQgMCAwIDEgNCA0djZhNCA0IDAgMCAxLTQgNEg0YTQgNCAwIDAgMS00LTRWOWE0IDQgMCAwIDEgNC00ek03LjUgOGg5djhoLTl6TTIuOCAxMC41YTEuMyAxLjMgMCAxIDAgMi42IDBhMS4zIDEuMyAwIDEgMC0yLjYgMHpNMTguNiAxMy41YTEuMyAxLjMgMCAxIDAgMi42IDBhMS4zIDEuMyAwIDEgMC0yLjYgMHoiLz48L3N2Zz4=&labelColor=E60012&color=9E0010"></a><br>
+Homebrew, custom firmware, see the <a href="docs/SWITCH.md">guide</a><br>
+<code>switch-aarch64.zip</code>
 </td>
 </tr>
 </table>
@@ -58,6 +64,8 @@ macOS 15+, Apple Silicon and Intel<br>
 2. Start `recharged` (`recharged.exe` on Windows). On a Mac, start it the first
    time from *Applications → Recharged → Recharged.app* in Finder.
 3. In the launcher, add the folder with your game image and press **Play**.
+
+On a Switch, follow the [Switch guide](docs/SWITCH.md) instead.
 
 **New to Recharged?** The
 [Recharged guide on MarioStrikers.gg](https://mariostrikers.gg/msc-recharged-guide#guide-welcome)
@@ -112,8 +120,7 @@ the details.
 - **Optional tweaks** such as skipping the intro or unlocking everything, fixes
   for five bugs of the original game, and Dolphin texture packs.
 - **Steam Deck** support ([guide](docs/STEAM_DECK.md)), and a homebrew version
-  in development for Switch consoles with custom firmware
-  ([guide](docs/SWITCH.md)).
+  for Switch consoles with custom firmware ([guide](docs/SWITCH.md)).
 
 <table>
 <tr>

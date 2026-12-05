@@ -254,11 +254,23 @@ int main(int argc, char** argv) {
         owner = std::this_thread::get_id();
         owner_context = OSGetCurrentContext();
         if (argc==2 && std::strcmp(argv[1], "--bad-driver")==0) {
-            bool failed=false;
-            try { AIInit(nullptr); } catch(const std::runtime_error&) { failed=true; }
-            Check(failed && !AICheckInit() && !SDL_WasInit(SDL_INIT_AUDIO),
-                  "device failure fabricated initialization or leaked audio reference");
-            std::cout << "native AI failure checks=" << checks << '\n';
+            // No sound output on the PC (#204): AIInit opens SDL's silent dummy
+            // device, which still consumes the source PCM at its rate.
+            Check(!SDL_InitSubSystem(SDL_INIT_AUDIO), "the fixture's audio driver unexpectedly exists");
+            AIInit(nullptr);
+            const char* driver = SDL_GetCurrentAudioDriver();
+            Check(AICheckInit() && driver && std::strcmp(driver, "dummy")==0,
+                  "a missing sound output did not open the silent device");
+            const char* hint = SDL_GetHint(SDL_HINT_AUDIO_DRIVER);
+            Check(hint && std::strcmp(hint, "dummy")!=0, "the silent device's driver hint was left set");
+            AIInitDMA(reinterpret_cast<std::uintptr_t>(first.data()), sizeof(first));
+            AIStartDMA();
+            Await([&]{ ServiceNativeAI(); return GetNativeAIStatus().consumed_blocks >= 8; },
+                  "the silent device did not consume the source PCM");
+            AIStopDMA();
+            ShutdownNativeAI();
+            Check(!AICheckInit() && !SDL_WasInit(SDL_INIT_AUDIO), "the silent device leaked its audio reference");
+            std::cout << "native AI silent-device checks=" << checks << '\n';
             return 0;
         }
         if(argc != 3) throw std::invalid_argument("native_ai_tests PCM_FILE FNV1A64");

@@ -668,6 +668,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -709,24 +710,35 @@ jobs:
           test "$(ls *.dmg | wc -l)" -eq 1
           sha256sum *.tar.gz *.zip *.dmg > SHA256SUMS
           cat SHA256SUMS
-      # Generated notes, then a short pointer for players who land on the
-      # release page without the port (the launcher shows the notes too).
+      # The release pull request's title without "Release " and its description
+      # become the draft's title and notes (the launcher shows the notes): the
+      # latest merged pull request into stable titled "Release <version> – ...".
+      # Without one, GitHub's generated notes. The release stays a draft:
+      # publishing it, and with that making it the latest release, is manual.
       - name: Draft the release
         if: steps.version.outputs.draft == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="v$VERSION" \
-            -f target_commitish="$GITHUB_SHA" --jq .body > notes.md
-          url="https://github.com/$GITHUB_REPOSITORY/blob/stable/docs"
-          cat >> notes.md <<EOF
-
-          ---
-
-          **New here?** Download the package for your system below, unpack it into a folder of its own and start \`recharged\`. On a Mac, open the \`macos-universal.dmg\` disk image and drag the Recharged folder to Applications. You need your own Mario Strikers Charged disc image (USA R4QE01 revision 1, or Europe R4QP01 revision 1 or 2; ISO or RVZ); no game files are included. Guides: [install]($url/INSTALL.md), [Steam Deck]($url/STEAM_DECK.md), [troubleshooting]($url/TROUBLESHOOTING.md).
-          EOF
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --base stable --state merged --limit 100 \
+            --json number,title,mergedAt --jq '[.[] | select((.title | startswith("Release " + env.VERSION + " "))
+              or .title == "Release " + env.VERSION)] | sort_by(.mergedAt) | last | .number // empty')
+          if [ -n "$pr" ]; then
+            title=$(gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json title --jq '.title | sub("^Release "; "")')
+            # Line ends as GitHub's editor saves them, and the test builds' hide line.
+            gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json body --jq .body | tr -d '\r' \
+              | { grep -vix '[[:space:]]*<!-- launcher: hide -->[[:space:]]*' || true; } > notes.md
+          fi
+          if [ -z "$pr" ] || ! grep -q '[^[:space:]]' notes.md; then
+            echo "::warning::No merged pull request titled \"Release $VERSION – ...\" with a description; the draft gets generated notes."
+            title="Recharged $VERSION"
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="v$VERSION" \
+              -f target_commitish="$GITHUB_SHA" --jq .body > notes.md
+          else
+            echo "Title and notes from pull request #$pr: $title"
+          fi
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-            --title "Recharged $VERSION" --notes-file notes.md \
+            --title "$title" --notes-file notes.md \
             release/*.tar.gz release/*.zip release/*.dmg release/SHA256SUMS
 
   test-build:
