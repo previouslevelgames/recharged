@@ -3673,8 +3673,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 };
                 break;
             case GameSetting::MousePointer:
-                // From the next start: the players are fixed at start.
                 launch.settings.mouse_pointer=on;
+                if(!watcher) mscharged::platform::SetNativeMousePointer(on);
+                if(menuInput) menuInput->PlayersChanged();
                 save=[on](mscharged::Settings& s) { s.mouse_pointer=on; };
                 break;
             case GameSetting::ShowHud: {
@@ -3717,6 +3718,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 const auto lineup=mscharged::platform::ChoosePlayer(mscharged::platform::GetNativePlayers().players,
                     change.group,device);
                 if(!mscharged::platform::SetNativePlayers(lineup)) break;
+                if(menuInput) menuInput->PlayersChanged();
                 launch.settings.players=lineup;
                 save=[lineup](mscharged::Settings& s) { s.players=lineup; };
                 break;

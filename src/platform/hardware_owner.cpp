@@ -92,17 +92,20 @@ Placement Place(const mscharged::platform::NativePlayers& players, const mscharg
     desktop.nunchuk = profile.nunchuk;
     desktop.share_mouse_with_remotes = profile.share_mouse_with_remotes;
     desktop.keyboard_channel = keyboard;
-    desktop.mouse_player_channel = -1;
+    desktop.mouse_player_channel = desktop.mouse_after_stand_in = -1;
+    // The mouse points beside a controller only for a single player 1 on it,
+    // also once it ends keyboard & mouse's stand-in.
+    int playing = int(placement.remotes.size());
+    for (const int channel : pads) playing += channel >= 0;
+    const bool mouse_beside = players.mouse_with_controller && playing == 1;
     if (keyboard < 0) {
         desktop.keyboard = desktop.mouse = desktop.nunchuk = desktop.share_mouse_with_remotes = false;
-        // Only for a single player 1 on a controller.
-        int playing = int(placement.remotes.size());
-        for (const int channel : pads) playing += channel >= 0;
-        if (players.mouse_with_controller && playing == 1) {
+        if (mouse_beside) {
             desktop.mouse = true;
             desktop.mouse_player_channel = 0;
         }
-    }
+    } else if (desktop.keyboard_stands_in && mouse_beside)
+        desktop.mouse_after_stand_in = keyboard;
     desktop.gamepad_channels = pads;
     desktop.free_gamepads = players.free_join;
     desktop.gamepad_players = desktop.gamepads = players.free_join ||
@@ -551,6 +554,25 @@ bool SetNativePlayers(const std::array<std::string, 4>& lineup) {
     }
     SDL_Log("Players changed in the game: %s%s", text.c_str(),
         desktop.keyboard_stands_in ? "; keyboard & mouse play as player 1 until player 1's controller connects" : "");
+    return true;
+}
+
+bool SetNativeMousePointer(bool on) {
+    auto& state = State();
+    if (!OnOwnerThread(state) || !state.players.fixed) return false;
+    state.players.mouse_with_controller = on;
+    // As Place: beside a single player on a controller (the players now,
+    // also those who joined freely), unless keyboard & mouse play.
+    const auto now = GetNativePlayers();
+    int channel = -1, playing = 0;
+    bool keyboard = false;
+    for (std::size_t n = 0; n < 4; ++n) {
+        if (now.players[n] == "off") continue;
+        if (now.players[n] == "keyboard") keyboard = true;
+        else if (++playing == 1) channel = int(n);
+    }
+    SetDesktopMousePlayer(on && !keyboard && playing == 1 ? channel : -1);
+    SDL_Log("Mouse pointer beside a controller: %s", on ? "on" : "off");
     return true;
 }
 

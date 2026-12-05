@@ -435,7 +435,7 @@ gamepad's pointer stick or gyro (not a stick shared with the Nunchuk stick):
 the player's hand shows once it moves, and A presses what it points at; after
 the D-pad, A presses the lit item until the hand moves again. The mouse points
 only as in the game: for the keyboard & mouse player, or with **Mouse pointer**
-on for a controller playing alone (Settings → Controls, from the next start). When the game's menus first show
+on for a controller playing alone (Settings → Controls, at once). When the game's menus first show
 after the start, the top-left corner shows the menu's keys (F1 or HOME) for a
 few seconds, until you have opened the menu once (`panel_hint` in
 `[hotkeys]`; set it to `true` to see it again). A challenge you sent from the
