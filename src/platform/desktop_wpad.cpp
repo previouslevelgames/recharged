@@ -264,9 +264,23 @@ void AttachKeyboard(State& state) {
 // The controller keyboard & mouse stood in for has joined on their channel.
 void EndKeyboardStandIn(State& state, const char* device) {
     Retire(state.keyboard);
-    std::lock_guard lock(state.mutex);
-    state.settings.keyboard_stands_in = false;
-    SDL_Log("%s connected: it is player %d instead of keyboard & mouse", device, state.settings.keyboard_channel + 1);
+    bool shared = false;
+    int mouse_player = -1;
+    {
+        std::lock_guard lock(state.mutex);
+        auto& settings = state.settings;
+        settings.keyboard_stands_in = false;
+        SDL_Log("%s connected: it is player %d instead of keyboard & mouse", device, settings.keyboard_channel + 1);
+        // Keyboard & mouse no longer play; with controls.mouse_pointer the
+        // mouse goes on pointing, for the controller now.
+        shared = settings.share_mouse_with_remotes;
+        settings.keyboard = settings.nunchuk = settings.share_mouse_with_remotes = false;
+        settings.mouse = settings.mouse_after_stand_in >= 0 && settings.pointer_projection != nullptr;
+        settings.mouse_player_channel = mouse_player = settings.mouse ? settings.mouse_after_stand_in : -1;
+        settings.mouse_after_stand_in = -1;
+    }
+    if (shared) mscharged::platform::SetNativeWpadSharedPointer(nullptr);
+    if (mouse_player >= 0) SDL_Log("The mouse also points for player %d (controls.mouse_pointer)", mouse_player + 1);
 }
 bool SDLCALL Watch(void*, SDL_Event* event) {
     auto& state = Get();
@@ -937,6 +951,26 @@ int DesktopKeyboardWpadChannel() {
     if (!state.ready || !state.keyboard) return -1;
     return GetNativeWpadChannel(state.keyboard->virtual_id);
 }
+void SetDesktopMousePlayer(int channel) {
+    auto& state = Get();
+    if (!state.ready) return;
+    RequireOwner();
+    if (channel < -1 || channel >= WPAD_MAX_CONTROLLERS)
+        throw std::invalid_argument("Mouse player outside Wii hardware ports");
+    if (!state.settings.pointer_projection) channel = -1;
+    const int before = state.settings.mouse_player_channel;
+    {
+        std::lock_guard lock(state.mutex);
+        auto& settings = state.settings;
+        settings.mouse_after_stand_in = settings.keyboard_stands_in ? channel : -1;
+        // Keyboard & mouse play (or stand in): the mouse is theirs.
+        if (state.keyboard) return;
+        settings.keyboard = settings.nunchuk = settings.share_mouse_with_remotes = false;
+        settings.mouse = channel >= 0;
+        settings.mouse_player_channel = channel;
+    }
+    if (before >= 0 && channel != before) mscharged::platform::SetNativeWpadMousePlayer(-1, nullptr, false, false);
+}
 bool DesktopMousePoints() {
     auto& state = Get();
     return state.ready && state.settings.mouse;
@@ -980,6 +1014,7 @@ void SetDesktopPlayers(const DesktopWpadSettings& players) {
         settings.share_mouse_with_remotes = players.share_mouse_with_remotes;
         settings.keyboard_channel = players.keyboard_channel;
         settings.mouse_player_channel = players.mouse_player_channel;
+        settings.mouse_after_stand_in = players.mouse_after_stand_in;
         settings.gamepads = settings.gamepads || players.gamepads;
         settings.gamepad_players = players.gamepad_players;
         settings.gamepad_channels = players.gamepad_channels;

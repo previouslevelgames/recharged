@@ -53,6 +53,10 @@ struct DesktopWpadSettings {
     // while it is in use (moving or a button held, then 3 s). -1: off.
     // Requires `mouse` without `keyboard`.
     int mouse_player_channel = -1;
+    // controls.mouse_pointer while keyboard & mouse stand in: once the
+    // controller joins on keyboard_channel and they stop playing, the mouse
+    // points for that player (mouse_player_channel). -1: it does not.
+    int mouse_after_stand_in = -1;
     // The game's KPAD calibrates the pointer for the sensor-bar position (the
     // USA build); the European build's KPAD does not, so the mouse and
     // gamepad pointers aim with its centre (see KpadPointerCentre).
@@ -104,7 +108,7 @@ void SetDesktopRumbleStrength(int percent);
 void SetDesktopKeys(const KeyBindings& keys);
 // The players changed while the game runs (the game's PLAYERS page; owner
 // thread): the player fields of `players` (keyboard, mouse, nunchuk,
-// share_mouse_with_remotes, keyboard_channel, mouse_player_channel,
+// share_mouse_with_remotes, keyboard_channel, mouse_player_channel, mouse_after_stand_in,
 // gamepad_players, gamepad_channels, keyboard_stands_in, free_gamepads) take
 // effect. Keyboard & mouse start or stop playing or take their new player;
 // each open gamepad takes its new player, and one without a player sits out
@@ -112,6 +116,11 @@ void SetDesktopKeys(const KeyBindings& keys);
 // or connects again. WPAD moves the devices whose player changed
 // (SetNativeWpadFixedChannel).
 void SetDesktopPlayers(const DesktopWpadSettings& players);
+// controls.mouse_pointer changed while the game runs (owner thread): the
+// mouse points for the controller on `channel` (-1: for none) while keyboard
+// & mouse do not play; while they stand in, once they stop. Nothing changes
+// while they play.
+void SetDesktopMousePlayer(int channel);
 // The open gamepads by gamepad number (owner thread): a pad that sits out is
 // connected with channel -1; a free pad plays on the channel WPAD gave it.
 struct DesktopGamepad {

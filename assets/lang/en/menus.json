@@ -219,7 +219,7 @@
     "show_hud": "HUD at kickoff",
     "show_hud_about": "Matches start with the scoreboard and markers shown. The HUD key still switches it.",
     "mouse_pointer": "Mouse pointer",
-    "mouse_pointer_about": "The mouse also points for a player 1 who plays alone, from the next start.",
+    "mouse_pointer_about": "The mouse also points for a player who plays alone on a Wii Remote or gamepad.",
     "wii_remote_caption": "WII REMOTE",
     "sensor_bar": "Sensor bar",
     "sensor_bar_about": "Where your sensor bar or DolphinBar sits, from the next start.",

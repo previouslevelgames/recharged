@@ -86,6 +86,10 @@ bool SetNativePlayers(const std::array<std::string, 4>& lineup);
 bool SetNativeKeys(const KeyBindings& keys);
 // The gamepads' profiles become `profiles` (the game's GAMEPAD pages), at once.
 bool SetNativeGamepadProfiles(const std::array<GamepadProfile, 4>& profiles);
+// controls.mouse_pointer changed (the game's CONTROLS page): the mouse also
+// points for a single player on a controller at once, or stops. False before
+// the input started, off its thread, or without a lineup (a watcher).
+bool SetNativeMousePointer(bool on);
 void ShutdownNativeHardwareInput();
 
 // After native SDL/SDK host setup, before loading the original source module.

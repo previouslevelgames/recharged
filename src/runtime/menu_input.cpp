@@ -224,6 +224,13 @@ void MenuInput::Capture(bool on)
     io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
 }
 
+void MenuInput::PlayersChanged()
+{
+    if (!pages_) return;
+    keyboardChannel_ = platform::DesktopKeyboardWpadChannel();
+    mousePoints_ = platform::DesktopMousePoints();
+}
+
 void MenuInput::OpenPages(int channel, bool pause)
 {
     if (pages_) return;

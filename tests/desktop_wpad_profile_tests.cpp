@@ -898,8 +898,62 @@ void MousePlayerCycle() {
     Until([&] { return Report().button == WPAD_BUTTON_B; }, "The gamepad stopped working beside the mouse");
     SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_EAST, false);
     Until([&] { return Report().button == 0; }, "Mouse or gamepad release kept a button");
+    // controls.mouse_pointer switched off and on again while the game runs.
+    mscharged::platform::SetDesktopMousePlayer(-1);
+    Check(!mscharged::platform::DesktopMousePoints(), "The mouse still pointed after it was switched off");
+    MouseButton(SDL_BUTTON_LEFT, true);
+    for (int n = 0; n != 5; ++n) { Service(); SDL_Delay(2); }
+    Check(Report().button == 0, "Left click pressed A after the mouse was switched off");
+    MouseButton(SDL_BUTTON_LEFT, false);
+    mscharged::platform::SetDesktopMousePlayer(0);
+    Check(mscharged::platform::DesktopMousePoints(), "The mouse did not point after it was switched on");
+    MouseButton(SDL_BUTTON_LEFT, true);
+    Until([&] { return Report().button == WPAD_BUTTON_A; }, "Left click did not press A after the mouse came back");
+    MouseButton(SDL_BUTTON_LEFT, false);
+    Until([&] { return Report().button == 0; }, "The mouse kept A");
     mscharged::platform::ShutdownDesktopWpad();
     WPADShutdown();
+}
+// controls.mouse_pointer switched on while keyboard & mouse stand in: once the
+// gamepad takes player 1, the mouse points and clicks for it.
+void LateGamepadMouseCycle() {
+    mscharged::platform::ConfigureWpadSDL({0,3,false,false});
+    mscharged::platform::DesktopWpadSettings settings{};
+    settings.keyboard = settings.mouse = true;
+    settings.pointer_projection = WholeWindow;
+    settings.keyboard_channel = 0;
+    settings.keyboard_stands_in = true;
+    settings.gamepads = settings.gamepad_players = true;
+    settings.gamepad_channels = {0, -1, -1, -1};
+    mscharged::platform::SetNativeWpadReservedChannels(0b1);
+    mscharged::platform::InitializeDesktopWpad(window, settings);
+    WPADInit();
+    Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    WPADDeviceType type{};
+    Until([&] { return WPADProbe(0, &type) == WPAD_ERR_OK; }, "Keyboard & mouse did not stand in as player 1");
+    mscharged::platform::SetDesktopMousePlayer(0);
+    Check(mscharged::platform::DesktopKeyboardWpadChannel() == 0, "The mouse pointer ended the stand-in");
+    {
+        GenericPad pad;
+        Until([&] { return mscharged::platform::DesktopKeyboardWpadChannel() == -1; },
+              "Keyboard & mouse did not hand player 1 to the late gamepad");
+        Until([&] { return WPADProbe(0, &type) == WPAD_ERR_OK && type == WPAD_DEV_FREESTYLE; },
+              "The late gamepad did not connect as player 1");
+        Check(mscharged::platform::DesktopMousePoints(), "The mouse stopped pointing with the gamepad");
+        Check(WPADSetDataFormat(0, WPAD_FMT_FS_BTN_ACC_DPD) == WPAD_ERR_OK, "Freestyle format was rejected");
+        const auto report = [] {
+            WPADFSStatus status{};
+            WPADRead(0, reinterpret_cast<WPADStatus*>(&status));
+            return status;
+        };
+        MouseButton(SDL_BUTTON_LEFT, true);
+        Until([&] { return report().button == WPAD_BUTTON_A; }, "Left click did not press the gamepad player's A");
+        MouseButton(SDL_BUTTON_LEFT, false);
+        Until([&] { return report().button == 0; }, "The mouse kept A");
+        mscharged::platform::ShutdownDesktopWpad();
+    }
+    WPADShutdown();
+    mscharged::platform::SetNativeWpadReservedChannels(0);
 }
 // Keyboard & mouse stand in as player 1 while its gamepad is not connected at
 // start; the gamepad takes player 1 when it connects (#168), and a pad without
@@ -908,7 +962,8 @@ void LateGamepadCycle() {
     using mscharged::platform::DesktopKeyboardWpadChannel;
     mscharged::platform::ConfigureWpadSDL({0,3,false,false});
     mscharged::platform::DesktopWpadSettings settings{};
-    settings.keyboard = true;
+    settings.keyboard = settings.mouse = true;
+    settings.pointer_projection = WholeWindow;
     settings.keyboard_channel = 0;
     settings.keyboard_stands_in = true;
     settings.gamepads = settings.gamepad_players = true;
@@ -929,6 +984,7 @@ void LateGamepadCycle() {
               "Keyboard & mouse did not hand player 1 to the late gamepad");
         Until([&] { return WPADProbe(0, &type) == WPAD_ERR_OK && type == WPAD_DEV_FREESTYLE; },
               "The late gamepad did not connect as player 1");
+        Check(!mscharged::platform::DesktopMousePoints(), "The mouse still pointed after keyboard & mouse stopped");
         Check(WPADSetDataFormat(0, WPAD_FMT_FS_BTN_ACC_DPD) == WPAD_ERR_OK, "Freestyle format was rejected");
         const auto report = [] {
             WPADFSStatus status{};
@@ -2027,6 +2083,7 @@ int main() {
         ControllerFamilyCycle();
         MousePlayerCycle();
         LateGamepadCycle();
+        LateGamepadMouseCycle();
         GamepadTestCycle();
         FreeGamepadCycle();
         LivePlayersCycle();
