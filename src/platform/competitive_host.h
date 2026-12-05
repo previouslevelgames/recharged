@@ -235,6 +235,11 @@ public:
     // its profile yet (the site hasn't answered, or a server before 1.3.17):
     // a RANKED draft outside a set would end at once.
     bool RankedTicketMissing();
+    // No ticket because mariostrikers.gg has no profile for the player's
+    // Discord account, which RANKED needs there (the login of their Discord
+    // sign-in never reached it): the launcher's next start or a new Discord
+    // sign-in makes it.
+    bool RankedNeedsSiteProfile();
 
     // A challenge to this player while the game is in its menus (not in a
     // match, not a set's game): what the host's card asks, or none.
@@ -379,6 +384,9 @@ private:
     std::optional<SignedRankedTicket> own_ticket_;
     unsigned own_ticket_version_ = 0, own_ticket_taken_ = 0;
     bool own_ticket_missing_said_ = false;
+    // The server's last answer: no ticket for want of a mariostrikers.gg
+    // profile (for own_elo_profile_).
+    bool own_needs_site_profile_ = false;
 
     // A set's game: the set, the module's stage of it (ChargedSetStage), the
     // series reports not out yet, whether the set was called off or its

@@ -479,6 +479,12 @@ bool CompetitiveHost::RankedTicketMissing()
     return login_profile_ && (!own_ticket_ || own_elo_profile_ != login_profile_);
 }
 
+bool CompetitiveHost::RankedNeedsSiteProfile()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return login_profile_ && own_elo_profile_ == login_profile_ && own_needs_site_profile_;
+}
+
 std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -994,11 +1000,13 @@ void CompetitiveHost::AskOwnElo(ProfileService& api, Clock::time_point now)
     }
     std::optional<std::int64_t> elo;
     std::optional<SignedRankedTicket> ticket;
+    bool needs_site_profile = false;
     try
     {
         auto own = api.WfcOwnStanding(profile);
         if (own.standing) elo = own.standing->elo;
         ticket = std::move(own.ticket);
+        needs_site_profile = own.needs_site_profile;
     }
     catch (const ProfileError& e)
     {
@@ -1017,16 +1025,21 @@ void CompetitiveHost::AskOwnElo(ProfileService& api, Clock::time_point now)
     {
         std::lock_guard<std::mutex> lock(mutex_);
         // Each ticket is newer than the last (its time): the game takes it.
-        // None now keeps the last one, which another profile's would not.
-        if (ticket || profile != own_elo_profile_)
+        // None now keeps the last one, which another profile's would not,
+        // nor a refusal for want of a mariostrikers.gg profile.
+        if (ticket || profile != own_elo_profile_ || (needs_site_profile && own_ticket_))
         {
             if (ticket && !own_ticket_) ticket_said = "RANKED drafts send the server's ticket of this ELO";
             if (ticket) own_ticket_missing_said_ = false;
             own_ticket_ = std::move(ticket);
             ++own_ticket_version_;
         }
-        // A RANKED draft needs one: asked again soon.
-        if (!own_ticket_ && ranked_on_)
+        if (needs_site_profile && !own_needs_site_profile_)
+            ticket_said = "RANKED has no ticket: mariostrikers.gg has no profile for this player's Discord account";
+        own_needs_site_profile_ = needs_site_profile;
+        // A RANKED draft needs one: asked again soon (not while the site has
+        // no profile, which a Discord login in the launcher makes).
+        if (!own_ticket_ && ranked_on_ && !needs_site_profile)
         {
             next_own_elo_ = std::min(next_own_elo_, now + kRankedAgain);
             if (!own_ticket_missing_said_) ticket_said = "RANKED has no ticket of this ELO from the server yet";

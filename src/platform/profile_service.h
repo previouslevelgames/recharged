@@ -76,11 +76,14 @@ struct SignedRankedTicket
 };
 
 // One of the signed-in player's own WFC profiles: their standing, and the
-// RANKED ticket of their ELO.
+// RANKED ticket of their ELO. A server from 1.3.20 gives no ticket to a
+// Discord player mariostrikers.gg has no profile for, which would not rate
+// their RANKED ("ranked_blocked": "mariostrikers_profile").
 struct OwnStanding
 {
     std::optional<MarioStrikersStanding> standing;
     std::optional<SignedRankedTicket> ticket;
+    bool needs_site_profile = false;
 };
 
 // How mariostrikers.gg shows a title of a look (title_style): its colour and
