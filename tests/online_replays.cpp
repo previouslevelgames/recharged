@@ -1090,6 +1090,26 @@ void Watching()
                     && error.find("four hours") != std::string::npos,
                 "a refused ticket says why: " + error);
     }
+
+    // No seat free (a Live page's ticket): its reason alone, and no second try.
+    {
+        std::atomic<int> asks{0};
+        FakeServer server([&](const Received&, bool) {
+            ++asks;
+            return Http(429, "{\"error\":\"all 50 seats of this game are taken\"}");
+        });
+        WatchTicket watch;
+        watch.match = 12;
+        watch.ticket = "00ff";
+        LiveWatch live(server.Address(), watch, nullptr);
+        int game = 0;
+        std::vector<std::uint8_t> got;
+        Require(!live.WaitForGame(5s, game, got, error) && live.Failed()
+                    && error.find("all 50 seats of this game are taken") != std::string::npos
+                    && error.find("HTTP") == std::string::npos,
+                "the seats taken say so: " + error);
+        Require(asks == 1, "asked once");
+    }
 }
 } // namespace
 
