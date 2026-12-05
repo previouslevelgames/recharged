@@ -286,9 +286,11 @@ page also shows each Remote's battery level.
 is not connected when the game starts joins when it connects: the connected
 ones close up from player 1, the missing ones keep the players after them.
 While none is connected, keyboard & mouse plays as player 1 and hands it over
-when player 1's controller connects. A Wii Remote or gamepad that is not in
-the lineup takes the next free player when it connects, as on a Wii; that
-does not change the lineup.
+when player 1's controller connects. The same happens when player 1's
+controller switches off or loses its connection during the game: 3 seconds
+later keyboard & mouse take over player 1 until it is back. A Wii Remote or
+gamepad that is not in the lineup takes the next free player when it
+connects, as on a Wii; that does not change the lineup.
 
 **Changing players in the game.** *Controls* in the game's **SETTINGS** lists
 players 1-4 with their controllers (also the ones that joined freely); choose

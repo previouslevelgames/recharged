@@ -47,6 +47,8 @@ struct Owner {
     mscharged::platform::DesktopWpadSettings keyboard_profile{};
     std::array<std::string, 4> by_channel{};
     bool live_players{};
+    // Since when nobody plays as player 1 (zero: someone does).
+    std::chrono::steady_clock::time_point player1_gone{};
 };
 Owner& State() { static Owner owner; return owner; }
 
@@ -119,6 +121,7 @@ void ClearInputState(Owner& state) {
     state.keyboard_profile = {};
     state.by_channel = {};
     state.live_players = false;
+    state.player1_gone = {};
     state.pending_power = 0;
     state.window = 0;
     state.stm = {};
@@ -246,6 +249,20 @@ void Service() {
             mscharged::platform::EndDesktopKeyboardStandIn("Wii Remote");
         mscharged::platform::ServiceDesktopWpad();
         mscharged::platform::ServiceWpadSDL();
+        // Player 1's controller left (or a dropout): after 3 s keyboard &
+        // mouse stand in as player 1 until a controller of player 1 joins,
+        // as at start, so that player 1 is always someone (the title screen
+        // and some menu buttons listen to player 1 only).
+        if (!state.live_players || !mscharged::platform::WpadSDLChannelEmpty(0))
+            state.player1_gone = {};
+        else if (state.player1_gone == std::chrono::steady_clock::time_point{})
+            state.player1_gone = now;
+        else if (now - state.player1_gone >= std::chrono::seconds(3)) {
+            state.player1_gone = {};
+            if (mscharged::platform::StartDesktopKeyboardStandIn(0, state.keyboard_profile))
+                SDL_Log("Player 1's controller left: keyboard & mouse play as player 1 until a controller of "
+                        "player 1 connects");
+        }
     }
     {
         std::lock_guard lock(state.latch);

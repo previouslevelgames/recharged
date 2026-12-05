@@ -59,6 +59,8 @@ bool GetNativeWpadCameraEnabled(std::uint32_t joystick_id);
 void SetNativeWpadFixedChannel(std::uint32_t joystick_id, int channel);
 void SetNativeWpadReservedChannels(std::uint32_t mask);
 std::size_t WpadSDLConnectedChannels();
+// The game's WPAD runs and no controller is connected on `channel` (player - 1).
+bool WpadSDLChannelEmpty(int channel);
 
 // Lend the desktop mouse camera to connected remotes without their own camera
 // source: SDL reports physical Wii Remotes without IR data. nullptr withdraws
