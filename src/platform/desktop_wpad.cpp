@@ -16,10 +16,13 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
+#include <vector>
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -62,6 +65,9 @@ struct Device {
     bool gyro = false, recenter_held = false, pointer_camera = false;
     // Stick directions bound like buttons, pressed as of this service.
     std::array<bool, mscharged::platform::GamepadStickDirectionCount> stick_held{};
+    // The GAMEPAD page tests it (SetDesktopGamepadTest): its sticks and
+    // triggers press, steer and point nothing.
+    bool tested = false;
     Clock::time_point last_service{};
     // This pad's [gamepadN] buttons and sticks.
     mscharged::platform::GamepadProfile profile{mscharged::platform::DefaultGamepadBindings()};
@@ -92,6 +98,16 @@ struct State {
     Clock::time_point mouse_used{};
     bool owns_background_hint{}, had_background_hint{};
     std::string background_hint;
+    // SetDesktopGamepadCapture: the pad waited on (-1: none), the pad kept
+    // quiet until its inputs are up (the one waited on, then the one that
+    // got its press), its inputs held as of the last service (once known),
+    // and the press the wait got.
+    int capture_slot = -1, quiet_slot = -1;
+    std::vector<mscharged::platform::GamepadInput> capture_held;
+    bool capture_known{};
+    std::optional<mscharged::platform::GamepadInput> captured;
+    // SetDesktopGamepadTest's pad (-1: none).
+    int test_slot = -1;
 };
 State& Get() { static State state; return state; }
 void Require(bool result, const char* operation);
@@ -475,13 +491,26 @@ void Report(Device& device, const std::array<bool, 11>& buttons, Clock::time_poi
     }
 }
 // Gamepad players: the pad is a Wii Remote with Nunchuk (see desktop_wpad.h).
+// Gamepad `index`'s profile; a built-in layout (Default, Classic 1.1) takes
+// the controller's own.
+void ApplyPadProfile(State& state, Device& pad, int index) {
+    pad.profile = state.settings.gamepad_profiles[std::size_t(index)];
+    if (pad.profile.follow_controller)
+        pad.profile = mscharged::platform::GamepadLayoutProfile(
+            mscharged::platform::GamepadFamilyOf(SDL_GetGamepadType(pad.input)), pad.profile.layout);
+}
+void StartPadGyro(State& state, Device& pad, int index);
 void AttachGamepadPlayer(State& state, Device& pad, int index) {
     pad.nunchuk_source = mscharged::platform::AttachNativeWpadNunchukSource(pad.virtual_id);
     if (state.settings.pointer_projection)
         pad.dpd_source = mscharged::platform::AttachNativeWpadDpdSource(pad.virtual_id);
     pad.channel = state.settings.gamepad_channels[index];
     mscharged::platform::SetNativeWpadFixedChannel(pad.virtual_id, pad.channel);
-    if (!pad.dpd_source.generation || !pad.profile.gyro_pointer) return;
+    StartPadGyro(state, pad, index);
+}
+// The gyro points (the profile's gyro_pointer) once the pad points.
+void StartPadGyro(State& state, Device& pad, int index) {
+    if (pad.gyro || !pad.dpd_source.generation || !pad.profile.gyro_pointer) return;
     // The gyro points when the pad has one; its accelerometer, when it has
     // one too, gives the room's vertical. Without a gyro the stick points.
     const char* name = SDL_GetGamepadName(pad.input);
@@ -499,6 +528,16 @@ void AttachGamepadPlayer(State& state, Device& pad, int index) {
     } else
         SDL_Log("Gamepad %d (%s) has no gyro: its stick moves the pointer", index + 1, name ? name : "controller");
 }
+void StopPadGyro(State& state, Device& pad) {
+    if (!pad.gyro) return;
+    {
+        std::lock_guard lock(state.mutex);
+        state.gyro_motion.erase(pad.input_id);
+    }
+    pad.gyro = false;
+    SDL_SetGamepadSensorEnabled(pad.input, SDL_SENSOR_GYRO, false);
+    SDL_SetGamepadSensorEnabled(pad.input, SDL_SENSOR_ACCEL, false);
+}
 // The stick of the Nunchuk stick or the pointer (the profile's sticks) after
 // the profile's dead zones; y down as SDL reports it. A real Nunchuk's stick
 // (octagon_stick) leaves its dead zones to the game.
@@ -513,13 +552,58 @@ mscharged::platform::StickTilt PadStick(const Device& pad, bool nunchuk) {
                                                  octagon ? 100 : pad.profile.outer_deadzone);
 }
 bool PadHeld(const Device& pad, std::size_t action) {
+    namespace mp = mscharged::platform;
     for (const auto input : pad.profile.bindings[action]) {
+        // A tested pad's buttons only (not its triggers or stick directions).
+        if (pad.tested && input >= mp::kGamepadTriggerBase) continue;
         if (mscharged::platform::IsGamepadStickDirection(input)) {
             if (pad.stick_held[std::size_t(input - mscharged::platform::kGamepadStickBase)]) return true;
         } else if (mscharged::platform::GamepadInputHeld(pad.input, input, pad.profile.trigger_press))
             return true;
     }
     return false;
+}
+// A BUTTONS page's wait for a press (SetDesktopGamepadCapture), once a
+// service: what the pad holds now (buttons, triggers past half their travel,
+// stick directions past half theirs), a new press of it while it waits, and
+// the quiet that lasts until everything is up again.
+void ServiceGamepadCapture(State& state, bool focused) {
+    namespace mp = mscharged::platform;
+    const int slot = state.capture_slot >= 0 ? state.capture_slot : state.quiet_slot;
+    if (slot < 0) return;
+    const auto& pad = state.pads[std::size_t(slot)];
+    if (!pad) {
+        state.capture_slot = state.quiet_slot = -1;
+        state.capture_held.clear();
+        state.capture_known = false;
+        return;
+    }
+    const auto had = [&](mp::GamepadInput input) {
+        return std::find(state.capture_held.begin(), state.capture_held.end(), input) != state.capture_held.end();
+    };
+    std::vector<mp::GamepadInput> held;
+    for (int button = 0; button < SDL_GAMEPAD_BUTTON_COUNT; ++button)
+        if (SDL_GetGamepadButton(pad->input, SDL_GamepadButton(button))) held.push_back(button);
+    for (const auto axis : {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER})
+        if (SDL_GetGamepadAxis(pad->input, axis) > mp::kGamepadTriggerPressed)
+            held.push_back(mp::kGamepadTriggerBase + int(axis));
+    for (int direction = 0; direction < mp::GamepadStickDirectionCount; ++direction) {
+        const auto input = mp::kGamepadStickBase + direction;
+        if (mp::GamepadStickDirectionHeld(pad->input, input, had(input))) held.push_back(input);
+    }
+    if (state.capture_slot >= 0) {
+        if (focused && state.capture_known)
+            for (const auto input : held)
+                if (!had(input)) {
+                    state.captured = input;
+                    state.capture_slot = -1;
+                    state.quiet_slot = slot;
+                    break;
+                }
+        state.capture_known = true;
+    }
+    if (state.capture_slot < 0 && held.empty()) state.quiet_slot = -1;
+    state.capture_held = std::move(held);
 }
 // Stick directions keep their press until the stick falls back (see
 // GamepadStickDirectionHeld), so a stick resting near the press point does not
@@ -537,7 +621,7 @@ mscharged::platform::NativeNunchukObservation GamepadNunchuk(Device& pad, bool f
     mscharged::platform::NativeNunchukObservation result{};
     result.acc_z = mscharged::platform::kNativeNunchukGravity;
     if (!focused) return result;
-    const auto tilt = PadStick(pad, true);
+    const auto tilt = pad.tested ? mscharged::platform::StickTilt{} : PadStick(pad, true);
     const auto counts = pad.profile.octagon_stick ? mscharged::platform::OctagonNunchukStickCounts({tilt.x, -tilt.y})
                                                   : mscharged::platform::NunchukStickCounts({tilt.x, -tilt.y});
     result.stick_x = counts[0];
@@ -594,7 +678,7 @@ mscharged::platform::NativeDpdObservation GamepadPointer(State& state, Device& p
                                                  state.picture_aspect);
         pad.recenter_held = recenter;
     } else if (camera_on) pad.pointer_x = pad.pointer_y = 0.5f;
-    else if (focused) {
+    else if (focused && !pad.tested) {
         constexpr float speed = 1.25f;
         const auto tilt = PadStick(pad, false);
         pad.pointer_x = std::clamp(pad.pointer_x + tilt.x * speed * seconds, 0.0f, 1.0f);
@@ -717,11 +801,7 @@ void ServiceDesktopWpad() {
                     name ? name : "controller", vendor, product);
             try {
                 *slot = MakeDevice(input);
-                (*slot)->profile = state.settings.gamepad_profiles[index];
-                // A built-in layout (Default, Classic 1.1) takes this controller's own.
-                if ((*slot)->profile.follow_controller)
-                    (*slot)->profile = mscharged::platform::GamepadLayoutProfile(
-                        mscharged::platform::GamepadFamilyOf(SDL_GetGamepadType(input)), (*slot)->profile.layout);
+                ApplyPadProfile(state, **slot, index);
                 if (state.settings.gamepad_players) AttachGamepadPlayer(state, **slot, index);
             }
             catch (...) {
@@ -824,11 +904,17 @@ void ServiceDesktopWpad() {
     }
     // A pad that sits out (SetDesktopPlayers) plays no part until it is
     // chosen again or connects again.
-    for (auto& pad : state.pads) if (pad && pad->virtual_id) {
-        UpdateStickDirections(*pad, focused);
+    // A pad a BUTTONS page waits on reports nothing, as if unfocused.
+    ServiceGamepadCapture(state, focused);
+    for (std::size_t slot = 0; slot < state.pads.size(); ++slot) {
+        auto& pad = state.pads[slot];
+        if (!pad || !pad->virtual_id) continue;
+        const bool pad_focused = focused && int(slot) != state.capture_slot && int(slot) != state.quiet_slot;
+        pad->tested = int(slot) == state.test_slot;
+        UpdateStickDirections(*pad, pad_focused);
         std::array<bool, 11> buttons{};
         // WPAD order: A, B, 1, 2, +, -, HOME, up, down, left, right.
-        if (focused) for (std::size_t n = 0; n < buttons.size(); ++n)
+        if (pad_focused) for (std::size_t n = 0; n < buttons.size(); ++n)
             buttons[n] = PadHeld(*pad, mscharged::GamepadActionA + n);
         if (!state.settings.gamepad_players) { Report(*pad, buttons, now); continue; }
         if (pad->channel < 0) {
@@ -840,9 +926,9 @@ void ServiceDesktopWpad() {
             }
             pad->joined = joined;
         }
-        auto nunchuk = GamepadNunchuk(*pad, focused);
-        UpdateGamepadShakes(*pad, focused);
-        const auto pointer = GamepadPointer(state, *pad, focused, now);
+        auto nunchuk = GamepadNunchuk(*pad, pad_focused);
+        UpdateGamepadShakes(*pad, pad_focused);
+        const auto pointer = GamepadPointer(state, *pad, pad_focused, now);
         Report(*pad, buttons, now, pad->dpd_source.generation ? &pointer : nullptr, &nunchuk);
     }
 }
@@ -948,6 +1034,61 @@ std::array<DesktopGamepad, 4> DesktopGamepads() {
     }
     return pads;
 }
+void SetDesktopGamepadTest(int slot) {
+    auto& state = Get();
+    if (!state.ready) return;
+    RequireOwner();
+    state.test_slot = slot >= 0 && slot < int(state.pads.size()) ? slot : -1;
+}
+std::optional<std::array<Sint16, 6>> DesktopGamepadAxes(int slot) {
+    auto& state = Get();
+    if (!state.ready || slot < 0 || slot >= int(state.pads.size())) return std::nullopt;
+    RequireOwner();
+    const auto& pad = state.pads[std::size_t(slot)];
+    if (!pad) return std::nullopt;
+    std::array<Sint16, 6> axes{};
+    for (int n = 0; n < 6; ++n) axes[std::size_t(n)] = SDL_GetGamepadAxis(pad->input, SDL_GamepadAxis(n));
+    return axes;
+}
+void SetDesktopGamepadProfiles(const std::array<GamepadProfile, 4>& profiles) {
+    auto& state = Get();
+    if (!state.ready) return;
+    RequireOwner();
+    state.settings.gamepad_profiles = profiles;
+    for (std::size_t index = 0; index < state.pads.size(); ++index) {
+        auto& pad = state.pads[index];
+        if (!pad) continue;
+        const bool gyro = pad->profile.gyro_pointer;
+        ApplyPadProfile(state, *pad, int(index));
+        if (pad->profile.gyro_pointer && !gyro) StartPadGyro(state, *pad, int(index));
+        else if (!pad->profile.gyro_pointer) StopPadGyro(state, *pad);
+    }
+}
+void SetDesktopGamepadCapture(int slot) {
+    auto& state = Get();
+    if (!state.ready) return;
+    RequireOwner();
+    if (slot < -1 || slot >= int(state.pads.size())) throw std::invalid_argument("No such gamepad to wait for");
+    // A wait that stops keeps its pad quiet until what it holds is up.
+    if (state.capture_slot >= 0) state.quiet_slot = state.capture_slot;
+    state.capture_slot = slot >= 0 && state.pads[std::size_t(slot)] ? slot : -1;
+    state.captured.reset();
+    if (state.capture_slot >= 0) {
+        state.quiet_slot = -1;
+        state.capture_known = false;
+        state.capture_held.clear();
+    }
+}
+int DesktopGamepadCaptureSlot() {
+    auto& state = Get();
+    return state.ready ? state.capture_slot : -1;
+}
+std::optional<GamepadInput> TakeDesktopGamepadCapture() {
+    auto& state = Get();
+    if (!state.ready) return std::nullopt;
+    RequireOwner();
+    return std::exchange(state.captured, std::nullopt);
+}
 int DesktopKeyboardStandInChannel() {
     auto& state = Get();
     if (!state.ready || !state.keyboard || !state.settings.keyboard_stands_in) return -1;
@@ -974,6 +1115,11 @@ void ShutdownDesktopWpad() {
     if (state.settings.mouse_player_channel >= 0) SetNativeWpadMousePlayer(-1, nullptr, false, false);
     Retire(state.keyboard);
     for (auto& pad : state.pads) Retire(pad);
+    state.capture_slot = state.quiet_slot = -1;
+    state.capture_held.clear();
+    state.capture_known = false;
+    state.captured.reset();
+    state.test_slot = -1;
     RestoreBackgroundHint();
     state.window = 0;
     state.owner = {};

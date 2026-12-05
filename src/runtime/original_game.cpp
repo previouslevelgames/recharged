@@ -99,6 +99,7 @@
 #include "platform/video_device.h"
 #include "platform/video_output_device.h"
 #include "platform/desktop_wpad.h"
+#include "platform/gamepad_labels.h"
 #include "platform/wiimote_hid.h"
 #include "platform/interrupt_controller.h"
 #include "platform/filesystem_boot.h"
@@ -196,6 +197,29 @@ std::atomic<int> sStatusFriends{0};
 // Presses on the community's Discord badge on the main menu (its player's A
 // there, which the game's main menu takes as well), for the host loop.
 std::atomic<int> sCommunityClicks{0};
+
+// A gamepad profile ([gamepad_profileN], a built-in one) as the game plays it.
+mscharged::platform::GamepadProfile GamepadProfileOf(const mscharged::Settings::PadProfile& profile)
+{
+    return {mscharged::platform::ParseGamepadBindings(profile.inputs), profile.sticks, profile.follows.has_value(),
+            profile.inner_deadzone, profile.outer_deadzone, profile.trigger_press, profile.octagon_stick,
+            profile.gyro_pointer, profile.gyro_speed, profile.follows.value_or(mscharged::GamepadLayout::Default)};
+}
+
+// The log's line about gamepad `pad`'s profile.
+std::string GamepadProfileLine(std::size_t pad, const mscharged::Settings::PadProfile& profile)
+{
+    return "Gamepad " + std::to_string(pad + 1) + ": profile " + profile.name
+        + (profile.octagon_stick ? ", octagonal Nunchuk stick" : "")
+        + ", stick dead zones " + std::to_string(profile.inner_deadzone) + "-"
+        + std::to_string(profile.outer_deadzone) + "%, trigger press point "
+        + std::to_string(profile.trigger_press) + "%, pointer "
+        + (profile.gyro_pointer ? "gyro (speed " + std::to_string(profile.gyro_speed) + "%)"
+                                : profile.sticks == mscharged::GamepadSticks::Split ? std::string("right stick")
+                                : profile.sticks == mscharged::GamepadSticks::Swapped
+                                    ? std::string("left stick")
+                                    : std::string("left stick, with the Nunchuk stick"));
+}
 
 // Training's options ([gameplay] training_*: saved by the TRAINING page, the
 // pause menu's TRAINING OPTIONS) handed to the game module, which uses them
@@ -1201,14 +1225,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         desktop.kpad_sensor_height=release->code!=mscharged::GameCode::Europe;
         desktop.rumble_strength=launch.settings.rumble_strength;
         // Each gamepad's profile (controls.gamepadN_profile).
-        for (std::size_t pad = 0; pad < desktop.gamepad_profiles.size(); ++pad) {
-            const auto& profile = launch.settings.PadProfileOf(pad);
-            desktop.gamepad_profiles[pad] = {mscharged::platform::ParseGamepadBindings(profile.inputs),
-                                             profile.sticks, profile.follows.has_value(),
-                                             profile.inner_deadzone, profile.outer_deadzone, profile.trigger_press,
-                                             profile.octagon_stick, profile.gyro_pointer, profile.gyro_speed,
-                                             profile.follows.value_or(mscharged::GamepadLayout::Default)};
-        }
+        for (std::size_t pad = 0; pad < desktop.gamepad_profiles.size(); ++pad)
+            desktop.gamepad_profiles[pad] = GamepadProfileOf(launch.settings.PadProfileOf(pad));
         mscharged::platform::WpadSDLSettings wpad{static_cast<std::uint8_t>(launch.settings.sensor_bar=="top"?1:0),
             static_cast<std::uint8_t>(launch.settings.ir_sensitivity),true,launch.settings.rumble};
         wpad.speaker_volume=static_cast<std::uint8_t>((launch.settings.speaker_volume*127+50)/100);
@@ -1240,16 +1258,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if (device.rfind("gamepad", 0) != 0) continue;
                 const std::size_t pad = std::size_t(device.back() - '1');
                 const auto& profile = s.PadProfileOf(pad);
-                mscharged::platform::SessionLogLine("Gamepad " + std::to_string(pad + 1) + ": profile " + profile.name
-                    + (profile.octagon_stick ? ", octagonal Nunchuk stick" : "")
-                    + ", stick dead zones " + std::to_string(profile.inner_deadzone) + "-"
-                    + std::to_string(profile.outer_deadzone) + "%, trigger press point "
-                    + std::to_string(profile.trigger_press) + "%, pointer "
-                    + (profile.gyro_pointer ? "gyro (speed " + std::to_string(profile.gyro_speed) + "%)"
-                                            : profile.sticks == mscharged::GamepadSticks::Split ? std::string("right stick")
-                                            : profile.sticks == mscharged::GamepadSticks::Swapped
-                                                ? std::string("left stick")
-                                                : std::string("left stick, with the Nunchuk stick")));
+                mscharged::platform::SessionLogLine(GamepadProfileLine(pad, profile));
             }
         }
 #if defined(MSCHARGED_HAS_ORIGINAL_GAME_AUDIO_INITIALIZE)
@@ -2925,6 +2934,272 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::SessionLogLine("Display: picture "+picture+(launch.settings.tv_border
                 ? ", TV border" : "")+" (Settings)");
         };
+        // The GAMEPAD pages: by gamepad, the profiles last offered
+        // (Settings::PadProfileAt indices), which a choice refers to, and
+        // what the latest change did.
+        std::array<std::vector<int>,4> padProfileChoices;
+        std::string padsResult;
+        // The profile kind of gamepad `slot`'s controller ("" when it is not
+        // connected) and the family its buttons are named and laid out for.
+        auto padKind=[&](std::size_t slot,const std::array<mscharged::platform::DesktopGamepad,4>& pads) {
+            namespace mp=mscharged::platform;
+            return pads[slot].connected
+                ? std::string(mp::GamepadProfileKind(mp::GamepadFamilyOf(SDL_GamepadType(pads[slot].type))))
+                : std::string();
+        };
+        // The gamepads play with the profiles of launch.settings at once.
+        auto padProfilesChanged=[&] {
+            std::array<mscharged::platform::GamepadProfile,4> profiles;
+            for(std::size_t pad=0;pad<profiles.size();++pad)
+                profiles[pad]=GamepadProfileOf(launch.settings.PadProfileOf(pad));
+            mscharged::platform::SetNativeGamepadProfiles(profiles);
+        };
+        // The profile gamepad `slot` plays with, to change: a built-in one
+        // never changes, so its first change goes into an own copy, which
+        // the gamepad then plays with (as in the launcher); null when all
+        // profiles are taken.
+        auto ownPadProfile=[&](std::size_t slot) -> mscharged::Settings::PadProfile* {
+            namespace mp=mscharged::platform;
+            auto& s=launch.settings;
+            const int index=s.PadProfileIndex(slot);
+            if(index>=0) return &s.pad_profiles[std::size_t(index)];
+            const auto& builtin=s.PadProfileAt(index);
+            if(s.pad_profiles.size()>=mscharged::kMaxGamepadProfiles) {
+                padsResult=texts::T("settings.controls.gamepad.builtin_full",{{"name",builtin.name}});
+                return nullptr;
+            }
+            const auto pads=mp::DesktopGamepads();
+            std::string kind=padKind(slot,pads);
+            if(kind.empty()) kind=builtin.controller;
+            auto copy=builtin;
+            if(copy.follows)
+                copy.inputs=mp::DefaultGamepadInputs(pads[slot].connected
+                    ? mp::GamepadFamilyOf(SDL_GamepadType(pads[slot].type)) : mp::GamepadFamilyOfKind(kind),
+                    *copy.follows);
+            for(int number=int(s.pad_profiles.size())+1;;++number) {
+                copy.name=texts::T("settings.controls.gamepad.new_profile_name",{{"number",std::to_string(number)}});
+                if(std::none_of(s.pad_profiles.begin(),s.pad_profiles.end(),[&](const auto& profile) {
+                       return mscharged::SamePadProfileName(profile.name,copy.name); }))
+                    break;
+            }
+            copy.controller=kind;
+            copy.follows.reset();
+            s.pad_profiles.push_back(copy);
+            s.pad_profile_names[slot]=copy.name;
+            padsResult=texts::T("settings.controls.gamepad.copy_made",{{"name",builtin.name},{"copy",copy.name}})
+                +" "+texts::T("settings.controls.gamepad.copy_assigned",{{"number",std::to_string(slot+1)}});
+            return &s.pad_profiles.back();
+        };
+        // The other actions of `bindings` that `input` presses too, by name.
+        auto sharedPadActions=[](const mscharged::platform::GamepadBindings& bindings,std::size_t action,
+                                 mscharged::platform::GamepadInput input) {
+            std::string actions;
+            for(std::size_t other=0;other<mscharged::GamepadActionCount;++other)
+                if(other!=action && mscharged::platform::GamepadBindingHas(bindings[other],input))
+                    actions+=(actions.empty() ? "" : ", ")+std::string(texts::PadActionName(other));
+            return actions;
+        };
+        // The BUTTONS pages: the gamepad, action and input (0-2) that wait
+        // for a press on that gamepad (-1: none; platform::
+        // SetDesktopGamepadCapture keeps it), and since when (ten seconds).
+        int padWait=-1,padWaitAction=-1,padWaitInput=-1;
+        // The gamepad whose GAMEPAD page shows: its sticks and triggers only
+        // move the page's test (SetDesktopGamepadTest).
+        int padTested=-1;
+        std::chrono::steady_clock::time_point padWaitSince{};
+        auto stopPadWait=[&] {
+            if(padWait<0) return;
+            padWait=padWaitAction=padWaitInput=-1;
+            mscharged::platform::SetDesktopGamepadCapture(-1);
+        };
+        // The gamepad profiles and their choice saved, as the GAMEPAD pages
+        // save them (outside applySetting: a press taken in the host frame).
+        auto savePads=[&] {
+            const auto save=[profiles=launch.settings.pad_profiles,names=launch.settings.pad_profile_names](
+                                mscharged::Settings& s) {
+                s.pad_profiles=profiles;
+                s.pad_profile_names=names;
+            };
+            save(advanced);
+            try {
+                mscharged::SaveSettings(launch.config.path,save);
+            } catch(const std::exception& error) {
+                overlayNotice=texts::T("menus.notices.setting_not_saved",{{"error",error.what()}});
+            }
+        };
+        // `binding` becomes action's of gamepad `slot`'s profile (a built-in
+        // one makes an own copy first); at once, logged and saved. `result`
+        // says what happened, after the copy's notice. False with no room for
+        // a copy.
+        auto setPadBinding=[&](std::size_t slot,std::size_t action,const mscharged::platform::GamepadBinding& binding,
+                               const std::string& result) {
+            namespace mp=mscharged::platform;
+            padsResult.clear();
+            auto* profile=ownPadProfile(slot);
+            if(!profile) return false;
+            const std::string copied=padsResult;
+            profile->inputs[action]=mp::FormatGamepadBinding(binding);
+            padProfilesChanged();
+            padsResult=copied.empty() ? result : copied+" "+result;
+            mp::SessionLogLine("Gamepad "+std::to_string(slot+1)+": "+mscharged::kGamepadActions[action].key+" = "
+                +profile->inputs[action]+" in "+profile->name+" (BUTTONS page)");
+            savePads();
+            return true;
+        };
+        // A press while an input waited: it takes that input's place, or is
+        // added, as in the launcher's gamepad view (a press may press other
+        // actions too; the result says so).
+        auto padPressed=[&](mscharged::platform::GamepadInput input) {
+            namespace mp=mscharged::platform;
+            const int slot=padWait,action=padWaitAction,place=padWaitInput;
+            stopPadWait();
+            if(slot<0 || action<0 || std::size_t(action)>=mscharged::GamepadActionCount
+               || mp::GamepadInputName(input).empty())
+                return;
+            const auto pads=mp::DesktopGamepads();
+            const std::string name=mp::GamepadInputLabel(input,SDL_GamepadType(pads[std::size_t(slot)].type));
+            const char* actionName=texts::PadActionName(std::size_t(action));
+            auto bindings=mp::ParseGamepadBindings(launch.settings.PadProfileOf(std::size_t(slot)).inputs);
+            auto mine=bindings[std::size_t(action)];
+            if(mp::GamepadBindingHas(mine,input)) {
+                padsResult=texts::T("menus.pad_buttons.already",{{"button",name},{"action",actionName}});
+                return;
+            }
+            if(std::size_t(place)<mp::GamepadBindingSize(mine)) mine[std::size_t(place)]=input;
+            else mp::AddGamepadInput(mine,input);
+            bindings[std::size_t(action)]=mine;
+            const auto shared=sharedPadActions(bindings,std::size_t(action),input);
+            setPadBinding(std::size_t(slot),std::size_t(action),mine,shared.empty()
+                ? texts::T("settings.controls.gamepad.now_presses",{{"button",name},{"action",actionName}})
+                : texts::T("settings.controls.gamepad.now_presses_shared",{{"button",name},{"action",actionName},
+                      {"others",shared}}));
+        };
+        // The GAMEPAD rows and pages: the connected gamepads and the
+        // lineup's, each with the profiles that fit its controller (all of
+        // them while it is not connected), as the launcher offers them.
+        auto buildPads=[&](mscharged::overlay::GameSettingsModel& settings) {
+            namespace mp=mscharged::platform;
+            const auto& s=launch.settings;
+            const auto pads=mp::DesktopGamepads();
+            for(std::size_t slot=0;slot<settings.gamepads.size();++slot) {
+                auto& model=settings.gamepads[slot];
+                const std::string id="gamepad"+std::to_string(slot+1);
+                model.connected=pads[slot].connected;
+                model.shown=model.connected || std::find(s.players.begin(),s.players.end(),id)!=s.players.end();
+                model.controller=pads[slot].name;
+                const std::string kind=padKind(slot,pads);
+                const int current=s.PadProfileIndex(slot);
+                auto& choices=padProfileChoices[slot];
+                choices.assign(1,-1);
+                for(std::size_t n=0;n<mscharged::Settings::BuiltinPadProfiles().size();++n)
+                    choices.push_back(mscharged::Settings::BuiltinPadProfileIndex(n));
+                for(int n=0;n<int(s.pad_profiles.size());++n) choices.push_back(n);
+                model.profiles.clear();
+                model.profile=0;
+                std::vector<int> offered;
+                for(const int n:choices) {
+                    const auto& profile=s.PadProfileAt(n);
+                    const bool fixed=!profile.follows;
+                    if(fixed && n!=current && !kind.empty() && profile.controller!=kind) continue;
+                    std::string label=n<0 ? texts::T("settings.controls.gamepad.built_in",{{"name",profile.name}})
+                                          : profile.name;
+                    if(fixed && (kind.empty() || profile.controller!=kind))
+                        label=texts::T("settings.controls.gamepad.for_kind",{{"profile",label},
+                            {"kind",profile.controller=="nintendo" || profile.controller=="gamecube"
+                                ? std::string(mp::GamepadKindName(profile.controller))
+                                : std::string(texts::T("settings.controls.gamepad.xbox_and_playstation"))}});
+                    if(n==current) model.profile=int(offered.size());
+                    offered.push_back(n);
+                    model.profiles.push_back(label);
+                }
+                choices=offered;
+                const auto& profile=s.PadProfileAt(current);
+                model.profile_name=profile.name;
+                model.builtin=current<0;
+                model.sticks=int(profile.sticks);
+                model.inner_deadzone=profile.inner_deadzone;
+                model.outer_deadzone=profile.outer_deadzone;
+                model.trigger_press=profile.trigger_press;
+                model.octagon_stick=profile.octagon_stick;
+                model.gyro_pointer=profile.gyro_pointer;
+                model.gyro_speed=profile.gyro_speed;
+                model.gyro=pads[slot].gyro;
+                // Its buttons, named as this controller (or the profile's
+                // kind of controller) prints them.
+                const auto type=pads[slot].connected ? SDL_GamepadType(pads[slot].type)
+                    : mp::GamepadTypeOfKind(kind.empty() ? profile.controller : kind);
+                const auto bindings=mp::ParseGamepadBindings(profile.inputs);
+                for(std::size_t action=0;action<mscharged::GamepadActionCount;++action) {
+                    auto& inputs=model.inputs[action];
+                    auto& shared=model.shared[action];
+                    inputs.clear();
+                    shared.clear();
+                    for(std::size_t k=0;k<mp::GamepadBindingSize(bindings[action]);++k) {
+                        const auto input=bindings[action][k];
+                        inputs.push_back(mp::GamepadInputLabel(input,type));
+                        const auto others=sharedPadActions(bindings,action,input);
+                        if(!others.empty())
+                            shared+=(shared.empty() ? "" : "; ")+texts::T("settings.controls.gamepad.also_presses",
+                                {{"button",inputs.back()},{"others",others}});
+                    }
+                    if(!shared.empty()) shared+=".";
+                }
+                // The page's test: its sticks and triggers now, as the
+                // launcher's dead-zone preview shows them.
+                model.sticks_now={};
+                model.triggers_now={};
+                if(const auto axes=mp::DesktopGamepadAxes(int(slot))) {
+                    using Role=mscharged::overlay::GameSettingsModel::Gamepad::Stick::Role;
+                    using mscharged::GamepadSticks;
+                    const auto axis=[&](int n) {
+                        return std::clamp(float((*axes)[std::size_t(n)])/32767.0f,-1.0f,1.0f);
+                    };
+                    for(int n=0;n<2;++n) {
+                        auto& stick=model.sticks_now[std::size_t(n)];
+                        const bool left=n==0;
+                        const bool nunchuk=left ? profile.sticks!=GamepadSticks::Swapped
+                                                : profile.sticks==GamepadSticks::Swapped;
+                        const bool pointer=!profile.gyro_pointer && (left ? profile.sticks!=GamepadSticks::Split
+                                                                         : profile.sticks==GamepadSticks::Split);
+                        bool buttons=false;
+                        for(const auto& binding:bindings)
+                            for(std::size_t k=0;k<mp::GamepadBindingSize(binding);++k)
+                                buttons=buttons || (mp::IsGamepadStickDirection(binding[k])
+                                    && (binding[k]-mp::kGamepadStickBase>=mp::RightStickUp)!=left);
+                        stick.role=nunchuk && pointer ? Role::NunchukPointer : nunchuk ? Role::Nunchuk
+                            : pointer ? Role::Pointer : buttons ? Role::Buttons : Role::Unused;
+                        const float rawX=axis(left ? 0 : 2),rawY=axis(left ? 1 : 3);
+                        float x=rawX,y=rawY;
+                        if(const float length=std::hypot(x,y);length>1.0f) { x/=length; y/=length; }
+                        if(nunchuk && profile.octagon_stick) {
+                            const auto counts=mp::OctagonNunchukStickCounts({x,-y});
+                            stick.octagon=true;
+                            stick.dead=float(mp::kNunchukStickDeadCounts)/float(mp::kNunchukGateCounts);
+                            stick.x=counts[0]/float(mp::kNunchukGateCounts);
+                            stick.y=-counts[1]/float(mp::kNunchukGateCounts);
+                            stick.pushed=mp::NunchukStickPushed(counts);
+                        } else {
+                            const auto tilt=mp::ApplyStickDeadzones(rawX,rawY,profile.inner_deadzone,
+                                profile.outer_deadzone);
+                            stick.x=x;
+                            stick.y=y;
+                            stick.pushed=std::min(1.0f,std::hypot(tilt.x,tilt.y));
+                        }
+                    }
+                    for(int n=0;n<2;++n) {
+                        auto& trigger=model.triggers_now[std::size_t(n)];
+                        const Sint16 raw=(*axes)[std::size_t(4+n)];
+                        trigger.name=mp::GamepadInputLabel(mp::kGamepadTriggerBase+SDL_GAMEPAD_AXIS_LEFT_TRIGGER+n,type);
+                        trigger.travel=std::clamp(float(raw)/32767.0f,0.0f,1.0f);
+                        trigger.pressed=raw>mp::GamepadTriggerThreshold(profile.trigger_press);
+                    }
+                }
+            }
+            settings.gamepads_result=padsResult;
+            settings.pad_waiting=padWait;
+            settings.pad_waiting_action=padWaitAction;
+            settings.pad_waiting_input=padWaitInput;
+        };
         // The PLAYERS rows (CONTROLS): each player's controller and the ones
         // to choose from, named as the launcher names them; the ids of the
         // controllers last shown, which a choice refers to.
@@ -3135,6 +3410,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 settings.keys_default=launch.settings.keys==mscharged::Settings::DefaultKeys();
                 settings.keys_result=keysResult;
             }
+            buildPads(settings);
             // Windows: the BLUETOOTH page, as the launcher's pairing rows.
             {
                 const auto bluetooth=mscharged::platform::GetWiimoteHidBluetooth();
@@ -3494,6 +3770,103 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 keysResult=texts::T("menus.keys.reset_done");
                 mscharged::platform::SessionLogLine("Keys: the defaults (KEYS page)");
                 break;
+            // The GAMEPAD pages: the profile a gamepad plays with, and that
+            // profile's sticks, dead zones and gyro (a built-in one's change
+            // goes into an own copy); at once, and saved.
+            case GameSetting::PadProfile:
+            case GameSetting::PadSticks:
+            case GameSetting::PadOctagon:
+            case GameSetting::PadInnerDeadzone:
+            case GameSetting::PadOuterDeadzone:
+            case GameSetting::PadTriggerPress:
+            case GameSetting::PadGyro:
+            case GameSetting::PadGyroSpeed: {
+                if(change.group<0 || change.group>3) break;
+                const std::size_t slot=std::size_t(change.group);
+                if(change.setting==GameSetting::PadProfile) {
+                    const auto& choices=padProfileChoices[slot];
+                    if(change.value<0 || std::size_t(change.value)>=choices.size()) break;
+                    launch.settings.pad_profile_names[slot]=
+                        launch.settings.PadProfileAt(choices[std::size_t(change.value)]).name;
+                    padsResult.clear();
+                } else {
+                    auto* profile=ownPadProfile(slot);
+                    if(!profile) break;
+                    switch(change.setting) {
+                    case GameSetting::PadSticks:
+                        if(change.value>=0 && change.value<=2) profile->sticks=mscharged::GamepadSticks(change.value);
+                        break;
+                    case GameSetting::PadOctagon: profile->octagon_stick=on; break;
+                    case GameSetting::PadInnerDeadzone:
+                        profile->inner_deadzone=std::clamp(change.value,mscharged::kMinInnerDeadzone,
+                            mscharged::kMaxInnerDeadzone);
+                        break;
+                    case GameSetting::PadOuterDeadzone:
+                        profile->outer_deadzone=std::clamp(change.value,mscharged::kMinOuterDeadzone,
+                            mscharged::kMaxOuterDeadzone);
+                        break;
+                    case GameSetting::PadTriggerPress:
+                        profile->trigger_press=std::clamp(change.value,mscharged::kMinTriggerPress,
+                            mscharged::kMaxTriggerPress);
+                        break;
+                    case GameSetting::PadGyro: profile->gyro_pointer=on; break;
+                    case GameSetting::PadGyroSpeed:
+                        profile->gyro_speed=std::clamp(change.value,mscharged::kMinGyroSpeed,mscharged::kMaxGyroSpeed);
+                        break;
+                    default: break;
+                    }
+                }
+                padProfilesChanged();
+                mscharged::platform::SessionLogLine(GamepadProfileLine(slot,launch.settings.PadProfileOf(slot))
+                    +" (GAMEPAD page)");
+                save=[profiles=launch.settings.pad_profiles,names=launch.settings.pad_profile_names](
+                         mscharged::Settings& s) {
+                    s.pad_profiles=profiles;
+                    s.pad_profile_names=names;
+                };
+                break;
+            }
+            // The BUTTONS pages: an input waits for a press on its gamepad
+            // (taken in the host frame, padPressed), the last input goes.
+            case GameSetting::PadButtonWait: {
+                stopPadWait();
+                const int slot=change.group/mscharged::overlay::kPadActionGroup;
+                const int action=change.group%mscharged::overlay::kPadActionGroup;
+                if(change.value<0 || change.value>2 || change.group<0 || slot>3
+                   || std::size_t(action)>=mscharged::GamepadActionCount)
+                    break;
+                if(!mscharged::platform::DesktopGamepads()[std::size_t(slot)].connected) {
+                    padsResult=texts::T("menus.pad_buttons.not_connected",{{"number",std::to_string(slot+1)}});
+                    break;
+                }
+                mscharged::platform::SetDesktopGamepadCapture(slot);
+                if(mscharged::platform::DesktopGamepadCaptureSlot()!=slot) break;
+                padWait=slot;
+                padWaitAction=action;
+                padWaitInput=change.value;
+                padWaitSince=std::chrono::steady_clock::now();
+                break;
+            }
+            case GameSetting::PadButtonRemove: {
+                namespace mp=mscharged::platform;
+                stopPadWait();
+                const int slot=change.group/mscharged::overlay::kPadActionGroup;
+                const int action=change.group%mscharged::overlay::kPadActionGroup;
+                if(change.group<0 || slot>3 || std::size_t(action)>=mscharged::GamepadActionCount) break;
+                auto binding=mp::ParseGamepadBindings(launch.settings.PadProfileOf(std::size_t(slot)).inputs)
+                    [std::size_t(action)];
+                const auto used=mp::GamepadBindingSize(binding);
+                if(used==0) break;
+                const auto pads=mp::DesktopGamepads();
+                const auto& profile=launch.settings.PadProfileOf(std::size_t(slot));
+                const auto type=pads[std::size_t(slot)].connected ? SDL_GamepadType(pads[std::size_t(slot)].type)
+                    : mp::GamepadTypeOfKind(profile.controller);
+                const std::string name=mp::GamepadInputLabel(binding[used-1],type);
+                binding[used-1]=mp::kGamepadNone;
+                setPadBinding(std::size_t(slot),std::size_t(action),binding,texts::T("menus.pad_buttons.removed",
+                    {{"button",name},{"action",texts::PadActionName(std::size_t(action))}}));
+                break;
+            }
             case GameSetting::DiscordStatus:
                 launch.settings.discord_status=on;
                 if(on && !discordPresence) startDiscord();
@@ -5119,10 +5492,37 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     if(!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Key)) stopKeyWait();
                     else if(const auto pressed=mscharged::platform::TakeKeyCapture()) keyPressed(*pressed);
                 }
-                // Their LAST CHANGE goes with them.
+                // Their LAST CHANGE goes with them, as a GAMEPAD page's note.
                 if(!keysResult.empty()
                    && (!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Keys)))
                     keysResult.clear();
+                if(!padsResult.empty()
+                   && (!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Gamepad)))
+                    padsResult.clear();
+                // An input of the BUTTONS pages waits for a press on its
+                // gamepad while its page shows, ten seconds at most; a pad
+                // that goes away ends the wait.
+                if(padWait>=0) {
+                    namespace mp=mscharged::platform;
+                    if(!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::PadAction)) stopPadWait();
+                    else if(const auto pressed=mp::TakeDesktopGamepadCapture()) padPressed(*pressed);
+                    else if(mp::DesktopGamepadCaptureSlot()!=padWait) {
+                        padsResult=texts::T("menus.pad_buttons.not_connected",{{"number",std::to_string(padWait+1)}});
+                        stopPadWait();
+                    } else if(now-padWaitSince>std::chrono::seconds(10)) {
+                        padsResult=texts::T("menus.pad_buttons.timed_out",
+                            {{"action",texts::PadActionName(std::size_t(padWaitAction))}});
+                        stopPadWait();
+                    }
+                }
+                {
+                    int tested=-1;
+                    if(hostMenus->IsShown())
+                        if(const auto key=hostMenus->TopPageKey(mscharged::ui::PageId::Gamepad);
+                           key && key->size()==1 && (*key)[0]>='0' && (*key)[0]<='3')
+                            tested=(*key)[0]-'0';
+                    if(tested!=padTested) mscharged::platform::SetDesktopGamepadTest(padTested=tested);
+                }
                 // The game's LEADERBOARD and online menu: the leaderboards
                 // fetched while one shows; mariostrikers.gg's ladder sent to
                 // the LEADERBOARD as it changes (none: the game's own

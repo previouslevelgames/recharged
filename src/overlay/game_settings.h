@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bootstrap/gamepad_actions.h"
 #include "bootstrap/key_actions.h"
 #include "bootstrap/sound_groups.h"
 
@@ -96,6 +97,57 @@ struct GameSettingsModel
     int key_waiting_slot = -1;
     bool keys_default = true;
     std::string keys_result;
+    // The gamepads' profiles (controls.gamepad1_profile-gamepad4_profile and
+    // [gamepad_profileN]), by gamepad number: shown when it is connected or
+    // a player of the lineup; its controller; the profiles to choose from
+    // (the built-in ones first) and the one it plays with, which is built in
+    // (a change makes an own copy) or not; that profile's sticks
+    // (GamepadSticks), dead zones and trigger press point (percent), real
+    // Nunchuk stick, gyro pointer and speed; whether the pad has a gyro.
+    struct Gamepad
+    {
+        bool shown = false;
+        bool connected = false;
+        std::string controller;
+        std::vector<std::string> profiles;
+        int profile = 0;
+        std::string profile_name;
+        bool builtin = true;
+        int sticks = 0;
+        int inner_deadzone = 15, outer_deadzone = 71, trigger_press = 50;
+        bool octagon_stick = false;
+        bool gyro_pointer = false;
+        int gyro_speed = 100;
+        bool gyro = false;
+        // Its BUTTONS pages: each action's inputs (kGamepadActions; up to
+        // three, as this kind of controller names them) and what else they
+        // press ("RT also presses B", empty: nothing).
+        std::array<std::vector<std::string>, GamepadActionCount> inputs{};
+        std::array<std::string, GamepadActionCount> shared{};
+        // Its sticks and triggers now (the page's test, while it is
+        // connected), as the launcher's dead-zone preview shows them.
+        struct Stick
+        {
+            enum class Role { Unused, Buttons, Nunchuk, Pointer, NunchukPointer };
+            Role role = Role::Unused;
+            bool octagon = false; // the Nunchuk stick in a real Nunchuk's gate
+            float dead = 0;       // then the game's dead band along each axis, a fraction of the gate
+            float x = 0, y = 0;   // where it is: -1..1, y down (in the gate for an octagon)
+            float pushed = 0;     // how far the game reads it, 0..1 (after the dead zones)
+        };
+        struct Trigger
+        {
+            std::string name; // as this controller names it (LT, ZL, L2)
+            float travel = 0; // 0..1
+            bool pressed = false;
+        };
+        std::array<Stick, 2> sticks_now{};
+        std::array<Trigger, 2> triggers_now{};
+    };
+    std::array<Gamepad, 4> gamepads{};
+    std::string gamepads_result; // what the latest change did (a copy made, no room for one, a new button)
+    // The gamepad, action and input (0-2) waiting for a press (-1: none).
+    int pad_waiting = -1, pad_waiting_action = -1, pad_waiting_input = -1;
     // Discord: the game shown on the player's profile (builds with a Discord application).
     bool discord_available = false;
     bool discord_status = true;
@@ -173,6 +225,18 @@ enum class GameSetting
     KeyWait,           // group: the action (kKeyActions); value: its key, 0 or 1, waits for a new one (-1: no more)
     KeyRemove,         // group: the action; its second key goes
     ResetKeys,
+    // The GAMEPAD pages; group: the gamepad (0-3).
+    PadProfile,        // value: the index in Gamepad::profiles
+    PadSticks,         // value: GamepadSticks (0 split, 1 swapped, 2 shared)
+    PadOctagon,
+    PadInnerDeadzone,  // value: percent
+    PadOuterDeadzone,  // value: percent
+    PadTriggerPress,   // value: percent
+    PadGyro,
+    PadGyroSpeed,      // value: percent
+    // The BUTTONS pages; group: gamepad * kPadActionGroup + action.
+    PadButtonWait,     // value: the input (0-2) that waits for a press (-1: no more)
+    PadButtonRemove,   // the action's last input goes
     DiscordStatus,
     TrainingItem,      // value: the kTrainingItems index
     TrainingFielders,  // value: 0-4
@@ -185,6 +249,9 @@ enum class GameSetting
 // recharged.ini has them (display.fps_overlay_corner, display.frame_rate).
 inline constexpr const char* kPerformanceCorners[] = {"top-left", "top-right", "bottom-left", "bottom-right"};
 inline constexpr const char* kFrameRates[] = {"original", "display", "30", "60", "120", "144", "unlimited"};
+
+// PadButtonWait/PadButtonRemove's group: the gamepad times this plus the action.
+inline constexpr int kPadActionGroup = 32;
 
 // A setting changed on the page; switches carry their new state in `value` (0 or 1).
 // `live`: a slider being dragged: applied now, saved once it is let go.

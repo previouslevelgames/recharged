@@ -57,7 +57,8 @@ come from the reconstructed source, unchanged.
   pushed one way can press a button, such as the right stick as the D-pad for
   dekes). A profile also sets the sticks'
   inner and outer dead zones and the triggers' press point, tried live on the
-  controller in the launcher; the defaults play like a Nunchuk on the Wii
+  controller in the launcher and in the game (the game's **SETTINGS → Controls**
+  picks a gamepad's profile and changes its buttons and these too); the defaults play like a Nunchuk on the Wii
   ([#62](https://github.com/previouslevelgames/recharged/issues/62)). A
   profile belongs to one kind of controller (Xbox and PlayStation share
   profiles), so each gamepad is offered the profiles that fit it; they are

@@ -514,6 +514,13 @@ bool SetNativeKeys(const KeyBindings& keys) {
     SetDesktopKeys(keys);
     return true;
 }
+bool SetNativeGamepadProfiles(const std::array<GamepadProfile, 4>& profiles) {
+    auto& state = State();
+    if (!OnOwnerThread(state)) return false;
+    state.keyboard_profile.gamepad_profiles = profiles;
+    SetDesktopGamepadProfiles(profiles);
+    return true;
+}
 bool SetNativePlayers(const std::array<std::string, 4>& lineup) {
     auto& state = State();
     if (!OnOwnerThread(state) || !state.live_players) return false;

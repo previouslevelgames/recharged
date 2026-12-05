@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <thread>
 
@@ -435,6 +436,51 @@ void GamepadPlayerCycle() {
     mscharged::platform::ShutdownDesktopWpad();
     WPADShutdown();
 }
+// The game's GAMEPAD page tests a pad (SetDesktopGamepadTest): its sticks and
+// triggers press, steer and point nothing meanwhile; its buttons play on.
+void GamepadTestCycle() {
+    mscharged::platform::ConfigureWpadSDL({0,3,false,false});
+    mscharged::platform::DesktopWpadSettings settings{};
+    settings.gamepads = settings.gamepad_players = true;
+    settings.gamepad_channels = {0, -1, -1, -1};
+    GenericPad pad;
+    mscharged::platform::InitializeDesktopWpad(window, settings);
+    WPADInit();
+    Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    WPADDeviceType type{};
+    Until([&] { return WPADProbe(0, &type) == WPAD_ERR_OK && type == WPAD_DEV_FREESTYLE; },
+          "Gamepad did not connect as player 1 with a Nunchuk");
+    Check(WPADSetDataFormat(0, WPAD_FMT_FS_BTN_ACC_DPD) == WPAD_ERR_OK, "Freestyle format was rejected");
+    const auto report = [] {
+        WPADFSStatus status{};
+        WPADRead(0, reinterpret_cast<WPADStatus*>(&status));
+        return status;
+    };
+    mscharged::platform::SetDesktopGamepadTest(0);
+    // Default profile: the right trigger is B, the right stick the D-pad.
+    SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 32767);
+    SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_RIGHTX, 32767);
+    SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_LEFTX, 32767);
+    for (int n = 0; n != 10; ++n) { Service(); SDL_Delay(2); }
+    Check(report().button == 0, "A tested pad's trigger or stick pressed a button");
+    Check(report().fsStickX == 0, "A tested pad's stick moved the Nunchuk stick");
+    Check(mscharged::platform::DesktopGamepadAxes(0).value_or(std::array<Sint16, 6>{})[0] == 32767,
+          "The test did not read the tested pad's left stick");
+    SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
+    Until([&] { return report().button == WPAD_BUTTON_A; }, "A tested pad's south did not press A");
+    SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, false);
+    Until([&] { return report().button == 0; }, "A tested pad kept A");
+    mscharged::platform::SetDesktopGamepadTest(-1);
+    Until([&] { auto r = report(); return (r.button & WPAD_BUTTON_B) && (r.button & WPAD_BUTTON_RIGHT) && r.fsStickX == 71; },
+          "The pad's trigger and sticks did not play again after the test");
+    SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 0);
+    SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_RIGHTX, 0);
+    SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_LEFTX, 0);
+    Until([&] { return report().button == 0; }, "Gamepad release kept a button");
+    Check(!mscharged::platform::DesktopGamepadAxes(1), "A pad that is not connected had axes");
+    mscharged::platform::ShutdownDesktopWpad();
+    WPADShutdown();
+}
 // The game's own processing of the Nunchuk stick (original ClampWiiStick),
 // written out again: 15 counts dropped per axis, full push 56 counts further.
 std::array<int, 2> GameStick(int x, int y) {
@@ -596,6 +642,52 @@ void CustomGamepadCycle() {
     Until([&] { return report().button == WPAD_BUTTON_FS_Z; }, "Own layout: left bumper did not press Z");
     SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, false);
     Until([&] { return report().button == 0; }, "Custom gamepad release kept a button");
+    // The profile changes while the game runs (the game's GAMEPAD page): the
+    // open pad plays with the new one at once.
+    auto profiles = settings.gamepad_profiles;
+    profiles[0] = GamepadProfile{DefaultGamepadBindings()};
+    SetDesktopGamepadProfiles(profiles);
+    SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_EAST, true);
+    Until([&] { return report().button == WPAD_BUTTON_B; }, "A changed profile: east did not press B");
+    SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_EAST, false);
+    SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_LEFTX, 32767);
+    Until([&] { return report().fsStickX == 71; }, "A changed profile: the left stick did not move the Nunchuk stick");
+    SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_LEFTX, 0);
+    Until([&] { auto r = report(); return r.button == 0 && r.fsStickX == 0; }, "A changed profile kept a press");
+    Check(DesktopGamepads()[0].connected && DesktopGamepads()[0].type != 0, "The open pad's type was not listed");
+    // A BUTTONS page waits for a press (the game's settings): the pad reports
+    // nothing meanwhile; a button held when the wait began does not count,
+    // the next press does, and the pad stays quiet until it is let go.
+    SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
+    Until([&] { return report().button == WPAD_BUTTON_A; }, "Capture: south did not press A");
+    SetDesktopGamepadCapture(0);
+    Check(DesktopGamepadCaptureSlot() == 0, "Capture: the wait did not start");
+    Until([&] { return report().button == 0; }, "Capture: the waiting pad still pressed A");
+    for (int n = 0; n < 10; ++n) Service();
+    Check(!TakeDesktopGamepadCapture(), "Capture: the button held at the start was taken");
+    SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, false);
+    SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, trigger(0.8f));
+    std::optional<GamepadInput> got;
+    Until([&] { return bool(got = TakeDesktopGamepadCapture()); }, "Capture: the trigger press was not taken");
+    Check(*got == kGamepadTriggerBase + SDL_GAMEPAD_AXIS_RIGHT_TRIGGER && DesktopGamepadCaptureSlot() == -1,
+          "Capture: the wrong input, or the wait went on");
+    SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
+    for (int n = 0; n < 10; ++n) Service();
+    Check(report().button == 0, "Capture: the pad pressed before its captured trigger was let go");
+    SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, false);
+    SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, trigger(0));
+    for (int n = 0; n < 10; ++n) Service();
+    SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
+    Until([&] { return report().button == WPAD_BUTTON_A; }, "Capture: the pad stayed quiet after the release");
+    SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, false);
+    // A wait that stops (the page closed) gives the pad back once it is up.
+    SetDesktopGamepadCapture(0);
+    SetDesktopGamepadCapture(-1);
+    Until([&] { return report().button == 0; }, "Capture: a stopped wait kept a press");
+    Check(!TakeDesktopGamepadCapture(), "Capture: a stopped wait kept a press for the page");
+    SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_EAST, true);
+    Until([&] { return report().button == WPAD_BUTTON_B; }, "Capture: a stopped wait kept the pad quiet");
+    SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_EAST, false);
     ShutdownDesktopWpad();
     WPADShutdown();
 }
@@ -1935,6 +2027,7 @@ int main() {
         ControllerFamilyCycle();
         MousePlayerCycle();
         LateGamepadCycle();
+        GamepadTestCycle();
         FreeGamepadCycle();
         LivePlayersCycle();
         MouseKeysCycle();

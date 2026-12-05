@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 struct SDL_Window;
@@ -122,6 +123,32 @@ struct DesktopGamepad {
     int battery = -1;  // percent, on battery (a wired pad, or none known: -1)
 };
 std::array<DesktopGamepad, 4> DesktopGamepads();
+// The game's GAMEPAD page of gamepad `slot` shows and tests its sticks and
+// triggers (-1: none; owner thread): until then they press, steer and point
+// nothing (neither the buttons bound to them, nor the Nunchuk stick or the
+// stick pointer); its other buttons and its gyro play on.
+void SetDesktopGamepadTest(int slot);
+// Gamepad `slot`'s sticks and triggers as SDL reads them now (SDL_GamepadAxis
+// order: left x, left y, right x, right y, left trigger, right trigger), for
+// the game's GAMEPAD page; none while it is not connected (owner thread).
+std::optional<std::array<Sint16, 6>> DesktopGamepadAxes(int slot);
+// The gamepads' profiles changed while the game runs (the game's GAMEPAD
+// pages; owner thread): each open pad plays with its new one at once (a
+// built-in one in its controller's layout), and its gyro starts or stops
+// pointing.
+void SetDesktopGamepadProfiles(const std::array<GamepadProfile, 4>& profiles);
+// The game's BUTTONS pages wait for a press on gamepad `slot` (0-3; -1 stops
+// waiting). From then until all its inputs are up after the press, that pad
+// reports nothing: neither the game nor the menus see it. Its first button,
+// trigger past half its travel or stick pushed one way past half its travel
+// that was not already held when the wait began (or let go since) is kept for
+// TakeDesktopGamepadCapture, and the wait ends. Nothing while the window has no
+// focus; a pad that disconnects ends the wait.
+void SetDesktopGamepadCapture(int slot);
+// The gamepad the wait is for (-1: none, or it got its press).
+int DesktopGamepadCaptureSlot();
+// The press the wait got, once.
+std::optional<GamepadInput> TakeDesktopGamepadCapture();
 // The WPAD channel keyboard & mouse stand in on (keyboard_stands_in), or -1.
 int DesktopKeyboardStandInChannel();
 // The controller keyboard & mouse stood in for connected (`device`, for the
