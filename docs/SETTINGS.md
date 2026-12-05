@@ -307,8 +307,15 @@ A and B. The keys can also change in the game: *Controls* → **Buttons** →
 *Keyboard & mouse* lists the actions; choose one, then a key, and press the new
 key or mouse button. It counts at once and is saved; a left or right click
 stops waiting. One gamepad input can press several actions at once (a press does
-all of them); the profile page marks it in orange. A gamepad profile also
-sets, for both sticks:
+all of them); the profile page marks it in orange. In the game, *Controls* →
+**Buttons** → *Gamepad N* picks the gamepad's profile and changes its sticks,
+dead zones, trigger press point and gyro pointer, with its sticks and triggers
+shown live (while that page shows, they press and steer nothing; its D-pad and
+buttons work the page), and under *Buttons* which
+gamepad inputs press each Wii button: choose one, then press the new input on
+that gamepad (it waits ten seconds; meanwhile that gamepad presses nothing
+else). Renaming or deleting profiles stays in the launcher. A gamepad profile
+also sets, for both sticks:
 
 - **Inner dead zone** (`inner_deadzone`, 0-30 %, default 15): the stick rests
   until it is tilted this far. Raise it if a worn stick drifts.

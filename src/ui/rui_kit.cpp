@@ -855,7 +855,12 @@ bool List::Row(const char* label, const char* value, const char* about)
 {
     const Slot slot = ValueRow(label, about);
     const float mid = (slot.top + slot.bottom) * 0.5f;
-    p_.Text(fonts_.row, kRowSize * 0.9f, rows_.x1 - 56.0f, mid, value, Orange(p_), p_.Col(6, 6, 6), 2.0f, 1.0f);
+    // A long value shrinks to fit beside the label (to 60 % at most).
+    const std::string upper = Upper(label);
+    const float room = rows_.x1 - 56.0f - (rows_.x0 + 24.0f + p_.TextWidth(fonts_.row, kRowSize, upper.c_str()) + 32.0f);
+    const float full = value ? p_.TextWidth(fonts_.row, kRowSize * 0.9f, value) : 0.0f;
+    const float size = full > room && full > 0.0f ? kRowSize * 0.9f * std::max(0.6f, room / full) : kRowSize * 0.9f;
+    p_.Text(fonts_.row, size, rows_.x1 - 56.0f, mid, value, Orange(p_), p_.Col(6, 6, 6), 2.0f, 1.0f);
     Chevron(mid, slot.lit);
     return Pressed(slot, true);
 }
@@ -1250,6 +1255,87 @@ bool List::DeviceRow(DeviceIcon icon, const char* title, const char* status, Ton
     return Pressed(slot, true);
 }
 
+void List::Gauges(const std::vector<Gauge>& gauges)
+{
+    if (gauges.empty()) return;
+    constexpr float kRadius = 64.0f, kBarWidth = 40.0f, kAbove = 24.0f, kBelow = 96.0f;
+    const Slot slot = Place(kAbove + kRadius * 2.0f + kBelow, false);
+    const float x0 = rows_.x0, x1 = rows_.x1, top = slot.top;
+    p_.Gradient(x0, top, x1, slot.bottom, p_.Col(30, 40, 46, 225), p_.Col(10, 14, 16, 225));
+    // Columns: a stick's twice as wide as a trigger's.
+    float units = 0.0f;
+    for (const auto& gauge : gauges) units += gauge.trigger ? 1.0f : 2.0f;
+    const float column = (x1 - x0 - 24.0f) / units, cy = top + kAbove + kRadius;
+    const ImU32 field = p_.Col(8, 12, 14, 240), border = p_.Col(104, 116, 124), shade = p_.Col(120, 130, 136, 110);
+    const ImU32 bright = p_.Col(255, 214, 120), idle = p_.Col(150, 160, 166);
+    auto& draw = *p_.draw;
+    const float s = p_.s;
+    float left = x0 + 12.0f;
+    for (const auto& gauge : gauges)
+    {
+        const float width = column * (gauge.trigger ? 1.0f : 2.0f), cx = left + width * 0.5f;
+        left += width;
+        bool active = gauge.trigger ? gauge.on : gauge.pushed > 0.0f;
+        if (gauge.trigger)
+        {
+            const float t = cy - kRadius, b = cy + kRadius, l = cx - kBarWidth * 0.5f, r = cx + kBarWidth * 0.5f;
+            p_.Rect(l, t, r, b, field, 8.0f);
+            const float travel = std::clamp(gauge.pushed, 0.0f, 1.0f);
+            if (travel > 0.0f) p_.Rect(l, b - (b - t) * travel, r, b, gauge.on ? Orange(p_, 220) : p_.Col(150, 160, 166, 120), 8.0f);
+            const float mark = b - (b - t) * std::clamp(gauge.press, 0.0f, 1.0f);
+            p_.Rect(l - 7.0f, mark - 2.0f, r + 7.0f, mark + 2.0f, bright);
+            p_.Frame(l, t, r, b, border, 8.0f, 2.5f);
+        }
+        else
+        {
+            const ImVec2 c = p_.At(cx, cy);
+            const float radius = kRadius * s, hair = std::max(1.0f, 2.0f * s);
+            float reach = radius;
+            if (gauge.octagon)
+            {
+                ImVec2 corners[8];
+                for (int n = 0; n < 8; ++n)
+                    corners[n] = {c.x + radius * std::cos(float(n) * 0.785398163f),
+                                  c.y + radius * std::sin(float(n) * 0.785398163f)};
+                draw.AddConvexPolyFilled(corners, 8, field);
+                // The game's dead zone along each axis, up to the gate's edge.
+                const float band = radius * gauge.dead;
+                reach = radius - band * 0.4142f;
+                draw.AddRectFilled({c.x - reach, c.y - band}, {c.x + reach, c.y + band}, shade);
+                draw.AddRectFilled({c.x - band, c.y - reach}, {c.x + band, c.y + reach}, shade);
+                draw.AddRectFilled({c.x - reach, c.y - hair * 0.5f}, {c.x + reach, c.y + hair * 0.5f}, border);
+                draw.AddRectFilled({c.x - hair * 0.5f, c.y - reach}, {c.x + hair * 0.5f, c.y + reach}, border);
+                draw.AddPolyline(corners, 8, border, ImDrawFlags_Closed, 2.5f * s);
+            }
+            else
+            {
+                // Past the outer dead zone it is pushed all the way: tinted.
+                draw.AddCircleFilled(c, radius, field, 48);
+                draw.AddCircleFilled(c, radius, Orange(p_, 30), 48);
+                draw.AddCircleFilled(c, radius * gauge.outer, field, 48);
+                draw.AddCircle(c, radius * gauge.outer, Orange(p_, 150), 48, 2.0f * s);
+                draw.AddRectFilled({c.x - radius, c.y - hair * 0.5f}, {c.x + radius, c.y + hair * 0.5f}, border);
+                draw.AddRectFilled({c.x - hair * 0.5f, c.y - radius}, {c.x + hair * 0.5f, c.y + radius}, border);
+                if (gauge.inner > 0.0f) draw.AddCircleFilled(c, radius * gauge.inner, shade, 32);
+                draw.AddCircle(c, radius, border, 48, 2.5f * s);
+            }
+            const ImU32 dot = gauge.pushed <= 0.0f ? idle : gauge.pushed >= 1.0f ? bright : Orange(p_);
+            const ImVec2 at{c.x + std::clamp(gauge.x, -1.0f, 1.0f) * radius, c.y + std::clamp(gauge.y, -1.0f, 1.0f) * radius};
+            draw.AddCircleFilled(at, 10.0f * s, p_.Col(6, 6, 6, 200), 20);
+            draw.AddCircleFilled(at, 8.0f * s, dot, 20);
+        }
+        // Its two lines, made smaller to fit their column.
+        const auto line = [&](float y, const std::string& text, ImU32 colour) {
+            if (text.empty()) return;
+            const float full = p_.TextWidth(fonts_.small, kSmallSize * 0.8f, text.c_str());
+            const float size = kSmallSize * 0.8f * std::min(1.0f, std::max(0.6f, (width - 12.0f) / std::max(full, 1.0f)));
+            p_.Text(fonts_.small, size, cx, y, text.c_str(), colour, p_.Col(6, 6, 6, 180), 1.5f);
+        };
+        line(cy + kRadius + 30.0f, gauge.name, p_.Col(200, 208, 214));
+        line(cy + kRadius + 64.0f, gauge.state, active ? Orange(p_) : p_.Col(130, 140, 146));
+    }
+}
+
 void List::Card(const Person* person, const char* kicker, const char* title, const std::vector<std::string>& lines,
                 Tone tone, int games, int won, int lost, const std::optional<LineLook>& look)
 {
@@ -1485,9 +1571,16 @@ std::optional<int> List::Cycle(const char* label, const char* value, const char*
     // Ticked: the value and the badge after it, centred together.
     const float centre = (leftArrow + kArrowSize + rightArrow) * 0.5f, middle = (slot.top + slot.bottom) * 0.5f;
     const float badge = ticked ? kBadgeRoom : 0.0f;
-    p_.Text(fonts_.small, kSmallSize, centre - badge * 0.5f, middle, value, Orange(p_), p_.Col(6, 6, 6), 2.0f);
+    // A long value shrinks to fit between the arrows (to 70 % at most); one
+    // longer still is cut off at them.
+    const float room = rightArrow - (leftArrow + kArrowSize) - 16.0f;
+    const float full = p_.TextWidth(fonts_.small, kSmallSize, value) + badge;
+    const float size = full > room ? kSmallSize * std::max(0.7f, room / full) : kSmallSize;
+    p_.draw->PushClipRect(p_.At(leftArrow + kArrowSize + 4.0f, slot.top), p_.At(rightArrow - 4.0f, slot.bottom), true);
+    p_.Text(fonts_.small, size, centre - badge * 0.5f, middle, value, Orange(p_), p_.Col(6, 6, 6), 2.0f);
+    p_.draw->PopClipRect();
     if (ticked)
-        VerifiedBadge(p_, centre + p_.TextWidth(fonts_.small, kSmallSize, value) * 0.5f + badge * 0.5f - kBadgeRadius,
+        VerifiedBadge(p_, centre + p_.TextWidth(fonts_.small, size, value) * 0.5f + badge * 0.5f - kBadgeRadius,
                       middle);
     if (lit && in_.left) step = -1;
     if (lit && (in_.right || in_.accept)) step = 1;

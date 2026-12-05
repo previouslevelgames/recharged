@@ -275,6 +275,12 @@ bool HostMenus::HasPage(ui::PageId id) const
     return std::any_of(pages_.begin(), pages_.end(), [id](const Page& page) { return page.id == id; });
 }
 
+std::optional<std::string> HostMenus::TopPageKey(ui::PageId id) const
+{
+    if (pages_.empty() || pages_.back().id != id) return std::nullopt;
+    return pages_.back().key;
+}
+
 void HostMenus::TournamentSetDone(bool from_match)
 {
     const Clock::time_point now = Clock::now();
@@ -936,7 +942,9 @@ HostMenus::ModelNeeds HostMenus::Needs() const
     needs.settings = !pages_.empty()
         && (pages_.back().id == ui::PageId::Settings || pages_.back().id == ui::PageId::Training
             || pages_.back().id == ui::PageId::Controller || pages_.back().id == ui::PageId::Bluetooth
-            || pages_.back().id == ui::PageId::Keys || pages_.back().id == ui::PageId::Key);
+            || pages_.back().id == ui::PageId::Keys || pages_.back().id == ui::PageId::Key
+            || pages_.back().id == ui::PageId::Gamepad || pages_.back().id == ui::PageId::PadButtons
+            || pages_.back().id == ui::PageId::PadAction);
     return needs;
 }
 

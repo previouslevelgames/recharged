@@ -50,6 +50,9 @@ enum class PageId
     Bluetooth,   // Wii Remotes over Bluetooth (Windows): Sync, search, forget
     Keys,        // the keyboard & mouse keys, by action, each to its own page
     Key,         // an action's keys (key: its kKeyActions index): each waits for a new one
+    Gamepad,     // a gamepad's profile (key: the gamepad, "0"-"3"): sticks, dead zones, gyro
+    PadButtons,  // a gamepad's buttons (key: the gamepad), by Wii action, each to its own page
+    PadAction,   // an action's gamepad inputs (key: gamepad * kPadActionGroup + action): each waits for a press
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual
