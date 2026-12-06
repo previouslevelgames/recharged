@@ -3769,8 +3769,24 @@ private:
         return launch;
     }
 
+    // Play while the launcher still resumes the online session: the player's
+    // own Mii comes with the sign-in, and a game started before it has none
+    // (RANKED then asks for a Mii). The start waits for the sign-in, at most
+    // kSignInWait (a server out of reach answers only after its timeout).
+    bool StartWaitsForSignIn() const
+    {
+        return !ReplayReady() && competitive_ && competitive_status_.state == CompetitiveService::State::Connecting
+            && (!start_after_sign_in_ || std::chrono::steady_clock::now() - *start_after_sign_in_ < kSignInWait);
+    }
+
     void Start(bool& quit)
     {
+        if (StartWaitsForSignIn())
+        {
+            if (!start_after_sign_in_) start_after_sign_in_ = std::chrono::steady_clock::now();
+            return;
+        }
+        start_after_sign_in_.reset();
         frontend_launch_ = GameLaunch();
         // A replay starts with the image it found; the game closes after it.
         if (ReplayReady())
@@ -4033,6 +4049,13 @@ private:
         {
             competitive_go_ = false;
             StartSet(quit);
+        }
+        // A Play that waits for the sign-in starts once it is done; a change
+        // made meanwhile (or something now in the way) takes the Play back.
+        else if (start_after_sign_in_)
+        {
+            if (dirty_ || !StartBlocker().empty()) start_after_sign_in_.reset();
+            else Start(quit);
         }
         DrawClosePrompt(quit);
         DrawPlayPrompt(quit);
@@ -4574,8 +4597,8 @@ private:
 
         // The Play button and, at its left, the status.
         ImGui::SetCursorScreenPos({button_x, button_y});
-        if (PrimaryButton("play", texts::T("launcher.play.button"), {button_width, button}, blocker.empty(),
-                          Icon::Play, true))
+        if (PrimaryButton("play", texts::T("launcher.play.button"), {button_width, button},
+                          blocker.empty() && !start_after_sign_in_, Icon::Play, true))
             Play(quit);
         nav_play_ = blocker.empty() ? LastNavTarget() : NavTarget{};
         if (!blocker.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -4705,6 +4728,15 @@ private:
                                                : texts::T("launcher.play.status.not_ready");
             detail = blocker;
         }
+        // Play pressed: the game starts once the online sign-in is done.
+        else if (start_after_sign_in_)
+        {
+            tint = color::info;
+            icon = Icon::None;
+            spinner = true;
+            headline = texts::T("launcher.play.status.signing_in");
+            detail = texts::T("launcher.play.status.signing_in_what");
+        }
         const bool ready = !disc_check_.Busy() && !search_.Busy() && !missing && blocker.empty() && check_.info;
         std::vector<StatusNote> notes;
         if (blocker.empty())
@@ -4769,7 +4801,8 @@ private:
             x += width + pill_space;
         }
         // Ready to play, the green button says it: only the notes then.
-        const bool quiet = blocker.empty() && !disc_check_.Busy() && !search_.Busy() && !missing;
+        const bool quiet = blocker.empty() && !disc_check_.Busy() && !search_.Busy() && !missing
+            && !start_after_sign_in_;
         float width = std::max({quiet ? 0.0f : inset + TextSize(fonts.label, headline.c_str()).x,
                                 inset + detail_size.x, widest});
         if (missing) width = most;
@@ -4887,8 +4920,8 @@ private:
             x -= Dp(140);
             ImGui::SetCursorScreenPos({x, button_y});
             const std::string blocker = PlayBlocker();
-            if (PrimaryButton("bar_play", texts::T("launcher.bottom_bar.play"), {Dp(140), button_h}, blocker.empty(),
-                              Icon::Play))
+            if (PrimaryButton("bar_play", texts::T("launcher.bottom_bar.play"), {Dp(140), button_h},
+                              blocker.empty() && !start_after_sign_in_, Icon::Play))
                 Play(quit);
             if (!blocker.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip("%s", blocker.c_str());
@@ -14307,6 +14340,9 @@ private:
     bool config_ok_ = false;
     bool dirty_ = false;
     bool play_prompt_ = false;
+    // Play pressed while the online sign-in was still on its way (StartWaitsForSignIn).
+    std::optional<std::chrono::steady_clock::time_point> start_after_sign_in_;
+    static constexpr std::chrono::seconds kSignInWait{6};
     float profile_actions_ = 0.0f; // Player profile: where the rows' actions start, from the value
     // A set's go seen: start its game (once per set and launcher).
     bool competitive_go_ = false;
