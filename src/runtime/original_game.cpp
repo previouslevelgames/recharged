@@ -2329,6 +2329,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // Recharged's menus all close (a set going on into the game; set once
         // they exist).
         std::function<void()> closeMenus;
+        // Where Recharged's ONLINE opens when the game's online menu comes
+        // next (issue #219): QUICK PLAY after RANKED or a set with a random
+        // opponent, PRIVATE MATCH after a friend's set (set once the menus
+        // exist).
+        std::function<void(bool quickPlay)> onlineLanding;
         // A set of the profile server's tournament READY asked for: it goes on
         // from the trophy room (true when `match` is that set's), and back
         // there its page comes again (set once the menus exist).
@@ -2474,7 +2479,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     // The menus it was challenged or accepted from close: the
                     // game goes on into the set (a tournament's from the
                     // trophy room, which stays).
-                    if(!(tournamentSetStarts && tournamentSetStarts(start->match)) && closeMenus) closeMenus();
+                    if(!(tournamentSetStarts && tournamentSetStarts(start->match))) {
+                        if(closeMenus) closeMenus();
+                        if(onlineLanding) onlineLanding(start->random);
+                    }
                     if(hostOverlay)
                         hostOverlay->ShowMessage(texts::T("menus.messages.set_start",{{"name",start->opponent}}),now);
                 } else mscharged::platform::SessionLogLine("Competitive: set "+std::to_string(start->match)
@@ -4267,10 +4275,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(startRanked(ownMii ? launch.competitive_mii.data() : nullptr,
                                ownMii ? unsigned(launch.competitive_mii.size()) : 0u)) {
                     mscharged::platform::SessionLogLine(std::string("Ranked: Play RANKED")
-                        +(ownMii ? " with the player's own Mii" : ", the player chooses the Mii"));
+                        +(ownMii ? " with the player's own Mii" : " with the Mii online last in the game (no own Mii)"));
                     rankedStage=CHARGED_SET_BOOT;
                     rankedSince=std::chrono::steady_clock::now();
                     started=true;
+                    if(onlineLanding) onlineLanding(true);
                     // Off to another match: what the player waits for is called off.
                     if(competitive) competitive->CallOffRequest();
                     hostOverlay->ShowMessage(texts::T("menus.messages.off_to_ranked"),std::chrono::steady_clock::now());
@@ -4529,7 +4538,6 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
                 model.set_match=competitive && competitive->CurrentSet().has_value();
                 model.tournament_match=model.set_match && tournamentSetOn;
-                model.wii_online=launch.settings.wii_online;
             };
             menusHost.image=overlayImage;
             if(tournamentFeed) {
@@ -4631,6 +4639,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 std::move(menusHost));
             hostOverlay->SetMenus(&*hostMenus);
             closeMenus=[&] { hostMenus->CloseAll(); };
+            onlineLanding=[&](bool quickPlay) {
+                hostMenus->SetOnlineLanding(quickPlay ? mscharged::ui::PageId::Play : mscharged::ui::PageId::Friends);
+            };
             if(tournamentFeed) {
                 tournamentSetStarts=[&](std::int64_t match) {
                     if(match!=tournamentFeed->ReadyMatch())return false;
@@ -4691,8 +4702,6 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 & mscharged::GameTweakBit(mscharged::GameTweak::OverrideRetailMenus);
             mscharged::platform::SessionLogLine(replaced ? "Menus: Recharged's, also for the game's (Override retail menus)"
                                                          : "Menus: Recharged's");
-            if(replaced && launch.settings.wii_online)
-                mscharged::platform::SessionLogLine("Menus: PLAY ONLINE has WII ONLINE (LEGACY) ([online] wii_online)");
         }
 #endif
         // The persisted launcher toggle is authoritative; recordings live with

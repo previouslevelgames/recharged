@@ -1009,10 +1009,9 @@ const overlay::OnlinePanelPreset* ChosenPreset(const overlay::OnlinePanelModel& 
 }
 
 // ONLINE: the set going on first, then where to go, the same whichever way it
-// opened (TOURNAMENT greyed where it can't go from, issue #192). From the main
-// menu's globe with [online] wii_online, last the game's own online menu (WII
-// ONLINE (LEGACY), issue #190: hidden by default). While online play waits for
-// an update, why first, and the game's own online stays closed.
+// opened (TOURNAMENT greyed where it can't go from, issue #192). While online
+// play waits for an update, why first. (The game's own online menu, WII ONLINE
+// (LEGACY), is gone: these pages stand in for it, issue #219.)
 void DrawOnline(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
@@ -1030,10 +1029,6 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
     if (list.Plate(T("menus.online.profile"))) actions.open = PageId::Profile;
     if (list.Plate(T("menus.online.leaderboard"))) actions.open = PageId::Leaderboard;
     if (TournamentPlate(model, list, T("menus.online.tournament"))) actions.tournament = true;
-    if (model.from_wheel && model.wii_online
-        && list.Plate(T("menus.online.wii_online"), nullptr, !locked,
-                      locked ? overlay::UpdateLockReason(online.update_lock).c_str() : nullptr))
-        actions.wii_online = true;
 }
 
 // Play RANKED: greyed when it can't go now, why on it; else the official

@@ -684,20 +684,14 @@ int main()
         Require(hostContents.find("rollback = true") != std::string::npos, "Saving did not add rollback");
         Require(hostContents.find("rollback_test") == std::string::npos
                 && hostContents.find("rollback_log") == std::string::npos, "Saving wrote the rollback test or log");
-        // [online] wii_online (issue #190): WII ONLINE (LEGACY) is off by
-        // default; only the file turns it on, and saving keeps it as it is,
-        // never writing it.
-        Require(!defaults.wii_online, "WII ONLINE (LEGACY) shows by default");
-        std::ofstream(path) << "[online]\nwii_online = true\n";
-        auto wiiOnline = LoadConfig(path);
-        Require(wiiOnline.settings.wii_online, "wii_online not read");
-        SaveConfig(wiiOnline, wiiOnline.settings);
-        Require(LoadConfig(path).settings.wii_online
-                    && LoadConfig(path).contents.find("wii_online = true") != std::string::npos,
-                "Saving dropped wii_online");
-        Require(hostContents.find("wii_online") == std::string::npos, "Saving wrote wii_online");
+        // [online] wii_online (WII ONLINE (LEGACY), gone with issue #219): an
+        // old file's line, even an odd value, reads without complaint and
+        // stays as it is; saving never writes it.
         std::ofstream(path) << "[online]\nwii_online = yes\n";
-        Reject([&] { LoadConfig(path); });
+        auto wiiOnline = LoadConfig(path);
+        SaveConfig(wiiOnline, wiiOnline.settings);
+        Require(LoadConfig(path).contents.find("wii_online = yes") != std::string::npos, "Saving dropped wii_online");
+        Require(hostContents.find("wii_online") == std::string::npos, "Saving wrote wii_online");
         std::ofstream(path) << "[online]\nrollback = false\n";
         auto rollbackOff = LoadConfig(path);
         Require(!rollbackOff.settings.rollback, "Rollback off read");

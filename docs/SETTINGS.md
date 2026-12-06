@@ -393,8 +393,9 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
 
 - **ONLINE** (the **PLAY ONLINE** page): your set, then **QUICK PLAY** with
   **RANKED MATCH** (the game's online RANKED from anywhere in its menus: it
-  takes the game by itself into a RANKED search, with your own Mii or one you
-  choose there; from another menu it goes on once you are back on the main
+  takes the game by itself into a RANKED search, with your own Mii (else the
+  Mii online last in the game, else its first Mii; the game's Mii list never
+  shows); from another menu it goes on once you are back on the main
   menu or the online menu (or the screen after its RANKED MATCH or FRIEND
   MATCH), and until then **RANKED MATCH** opens a page with
   **STOP**; it is grey when the game started without the launcher signed in
@@ -415,9 +416,12 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   minute), with **CANCEL** (a click, or **CANCEL REQUEST** on QUICK PLAY),
   **LEADERBOARD** (this season's and today's leaders and your place, with a
   player profile; on a server with mariostrikers.gg, its MSC 1v1 ladder of
-  the season instead, whole: place, name, rank, record and ELO). From the
-  main menu's globe, **WII ONLINE (LEGACY)** (the game's own online menu)
-  follows only with `wii_online = true` in `[online]` (see Online).
+  the season instead, whole: place, name, rank, record and ELO). Wherever
+  the game comes back to its own online menu (after an online match or a set,
+  a search left with **Back**, an error), ONLINE shows in its place:
+  **QUICK PLAY** after a RANKED match or a set against a random opponent,
+  **PRIVATE MATCH** after a friend's set; its **BACK** leaves for the main
+  menu.
   A player on another version of the game carries its tag (US, EU, JP, KR); a
   set between two versions plays by the European one.
 - **OPTIONS**: **GAMEPLAY**, the gameplay options (saved at once, counting
@@ -629,12 +633,6 @@ every match back while it is played, offline too, and checks that the replays
 agree: a test of the rollback, not for playing. Saving the settings never
 writes `rollback_test` or `rollback_log`.
 
-`wii_online = true` puts **WII ONLINE (LEGACY)**, the game's own online menu
-(its friend codes, ranked matches and rankings), back on the **PLAY ONLINE**
-page the main menu's globe opens. It is off by default: Recharged's own
-online play (RANKED, private matches, tournaments) covers it. Saving the
-settings never writes it.
-
 ## Competitive play
 
 Sets against other Recharged players are played by the rules of the project's
@@ -716,13 +714,15 @@ level is only for the CPU).
    opponent, where you choose your captain and sidekicks. It passes the menus
    on its way unseen: you see the frontend move to the online area, the
    login's Connecting screen and the draft. (When your Mii from the launcher
-   is not on this computer, you choose a Mii yourself.) A game that is
+   is not on this computer, the Mii online last in the game plays, else its
+   first Mii.) A game that is
    elsewhere in its menus says so: back on the main menu or the online menu
    (or the screen after its RANKED MATCH or FRIEND MATCH, one player or two),
-   it goes on. The search's **Back** leads back to the online menu, and an
-   error there on to the main menu. **Not ready** in the Recharged Game Menu
+   it goes on. The search's **Back** leads back to **PRIVATE MATCH** (**QUICK
+   PLAY** for a random opponent), and an error there on to the main menu. **Not ready** in the Recharged Game Menu
    holds the set until you press **Ready to play!** again.
-4. After the series both games report the result and stay in the online menu,
+4. After the series both games report the result and stay online, on
+   **PRIVATE MATCH** (**QUICK PLAY** after a set against a random opponent),
    with a card: **Rematch** challenges your opponent again by the same rules,
    and once they accept, the next set goes on into RANKED. The rematch is the
    other player's turn: whoever drafted second in the set picks the stadium
@@ -765,8 +765,7 @@ With Discord you need no Mii of your own: the launcher makes one from your
 Discord account, named after your Discord name, the same on every computer,
 when you play while signed in (Player profile shows it as **Your Mii**;
 **Edit** changes its face, the name stays your Discord name). It is an
-ordinary Mii: it shows in the game's online Mii list, and you can play the
-game's own online modes with it too. Playing with a
+ordinary Mii: it shows in the game's Mii lists. Playing with a
 Mii, your sets go with the Mii you chose.
 
 ### Miis and the Mii editor

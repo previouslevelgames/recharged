@@ -41,6 +41,7 @@
 #include "Game/SH/SHMainMenu.h"
 #include "Game/SH/SHGameResults.h"
 #include "Game/SH/SHNavigation.h"
+#include "Game/SH/SHOnlineHub.h"
 #include "Game/SH/SHOptions.h"
 #include "Game/SH/SHPause.h"
 #include "Game/Team.h"
@@ -189,9 +190,20 @@ float sMainPointerX = kNowhere, sMainPointerY = kNowhere;
 unsigned sMainPresses = 0;
 float sMainPressX = kNowhere, sMainPressY = kNowhere;
 
-// The main menu's ONLINE pressed again the game's way (WII ONLINE): the hook
-// lets this one through.
-bool sPassMainOnline = false;
+// Recharged's ONLINE stands in for the game's online menu (issue #219): with
+// Recharged's menus on, that menu is never drawn (tweak patch 0122).
+bool OnlineMenuStoodIn() { return Replaced(); }
+
+// The game's online menu (NINTENDO WFC CENTRAL) on top and at rest where
+// Recharged's ONLINE stands in for it: not the trophy room's (on its way, in
+// it, on its way out), no set or RANKED on its way from it. Null otherwise.
+SHOnlineHub* StoodInOnlineMenu()
+{
+    if (!OnlineMenuStoodIn() || ChargedTrophyRoomState() != CHARGED_TROPHY_ROOM_OUT || ChargedCompetitiveWalking())
+        return nullptr;
+    auto* hub = static_cast<SHOnlineHub*>(TopScene(GameSceneManager::Instance(), SCENE_ONLINE_MENU));
+    return hub && hub->mState == ONLINE_HUB_READY ? hub : nullptr;
+}
 
 // The match against another machine running (ChargedNetworkMatch).
 ChargedNetworkMatch NetworkMatch()
@@ -640,15 +652,14 @@ void Run(const ChargedMenuCommand& command)
             scene->mPresentation->SetActiveSlide("out", true);
             scene->mPresentation->Update(0.0f);
         }
-        break;
-    case CHARGED_MENU_WII_ONLINE:
-        // As the globe's press (SHMainMenu::SelectItem: its checks, the
-        // save's load, the Mii selection and the login follow).
-        if (SHMainMenu* menu = RestingMainMenu()) {
-            sPassMainOnline = true;
-            menu->SelectItem(gFEControllerIndex,
-                             reinterpret_cast<void*>(static_cast<std::intptr_t>(MAIN_MENU_ONLINE)));
-            sPassMainOnline = false;
+        // The game's online menu under Recharged's ONLINE: as its Log Out
+        // (SHOnlineHub::Update), out of the online menus to the main menu.
+        else if (SHOnlineHub* hub = StoodInOnlineMenu()) {
+            hub->mState = ONLINE_HUB_EXITING_BACK;
+            if (SHNavigation* navigation = GetNavigationScene()) navigation->HideButtons();
+            hub->mPresentation->SetActiveSlide("out", true);
+            hub->mPresentation->Update(0.0f);
+            std::fputs("Menus: Recharged's ONLINE left; the game leaves its online menus\n", stderr);
         }
         break;
     case CHARGED_MENU_MAIN_OPTIONS:
@@ -760,10 +771,10 @@ bool mscharged_tweak_menu_press_taken(int menu, int button, int pad)
     if (!training && !Replaced()) return false;
     // The pause menu's Audio and Visual Options: Recharged's Settings on its
     // Sound and Display instead of the game's pages. The main menu's ONLINE:
-    // Recharged's online menu (its WII ONLINE presses it again, let through,
-    // as does a set's or Play RANKED's walk into the game's online screens).
+    // Recharged's online menu (a set's or Play RANKED's walk into the game's
+    // online screens presses it again, let through).
     const bool pause = menu == CHARGED_MENU_PAUSE && (button == 2 || button == 3);
-    const bool online = menu == CHARGED_MENU_MAIN && !sPassMainOnline && !ChargedCompetitiveWalking();
+    const bool online = menu == CHARGED_MENU_MAIN && !ChargedCompetitiveWalking();
     if (!training && !pause && !online) return false;
     ++sTaken;
     sTakenMenu = menu;
@@ -785,14 +796,19 @@ void mscharged_tweak_main_menu_pointer(int pad, float x, float y, bool valid, bo
     sMainPressY = y;
 }
 
+// Tweak patch 0122: the game's online menu waits, undrawn, under Recharged's
+// ONLINE (StoodInOnlineMenu: the pages show once it is at rest).
+bool mscharged_tweak_online_menu_stood_in(void) { return OnlineMenuStoodIn(); }
+
 bool mscharged_tweak_menu_scene_hidden(unsigned long scene)
 {
     static const unsigned long pauseMenu = nlStringLowerHash("art/fe/pausemenu_v3.fen");
     static const unsigned long options = nlStringLowerHash("art/fe/options_main_menu.fen");
     // The trophy room: the game's online menu stays on top, undrawn, while
-    // the camera is on the trophy (or on its way there and back).
+    // the camera is on the trophy (or on its way there and back). And never
+    // drawn where Recharged's ONLINE stands in for it.
     static const unsigned long onlineMenu = nlStringLowerHash("art/fe/online_menu.fen");
-    if (scene == onlineMenu && ChargedTrophyRoomHidesOnlineMenu()) return true;
+    if (scene == onlineMenu && (OnlineMenuStoodIn() || ChargedTrophyRoomHidesOnlineMenu())) return true;
     return (scene == pauseMenu || scene == options) && Replaced();
 }
 
@@ -832,6 +848,11 @@ void mscharged_tweak_menus_frame(void)
         if (SHNavigation* navigation = GetNavigationScene()) navigation->HideButtons();
     resultsUp = up;
     ChargedTrophyRoomFrame();
+    // The game's online menu under Recharged's ONLINE: its navigation (the
+    // Log Out) stays hidden, whatever put it back (the trophy room's way
+    // out, a results screen or a popup gone).
+    if (StoodInOnlineMenu())
+        if (SHNavigation* navigation = GetNavigationScene()) navigation->HideButtons();
 }
 
 bool mscharged_tweak_hub_standing(const unsigned short** rank, const unsigned short** rating)
@@ -990,7 +1011,12 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_snapshot(Cha
     s.room_walk = RestingMainMenu() && ChargedTrophyRoomCanPrepare() ? 1 : 0;
     s.game_results = GameResultsUp() ? 1 : 0;
     s.leaderboard = TopScene(GameSceneManager::Instance(), SCENE_ONLINE_RANKING) ? 1 : 0;
-    s.online_hub = TopScene(GameSceneManager::Instance(), SCENE_ONLINE_MENU) ? 1 : 0;
+    // (Only where it shows: not under Recharged's ONLINE or the trophy room.)
+    s.online_hub = TopScene(GameSceneManager::Instance(), SCENE_ONLINE_MENU) && !OnlineMenuStoodIn()
+            && !ChargedTrophyRoomHidesOnlineMenu()
+        ? 1
+        : 0;
+    s.online_stand_in = StoodInOnlineMenu() ? 1 : 0;
     s.taken_button = sTakenButton;
     s.taken_pad = sTakenPad;
     ReadGameOptions(s);

@@ -3823,8 +3823,8 @@ private:
         }
         // A set that goes while the game runs uses the player's own Mii: the
         // chosen one, or the one made from the account (made now if it isn't
-        // there yet). Without it the game lets the player choose a Mii for
-        // the set, so Play goes on.
+        // there yet). Without it the game takes the Mii online last in it (or
+        // its first Mii), so Play goes on.
         if (ChosenOwnMii())
         {
             if (const auto own = PlayerOwnMii(); own && own->here) frontend_launch_->competitive_mii = own->id;

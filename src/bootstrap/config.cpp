@@ -494,7 +494,6 @@ Settings Decode(const Values& values, bool builtin = false)
     };
     create_id("online.mii", s.online_mii);
     boolean("online.rollback_test", s.rollback_test);
-    boolean("online.wii_online", s.wii_online);
     if (const auto it = values.find("online.rollback_log"); it != values.end()) s.rollback_log = it->second;
     if (s.rollback_log.find_first_of("\r\n") != std::string::npos || s.rollback_log.find('\0') != std::string::npos)
         throw std::runtime_error("Invalid configuration: online.rollback_log contains a line break or NUL");

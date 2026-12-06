@@ -165,7 +165,7 @@ Wario, Waluigi or Petey start their super ability right after getting it
 ([#178](https://github.com/previouslevelgames/recharged/issues/178)),
 a v, w or y no longer covers the l, i or j before it, as in "Silver"
 ([#211](https://github.com/previouslevelgames/recharged/issues/211)),
-and the scroll bar of the game's own leaderboard (WII ONLINE (LEGACY)) stays
+and the scroll bar of the game's own leaderboard stays
 on its track after a page change
 ([#215](https://github.com/previouslevelgames/recharged/issues/215)).
 The game's **OPTIONS → GAMEPLAY** (or `[gameplay]` in `recharged.ini`) turns them on; the Super Team,
@@ -333,8 +333,9 @@ needs `[online] server` ([settings](SETTINGS.md#online)). Friend
 codes are typed on the game's friend code screen, as described under Controls.
 The main menu's NINTENDO Wi-Fi CONNECTION button says **PLAY ONLINE** (in the
 game's language: ONLINE SPIELEN, JOUER EN LIGNE, JUGAR EN LÍNEA, GIOCA ONLINE,
-オンラインプレイ, ONLINE 대전) and opens Recharged's online menu; the game's own one is there as **WII ONLINE (LEGACY)**
-only with `wii_online = true` ([settings](SETTINGS.md#online)).
+オンラインプレイ, ONLINE 대전) and opens Recharged's online menu, which also takes the place of the game's own
+wherever the game comes back to it, after an online match, a set or a search
+([#219](https://github.com/previouslevelgames/recharged/issues/219)).
 
 The launcher's Play page shows the server's message when it has one (a
 restart, an event: its admins post it; the close button hides it until they

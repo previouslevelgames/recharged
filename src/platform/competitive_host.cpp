@@ -1535,7 +1535,7 @@ void CompetitiveHost::Work(ProfileService& api)
             else if (!set_ && activity_ == "game" && key != started_go_)
             {
                 started_go_ = key;
-                set_start_ = SetStart{current->id, current->opponent.name};
+                set_start_ = SetStart{current->id, current->opponent.name, current->random};
             }
         }
     }

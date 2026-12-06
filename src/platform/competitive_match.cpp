@@ -83,6 +83,7 @@
 #include <dwc/dwc_main.h>
 #include <dwc/dwc_report.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
@@ -1527,26 +1528,76 @@ extern "C" bool mscharged_competitive_take_main_menu(void)
     return true;
 }
 
+namespace
+{
+// The position of the Mii `id` on the game's Mii list, -1 when it isn't
+// there (not in the Mii database).
+int MiiListPosition(const RFLCreateID& id, const int* official_indices, int count)
+{
+    u16 index = 0;
+    if (!RFLSearchOfficialData(&id, &index)) return -1;
+    for (int position = 0; position < count; ++position)
+        if (official_indices[position] == index) return position;
+    return -1;
+}
+
+// For a walk whose Mii isn't on this computer: the Mii that went online last
+// in this game (its online save slot used last), else the first of the game's
+// list (one with an online slot, a favourite first). -1: no Mii at all.
+int StandInMiiPosition(const int* official_indices, int count, bool& online_last)
+{
+    online_last = false;
+    if (count <= 0) return -1;
+    GameInfoManager* info = nlSingleton<GameInfoManager>::Instance();
+    int best = -1;
+    std::int64_t bestTime = 0;
+    for (int slot = 0; info && slot < 10; ++slot)
+    {
+        RFLCreateID id;
+        std::memcpy(&id, info->GetSaveSlotIdAddress(slot), sizeof id);
+        std::int64_t used = 0;
+        std::memcpy(&used, info->GetSaveSlotLastUsedTime(slot), sizeof used);
+        const int position = MiiListPosition(id, official_indices, count);
+        if (position >= 0 && (best < 0 || used > bestTime))
+        {
+            best = position;
+            bestTime = used;
+        }
+    }
+    online_last = best >= 0;
+    return best >= 0 ? best : 0;
+}
+} // namespace
+
 extern "C" int mscharged_competitive_mii_position(const int* official_indices, int count)
 {
     if (sSetStage != CHARGED_SET_MII || PopupOnTop()) return -1;
-    u16 index = 0;
-    if (RFLSearchOfficialData(&sSetMii, &index))
-        for (int position = 0; position < count; ++position)
-            if (official_indices[position] == index)
-            {
-                sSetStage = CHARGED_SET_OVERLAY;
-                return position;
-            }
-    // Not on this computer (a game the launcher did not start for the set),
-    // or Play RANKED or TOURNAMENT without one: the player chooses the Mii,
-    // and the login still goes on into RANKED (or the online menu).
-    if (sRankedWalk) std::fputs("Ranked: the player chooses the Mii\n", stderr);
-    else if (sRoomWalk) std::fputs("Trophy room: the player chooses the Mii\n", stderr);
-    else std::fputs("Competitive: the set's Mii is not in the Mii database; the player chooses one\n", stderr);
-    EnterLogin();
-    sPlayerChoosesMii = true;
-    return -1;
+    int position = MiiListPosition(sSetMii, official_indices, count);
+    if (position < 0)
+    {
+        // Not on this computer (a game the launcher did not start for the
+        // set, the profile's Mii on another computer), or Play RANKED or
+        // TOURNAMENT without one: another Mii of this game goes online, as
+        // the player's. The game's Mii list never shows (issue #219).
+        bool online_last = false;
+        position = StandInMiiPosition(official_indices, count, online_last);
+        const char* who = sRankedWalk ? "Ranked" : sRoomWalk ? "Trophy room" : "Competitive";
+        if (position >= 0)
+            std::fprintf(stderr, "%s: the player's own Mii is not on this computer; %s goes online\n", who,
+                         online_last ? "the Mii online last in this game" : "the first Mii of the game's list");
+        else
+        {
+            // No Mii at all (the main menu's ONLINE says so first): the list
+            // is the player's, and the login still goes on into RANKED (or
+            // the online menu).
+            std::fprintf(stderr, "%s: no Mii on this computer; the player chooses one\n", who);
+            EnterLogin();
+            sPlayerChoosesMii = true;
+            return -1;
+        }
+    }
+    sSetStage = CHARGED_SET_OVERLAY;
+    return position;
 }
 
 extern "C" bool mscharged_competitive_take_use(void)
