@@ -64,14 +64,15 @@ std::uint32_t GameNameHash(std::string_view name)
     return hash;
 }
 
-ByteView BundleEntry(ByteView bundle, std::string_view name)
+ByteView BundleEntry(ByteView bundle, std::string_view name) { return BundleEntry(bundle, GameNameHash(name)); }
+
+ByteView BundleEntry(ByteView bundle, std::uint32_t hash)
 {
     if (!bundle.data || bundle.size < 16) return {};
     const std::uint64_t sector = BE32(bundle.data), files = BE32(bundle.data + 4);
     const std::uint64_t directory = BE32(bundle.data + 8) * sector;
     if (sector == 0 || files > bundle.size / 12 || directory > bundle.size || files * 12 > bundle.size - directory)
         return {};
-    const std::uint32_t hash = GameNameHash(name);
     for (std::uint64_t n = 0; n < files; ++n)
     {
         const std::uint8_t* entry = bundle.data + directory + n * 12;
@@ -163,5 +164,24 @@ std::string SidekickPicturePath(int sidekick, int team, bool alt)
     const char* captain = CaptainName(team);
     if (!name || !captain) return {};
     return std::string("fe/sidekick_images/attributes_") + name + "_" + captain + (alt ? "_alt" : "");
+}
+
+std::string SidekickIconPath(int sidekick, int team, bool alt)
+{
+    const char* name = SidekickName(sidekick);
+    const char* captain = CaptainName(team);
+    if (!name || !captain) return {};
+    return std::string("fe/sidekick_images/position_") + name + "_" + captain + (alt ? "_alt" : "");
+}
+
+std::uint32_t CaptainHeadHash(int team)
+{
+    // eTeamID order: the textures of choose_sidekicks_domination.fen's images
+    // mario_left, bowser_left ... peaches_left ... position_bowserjr,
+    // diddykong_left, PETEY_LEFT (the right side's are mirrored).
+    static constexpr std::uint32_t kHashes[] = {0xb89ad0c2u, 0xf431cbbcu, 0x5f053084u, 0xbcd430c2u,
+                                                0xd8052a84u, 0x5b3be903u, 0x6887883cu, 0xe1047c0cu,
+                                                0xd93070b6u, 0x322bdac2u, 0x6db7b487u, 0x529a9531u};
+    return team >= 0 && team < int(std::size(kHashes)) ? kHashes[team] : 0;
 }
 } // namespace mscharged::launcher

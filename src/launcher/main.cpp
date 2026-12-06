@@ -530,8 +530,15 @@ struct PitchSpot
     float x, y;
 };
 PitchSpot kSidekickSpots[] = {{"", 0.44f, 0.22f}, {"", 0.44f, 0.78f}, {"", 0.27f, 0.50f}};
-PitchSpot kCaptainSpot{"", 0.76f, 0.50f}, kGoalieSpot{"", 0.075f, 0.50f};
+PitchSpot kCaptainSpot{"", 0.76f, 0.50f};
 static_assert(std::size(kSidekickSpots) == mscharged::platform::kSidekickSlots);
+
+// The tint that draws a picture in its own colours (Col dims it on a disabled page).
+constexpr ImVec4 kOpaque{1.0f, 1.0f, 1.0f, 1.0f};
+
+// The game's sidekick icons look left: drawn mirrored (these texture
+// corners), they look right like the captains' heads, towards the attack.
+constexpr ImVec2 kMirrorUv0{1.0f, 0.0f}, kMirrorUv1{0.0f, 1.0f};
 
 // `names` over a table of the same size.
 template <std::size_t Size>
@@ -597,7 +604,6 @@ void LoadTableTexts()
     kSidekickSpots[1].role = texts::T("launcher.names.positions.right_wing");
     kSidekickSpots[2].role = texts::T("launcher.names.positions.defender");
     kCaptainSpot.role = texts::T("launcher.names.positions.captain");
-    kGoalieSpot.role = texts::T("launcher.names.positions.goalie");
 }
 
 // The sparks that crackle over the Recharged logo now and then are off for
@@ -8570,8 +8576,10 @@ private:
         ImGui::EndDisabled();
     }
 
-    // The twelve captains, each with the sidekicks that start with them; a
-    // dot marks a lineup that is not the game's own.
+    // The twelve captains, each with the sidekicks that start with them: the
+    // game's icons from the game image (the captain's head when the card has
+    // room for it), initials without one. A dot marks a lineup that is not
+    // the game's own.
     void CaptainGrid(const mscharged::platform::SidekickLineups& lineups)
     {
         const auto& fonts = CurrentFonts();
@@ -8579,7 +8587,7 @@ private:
         const auto standard = mscharged::platform::DefaultSidekickLineups();
         constexpr int columns = 4;
         const float gap = Dp(10), width = (ImGui::GetContentRegionAvail().x - gap * (columns - 1)) / columns,
-                    height = Dp(60);
+                    height = Dp(68), head_size = Dp(48), icon = Dp(28);
         for (int captain = 0; captain < int(lineups.size()); ++captain)
         {
             if (captain % columns) ImGui::SameLine(0, gap);
@@ -8593,13 +8601,33 @@ private:
                                 Dp(10));
             draw->AddRect(min, max, Col(Mix(color::border, color::accent, active), 0.6f + 0.4f * active), Dp(10), 0,
                           Dp(1.0f + 0.5f * active));
-            draw->PushClipRect({min.x + Dp(12), min.y}, {max.x - Dp(16), max.y}, true);
-            DrawLabel(draw, fonts.label, {min.x + Dp(12), min.y + Dp(10)},
-                      Col(Mix(color::text, color::accent_hi, active)), kCaptainNames[captain]);
+            float text_x = min.x + Dp(12);
+            SDL_Texture* head = width >= Dp(180) ? CaptainHead(captain) : nullptr;
+            if (head)
+            {
+                const ImVec2 at{min.x + Dp(10), min.y + (height - head_size) * 0.5f};
+                draw->AddImage(PictureId(head), at, {at.x + head_size, at.y + head_size}, {0, 0}, {1, 1}, Col(kOpaque));
+                text_x = at.x + head_size + Dp(8);
+            }
+            draw->PushClipRect({text_x, min.y}, {max.x - Dp(16), max.y}, true);
+            DrawLabel(draw, fonts.label, {text_x, min.y + Dp(10)}, Col(Mix(color::text, color::accent_hi, active)),
+                      kCaptainNames[captain]);
             const auto& lineup = lineups[std::size_t(captain)];
-            std::string sidekicks;
-            for (const int sidekick : lineup) sidekicks += (sidekicks.empty() ? "" : " - ") + Initials(sidekick);
-            DrawLabel(draw, fonts.caption, {min.x + Dp(12), min.y + Dp(34)}, Col(color::muted), sidekicks.c_str());
+            std::array<SDL_Texture*, mscharged::platform::kSidekickSlots> icons{};
+            for (std::size_t slot = 0; slot < lineup.size(); ++slot) icons[slot] = SidekickIcon(lineup[slot], captain);
+            if (std::all_of(icons.begin(), icons.end(), [](SDL_Texture* t) { return t != nullptr; }))
+                for (std::size_t slot = 0; slot < icons.size(); ++slot)
+                {
+                    const ImVec2 at{text_x - Dp(3) + float(slot) * (icon + Dp(2)), min.y + Dp(34)};
+                    draw->AddImage(PictureId(icons[slot]), at, {at.x + icon, at.y + icon}, kMirrorUv0, kMirrorUv1,
+                                   Col(kOpaque));
+                }
+            else
+            {
+                std::string sidekicks;
+                for (const int sidekick : lineup) sidekicks += (sidekicks.empty() ? "" : " - ") + Initials(sidekick);
+                DrawLabel(draw, fonts.caption, {text_x, min.y + Dp(38)}, Col(color::muted), sidekicks.c_str());
+            }
             draw->PopClipRect();
             if (lineup != standard[std::size_t(captain)])
                 draw->AddCircleFilled({max.x - Dp(12), min.y + Dp(12)}, Dp(3.5f), Col(color::accent));
@@ -8647,43 +8675,67 @@ private:
         DrawChevron(draw, {attack_at.x + attack_w + Dp(12), attack_at.y + FontSize(fonts.caption) * 0.5f}, Dp(11),
                     Col(color::text, 0.4f));
 
-        // The players: a disc with the name's initials, the role above it and the name below.
+        // The players the lineup changes (not the goalie, always Kritter): the
+        // game's icon of each from the game image, or without one a disc with
+        // the name's initials; the role above and the name below.
         const float radius = std::clamp(field_h * 0.09f, Dp(18), Dp(30));
         auto spot = [&](const PitchSpot& at) {
             return ImVec2{field_min.x + field_w * at.x, field_min.y + field_h * at.y};
         };
-        auto player = [&](const PitchSpot& at, const char* name, const std::string& initials, const ImVec4& tint,
-                          float hover) {
+        auto player = [&](const PitchSpot& at, const char* name, const std::string& initials, SDL_Texture* icon,
+                          bool mirror, const ImVec4& tint, float hover) {
             const ImVec2 c = spot(at);
-            draw->AddCircleFilled(c, radius + Dp(4) * hover, Col(color::window, 0.85f));
-            draw->AddCircleFilled(c, radius, Col(Mix(color::card, tint, 0.18f + 0.14f * hover)));
-            draw->AddCircle(c, radius, Col(tint, 0.75f + 0.25f * hover), 0, Dp(2.0f + hover));
-            // Centred on the capitals' middle: the line's height also holds the room below the baseline.
-            const ImVec2 letters = TextSize(fonts.heading, initials.c_str());
-            const ImFontGlyph* capital = fonts.heading->FindGlyph('H');
-            const float middle = capital ? (capital->Y0 + capital->Y1) * 0.5f * ImGui::GetIO().FontGlobalScale
-                                         : letters.y * 0.5f;
-            DrawLabel(draw, fonts.heading, {c.x - letters.x * 0.5f, c.y - middle}, Col(color::text), initials.c_str());
+            float half = radius; // half the player's height
+            if (icon)
+            {
+                // The icon is outlined already: a shadow on the grass under it, and a glow while pointed at.
+                half = radius * 1.3f;
+                draw->AddEllipseFilled({c.x, c.y + half * 0.82f}, {half * 0.62f, half * 0.16f},
+                                       Col(color::window, 0.45f));
+                if (hover > 0.0f)
+                {
+                    draw->AddCircleFilled(c, half * 0.92f, Col(tint, 0.16f * hover), 48);
+                    draw->AddCircle(c, half * 0.92f, Col(tint, 0.7f * hover), 48, Dp(2.0f));
+                }
+                const float size = half + Dp(3) * hover;
+                draw->AddImage(PictureId(icon), {c.x - size, c.y - size}, {c.x + size, c.y + size},
+                               mirror ? kMirrorUv0 : ImVec2{0, 0}, mirror ? kMirrorUv1 : ImVec2{1, 1}, Col(kOpaque));
+            }
+            else
+            {
+                draw->AddCircleFilled(c, radius + Dp(4) * hover, Col(color::window, 0.85f));
+                draw->AddCircleFilled(c, radius, Col(Mix(color::card, tint, 0.18f + 0.14f * hover)));
+                draw->AddCircle(c, radius, Col(tint, 0.75f + 0.25f * hover), 0, Dp(2.0f + hover));
+                // Centred on the capitals' middle: the line's height also holds the room below the baseline.
+                const ImVec2 letters = TextSize(fonts.heading, initials.c_str());
+                const ImFontGlyph* capital = fonts.heading->FindGlyph('H');
+                const float middle = capital ? (capital->Y0 + capital->Y1) * 0.5f * ImGui::GetIO().FontGlobalScale
+                                             : letters.y * 0.5f;
+                DrawLabel(draw, fonts.heading, {c.x - letters.x * 0.5f, c.y - middle}, Col(color::text),
+                          initials.c_str());
+            }
             // The role on a dark tag, readable over the pitch's markings.
             const float role_w = TrackedWidth(fonts.caption, at.role, Dp(1.4f)), role_h = FontSize(fonts.caption);
-            const ImVec2 role{c.x - role_w * 0.5f, c.y - radius - Dp(8) - role_h};
+            const ImVec2 role{c.x - role_w * 0.5f, c.y - half - Dp(8) - role_h};
             draw->AddRectFilled({role.x - Dp(6), role.y - Dp(2)}, {role.x + role_w + Dp(5), role.y + role_h + Dp(2)},
                                 Col(color::window, 0.6f), Dp(4));
             DrawTracked(draw, fonts.caption, role, Col(tint, 0.9f), at.role, Dp(1.4f));
             const ImVec2 label = TextSize(fonts.label, name);
-            DrawLabelShadowed(draw, fonts.label, {c.x - label.x * 0.5f, c.y + radius + Dp(5)}, Col(color::text), name,
+            DrawLabelShadowed(draw, fonts.label, {c.x - label.x * 0.5f, c.y + half + Dp(5)}, Col(color::text), name,
                               Dp(1.5f));
         };
-        player(kGoalieSpot, "Kritter", "Kr", color::muted, 0.0f);
         const std::string captain = kCaptainNames[lineup_captain_];
-        player(kCaptainSpot, captain.c_str(), NameInitials(captain), color::accent_hi, 0.0f);
+        player(kCaptainSpot, captain.c_str(), NameInitials(captain), CaptainHead(lineup_captain_), false,
+               color::accent_hi, 0.0f);
         const auto& lineup = lineups[std::size_t(lineup_captain_)];
         for (std::size_t slot = 0; slot < lineup.size(); ++slot)
         {
             const ImVec2 c = spot(kSidekickSpots[slot]);
+            SDL_Texture* icon = SidekickIcon(lineup[slot], lineup_captain_);
+            const float reach = icon ? radius * 1.2f : radius;
             ImGui::PushID(int(slot));
-            ImGui::SetCursorScreenPos({c.x - radius, c.y - radius});
-            if (ClickArea("##sidekick", {radius * 2, radius * 2}))
+            ImGui::SetCursorScreenPos({c.x - reach, c.y - reach});
+            if (ClickArea("##sidekick", {reach * 2, reach * 2}))
             {
                 lineup_slot_ = int(slot);
                 ImGui::OpenPopup("##sidekick_menu");
@@ -8691,7 +8743,8 @@ private:
             const bool hovered = ImGui::IsItemHovered();
             const float hover = Animate(ImGui::GetItemID(), hovered || (lineup_slot_ == int(slot)
                                         && ImGui::IsPopupOpen("##sidekick_menu")), 14.0f);
-            player(kSidekickSpots[slot], kSidekickNames[lineup[slot]], Initials(lineup[slot]), color::info, hover);
+            player(kSidekickSpots[slot], kSidekickNames[lineup[slot]], Initials(lineup[slot]), icon, true, color::info,
+                   hover);
             if (hovered)
                 ImGui::SetTooltip("%s", texts::T("match_setup.sidekicks.choose_another",
                                                  {{"role", Lowercase(kSidekickSpots[slot].role)}})
@@ -8726,7 +8779,16 @@ private:
                     draw->AddRectFilled(pos, {pos.x + size.x, pos.y + size.y}, Col(color::text, 0.06f * hover), Dp(7));
                 const bool chosen = sidekick == current;
                 const ImU32 ink = Col(chosen ? color::accent : Mix(Mix(color::muted, color::text, 0.7f), color::text, hover));
-                DrawLabel(draw, fonts.label, {pos.x + Dp(12), pos.y + (size.y - FontSize(fonts.label)) * 0.5f}, ink,
+                float text_x = pos.x + Dp(12);
+                if (SDL_Texture* icon = SidekickIcon(sidekick, lineup_captain_))
+                {
+                    const float side = Dp(28);
+                    const ImVec2 at{pos.x + Dp(6), pos.y + (size.y - side) * 0.5f};
+                    draw->AddImage(PictureId(icon), at, {at.x + side, at.y + side}, kMirrorUv0, kMirrorUv1,
+                                   Col(kOpaque));
+                    text_x = at.x + side + Dp(8);
+                }
+                DrawLabel(draw, fonts.label, {text_x, pos.y + (size.y - FontSize(fonts.label)) * 0.5f}, ink,
                           kSidekickNames[sidekick]);
                 if (chosen) DrawIcon(draw, Icon::Check, {pos.x + width - Dp(18), pos.y + size.y * 0.5f}, Dp(14), ink);
                 if (pressed)
@@ -8832,6 +8894,13 @@ private:
     }
 
     static std::string Initials(int sidekick) { return NameInitials(kSidekickNames[sidekick]); }
+
+    // A sidekick's icon in a captain's kit, as the game's Choose Sidekicks
+    // field shows it; null without the game's pictures.
+    SDL_Texture* SidekickIcon(int sidekick, int captain)
+    {
+        return GamePicture(SidekickIconPath(sidekick, captain), true);
+    }
 
     static std::string Lowercase(std::string text)
     {
@@ -12457,14 +12526,16 @@ private:
     }
 
     // ------------------------------------------------- the game's pictures
-    // The captains' HUD icons and the sidekicks' pictures in their teams'
-    // kits (launcher/game_pictures.h), from the game image in use: its two
-    // bundles read once on a worker, each picture made into a texture the
-    // first time it is drawn. Recharged ships none of them.
+    // The captains' HUD icons and heads and the sidekicks' pictures and icons
+    // in their teams' kits (launcher/game_pictures.h), from the game image in
+    // use: its bundles read once on a worker (of the big main bundle only the
+    // heads kept), each picture made into a texture the first time it is
+    // drawn. Recharged ships none of them.
     struct PictureBundles
     {
         fs::path disc;
         std::vector<std::uint8_t> icons, sidekicks;
+        std::array<std::vector<std::uint8_t>, mscharged::platform::kCaptainCount> heads; // the textures
         std::string error;
     };
     BackgroundJob<std::shared_ptr<const PictureBundles>> picture_job_;
@@ -12486,7 +12557,7 @@ private:
         {
             pictures_ = std::move(*taken);
             if (pictures_ && !pictures_->error.empty())
-                platform::SessionLogLine("Match stats: the game image's pictures can't be read: " + pictures_->error);
+                platform::SessionLogLine("Game pictures: the game image's pictures can't be read: " + pictures_->error);
         }
         const fs::path disc = config_ok_ ? EffectiveLaunch().disc_path : fs::path();
         if (disc.empty()) return nullptr;
@@ -12502,6 +12573,12 @@ private:
                 {
                     bundles->icons = ReadDiscFile(disc, kCaptainIconBundle, kMostPictureBundle);
                     bundles->sidekicks = ReadDiscFile(disc, kSidekickPictureBundle, kMostPictureBundle);
+                    const auto main = ReadDiscFile(disc, kMainPictureBundle, kMostPictureBundle);
+                    for (std::size_t team = 0; team < bundles->heads.size(); ++team)
+                    {
+                        const ByteView head = BundleEntry({main.data(), main.size()}, CaptainHeadHash(int(team)));
+                        bundles->heads[team].assign(head.data, head.data + head.size);
+                    }
                 }
                 catch (const std::exception& error)
                 {
@@ -12520,11 +12597,29 @@ private:
         if (name.empty() || !renderer_) return nullptr;
         const PictureBundles* bundles = GamePictureBundles();
         if (!bundles) return nullptr;
-        if (const auto it = picture_textures_.find(name); it != picture_textures_.end()) return it->second;
-        SDL_Texture* texture = nullptr;
         const auto& bytes = sidekick ? bundles->sidekicks : bundles->icons;
+        return PictureTexture(name, [&] { return BundleEntry({bytes.data(), bytes.size()}, name); });
+    }
+
+    // A captain's head of the game's Choose Sidekicks field (facing right).
+    SDL_Texture* CaptainHead(int team)
+    {
+        if (team < 0 || team >= int(mscharged::platform::kCaptainCount) || !renderer_) return nullptr;
+        const PictureBundles* bundles = GamePictureBundles();
+        if (!bundles) return nullptr;
+        const auto& head = bundles->heads[std::size_t(team)];
+        return PictureTexture("head:" + std::to_string(team), [&] { return ByteView{head.data(), head.size()}; });
+    }
+
+    // The texture of a picture by its key, made from `file` (a texture's
+    // bytes) the first time; null for none.
+    template <typename File>
+    SDL_Texture* PictureTexture(const std::string& key, File file)
+    {
+        if (const auto it = picture_textures_.find(key); it != picture_textures_.end()) return it->second;
+        SDL_Texture* texture = nullptr;
         Picture picture;
-        if (DecodePicture(BundleEntry({bytes.data(), bytes.size()}, name), picture))
+        if (DecodePicture(file(), picture))
         {
             texture = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, picture.width,
                                         picture.height);
@@ -12539,7 +12634,7 @@ private:
                 SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
             }
         }
-        picture_textures_[name] = texture;
+        picture_textures_[key] = texture;
         return texture;
     }
 

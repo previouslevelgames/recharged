@@ -271,7 +271,8 @@ play; images of versions this build cannot run yet are listed with the reason
 ([game images](SETTINGS.md#game-images)).
 
 Under **Online**, its **Sidekicks** page sets the sidekicks each
-captain starts with, on a pitch laid out like the team plays: click a sidekick
+captain starts with, on a pitch laid out like the team plays, with the game's
+own icons of the captains and sidekicks from your game image: click a sidekick
 to put another one there. The game's sidekick screen then starts from that
 lineup, and what you choose there shows on the page: both are the lineups in
 your own game save ([saves](SETTINGS.md#saves)).
