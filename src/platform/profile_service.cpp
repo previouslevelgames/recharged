@@ -564,6 +564,9 @@ MarioStrikersTitleLook TitleLookOf(std::string_view style)
         {"developer", {0xBFFF72, 0x58E600}},    {"msl-world", {0xFFEB5C, 0xFF9400}},
         {"msl", {0xE8BC00, std::nullopt}},      {"tournament-x5", {0x77C300, std::nullopt}},
         {"hot-friday", {0xDA9000, std::nullopt}},
+        // A title of shame, which a moderator there gives a player for a while
+        // in place of their own (nobody picks one).
+        {"shame", {0x8B5E34, std::nullopt}},
     };
     for (const Look& look : kLooks)
         if (look.style == style) return look.look;
