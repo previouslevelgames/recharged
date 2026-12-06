@@ -131,6 +131,13 @@ typedef void (*ChargedConfigureDisplayStandingsFunction)(const unsigned short* o
 // for WFC profile `opponent` once the draft has it; 0 none yet); else a
 // set's, or none.
 typedef void (*ChargedConfigureRankedOpponentFunction)(int ranked, unsigned opponent);
+// Game module entry, between frames: the flags of the players whose standings
+// were given (this player's and the opponent's), as RGBA pixels of
+// kChargedDisplayFlagWidth x kChargedDisplayFlagHeight, row by row; null: no
+// flag. The RANKED rows show each after the player's name.
+constexpr unsigned kChargedDisplayFlagWidth = 32, kChargedDisplayFlagHeight = 24;
+typedef void (*ChargedConfigureDisplayFlagsFunction)(const unsigned char* own_rgba, const unsigned char* opponent_rgba,
+                                                     unsigned width, unsigned height);
 // Game module entry, between frames: the tournament trophy (a cup persona,
 // 0 to 9; -1 none) whose ceremony ends this set's game when its win ends the
 // tournament: this player's win (own_wins), the opponent's (opponent_wins)

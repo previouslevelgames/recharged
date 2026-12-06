@@ -308,7 +308,8 @@ const char* kMatch = R"({"id":12,"state":"accepted","side":"challenger","opponen
 "games":3,"stadium":"random"},"rules_hash":"abc","paired":false,"reported":false,"winner":null,"games":[],"created_at":1})";
 // The same set on a server with sets: both ready, go.
 const char* kSet = R"({"id":12,"state":"accepted","side":"challenger","opponent":{"id":8,"name":"Sam","discord":"sam",
-"mariostrikers":{"rank":"Silver II","tier":"Silver","elo":812,"title":null,"title_style":null}},
+"country":"DE","mariostrikers":{"rank":"Silver II","tier":"Silver","elo":812,"title":null,"title_style":null}},
+"you_country":"CH",
 "you_mariostrikers":{"rank":null,"tier":null,"elo":null,"placement":null,"title":"TOURNAMENT WINNER",
 "title_style":"tournament"},
 "rule_set":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time","time":180,"goals":5,"games":3,
@@ -410,8 +411,8 @@ void Requests()
         {"DELETE /api/v1/friends/miis/1000000004", 200, R"({"mii_friends":[]})"},
         {"GET /api/v1/wfc/1000000005/mariostrikers", 200,
          R"({"mariostrikers":{"rank":"Unranked","tier":"Unranked","elo":500,"placement":{"played":1,"required":5},)"
-         R"("title":"MSL WORLD","title_style":"msl-world"}})"},
-        {"GET /api/v1/wfc/1000000006/mariostrikers", 200, R"({"mariostrikers":null})"},
+         R"("title":"MSL WORLD","title_style":"msl-world"},"country":"IT"})"},
+        {"GET /api/v1/wfc/1000000006/mariostrikers", 200, R"({"mariostrikers":null,"country":null})"},
         // The player's own profile: with its RANKED ticket (1.3.17); none
         // while the site has not answered, and none of a broken one.
         {"GET /api/v1/wfc/1000000007/mariostrikers", 200,
@@ -493,6 +494,8 @@ void Requests()
               && set.you_mariostrikers.title == "TOURNAMENT WINNER"
               && set.you_mariostrikers.title_style == "tournament");
         CHECK(!set.you_mariostrikers.Empty() && lists.friends[0].mariostrikers.Empty());
+        // And their flags (servers from 1.3.24).
+        CHECK(set.opponent.country == "DE" && set.you_country == "CH");
         api.ReadyToPlay(12, true);
         api.Rematch(12);
         int interval = 0;
@@ -550,11 +553,14 @@ void Requests()
               && miis[0].friend_code == "3789-5712-2052"
               && miis[0].status == "matchmaking" && miis[0].last_online == 1793000000 && miis[0].is_friend);
         CHECK(api.RemoveMiiFriend(1000000004).empty());
-        // A RANKED opponent's standing by their WFC profile; none for nobody.
-        const auto standing = api.WfcStanding(1000000005);
+        // A RANKED opponent's standing by their WFC profile, with their flag;
+        // none for nobody.
+        std::string country;
+        const auto standing = api.WfcStanding(1000000005, &country);
         CHECK(standing && standing->rank == "Unranked" && standing->elo == 500 && standing->title == "MSL WORLD"
-              && standing->title_style == "msl-world" && standing->RankShown() == "Unranked (1/5)");
-        CHECK(!api.WfcStanding(1000000006));
+              && standing->title_style == "msl-world" && standing->RankShown() == "Unranked (1/5)"
+              && country == "IT");
+        CHECK(!api.WfcStanding(1000000006, &country) && country.empty());
         auto own = api.WfcOwnStanding(1000000007);
         CHECK(!own.standing && own.ticket && own.ticket->ticket == std::string(76, 'T')
               && own.ticket->key == std::string(32, 'K') && !own.needs_site_profile);

@@ -2197,6 +2197,39 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto configureRankedOpponent=reinterpret_cast<ChargedConfigureRankedOpponentFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_opponent"));
         std::optional<unsigned> rankedOpponentGiven;
+        // The flags' atlas (assets/flags/flags.png) as RGBA pixels, read the
+        // first time a flag is needed: for the game's RANKED rows and the
+        // menus' texture.
+        struct FlagAtlasImage {
+            bool read=false;
+            int width=0,height=0;
+            std::vector<unsigned char> rgba;
+        } flagAtlasImage;
+        auto readFlagAtlas=[&]()->const FlagAtlasImage& {
+            if(flagAtlasImage.read) return flagAtlasImage;
+            flagAtlasImage.read=true;
+            const auto path=mscharged::PathUtf8(executableDirectory/"assets"/"flags"/"flags.png");
+            SDL_Surface* png=SDL_LoadPNG(path.c_str());
+            SDL_Surface* rgba=png ? SDL_ConvertSurface(png,SDL_PIXELFORMAT_RGBA32) : nullptr;
+            if(png) SDL_DestroySurface(png);
+            if(rgba && rgba->w>0 && rgba->h>0) {
+                flagAtlasImage.width=rgba->w;
+                flagAtlasImage.height=rgba->h;
+                flagAtlasImage.rgba.resize(std::size_t(rgba->w)*std::size_t(rgba->h)*4);
+                for(int row=0;row<rgba->h;++row)
+                    std::memcpy(flagAtlasImage.rgba.data()+std::size_t(row)*std::size_t(rgba->w)*4,
+                                static_cast<const unsigned char*>(rgba->pixels)+std::size_t(row)*std::size_t(rgba->pitch),
+                                std::size_t(rgba->w)*4);
+            } else
+                mscharged::platform::SessionLogLine("Menus: no flags ("+path+" cannot be read): "+SDL_GetError());
+            if(rgba) SDL_DestroySurface(rgba);
+            return flagAtlasImage;
+        };
+        // And the players' flags after their names on those screens: the
+        // countries given (two capital letters, empty for none).
+        auto configureFlags=reinterpret_cast<ChargedConfigureDisplayFlagsFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_flags"));
+        std::optional<std::pair<std::string,std::string>> flagsGiven;
         // A tournament's last game ends with its trophy's ceremony (tweak
         // patch 0076), given for each game of a set that may end it.
         auto configureTrophy=reinterpret_cast<ChargedConfigureTournamentTrophyFunction>(
@@ -2354,6 +2387,36 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     rankedOpponentGiven=rankedOpponent;
                 }
             }
+            if(configureFlags) {
+                // The same players' flags.
+                std::optional<std::pair<std::string,std::string>> countries;
+                if(set) countries.emplace(set->own_country,set->opponent_country);
+                else if(const auto ranked=competitive->CurrentRanked(); ranked && configureRankedOpponent)
+                    countries.emplace(ranked->own_country,ranked->their_country);
+                if(countries!=flagsGiven) {
+                    // A flag's cell of the atlas, or none.
+                    constexpr int width=int(kChargedDisplayFlagWidth),height=int(kChargedDisplayFlagHeight);
+                    static_assert(width==mscharged::overlay::kFlagWidth && height==mscharged::overlay::kFlagHeight);
+                    const auto cellOf=[&](const std::string& code,std::vector<unsigned char>& pixels)->const unsigned char* {
+                        const int cell=code.empty() ? -1 : mscharged::overlay::FlagCell(code);
+                        if(cell<0) return nullptr;
+                        const FlagAtlasImage& atlas=readFlagAtlas();
+                        const int x=cell%mscharged::overlay::kFlagColumns*width,y=cell/mscharged::overlay::kFlagColumns*height;
+                        if(x+width>atlas.width || y+height>atlas.height) return nullptr;
+                        pixels.resize(std::size_t(width)*height*4);
+                        for(int row=0;row<height;++row)
+                            std::memcpy(pixels.data()+std::size_t(row)*width*4,
+                                        atlas.rgba.data()+(std::size_t(y+row)*std::size_t(atlas.width)+std::size_t(x))*4,
+                                        std::size_t(width)*4);
+                        return pixels.data();
+                    };
+                    std::vector<unsigned char> own,opponent;
+                    if(countries) configureFlags(cellOf(countries->first,own),cellOf(countries->second,opponent),
+                                                 unsigned(width),unsigned(height));
+                    else configureFlags(nullptr,nullptr,unsigned(width),unsigned(height));
+                    flagsGiven=std::move(countries);
+                }
+            }
             // A set that went while this game is in its menus: it goes on into
             // RANKED from the main menu or the online menu, without closing.
             if(const auto start=competitive->TakeSetStart()) {
@@ -2378,6 +2441,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(endSet) endSet();
                 namesGiven.reset();
                 standingsGiven.reset();
+                flagsGiven.reset();
                 setStartedHere=false;
                 using How=mscharged::platform::CompetitiveHost::SetEnd::How;
                 const std::string opponent=end->opponent.empty()
@@ -3332,20 +3396,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto flagAtlasTexture=[&]()->ImTextureID {
             if(flagAtlasMade) return flagAtlas;
             flagAtlasMade=true;
-            const auto path=mscharged::PathUtf8(executableDirectory/"assets"/"flags"/"flags.png");
-            SDL_Surface* png=SDL_LoadPNG(path.c_str());
-            SDL_Surface* rgba=png ? SDL_ConvertSurface(png,SDL_PIXELFORMAT_RGBA32) : nullptr;
-            if(png) SDL_DestroySurface(png);
-            if(rgba && rgba->w>0 && rgba->h>0) {
-                std::vector<unsigned char> pixels(std::size_t(rgba->w)*std::size_t(rgba->h)*4);
-                for(int row=0;row<rgba->h;++row)
-                    std::memcpy(pixels.data()+std::size_t(row)*std::size_t(rgba->w)*4,
-                                static_cast<const unsigned char*>(rgba->pixels)+std::size_t(row)*std::size_t(rgba->pitch),
-                                std::size_t(rgba->w)*4);
-                flagAtlas=aurora_imgui_add_texture(std::uint32_t(rgba->w),std::uint32_t(rgba->h),pixels.data());
-            } else
-                mscharged::platform::SessionLogLine("Menus: no flags ("+path+" cannot be read): "+SDL_GetError());
-            if(rgba) SDL_DestroySurface(rgba);
+            const FlagAtlasImage& atlas=readFlagAtlas();
+            if(!atlas.rgba.empty())
+                flagAtlas=aurora_imgui_add_texture(std::uint32_t(atlas.width),std::uint32_t(atlas.height),atlas.rgba.data());
             return flagAtlas;
         };
         auto overlayImage=[&](const std::string& key)->ImTextureID {

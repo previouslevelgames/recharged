@@ -108,7 +108,8 @@ with the score.
 - A flag beside a player's name shows their country: the one the server finds
   from where they connect, unless they chose another or none (Player profile →
   **Flag**; servers from 1.2.11 on). For the flag the server keeps only the
-  country, not the address.
+  country, not the address. RANKED's search and the DOMINATION DRAFT show the
+  players' flags after their names too (servers from 1.3.24 on).
 
 ## Discord friends
 

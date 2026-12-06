@@ -253,6 +253,7 @@ ProfileMatch ParseMatch(const JsonValue& value)
     match.side = value["side"].Text();
     match.opponent = ParsePlayer(value["opponent"]);
     match.you_mariostrikers = ParseMarioStrikers(value["you_mariostrikers"]);
+    match.you_country = value["you_country"].Text();
     match.rule_set = value["rule_set"].Text();
     match.rules = ParseRules(value["rules"]);
     match.rules_hash = value["rules_hash"].Text();
@@ -1115,11 +1116,11 @@ std::vector<ProfilePlayer> ProfileService::FindPlayers(const std::string& name)
     return ParsePlayers(Call("GET", "/api/v1/players/search?q=" + QueryValue(name), nullptr).body["players"]);
 }
 
-std::optional<MarioStrikersStanding> ProfileService::WfcStanding(unsigned profile_id)
+std::optional<MarioStrikersStanding> ProfileService::WfcStanding(unsigned profile_id, std::string* country)
 {
-    const auto standing =
-        ParseMarioStrikers(Call("GET", "/api/v1/wfc/" + std::to_string(profile_id) + "/mariostrikers", nullptr)
-                               .body["mariostrikers"]);
+    const auto answer = Call("GET", "/api/v1/wfc/" + std::to_string(profile_id) + "/mariostrikers", nullptr);
+    if (country) *country = answer.body["country"].Text();
+    const auto standing = ParseMarioStrikers(answer.body["mariostrikers"]);
     if (standing.Empty()) return std::nullopt;
     return standing;
 }
