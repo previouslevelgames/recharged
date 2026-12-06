@@ -2264,8 +2264,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         std::optional<mscharged::runtime::HostOverlay::Hint> panelHint;
         std::chrono::steady_clock::time_point panelHintChecked{};
         // When the game's screen was last asked whether it is the main menu
-        // (where the community's Discord badge shows).
+        // (where the community's Discord badge and the friend news show),
+        // and the answer.
         std::chrono::steady_clock::time_point communityChecked{};
+        [[maybe_unused]] bool onMainMenu=false;
 #if defined(__SWITCH__)
         std::chrono::steady_clock::time_point loadingChecked{};
 #endif
@@ -5078,7 +5080,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // A few times a second: what the game does, for the feed's asks
             // (the lists' too while the menus are closed), and the corner's
             // box about friends, from each new answer of the lists: seen once
-            // PRIVATE MATCH shows, never during a match.
+            // PRIVATE MATCH shows, only on the main menu (issue #218: on
+            // other screens it stood in the way, and there only the mouse
+            // could press its SHOW).
             if(panelFeed && now-feedActivityAt>=std::chrono::milliseconds(250)) {
                 feedActivityAt=now;
                 ChargedPresenceSnapshot game{};
@@ -5097,7 +5101,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     mscharged::platform::SessionLogLine("Online: "+news->title+" ("+news->text+")");
                 friendNewsLogged=news ? news->text : std::string();
                 std::optional<mscharged::runtime::HostOverlay::Status> box;
-                if(news && !playing && hostMenus) {
+                if(news && !playing && onMainMenu && hostMenus) {
                     std::string hint;
                     if(menuInput) {
                         const std::string key=mscharged::platform::HotkeyName(hotkeys[mscharged::HotkeyPanel]);
@@ -5156,15 +5160,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 communityChecked=now;
                 constexpr int kMainMenu=1; // SceneList's SCENE_MAIN_MENU
                 ChargedPresenceSnapshot game{};
-                const bool mainMenu=presenceSnapshot && presenceSnapshot(&game,sizeof game) && !game.in_match
+                onMainMenu=presenceSnapshot && presenceSnapshot(&game,sizeof game) && !game.in_match
                     && game.scene_count>0 && game.scenes[0]==kMainMenu;
                 std::optional<mscharged::runtime::HostOverlay::Community> community;
-                if(mainMenu)
+                if(onMainMenu)
                     community=mscharged::runtime::HostOverlay::Community{mscharged::texts::T("menus.community.text")};
                 hostOverlay->SetCommunity(std::move(community),now);
-                // The game's hands over the badge, not under it: the host
-                // draws them there.
-                if(hostMenus) hostMenus->SetCursorsOnTop(mainMenu);
+                // The game's hands over the badge and the status, not under
+                // them: the host draws them there.
+                if(hostMenus) hostMenus->SetCursorsOnTop(onMainMenu);
             }
             // Changed game options reach the game between matches.
             if(pendingTweaks && setTweaks && !inMatch()) {
@@ -5268,16 +5272,24 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // game's buttons there do (issue #189): their hand over it
                 // (a Wii Remote, a gamepad's pointer, the mouse only where it
                 // is their pointer) lights it, their A on it opens it. The
-                // badge is in surface pixels, as the hand.
+                // status's button too (SHOW, CANCEL), which the mouse alone
+                // pressed before: the system's cursor is hidden over the
+                // window (issue #218). Both in surface pixels, as the hand.
                 if(hostMenus) {
-                    const auto badge=hostOverlay->CommunityArea();
-                    const auto onBadge=[&](const std::optional<ImVec2>& at) {
-                        return badge && at && at->x>=(*badge)[0] && at->x<(*badge)[2] && at->y>=(*badge)[1]
-                            && at->y<(*badge)[3];
+                    const auto within=[](const std::optional<std::array<float,4>>& area,
+                                         const std::optional<ImVec2>& at) {
+                        return area && at && at->x>=(*area)[0] && at->x<(*area)[2] && at->y>=(*area)[1]
+                            && at->y<(*area)[3];
                     };
                     const float surfaceWidth=float(size.native_fb_width),surfaceHeight=float(size.native_fb_height);
-                    communityHover=onBadge(hostMenus->MainMenuPointer(surfaceWidth,surfaceHeight));
-                    if(onBadge(hostMenus->TakeMainMenuPress(surfaceWidth,surfaceHeight))) sCommunityClicks.fetch_add(1);
+                    const auto badge=hostOverlay->CommunityArea();
+                    const auto statusArea=hostOverlay->StatusActionArea();
+                    const auto pointer=hostMenus->MainMenuPointer(surfaceWidth,surfaceHeight);
+                    const auto press=hostMenus->TakeMainMenuPress(surfaceWidth,surfaceHeight);
+                    communityHover=within(badge,pointer);
+                    hover=hover || within(statusArea,pointer);
+                    if(within(badge,press)) sCommunityClicks.fetch_add(1);
+                    else if(within(statusArea,press)) (friendBoxShown ? sStatusFriends : sStatusCancels).fetch_add(1);
                 }
 #endif
                 hostOverlay->SetStatusHover(hover);
