@@ -239,7 +239,9 @@
       "drive_missing": "The drive or folder with {{name}} is not available.",
       "file_missing": "{{name}} is no longer in its folder.",
       "choose_image": "Choose your game image",
-      "not_ready": "Not ready yet"
+      "not_ready": "Not ready yet",
+      "signing_in": "Signing in to online play",
+      "signing_in_what": "The game starts in a moment..."
     },
     "notes": {
       "connect_controllers_one": "Connect it or choose who plays on the Controls page.",
