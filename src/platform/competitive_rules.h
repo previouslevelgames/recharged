@@ -138,6 +138,10 @@ typedef void (*ChargedConfigureRankedOpponentFunction)(int ranked, unsigned oppo
 constexpr unsigned kChargedDisplayFlagWidth = 32, kChargedDisplayFlagHeight = 24;
 typedef void (*ChargedConfigureDisplayFlagsFunction)(const unsigned char* own_rgba, const unsigned char* opponent_rgba,
                                                      unsigned width, unsigned height);
+// Game module entry, between frames: the Discord pictures of the set's or
+// RANKED's players for its rows (tweak patch 0127), this player's and the
+// opponent's, each 128 x 128 RGBA (FitRowPicture); null: none, the Mii stays.
+typedef void (*ChargedConfigureDisplayPicturesFunction)(const unsigned char* own, const unsigned char* opponent);
 // Game module entry, between frames: the tournament trophy (a cup persona,
 // 0 to 9; -1 none) whose ceremony ends this set's game when its win ends the
 // tournament: this player's win (own_wins), the opponent's (opponent_wins)

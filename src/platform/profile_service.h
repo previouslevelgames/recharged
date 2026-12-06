@@ -84,6 +84,9 @@ struct OwnStanding
     std::optional<MarioStrikersStanding> standing;
     std::optional<SignedRankedTicket> ticket;
     bool needs_site_profile = false;
+    // Their Discord picture (URL); empty without Discord, and from servers
+    // that don't send it.
+    std::string avatar_url;
 };
 
 // How mariostrikers.gg shows a title of a look (title_style): its colour and
@@ -856,8 +859,11 @@ public:
     // plays for: none for a player without one, and until the server's site
     // answered (servers from 1.3.9; 404 before). `country`, if given, gets
     // that player's flag (two capital letters; empty for none and from
-    // servers before 1.3.24).
-    std::optional<MarioStrikersStanding> WfcStanding(unsigned profile_id, std::string* country = nullptr);
+    // servers before 1.3.24). `avatar_url`, if given, gets their Discord
+    // picture (URL; empty without Discord, and from servers that don't send
+    // it).
+    std::optional<MarioStrikersStanding> WfcStanding(unsigned profile_id, std::string* country = nullptr,
+                                                     std::string* avatar_url = nullptr);
     // One of the signed-in player's own WFC profiles: its standing as
     // WfcStanding, and its RANKED ticket once the server's site answered for
     // the player (none before, and from servers before 1.3.17).

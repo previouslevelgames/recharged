@@ -450,7 +450,8 @@ std::optional<CompetitiveHost::RankedStandings> CompetitiveHost::CurrentRanked()
     std::lock_guard<std::mutex> lock(mutex_);
     if (!ranked_on_ || !ranked_) return std::nullopt;
     // Asked before the draft named the opponent: the player's own meanwhile.
-    if (ranked_->opponent != ranked_opponent_) return RankedStandings{0, ranked_->own, {}, ranked_->own_country, {}};
+    if (ranked_->opponent != ranked_opponent_)
+        return RankedStandings{0, ranked_->own, {}, ranked_->own_country, {}, ranked_->own_avatar, {}};
     return ranked_;
 }
 
@@ -518,6 +519,8 @@ std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
     status.opponent_standing = set_opponent_standing_;
     status.own_country = set_own_country_;
     status.opponent_country = set_opponent_country_;
+    status.own_avatar = own_avatar_;
+    status.opponent_avatar = set_opponent_avatar_;
     status.games = set_games_;
     // The games this game counted (the game's thread keeps them).
     if (series_match_ == set_)
@@ -956,15 +959,16 @@ void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point 
         ++ranked_asks_;
         next_ranked_ = now + kRankedAgain;
     }
-    RankedStandings standings{opponent, {}, {}, {}, {}};
+    RankedStandings standings{opponent, {}, {}, {}, {}, {}, {}};
     bool both = true;
     try
     {
-        for (auto [profile, standing, country] : {std::tuple{own, &standings.own, &standings.own_country},
-                                                  std::tuple{opponent, &standings.theirs, &standings.their_country}})
+        for (auto [profile, standing, country, avatar] :
+             {std::tuple{own, &standings.own, &standings.own_country, &standings.own_avatar},
+              std::tuple{opponent, &standings.theirs, &standings.their_country, &standings.their_avatar}})
             if (profile)
             {
-                auto found = api.WfcStanding(profile, country);
+                auto found = api.WfcStanding(profile, country, avatar);
                 both = both && found;
                 if (found) *standing = std::move(*found);
             }
@@ -1045,12 +1049,14 @@ void CompetitiveHost::AskOwnElo(ProfileService& api, Clock::time_point now)
     std::optional<std::int64_t> elo;
     std::optional<SignedRankedTicket> ticket;
     bool needs_site_profile = false;
+    std::string avatar;
     try
     {
         auto own = api.WfcOwnStanding(profile);
         if (own.standing) elo = own.standing->elo;
         ticket = std::move(own.ticket);
         needs_site_profile = own.needs_site_profile;
+        avatar = std::move(own.avatar_url);
     }
     catch (const ProfileError& e)
     {
@@ -1091,6 +1097,7 @@ void CompetitiveHost::AskOwnElo(ProfileService& api, Clock::time_point now)
         }
         elo_news = profile != own_elo_profile_ || elo != own_elo_;
         own_elo_profile_ = profile;
+        own_avatar_ = std::move(avatar);
         if (elo_news)
         {
             own_elo_ = elo;

@@ -50,6 +50,7 @@
 #include "platform/login_sync_wait.h"
 #include "platform/menu_snapshot.h"
 #include "platform/ranked_ticket.h"
+#include "platform/row_picture.h"
 
 #include "Game/FE/FrontendSceneCatalog.h"
 #include "Game/FE/feText.h"
@@ -57,6 +58,7 @@
 #include "Game/FE/tlTextInstance.h"
 #include "Game/GameInfo.h"
 #include "Game/GameSceneManager.h"
+#include "Game/MiiManager.h"
 #include "Game/NetworkDebug.h"
 #include "Game/NetworkDraft.h"
 #include "Game/NetworkLobby.h"
@@ -84,6 +86,7 @@
 #include <dwc/dwc_main.h>
 #include <dwc/dwc_report.h>
 
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -1081,6 +1084,86 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_display
     ++sFlagsVersion;
 }
 
+// Aurora (GXExtra.cpp): forgets the EFB copy made to `dest`, whose texture
+// then is the memory there again.
+extern "C" void GXDestroyCopyTex(void* dest);
+
+namespace {
+// The players' Discord pictures (charged_configure_display_pictures): this
+// player's and the opponent's as the Mii icons' texture (RGB5A3), whether
+// there is one, and a version for each change.
+alignas(32) unsigned char sPictures[2][mscharged::platform::kRowPictureTextureBytes];
+bool sHasPicture[2]{};
+unsigned sPictureVersion[2]{};
+// The rows of the RANKED search and draft fill MiiManager's icons 0 to 3,
+// every frame: the picture each of them holds (who, version) and when it was
+// asked last. An icon not asked for a while may hold another screen's Mii.
+struct IconPicture
+{
+    int who = -1;
+    unsigned version = 0;
+    std::chrono::steady_clock::time_point asked{};
+};
+IconPicture sIcons[4];
+constexpr auto kIconForgotten = std::chrono::milliseconds(250);
+} // namespace
+
+// Host entry, between frames: the Discord pictures of the set's or RANKED's
+// players for its rows (tweak patch 0127), this player's and the opponent's,
+// each 128 x 128 RGBA (FitRowPicture); null: none, the Mii stays.
+extern "C" __attribute__((visibility("default"))) void charged_configure_display_pictures(const unsigned char* own,
+                                                                                         const unsigned char* opponent)
+{
+    const unsigned char* given[2] = {own, opponent};
+    for (int who = 0; who < 2; ++who)
+    {
+        sHasPicture[who] = given[who] != nullptr;
+        if (given[who]) mscharged::platform::EncodeRowPicture(given[who], sPictures[who]);
+        ++sPictureVersion[who];
+    }
+}
+
+// Tweak patch 0127, as a row of the RANKED search or draft makes its Mii's
+// icon `slot`: a set's or RANKED's player with a Discord picture has it there
+// instead.
+extern "C" bool mscharged_competitive_row_picture(const unsigned short* mii_name, const unsigned char* mii_data,
+                                                  int slot)
+{
+    if (slot < 0 || slot >= int(std::size(sIcons)) || !mii_name || !mii_data) return false;
+    IconPicture& icon = sIcons[slot];
+    const auto now = std::chrono::steady_clock::now();
+    if (now - icon.asked > kIconForgotten) icon.who = -1;
+    icon.asked = now;
+    GameSceneManager* manager = GameSceneManager::Instance();
+    // (MiiManager::Instance() has no definition in the module.)
+    MiiManager* miis = MiiManager::s_pInstance;
+    int who = -1;
+    if (manager && miis && manager->IsOnStack(SCENE_ONLINE_MATCHMAKING_DRAFT))
+    {
+        who = NoSetWalk() ? -1 : SetPlayer(mii_name, mii_data);
+        if (who < 0) who = RankedPlayer(mii_name, mii_data);
+    }
+    if (who < 0 || !sHasPicture[who])
+    {
+        // The game makes the Mii's icon there.
+        icon.who = -1;
+        return false;
+    }
+    if (icon.who == who && icon.version == sPictureVersion[who]) return true;
+    // The texture's memory gets the picture, and Aurora draws it from there
+    // instead of the Mii's EFB copy; the texture object made anew is loaded
+    // again.
+    void* buffer = miis->mIconBuffers[slot];
+    std::memcpy(buffer, sPictures[who], sizeof(sPictures[who]));
+    GXDestroyCopyTex(buffer);
+    miis->mIconTextures[slot]->Prepare();
+    icon.who = who;
+    icon.version = sPictureVersion[who];
+    std::fprintf(stderr, "Competitive: a RANKED row shows %s Discord picture\n",
+                 who == 0 ? "this player's" : "the opponent's");
+    return true;
+}
+
 // Match stats (match_stats.cpp): the set's players' profile names on the sides
 // they play, home first; false outside a set's online match or before its
 // sides are set.
@@ -1269,6 +1352,7 @@ extern "C" __attribute__((visibility("default"))) void charged_competitive_end_s
     charged_configure_display_names(nullptr, nullptr);
     charged_configure_display_standings(nullptr, nullptr, 0, nullptr, nullptr, 0);
     charged_configure_display_flags(nullptr, nullptr, kChargedDisplayFlagWidth, kChargedDisplayFlagHeight);
+    charged_configure_display_pictures(nullptr, nullptr);
     mscharged_tweak_set_end();
 }
 

@@ -167,7 +167,9 @@
     "launcher_note": "The game images, the save folder and a full reset are in the launcher.",
     "discord": "DISCORD",
     "discord_status": "Discord status",
-    "discord_status_about": "Your Discord profile shows the menu or match you are in."
+    "discord_status_about": "Your Discord profile shows the menu or match you are in.",
+    "discord_pictures": "Discord pictures",
+    "discord_pictures_about": "RANKED shows players' Discord pictures in place of their Miis, on your screen."
   },
   "sound": {
     "percent": "{{value}} %",

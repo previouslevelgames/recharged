@@ -1119,10 +1119,12 @@ std::vector<ProfilePlayer> ProfileService::FindPlayers(const std::string& name)
     return ParsePlayers(Call("GET", "/api/v1/players/search?q=" + QueryValue(name), nullptr).body["players"]);
 }
 
-std::optional<MarioStrikersStanding> ProfileService::WfcStanding(unsigned profile_id, std::string* country)
+std::optional<MarioStrikersStanding> ProfileService::WfcStanding(unsigned profile_id, std::string* country,
+                                                                std::string* avatar_url)
 {
     const auto answer = Call("GET", "/api/v1/wfc/" + std::to_string(profile_id) + "/mariostrikers", nullptr);
     if (country) *country = answer.body["country"].Text();
+    if (avatar_url) *avatar_url = answer.body["avatar_url"].Text();
     const auto standing = ParseMarioStrikers(answer.body["mariostrikers"]);
     if (standing.Empty()) return std::nullopt;
     return standing;
@@ -1139,6 +1141,7 @@ OwnStanding ProfileService::WfcOwnStanding(unsigned profile_id)
     if (ticket && key && ticket->size() == kRankedTicketBytes && key->size() == kRankedTicketKeyBytes)
         own.ticket = SignedRankedTicket{*ticket, *key};
     own.needs_site_profile = answer.body["ranked_blocked"].Text() == "mariostrikers_profile";
+    own.avatar_url = answer.body["avatar_url"].Text();
     return own;
 }
 

@@ -40,7 +40,8 @@ finds friends by name on **PRIVATE MATCH**.
    launcher starts one, a game that already runs goes on without closing. No
    intro, no menus, no friend codes to trade, no searching. You pick your
    captain and sidekicks in the game's own draft, just like on the Wii; the
-   draft shows you both by your full Recharged names, with your rank of the
+   draft shows you both by your full Recharged names and, for Discord players,
+your Discord pictures in place of the Miis, with your rank of the
    season (*Unranked (1/5)* while the placement matches are still to be
    played) and your title (in its colour there) on
    [mariostrikers.gg](https://mariostrikers.gg) for Discord players who have

@@ -187,25 +187,28 @@ public:
     // Discord status: the opponent, the games won and lost so far and how
     // many the series has, and both players' standings on mariostrikers.gg
     // and flags (two capital letters, empty for none; for its RANKED
-    // screens); none outside a set's game.
+    // screens) and Discord pictures (URLs, empty for none; for its RANKED
+    // rows); none outside a set's game.
     struct SetStatus
     {
         std::string opponent;
         int won = 0, lost = 0, games = 0;
         MarioStrikersStanding own_standing, opponent_standing;
         std::string own_country, opponent_country;
+        std::string own_avatar, opponent_avatar;
     };
     std::optional<SetStatus> CurrentSet();
 
     // On the game's thread after Observe: outside a set while the game is in
     // RANKED, the opponent (their WFC profile in the draft, 0 before it) and
-    // the players' standings on mariostrikers.gg and flags (as SetStatus's),
-    // once the server answered; none before or without.
+    // the players' standings on mariostrikers.gg, flags and Discord pictures
+    // (as SetStatus's), once the server answered; none before or without.
     struct RankedStandings
     {
         unsigned opponent = 0;
         MarioStrikersStanding own, theirs;
         std::string own_country, their_country;
+        std::string own_avatar, their_avatar;
         bool operator==(const RankedStandings&) const = default;
     };
     std::optional<RankedStandings> CurrentRanked();
@@ -385,6 +388,9 @@ private:
     // login), its version and the one the game took; when to ask again
     // (never, on a server before 1.3.9).
     std::optional<std::int64_t> own_elo_;
+    // And the player's Discord picture (URL, empty for none) with it, for a
+    // set's RANKED rows.
+    std::string own_avatar_;
     unsigned own_elo_profile_ = 0, own_elo_version_ = 0, own_elo_taken_ = 0;
     std::chrono::steady_clock::time_point next_own_elo_{};
     bool own_elo_unasked_ = false;

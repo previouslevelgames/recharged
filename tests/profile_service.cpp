@@ -415,14 +415,15 @@ void Requests()
         {"DELETE /api/v1/friends/miis/1000000004", 200, R"({"mii_friends":[]})"},
         {"GET /api/v1/wfc/1000000005/mariostrikers", 200,
          R"({"mariostrikers":{"rank":"Unranked","tier":"Unranked","elo":500,"placement":{"played":1,"required":5},)"
-         R"("title":"MSL WORLD","title_style":"msl-world"},"country":"IT"})"},
-        {"GET /api/v1/wfc/1000000006/mariostrikers", 200, R"({"mariostrikers":null,"country":null})"},
+         R"("title":"MSL WORLD","title_style":"msl-world"},"country":"IT",)"
+         R"("avatar_url":"https://cdn.discordapp.com/avatars/1/a.png"})"},
+        {"GET /api/v1/wfc/1000000006/mariostrikers", 200, R"({"mariostrikers":null,"country":null,"avatar_url":null})"},
         // The player's own profile: with its RANKED ticket (1.3.17); none
         // while the site has not answered, and none of a broken one.
         {"GET /api/v1/wfc/1000000007/mariostrikers", 200,
          R"({"mariostrikers":null,"ranked_ticket":{"ticket":")"
              + Base64Encode(std::string(76, 'T')) + R"(","key":")" + Base64Encode(std::string(32, 'K'))
-             + R"("}})"},
+             + R"("},"avatar_url":"https://cdn.discordapp.com/avatars/7/b.png"})"},
         {"GET /api/v1/wfc/1000000007/mariostrikers", 200, R"({"mariostrikers":null})"},
         {"GET /api/v1/wfc/1000000007/mariostrikers", 200,
          R"({"mariostrikers":null,"ranked_ticket":{"ticket":"VFRU","key":")" + Base64Encode(std::string(32, 'K'))
@@ -557,19 +558,20 @@ void Requests()
               && miis[0].friend_code == "3789-5712-2052"
               && miis[0].status == "matchmaking" && miis[0].last_online == 1793000000 && miis[0].is_friend);
         CHECK(api.RemoveMiiFriend(1000000004).empty());
-        // A RANKED opponent's standing by their WFC profile, with their flag;
-        // none for nobody.
-        std::string country;
-        const auto standing = api.WfcStanding(1000000005, &country);
+        // A RANKED opponent's standing by their WFC profile, with their flag
+        // and Discord picture; none for nobody.
+        std::string country, avatar;
+        const auto standing = api.WfcStanding(1000000005, &country, &avatar);
         CHECK(standing && standing->rank == "Unranked" && standing->elo == 500 && standing->title == "MSL WORLD"
               && standing->title_style == "msl-world" && standing->RankShown() == "Unranked (1/5)"
-              && country == "IT");
-        CHECK(!api.WfcStanding(1000000006, &country) && country.empty());
+              && country == "IT" && avatar == "https://cdn.discordapp.com/avatars/1/a.png");
+        CHECK(!api.WfcStanding(1000000006, &country, &avatar) && country.empty() && avatar.empty());
         auto own = api.WfcOwnStanding(1000000007);
         CHECK(!own.standing && own.ticket && own.ticket->ticket == std::string(76, 'T')
-              && own.ticket->key == std::string(32, 'K') && !own.needs_site_profile);
+              && own.ticket->key == std::string(32, 'K') && !own.needs_site_profile
+              && own.avatar_url == "https://cdn.discordapp.com/avatars/7/b.png");
         own = api.WfcOwnStanding(1000000007);
-        CHECK(!own.ticket && !own.needs_site_profile);
+        CHECK(!own.ticket && !own.needs_site_profile && own.avatar_url.empty());
         CHECK(!api.WfcOwnStanding(1000000007).ticket);
         own = api.WfcOwnStanding(1000000007);
         CHECK(!own.ticket && own.needs_site_profile);

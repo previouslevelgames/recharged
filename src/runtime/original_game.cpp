@@ -49,6 +49,7 @@
 #include <memory>
 #include <optional>
 #include <chrono>
+#include <deque>
 #include <thread>
 #include <aurora/video.h>
 #include <aurora/dvd.h>
@@ -72,6 +73,7 @@
 #include "bootstrap/watch_link.h"
 #include "platform/competitive_host.h"
 #include "platform/competitive_rules.h"
+#include "platform/row_picture.h"
 #include "platform/game_folder_lock.h"
 #include "overlay/flags.h"
 #include "platform/wpad_sdl.h"
@@ -2284,6 +2286,21 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto configureFlags=reinterpret_cast<ChargedConfigureDisplayFlagsFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_flags"));
         std::optional<std::pair<std::string,std::string>> flagsGiven;
+        // And their Discord pictures in place of their Miis, unless the player
+        // switched them off (discord.pictures): downloaded on a thread, fitted
+        // into the Mii icon's square on this one as the rows ask for them,
+        // and kept for the run (a few players' at most).
+        auto configurePictures=reinterpret_cast<ChargedConfigureDisplayPicturesFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_pictures"));
+        std::deque<std::vector<std::uint8_t>> rowPictures;
+        mscharged::overlay::OverlayImageLimits rowPictureLimits;
+        rowPictureLimits.textures=16;
+        rowPictureLimits.keys=64;
+        mscharged::overlay::OverlayImageCache rowPictureCache([&rowPictures](int width,int height,const void* rgba) {
+            rowPictures.push_back(mscharged::platform::FitRowPicture(width,height,static_cast<const std::uint8_t*>(rgba)));
+            return ImTextureID(rowPictures.size());
+        },rowPictureLimits);
+        std::pair<const std::uint8_t*,const std::uint8_t*> picturesGiven{};
         // A tournament's last game ends with its trophy's ceremony (tweak
         // patch 0076), given for each game of a set that may end it.
         auto configureTrophy=reinterpret_cast<ChargedConfigureTournamentTrophyFunction>(
@@ -2480,6 +2497,23 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     flagsGiven=std::move(countries);
                 }
             }
+            if(configurePictures) {
+                const auto picture=[&](const std::string& url) -> const std::uint8_t* {
+                    const ImTextureID id=url.empty() ? ImTextureID(0) : rowPictureCache.Get(url);
+                    return id ? rowPictures[std::size_t(id)-1].data() : nullptr;
+                };
+                std::pair<const std::uint8_t*,const std::uint8_t*> pictures{};
+                if(launch.settings.discord_pictures) {
+                    // The same players' pictures.
+                    if(set) pictures={picture(set->own_avatar),picture(set->opponent_avatar)};
+                    else if(const auto ranked=competitive->CurrentRanked(); ranked && configureRankedOpponent)
+                        pictures={picture(ranked->own_avatar),picture(ranked->their_avatar)};
+                }
+                if(pictures!=picturesGiven) {
+                    configurePictures(pictures.first,pictures.second);
+                    picturesGiven=pictures;
+                }
+            }
             // A set that went while this game is in its menus: it goes on into
             // RANKED from the main menu or the online menu, without closing.
             if(const auto start=competitive->TakeSetStart()) {
@@ -2508,6 +2542,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 namesGiven.reset();
                 standingsGiven.reset();
                 flagsGiven.reset();
+                picturesGiven={};
                 setStartedHere=false;
                 using How=mscharged::platform::CompetitiveHost::SetEnd::How;
                 const std::string opponent=end->opponent.empty()
@@ -3569,6 +3604,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             settings.discord_available=!discordApplication.empty() && presenceSnapshot;
             settings.discord_status=launch.settings.discord_status;
+            settings.discord_pictures=launch.settings.discord_pictures;
             settings.master_volume=launch.settings.master_volume;
             settings.mute=launch.settings.mute;
             settings.sound_volumes=launch.settings.sound_volumes;
@@ -4000,6 +4036,13 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     mscharged::platform::SessionLogLine("Discord status: off (Settings)");
                 }
                 save=[on](mscharged::Settings& s) { s.discord_status=on; };
+                break;
+            case GameSetting::DiscordPictures:
+                // The rows take it at their next frame.
+                launch.settings.discord_pictures=on;
+                mscharged::platform::SessionLogLine(std::string("Discord pictures in RANKED: ")+(on ? "on" : "off")
+                    +" (Settings)");
+                save=[on](mscharged::Settings& s) { s.discord_pictures=on; };
                 break;
             // A training match's options (the TRAINING page): the module has
             // them for its next frame, and the next start.

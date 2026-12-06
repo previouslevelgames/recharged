@@ -276,6 +276,10 @@ struct Settings
     // discord.rich_presence: show what is being played as the Discord status
     // (issue #71), when the Discord app runs on this computer.
     bool discord_status = true;
+    // discord.pictures: the rows of the game's RANKED search and draft show
+    // the players' Discord pictures in place of their Miis (for this player
+    // only: what the opponent sees is theirs to choose).
+    bool discord_pictures = true;
     // discord.application_id: the Discord application to show it under
     // instead of the build's own (testing; the ID is public, not a secret).
     // Read only: saving never writes it.

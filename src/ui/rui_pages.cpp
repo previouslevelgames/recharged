@@ -791,12 +791,12 @@ void DrawAdvanced(const PageModel& model, List& list, PageActions& actions)
     const auto& settings = model.overlay.settings;
     const auto cycle = [&](const char* label, const std::vector<std::string>& names, int chosen, const char* about,
                            GameSetting setting) { CycleSetting(list, actions, label, names, chosen, about, setting); };
+    list.Caption(T("menus.advanced.discord"));
     if (settings.discord_available)
-    {
-        list.Caption(T("menus.advanced.discord"));
         SettingSwitch(list, actions, T("menus.advanced.discord_status"), settings.discord_status,
                       GameSetting::DiscordStatus, T("menus.advanced.discord_status_about"));
-    }
+    SettingSwitch(list, actions, T("menus.advanced.discord_pictures"), settings.discord_pictures,
+                  GameSetting::DiscordPictures, T("menus.advanced.discord_pictures_about"));
     list.Caption(T("menus.advanced.launcher"));
     if (settings.reopen_known)
         SettingSwitch(list, actions, T("menus.advanced.reopen_launcher"), settings.reopen_launcher,
