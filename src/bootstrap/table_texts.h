@@ -2,6 +2,7 @@
 
 #include "bootstrap/advanced_choices.h"
 #include "bootstrap/game_tweaks.h"
+#include "bootstrap/gamepad_actions.h"
 #include "bootstrap/key_actions.h"
 #include "bootstrap/sound_groups.h"
 #include "bootstrap/texts.h"
@@ -41,6 +42,19 @@ inline const char* HotkeyActionName(const KeyAction& hotkey) { return TableText(
 inline const char* HotkeyActionAbout(const KeyAction& hotkey)
 {
     return hotkey.note ? TableText("hotkeys", hotkey.key, "about") : nullptr;
+}
+// A gamepad action (kGamepadActions) and its note (null for none): the Wii
+// input's, and the gyro pointer's recentring.
+inline const char* PadActionName(std::size_t action)
+{
+    if (action == GamepadActionRecenterPointer) return T("settings.controls.pad.recenter_pointer.name");
+    return TableText("pad_actions", kGamepadActions[action].key, "name");
+}
+inline const char* PadActionAbout(std::size_t action)
+{
+    if (!kGamepadActions[action].note) return nullptr;
+    if (action == GamepadActionRecenterPointer) return T("settings.controls.pad.recenter_pointer.about");
+    return TableText("pad_actions", kGamepadActions[action].key, "about");
 }
 // A setting's choice: "launcher_sizes" (kLauncherSizes), "log_levels" (kLogLevels).
 inline const char* ChoiceLabel(std::string_view group, const SettingChoice& choice)

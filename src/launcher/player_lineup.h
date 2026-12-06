@@ -1,5 +1,6 @@
 #pragma once
 
+#include "platform/start_players.h"
 #include "platform/wiimote_ids.h"
 
 #include <array>
@@ -7,17 +8,18 @@
 #include <string>
 #include <vector>
 
-// Who plays if the game starts now, as the launcher shows it. It follows the
-// game at startup (InitializeNativeHardwareInput, platform/hardware_owner.cpp):
-// controllers that are not connected drop out and the others close up in
-// order; with nobody left keyboard & mouse is player 1. Independent of
-// SDL/ImGui so it can be unit tested.
+// Who plays if the game starts now, as the launcher shows it: the game's own
+// rule (platform/start_players.h). Controllers that are not connected join
+// when they connect, also during the game; the connected ones close up from
+// player 1, and while none is there keyboard & mouse play as player 1.
+// Independent of SDL/ImGui so it can be unit tested.
 namespace mscharged::launcher
 {
 struct PlayerLineup
 {
-    std::array<bool, 4> missing{};    // this player's controller is not connected
-    std::vector<std::string> playing; // the devices that play, in order
+    std::array<bool, 4> missing{};            // this player's controller is not connected yet
+    std::array<int, 4> player{-1, -1, -1, -1}; // the player (0-3) it starts as or joins as, -1 off
+    bool keyboard_stands_in = false;          // keyboard & mouse play as player 1 until its controller connects
 };
 
 // players: controls.player1-4. remote_connected(id): whether that Wii Remote
@@ -26,30 +28,11 @@ struct PlayerLineup
 template <typename RemoteConnected>
 PlayerLineup PredictLineup(const std::array<std::string, 4>& players, RemoteConnected remote_connected, int gamepads)
 {
+    const auto plan = platform::PlanStartPlayers(players, remote_connected, gamepads);
     PlayerLineup lineup;
-    // Gamepad players keep their places in gamepad order while enough are connected.
-    std::array<int, 4> pad_player{-1, -1, -1, -1};
-    for (int n = 0; n < 4; ++n)
-    {
-        const auto& device = players[std::size_t(n)];
-        if (device.size() == 8 && device.compare(0, 7, "gamepad") == 0 && device[7] >= '1' && device[7] <= '4')
-            pad_player[std::size_t(device[7] - '1')] = n;
-    }
-    for (const int n : pad_player)
-    {
-        if (n < 0) continue;
-        if (gamepads > 0) --gamepads;
-        else lineup.missing[std::size_t(n)] = true;
-    }
-    bool dropped = false;
-    for (std::size_t n = 0; n < 4; ++n)
-    {
-        if (platform::IsWiimoteId(players[n]) && !remote_connected(players[n])) lineup.missing[n] = true;
-        dropped |= lineup.missing[n];
-    }
-    for (std::size_t n = 0; n < 4; ++n)
-        if (players[n] != "off" && !lineup.missing[n]) lineup.playing.push_back(players[n]);
-    if (dropped && lineup.playing.empty()) lineup.playing.push_back("keyboard");
+    lineup.missing = plan.waiting;
+    lineup.player = plan.channel;
+    lineup.keyboard_stands_in = plan.keyboard_stands_in;
     return lineup;
 }
 
@@ -75,28 +58,35 @@ inline std::string JoinList(const std::vector<std::string>& items)
     return text;
 }
 
-// "Player 1's Wii Remote is not connected, so the game starts with keyboard &
-// mouse as player 1.", or empty while every controller is there.
+// "Player 2's Wii Remote is not connected. It joins as player 2 when it
+// connects.", or, while no controller is there, "... It joins when it
+// connects; until then keyboard & mouse play as player 1." Empty while every
+// controller is there.
 inline std::string MissingControllersNote(const std::array<std::string, 4>& players, const PlayerLineup& lineup)
 {
-    std::vector<std::string> missing;
+    std::vector<std::string> missing, joins;
     for (std::size_t n = 0; n < 4; ++n)
-        if (lineup.missing[n]) missing.push_back("player " + std::to_string(n + 1) + "'s " + ShortDeviceName(players[n]));
+        if (lineup.missing[n])
+        {
+            missing.push_back("player " + std::to_string(n + 1) + "'s " + ShortDeviceName(players[n]));
+            joins.push_back(std::to_string(lineup.player[n] + 1));
+        }
     if (missing.empty()) return {};
+    const bool one = missing.size() == 1;
     std::string note = JoinList(missing);
     note[0] = 'P';
-    note += missing.size() == 1 ? " is not connected" : " are not connected";
-    note += ", so the game starts with ";
-    if (lineup.playing.size() == 1) return note + ShortDeviceName(lineup.playing[0]) + " as player 1.";
-    std::vector<std::string> names;
-    for (const auto& device : lineup.playing) names.push_back(ShortDeviceName(device));
-    return note + std::to_string(names.size()) + " players: " + JoinList(names) + ".";
+    note += one ? " is not connected. " : " are not connected. ";
+    if (lineup.keyboard_stands_in)
+        return note + (one ? "It joins when it connects" : "They join when they connect")
+            + "; until then keyboard & mouse play as player 1.";
+    return note + (one ? "It joins as player " : "They join as players ") + JoinList(joins) + " when "
+        + (one ? "it connects." : "they connect.");
 }
 
 // The same in a few words, for the Play page: what is not connected ("Wii
 // Remote not connected"; "Player 2's Wii Remote not connected" when more than
-// one player is set; "2 controllers not connected") and who plays instead
-// ("keyboard & mouse plays", "... plays alone", "2 players start"). Empty
+// one player is set; "2 controllers not connected") and what happens
+// ("keyboard & mouse plays until then", "joins when it connects"). Empty
 // while every controller is there.
 struct ControllersBrief
 {
@@ -121,9 +111,9 @@ inline ControllersBrief MissingControllersBrief(const std::array<std::string, 4>
             + ShortDeviceName(players[first]) + " not connected";
         if (brief.missing[0] >= 'a' && brief.missing[0] <= 'z') brief.missing[0] = char(brief.missing[0] - 'a' + 'A');
     }
-    brief.instead = lineup.playing.size() == 1
-        ? ShortDeviceName(lineup.playing[0]) + (set > 1 ? " plays alone" : " plays")
-        : std::to_string(lineup.playing.size()) + " players start";
+    brief.instead = lineup.keyboard_stands_in ? "keyboard & mouse plays until then"
+        : count == 1                          ? "joins when it connects"
+                                              : "they join when they connect";
     return brief;
 }
 } // namespace mscharged::launcher

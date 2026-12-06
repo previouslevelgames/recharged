@@ -189,6 +189,15 @@ int DrawCategories(const Painter& content, const Fonts& fonts, const Input& inpu
                    float* height = nullptr);
 
 // A line's colour by what it says (the overlay's tones).
+// What a controller is drawn as (List::DeviceRow).
+enum class DeviceIcon
+{
+    Keyboard, // keyboard & mouse
+    Remote,   // a Wii Remote
+    Nunchuk,  // a Wii Remote with its Nunchuk
+    Gamepad,
+    None,     // nobody plays (OFF)
+};
 enum class Tone
 {
     Neutral, // light grey
@@ -199,6 +208,20 @@ enum class Tone
 };
 // A person's picture: their image (a circle), else their initials on a
 // colour picked by `tint`; the dot of their presence; their country.
+// One of List::Gauges: a stick (round, or a real Nunchuk's octagonal gate) or a trigger.
+struct Gauge
+{
+    bool trigger = false;
+    bool octagon = false;
+    float x = 0.0f, y = 0.0f;         // a stick's dot: -1..1, y down
+    float inner = 0.0f, outer = 1.0f; // a round stick's dead zones, fractions of its travel
+    float dead = 0.0f;                // an octagon's dead band along each axis, a fraction of the gate
+    float pushed = 0.0f;              // a stick: how far it counts (0..1); a trigger: its travel
+    float press = 0.5f;               // a trigger: where it presses (0..1)
+    bool on = false;                  // a trigger: pressed
+    std::string name, state;          // the two lines under it
+};
+
 struct Person
 {
     ImTextureID image = 0;
@@ -299,6 +322,15 @@ public:
     // tone, a tag at the right ("EU"); true when pressed (their page).
     bool PlayerRow(const Person& person, const char* name, const char* status, Tone tone, const char* tag = nullptr,
                    const char* about = nullptr);
+    // A controller (PLAYERS): its picture (dim when `tone` is Away), `title`
+    // and a status line under it in its tone, its battery at the right
+    // (percent; -1: none); `chosen`: a picker's current one (a tick); `opens`:
+    // a page beside (a chevron). True when pressed.
+    bool DeviceRow(DeviceIcon icon, const char* title, const char* status, Tone tone, int battery, bool chosen,
+                   bool opens, const char* about = nullptr);
+    // A gamepad's sticks and triggers as they are now, side by side (the
+    // GAMEPAD page's test). Not lit.
+    void Gauges(const std::vector<Gauge>& gauges);
     // A line of a card in its own colour (0xRRGGBB) and with a glow about it
     // (none: none) instead of the card's colours.
     struct LineLook
