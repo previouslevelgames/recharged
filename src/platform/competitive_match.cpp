@@ -1511,6 +1511,41 @@ extern "C" bool mscharged_competitive_ranked_away_first(void)
     return OfficialApplies() && mscharged_competitive_draft_away_first();
 }
 
+// The side the match will give the RANKED draft's team `team` (0 home, 1 away),
+// for the draft screen's HOME and AWAY (tweak patch 0118, issue #216).
+// StartNetworkedGame puts the draft's first team at home unless the sides
+// swap: a set's game swaps them so that this player plays on the set's side
+// (tweak patch 0079), RANKED by official rules without Defence priority swaps
+// them by each machine's own rules (0112). -1 outside a draft of two RANKED
+// teams (the game's online tournament has its own sides), and for a set's
+// player whose draft is not against the set's opponent: the draft host's
+// game start decides that one.
+extern "C" int mscharged_competitive_draft_team_side(int team)
+{
+    NetworkDraft* draft = NetworkDraft::Instance();
+    const GameInfoManager* info = nlSingleton<GameInfoManager>::Instance();
+    if ((team != 0 && team != 1) || !draft || !info || !g_pNetworkSession || !info->mIsOnlineMode
+        || !info->mOnlineRankedMatch || g_pNetworkSession->mCupMode || draft->mTeamCount != 2)
+        return -1;
+    // Before the game start: StartNetworkedGame then puts the teams in the
+    // sides' order.
+    if (draft->mState < NET_DRAFT_CAPTAINS || draft->mState > NET_DRAFT_FINAL_COUNTDOWN) return -1;
+    const int own = draft->mMyTeamIndex;
+    if (own != 0 && own != 1) return -1;
+    bool swap = false;
+    const int wanted = mscharged_competitive_set_side();
+    if (wanted >= 0)
+    {
+        if (!mscharged_competitive_set_draft(&draft->GetDraftMessage())) return -1;
+        // Unswapped, this machine's team plays on the side of its place in
+        // the draft (the first at home).
+        swap = wanted != own;
+    }
+    else
+        swap = mscharged_competitive_ranked_away_first();
+    return swap ? 1 - team : team;
+}
+
 // Mirror match for the tweak's hooks (game_tweaks.cpp): from the set's draft
 // (both teams may then have one captain) through the screens after its
 // match, which keeps the rules it started with. Only in RANKED: once the
