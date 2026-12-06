@@ -534,7 +534,7 @@ if(BUILD_TESTING)
         list(GET _variant 1 _version)
         add_executable(sim_profile_${_suffix}_tests tests/sim_profile.cpp src/platform/sim_profile.cpp)
         add_dependencies(sim_profile_${_suffix}_tests verify_prepared)
-        target_include_directories(sim_profile_${_suffix}_tests PRIVATE "${MSCHARGED_PREPARED}/include")
+        target_include_directories(sim_profile_${_suffix}_tests PRIVATE "${MSCHARGED_PREPARED}/include" src)
         target_compile_definitions(sim_profile_${_suffix}_tests PRIVATE
             MSCHARGED_NATIVE=1 MSCHARGED_GAME_MODULE=1 MSCHARGED_TWEAKS=1)
         set_target_properties(sim_profile_${_suffix}_tests PROPERTIES MSCHARGED_GAME_VERSION ${_version})

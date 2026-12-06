@@ -3856,6 +3856,7 @@ private:
         DiscInfo needs;
         fs::path image; // once found
         bool any_revision = false; // a watch ticket: any image of the release
+        std::uint32_t network_rules = 0; // a network match's rules (ReplayPlaysOn)
     };
     std::optional<PendingReplay> pending_replay_;
     // Another game of this folder runs: Play waits until it closed (the game
@@ -3987,7 +3988,7 @@ private:
         DiscInfo needs{};
         needs.game_id = info.game_id;
         needs.revision = std::uint8_t(info.revision);
-        pending_replay_ = PendingReplay{path, needs, {}};
+        pending_replay_ = PendingReplay{path, needs, {}, false, setup.online ? setup.sim_profile : 0u};
         platform::SessionLogLine("Replay asked: " + PathUtf8(path) + " (" + info.game_id + " revision "
                                  + std::to_string(info.revision) + ", recorded by " + info.build + ")");
         Notice(texts::T("launcher.replay.starting", {{"name", PathUtf8(path.filename())}}), NoticeKind::Info);
@@ -3997,25 +3998,29 @@ private:
     {
         if (!pending_replay_ || ReplayReady() || frontend_launch_) return;
         const auto& wanted = pending_replay_->needs;
-        const bool any_revision = pending_replay_->any_revision;
-        // A replay file plays on its own revision, else on one that runs the
-        // same game code (either European revision): exact first.
-        const auto fits = [&](const DiscInfo& info, bool exact) {
-            return (any_revision ? info.game_id.compare(0, 4, wanted.game_id) == 0
-                    : exact      ? info.game_id == wanted.game_id && info.revision == wanted.revision
-                                 : ReplayPlaysOn(wanted.game_id, wanted.revision, info))
-                && SupportedRelease(info);
+        const bool ticket = pending_replay_->any_revision;
+        // Best first: a replay file's own image, then one of the same game
+        // code (either European revision), then any whose game runs the rules
+        // its network match played by (every RANKED match's run on all). A
+        // watch ticket: an image of its release, else any (the game checks
+        // the rules of the stream).
+        const auto fits = [&](const DiscInfo& info, int pass) {
+            if (!SupportedRelease(info)) return false;
+            if (ticket) return pass == 2 || info.game_id.compare(0, 4, wanted.game_id) == 0;
+            if (pass == 0) return info.game_id == wanted.game_id && info.revision == wanted.revision;
+            return ReplayPlaysOn(wanted.game_id, wanted.revision, pass == 2 ? pending_replay_->network_rules : 0,
+                                 info);
         };
         // The chosen image's check first.
         if (disc_check_.Busy() || search_.Busy()) return;
         fs::path image;
         const bool chosen = check_.info && check_.selection == DiscSelection() && PinnedMissing().empty();
-        for (const bool exact : {true, false})
+        for (const int pass : {0, 1, 2})
         {
-            if (chosen && fits(*check_.info, exact)) image = EffectiveLaunch().disc_path;
+            if (chosen && fits(*check_.info, pass)) image = EffectiveLaunch().disc_path;
             else
                 for (const auto& entry : library_)
-                    if (entry.probe.kind == DiscProbe::Kind::Charged && fits(entry.probe.info, exact))
+                    if (entry.probe.kind == DiscProbe::Kind::Charged && fits(entry.probe.info, pass))
                     {
                         image = entry.path;
                         break;

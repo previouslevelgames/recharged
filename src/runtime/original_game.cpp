@@ -745,10 +745,24 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                                               mscharged::platform::PcLanguages());
         const auto systemLanguage = languageChoice.language->sc_language;
         const auto releaseNote = mscharged::ReleaseNote(*release);
-        // A replay (--replay): it plays only on the release and revision it
-        // was recorded on (the game's data differ between them).
+        // A replay (--replay): it plays on the release it was recorded on,
+        // either European revision on the other, and a network match's on any
+        // release whose game runs the rules it played by (ReplayPlaysOn).
         std::vector<std::uint8_t> replayStream;
         mscharged::replay::Setup replaySetup;
+        // A watched network match plays by the rules its machines played by:
+        // ones this game simulates (RANKED's, the European revision 2's, run
+        // in every release). A stream without them (older builds) plays on
+        // the release that sent it.
+        [[maybe_unused]] const auto watchable=[&](const mscharged::replay::Setup& setup,bool sameRelease,std::string& why) {
+            const std::uint32_t rules=setup.online ? setup.sim_profile : 0;
+            if(rules==0 ? sameRelease : (mscharged::SimProfiles(release->code) & rules)!=0) return true;
+            const auto* owner=mscharged::ReleaseOfRules(rules);
+            why="it plays by the rules of "+(owner ? mscharged::ReleaseLabel(*owner)+" ("+owner->game_id+")"
+                                                   : std::string("another release"))
+                +", so it needs that game image";
+            return false;
+        };
         // A watch ticket (a replay file of version 2 from the WFC server's
         // dashboard): the match plays live from the server's stream.
         std::unique_ptr<mscharged::platform::LiveWatch> liveWatch;
@@ -777,9 +791,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
 #ifdef MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE
             Check(!launch.settings.online_server.empty(),
                   "Watching a match needs the online server that made the ticket: set it in the launcher's Online page.");
-            Check(watchTicket.release==std::string(release->game_id,4),
-                  ("This match is played with "+watchTicket.release+": start the ticket with that game image; this one is "
-                   +std::string(release->game_id,4)+".").c_str());
+            const bool ticketRelease=watchTicket.release==std::string(release->game_id,4);
             liveWatch=std::make_unique<mscharged::platform::LiveWatch>(launch.settings.online_server,watchTicket,
                 [](const std::string& text) {
                     mscharged::platform::SessionLogLine(text);
@@ -794,7 +806,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                              static_cast<long long>(watchTicket.set),launch.settings.online_server.c_str());
                 if(liveWatch->WaitForGame(std::chrono::seconds(4),game,replayStream,error,&playersTurned,
                                           &playersRecorded))
-                    Check(mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error),
+                    Check(mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error)
+                              && watchable(replaySetup,ticketRelease,error),
                           ("Cannot watch this set: "+error).c_str());
                 else {
                     Check(!liveWatch->Failed(),("Cannot watch this set: "+error).c_str());
@@ -807,7 +820,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 std::fprintf(stderr,"Watching: match %lld from %s, waiting for its game\n",
                              static_cast<long long>(watchTicket.match),launch.settings.online_server.c_str());
                 Check(liveWatch->WaitForGame(std::chrono::seconds(90),game,replayStream,error)
-                      && mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error),
+                      && mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error)
+                      && watchable(replaySetup,ticketRelease,error),
                       ("Cannot watch this match: "+error).c_str());
             }
             playersTicket=watchTicket;
@@ -823,10 +837,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 && mscharged::replay::DecodeFile(bytes.data(),bytes.size(),info,replayStream,error)
                 && mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error);
             Check(read,("This replay cannot be played: "+error).c_str());
-            // Its own revision, or one that runs the same game code (either
-            // European revision: they play each other online too).
+            // Its own revision, one that runs the same game code (either
+            // European revision), or a network match's rules this game runs.
             Check(info.revision>=0 && info.revision<=255
-                      && mscharged::ReplayPlaysOn(info.game_id,std::uint8_t(info.revision),discProfile),
+                      && mscharged::ReplayPlaysOn(info.game_id,std::uint8_t(info.revision),
+                                                  replaySetup.online ? replaySetup.sim_profile : 0u,discProfile),
                   ("This replay was recorded with "+info.game_id+" (revision "+std::to_string(info.revision)
                    +"). Start it with that game image; this one is "+release->game_id+" (revision "
                    +std::to_string(release->revision)+").").c_str());
@@ -841,7 +856,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             std::string line="Replay: "+mscharged::PathUtf8(launch.replay_path)+", "
                 +mscharged::replay::MatchLength(replaySetup.steps)+", recorded by "+info.build;
-            if(info.revision!=release->revision)line+=" on revision "+std::to_string(info.revision);
+            if(info.game_id!=release->game_id || info.revision!=release->revision)
+                line+=" on "+(info.game_id!=release->game_id ? info.game_id+" " : std::string())+"revision "
+                    +std::to_string(info.revision);
             if(info.build!=mscharged::build::version)line+=" (another build: the match may play differently)";
             std::fprintf(stderr,"%s\n",line.c_str()); // the console and the log
         }
@@ -5288,6 +5305,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         auto setup=std::make_unique<mscharged::replay::Setup>();
                         if(liveRecorded) liveRecorded(recorded?1:0);
                         if(mscharged::replay::ReadSetup(start.data(),start.size(),*setup,error)
+                           && watchable(*setup,watchTicket.release==std::string(release->game_id,4),error)
                            && nextLiveReplay(start.data(),unsigned(start.size()))) {
                             liveWatch->Feed(liveFeed,liveSkip);
                             watchedRecorded=recorded;
@@ -5356,6 +5374,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                 std::string error;
                                 if(liveRecorded) liveRecorded(recorded?1:0);
                                 if(mscharged::replay::ReadSetup(start.data(),start.size(),*setup,error)
+                                   && watchable(*setup,watchTicket.release==std::string(release->game_id,4),error)
                                    && nextLiveReplay(start.data(),unsigned(start.size()))) {
                                     liveWatch->Feed(liveFeed,liveSkip);
                                     watchedRecorded=recorded;

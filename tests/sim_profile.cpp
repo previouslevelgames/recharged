@@ -4,9 +4,29 @@
 // several takes the European revision 2's, as RANKED always does; and a
 // module never takes rules it cannot simulate.
 #include "mscharged_sim_profile.h"
+#include "platform/game_release.h"
 
 #include <cstdio>
 #include <stdexcept>
+
+// The launcher and the host decide by these which images play a replay.
+static_assert(mscharged::kSimUsa == MSCHARGED_SIM_R4QE01 && mscharged::kSimEuropeRev1 == MSCHARGED_SIM_R4QP01_REV1
+                  && mscharged::kSimEuropeRev2 == MSCHARGED_SIM_R4QP01_REV2
+                  && mscharged::kSimJapan == MSCHARGED_SIM_R4QJ01 && mscharged::kSimKorea == MSCHARGED_SIM_R4QK01
+                  && mscharged::kSimEuropeRev2 == MSCHARGED_SIM_CANONICAL,
+              "The host's simulation profiles are not the game's");
+#if defined(VERSION_R4QP01_REV2)
+constexpr auto kCode = mscharged::GameCode::Europe;
+#elif defined(VERSION_R4QJ01)
+constexpr auto kCode = mscharged::GameCode::Japan;
+#elif defined(VERSION_R4QK01)
+constexpr auto kCode = mscharged::GameCode::Korea;
+#else
+constexpr auto kCode = mscharged::GameCode::Usa;
+#endif
+static_assert(mscharged::OwnSimProfile(kCode) == MSCHARGED_SIM_NATIVE
+                  && mscharged::SimProfiles(kCode) == MSCHARGED_SIM_SUPPORTED,
+              "The host thinks this module simulates other rules than it does");
 
 namespace
 {

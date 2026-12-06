@@ -145,17 +145,19 @@ sidekicks' pictures come from your game image; without one, initials stand in.
 
 ### The game image a replay needs
 
-A replay plays only with the release and revision of the game it was
-recorded with, for example *USA, revision 1* or *Europe, revision 2*: the
-game's data differ between them. The launcher uses your chosen game image when
-it fits, otherwise a fitting image from your game folder
-([game images](SETTINGS.md#game-images)), without changing your choice. When
-none fits, it says which release the replay needs.
+A replay plays with the release of the game it was recorded with, for
+example *USA*; either European revision plays the other's. An online match
+plays by one set of rules on both machines, and every release can play by the
+European rules that RANKED and matches between two releases use, so their
+replays play with any release. The launcher prefers the image the replay was
+recorded with: your chosen game image when it fits, otherwise a fitting image
+from your game folder ([game images](SETTINGS.md#game-images)), without
+changing your choice. When none fits, it says which release the replay needs.
 
 From a terminal, `recharged --replay FILE` (or `recharged FILE.msc`) goes
 through the launcher the same way. With `--disc IMAGE` as well, the game
-starts at once with that image, without the launcher; for a replay of another
-release it shows a message naming the release the replay needs.
+starts at once with that image, without the launcher; when the replay cannot
+play with it, it shows a message naming the release the replay needs.
 
 ### Settings during a replay
 
@@ -187,10 +189,10 @@ Renamed replays still show in the launcher and play the same way.
 
 ## Sharing replays
 
-Send the `.msc` file. Your friend needs the same release and revision of the
-game (the launcher's Play page shows yours, for example *Europe, revision 2*)
-and, for the replay to play exactly as it happened, the same version of
-Recharged.
+Send the `.msc` file. Your friend needs the same release of the game (the
+launcher's Play page shows yours, for example *Europe, revision 2*), or any
+release for a RANKED match or one between two releases, and, for the replay to
+play exactly as it happened, the same version of Recharged.
 
 ## When a replay plays differently
 
