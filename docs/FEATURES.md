@@ -277,10 +277,11 @@ play; images of versions this build cannot run yet are listed with the reason
 
 Under **Online**, its **Sidekicks** page sets the sidekicks each
 captain starts with, on a pitch laid out like the team plays, with the game's
-own icons of the captains and sidekicks from your game image: click a sidekick
-to put another one there. The game's sidekick screen then starts from that
-lineup, and what you choose there shows on the page: both are the lineups in
-your own game save ([saves](SETTINGS.md#saves)).
+own icons of the captains and sidekicks from your game image, sharper where a
+texture pack you use has them: click a sidekick to put another one there. The
+game's sidekick screen then starts from that lineup, and what you choose there
+shows on the page: both are the lineups in your own game save
+([saves](SETTINGS.md#saves)).
 
 Its **Match rules** page keeps presets of a battle's rules: series, time or
 goals, the stadium, the gameplay tweaks both teams play with and the stadium,
@@ -313,7 +314,9 @@ You can send a replay to a friend with the same game ([replays](REPLAYS.md)).
 
 Texture packs made for Dolphin replace the game's textures, from a folder or
 straight from their `.zip` file, with several packs in an order you choose
-(Extras → Mods, [settings](SETTINGS.md#texture-packs)).
+(Extras → Mods, [settings](SETTINGS.md#texture-packs)). The launcher's
+Sidekicks page also shows a pack's pictures of the captains' heads and the
+sidekicks' icons (PNG images).
 
 ## Online play
 

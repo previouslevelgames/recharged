@@ -529,6 +529,10 @@ kit is found by colour); the Super Team keeps its own look. Outside matches a
 recoloured image shows only once it is ready, so the game can stop for a moment
 the first time one appears; during a match they load in the background too.
 
+The launcher's **Sidekicks** page draws the captains' heads and the sidekicks'
+icons from the packs switched on there, in their order, when a pack has `.png`
+images of them; without one it draws the game's own pictures.
+
 **Dump textures** (`[mods] dump_textures = true`, only in `recharged.ini`) is
 for pack makers: each texture no pack replaces is saved to `data/texture_dumps`
 as a `.dds` file named as packs need it.

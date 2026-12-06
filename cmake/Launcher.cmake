@@ -84,11 +84,24 @@ target_include_directories(charged_launcher_texture_packs PUBLIC src)
 target_compile_features(charged_launcher_texture_packs PUBLIC cxx_std_17)
 target_link_libraries(charged_launcher_texture_packs PUBLIC charged_texture_packs PRIVATE charged_texts)
 # The Replays page's match stats: what a replay's stats show and the game's
-# pictures of the captains and sidekicks from the player's disc.
+# pictures of the captains and sidekicks from the player's disc. XXH64 names
+# them in HD texture packs: the pinned xxHash, unless Aurora's build
+# (cmake/AuroraHost.cmake) added it already.
+if(NOT TARGET xxHash::xxhash)
+    mscharged_prepare_dependency(xxhash MSCHARGED_XXHASH_PREPARED)
+    function(mscharged_add_xxhash)
+        set(BUILD_SHARED_LIBS OFF)
+        set(XXHASH_BUILD_XXHSUM OFF)
+        add_subdirectory("${MSCHARGED_XXHASH_PREPARED}/cmake_unofficial" "${CMAKE_CURRENT_BINARY_DIR}/extern/xxhash"
+            EXCLUDE_FROM_ALL)
+        add_dependencies(xxhash verify_prepared)
+    endfunction()
+    mscharged_add_xxhash()
+endif()
 add_library(charged_match_report STATIC src/launcher/match_report.cpp src/launcher/game_pictures.cpp)
 target_include_directories(charged_match_report PUBLIC src)
 target_compile_features(charged_match_report PUBLIC cxx_std_17)
-target_link_libraries(charged_match_report PUBLIC charged_match_replays)
+target_link_libraries(charged_match_report PUBLIC charged_match_replays PRIVATE xxHash::xxhash)
 if(BUILD_TESTING)
     add_executable(match_report_tests tests/match_report.cpp)
     target_link_libraries(match_report_tests PRIVATE charged_match_report)

@@ -83,6 +83,22 @@ int main(int argc, char** argv)
           "not image names");
     Check(IsReplacementImageName("tex1_8x8_aaaa_14_mipmap.png"), "a name with _mip but no level");
 
+    // The texture a name names, as the game reads it.
+    const auto a = ParseReplacementName(A + ".png"), b = ParseReplacementName(B + ".DDS"),
+               c = ParseReplacementName(C + ".png");
+    Check(a && a->width == 64 && a->height == 64 && a->hash == 0x0123456789abcdefull && a->format == 14 && !a->palette,
+          "a texture's name (mipmapped)");
+    Check(b && b->width == 128 && b->hash == 0xfedcba9876543210ull && b->format == 5 && !b->palette,
+          "a texture's name");
+    Check(c && c->hash == 0x1111222233334444ull && c->format == 9 && c->palette, "a texture's name with a palette");
+    const auto arb = ParseReplacementName("tex1_64x64_m_00000000000000ff_5_arb.png");
+    Check(arb && arb->hash == 0xff && arb->format == 5 && !arb->palette, "an arbitrary mipmap name");
+    Check(!ParseReplacementName(A + "_mip1.png") && !ParseReplacementName(A + " - Kopie.png")
+              && !ParseReplacementName("tex1_64x64_$_5.png") && !ParseReplacementName("tex1_64_0123_5.png")
+              && !ParseReplacementName("tex1_64x64_0123.png") && !ParseReplacementName(A + ".jpg")
+              && !ParseReplacementName("tex2_64x64_0123_5.png") && !ParseReplacementName("tex1_64x64_g123_5.png"),
+          "no texture's names");
+
     const auto packs = FindTexturePacks(root / "packs");
     const std::vector<std::string> expected{"Big Pack.zip", "Damaged Data.zip", "Folder Pack", "Zip Pack.zip", "broken.zip"};
     Check(Names(packs) == expected, "packs found, by name");

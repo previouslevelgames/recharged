@@ -96,6 +96,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -111,6 +112,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -865,6 +867,7 @@ public:
         for (auto& [id, texture] : banners_)
             if (texture) SDL_DestroyTexture(texture);
         ClearPictureTextures();
+        ClearHdTextures();
         if (header_back_) SDL_DestroyTexture(header_back_);
         if (header_front_) SDL_DestroyTexture(header_front_);
         if (header_strokes_) SDL_DestroyTexture(header_strokes_);
@@ -1150,7 +1153,8 @@ public:
             const bool update_settled = update_preview_ || (!UpdateBusy() && !(update_capture_install_ && update_.offer));
             const bool settled = !disc_check_.Busy() && !search_.Busy() && !library_scan_.Busy() && !candidate_.Busy()
                 && !pack_library_.Scanning() && update_settled && CompetitiveSettled() && !server_message_fetch_
-                && (!mii_faces_ || mii_faces_->Settled()) && !picture_job_.Busy() && !replay_stats_job_.Busy();
+                && (!mii_faces_ || mii_faces_->Settled()) && !picture_job_.Busy() && !hd_job_.Busy()
+                && !replay_stats_job_.Busy();
             settled_frames = settled ? settled_frames + 1 : 0;
             if (!options_.screenshot.empty() && frame >= 12 && (settled_frames >= 3 || frame > 600))
             {
@@ -8609,7 +8613,7 @@ private:
             draw->AddRect(min, max, Col(Mix(color::border, color::accent, active), 0.6f + 0.4f * active), Dp(10), 0,
                           Dp(1.0f + 0.5f * active));
             float text_x = min.x + Dp(12);
-            SDL_Texture* head = width >= Dp(180) ? CaptainHead(captain) : nullptr;
+            SDL_Texture* head = width >= Dp(180) ? CaptainHead(captain, head_size) : nullptr;
             if (head)
             {
                 const ImVec2 at{min.x + Dp(10), min.y + (height - head_size) * 0.5f};
@@ -8621,7 +8625,8 @@ private:
                       kCaptainNames[captain]);
             const auto& lineup = lineups[std::size_t(captain)];
             std::array<SDL_Texture*, mscharged::platform::kSidekickSlots> icons{};
-            for (std::size_t slot = 0; slot < lineup.size(); ++slot) icons[slot] = SidekickIcon(lineup[slot], captain);
+            for (std::size_t slot = 0; slot < lineup.size(); ++slot)
+                icons[slot] = SidekickIcon(lineup[slot], captain, icon);
             if (std::all_of(icons.begin(), icons.end(), [](SDL_Texture* t) { return t != nullptr; }))
                 for (std::size_t slot = 0; slot < icons.size(); ++slot)
                 {
@@ -8686,6 +8691,7 @@ private:
         // game's icon of each from the game image, or without one a disc with
         // the name's initials; the role above and the name below.
         const float radius = std::clamp(field_h * 0.09f, Dp(18), Dp(30));
+        const float icon_size = (radius * 1.3f + Dp(3)) * 2.0f; // the largest an icon is drawn
         auto spot = [&](const PitchSpot& at) {
             return ImVec2{field_min.x + field_w * at.x, field_min.y + field_h * at.y};
         };
@@ -8732,13 +8738,13 @@ private:
                               Dp(1.5f));
         };
         const std::string captain = kCaptainNames[lineup_captain_];
-        player(kCaptainSpot, captain.c_str(), NameInitials(captain), CaptainHead(lineup_captain_), false,
+        player(kCaptainSpot, captain.c_str(), NameInitials(captain), CaptainHead(lineup_captain_, icon_size), false,
                color::accent_hi, 0.0f);
         const auto& lineup = lineups[std::size_t(lineup_captain_)];
         for (std::size_t slot = 0; slot < lineup.size(); ++slot)
         {
             const ImVec2 c = spot(kSidekickSpots[slot]);
-            SDL_Texture* icon = SidekickIcon(lineup[slot], lineup_captain_);
+            SDL_Texture* icon = SidekickIcon(lineup[slot], lineup_captain_, icon_size);
             const float reach = icon ? radius * 1.2f : radius;
             ImGui::PushID(int(slot));
             ImGui::SetCursorScreenPos({c.x - reach, c.y - reach});
@@ -8787,7 +8793,7 @@ private:
                 const bool chosen = sidekick == current;
                 const ImU32 ink = Col(chosen ? color::accent : Mix(Mix(color::muted, color::text, 0.7f), color::text, hover));
                 float text_x = pos.x + Dp(12);
-                if (SDL_Texture* icon = SidekickIcon(sidekick, lineup_captain_))
+                if (SDL_Texture* icon = SidekickIcon(sidekick, lineup_captain_, Dp(28)))
                 {
                     const float side = Dp(28);
                     const ImVec2 at{pos.x + Dp(6), pos.y + (size.y - side) * 0.5f};
@@ -8903,9 +8909,17 @@ private:
     static std::string Initials(int sidekick) { return NameInitials(kSidekickNames[sidekick]); }
 
     // A sidekick's icon in a captain's kit, as the game's Choose Sidekicks
-    // field shows it; null without the game's pictures.
-    SDL_Texture* SidekickIcon(int sidekick, int captain)
+    // field shows it, to draw `size` across: a texture pack's HD picture or
+    // the game's; null without the game's pictures.
+    SDL_Texture* SidekickIcon(int sidekick, int captain, float size)
     {
+        if (sidekick >= 0 && sidekick < int(mscharged::platform::kSidekickCount) && captain >= 0
+            && captain < int(mscharged::platform::kCaptainCount) && renderer_ && GamePictureBundles())
+            if (const HdPictures* hd = HdGamePictures())
+                if (SDL_Texture* texture =
+                        HdTexture("icon:" + std::to_string(captain) + ':' + std::to_string(sidekick),
+                                  hd->icons[std::size_t(captain)][std::size_t(sidekick)], size))
+                    return texture;
         return GamePicture(SidekickIconPath(sidekick, captain), true);
     }
 
@@ -12537,12 +12551,26 @@ private:
     // in their teams' kits (launcher/game_pictures.h), from the game image in
     // use: its bundles read once on a worker (of the big main bundle only the
     // heads kept), each picture made into a texture the first time it is
-    // drawn. Recharged ships none of them.
+    // drawn. Recharged ships none of them; the heads and the sidekicks' icons
+    // come in HD from the texture packs the game uses, where those have them
+    // (HdPictures).
+    struct PackTexture // a texture of the game a texture pack may replace
+    {
+        PackKey key;
+        bool mirrored = false; // a copy of the picture facing the other way
+    };
     struct PictureBundles
     {
         fs::path disc;
+        std::string game_id; // R4QE01, ...: which release's folders of a pack count
         std::vector<std::uint8_t> icons, sidekicks;
         std::array<std::vector<std::uint8_t>, mscharged::platform::kCaptainCount> heads; // the textures
+        // The textures of each head (its own first, then the game's other
+        // copies) and of each sidekick's icon in each captain's kit.
+        std::array<std::vector<PackTexture>, mscharged::platform::kCaptainCount> head_textures;
+        std::array<std::array<std::optional<PackKey>, mscharged::platform::kSidekickCount>,
+                   mscharged::platform::kCaptainCount>
+            icon_textures;
         std::string error;
     };
     BackgroundJob<std::shared_ptr<const PictureBundles>> picture_job_;
@@ -12578,14 +12606,46 @@ private:
                 bundles->disc = disc;
                 try
                 {
+                    bundles->game_id = InspectDisc(disc).game_id;
                     bundles->icons = ReadDiscFile(disc, kCaptainIconBundle, kMostPictureBundle);
                     bundles->sidekicks = ReadDiscFile(disc, kSidekickPictureBundle, kMostPictureBundle);
                     const auto main = ReadDiscFile(disc, kMainPictureBundle, kMostPictureBundle);
+                    // The HUD's copies of the heads: a pack may name those instead.
+                    std::vector<std::uint8_t> hud;
+                    try
+                    {
+                        hud = ReadDiscFile(disc, kInGamePictureBundle, kMostPictureBundle);
+                    }
+                    catch (const std::exception&)
+                    {
+                    }
                     for (std::size_t team = 0; team < bundles->heads.size(); ++team)
                     {
                         const ByteView head = BundleEntry({main.data(), main.size()}, CaptainHeadHash(int(team)));
                         bundles->heads[team].assign(head.data, head.data + head.size);
+                        Picture own;
+                        PackKey key;
+                        if (!DecodePicture(head, own) || !TexturePackKey(head, key)) continue;
+                        auto& textures = bundles->head_textures[team];
+                        textures.push_back({key, false});
+                        const ByteView copies[] = {
+                            BundleEntry({main.data(), main.size()}, CaptainRightHeadHash(int(team))),
+                            BundleEntry({hud.data(), hud.size()}, CaptainHudHeadHash(int(team)))};
+                        for (const ByteView copy : copies)
+                        {
+                            Picture picture;
+                            if (TexturePackKey(copy, key) && DecodePicture(copy, picture))
+                                textures.push_back({key, MirrorsPicture(own, picture)});
+                        }
                     }
+                    const ByteView sidekicks{bundles->sidekicks.data(), bundles->sidekicks.size()};
+                    for (std::size_t team = 0; team < bundles->icon_textures.size(); ++team)
+                        for (std::size_t sidekick = 0; sidekick < bundles->icon_textures[team].size(); ++sidekick)
+                        {
+                            PackKey key;
+                            if (TexturePackKey(BundleEntry(sidekicks, SidekickIconPath(int(sidekick), int(team))), key))
+                                bundles->icon_textures[team][sidekick] = key;
+                        }
                 }
                 catch (const std::exception& error)
                 {
@@ -12608,12 +12668,16 @@ private:
         return PictureTexture(name, [&] { return BundleEntry({bytes.data(), bytes.size()}, name); });
     }
 
-    // A captain's head of the game's Choose Sidekicks field (facing right).
-    SDL_Texture* CaptainHead(int team)
+    // A captain's head of the game's Choose Sidekicks field (facing right) to
+    // draw `size` across: a texture pack's HD picture, or the game's.
+    SDL_Texture* CaptainHead(int team, float size)
     {
         if (team < 0 || team >= int(mscharged::platform::kCaptainCount) || !renderer_) return nullptr;
         const PictureBundles* bundles = GamePictureBundles();
         if (!bundles) return nullptr;
+        if (const HdPictures* hd = HdGamePictures())
+            if (SDL_Texture* texture = HdTexture("head:" + std::to_string(team), hd->heads[std::size_t(team)], size))
+                return texture;
         const auto& head = bundles->heads[std::size_t(team)];
         return PictureTexture("head:" + std::to_string(team), [&] { return ByteView{head.data(), head.size()}; });
     }
@@ -12642,6 +12706,226 @@ private:
             }
         }
         picture_textures_[key] = texture;
+        return texture;
+    }
+
+    // HD pictures of the heads and the sidekicks' icons from the texture
+    // packs the game uses with the settings shown (mods.*: the packs folder's
+    // packs in the player's order, without those switched off), picked as the
+    // game picks its images: the first pack's, in a pack the first image of a
+    // name; of a head, any of the game's copies. PNG images only (where a DDS
+    // one would be used, the game's picture stays). Read on a worker again
+    // when the image, the packs or their settings change; kept at most
+    // kMostHdPicture across and made into textures at the size drawn.
+    struct HdPicture
+    {
+        int size = 0; // square; 0: none
+        std::vector<std::uint8_t> rgba;
+    };
+    struct HdPictures
+    {
+        std::array<HdPicture, mscharged::platform::kCaptainCount> heads;
+        std::array<std::array<HdPicture, mscharged::platform::kSidekickCount>, mscharged::platform::kCaptainCount>
+            icons;
+        int found = 0;
+    };
+    BackgroundJob<std::shared_ptr<const HdPictures>> hd_job_;
+    std::shared_ptr<const HdPictures> hd_pictures_;
+    std::string hd_settings_; // what hd_pictures_ are (being) read for; empty: nothing
+    int hd_frame_ = -1;       // the frame the settings were last compared in
+    std::map<std::string, SDL_Texture*> hd_textures_; // by picture and size; null: none
+    static constexpr int kMostHdPicture = 256;
+    static constexpr std::size_t kMostHdImage = 16u << 20; // an image file's bytes
+
+    void ClearHdTextures()
+    {
+        for (auto& [name, texture] : hd_textures_)
+            if (texture) SDL_DestroyTexture(texture);
+        hd_textures_.clear();
+    }
+
+    // The HD pictures of the game image's bundles (pictures_), once read;
+    // null without texture packs or while they are read.
+    const HdPictures* HdGamePictures()
+    {
+        if (hd_frame_ == ImGui::GetFrameCount() || !pictures_) return hd_pictures_.get();
+        hd_frame_ = ImGui::GetFrameCount();
+        if (auto taken = hd_job_.Take())
+        {
+            hd_pictures_ = std::move(*taken);
+            ClearHdTextures();
+            if (hd_pictures_ && hd_pictures_->found)
+                platform::SessionLogLine("Game pictures: " + std::to_string(hd_pictures_->found)
+                                         + " in HD from the texture packs");
+        }
+        std::string settings;
+        if (draft_.texture_packs && pictures_->error.empty())
+        {
+            settings = PathUtf8(pictures_->disc) + '\n' + PathUtf8(TextureFolder()) + '\n'
+                + draft_.texture_pack_order + '\n' + draft_.texture_packs_off;
+            // The Extras page's latest look at the folder: packs added or taken away.
+            for (const auto& pack : pack_library_.Packs())
+                settings += '\n' + pack.name + '|' + std::to_string(pack.textures);
+        }
+        if (settings != hd_settings_)
+        {
+            hd_settings_ = settings;
+            hd_pictures_.reset();
+            ClearHdTextures();
+            if (settings.empty()) hd_job_.Drop();
+            else
+                hd_job_.Start([bundles = pictures_, folder = TextureFolder(), order = draft_.texture_pack_order,
+                               off = draft_.texture_packs_off] {
+                    return ReadHdPictures(*bundles, folder, order, off);
+                });
+        }
+        return hd_pictures_.get();
+    }
+
+    static std::shared_ptr<const HdPictures> ReadHdPictures(const PictureBundles& bundles, const fs::path& folder,
+                                                            const std::string& order, const std::string& off_list)
+    {
+        constexpr std::size_t captains = mscharged::platform::kCaptainCount,
+                              sidekicks = mscharged::platform::kSidekickCount;
+        auto pictures = std::make_shared<HdPictures>();
+        // The pictures each texture of the game is: a head's slot is its team, an icon's
+        // captains + team * sidekicks + sidekick; `copy` orders a head's copies.
+        using Key = std::tuple<std::uint64_t, std::uint32_t, std::uint32_t, std::uint32_t>;
+        struct Wanted
+        {
+            std::size_t slot;
+            std::size_t copy;
+            bool mirrored;
+        };
+        std::map<Key, std::vector<Wanted>> wanted;
+        const auto key_of = [](const PackKey& key) { return Key{key.hash, key.width, key.height, key.format}; };
+        for (std::size_t team = 0; team < captains; ++team)
+        {
+            const auto& textures = bundles.head_textures[team];
+            for (std::size_t copy = 0; copy < textures.size(); ++copy)
+                wanted[key_of(textures[copy].key)].push_back({team, copy, textures[copy].mirrored});
+            for (std::size_t sidekick = 0; sidekick < sidekicks; ++sidekick)
+                if (const auto& key = bundles.icon_textures[team][sidekick])
+                    wanted[key_of(*key)].push_back({captains + team * sidekicks + sidekick, 0, false});
+        }
+        if (wanted.empty()) return pictures;
+
+        struct Candidate
+        {
+            std::size_t pack, copy, image;
+            bool mirrored;
+        };
+        std::vector<std::vector<Candidate>> candidates(captains + captains * sidekicks);
+        std::vector<std::unique_ptr<platform::TexturePackFiles>> packs;
+        const auto off = platform::SplitPackNames(off_list);
+        for (const auto& pack :
+             platform::OrderTexturePacks(platform::FindTexturePacks(folder), platform::SplitPackNames(order)))
+        {
+            if (!pack.error.empty() || std::find(off.begin(), off.end(), pack.name) != off.end()) continue;
+            try
+            {
+                packs.push_back(std::make_unique<platform::TexturePackFiles>(pack, bundles.game_id));
+            }
+            catch (const std::exception&)
+            {
+                continue;
+            }
+            const auto& images = packs.back()->Images();
+            std::set<Key> seen;
+            for (std::size_t image = 0; image < images.size(); ++image)
+            {
+                const auto slash = images[image].rfind('/');
+                const auto name = platform::ParseReplacementName(
+                    slash == std::string::npos ? std::string_view(images[image])
+                                               : std::string_view(images[image]).substr(slash + 1));
+                if (!name || name->palette) continue;
+                const Key key{name->hash, name->width, name->height, name->format};
+                if (!seen.insert(key).second) continue;
+                if (const auto it = wanted.find(key); it != wanted.end())
+                    for (const auto& want : it->second)
+                        candidates[want.slot].push_back({packs.size() - 1, want.copy, image, want.mirrored});
+            }
+        }
+        for (std::size_t slot = 0; slot < candidates.size(); ++slot)
+        {
+            auto& list = candidates[slot];
+            std::sort(list.begin(), list.end(), [](const Candidate& a, const Candidate& b) {
+                return std::tie(a.pack, a.copy, a.image) < std::tie(b.pack, b.copy, b.image);
+            });
+            HdPicture& picture = slot < captains
+                ? pictures->heads[slot]
+                : pictures->icons[(slot - captains) / sidekicks][(slot - captains) % sidekicks];
+            for (const auto& candidate : list)
+            {
+                const auto& files = *packs[candidate.pack];
+                if (!ReadHdPicture(files, files.Images()[candidate.image], candidate.mirrored, picture)) continue;
+                ++pictures->found;
+                break;
+            }
+        }
+        return pictures;
+    }
+
+    // A pack's PNG image as a square picture at most kMostHdPicture across
+    // (`mirrored`: turned left to right); false for another or a damaged image.
+    static bool ReadHdPicture(const platform::TexturePackFiles& files, const std::string& path, bool mirrored,
+                              HdPicture& out)
+    {
+        static constexpr std::uint8_t kPngSignature[] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+        constexpr std::uint32_t kMostSide = 4096;
+        std::vector<std::uint8_t> bytes;
+        if (path.size() < 4 || Lowercase(path.substr(path.size() - 4)) != ".png" || !files.Read(path, bytes)
+            || bytes.size() < 24 || bytes.size() > kMostHdImage
+            || std::memcmp(bytes.data(), kPngSignature, sizeof kPngSignature) != 0)
+            return false;
+        // The size in the header (IHDR), before a huge image is decoded.
+        const auto be32 = [&](std::size_t at) {
+            return std::uint32_t(bytes[at]) << 24 | std::uint32_t(bytes[at + 1]) << 16
+                | std::uint32_t(bytes[at + 2]) << 8 | bytes[at + 3];
+        };
+        const std::uint32_t width = be32(16), height = be32(20);
+        if (width == 0 || width != height || width > kMostSide) return false;
+        SurfacePtr loaded(SDL_LoadPNG_IO(SDL_IOFromConstMem(bytes.data(), bytes.size()), true), SDL_DestroySurface);
+        if (!loaded) return false;
+        SurfacePtr image(SDL_ConvertSurface(loaded.get(), SDL_PIXELFORMAT_RGBA32), SDL_DestroySurface);
+        if (!image || image->w != image->h || image->w <= 0) return false;
+        while (image->w > kMostHdPicture)
+            if (!(image = HalfSize(image.get()))) return false;
+        out.size = image->w;
+        out.rgba.resize(std::size_t(out.size) * std::size_t(out.size) * 4);
+        for (int y = 0; y < out.size; ++y)
+        {
+            const auto* from =
+                static_cast<const std::uint8_t*>(image->pixels) + std::size_t(y) * std::size_t(image->pitch);
+            auto* to = out.rgba.data() + std::size_t(y) * std::size_t(out.size) * 4;
+            if (!mirrored) std::memcpy(to, from, std::size_t(out.size) * 4);
+            else
+                for (int x = 0; x < out.size; ++x) std::memcpy(to + x * 4, from + (out.size - 1 - x) * 4, 4);
+        }
+        return true;
+    }
+
+    // The texture of an HD picture to draw `size` across (UI units): the
+    // smallest of its halvings with at least that many pixels.
+    SDL_Texture* HdTexture(const std::string& name, const HdPicture& picture, float size)
+    {
+        if (picture.size <= 0) return nullptr;
+        const float pixels = size * metrics_.density;
+        int level = picture.size;
+        while (level / 2 >= 16 && float(level / 2) >= pixels) level /= 2;
+        const std::string key = name + '@' + std::to_string(level);
+        if (const auto it = hd_textures_.find(key); it != hd_textures_.end()) return it->second;
+        SurfacePtr image(SDL_CreateSurfaceFrom(picture.size, picture.size, SDL_PIXELFORMAT_RGBA32,
+                                               const_cast<std::uint8_t*>(picture.rgba.data()), picture.size * 4),
+                         SDL_DestroySurface);
+        while (image && image->w > level) image = HalfSize(image.get());
+        SDL_Texture* texture = image ? SDL_CreateTextureFromSurface(renderer_, image.get()) : nullptr;
+        if (texture)
+        {
+            SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
+        }
+        hd_textures_[key] = texture;
         return texture;
     }
 

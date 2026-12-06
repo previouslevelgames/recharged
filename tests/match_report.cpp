@@ -108,6 +108,20 @@ void Pictures()
         for (int other = 0; other < team; ++other)
             heads = heads && CaptainHeadHash(team) != 0 && CaptainHeadHash(team) != CaptainHeadHash(other);
     Require(heads, "captain head hashes");
+    // The same heads' other textures (choose_sidekicks_domination.fen's
+    // mario_right ..., hud_2.fen's superabilities_mario ...).
+    bool copies = CaptainRightHeadHash(0) == 0xcc63b0b5u && CaptainHudHeadHash(0) == 0xa5a415dcu
+               && CaptainRightHeadHash(12) == 0 && CaptainHudHeadHash(-1) == 0;
+    for (int team = 0; team < 12; ++team)
+        for (int other = 0; other <= team; ++other)
+            copies = copies && CaptainRightHeadHash(team) != 0 && CaptainHudHeadHash(team) != 0
+                  && CaptainRightHeadHash(team) != CaptainHeadHash(other)
+                  && CaptainHudHeadHash(team) != CaptainHeadHash(other)
+                  && CaptainHudHeadHash(team) != CaptainRightHeadHash(other)
+                  && (other == team
+                      || (CaptainRightHeadHash(team) != CaptainRightHeadHash(other)
+                          && CaptainHudHeadHash(team) != CaptainHudHeadHash(other)));
+    Require(copies, "the heads' other textures");
 
     // CMPR, 8x8: four blocks; the first in four-colour mode (white, black and
     // the thirds between), the second in three-colour mode with a
@@ -156,6 +170,32 @@ void Pictures()
     Require(!DecodePicture({unknown.data(), unknown.size()}, picture), "another format is refused");
     const auto huge = Texture(2, 4096, 8, std::vector<std::uint8_t>(64, 0));
     Require(!DecodePicture({huge.data(), huge.size()}, picture), "an oversized texture is refused");
+
+    // Names in texture packs: the GX format and XXH64 (seed 0) of the first
+    // level's bytes.
+    PackKey key;
+    Require(TexturePackKey(BundleEntry(bundle, CaptainIconPath(0)), key) && key.width == 8 && key.height == 8
+                && key.format == 14 && key.hash == 0xdac35c9660d4c22bull,
+            "a CMPR texture's pack name");
+    Require(TexturePackKey(BundleEntry(bundle, "rgba"), key) && key.format == 6 && key.width == 4
+                && key.hash == 0x257b09a147b82a19ull,
+            "an RGBA8 texture's pack name");
+    Require(TexturePackKey(BundleEntry(bundle, "other"), key) && key.format == 5, "an RGB5A3 texture's pack name");
+    Require(!TexturePackKey({cut.data(), cut.size()}, key) && !TexturePackKey({unknown.data(), unknown.size()}, key),
+            "no pack name for a cut texture or another format");
+
+    // A head and its copies: the same, mirrored, another size.
+    Picture head, same, mirrored, other;
+    head.width = same.width = mirrored.width = 3;
+    head.height = same.height = mirrored.height = 1;
+    head.rgba = {255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 0, 0};
+    same.rgba = head.rgba;
+    mirrored.rgba = {0, 0, 0, 0, 0, 255, 0, 255, 255, 0, 0, 255};
+    other.width = 1;
+    other.height = 3;
+    other.rgba = head.rgba;
+    Require(MirrorsPicture(head, mirrored) && !MirrorsPicture(head, same) && !MirrorsPicture(head, other),
+            "a mirrored copy is told apart");
 }
 
 replay::StatEvent Event(std::uint32_t frame, int stat, int side, int player, float x = 0.0f, float y = 0.0f)

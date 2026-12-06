@@ -7,7 +7,9 @@
 // Sidekicks in each team's kit (fe/sidekick_images/attributes_<sidekick>_
 // <captain>[_alt] in Art/fe/sidekicksui.res, 128x256), its field's icons of
 // the sidekicks (position_<sidekick>_<captain>[_alt] there, 64x64) and of the
-// captains (in Art/fe/mainui.dmn, 64x64). Recharged ships none of them.
+// captains (in Art/fe/mainui.dmn, 64x64). Recharged ships none of them; the
+// Sidekicks page shows a texture pack's HD images of the icons instead, where
+// a pack the player uses has them (TexturePackKey).
 //
 // A front-end bundle (the game's BundleFile) is big-endian: a header (sector
 // size, file count, the directory's and the data's offsets in sectors), then
@@ -26,6 +28,7 @@ namespace mscharged::launcher
 inline constexpr const char* kCaptainIconBundle = "Art/fe/captainiconsui.res";
 inline constexpr const char* kSidekickPictureBundle = "Art/fe/sidekicksui.res";
 inline constexpr const char* kMainPictureBundle = "Art/fe/mainui.dmn";
+inline constexpr const char* kInGamePictureBundle = "Art/fe/ingameui.dmn";
 
 // ByteView of a bundle or a texture, borrowed.
 struct ByteView
@@ -70,4 +73,29 @@ std::string SidekickPicturePath(int sidekick, int team, bool alt = false);
 // for unknown numbers.
 std::string SidekickIconPath(int sidekick, int team, bool alt = false);
 std::uint32_t CaptainHeadHash(int team);
+// The game's other textures of the same head, by their names' hashes: the
+// field's <captain>_right (mainui.dmn), for the team on the right, and the
+// HUD's superabilities_<captain> (ingameui.dmn). Most are the head mirrored
+// (MirrorsPicture tells). 0 for unknown numbers.
+std::uint32_t CaptainRightHeadHash(int team);
+std::uint32_t CaptainHudHeadHash(int team);
+
+// Whether `copy` is `picture` mirrored left to right: closer to its mirror
+// image than to the picture itself. False for pictures of different sizes.
+bool MirrorsPicture(const Picture& picture, const Picture& copy);
+
+// The name of a texture in HD texture packs (platform::ReplacementName): its
+// size, GX format and the hash of its first level (XXH64, seed 0), as the
+// game names it. False for a format the launcher does not read or a damaged
+// texture.
+struct PackKey
+{
+    std::uint32_t width = 0, height = 0, format = 0;
+    std::uint64_t hash = 0;
+    bool operator==(const PackKey& other) const
+    {
+        return width == other.width && height == other.height && format == other.format && hash == other.hash;
+    }
+};
+bool TexturePackKey(ByteView texture, PackKey& out);
 } // namespace mscharged::launcher
