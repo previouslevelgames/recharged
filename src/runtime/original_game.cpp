@@ -221,6 +221,17 @@ void ConfigureTraining(void* module,const mscharged::Settings& s)
 constexpr unsigned kReplayViewerTweaks=mscharged::GameTweakBit(mscharged::GameTweak::SkipIntro)
     |mscharged::GameTweakBit(mscharged::GameTweak::FastMenus)|mscharged::GameTweakBit(mscharged::GameTweak::NoHud)
     |mscharged::GameTweakBit(mscharged::GameTweak::OverrideRetailMenus);
+// The tweaks this program can carry out. Override retail menus leaves the
+// game's pause menu and Options undrawn for Recharged's to take their place: a
+// program without Recharged's menus (built without the launcher, the Switch's)
+// keeps the game's own, else they would be invisible (issue #209).
+constexpr unsigned PlayableTweaks(unsigned mask) {
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    return mask;
+#else
+    return mask&~mscharged::GameTweakBit(mscharged::GameTweak::OverrideRetailMenus);
+#endif
+}
 // A replay's keys: O shows or hides the players of a match watched from the
 // online server, M turns the sound off and on. A replay from a file also has
 // speed keys: Ctrl+Right faster, Ctrl+Left slower, and from normal speed
@@ -1298,10 +1309,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // A replay plays with the tweaks it was recorded with, the title
             // passed at once (Skip intro).
             // (A set watched before its first game: each game's come with it.)
-            const unsigned moduleTweaks=!spectating ? launch.settings.ModuleTweakMask()
+            const unsigned moduleTweaks=PlayableTweaks(!spectating ? launch.settings.ModuleTweakMask()
                 : (replaySetup.tweaks&~kReplayViewerTweaks)|(launch.settings.ModuleTweakMask()&kReplayViewerTweaks)
-                    |mscharged::GameTweakBit(mscharged::GameTweak::SkipIntro);
-            const unsigned tweaks=!spectating ? launch.settings.GameTweakMask() : moduleTweaks;
+                    |mscharged::GameTweakBit(mscharged::GameTweak::SkipIntro));
+            const unsigned tweaks=!spectating ? PlayableTweaks(launch.settings.GameTweakMask()) : moduleTweaks;
             auto* configureTweaks=reinterpret_cast<void(*)(unsigned)>(
                 mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_tweaks"));
             if(configureTweaks) configureTweaks(moduleTweaks);
