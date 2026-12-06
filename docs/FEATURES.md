@@ -143,7 +143,7 @@ play.
 ## Optional tweaks
 
 Off by default, except Defence priority and Match point; with all
-of them off the game plays as on the Wii. Six fixes of the original game are always
+of them off the game plays as on the Wii. Seven fixes of the original game are always
 on: a goal net no longer stays dented after a
 goal ([#19](https://github.com/previouslevelgames/recharged/issues/19)),
 electrocuted players flash with the game's lightning texture instead of a
@@ -158,8 +158,11 @@ screen after a goal
 the item a team uses next no longer vanishes from the HUD when Bowser,
 Wario, Waluigi or Petey start their super ability right after getting it
 ([#178](https://github.com/previouslevelgames/recharged/issues/178)),
-and a v, w or y no longer covers the l, i or j before it, as in "Silver"
-([#211](https://github.com/previouslevelgames/recharged/issues/211)).
+a v, w or y no longer covers the l, i or j before it, as in "Silver"
+([#211](https://github.com/previouslevelgames/recharged/issues/211)),
+and the scroll bar of the game's own leaderboard (WII ONLINE (LEGACY)) stays
+on its track after a page change
+([#215](https://github.com/previouslevelgames/recharged/issues/215)).
 The game's **OPTIONS → GAMEPLAY** (or `[gameplay]` in `recharged.ini`) turns them on; the Super Team,
 still unfinished, only `super_team = true` in `recharged.ini`:
 

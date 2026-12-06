@@ -1,0 +1,47 @@
+Subject: Fix: the LEADERBOARD's scroll bar keeps its thumb on the track (issue #215)
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A fix of the original game, always on and without a switch, like the other
+fixes in this series.
+
+The game's LEADERBOARD (SHOnlineRanking, reached from the game's own online
+menu) sets up its scroll bar again on every page change, and since tweak
+patch 0101 also when mariostrikers.gg's ladder comes or changes while it
+shows. FEScrollBar::SetRange places the thumb's track around where the thumb
+is at that moment instead of around its place in the scene: a list scrolled
+to its end moved the whole track down by half its length, one at its start
+moved it up. After a few such calls the thumb sat below or above the track
+(issue #215: a sliver at the bottom of the track, under the down arrow,
+with the list in its middle). The Korean version's SetRange measures from
+the thumb's first place (mThumbStartY); the US and European versions keep
+that place but never use it.
+
+The screen now puts the thumb back to the place the first call found before
+each SetRange. The first call, and the screen's other scroll bars, stay
+retail.
+
+diff --git a/src/Game/SH/SHOnlineRanking.cpp b/src/Game/SH/SHOnlineRanking.cpp
+index d7a2bda..7447509 100644
+--- a/src/Game/SH/SHOnlineRanking.cpp
++++ b/src/Game/SH/SHOnlineRanking.cpp
+@@ -117,6 +117,20 @@ static inline TLComponentInstance* FindScrollBar(SHOnlineRanking* scene)
+ static inline void UpdateScrollBar(SHOnlineRanking* scene, int count)
+ {
+     scene->mScrollBar.SetComponent(FindScrollBar(scene));
++#if defined(MSCHARGED_TWEAKS)
++    // Fix of the original game (issue #215): SetRange places the thumb's
++    // track around where the thumb is now, not around its place in the
++    // scene, so each call after the first (a page change, the ladder coming
++    // or changing) moved the track by up to half its length, until the thumb
++    // left it. The thumb goes back to its place first, the one the first call
++    // found (the Korean version's SetRange measures from it).
++    FEScrollBar& bar = scene->mScrollBar;
++    feVector3 thumb = bar.mThumb->GetAssetPosition();
++    if (bar.mThumbStartY == 9999.9f)
++        bar.mThumbStartY = thumb.f.y;
++    else
++        bar.mThumb->SetAssetPosition(thumb.f.x, bar.mThumbStartY, thumb.f.z);
++#endif
+     scene->mScrollBar.SetRange(count - 10);
+     scene->mScrollBar.SetValue(scene->mFirstVisibleRank);
+ }
