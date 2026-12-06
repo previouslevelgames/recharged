@@ -119,12 +119,16 @@ int FollowedPullRequest(const BuildIdentity& build, int chosen, const std::vecto
 // The build the channel offers, with a package for this build, or null.
 // Release channel: the newest release when it is newer; a test build is
 // offered it even when older, the way back from test builds. Test channel:
-// - following a test build's own pull request, the newest of its test builds
-//   and the releases when newer (so a tested version moves on to its release);
+// - following a test build's own pull request, its newest test build when
+//   newer, never a release: a release of the same version can come out while
+//   the pull request is still open (feature pull requests carry the version
+//   of the branch they start from);
 // - following another pull request (chosen), its newest test build, whatever
 //   its version: a switch;
-// - following none, a newer release; a build that never followed a test
-//   build is also offered the test build of the only open pull request.
+// - following none, a newer release (so a tested version moves on to its
+//   release once its pull request is closed and its test builds are gone);
+//   a build that never followed a test build is also offered the test build
+//   of the only open pull request.
 //   Another pull request's test build is never offered by itself.
 // A build is newer with a higher version or, for release and test builds, a
 // later build of the same version. Local builds are only offered higher

@@ -340,10 +340,13 @@ const PublishedBuild* FindUpdate(const BuildIdentity& build, UpdateChannel chann
             = newest([&](const PublishedBuild& candidate) { return candidate.test && candidate.pull_request == track; });
         return best && !same_build(*best) ? best : nullptr;
     }
+    // While the own pull request has test builds, only they update it: its
+    // version is the branch's, and a release of that version (or a higher
+    // one) can come out from another pull request before this one is merged.
+    // Once it is closed its test builds are gone and the release follows below.
     if (track)
-        return offer_if_newer(newest([&](const PublishedBuild& candidate) {
-            return !candidate.test || candidate.pull_request == track;
-        }));
+        return offer_if_newer(
+            newest([&](const PublishedBuild& candidate) { return candidate.test && candidate.pull_request == track; }));
     if (const PublishedBuild* update = offer_if_newer(newest(release))) return update;
     // Nothing followed: only a build that never followed a test build is
     // offered one by itself, and only when one pull request has test builds.

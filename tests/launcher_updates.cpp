@@ -232,6 +232,33 @@ void TestTracks()
           "Not to a build that followed another pull request");
     update = FindUpdate(test69, UpdateChannel::Release, released);
     Check(update && update->tag == "v1.0.11", "The release channel ignores test builds");
+
+    // 2026-12-06: feature pull requests #207 and #208 had test builds of 1.2.4
+    // (main's version) when release 1.2.4 came out from the release pull
+    // request. A switch to #207 installed its build, whose start check then
+    // took the later release of "its" version as an update and installed it.
+    const std::string features = "["
+        + Release("v1.2.4", false, "2026-12-06T09:48:24Z", "1.2.4+g82e3adb19c23") + ","
+        + Release("test-pr208-f236bd634f6a", true, "2026-12-05T13:40:21Z", "1.2.4+gf236bd634f6a") + ","
+        + Release("test-pr207-6d6f6a007f73", true, "2026-12-05T13:33:24Z", "1.2.4+g6d6f6a007f73") + ","
+        + Release("v1.2.5", false, "2026-12-07T09:00:00Z", "1.2.5+g999999999999") + "]";
+    const auto open = ParseReleases(platform::ParseJson(features));
+    const BuildIdentity test207 = Build(BuildOrigin::Test, "1.2.4+g6d6f6a007f73", 1796474210, 207);
+    Check(!FindUpdate(test207, UpdateChannel::Test, open, 207) && !FindUpdate(test207, UpdateChannel::Test, open),
+          "An open pull request's test build is not replaced by a release, of its version or a higher one");
+    update = FindUpdate(Build(BuildOrigin::Release, "1.2.4+g82e3adb19c23", 1796550000), UpdateChannel::Test, open, 207);
+    Check(update && update->tag == "test-pr207-6d6f6a007f73", "Release 1.2.4 switches to the older 1.2.4 test build");
+    update = FindUpdate(test207, UpdateChannel::Test, open, 208);
+    Check(update && update->tag == "test-pr208-f236bd634f6a", "A test build switches to another chosen pull request");
+    update = FindUpdate(test207, UpdateChannel::Release, open);
+    Check(update && update->tag == "v1.2.5", "Release takes the test build back to the newest release");
+    // #207 merged: its test builds are gone, the newest release follows.
+    const auto closed = ParseReleases(platform::ParseJson("["
+        + Release("v1.2.4", false, "2026-12-06T09:48:24Z", "1.2.4+g82e3adb19c23") + ","
+        + Release("test-pr208-f236bd634f6a", true, "2026-12-05T13:40:21Z", "1.2.4+gf236bd634f6a") + "]"));
+    update = FindUpdate(test207, UpdateChannel::Test, closed, 207);
+    Check(update && update->tag == "v1.2.4" && ClassifyOffer(test207, *update) == OfferKind::Update,
+          "Once its pull request is closed, a test build moves on to the release");
 }
 
 // Enforced updates: a release plays online only while it is the newest
