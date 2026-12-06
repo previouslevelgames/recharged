@@ -786,7 +786,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 && mscharged::replay::DecodeFile(bytes.data(),bytes.size(),info,replayStream,error)
                 && mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error);
             Check(read,("This replay cannot be played: "+error).c_str());
-            Check(info.game_id==release->game_id && info.revision==release->revision,
+            // Its own revision, or one that runs the same game code (either
+            // European revision: they play each other online too).
+            Check(info.revision>=0 && info.revision<=255
+                      && mscharged::ReplayPlaysOn(info.game_id,std::uint8_t(info.revision),discProfile),
                   ("This replay was recorded with "+info.game_id+" (revision "+std::to_string(info.revision)
                    +"). Start it with that game image; this one is "+release->game_id+" (revision "
                    +std::to_string(release->revision)+").").c_str());
@@ -801,6 +804,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             std::string line="Replay: "+mscharged::PathUtf8(launch.replay_path)+", "
                 +mscharged::replay::MatchLength(replaySetup.steps)+", recorded by "+info.build;
+            if(info.revision!=release->revision)line+=" on revision "+std::to_string(info.revision);
             if(info.build!=mscharged::build::version)line+=" (another build: the match may play differently)";
             std::fprintf(stderr,"%s\n",line.c_str()); // the console and the log
         }

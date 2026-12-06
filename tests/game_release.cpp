@@ -58,6 +58,13 @@ void Releases()
     Check(usa->playable && SupportedRelease(Disc("R4QE01", 1)), "The USA release is playable");
     Check(japan->playable && SupportedRelease(Disc("R4QJ01", 0)), "The Japanese release is playable");
     Check(korea->playable && SupportedRelease(Disc("R4QK01", 0)), "The Korean release is playable");
+    Check(ReplayPlaysOn("R4QP01", 1, Disc("R4QP01", 2)) && ReplayPlaysOn("R4QP01", 2, Disc("R4QP01", 1))
+              && ReplayPlaysOn("R4QP01", 2, Disc("R4QP01", 2)) && ReplayPlaysOn("R4QE01", 1, Disc("R4QE01", 1)),
+          "A replay plays on its own image and on either European revision");
+    Check(!ReplayPlaysOn("R4QP01", 2, Disc("R4QE01", 1)) && !ReplayPlaysOn("R4QE01", 1, Disc("R4QP01", 2))
+              && !ReplayPlaysOn("R4QJ01", 0, Disc("R4QK01", 0)) && !ReplayPlaysOn("R4QE01", 0, Disc("R4QE01", 1))
+              && !ReplayPlaysOn("R4QP01", 3, Disc("R4QP01", 2)),
+          "Other regions and unknown revisions do not play a replay");
 
     Check(ReleaseLabel(*usa) == "USA" && ReleaseLabel(*europe2) == "Europe, revision 2"
               && ReleaseLabel(*europe1) == "Europe, revision 1" && ReleaseLabel(*japan) == "Japan"

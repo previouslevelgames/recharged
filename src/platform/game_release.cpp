@@ -94,6 +94,15 @@ const GameRelease* FindRelease(std::string_view game_id, std::uint8_t revision)
     return nullptr;
 }
 
+bool ReplayPlaysOn(std::string_view recorded_id, std::uint8_t recorded_revision, const DiscInfo& image)
+{
+    if (recorded_id != image.game_id) return false;
+    if (recorded_revision == image.revision) return true;
+    const auto* recorded = FindRelease(recorded_id, recorded_revision);
+    const auto* other = FindRelease(image);
+    return recorded && other && recorded->code == other->code;
+}
+
 std::string ReleaseLabel(const GameRelease& release)
 {
     std::string label = release.region;

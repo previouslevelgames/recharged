@@ -66,6 +66,12 @@ const GameRelease& DefaultRelease();
 const GameRelease* FindRelease(std::string_view game_id, std::uint8_t revision);
 inline const GameRelease* FindRelease(const DiscInfo& info) { return FindRelease(info.game_id, info.revision); }
 
+// Whether a replay recorded with one game image plays on another: the same
+// disc ID and revision, or another revision that runs the same game code.
+// Both European revisions run the code of revision 2 (they play each other
+// online), so either plays the other's replays.
+bool ReplayPlaysOn(std::string_view recorded_id, std::uint8_t recorded_revision, const DiscInfo& image);
+
 // "USA" or "Europe, revision 2" (the revision only where a region has several).
 std::string ReleaseLabel(const GameRelease& release);
 

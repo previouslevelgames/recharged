@@ -3993,33 +3993,40 @@ private:
         if (!pending_replay_ || ReplayReady() || frontend_launch_) return;
         const auto& wanted = pending_replay_->needs;
         const bool any_revision = pending_replay_->any_revision;
-        const auto fits = [&](const DiscInfo& info) {
+        // A replay file plays on its own revision, else on one that runs the
+        // same game code (either European revision): exact first.
+        const auto fits = [&](const DiscInfo& info, bool exact) {
             return (any_revision ? info.game_id.compare(0, 4, wanted.game_id) == 0
-                                 : info.game_id == wanted.game_id && info.revision == wanted.revision)
+                    : exact      ? info.game_id == wanted.game_id && info.revision == wanted.revision
+                                 : ReplayPlaysOn(wanted.game_id, wanted.revision, info))
                 && SupportedRelease(info);
         };
         // The chosen image's check first.
         if (disc_check_.Busy() || search_.Busy()) return;
         fs::path image;
-        if (check_.info && check_.selection == DiscSelection() && fits(*check_.info) && PinnedMissing().empty())
-            image = EffectiveLaunch().disc_path;
-        else
+        const bool chosen = check_.info && check_.selection == DiscSelection() && PinnedMissing().empty();
+        for (const bool exact : {true, false})
         {
-            for (const auto& entry : library_)
-                if (entry.probe.kind == DiscProbe::Kind::Charged && fits(entry.probe.info))
-                {
-                    image = entry.path;
-                    break;
-                }
-            if (image.empty())
-            {
-                if (library_scan_.Busy()) return;
-                Notice(texts::T("launcher.replay.no_image", {{"release", RegionRevision(wanted)},
-                                                             {"id", wanted.game_id}}),
-                       NoticeKind::Error);
-                pending_replay_.reset();
-                return;
-            }
+            if (chosen && fits(*check_.info, exact)) image = EffectiveLaunch().disc_path;
+            else
+                for (const auto& entry : library_)
+                    if (entry.probe.kind == DiscProbe::Kind::Charged && fits(entry.probe.info, exact))
+                    {
+                        image = entry.path;
+                        break;
+                    }
+            if (!image.empty()) break;
+        }
+        if (image.empty())
+        {
+            if (library_scan_.Busy()) return;
+            // The region alone: a release's revisions all play its replays (a
+            // watch ticket names its release by the first 4 characters).
+            const std::string id = wanted.game_id.size() == 4 ? wanted.game_id + "01" : wanted.game_id;
+            Notice(texts::T("launcher.replay.no_image", {{"release", DiscRegionName(id)}, {"id", id}}),
+                   NoticeKind::Error);
+            pending_replay_.reset();
+            return;
         }
         pending_replay_->image = image;
         if (dirty_) play_prompt_ = true;
