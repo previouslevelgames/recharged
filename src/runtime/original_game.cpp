@@ -3516,6 +3516,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     else if(snapshot.ranked_needs_discord && snapshot.me.account!="discord"
                             && snapshot.me.account!="test")
                         ranked.blocked=texts::T("menus.ranked.blocked_discord");
+                    // The server gives no ticket while mariostrikers.gg,
+                    // which rates RANKED, has no profile for the player.
+                    else if(competitive->RankedNeedsSiteProfile())
+                        ranked.blocked=texts::T("menus.ranked.blocked_mariostrikers");
                     // Logged in, the server's ticket comes within seconds;
                     // without it the draft would end at once.
                     else if(competitive->RankedTicketMissing())
@@ -4927,7 +4931,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                && snapshot.me.account!="test")
                                 line(standing.ranked_blocked,sizeof standing.ranked_blocked,
                                      tx::T("menus.online_hub.ranked_needs_discord"));
-                            // Nor while the server's ticket hasn't come.
+                            // Nor without the player's mariostrikers.gg
+                            // profile, nor while the server's ticket hasn't come.
+                            else if(competitive && competitive->RankedNeedsSiteProfile())
+                                line(standing.ranked_blocked,sizeof standing.ranked_blocked,
+                                     tx::T("menus.online_hub.ranked_needs_mariostrikers"));
                             else if(competitive && competitive->RankedTicketMissing())
                                 line(standing.ranked_blocked,sizeof standing.ranked_blocked,
                                      tx::T("menus.online_hub.ranked_no_ticket"));

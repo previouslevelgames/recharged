@@ -422,6 +422,9 @@ void Requests()
         {"GET /api/v1/wfc/1000000007/mariostrikers", 200,
          R"({"mariostrikers":null,"ranked_ticket":{"ticket":"VFRU","key":")" + Base64Encode(std::string(32, 'K'))
              + R"("}})"},
+        // None either without a mariostrikers.gg profile (1.3.20).
+        {"GET /api/v1/wfc/1000000007/mariostrikers", 200,
+         R"({"mariostrikers":null,"ranked_blocked":"mariostrikers_profile"})"},
     };
     std::vector<Sent> sent;
     {
@@ -554,9 +557,12 @@ void Requests()
         CHECK(!api.WfcStanding(1000000006));
         auto own = api.WfcOwnStanding(1000000007);
         CHECK(!own.standing && own.ticket && own.ticket->ticket == std::string(76, 'T')
-              && own.ticket->key == std::string(32, 'K'));
+              && own.ticket->key == std::string(32, 'K') && !own.needs_site_profile);
+        own = api.WfcOwnStanding(1000000007);
+        CHECK(!own.ticket && !own.needs_site_profile);
         CHECK(!api.WfcOwnStanding(1000000007).ticket);
-        CHECK(!api.WfcOwnStanding(1000000007).ticket);
+        own = api.WfcOwnStanding(1000000007);
+        CHECK(!own.ticket && own.needs_site_profile);
     }
     CHECK(sent.size() == exchanges.size());
     for (const auto& request : sent) CHECK(request.expected);
