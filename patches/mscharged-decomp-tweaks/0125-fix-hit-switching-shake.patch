@@ -15,11 +15,15 @@ free. On the next step that player saw the same shake and hit as well
 ("hit switching", issue #228): one shake, two hits. The original code does the
 same; the GameCube game used a button press, where this cannot happen.
 
-Each pad now notes the player whose hit used up its shake. Until the shake is
-over (two steps without one) or the history is reset, the shake starts no hit
-for another player. The hitter itself and every new shake play as before, and
-switching is never refused. The notes live in AIPad.cpp's data, which a
-rollback restores with the match, and each match starts without them.
+Each pad now notes the player whose hit used up its shake. Until the Remote
+has been still for 200 ms (ten steps in which it changed by less than half a
+hit's shake), the shake starts no hit for another player. A hard shake swings
+back and forth, and with a real Remote its swings could come more than two
+steps apart; a history reset (the hit's end, a Nunchuk shake) does not end it
+either, as the Remote may still be moving. The hitter itself and every new
+shake after a still Remote play as before, and switching is never refused. The
+notes live in AIPad.cpp's data, which a rollback restores with the match, and
+each match starts without them.
 
 diff --git a/include/Game/AI/AIPad.h b/include/Game/AI/AIPad.h
 index 7b36ad1..074b55d 100644
@@ -59,10 +63,10 @@ index 3e39d15..6f34c83 100644
          return true;
      }
 diff --git a/src/Game/AIPad.cpp b/src/Game/AIPad.cpp
-index fbb6b0d..a69df23 100644
+index fbb6b0d..f8186f2 100644
 --- a/src/Game/AIPad.cpp
 +++ b/src/Game/AIPad.cpp
-@@ -18,6 +18,55 @@ static TweakValueFloat sRightShakeThreshold(
+@@ -18,6 +18,70 @@ static TweakValueFloat sRightShakeThreshold(
  
  cAIPad AIPadManager::mAIPads[16];
  
@@ -73,12 +77,27 @@ index fbb6b0d..a69df23 100644
 +// shake one hit by resetting the history when the hit ends, but only for a
 +// hitter that still has the pad: a switch during the hit gave the pad to a
 +// free player, who hit again from the same shake on the next step. Each pad
-+// now notes the player whose hit spent its shake, until the shake is over
-+// (two steps without one) or the history is reset; meanwhile the shake starts
-+// no hit for another player. The hitter itself plays as before. These are
-+// match data (src/Game), so a rollback restores them with the pads' history.
++// now notes the player whose hit spent its shake, until the Remote has been
++// still for 200 ms; meanwhile the shake starts no hit for another player. A
++// hard shake swings back and forth and its swings come apart by more than a
++// step, so "still" means less than half a hit's change, and a history reset
++// (the hit's end, a Nunchuk shake) does not end it: the Remote is still
++// moving. The hitter itself plays as before. These are match data (src/Game),
++// so a rollback restores them with the pads' history.
 +static const void* sRemoteShakeHitter[16];
 +static int sRemoteShakeStillSteps[16];
++static const int kRemoteShakeOverSteps = 10;
++
++// Whether the Remote changed by less than half a hit's shake within the five
++// steps DetectRightShake looks at.
++static bool IsRemoteStill(cAIPad& pad)
++{
++    nlVector3 delta;
++    if (pad.GetMaxRemoteAccelDelta(5, &delta) == 0)
++        return true;
++    float limit = 0.5f * sRightShakeThreshold.value;
++    return nlVec3LengthSquared(delta) < limit * limit;
++}
 +
 +static int RemoteShakePadIndex(const cAIPad* pad)
 +{
@@ -118,32 +137,18 @@ index fbb6b0d..a69df23 100644
  cAIPad::cAIPad()
  {
      mAccelerationHistoryIndex = 0;
-@@ -220,6 +269,12 @@ void cAIPad::ResetAccelerationHistory()
-         mFreestyleAccelerationHistory[i].y = 0.0f;
-         mFreestyleAccelerationHistory[i].z = 0.0f;
-     }
-+#if defined(MSCHARGED_TWEAKS)
-+    // Port fix (issue #228): a reset history only detects a new shake.
-+    int index = RemoteShakePadIndex(this);
-+    if (index >= 0)
-+        sRemoteShakeHitter[index] = 0;
-+#endif
- }
- 
- void AIPadManager::Startup()
-@@ -297,6 +352,18 @@ void AIPadManager::UpdateAccelerationHistory()
+@@ -297,6 +361,17 @@ void AIPadManager::UpdateAccelerationHistory()
              pad.mRemoteAccelerationHistory[pad.mAccelerationHistoryIndex] = remote;
              pad.mFreestyleAccelerationHistory[pad.mAccelerationHistoryIndex] = freestyle;
          }
 +#if defined(MSCHARGED_TWEAKS)
-+        // Port fix (issue #228): a spent shake is over after two steps
-+        // without one.
++        // Port fix (issue #228): a spent shake is over once the Remote has
++        // been still for kRemoteShakeOverSteps steps.
 +        if (sRemoteShakeHitter[i] != 0)
 +        {
-+            u16 direction;
-+            if (pad.DetectRightShake(&direction))
++            if (!IsRemoteStill(pad))
 +                sRemoteShakeStillSteps[i] = 0;
-+            else if (++sRemoteShakeStillSteps[i] >= 2)
++            else if (++sRemoteShakeStillSteps[i] >= kRemoteShakeOverSteps)
 +                sRemoteShakeHitter[i] = 0;
 +        }
 +#endif
