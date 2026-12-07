@@ -263,6 +263,22 @@ void AttachKeyboard(State& state) {
 }
 // The controller keyboard & mouse stood in for has joined on their channel.
 void EndKeyboardStandIn(State& state, const char* device) {
+    // Keyboard & mouse that moved there from their own player go back to it.
+    if (state.settings.keyboard_home_channel >= 0) {
+        int home = -1;
+        {
+            std::lock_guard lock(state.mutex);
+            auto& settings = state.settings;
+            home = std::exchange(settings.keyboard_home_channel, -1);
+            SDL_Log("%s connected: it is player %d again; keyboard & mouse are player %d again", device,
+                    settings.keyboard_channel + 1, home + 1);
+            settings.keyboard_channel = home;
+            settings.keyboard_stands_in = false;
+            settings.mouse_after_stand_in = -1;
+        }
+        mscharged::platform::SetNativeWpadFixedChannel(state.keyboard->virtual_id, home);
+        return;
+    }
     Retire(state.keyboard);
     bool shared = false;
     int mouse_player = -1;
@@ -1019,6 +1035,7 @@ void SetDesktopPlayers(const DesktopWpadSettings& players) {
         settings.gamepad_players = players.gamepad_players;
         settings.gamepad_channels = players.gamepad_channels;
         settings.keyboard_stands_in = players.keyboard_stands_in;
+        settings.keyboard_home_channel = players.keyboard_home_channel;
         settings.free_gamepads = players.free_gamepads;
     }
     if (shared && !players.share_mouse_with_remotes) SetNativeWpadSharedPointer(nullptr);
@@ -1129,12 +1146,28 @@ int DesktopKeyboardStandInChannel() {
     if (!state.ready || !state.keyboard || !state.settings.keyboard_stands_in) return -1;
     return state.settings.keyboard_channel;
 }
-bool StartDesktopKeyboardStandIn(int channel, const DesktopWpadSettings& profile) {
+bool StartDesktopKeyboardStandIn(int channel, const DesktopWpadSettings& profile, bool move) {
     auto& state = Get();
-    if (!state.ready || state.keyboard) return false;
+    if (!state.ready) return false;
     RequireOwner();
     if (channel < 0 || channel >= WPAD_MAX_CONTROLLERS)
         throw std::invalid_argument("Keyboard & mouse player outside Wii hardware ports");
+    // Keyboard & mouse play as another player: with `move` they take this
+    // player meanwhile, as they are (their keys, mouse and Nunchuk).
+    if (state.keyboard) {
+        if (!move || state.settings.keyboard_stands_in || !state.settings.keyboard ||
+                state.settings.keyboard_channel < 0 || state.settings.keyboard_channel == channel)
+            return false;
+        {
+            std::lock_guard lock(state.mutex);
+            auto& settings = state.settings;
+            settings.keyboard_home_channel = settings.keyboard_channel;
+            settings.keyboard_channel = channel;
+            settings.keyboard_stands_in = true;
+        }
+        SetNativeWpadFixedChannel(state.keyboard->virtual_id, channel);
+        return true;
+    }
     const int mouse_player = state.settings.mouse_player_channel;
     {
         std::lock_guard lock(state.mutex);

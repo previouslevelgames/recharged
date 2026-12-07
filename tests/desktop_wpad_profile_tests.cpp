@@ -1006,6 +1006,58 @@ void PlayerOneLeavesCycle() {
     WPADShutdown();
     SetNativeWpadReservedChannels(0);
 }
+// Keyboard & mouse play as player 2 and player 1's gamepad leaves (PR #217):
+// they move to player 1 (the owner asks for it 3 s later, outside a match) and
+// go back to player 2 when the gamepad connects again.
+void KeyboardMovesToPlayerOneCycle() {
+    using namespace mscharged::platform;
+    ConfigureWpadSDL({0,3,false,false});
+    DesktopWpadSettings settings{};
+    settings.keyboard = settings.mouse = true;
+    settings.pointer_projection = WholeWindow;
+    settings.keyboard_channel = 1;
+    settings.gamepads = settings.gamepad_players = true;
+    settings.gamepad_channels = {0, -1, -1, -1};
+    const auto profile = settings;
+    SetNativeWpadReservedChannels(0b11);
+    InitializeDesktopWpad(window, settings);
+    WPADInit();
+    Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    WPADDeviceType type{};
+    const auto keyboardOn = [&](int channel, const char* what) {
+        Until([&] { return DesktopKeyboardWpadChannel() == channel && WPADProbe(channel, &type) == WPAD_ERR_OK; },
+              what);
+        Event(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_RETURN);
+        Until([&] { return Report(channel).button == WPAD_BUTTON_A; }, what);
+        Event(SDL_EVENT_KEY_UP, SDL_SCANCODE_RETURN);
+        Until([&] { return Report(channel).button == 0; }, "Keyboard kept a press");
+    };
+    const auto gamepadPlays = [&] {
+        keyboardOn(1, "Keyboard & mouse did not play as player 2");
+        Check(DesktopKeyboardStandInChannel() == -1, "Keyboard & mouse still stood in with player 1's gamepad");
+        Until([&] { return WPADProbe(0, &type) == WPAD_ERR_OK && type == WPAD_DEV_FREESTYLE; },
+              "The gamepad did not connect as player 1");
+    };
+    {
+        GenericPad pad;
+        gamepadPlays();
+    }
+    Until([&] { return WpadSDLChannelEmpty(0); }, "Player 1 stayed taken after its gamepad left");
+    Check(!StartDesktopKeyboardStandIn(0, profile), "Keyboard & mouse moved to player 1 in a match");
+    Check(DesktopKeyboardWpadChannel() == 1, "Keyboard & mouse left player 2 in a match");
+    Check(StartDesktopKeyboardStandIn(0, profile, true), "Keyboard & mouse did not move to player 1");
+    Check(!StartDesktopKeyboardStandIn(0, profile, true), "Keyboard & mouse moved twice");
+    Check(DesktopKeyboardStandInChannel() == 0, "The stand-in was not on player 1");
+    keyboardOn(0, "Keyboard did not play as player 1");
+    Until([&] { return WpadSDLChannelEmpty(1); }, "Player 2 stayed taken while keyboard & mouse were player 1");
+    {
+        GenericPad back;
+        gamepadPlays();
+    }
+    ShutdownDesktopWpad();
+    WPADShutdown();
+    SetNativeWpadReservedChannels(0);
+}
 // Keyboard & mouse stand in as player 1 while its gamepad is not connected at
 // start; the gamepad takes player 1 when it connects (#168), and a pad without
 // a player is never opened.
@@ -2136,6 +2188,7 @@ int main() {
         LateGamepadCycle();
         LateGamepadMouseCycle();
         PlayerOneLeavesCycle();
+        KeyboardMovesToPlayerOneCycle();
         GamepadTestCycle();
         FreeGamepadCycle();
         LivePlayersCycle();

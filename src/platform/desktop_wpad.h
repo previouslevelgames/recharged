@@ -69,6 +69,11 @@ struct DesktopWpadSettings {
     // takes it over (a Wii Remote: EndDesktopKeyboardStandIn), and keyboard &
     // mouse stop playing.
     bool keyboard_stands_in = false;
+    // While keyboard_stands_in: the player keyboard & mouse played as before
+    // they moved to keyboard_channel (StartDesktopKeyboardStandIn with
+    // `move`); they go back to it when the controller joins. -1: they did not
+    // play before.
+    int keyboard_home_channel = -1;
     // With gamepad_players: a pad beyond the lineup's (gamepad_channels -1)
     // plays as the lowest free player, as a controller does on a Wii.
     bool free_gamepads = false;
@@ -166,7 +171,9 @@ void EndDesktopKeyboardStandIn(const char* device);
 // Player `channel`'s controller left and nobody took its place: keyboard &
 // mouse (as `profile` has them: keys, mouse, Nunchuk) stand in on that
 // channel, as at start, until a controller of that player joins on it (a
-// mouse that pointed for a controller points for it again then). False while
-// keyboard & mouse play already (owner thread).
-bool StartDesktopKeyboardStandIn(int channel, const DesktopWpadSettings& profile);
+// mouse that pointed for a controller points for it again then). Keyboard &
+// mouse that play as another player already move to `channel` with `move`
+// (with their own settings; back to their player when that controller
+// joins). False when they play already and do not move (owner thread).
+bool StartDesktopKeyboardStandIn(int channel, const DesktopWpadSettings& profile, bool move = false);
 } // namespace mscharged::platform

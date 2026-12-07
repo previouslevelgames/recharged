@@ -197,6 +197,7 @@
     "missing": "{{name}} (not connected)",
     "waiting_about": "Not connected: it joins as this player when it connects.",
     "waiting_keyboard_about": "Not connected: it joins as player 1 when it connects. Until then keyboard & mouse play.",
+    "keyboard_moved_about": "Plays as player 1 until player 1's controller connects again.",
     "battery_about": "Battery {{value}} %.",
     "not_connected": "NOT CONNECTED",
     "choose_note": "Who plays as player {{number}}? A controller that plays as another player swaps places with this player's.",

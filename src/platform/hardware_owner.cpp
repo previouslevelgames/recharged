@@ -49,6 +49,9 @@ struct Owner {
     bool live_players{};
     // Since when nobody plays as player 1 (zero: someone does).
     std::chrono::steady_clock::time_point player1_gone{};
+    // A match is played (SetNativeMatchRunning): keyboard & mouse that play
+    // as another player do not move to player 1 meanwhile.
+    bool match_running{};
 };
 Owner& State() { static Owner owner; return owner; }
 
@@ -84,6 +87,7 @@ Placement Place(const mscharged::platform::NativePlayers& players, const mscharg
     // Keyboard & mouse hand player 1 to its controller when it connects; with
     // nobody in the lineup they are player 1.
     desktop.keyboard_stands_in = plan.keyboard_stands_in && placement.waiting;
+    desktop.keyboard_home_channel = -1;
     if (plan.keyboard_stands_in) {
         keyboard = 0;
         placement.reserved |= 1u;
@@ -122,6 +126,7 @@ void ClearInputState(Owner& state) {
     state.by_channel = {};
     state.live_players = false;
     state.player1_gone = {};
+    state.match_running = false;
     state.pending_power = 0;
     state.window = 0;
     state.stm = {};
@@ -258,10 +263,20 @@ void Service() {
         else if (state.player1_gone == std::chrono::steady_clock::time_point{})
             state.player1_gone = now;
         else if (now - state.player1_gone >= std::chrono::seconds(3)) {
+            // Keyboard & mouse that play as another player move to player 1,
+            // and back when player 1's controller connects; not in a match,
+            // where they would take over player 1's side (they keep theirs,
+            // and move once it is over).
             state.player1_gone = {};
-            if (mscharged::platform::StartDesktopKeyboardStandIn(0, state.keyboard_profile))
-                SDL_Log("Player 1's controller left: keyboard & mouse play as player 1 until a controller of "
-                        "player 1 connects");
+            const int before = mscharged::platform::DesktopKeyboardWpadChannel();
+            if (mscharged::platform::StartDesktopKeyboardStandIn(0, state.keyboard_profile, !state.match_running)) {
+                if (before > 0)
+                    SDL_Log("Player 1's controller left: keyboard & mouse (player %d) play as player 1 until a "
+                            "controller of player 1 connects", before + 1);
+                else
+                    SDL_Log("Player 1's controller left: keyboard & mouse play as player 1 until a controller of "
+                            "player 1 connects");
+            }
         }
     }
     {
@@ -572,6 +587,11 @@ bool SetNativePlayers(const std::array<std::string, 4>& lineup) {
     SDL_Log("Players changed in the game: %s%s", text.c_str(),
         desktop.keyboard_stands_in ? "; keyboard & mouse play as player 1 until player 1's controller connects" : "");
     return true;
+}
+
+void SetNativeMatchRunning(bool running) {
+    auto& state = State();
+    if (OnOwnerThread(state)) state.match_running = running;
 }
 
 bool SetNativeMousePointer(bool on) {

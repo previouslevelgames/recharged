@@ -2321,6 +2321,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // and the answer.
         std::chrono::steady_clock::time_point communityChecked{};
         [[maybe_unused]] bool onMainMenu=false;
+        // When the input was last told whether a match is played.
+        std::chrono::steady_clock::time_point matchChecked{};
 #if defined(__SWITCH__)
         std::chrono::steady_clock::time_point loadingChecked{};
 #endif
@@ -3442,6 +3444,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     player.about=texts::T(n==0 && now.keyboard_stands_in ? "menus.controls.waiting_keyboard_about"
                                                                          : "menus.controls.waiting_about");
                 }
+                // Keyboard & mouse play as player 1 until its controller is back.
+                else if(n>0 && id=="keyboard" && now.keyboard_stands_in)
+                    player.about=texts::T("menus.controls.keyboard_moved_about");
             }
             settings.controllers.clear();
             playerControllers.clear();
@@ -6046,6 +6051,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 else mscharged::platform::SetHotkeyClickArea(mscharged::platform::HostClickStatus,0,0,0,0,nullptr);
             }
             if(windowMemory) windowMemory->Service(now);
+            // Whether a match is played, a few times a second: keyboard & mouse
+            // move to player 1 when player 1's controller leaves only outside one.
+            if(now-matchChecked>=std::chrono::milliseconds(250)) {
+                matchChecked=now;
+                mscharged::platform::SetNativeMatchRunning(inMatch());
+            }
 #if defined(__SWITCH__)
             // The CPU's boost clock while the game only loads (nx_init.cpp).
             if(presenceSnapshot && now-loadingChecked>=std::chrono::milliseconds(250)) {

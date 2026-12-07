@@ -90,6 +90,10 @@ bool SetNativeGamepadProfiles(const std::array<GamepadProfile, 4>& profiles);
 // points for a single player on a controller at once, or stops. False before
 // the input started, off its thread, or without a lineup (a watcher).
 bool SetNativeMousePointer(bool on);
+// Whether a match is played now (not the title screen's demo; owner thread).
+// When player 1's controller leaves, keyboard & mouse that play as another
+// player stand in as player 1 only outside a match.
+void SetNativeMatchRunning(bool running);
 void ShutdownNativeHardwareInput();
 
 // After native SDL/SDK host setup, before loading the original source module.
