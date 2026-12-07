@@ -29,6 +29,7 @@
 #include "launcher/mii_faces.h"
 #include "launcher/online_gate.h"
 #include "launcher/player_lineup.h"
+#include "launcher/live_games.h"
 #include "launcher/players_online.h"
 #include "launcher/release_banner.h"
 #include "launcher/release_notes_view.h"
@@ -443,11 +444,11 @@ bool ValidProfileName(const std::string& name)
 // Events tabs); the settings that change while the game runs (the display
 // and sound, the gameplay options, the rumble...) are its OPTIONS.
 enum Page { PagePlay, PageOnlineSettings, PageRules, PageSidekicks, PageGame, PageGraphics,
-            PageControls, PageExtras, PageAdvanced, PageReplays, PageAbout, PageCount };
-constexpr const char* page_ids[] = {"play",     "online-settings", "rules",    "sidekicks", "game", "graphics",
-                                    "controls", "extras",          "advanced", "replays",   "about"};
-constexpr Icon page_icons[] = {Icon::Play,     Icon::Person, Icon::Clipboard, Icon::Pitch,   Icon::Disc, Icon::Display,
-                               Icon::Keyboard, Icon::Target, Icon::Sliders,   Icon::Archive, Icon::Info};
+            PageControls, PageExtras, PageAdvanced, PageLive, PageReplays, PageAbout, PageCount };
+constexpr const char* page_ids[] = {"play",     "online-settings", "rules",    "sidekicks", "game",    "graphics",
+                                    "controls", "extras",          "advanced", "live",      "replays", "about"};
+constexpr Icon page_icons[] = {Icon::Play,     Icon::Person, Icon::Clipboard, Icon::Pitch, Icon::Disc,    Icon::Display,
+                               Icon::Keyboard, Icon::Target, Icon::Sliders,   Icon::Live,  Icon::Archive, Icon::Info};
 static_assert(std::size(page_ids) == PageCount && std::size(page_icons) == PageCount);
 // --page's names of the pages that were merged into others.
 constexpr std::pair<const char*, int> kOldPageIds[] = {{"display", PageGraphics}, {"audio", PageGame},
@@ -464,6 +465,7 @@ const char* PageName(int page)
     case PageOnlineSettings: return texts::T("launcher.pages.player_profile");
     case PageRules: return texts::T("launcher.pages.match_rules");
     case PageSidekicks: return texts::T("launcher.pages.sidekicks");
+    case PageLive: return texts::T("launcher.pages.live");
     case PageReplays: return texts::T("launcher.pages.replays");
     case PageControls: return texts::T("launcher.pages.controls");
     case PageExtras: return texts::T("launcher.pages.extras");
@@ -507,7 +509,7 @@ constexpr int NavGroupMostPages()
     return most;
 }
 static_assert(NavGroupOf(PageOnlineSettings) == 0 && NavGroupOf(PageRules) == 0 && NavGroupOf(PageSidekicks) == 0
-              && NavGroupOf(PageReplays) == -1 && NavGroupOf(PageGame) == -1 && NavGroupOf(PageGraphics) == 1
+              && NavGroupOf(PageLive) == -1 && NavGroupOf(PageReplays) == -1 && NavGroupOf(PageGame) == -1 && NavGroupOf(PageGraphics) == 1
               && NavGroupOf(PageControls) == 1 && NavGroupOf(PageExtras) == 1 && NavGroupOf(PageAdvanced) == 1);
 constexpr bool OnlinePage(int page) { return NavGroupOf(page) == 0; }
 
@@ -3426,6 +3428,7 @@ private:
         }
         UpdateCompetitive();
         if (players_online_) online_count_ = players_online_->Snapshot();
+        UpdateLiveGames();
         PollServerMessage();
         if (updates_)
         {
@@ -4084,6 +4087,7 @@ private:
         DrawPlayPrompt(quit);
         DrawImportPrompt();
         DrawSignOutPrompt();
+        DrawTuneInPrompt();
         DrawDiscordChoice();
         DrawProfileImport();
         DrawImportedProfiles();
@@ -4459,6 +4463,7 @@ private:
             case PageOnlineSettings: OnlineSettingsPage(); break;
             case PageControls: ControlsPage(); break;
             case PageExtras: ExtrasPage(); break;
+            case PageLive: LivePage(); break;
             case PageReplays: ReplaysPage(); break;
             case PageAdvanced: AdvancedPage(); break;
             default: AboutPage(); break;
@@ -12429,6 +12434,388 @@ private:
         EndCard();
     }
 
+    // ---------------------------------------------------------- live games
+    // The RANKED matches and tournament sets anyone may watch now, from the
+    // WFC server (launcher/live_games.h), asked while the page shows. A line
+    // asks "Tune in?", then plays the game's Watch link like the WFC
+    // dashboard's Watch: the game opens as a spectator. Development captures
+    // stay offline: RECHARGED_CAPTURE_LIVE=<file> shows the list in the file
+    // (an answer of the server), RECHARGED_CAPTURE_LIVE_PROMPT=1 with the
+    // prompt about its first game.
+    void UpdateLiveGames()
+    {
+        const bool shown = page_ == PageLive;
+        if (capture_)
+        {
+            const char* file = std::getenv("RECHARGED_CAPTURE_LIVE");
+            if (shown && !live_captured_ && file && *file)
+            {
+                live_captured_ = true;
+                std::ifstream in(PathFromUtf8(file), std::ios::binary);
+                const std::string body((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                live_state_.asked = true;
+                live_state_.list = ParseLiveList(body);
+                const char* prompt = std::getenv("RECHARGED_CAPTURE_LIVE_PROMPT");
+                if (prompt && *prompt && live_state_.list && !live_state_.list->games.empty())
+                {
+                    tune_in_ = live_state_.list->games.front();
+                    tune_in_prompt_ = true;
+                }
+            }
+            return;
+        }
+        const std::string server = config_ok_ ? file_.settings.online_server : std::string();
+        if (live_games_ && live_server_ != server)
+        {
+            live_games_.reset();
+            live_state_ = {};
+        }
+        if (!live_games_ && shown && !server.empty())
+        {
+            live_server_ = server;
+            live_games_ = std::make_unique<LiveGames>(server, [](const std::string& line) {
+                platform::SessionLogLine(line);
+            });
+        }
+        if (!live_games_) return;
+        live_games_->SetShown(shown && !(SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED));
+        live_state_ = live_games_->Snapshot();
+    }
+
+    void LivePage()
+    {
+        PageHeader(texts::T("settings.live.title"), texts::T("settings.live.about"));
+        LiveCard();
+    }
+
+    // A tournament set's round as the game's tournament pages name it
+    // (runtime::RoundName).
+    static std::string LiveRoundName(const LiveGame& game)
+    {
+        using texts::T;
+        const bool single = game.format != "double";
+        const std::string number = std::to_string(game.round);
+        const bool last = game.round == game.last_round;
+        if (game.side == "ash")
+            return last ? std::string(T("menus.tournament.server.ash_final"))
+                        : T("menus.tournament.server.ash_round", {{"round", number}});
+        if (game.side == "grand_final") return T("menus.tournament.server.grand_final");
+        if (game.side == "grand_final_reset") return T("menus.tournament.server.grand_final_reset");
+        if (game.side == "losers")
+            return last ? std::string(T("menus.tournament.server.losers_final"))
+                        : T("menus.tournament.server.losers_round", {{"round", number}});
+        if (last) return single ? T("menus.tournament.server.final") : T("menus.tournament.server.winners_final");
+        return single ? T("menus.tournament.server.round", {{"round", number}})
+                      : T("menus.tournament.server.winners_round", {{"round", number}});
+    }
+
+    // What a game is: RANKED or its tournament and round, and the series.
+    static std::string LiveKind(const LiveGame& game)
+    {
+        const std::string best_of = texts::T("settings.live.best_of", {{"count", std::to_string(game.best_of)}});
+        if (!game.tournament) return std::string(texts::T("settings.live.ranked")) + "  \xC2\xB7  " + best_of;
+        std::string kind = game.tournament_name.empty() ? std::string(texts::T("settings.live.tournament"))
+                                                        : game.tournament_name;
+        if (game.round > 0) kind += "  \xC2\xB7  " + LiveRoundName(game);
+        return kind + "  \xC2\xB7  " + best_of;
+    }
+
+    // How many watch a game, and its seats.
+    static std::string LiveWatching(const LiveGame& game)
+    {
+        if (game.full) return texts::T("settings.live.full");
+        if (game.seats)
+            return texts::T("settings.live.watching_seats",
+                            {{"count", std::to_string(game.watching)}, {"seats", std::to_string(*game.seats)}});
+        return texts::Count("settings.live.watching", int(game.watching));
+    }
+
+    // A side's captain and sidekicks, the captain nearest the score: from
+    // `edge` leftwards for the home side, rightwards for the away side.
+    // Without the game image's pictures, the captain's name.
+    void DrawLiveTeam(ImDrawList* draw, float edge, float middle, const LiveSide& side, bool home)
+    {
+        const int team = platform::CaptainIndex(side.captain);
+        if (team < 0) return;
+        const float captain = Dp(26), sidekick = Dp(20), gap = Dp(3);
+        const float step = home ? -1.0f : 1.0f;
+        float x = edge + step * captain * 0.5f;
+        if (!DrawCaptainFace(draw, {x, middle}, captain, team))
+        {
+            const char* name = team < int(std::size(kCaptainNames)) && kCaptainNames[team] ? kCaptainNames[team] : "";
+            const ImVec2 size = TextSize(CurrentFonts().caption, name);
+            DrawLabel(draw, CurrentFonts().caption, {home ? edge - size.x : edge, middle - size.y * 0.5f},
+                      Col(color::muted), name);
+            return;
+        }
+        x += step * (captain * 0.5f + gap + sidekick * 0.5f);
+        for (const auto& key : side.sidekicks)
+        {
+            const int index = platform::SidekickIndex(key);
+            if (index < 0) continue;
+            if (SDL_Texture* texture = GamePicture(SidekickPicturePath(index, team), true))
+            {
+                // The head: the upper middle of the 1:2 picture.
+                const float r = sidekick * 0.5f;
+                draw->AddCircleFilled({x, middle}, r + Dp(1), Col(color::field), 24);
+                draw->AddImageRounded(PictureId(texture), {x - r, middle - r}, {x + r, middle + r}, {0.0f, 0.10f},
+                                      {1.0f, 0.60f}, IM_COL32_WHITE, r);
+            }
+            x += step * (sidekick + gap);
+        }
+    }
+
+    // A side's name and flag, the flag nearest the score.
+    void DrawLiveName(ImDrawList* draw, float edge, float middle, float room, const LiveSide& side, bool home)
+    {
+        const auto& fonts = CurrentFonts();
+        const float flag_h = Dp(13);
+        const float flag_w = side.country.empty() ? 0.0f
+                                                  : flag_h * float(overlay::kFlagWidth) / float(overlay::kFlagHeight);
+        const float flag_gap = flag_w > 0.0f ? Dp(8) : 0.0f;
+        const std::string name = Elide(fonts.label, side.name.empty() ? std::string("?") : side.name,
+                                       std::max(Dp(30), room - flag_w - flag_gap));
+        const ImVec2 size = TextSize(fonts.label, name.c_str());
+        if (home)
+        {
+            if (flag_w > 0.0f) DrawFlag(draw, {edge - flag_w, middle}, flag_h, side.country);
+            DrawLabel(draw, fonts.label, {edge - flag_w - flag_gap - size.x, middle - size.y * 0.5f}, Col(color::text),
+                      name.c_str());
+        }
+        else
+        {
+            if (flag_w > 0.0f) DrawFlag(draw, {edge, middle}, flag_h, side.country);
+            DrawLabel(draw, fonts.label, {edge + flag_w + flag_gap, middle - size.y * 0.5f}, Col(color::text),
+                      name.c_str());
+        }
+    }
+
+    void LiveCard()
+    {
+        const auto& fonts = CurrentFonts();
+        const auto& state = live_state_;
+        const LiveList* games = state.list ? &*state.list : nullptr;
+        BeginCard("##live", nullptr);
+        auto* draw = ImGui::GetWindowDrawList();
+        const float width = ImGui::GetContentRegionAvail().x;
+        // Where the list stands, while it shows no game.
+        std::string say;
+        ImVec4 tone = color::muted;
+        if (!capture_ && file_.settings.online_server.empty()) say = texts::T("settings.live.no_server");
+        else if (state.unsupported) say = texts::T("settings.live.unsupported");
+        else if (!games && state.failing)
+        {
+            say = texts::T("settings.live.failed");
+            tone = color::warning;
+        }
+        else if (!games) say = texts::T("settings.live.loading");
+        else if (games->games.empty()) say = texts::T("settings.live.none");
+        if (!say.empty())
+        {
+            ImGui::Dummy({0, Dp(8)});
+            TextWrappedColored(fonts.body, tone, say.c_str());
+            ImGui::Dummy({0, Dp(8)});
+        }
+        else
+        {
+            // Each game on a line that asks "Tune in?": what it is and how
+            // many watch above, the sides around the score below. The list
+            // scrolls past six lines.
+            const auto& list = games->games;
+            const float line = Dp(88);
+            const float height = line * float(std::min<std::size_t>(list.size(), 6));
+            ImGui::Dummy({0, Dp(4)});
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4{0, 0, 0, 0});
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
+            ImGui::BeginChild("##live_list", {width, height}, ImGuiChildFlags_NavFlattened);
+            auto* rows = ImGui::GetWindowDrawList();
+            const float row = ImGui::GetContentRegionAvail().x - (ImGui::GetScrollMaxY() > 0 ? Dp(8) : 0.0f);
+            ImGuiListClipper clipper;
+            clipper.Begin(int(list.size()), line);
+            while (clipper.Step())
+            for (int visible = clipper.DisplayStart; visible < clipper.DisplayEnd; ++visible)
+            {
+                const std::size_t n = std::size_t(visible);
+                const LiveGame& game = list[n];
+                const bool can = config_ok_ && !pending_replay_ && !game.full;
+                const ImVec2 pos = ImGui::GetCursorScreenPos();
+                ImGui::PushID(int(n));
+                ImGui::BeginDisabled(!can);
+                const bool pressed = ClickArea("##live_game", {row, line});
+                ImGui::EndDisabled();
+                const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+                const float hover = Animate(ImGui::GetItemID(), hovered && can, 14.0f);
+                if (n > 0)
+                    // (A filled hairline: SDL's software renderer breaks up long thin lines.)
+                    rows->AddRectFilled({pos.x + Dp(10), pos.y}, {pos.x + row - Dp(10), pos.y + 1.0f},
+                                        Col(color::border, 0.7f));
+                if (hover > 0.0f)
+                    rows->AddRectFilled({pos.x, pos.y + Dp(2)}, {pos.x + row, pos.y + line - Dp(2)},
+                                        Col(color::card_hover, hover), Dp(8));
+                // A play badge with the red dot of a game on air.
+                const float middle = pos.y + line * 0.5f;
+                const ImVec2 badge{std::floor(pos.x + Dp(22)), std::floor(middle)};
+                rows->AddCircleFilled(badge, Dp(13), Col(Mix(color::field, color::accent, hover)), 32);
+                DrawIcon(rows, Icon::Play, {badge.x + Dp(1.5f), badge.y}, Dp(11),
+                         Col(can ? Mix(color::accent, color::accent_ink, hover) : color::dim));
+                rows->AddCircleFilled({badge.x + Dp(10), badge.y - Dp(10)}, Dp(4.5f), Col(color::card), 16);
+                rows->AddCircleFilled({badge.x + Dp(10), badge.y - Dp(10)}, Dp(3.2f),
+                                      Col(game.full ? color::dim : color::danger), 16);
+                const float left = pos.x + Dp(48), right = pos.x + row - Dp(14);
+                // Above: what it is, and how many watch.
+                const float top = pos.y + Dp(17);
+                const std::string watching = LiveWatching(game);
+                const ImVec2 watching_size = TextSize(fonts.caption, watching.c_str());
+                const float eye = Dp(15);
+                DrawLabel(rows, fonts.caption, {right - watching_size.x, top - watching_size.y * 0.5f},
+                          Col(game.full ? color::warning : color::muted), watching.c_str());
+                DrawIcon(rows, Icon::Eye, {right - watching_size.x - Dp(6) - eye * 0.5f, top}, eye,
+                         Col(game.full ? color::warning : color::muted));
+                const std::string kind = Elide(fonts.caption, LiveKind(game),
+                                               std::max(Dp(40), right - watching_size.x - eye - Dp(28) - left));
+                DrawLabel(rows, fonts.caption, {left, top - TextSize(fonts.caption, kind.c_str()).y * 0.5f},
+                          Col(game.tournament ? color::logo : color::accent), kind.c_str());
+                // Below: home, the score, away.
+                const float score_width = Dp(132);
+                const float side_width = std::max(Dp(60), (right - left - score_width) * 0.5f);
+                const float home_edge = left + side_width - Dp(6), away_edge = left + side_width + score_width + Dp(6);
+                const float names = pos.y + Dp(45), faces = pos.y + Dp(70);
+                DrawLiveName(rows, home_edge, names, side_width - Dp(6), game.home, true);
+                DrawLiveName(rows, away_edge, names, side_width - Dp(6), game.away, false);
+                DrawLiveTeam(rows, home_edge, faces, game.home, true);
+                DrawLiveTeam(rows, away_edge, faces, game.away, false);
+                // The score: the game being played and the series, or the
+                // series between two games.
+                const float center = left + side_width + score_width * 0.5f;
+                const std::string score = game.playing
+                    ? std::to_string(game.goals_home) + "  \xE2\x80\x93  " + std::to_string(game.goals_away)
+                    : std::to_string(game.won_home) + "  \xE2\x80\x93  " + std::to_string(game.won_away);
+                const ImVec2 score_size = TextSize(fonts.heading, score.c_str());
+                DrawLabel(rows, fonts.heading, {center - score_size.x * 0.5f, names - score_size.y * 0.5f},
+                          Col(color::text), score.c_str());
+                const std::string under = !game.playing ? std::string(texts::T("settings.live.between_games"))
+                    : game.best_of > 1
+                        ? texts::T("settings.live.game_series",
+                                   {{"number", std::to_string(game.game)},
+                                    {"home", std::to_string(game.won_home)},
+                                    {"away", std::to_string(game.won_away)}})
+                        : std::string(texts::T("settings.live.one_game"));
+                const ImVec2 under_size = TextSize(fonts.caption, under.c_str());
+                DrawLabel(rows, fonts.caption, {center - under_size.x * 0.5f, faces - under_size.y * 0.5f},
+                          Col(color::muted), under.c_str());
+                ImGui::SetCursorScreenPos({pos.x, pos.y + line});
+                if (hovered)
+                    ImGui::SetTooltip("%s", game.full ? texts::T("settings.live.full_tooltip")
+                                                      : texts::T("settings.live.tune_in"));
+                if (pressed && can)
+                {
+                    tune_in_ = game;
+                    tune_in_prompt_ = true;
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndChild();
+            ImGui::PopStyleVar();
+            ImGui::PopStyleColor();
+        }
+        // Under it: everyone watching and the server's seats, and Refresh.
+        ImGui::Dummy({0, Dp(6)});
+        const char* refresh = texts::T("settings.live.refresh");
+        const float refresh_width = GhostWidth(refresh, Icon::Refresh);
+        const ImVec2 footer = ImGui::GetCursorScreenPos();
+        const float button = Dp(34);
+        std::string about;
+        ImVec4 about_tone = color::muted;
+        if (games)
+        {
+            about = texts::Count("settings.live.watching_all", int(games->taken));
+            if (games->total)
+            {
+                about += "  \xC2\xB7  " + texts::Count("settings.live.seats_all", int(*games->total));
+                if (games->taken >= *games->total)
+                {
+                    about = texts::T("settings.live.server_full");
+                    about_tone = color::warning;
+                }
+            }
+            if (state.failing)
+            {
+                about = std::string(texts::T("settings.live.stale")) + "  \xC2\xB7  " + about;
+                about_tone = color::warning;
+            }
+        }
+        const std::string about_shown = Elide(fonts.caption, about, width - refresh_width - Dp(16));
+        const ImVec2 about_size = TextSize(fonts.caption, about_shown.c_str());
+        DrawLabel(draw, fonts.caption, {footer.x, footer.y + (button - about_size.y) * 0.5f}, Col(about_tone),
+                  about_shown.c_str());
+        ImGui::SetCursorScreenPos({footer.x + width - refresh_width, footer.y});
+        if (GhostButton("live_refresh", refresh, {refresh_width, button}, live_games_ && !state.unsupported,
+                        Icon::Refresh))
+            live_games_->Refresh();
+        EndCard();
+    }
+
+    // "Tune in?" for a line of the Live page: Watch opens the game as its
+    // spectator.
+    void DrawTuneInPrompt()
+    {
+        if (tune_in_prompt_)
+        {
+            ImGui::OpenPopup("Tune in?");
+            tune_in_prompt_ = false;
+        }
+        const auto& fonts = CurrentFonts();
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+        ImGui::SetNextWindowSizeConstraints({Dp(460), 0}, {Dp(560), FLT_MAX});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
+        if (ImGui::BeginPopupModal("Tune in?", nullptr, ImGuiWindowFlags_AlwaysAutoResize
+            | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove))
+        {
+            if (!tune_in_)
+            {
+                ImGui::CloseCurrentPopup();
+                ImGui::EndPopup();
+                ImGui::PopStyleVar();
+                return;
+            }
+            const LiveGame& game = *tune_in_;
+            TextColored(fonts.heading, color::text, texts::T("settings.live.prompt.title"));
+            ImGui::Dummy({0, Dp(2)});
+            const std::string matchup = texts::T("settings.live.prompt.matchup",
+                                                 {{"home", game.home.name}, {"away", game.away.name}});
+            TextWrappedColored(fonts.label, color::text, matchup.c_str());
+            TextWrappedColored(fonts.caption, game.tournament ? color::logo : color::accent, LiveKind(game).c_str());
+            ImGui::Dummy({0, Dp(6)});
+            TextWrappedColored(fonts.body, color::muted, texts::T("settings.live.prompt.about"));
+            ImGui::Dummy({0, Dp(10)});
+            const bool can = config_ok_ && !pending_replay_;
+            if (PrimaryButton("tune_in_watch", texts::T("settings.live.prompt.watch"), Dp(140, 42), can, Icon::Play))
+            {
+                ImGui::CloseCurrentPopup();
+                TuneIn(game);
+            }
+            ImGui::SameLine(0, Dp(10));
+            if (SecondaryButton("tune_in_cancel", texts::T("match_setup.buttons.cancel"), Dp(100, 42))
+                || CancelPressed())
+                ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
+        ImGui::PopStyleVar();
+    }
+
+    // Watches `game`: its link's ticket plays like the dashboard's Watch.
+    void TuneIn(const LiveGame& game)
+    {
+        platform::SessionLogLine(std::string("Live: tune in to ") + (game.tournament ? "tournament set " : "match ")
+                                 + std::to_string(game.id));
+        std::string error;
+        const auto ticket = WriteWatchLinkTicket(game.watch, fs::temp_directory_path(), error);
+        if (ticket.empty())
+            Notice(texts::T("launcher.replay.unreadable", {{"error", error}}), NoticeKind::Error);
+        else
+            AskReplay(ticket);
+    }
+
     // ------------------------------------------------- the game's pictures
     // The captains' HUD icons and heads and the sidekicks' pictures and icons
     // in their teams' kits (launcher/game_pictures.h), from the game image in
@@ -14792,6 +15179,13 @@ private:
     // The WFC server's count of players online (top bar of the Play page).
     std::unique_ptr<PlayersOnline> players_online_;
     std::optional<PlayersOnline::Count> online_count_;
+    // The games anyone may watch live (the Live page), asked while it shows.
+    std::unique_ptr<LiveGames> live_games_;
+    std::string live_server_; // the server live_games_ asks
+    LiveGames::State live_state_;
+    bool live_captured_ = false;     // a development capture's list was read
+    std::optional<LiveGame> tune_in_; // the game the "Tune in?" prompt is about
+    bool tune_in_prompt_ = false;     // open the prompt
     // The server's message for the Play page, and its Markdown's blocks.
     std::unique_ptr<ServerMessageFetch> server_message_fetch_;
     std::optional<ServerMessage> server_message_;
@@ -14904,7 +15298,7 @@ int main(int argc, char** argv)
                          "or fails after 90 s.\n"
                          "Use --launcher to open settings; launcher checks and explicit runtime modes keep their selected mode.\n"
                          "Development checks: --smoke-test | --screenshot FILE [--page play|online-settings|rules|sidekicks|game|"
-                         "graphics|controls|extras|advanced|replays|about]\n";
+                         "graphics|controls|extras|advanced|live|replays|about]\n";
 #ifdef MSCHARGED_HAS_GAME_STARTUP
             std::cout << "Original startup prototype: --experimental-startup [--config FILE] (not playable)\n";
 #endif

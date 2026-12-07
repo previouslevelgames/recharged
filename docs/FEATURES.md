@@ -314,6 +314,9 @@ four times as fast, and pauses it. Each replay's match stats show there too:
 the score and who played, both sides' numbers side by side, the goals, a
 timeline, where each shot was taken, the items and each player's numbers.
 You can send a replay to a friend with the same game ([replays](REPLAYS.md)).
+The Live page lists the RANKED matches and tournament sets being played online,
+with the players, captains, sidekicks and score: pick one to watch it as it is
+played ([live games](REPLAYS.md#live-games)).
 
 ## Texture packs
 

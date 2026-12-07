@@ -738,6 +738,8 @@ LiveWatch::Read LiveWatch::ReadStream(std::string& why)
                         + " (it lasts four hours, on the server that made it)"
                     : status == 404 ? std::string(ticket_.set ? "the server streams no tournament sets (servers before 1.3.11 stream none)"
                                                                : "the server streams no matches")
+                    // No seat free (a Live page's spectators, server 1.3.22): its reason alone.
+                    : status == 429 && !reason.empty() ? reason
                                     : "the server refused (HTTP " + std::to_string(status) + ")"
                             + (reason.empty() ? "" : ": " + reason);
                 // A server starting again (or a proxy before it) answers 5xx
