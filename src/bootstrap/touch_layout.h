@@ -14,7 +14,7 @@ namespace mscharged
 enum TouchItem : std::size_t
 {
     // A to Quit in the order of runtime::TouchControls::Control.
-    TouchA, TouchB, TouchC, TouchZ, TouchHit, TouchSwap, TouchPlus, TouchMinus, TouchOne, TouchTwo, TouchQuit,
+    TouchA, TouchB, TouchC, TouchZ, TouchHit, TouchSwap, TouchPlus, TouchMinus, TouchOne, TouchTwo, TouchHome, TouchQuit,
     TouchDpad,  // the four D-pad buttons, as one piece
     TouchStick, // where the stick rests
     TouchItemCount
@@ -38,6 +38,7 @@ inline constexpr std::array<TouchItemInfo, TouchItemCount> kTouchItems{{
     {"minus", "-", 0.045f},
     {"one", "1", 0.045f},
     {"two", "2", 0.045f},
+    {"home", "HOME", 0.045f},
     {"quit", "\xC3\x97", 0.032f},
     {"dpad", "", 0.107f},
     {"stick", "", 0.12f},

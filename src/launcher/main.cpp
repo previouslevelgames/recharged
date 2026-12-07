@@ -11192,7 +11192,7 @@ private:
         if (!touch_layout_open_) return;
         static constexpr const char* kNames[TouchItemCount] = {
             "A", "B", "C", "Z", "Hit (shake the Remote)", "Swap (shake the Nunchuk)", "+", "-", "1", "2",
-            "Quit (the cross)", "D-pad", "Stick"};
+            "HOME (Game Menu)", "Quit (the cross)", "D-pad", "Stick"};
         auto& io = ImGui::GetIO();
         const ImVec2 size = io.DisplaySize;
         const float w = size.x, h = size.y;
@@ -11315,7 +11315,10 @@ private:
             }
             draw->AddCircleFilled({c.x, c.y}, c.r, fill);
             draw->AddCircle({c.x, c.y}, c.r, edge, 0, stroke);
-            const float font_size = n == TouchHit ? c.r * 0.55f : n == TouchSwap ? c.r * 0.48f : c.r * 0.9f;
+            const float font_size = n == TouchHit ? c.r * 0.55f
+                : n == TouchSwap ? c.r * 0.48f
+                : n == TouchHome ? c.r * 0.4f
+                                 : c.r * 0.9f;
             label(kTouchItems[n].label, font_size, c.x, c.y, text);
         }
 

@@ -6,7 +6,7 @@ Recharged plays **Mario Strikers Charged** natively on your iPhone and iPad, fro
 
 1. **Add your game.** On the **Game** page, tap **Choose file...** and pick your Mario Strikers Charged image (ISO, RVZ or WBFS) wherever it is: Files, iCloud Drive or a USB drive. It is copied into Recharged's own folder. You can also put the image yourself in the Files app, under On My iPhone (or iPad) > Recharged > game; the launcher finds it there.
 2. **Pick your controls.** On **Controls**, player 1 plays with the touch screen. Tap the sliders button beside it to move the on-screen controls where your thumbs fall, size them, and set their opacity and the tap on each press. A Bluetooth gamepad (Xbox, PlayStation and others) plays instead as soon as it is connected; with none connected, the touch screen plays.
-3. **Press Play.** The **Play** page starts the game with your settings. To leave the game, tap the small cross at the top left and confirm: the app closes, and you open it again to come back to this launcher.
+3. **Press Play.** The **Play** page starts the game with your settings. In the game, **HOME** at the top left (on a gamepad, its Guide button) opens the Recharged Game Menu: online play and the options, which change while you play. To leave the game, tap the small cross at the top left and confirm: the app closes, and you open it again to come back to this launcher.
 
 ## Make it yours
 

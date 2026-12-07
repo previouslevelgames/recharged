@@ -62,9 +62,10 @@ const TouchPlacements& DefaultTouchPlacements()
 {
     // Under the right thumb A and the buttons around it; - and + at the top
     // in the middle, 1 and 2 at the top right, as on a Wii Remote held
-    // sideways; the cross small in the top left corner; the D-pad at the top
-    // left and the stick at the bottom left, under the left thumb. Away from
-    // the top edge, where iOS delays touches for its own gestures.
+    // sideways; the cross small in the top left corner, and HOME (the
+    // Recharged Game Menu) beside it; the D-pad at the top left and the stick
+    // at the bottom left, under the left thumb. Away from the top edge, where
+    // iOS delays touches for its own gestures.
     static const TouchPlacements defaults{{
         {'r', 'b', -200, -180, 100}, // A
         {'r', 'b', -70, -330, 100},  // B
@@ -76,6 +77,7 @@ const TouchPlacements& DefaultTouchPlacements()
         {'c', 't', -70, 150, 100},   // -
         {'r', 't', -210, 150, 100},  // 1
         {'r', 't', -90, 150, 100},   // 2
+        {'l', 't', 230, 80, 100},    // HOME
         {'l', 't', 60, 70, 100},     // the cross
         {'l', 't', 160, 240, 100},   // D-pad
         {'l', 'b', 220, -220, 100},  // stick

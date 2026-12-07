@@ -25,9 +25,10 @@ namespace mscharged::runtime {
 // keyboard & mouse remote) with the Classic layout of
 // bootstrap/gamepad_actions.h: the stick is the Nunchuk stick, A/B the Remote's
 // A/B, C and Z the Nunchuk buttons, "Hit" shakes the Remote (hit an
-// opponent), "Swap" shakes the Nunchuk (swap items; C uses one), +, -, 1 and
-// 2 are the Remote's (no HOME: the game is built without its HOME Menu), and
-// the small pad is the D-pad. A small cross at the top left opens "Quit the
+// opponent), "Swap" shakes the Nunchuk (swap items; C uses one), +, -, 1, 2
+// and HOME are the Remote's (HOME opens the Recharged Game Menu, as on any
+// controller: platform/wpad_sdl.cpp), and the small pad is the D-pad. A small
+// cross at the top left opens "Quit the
 // game?": Quit asks the game window to close, as closing it does on a
 // computer (the game powers off like a Wii; iOS cannot start the app again, so
 // the app closes); Cancel goes back to the game. Created with the game window,
@@ -71,7 +72,7 @@ public:
     void Draw(ImDrawList* draw, ImFont* font) const;
 
     enum Control : int {
-        None = -1, A, B, C, Z, Hit, Item, Plus, Minus, One, Two, Quit, Up, Down, Left, Right, ControlCount
+        None = -1, A, B, C, Z, Hit, Item, Plus, Minus, One, Two, Home, Quit, Up, Down, Left, Right, ControlCount
     };
 
 private:

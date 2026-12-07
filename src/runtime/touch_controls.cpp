@@ -29,7 +29,8 @@ const char* Label(int control)
 {
     return control >= TouchControls::Up ? kPadLabels[control - TouchControls::Up] : kTouchItems[std::size_t(control)].label;
 }
-// Each control's gamepad input (the default layout, bootstrap/gamepad_actions.h).
+// Each control's gamepad input (the Classic layout, bootstrap/gamepad_actions.h,
+// which keyboard & mouse read it with: platform/desktop_wpad.cpp).
 struct Input {
     int button = -1; // SDL_GamepadButton, or -1
     int axis = -1;   // SDL_GamepadAxis (a trigger), or -1
@@ -45,6 +46,7 @@ constexpr Input kInputs[TouchControls::ControlCount] = {
     {SDL_GAMEPAD_BUTTON_BACK, -1},           // -
     {SDL_GAMEPAD_BUTTON_WEST, -1},           // 1
     {SDL_GAMEPAD_BUTTON_NORTH, -1},          // 2
+    {SDL_GAMEPAD_BUTTON_GUIDE, -1},          // HOME: the Recharged Game Menu
     {-1, -1},                                // the cross: no gamepad input
     {SDL_GAMEPAD_BUTTON_DPAD_UP, -1},
     {SDL_GAMEPAD_BUTTON_DPAD_DOWN, -1},
@@ -218,7 +220,8 @@ void TouchControls::Layout(float width, float height, float left, float right)
     // The saved layout (controls.touch_layout), in short sides of the screen:
     // the controls keep their size and their distance from the thumbs on
     // every screen.
-    static_assert(int(TouchQuit) == int(Quit) && int(TouchA) == int(A) && int(TouchSwap) == int(Item),
+    static_assert(int(TouchQuit) == int(Quit) && int(TouchA) == int(A) && int(TouchSwap) == int(Item)
+                      && int(TouchHome) == int(Home),
                   "TouchControls::Control follows bootstrap/touch_layout.h");
     for (int n = A; n <= Quit; ++n) {
         const auto c = place(TouchItem(n));
@@ -427,6 +430,7 @@ void TouchControls::Service(float width, float height, float left, float right, 
         stickY = knobY = stickBase_.y;
         pointing = false;
     }
+    if (pressed[Home] && !pressed_[Home]) Log("HOME: the Recharged Game Menu");
     if (pointing) {
         pointed_ = true;
         lastPointX_ = pointX;
@@ -503,7 +507,7 @@ void TouchControls::Draw(ImDrawList* draw, ImFont* font) const
         }
         draw->AddCircleFilled({b.x, b.y}, b.r, pressed_[n] ? fillPressed : fill);
         draw->AddCircle({b.x, b.y}, b.r, line, 0, thickness);
-        const float size = n == Hit ? b.r * 0.55f : n == Item ? b.r * 0.48f : b.r * 0.9f;
+        const float size = n == Hit ? b.r * 0.55f : n == Item ? b.r * 0.48f : n == Home ? b.r * 0.4f : b.r * 0.9f;
         centred(Label(n), size, b.x, b.y, text);
     }
     draw->AddCircleFilled({stickX_, stickY_}, stickRadius_, white(stickActive_ ? 35 : 20));

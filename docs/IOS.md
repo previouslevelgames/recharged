@@ -64,8 +64,11 @@ Then press **Play**.
 
 - **Touch screen**: until a controller connects, player 1 plays with
   on-screen controls: a stick, the Wii Remote's and Nunchuk's buttons (**Hit** shakes the Remote,
-  **Swap** shakes the Nunchuk), **−**, **+**, **1** (pause), **2** and the
-  D-pad. A finger anywhere else on the screen points the Remote.
+  **Swap** shakes the Nunchuk), **−**, **+**, **1** (pause), **2**, **HOME**
+  and the D-pad. A finger anywhere else on the screen points the Remote.
+- **Recharged Game Menu**: **HOME**, at the top left beside the cross (on a
+  controller, its Guide button), opens the menu over the game: online play
+  and the options, which change while you play.
 - **Your own layout**: on the **Controls** page, **Edit layout** under
   *Touch controls* opens the controls over the whole screen. Drag a control to
   move it, tap it and use **−** and **+** to size it, and set the opacity and
