@@ -246,7 +246,8 @@ void ConfigureTraining(void* module,const mscharged::Settings& s)
 // passed: a replay keeps the viewer's (as the module does, match_replay.cpp).
 constexpr unsigned kReplayViewerTweaks=mscharged::GameTweakBit(mscharged::GameTweak::SkipIntro)
     |mscharged::GameTweakBit(mscharged::GameTweak::FastMenus)|mscharged::GameTweakBit(mscharged::GameTweak::NoHud)
-    |mscharged::GameTweakBit(mscharged::GameTweak::OverrideRetailMenus);
+    |mscharged::GameTweakBit(mscharged::GameTweak::OverrideRetailMenus)
+    |mscharged::GameTweakBit(mscharged::GameTweak::StatsFirst);
 // The tweaks this program can carry out. Override retail menus leaves the
 // game's pause menu and Options undrawn for Recharged's to take their place: a
 // program without Recharged's menus (built without the launcher, the Switch's)

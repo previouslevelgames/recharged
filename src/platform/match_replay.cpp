@@ -79,7 +79,8 @@ using namespace mscharged::replay;
 // The tweaks that only change how the menus and HUD look or how fast the
 // title is passed: a replay keeps the viewer's own instead of the recorded.
 constexpr unsigned kViewerTweaks = (1u << MSCHARGED_TWEAK_SKIP_INTRO) | (1u << MSCHARGED_TWEAK_FAST_MENUS)
-    | (1u << MSCHARGED_TWEAK_NO_HUD) | (1u << MSCHARGED_TWEAK_OVERRIDE_RETAIL_MENUS);
+    | (1u << MSCHARGED_TWEAK_NO_HUD) | (1u << MSCHARGED_TWEAK_OVERRIDE_RETAIL_MENUS)
+    | (1u << MSCHARGED_TWEAK_STATS_FIRST);
 // Online, the players' own gameplay tweaks are off (their hooks test
 // IsOnline), but Feder's fair ball contests, which every online match plays
 // by except a set's, which has them by its rules (tweak patch 0083). A
