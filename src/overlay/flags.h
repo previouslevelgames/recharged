@@ -10,6 +10,13 @@
 namespace mscharged::overlay
 {
 inline constexpr int kFlagWidth = 32, kFlagHeight = 24, kFlagColumns = 16;
+// A flag after a player's name, as Recharged's menus draw it (a list row's
+// name of 39.5: its flag 28 tall, 14 after it, centred on the name's line):
+// its height and the gap before it, in parts of the name's font size (its
+// line height, ascent to descent). The game's own rows (RANKED's draft) size
+// theirs alike.
+inline constexpr float kFlagHeightPerNameSize = 28.0f / 39.5f;
+inline constexpr float kFlagGapPerNameSize = 14.0f / 39.5f;
 // The picture key (OverlayImages) the host answers with the atlas's texture.
 inline constexpr std::string_view kFlagAtlas = "asset:flags";
 

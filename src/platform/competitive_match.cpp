@@ -77,6 +77,7 @@
 #include "NL/platvmath.h"
 #include "mscharged_competitive.h"
 #include "mscharged_tweaks.h"
+#include "overlay/flags.h"
 
 #include <RVLFaceLib/RFL_Database.h>
 #include <dwc/dwc_login.h>
@@ -641,18 +642,21 @@ int FlagOf(const TLTextInstance* text)
     return who >= 0 && sHasFlag[who] ? who : -1;
 }
 
-// The flag's size after a name of `font`, in its units: as tall as its
-// capitals and a bit, 4:3, and a gap of half of them before it (the menus').
+// The flag's size after a name of `font`, in its units, 4:3: as Recharged's
+// menus size theirs (kFlagHeightPerNameSize), by the font's size, its line
+// height (Height, ascent to descent: what an ImGui font's size is). A glyph's
+// RenderAscent is no measure of the capitals: it is the whole font's ascent
+// (room for accents) and its outline, about 1.4 times their height.
 struct FlagSize
 {
-    float height, width, gap, capitals;
+    float height, width, gap;
 };
 FlagSize FlagSizeFor(const nlFont* font)
 {
-    float capitals = float(font->GetGlyphInfo('H').RenderAscent);
-    if (capitals <= 0.0f) capitals = float(font->m_Metrics.Ascent) * 0.7f;
-    const float height = capitals * 1.15f;
-    return {height, height * 4.0f / 3.0f, capitals * 0.5f, capitals};
+    float size = float(font->m_Metrics.Height);
+    if (size <= 0.0f) size = float(font->m_Metrics.Ascent);
+    const float height = size * mscharged::overlay::kFlagHeightPerNameSize;
+    return {height, height * 4.0f / 3.0f, size * mscharged::overlay::kFlagGapPerNameSize};
 }
 
 // The room a name's flag takes after it, in its font's units; 0 none.
@@ -1363,11 +1367,11 @@ extern "C" void mscharged_competitive_name_flag(void* text, const void* matrix, 
     const float baseline = boxY - float(drawn.YOffset) - float(font->m_Metrics.Ascent) - leading;
     const float end = boxX + float(drawn.Rows[0].XOffset) + float(Width(font, string));
     // The flag (its size unchanged by a name drawn smaller), with its border,
-    // in the middle of the capitals' height.
+    // in the middle of the name's line (ascent to descent), as in the menus.
     const FlagSize size = FlagSizeFor(font);
     const float texel = size.height / float(kFlagHeight) / scale;
     const float left = end + size.gap / scale - float(kFlagEdge) * texel;
-    const float middle = baseline + size.capitals / 2.0f;
+    const float middle = baseline + float(font->m_Metrics.Ascent) - float(font->m_Metrics.Height) / 2.0f;
     const float top = middle + float(kFlagTextureHeight) * texel / 2.0f;
     const float right = left + float(kFlagTextureWidth) * texel;
     const float bottom = top - float(kFlagTextureHeight) * texel;

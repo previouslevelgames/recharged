@@ -2,6 +2,7 @@
 
 #include "bootstrap/texts.h"
 #include "imgui_internal.h"
+#include "overlay/flags.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -1130,7 +1131,8 @@ bool List::PlayerRow(const Person& person, const char* name, const char* status,
     p_.Text(fonts_.row, kRowSize, x, mid - 16.0f, name, lit ? p_.Col(255, 255, 255) : p_.Col(236, 238, 240),
             p_.Col(6, 6, 6), 2.5f, 0.0f);
     const float nameWidth = p_.TextWidth(fonts_.row, kRowSize, name);
-    DrawCountry(p_, fonts_.small, x + nameWidth + 14.0f, mid - 16.0f, 28.0f, person);
+    DrawCountry(p_, fonts_.small, x + nameWidth + kRowSize * overlay::kFlagGapPerNameSize, mid - 16.0f,
+                kRowSize * overlay::kFlagHeightPerNameSize, person);
     if (status && *status)
         p_.Text(fonts_.small, kSmallSize * 0.92f, x, mid + 22.0f, status, ToneColour(p_, tone), p_.Col(6, 6, 6, 180),
                 1.5f, 0.0f);
@@ -1410,7 +1412,11 @@ void List::BoardRow(int rank, const char* name, const char* record, const char* 
             rank > 0 && rank <= 3 ? p_.Col(255, 214, 80) : p_.Col(236, 238, 240), p_.Col(6, 6, 6), 2.5f, 1.0f);
     float x = rows_.x0 + 118.0f;
     p_.Text(fonts_.row, kRowSize, x, mid, name, you ? Orange(p_) : p_.Col(240, 242, 244), p_.Col(6, 6, 6), 2.5f, 0.0f);
-    if (person) DrawCountry(p_, fonts_.small, x + p_.TextWidth(fonts_.row, kRowSize, name) + 14.0f, mid, 28.0f, *person);
+    if (person)
+    {
+        const float flagX = x + p_.TextWidth(fonts_.row, kRowSize, name) + kRowSize * overlay::kFlagGapPerNameSize;
+        DrawCountry(p_, fonts_.small, flagX, mid, kRowSize * overlay::kFlagHeightPerNameSize, *person);
+    }
     p_.Text(fonts_.row, kRowSize, rows_.x1 - 24.0f, mid, points, Orange(p_), p_.Col(6, 6, 6), 2.5f, 1.0f);
     if (record && *record)
         p_.Text(fonts_.small, kSmallSize * 0.92f, rows_.x1 - 190.0f, mid, record, p_.Col(200, 210, 214),
