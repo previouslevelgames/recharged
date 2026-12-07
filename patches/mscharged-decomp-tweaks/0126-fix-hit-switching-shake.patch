@@ -1,0 +1,172 @@
+From: mscharged-port
+Subject: Fix: a Remote shake that started a hit starts no second one after a switch (issue #228)
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A fix of the original game, always on and without a switch, like the other
+fixes in this series.
+
+A hit on the Wii Remote is a shake. cAIPad::DetectRightShake compares the
+latest acceleration sample with the four before it (one per 20 ms step), so it
+stays true for the whole shake and about 80 ms after it. The game keeps one
+shake to one hit by resetting the pad's history when the hit ends
+(CleanUpAction), but only while the hitter still has the pad. Switching player
+is allowed during a hit, and SwapController hands the pad to a player who is
+free. On the next step that player saw the same shake and hit as well
+("hit switching", issue #228): one shake, two hits. The original code does the
+same; the GameCube game used a button press, where this cannot happen.
+
+Each pad now notes the player whose hit used up its shake. Until the Remote
+has been still for 200 ms (ten steps in which it changed by less than half a
+hit's shake), the shake starts no hit for another player. A hard shake swings
+back and forth, and with a real Remote its swings could come more than two
+steps apart; a history reset (the hit's end, a Nunchuk shake) does not end it
+either, as the Remote may still be moving. The hitter itself and every new
+shake after a still Remote play as before, and switching is never refused. The
+notes live in AIPad.cpp's data, which a rollback restores with the match, and
+each match starts without them.
+
+diff --git a/include/Game/AI/AIPad.h b/include/Game/AI/AIPad.h
+index 7b36ad1..074b55d 100644
+--- a/include/Game/AI/AIPad.h
++++ b/include/Game/AI/AIPad.h
+@@ -45,6 +45,14 @@ cAIPad* GetAIPad(int index);
+ 
+ void StartupAIPads();
+ 
++#if defined(MSCHARGED_TWEAKS)
++// Port fix, always on (issue #228): a Remote shake that started a hit starts
++// none for another player of the same pad (AIPad.cpp).
++bool IsRemoteShakeSpent(const cAIPad* pad, const void* player);
++void SpendRemoteShake(const cAIPad* pad, const void* player);
++void ResetSpentRemoteShakes();
++#endif
++
+ extern float g_fAccelerationHistoryBlend;
+ 
+ #endif // GAME_AI_AIPAD_H
+diff --git a/src/Game/AI/Fielder.cpp b/src/Game/AI/Fielder.cpp
+index 3e39d15..6f34c83 100644
+--- a/src/Game/AI/Fielder.cpp
++++ b/src/Game/AI/Fielder.cpp
+@@ -3268,6 +3268,13 @@ bool cFielder::IsReceivePassHitRequested(unsigned short* direction)
+     if (m_DetPlayer.m_tBallUnPossessionTimer.GetSeconds() > 0.0f
+         && m_pController->DetectRightShake(direction))
+     {
++#if defined(MSCHARGED_TWEAKS)
++        // Port fix, always on (issue #228): a shake that started another
++        // player's hit starts none for this one (AIPad.cpp).
++        if (IsRemoteShakeSpent(m_pController, this))
++            return false;
++        SpendRemoteShake(m_pController, this);
++#endif
+         *direction = m_pController->GetMovementStickDirection();
+         return true;
+     }
+diff --git a/src/Game/AIPad.cpp b/src/Game/AIPad.cpp
+index fbb6b0d..f8186f2 100644
+--- a/src/Game/AIPad.cpp
++++ b/src/Game/AIPad.cpp
+@@ -18,6 +18,70 @@ static TweakValueFloat sRightShakeThreshold(
+ 
+ cAIPad AIPadManager::mAIPads[16];
+ 
++#if defined(MSCHARGED_TWEAKS)
++// Port fix, always on (issue #228, "hit switching"). DetectRightShake looks at
++// the change over the last five steps, so it stays true for as long as a
++// Remote shake lasts and about 80 ms after it. The original game makes one
++// shake one hit by resetting the history when the hit ends, but only for a
++// hitter that still has the pad: a switch during the hit gave the pad to a
++// free player, who hit again from the same shake on the next step. Each pad
++// now notes the player whose hit spent its shake, until the Remote has been
++// still for 200 ms; meanwhile the shake starts no hit for another player. A
++// hard shake swings back and forth and its swings come apart by more than a
++// step, so "still" means less than half a hit's change, and a history reset
++// (the hit's end, a Nunchuk shake) does not end it: the Remote is still
++// moving. The hitter itself plays as before. These are match data (src/Game),
++// so a rollback restores them with the pads' history.
++static const void* sRemoteShakeHitter[16];
++static int sRemoteShakeStillSteps[16];
++static const int kRemoteShakeOverSteps = 10;
++
++// Whether the Remote changed by less than half a hit's shake within the five
++// steps DetectRightShake looks at.
++static bool IsRemoteStill(cAIPad& pad)
++{
++    nlVector3 delta;
++    if (pad.GetMaxRemoteAccelDelta(5, &delta) == 0)
++        return true;
++    float limit = 0.5f * sRightShakeThreshold.value;
++    return nlVec3LengthSquared(delta) < limit * limit;
++}
++
++static int RemoteShakePadIndex(const cAIPad* pad)
++{
++    for (int i = 0; i < 16; ++i)
++    {
++        if (pad == &AIPadManager::mAIPads[i])
++            return i;
++    }
++    return -1;
++}
++
++bool IsRemoteShakeSpent(const cAIPad* pad, const void* player)
++{
++    int index = RemoteShakePadIndex(pad);
++    return index >= 0 && sRemoteShakeHitter[index] != 0 && sRemoteShakeHitter[index] != player;
++}
++
++void SpendRemoteShake(const cAIPad* pad, const void* player)
++{
++    int index = RemoteShakePadIndex(pad);
++    if (index < 0)
++        return;
++    sRemoteShakeHitter[index] = player;
++    sRemoteShakeStillSteps[index] = 0;
++}
++
++void ResetSpentRemoteShakes()
++{
++    for (int i = 0; i < 16; ++i)
++    {
++        sRemoteShakeHitter[i] = 0;
++        sRemoteShakeStillSteps[i] = 0;
++    }
++}
++#endif
++
+ cAIPad::cAIPad()
+ {
+     mAccelerationHistoryIndex = 0;
+@@ -297,6 +361,17 @@ void AIPadManager::UpdateAccelerationHistory()
+             pad.mRemoteAccelerationHistory[pad.mAccelerationHistoryIndex] = remote;
+             pad.mFreestyleAccelerationHistory[pad.mAccelerationHistoryIndex] = freestyle;
+         }
++#if defined(MSCHARGED_TWEAKS)
++        // Port fix (issue #228): a spent shake is over once the Remote has
++        // been still for kRemoteShakeOverSteps steps.
++        if (sRemoteShakeHitter[i] != 0)
++        {
++            if (!IsRemoteStill(pad))
++                sRemoteShakeStillSteps[i] = 0;
++            else if (++sRemoteShakeStillSteps[i] >= kRemoteShakeOverSteps)
++                sRemoteShakeHitter[i] = 0;
++        }
++#endif
+     }
+ }
+ 
+diff --git a/src/Game/Game.cpp b/src/Game/Game.cpp
+index 058c157..c916bfd 100644
+--- a/src/Game/Game.cpp
++++ b/src/Game/Game.cpp
+@@ -412,6 +412,10 @@ cGame::cGame(void* terrainIndex, int weatherType, bool startCrowdRiot)
+     mpWeatherManager = 0;
+     mpCrowdRiot = 0;
+     m_eGameState = GS_NONE;
++#if defined(MSCHARGED_TWEAKS)
++    // Port fix (issue #228): no shake spent in an earlier match or replay.
++    ResetSpentRemoteShakes();
++#endif
+ 
+     m_pPostResetClock = new (nlMalloc(sizeof(Clock), 8, false))
+         Clock(0.0f, 0.5f, 1.0f, 2, PostResetCallback);
