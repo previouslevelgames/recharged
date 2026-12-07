@@ -4,7 +4,8 @@
 # groups (charged_overlay); the menus themselves are the UI kit's (src/ui,
 # charged_recharged_ui).
 include_guard(GLOBAL)
-add_library(charged_overlay_model STATIC src/overlay/online_panel_model.cpp src/overlay/flags.cpp)
+add_library(charged_overlay_model STATIC src/overlay/online_panel_model.cpp src/overlay/flags.cpp
+    src/overlay/ranks.cpp)
 target_include_directories(charged_overlay_model PUBLIC src)
 target_compile_features(charged_overlay_model PUBLIC cxx_std_17)
 target_link_libraries(charged_overlay_model PUBLIC charged_competitive charged_texts)

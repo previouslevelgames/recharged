@@ -7,6 +7,7 @@
 
 #include "overlay/flags.h"
 #include "overlay/online_panel_model.h"
+#include "overlay/ranks.h"
 #include "platform/competitive_rules.h"
 #include "platform/game_screen.h"
 #include "platform/match_kind.h"
@@ -898,6 +899,25 @@ void TestScreensAndSets()
     CHECK(screen_of({}) == "menus");              // nothing known
 }
 
+void TestRanks()
+{
+    // The site's rank names find their icons: Unranked, Bronze I to Master
+    // III by tier and step, Strikers Titan, then the season rewards.
+    CHECK(RankCell("Unranked") == 0 && RankCell("Unranked", "Unranked") == 0);
+    CHECK(RankCell("Bronze I", "Bronze") == 1);
+    CHECK(RankCell("Silver II", "Silver") == 5);
+    CHECK(RankCell("Silver II") == 5);
+    CHECK(RankCell("Master III", "Master") == 18);
+    CHECK(RankCell("Strikers Titan", "Strikers Titan") == 19 && RankCell("Strikers Titan") == 19);
+    for (const char* none : {"", "Silver", "Silver IV", "Wood II"}) CHECK(RankCell(none) == -1);
+    CHECK(SeasonRewardCell(1) == 20 && SeasonRewardCell(7) == 26);
+    CHECK(SeasonRewardCell(0) == -1 && SeasonRewardCell(8) == -1);
+    // Cells run 8 to a row, 128 pixels, in an atlas 1024 x 512.
+    const RankUv first = RankCellUv(0), ninth = RankCellUv(9);
+    CHECK(first.u0 == 0.0f && first.v0 == 0.0f && first.u1 == 128.0f / 1024.0f && first.v1 == 128.0f / 512.0f);
+    CHECK(ninth.u0 == 128.0f / 1024.0f && ninth.v0 == first.v1);
+}
+
 void TestFlags()
 {
     // Every ISO country's flag, in the atlas's order: by its letters.
@@ -1156,6 +1176,7 @@ int main()
 {
     TestPlayer();
     TestFlags();
+    TestRanks();
     TestMarioStrikers();
     TestMatchKinds();
     TestScreensAndSets();

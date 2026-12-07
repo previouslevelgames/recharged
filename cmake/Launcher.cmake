@@ -223,6 +223,12 @@ add_custom_command(TARGET mscharged POST_BUILD
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/flags/README.md"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/flags/LICENSE-flag-icons"
             "$<TARGET_FILE_DIR:mscharged>/assets/flags"
+    # The rank icons of mariostrikers.gg's ladder, in the launcher.
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:mscharged>/assets/ranks"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/ranks/ranks.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/ranks/README.md"
+            "$<TARGET_FILE_DIR:mscharged>/assets/ranks"
     VERBATIM)
 # Resource edits must refresh the copied files even without a C++ source edit.
 set_property(TARGET mscharged APPEND PROPERTY LINK_DEPENDS
@@ -240,6 +246,8 @@ set_property(TARGET mscharged APPEND PROPERTY LINK_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/flags/flags.png"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/flags/README.md"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/flags/LICENSE-flag-icons"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/ranks/ranks.png"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/ranks/README.md"
     "${MSCHARGED_IMGUI_PREPARED}/misc/fonts/Roboto-Medium.ttf"
     "${MSCHARGED_AURORA_PREPARED}/assets/aurora.png")
 
