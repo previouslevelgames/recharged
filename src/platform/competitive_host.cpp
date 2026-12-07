@@ -31,10 +31,12 @@ constexpr auto kSetWaitEvery = 2s;
 // back.
 constexpr auto kWithdrawWait = 2s;
 constexpr auto kRetry = 15s;
-// A RANKED match's standings the server doesn't know yet: asked this many
-// times, this far apart.
-constexpr int kRankedAsks = 5;
-constexpr auto kRankedAgain = 3s;
+// A RANKED match's standings the server doesn't know yet (it asks the site
+// in the background, which can take a while: after the server starts, for a
+// player it has not seen): asked kRankedSoonAsks times kRankedAgain apart,
+// then kRankedLater apart, about two minutes in all (the draft's time).
+constexpr int kRankedSoonAsks = 5, kRankedAsks = kRankedSoonAsks + 12;
+constexpr auto kRankedAgain = 3s, kRankedLater = 10s;
 // The official RANKED rules change rarely: asked this often.
 constexpr auto kOfficialEvery = 60s;
 // How often the player's own ELO is asked; in RANKED with their RANKED
@@ -954,7 +956,7 @@ void CompetitiveHost::Run()
 }
 
 // The RANKED match's players' standings, while the server doesn't know both
-// yet (it asks the site in the background): a few asks, kRankedAgain apart.
+// yet (it asks the site in the background): kRankedAsks asks at most.
 void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point now)
 {
     unsigned own = 0, opponent = 0;
@@ -963,8 +965,8 @@ void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point 
         if (!ranked_on_ || ranked_asks_ >= kRankedAsks || now < next_ranked_) return;
         own = login_profile_;
         opponent = ranked_opponent_;
+        next_ranked_ = now + (ranked_asks_ < kRankedSoonAsks ? kRankedAgain : kRankedLater);
         ++ranked_asks_;
-        next_ranked_ = now + kRankedAgain;
     }
     RankedStandings standings;
     standings.opponent = opponent;
