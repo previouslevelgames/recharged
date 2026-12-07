@@ -58,6 +58,11 @@ bool GetNativeWpadCameraEnabled(std::uint32_t joystick_id);
 // it belongs: the game sees a disconnect and a connect, as on a Wii.
 void SetNativeWpadFixedChannel(std::uint32_t joystick_id, int channel);
 void SetNativeWpadReservedChannels(std::uint32_t mask);
+// Players a joystick without a fixed channel could still take: channels that
+// are neither played on, reserved nor fixed for a waiting joystick, minus the
+// joysticks already waiting for one. A controller outside the lineup joins
+// only while this is above 0, so a fifth one never becomes a device.
+int NativeWpadFreePlayers();
 std::size_t WpadSDLConnectedChannels();
 // The game's WPAD runs and no controller is connected on `channel` (player - 1).
 bool WpadSDLChannelEmpty(int channel);

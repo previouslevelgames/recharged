@@ -1,4 +1,5 @@
 #include "platform/desktop_dpd.h"
+#include "platform/desktop_nunchuk.h"
 #include "platform/desktop_wpad.h"
 #include "platform/hotkey_filter.h"
 #include "platform/key_bindings.h"
@@ -19,6 +20,7 @@
 #include <optional>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 namespace {
 unsigned checks{}, connects{}, samples{}, extension_count{};
@@ -1156,6 +1158,65 @@ void FreeGamepadCycle() {
     WPADShutdown();
     mscharged::platform::SetNativeWpadReservedChannels(0);
 }
+// #223: Wii Remotes and keyboard & mouse hold players too. With player 1
+// taken, pads outside the lineup take players 2-4 only; a fifth controller
+// (an adapter in PC mode lists a pad for every port, empty or not) stays
+// closed and takes the player one of them gives back.
+void FullPlayersCycle(bool keyboard) {
+    using namespace mscharged::platform;
+    ConfigureWpadSDL({0,3,false,false});
+    DesktopWpadSettings settings{};
+    settings.gamepads = settings.gamepad_players = settings.free_gamepads = true;
+    settings.keyboard = settings.nunchuk = keyboard;
+    settings.keyboard_channel = keyboard ? 0 : -1;
+    settings.gamepad_channels = {-1, -1, -1, -1};
+    SetNativeWpadReservedChannels(0b1);
+    InitializeDesktopWpad(window, settings);
+    WPADInit();
+    Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    WPADDeviceType type{};
+    const auto connected = [&](int port) { return WPADProbe(port, &type) == WPAD_ERR_OK; };
+    {
+        // Player 1: keyboard & mouse, or the lineup's Wii Remote with a Nunchuk.
+        std::optional<WiiRemote> remote;
+        NativeNunchukSource nunchuk{};
+        if (!keyboard) {
+            remote.emplace();
+            SetNativeWpadFixedChannel(remote->id, 0);
+            nunchuk = AttachNativeWpadNunchukSource(remote->id);
+        }
+        Until([&] { return connected(0); }, "Player 1 did not connect");
+        Check(NativeWpadFreePlayers() == 3, "Players 2-4 were not free");
+        {
+            // A joystick waiting for a player counts at once.
+            WiiRemote spare;
+            Check(NativeWpadFreePlayers() == 2, "A waiting joystick did not take a free player");
+        }
+        Check(NativeWpadFreePlayers() == 3, "A joystick that left kept a free player");
+        {
+            std::vector<std::unique_ptr<GenericPad>> adapter;
+            for (int n = 0; n != 4; ++n) adapter.push_back(std::make_unique<GenericPad>());
+            Until([&] { return connected(1) && connected(2) && connected(3); }, "The pads did not take players 2-4");
+            for (int n = 0; n != 10; ++n) { Service(); SDL_Delay(2); }
+            int open = 0;
+            for (const auto& pad : DesktopGamepads()) open += pad.connected;
+            Check(open == 3 && !SDL_GetGamepadFromID(adapter[3]->id), "A fifth controller was opened");
+            Check(NativeWpadFreePlayers() == 0, "A player stayed free with four players");
+            // The first pad leaves: the fifth controller takes its player.
+            adapter[0].reset();
+            Until([&] { return SDL_GetGamepadFromID(adapter[3]->id) && connected(1); },
+                  "The waiting pad did not take the free player");
+            SDL_SetJoystickVirtualButton(adapter[3]->joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
+            Until([&] { return Report(1).button == WPAD_BUTTON_A; }, "The waiting pad did not play as player 2");
+            SDL_SetJoystickVirtualButton(adapter[3]->joystick, SDL_GAMEPAD_BUTTON_SOUTH, false);
+            Until([&] { return Report(1).button == 0; }, "The waiting pad kept a press");
+        }
+        if (nunchuk.generation) DetachNativeWpadNunchukSource(nunchuk);
+    }
+    ShutdownDesktopWpad();
+    WPADShutdown();
+    SetNativeWpadReservedChannels(0);
+}
 // The game's PLAYERS page changes the players while the game runs
 // (SetDesktopPlayers): keyboard & mouse and a gamepad swap players, keyboard
 // & mouse stop playing, and a gamepad without a player sits out (still open,
@@ -2191,6 +2252,8 @@ int main() {
         KeyboardMovesToPlayerOneCycle();
         GamepadTestCycle();
         FreeGamepadCycle();
+        FullPlayersCycle(false);
+        FullPlayersCycle(true);
         LivePlayersCycle();
         MouseKeysCycle();
         PanelHoldCycle();

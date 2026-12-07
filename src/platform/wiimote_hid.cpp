@@ -167,6 +167,8 @@ struct Remote {
     // Taken out of the players while the game runs (SetWiimoteHidChannels):
     // not a player until it connects again.
     bool sits_out = false;
+    // Outside the lineup with every player taken: it joins when one is free.
+    bool waiting_player = false;
     Clock::time_point next_mode_restore{}, last_data{}, next_data_restore{};
     bool sensors = false;
     SDL_JoystickID virtual_id = 0;
@@ -478,6 +480,7 @@ void AttachVirtual(Remote& remote) {
     const int channel = PlayerChannel(remote);
     if (channel == -2) {
         // Connected but not a player: LEDs off.
+        remote.waiting_player = false;
         if (remote.led_channel != -3) {
             remote.led_channel = -3;
             Post(remote, {0x11, 0x00});
@@ -485,6 +488,19 @@ void AttachVirtual(Remote& remote) {
         }
         return;
     }
+    // Outside the lineup it becomes a player only while one is free (#223):
+    // gamepads and keyboard & mouse hold players too.
+    if (channel == -1 && mscharged::platform::NativeWpadFreePlayers() == 0) {
+        if (!remote.waiting_player) {
+            remote.waiting_player = true;
+            remote.led_channel = -3;
+            Post(remote, {0x11, 0x00});
+            SDL_Log("%s Wii Remote connected via %s: every player is taken, it joins when one is free",
+                    Time().c_str(), Describe(remote).c_str());
+        }
+        return;
+    }
+    remote.waiting_player = false;
     const SDL_VirtualJoystickSensorDesc sensor{SDL_SENSOR_ACCEL, 100.0f};
     SDL_VirtualJoystickDesc descriptor;
     SDL_INIT_INTERFACE(&descriptor);
@@ -561,7 +577,7 @@ void Lost(Remote& remote, const char* why) {
     }
     DetachVirtual(remote);
     remote.present = remote.ready = remote.probing = remote.waiting = false;
-    remote.sits_out = false;
+    remote.sits_out = remote.waiting_player = false;
     remote.queue.clear();
     remote.extension = remote.nunchuk = false;
     remote.rumble = false;
@@ -1099,6 +1115,8 @@ void ServiceWiimoteHid() {
             if (!remote->hid) Open(*remote);
     }
     for (auto& remote : driver.remotes) ServiceRemote(*remote, now);
+    for (auto& remote : driver.remotes)
+        if (remote->waiting_player && remote->ready && !remote->virtual_id) AttachVirtual(*remote);
     UpdateBluetoothSearch(driver, now);
 }
 

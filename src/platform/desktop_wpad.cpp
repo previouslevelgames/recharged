@@ -87,6 +87,9 @@ struct State {
     bool event_memory_failed{};
     std::unique_ptr<Device> keyboard;
     std::array<std::unique_ptr<Device>, 4> pads;
+    // Pads outside the lineup that found no free player, each logged once;
+    // they join when a player is free.
+    std::vector<SDL_JoystickID> waiting_pads;
     // Gyro pointer pads' motion by SDL instance, fed by the event watch.
     std::map<SDL_JoystickID, mscharged::platform::GyroMotion> gyro_motion;
     // Height over width of the presented picture, for the gyro pointer.
@@ -790,6 +793,9 @@ void ServiceDesktopWpad() {
         SDL_JoystickID* ids = SDL_GetGamepads(&count);
         if (!ids) throw std::runtime_error(SDL_GetError());
         struct IDs { SDL_JoystickID* p; ~IDs() { SDL_free(p); } } owned{ids};
+        std::erase_if(state.waiting_pads,
+                      [&](SDL_JoystickID id) { return std::find(ids, ids + count, id) == ids + count; });
+        int free_players = -1;
         for (int n = 0; n < count; ++n) {
             bool known = state.keyboard && ids[n] == state.keyboard->virtual_id;
             for (const auto& pad : state.pads) if (pad)
@@ -813,10 +819,26 @@ void ServiceDesktopWpad() {
                     }
             };
             take(true);
-            if (!slot && state.settings.gamepad_players && state.settings.free_gamepads) take(false);
+            if (!slot && state.settings.gamepad_players && state.settings.free_gamepads) {
+                // Only while a player is free: Wii Remotes and keyboard & mouse
+                // hold players too, and an adapter may list a pad for every
+                // port, empty or not (#223).
+                if (free_players < 0) free_players = mscharged::platform::NativeWpadFreePlayers();
+                if (free_players > 0) take(false);
+                if (slot) {
+                    --free_players;
+                    std::erase(state.waiting_pads, ids[n]);
+                } else if (std::find(state.waiting_pads.begin(), state.waiting_pads.end(), ids[n]) ==
+                           state.waiting_pads.end()) {
+                    state.waiting_pads.push_back(ids[n]);
+                    const char* name = SDL_GetGamepadNameForID(ids[n]);
+                    SDL_Log("Gamepad %s (%04x:%04x) connected: every player is taken, it joins when one is free",
+                        name ? name : "controller", vendor, product);
+                }
+            }
             // Every player has its pad: the others stay closed (opening them
             // here would open and close them again at every service).
-            if (!slot) break;
+            if (!slot) continue;
             auto* input = SDL_OpenGamepad(ids[n]);
             if (!input) continue;
             const char* name = SDL_GetGamepadName(input);
@@ -1208,6 +1230,7 @@ void ShutdownDesktopWpad() {
     if (state.settings.mouse_player_channel >= 0) SetNativeWpadMousePlayer(-1, nullptr, false, false);
     Retire(state.keyboard);
     for (auto& pad : state.pads) Retire(pad);
+    state.waiting_pads.clear();
     state.capture_slot = state.quiet_slot = -1;
     state.capture_held.clear();
     state.capture_known = false;
