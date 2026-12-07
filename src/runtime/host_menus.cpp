@@ -1,6 +1,7 @@
 #include "runtime/host_menus.h"
 
 #include "bootstrap/texts.h"
+#include "platform/name_glyphs.h"
 #include "platform/session_log.h"
 
 #include <aurora/imgui.h>
@@ -691,6 +692,13 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
     if (menu_.fe_height > 0.0f) feHeight_ = menu_.fe_height;
     if (menu_.fe_width > 0.0f) feWidth_ = menu_.fe_width;
     const int scene = menu_.menu;
+    // The pause menu's title and buttons are the game's texts in its language:
+    // characters the shipped font lacks (Japanese, Korean) come from the
+    // system's fonts.
+    if (scene == CHARGED_MENU_PAUSE) {
+        platform::NoteNameGlyphs(menu_.title);
+        for (const ChargedMenuSnapshot::Button& button : menu_.buttons) platform::NoteNameGlyphs(button.label);
+    }
 
     // Each player's hand as the game drew it, around its pointer (the A
     // included), for the hand at the mouse: wherever the game draws it.

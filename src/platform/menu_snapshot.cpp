@@ -93,11 +93,17 @@ void CopyUtf8(const unsigned short* text, char* out, std::size_t size)
     out[at] = '\0';
 }
 
-// The text `name` on a component's slide `slide`, or null.
-TLTextInstance* TextOf(TLInstance* component, const char* slide, const char* name)
+// The text `name` on a component's slide `slide`, or null. Through the
+// component's slides, as the game's own finding on a component does
+// (FEFindInstance): a component instance's own children (what FEFinder's Find
+// looks through for a plain TLInstance) are none, so its texts (the pause
+// menu's buttons, a challenge's OBJECTIVE among them) were never found.
+TLTextInstance* TextOf(TLComponentInstance* component, const char* slide, const char* name)
 {
     if (!component) return nullptr;
-    return FEFinder<TLTextInstance, 3>::Find(component, InlineHasher(slide), InlineHasher(name));
+    auto* text = static_cast<TLInstance*>(
+        FEFindInstance(component, InlineHasher(slide), InlineHasher(name), 0, 0, 0, 0));
+    return text && text->GetType() == TLAT_TEXT ? static_cast<TLTextInstance*>(text) : nullptr;
 }
 
 // Recharged's menus (F1, HOME, the prompts, an online match's menu) have the
