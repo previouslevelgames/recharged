@@ -451,7 +451,14 @@ std::optional<CompetitiveHost::RankedStandings> CompetitiveHost::CurrentRanked()
     if (!ranked_on_ || !ranked_) return std::nullopt;
     // Asked before the draft named the opponent: the player's own meanwhile.
     if (ranked_->opponent != ranked_opponent_)
-        return RankedStandings{0, ranked_->own, {}, ranked_->own_country, {}, ranked_->own_avatar, {}};
+    {
+        RankedStandings own;
+        own.own = ranked_->own;
+        own.own_country = ranked_->own_country;
+        own.own_avatar = ranked_->own_avatar;
+        own.own_name = ranked_->own_name;
+        return own;
+    }
     return ranked_;
 }
 
@@ -959,19 +966,26 @@ void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point 
         ++ranked_asks_;
         next_ranked_ = now + kRankedAgain;
     }
-    RankedStandings standings{opponent, {}, {}, {}, {}, {}, {}};
+    RankedStandings standings;
+    standings.opponent = opponent;
     bool both = true;
     try
     {
-        for (auto [profile, standing, country, avatar] :
-             {std::tuple{own, &standings.own, &standings.own_country, &standings.own_avatar},
-              std::tuple{opponent, &standings.theirs, &standings.their_country, &standings.their_avatar}})
-            if (profile)
-            {
-                auto found = api.WfcStanding(profile, country, avatar);
-                both = both && found;
-                if (found) *standing = std::move(*found);
-            }
+        // Each player's, as the server knows them now.
+        const auto ask = [&](unsigned profile) {
+            WfcPlayer player = profile ? api.WfcStanding(profile) : WfcPlayer{};
+            both = both && (!profile || player.standing);
+            return player;
+        };
+        WfcPlayer mine = ask(own), theirs = ask(opponent);
+        standings.own = mine.standing.value_or(MarioStrikersStanding{});
+        standings.own_country = std::move(mine.country);
+        standings.own_avatar = std::move(mine.avatar_url);
+        standings.own_name = std::move(mine.name);
+        standings.theirs = theirs.standing.value_or(MarioStrikersStanding{});
+        standings.their_country = std::move(theirs.country);
+        standings.their_avatar = std::move(theirs.avatar_url);
+        standings.their_name = std::move(theirs.name);
     }
     catch (const ProfileError& e)
     {

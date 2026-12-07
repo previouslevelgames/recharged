@@ -80,6 +80,18 @@ struct MarioStrikersStanding
     std::string RankShown() const;
 };
 
+// Whoever a WFC profile plays for, as RANKED's rows show them
+// (ProfileService::WfcStanding).
+struct WfcPlayer
+{
+    // Their standing on mariostrikers.gg: none without one, and until the
+    // server's site answered.
+    std::optional<MarioStrikersStanding> standing;
+    std::string country;    // their flag (two capital letters); empty for none (and servers before 1.3.24)
+    std::string avatar_url; // their Discord picture; empty without Discord
+    std::string name;       // their Discord username; empty without Discord (and servers before 1.3.28)
+};
+
 // A RANKED ticket (servers from 1.3.17): the server's signature of the
 // player's own ELO, which their RANKED draft entry carries
 // (platform/ranked_ticket.h), and the server's key that checks it.
@@ -890,15 +902,9 @@ public:
     // spaces, a part of the name and typos; as the lists show them, the best
     // matches first; at most 20 (servers from 1.3.8; 404 before).
     std::vector<ProfilePlayer> FindPlayers(const std::string& name);
-    // The mariostrikers.gg standing of whoever the WFC profile `profile_id`
-    // plays for: none for a player without one, and until the server's site
-    // answered (servers from 1.3.9; 404 before). `country`, if given, gets
-    // that player's flag (two capital letters; empty for none and from
-    // servers before 1.3.24). `avatar_url`, if given, gets their Discord
-    // picture (URL; empty without Discord, and from servers that don't send
-    // it).
-    std::optional<MarioStrikersStanding> WfcStanding(unsigned profile_id, std::string* country = nullptr,
-                                                     std::string* avatar_url = nullptr);
+    // Whoever the WFC profile `profile_id` plays for, as RANKED's rows show
+    // them (servers from 1.3.9; 404 before).
+    WfcPlayer WfcStanding(unsigned profile_id);
     // One of the signed-in player's own WFC profiles: its standing as
     // WfcStanding, and its RANKED ticket once the server's site answered for
     // the player (none before, and from servers before 1.3.17).

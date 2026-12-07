@@ -202,13 +202,15 @@ public:
     // On the game's thread after Observe: outside a set while the game is in
     // RANKED, the opponent (their WFC profile in the draft, 0 before it) and
     // the players' standings on mariostrikers.gg, flags and Discord pictures
-    // (as SetStatus's), once the server answered; none before or without.
+    // (as SetStatus's) and Discord usernames, once the server answered; none
+    // before or without.
     struct RankedStandings
     {
         unsigned opponent = 0;
         MarioStrikersStanding own, theirs;
         std::string own_country, their_country;
         std::string own_avatar, their_avatar;
+        std::string own_name, their_name;
         bool operator==(const RankedStandings&) const = default;
     };
     std::optional<RankedStandings> CurrentRanked();

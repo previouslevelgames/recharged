@@ -417,8 +417,9 @@ void Requests()
          R"({"mariostrikers":{"rank":"Unranked","tier":"Unranked","elo":500,"placement":{"played":1,"required":5},)"
          R"("season_reward":{"number":0,"name":"Unranked","wins":0,"required":5},)"
          R"("title":"MSL WORLD","title_style":"msl-world"},"country":"IT",)"
-         R"("avatar_url":"https://cdn.discordapp.com/avatars/1/a.png"})"},
-        {"GET /api/v1/wfc/1000000006/mariostrikers", 200, R"({"mariostrikers":null,"country":null,"avatar_url":null})"},
+         R"("avatar_url":"https://cdn.discordapp.com/avatars/1/a.png","name":"Kiki"})"},
+        {"GET /api/v1/wfc/1000000006/mariostrikers", 200,
+         R"({"mariostrikers":null,"country":null,"avatar_url":null,"name":null})"},
         // The player's own profile: with its RANKED ticket (1.3.17); none
         // while the site has not answered, and none of a broken one.
         {"GET /api/v1/wfc/1000000007/mariostrikers", 200,
@@ -572,15 +573,17 @@ void Requests()
               && miis[0].friend_code == "3789-5712-2052"
               && miis[0].status == "matchmaking" && miis[0].last_online == 1793000000 && miis[0].is_friend);
         CHECK(api.RemoveMiiFriend(1000000004).empty());
-        // A RANKED opponent's standing by their WFC profile, with their flag
-        // and Discord picture; none for nobody.
-        std::string country, avatar;
-        const auto standing = api.WfcStanding(1000000005, &country, &avatar);
+        // A RANKED opponent by their WFC profile: their standing, flag,
+        // Discord picture and name; none for nobody.
+        const auto kiki = api.WfcStanding(1000000005);
+        const auto& standing = kiki.standing;
         CHECK(standing && standing->rank == "Unranked" && standing->elo == 500 && standing->title == "MSL WORLD"
               && standing->title_style == "msl-world" && standing->RankShown() == "Unranked (1/5)"
-              && country == "IT" && avatar == "https://cdn.discordapp.com/avatars/1/a.png");
+              && kiki.country == "IT" && kiki.avatar_url == "https://cdn.discordapp.com/avatars/1/a.png"
+              && kiki.name == "Kiki");
         CHECK((standing->season_reward == MarioStrikersSeasonReward{0, "Unranked", 0, 5}));
-        CHECK(!api.WfcStanding(1000000006, &country, &avatar) && country.empty() && avatar.empty());
+        const auto nobody = api.WfcStanding(1000000006);
+        CHECK(!nobody.standing && nobody.country.empty() && nobody.avatar_url.empty() && nobody.name.empty());
         auto own = api.WfcOwnStanding(1000000007);
         CHECK(!own.standing && own.ticket && own.ticket->ticket == std::string(76, 'T')
               && own.ticket->key == std::string(32, 'K') && !own.needs_site_profile

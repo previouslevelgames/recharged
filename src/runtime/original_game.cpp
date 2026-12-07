@@ -2428,6 +2428,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 std::optional<std::pair<std::u16string,std::u16string>> names;
                 if(set) names.emplace(mscharged::platform::ScreenName(competitive->PlayerName()),
                     mscharged::platform::ScreenName(set->opponent));
+                // RANKED's: the players by their Discord usernames, once known.
+                else if(const auto ranked=competitive->CurrentRanked(); ranked && configureRankedOpponent)
+                    names.emplace(mscharged::platform::ScreenName(ranked->own_name),
+                        mscharged::platform::ScreenName(ranked->their_name));
                 if(names!=namesGiven) {
                     const auto units=[](const std::u16string& name) {
                         return name.empty() ? nullptr : reinterpret_cast<const unsigned short*>(name.c_str());

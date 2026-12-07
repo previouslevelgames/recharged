@@ -23,13 +23,15 @@
 // The game shows its players by their Mii names (10 characters, also what
 // the network carries). During a set, its two players' rows on the RANKED
 // search and draft screen show their profile names instead
-// (charged_configure_display_names, tweak patch 0059), made to fit the row.
+// (charged_configure_display_names, tweak patch 0059), made to fit the row;
+// RANKED's outside a set show the players' Discord usernames, the opponent's
+// once the draft has their WFC profile.
 // A set is unranked: in place of RANKED's rank and record the rows show the
 // players' rank and title on mariostrikers.gg, the community's site for rated
 // play (charged_configure_display_standings), or nothing. So do RANKED's rows
 // outside a set (charged_configure_ranked_opponent): this player's from the
-// search on, the opponent's once the draft has their WFC profile; their names
-// stay the Miis'. Nothing sent changes. Both show the players' flags after
+// search on, the opponent's once the draft has their WFC profile. Nothing
+// sent changes. Both show the players' flags after
 // their names, as Recharged's menus do (charged_configure_display_flags, tweak
 // patch 0119).
 //
@@ -1026,10 +1028,10 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_dwc_rep
     DWC_SetReportLevel(sDwcReport);
 }
 
-// Host entry, between frames: the set's players' profile names (UTF-16, at
-// most 32 units, the characters the game's screens can show): this player's
-// and the opponent's; null or empty for a player who keeps the Mii name. Both
-// null: none (the set ended).
+// Host entry, between frames: the set's players' profile names, or outside a
+// set RANKED's (UTF-16, at most 32 units, the characters the game's screens
+// can show): this player's and the opponent's; null or empty for a player who
+// keeps the Mii name. Both null: none (the set or RANKED ended).
 extern "C" __attribute__((visibility("default"))) void charged_configure_display_names(const unsigned short* own,
                                                                                        const unsigned short* opponent)
 {
@@ -1165,12 +1167,12 @@ extern "C" bool mscharged_competitive_row_picture(const unsigned short* mii_name
 }
 
 // Match stats (match_stats.cpp): the set's players' profile names on the sides
-// they play, home first; false outside a set's online match or before its
-// sides are set.
+// they play, home first; false outside a set's online match (RANKED's names
+// are for its rows alone) or before its sides are set.
 extern "C" bool mscharged_competitive_side_names(unsigned short (*names)[kNameUnits + 1])
 {
     const short side = LocalSide();
-    if (side < 0 || (!sNames[0][0] && !sNames[1][0])) return false;
+    if (sRanked || side < 0 || (!sNames[0][0] && !sNames[1][0])) return false;
     for (int who = 0; who < 2; ++who)
     {
         unsigned short* to = names[who == 0 ? side : 1 - side];
@@ -1379,13 +1381,13 @@ extern "C" void mscharged_competitive_show_name(void* name, void* rank, void* re
         return;
     }
     // The rows show the players' mariostrikers.gg rank and title (in its
-    // colour there) instead of RANKED's rank and record, or nothing; a set's
-    // also their profile names.
+    // colour there) instead of RANKED's rank and record, or nothing, and the
+    // names the host gave (a set's profile names, RANKED's Discord usernames).
     if (auto* shown = static_cast<TLTextInstance*>(rank); shown && !Show(shown, who, Shown::Rank))
         shown->SetVisible(false);
     if (title && Show(title, who, Shown::Title)) Tint(title, sTitleColours[who]);
     else if (title) title->SetVisible(false);
-    if (set) Show(text, who, Shown::Name);
+    if (sNames[who][0]) Show(text, who, Shown::Name);
     // Its flag after the name it shows now.
     NoteName(text, who);
 }

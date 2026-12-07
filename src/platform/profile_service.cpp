@@ -1124,15 +1124,16 @@ std::vector<ProfilePlayer> ProfileService::FindPlayers(const std::string& name)
     return ParsePlayers(Call("GET", "/api/v1/players/search?q=" + QueryValue(name), nullptr).body["players"]);
 }
 
-std::optional<MarioStrikersStanding> ProfileService::WfcStanding(unsigned profile_id, std::string* country,
-                                                                std::string* avatar_url)
+WfcPlayer ProfileService::WfcStanding(unsigned profile_id)
 {
     const auto answer = Call("GET", "/api/v1/wfc/" + std::to_string(profile_id) + "/mariostrikers", nullptr);
-    if (country) *country = answer.body["country"].Text();
-    if (avatar_url) *avatar_url = answer.body["avatar_url"].Text();
-    const auto standing = ParseMarioStrikers(answer.body["mariostrikers"]);
-    if (standing.Empty()) return std::nullopt;
-    return standing;
+    WfcPlayer player;
+    if (auto standing = ParseMarioStrikers(answer.body["mariostrikers"]); !standing.Empty())
+        player.standing = std::move(standing);
+    player.country = answer.body["country"].Text();
+    player.avatar_url = answer.body["avatar_url"].Text();
+    player.name = answer.body["name"].Text();
+    return player;
 }
 
 OwnStanding ProfileService::WfcOwnStanding(unsigned profile_id)
