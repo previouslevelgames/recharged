@@ -66,6 +66,24 @@ beside the Mii names. While you wait or play,
 your Discord status shows it: waiting for an opponent, or in a set against Bob
 with the score.
 
+## Your rank and title
+
+A Discord player with a profile on mariostrikers.gg sees it on **MY PLAYER
+PROFILE** in the Recharged Game Menu and on the launcher's **Online player
+profile**, as on the site's profile card: the title under the name, in its
+colour and glow, and on the right the MSC 1v1 rank of the season with its
+icon and the ELO (the placement matches played in place of the rank until
+you have one); below, your season reward level of the season with its icon
+and the wins it counts (the placement matches played until you have a rank;
+servers from 1.3.28). Another player's page shows their rank the same way,
+without the season reward level. **Title**
+on both picks your title among those the site lets you pick in Recharged
+(the Free Titles and those you won), each in its look; it changes in
+Recharged, on mariostrikers.gg and on Discord. The pick
+goes with your Discord sign-in: after **Switch profile** or Discord's own
+**Disconnect**, sign in with Discord again first. A title of shame a moderator
+gave you keeps your title until its date. Needs a server from 1.3.28.
+
 ## Challenge a friend
 
 - Challenge a player from the Recharged Game Menu (F1): pick them in the
