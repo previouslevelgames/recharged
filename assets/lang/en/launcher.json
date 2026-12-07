@@ -328,7 +328,8 @@
       "title": "Game language",
       "about": "Menus and on-screen text follow the Wii system language.",
       "text_language": "Text language",
-      "text_language_about": "Automatic uses your computer's language when this version has it, otherwise English. Saved with your settings."
+      "text_language_about": "Automatic uses your computer's language when this version has it, otherwise English. Saved with your settings.",
+      "text_language_about_ios": "Automatic uses your device's language when this version has it, otherwise English. Saved with your settings."
     },
     "saves": {
       "title": "Save data",
@@ -352,6 +353,7 @@
   "graphics": {
     "title": "Graphics",
     "about": "The game's window and what draws it.",
+    "about_ios": "The game's picture and what draws it.",
     "screen": {
       "title": "Screen",
       "about": "How the game opens. The rest of the picture is in the game's OPTIONS > SETTINGS.",

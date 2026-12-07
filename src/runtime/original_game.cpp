@@ -171,6 +171,16 @@ extern "C" bool __OSInitSTM();
 extern "C" void __OSInitSram();
 extern "C" BOOL __OSSyncSram();
 namespace {
+// The game menu's key as the hints show it beside HOME ("F1 / HOME"). None on
+// iOS: HOME opens it there (the touch controls', a controller's Guide).
+std::string PanelKeyLabel([[maybe_unused]] const mscharged::platform::Hotkeys& hotkeys)
+{
+#if defined(MSCHARGED_PLATFORM_IOS)
+    return {};
+#else
+    return mscharged::platform::HotkeyLabel(hotkeys[mscharged::HotkeyPanel]);
+#endif
+}
 // Aurora's FIFO retains every recorded command until a drain; publishing only
 // hands bytes to the worker. Bound that backlog between source frames.
 constexpr std::uint32_t kFifoDrainBytes=64u<<20;
@@ -3579,7 +3589,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             {
                 const auto bluetooth=mscharged::platform::GetWiimoteHidBluetooth();
                 settings.bluetooth=bluetooth.supported;
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(MSCHARGED_PLATFORM_IOS) // iOS apps cannot reach Wii Remotes
                 settings.bluetooth_system=true;
 #endif
                 settings.bluetooth_adapter=bluetooth.adapter;
@@ -3646,6 +3656,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             std::function<void(mscharged::Settings&)> save;
             switch(change.setting) {
             case GameSetting::Fullscreen:
+#if defined(MSCHARGED_PLATFORM_IOS)
+                // The window is the whole screen already (also from a
+                // keyboard's fullscreen key); SDL's fullscreen would pin the
+                // picture to the orientation it starts in.
+                break;
+#else
                 if(SDL_SetWindowFullscreen(host.window,on)) {
                     if(on) mscharged::runtime::PlaceFullscreenWindow(host.window);
                     mscharged::runtime::LockWindowShape(host.window,!on && !stretch && !widerOn,aspectWidth,
@@ -3656,6 +3672,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 launch.settings.fullscreen=on;
                 save=[on](mscharged::Settings& s) { s.fullscreen=on; };
                 break;
+#endif
             case GameSetting::Picture: {
                 // As the stretch hotkey: the wider view when set up, else stretching.
                 widerOn=widerView && change.value==2;
@@ -4520,7 +4537,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 mscharged::platform::SessionLogLine("Menus: "+std::to_string(launch.discord_friends.size())
                     +" Discord friends from the launcher");
             if(launch.settings.panel_hint) {
-                const std::string key=mscharged::platform::HotkeyLabel(hotkeys[mscharged::HotkeyPanel]);
+                const std::string key=PanelKeyLabel(hotkeys);
                 const bool none=key.empty();
                 panelHint=mscharged::runtime::HostOverlay::Hint{
                     none ? std::vector<std::string>{"HOME"} : std::vector<std::string>{key,"HOME"},
@@ -5896,7 +5913,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(news && !playing && onMainMenu && hostMenus) {
                     std::string hint;
                     if(menuInput) {
-                        const std::string key=mscharged::platform::HotkeyLabel(hotkeys[mscharged::HotkeyPanel]);
+                        const std::string key=PanelKeyLabel(hotkeys);
                         const bool none=key.empty();
                         hint=texts::T("menus.status.friends_hint",{{"keys",none ? std::string("HOME") : key+" / HOME"}});
                     }
@@ -5980,7 +5997,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     const auto words=describeRequest(*asked,now);
                     std::string hint;
                     if(menuInput) {
-                        const std::string key=mscharged::platform::HotkeyLabel(hotkeys[mscharged::HotkeyPanel]);
+                        const std::string key=PanelKeyLabel(hotkeys);
                         const bool none=key.empty();
                         hint=mscharged::texts::T("menus.status.cancel_hint",
                             {{"keys",none ? std::string("HOME") : key+" / HOME"}});

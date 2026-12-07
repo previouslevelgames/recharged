@@ -35,6 +35,9 @@ The files are JSON in i18next's v4 layout, which translation tools read
    by the [CLDR plural rules](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html)).
 5. Texts in capitals in English (titles, buttons) are capitals in the game's
    look: write them in capitals too.
+6. A key ending in `_ios` is the iPhone and iPad wording of the key without
+   it ("Tap" for "Click", "this device" for "this computer"): translate it
+   too, or the English one shows there.
 
 Recharged shows a new folder at its next start. It follows the PC's
 language by default; the launcher's Game page sets another

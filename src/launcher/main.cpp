@@ -128,19 +128,6 @@
 namespace fs = std::filesystem;
 using namespace mscharged;
 
-// Words of the texts that differ on a touch screen (iOS): what a finger does,
-// and what the device is called.
-#if defined(MSCHARGED_PLATFORM_IOS)
-#define LAUNCHER_CLICK "Tap"
-#define LAUNCHER_CLICK_LOWER "tap"
-#define LAUNCHER_THIS_MACHINE "this device"
-#define LAUNCHER_THIS_MACHINE_TITLE "This device"
-#else
-#define LAUNCHER_CLICK "Click"
-#define LAUNCHER_CLICK_LOWER "click"
-#define LAUNCHER_THIS_MACHINE "this computer"
-#define LAUNCHER_THIS_MACHINE_TITLE "This computer"
-#endif
 using namespace mscharged::launcher;
 
 namespace
@@ -4475,11 +4462,7 @@ private:
         const float pad = left + Dp(24);
         // The name in plain text: the logo itself is on the Play and About pages.
         float y = inset_top_ + Dp(30);
-#if defined(MSCHARGED_PLATFORM_IOS)
-        DrawTracked(draw, fonts.caption, {pad, y}, Col(color::muted), texts::T("launcher.sidebar.overline_ios"), Dp(2.4f));
-#else
         DrawTracked(draw, fonts.caption, {pad, y}, Col(color::muted), texts::T("launcher.sidebar.overline"), Dp(2.4f));
-#endif
         y += FontSize(fonts.caption) + Dp(2);
         DrawLabel(draw, fonts.title, {pad, y}, IM_COL32_WHITE, "RECHARGED");
         y += FontSize(fonts.title) + Dp(4);
@@ -4688,11 +4671,7 @@ private:
         // two lines where one does not fit (broken at the first space after
         // the game).
         const std::string game = "Mario Strikers Charged";
-#if defined(MSCHARGED_PLATFORM_IOS)
-        const std::string tagline = texts::T("launcher.play.tagline_ios", {{"game", game}});
-#else
         const std::string tagline = texts::T("launcher.play.tagline", {{"game", game}});
-#endif
         const std::size_t game_at = tagline.find(game);
         const bool named = game_at != std::string::npos;
         const std::string before = named ? tagline.substr(0, game_at) : tagline;
@@ -6896,10 +6875,12 @@ private:
         ImGui::SetCursorScreenPos(top);
         ImGui::Dummy({width, height});
         ImGui::Dummy({0, Dp(2)});
+#if !defined(MSCHARGED_PLATFORM_IOS) // no other game folder to import from: iOS has no folder dialog
         const char* import = texts::T("match_setup.profile_page.import.link");
         const float link = GhostWidth(import, Icon::Copy);
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (width - link) * 0.5f));
         if (GhostButton("profile_import", import, {link, Dp(34)}, config_ok_, Icon::Copy)) profile_import_prompt_ = true;
+#endif
     }
 
     // ------------------------------------------------------- profile maker
@@ -9163,7 +9144,12 @@ private:
             ImGui::PushFont(fonts.body);
             ImGui::PushStyleColor(ImGuiCol_Text, color::muted);
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + right - button_w - Dp(24));
-            ImGui::TextUnformatted(texts::T("match_setup.rules.about", {{"key", "F1"}}).c_str());
+#if defined(MSCHARGED_PLATFORM_IOS)
+            constexpr const char* menu_key = "HOME"; // the touch controls', a controller's Guide
+#else
+            constexpr const char* menu_key = "F1";
+#endif
+            ImGui::TextUnformatted(texts::T("match_setup.rules.about", {{"key", menu_key}}).c_str());
             ImGui::PopTextWrapPos();
             ImGui::PopStyleColor();
             ImGui::PopFont();
@@ -12671,17 +12657,15 @@ private:
 
     void ControlsMain()
     {
-#if defined(MSCHARGED_PLATFORM_IOS)
-        // iOS: apps cannot reach Wii Remotes (Bluetooth Classic HID).
-        PageHeader(texts::T("settings.controls.title"), texts::T("settings.controls.about_ios"));
-#else
         PageHeader(texts::T("settings.controls.title"), texts::T("settings.controls.about"));
-#endif
         PlayersCard();
 #if defined(MSCHARGED_PLATFORM_IOS)
+        // Touch controls in place of the hotkeys, which want a keyboard with
+        // F keys (HOME opens the game menu).
         TouchControlsCard();
-#endif
+#else
         HotkeysCard();
+#endif
 
         BeginCard("##controller", texts::T("settings.controls.test.title"), texts::T("settings.controls.test.about"),
                   Icon::Gamepad);
@@ -14473,14 +14457,8 @@ private:
                   Icon::Sliders);
         if (BeginRows("##mods_rows"))
         {
-#if defined(MSCHARGED_PLATFORM_IOS)
-            // No drag and drop into the app: the Files app puts packs in the folder.
-            Row(texts::T("settings.gameplay.mods.texture_packs.name"),
-                texts::T("settings.gameplay.mods.texture_packs.about_ios"));
-#else
             Row(texts::T("settings.gameplay.mods.texture_packs.name"),
                 texts::T("settings.gameplay.mods.texture_packs.about"));
-#endif
             if (Toggle("##texture_packs", &draft_.texture_packs)) dirty_ = true;
             EndRows();
         }
@@ -14871,13 +14849,8 @@ private:
         }
         EndCard();
 
-#if defined(MSCHARGED_PLATFORM_IOS)
-        BeginCard("##updates", texts::T("settings.advanced.updates.title"),
-                  texts::T("settings.advanced.updates.about_ios"), Icon::Download);
-#else
         BeginCard("##updates", texts::T("settings.advanced.updates.title"), texts::T("settings.advanced.updates.about"),
                   Icon::Download);
-#endif
         if (BeginRows("##update_rows"))
         {
             Row(texts::T("settings.advanced.updates.status"), UpdateSummary().c_str());
@@ -14992,11 +14965,7 @@ private:
         const char* game = "Mario Strikers Charged";
         DrawLabel(draw, fonts.heading, {x, y}, Col(color::text), game);
         DrawLabel(draw, fonts.heading, {x + TextSize(fonts.heading, game).x, y}, Col(color::text, 0.72f),
-#if defined(MSCHARGED_PLATFORM_IOS)
-                  texts::T("settings.about.natively_ios"));
-#else
                   texts::T("settings.about.natively"));
-#endif
 
         ImGui::SetCursorScreenPos(pos);
         ImGui::Dummy({width, height});

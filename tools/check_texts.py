@@ -7,6 +7,9 @@
 - Every translation's file parses, holds only texts (strings in nested
   objects) and only IDs English has, and each text has the placeholders
   ({{name}}) of its English text.
+- An English text whose ID ends in _ios (the iPhone and iPad wording, which
+  stands in for the text without _ios there: src/bootstrap/texts.cpp) has that
+  text, with the same placeholders.
 English texts no code names are listed as a note (IDs from tables, such as a
 setting's choices, are built at run time and not seen here).
 
@@ -19,6 +22,7 @@ import sys
 from pathlib import Path
 
 PLURAL = ("zero", "one", "two", "few", "many", "other")
+DEVICE = "_ios"
 PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 # T("id"...) or Count("id"...), also texts::T, not part of a longer name.
 CALL = re.compile(r'(?<![A-Za-z0-9_])(T|Count)\(\s*"([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)"')
@@ -72,6 +76,15 @@ def main():
     if not english:
         problems.append("assets/lang/en has no texts")
     english_bases = {base(id_) for id_ in english}
+    for id_, text in english.items():
+        if not id_.endswith(DEVICE):
+            continue
+        general = id_[: -len(DEVICE)]
+        where = f"assets/lang/en: {id_}"
+        if general not in english:
+            problems.append(f"{where}: no {general} for it to stand in for")
+        elif placeholders(text) != placeholders(english[general]):
+            problems.append(f"{where}: its placeholders differ from {general}'s")
 
     used = set()
     for path in sorted((source / "src").rglob("*")):
@@ -107,6 +120,8 @@ def main():
             if extra:
                 problems.append(f"{where}: has unknown {', '.join('{{' + p + '}}' for p in sorted(extra))}")
 
+    # An iOS wording is used where the text it stands in for is.
+    used |= {id_ for id_ in english if id_.endswith(DEVICE) and id_[: -len(DEVICE)] in used}
     unused = sorted(b for b in english_bases if b not in used)
     if unused:
         print(f"note: {len(unused)} English texts no code names directly (tables build these IDs)")

@@ -79,8 +79,8 @@ Then press **Play**.
   touch controls as player 1 with a controller as player 2, choose *Touch
   screen* for player 1 on the **Controls** page.
 - **Rumble**: on an iPhone, the game's rumble and a light tap on each press
-  are felt in the phone (iPads have no Taptic Engine). The **Controls**
-  page sets the rumble's strength.
+  are felt in the phone (iPads have no Taptic Engine). **OPTIONS** in the
+  Recharged Game Menu sets the rumble and its strength.
 - **Leaving**: tap the small cross at the top left and confirm
   *Quit the game?*. The game shuts down like a Wii does, and the app closes:
   open it again to come back to the launcher.
@@ -99,7 +99,7 @@ the Files app.
 somewhere else first if you want to keep your saves.
 
 **Texture packs**: put the pack's folder into `texture_packs` with the Files
-app; **Open** on the **Gameplay** page shows that folder.
+app; **Open** on the **Extras** page shows that folder.
 
 ## 7. Updates
 
