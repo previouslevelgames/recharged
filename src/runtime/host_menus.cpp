@@ -1137,7 +1137,11 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
     }
     const bool backPressed = in.back || (in.click && under == 0);
     const bool resumePressed = pauseUnder && (in.resume || (in.click && under == 1));
-    const bool closePressed = !pauseUnder && in.click && under == 1;
+    // An online match's MATCH menu (nothing paused under it): the pause
+    // button that opened it closes it again, as its CONTINUE does. A question
+    // on top waits for its answer.
+    const bool matchMenu = pages_.front().id == ui::PageId::Match && page.id != ui::PageId::Prompt;
+    const bool closePressed = !pauseUnder && ((in.click && under == 1) || (matchMenu && in.resume));
     // Another category: - and +, or a click.
     if (!categories.empty() && (in.previous || in.next) && category < 0) {
         const int count = int(categories.size());
