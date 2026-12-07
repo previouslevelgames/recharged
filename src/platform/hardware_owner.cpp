@@ -182,8 +182,11 @@ void LogControllers(int gamepads, int wanted, long long milliseconds) {
 #else
             const char* type = SDL_GetGamepadStringForType(SDL_GetGamepadTypeForID(ids[n]));
 #endif
-            SDL_Log("  %s (%04x:%04x): %s", name ? name : "unnamed", vendor, product,
-                IsWiiDevice(vendor, product) ? "Wii device (own driver)" : type ? type : "gamepad");
+            const char* what = IsWiiDevice(vendor, product) ? "Wii device (own driver)"
+                : mscharged::platform::GamepadPortMayBeEmpty(vendor, product)
+                    ? "adapter port, a gamepad once a button is pressed on it"
+                    : type ? type : "gamepad";
+            SDL_Log("  %s (%04x:%04x): %s", name ? name : "unnamed", vendor, product, what);
         }
         SDL_free(ids);
     }
@@ -202,6 +205,7 @@ void LogControllers(int gamepads, int wanted, long long milliseconds) {
 
 // Standard gamepads (not Wii devices) connected now; waits up to 1.5 s for
 // `wanted` of them, since some systems announce controllers asynchronously.
+// An adapter port that may be empty is not one until a button is pressed on it.
 int ConnectedGamepads(int wanted) {
     SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_HIDAPI_WII, "0", SDL_HINT_DEFAULT);
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return 0;
@@ -212,8 +216,10 @@ int ConnectedGamepads(int wanted) {
         count = 0;
         int total = 0;
         if (SDL_JoystickID* ids = SDL_GetGamepads(&total)) {
-            for (int n = 0; n < total; ++n)
-                if (!IsWiiDevice(SDL_GetGamepadVendorForID(ids[n]), SDL_GetGamepadProductForID(ids[n]))) ++count;
+            for (int n = 0; n < total; ++n) {
+                const auto vendor = SDL_GetGamepadVendorForID(ids[n]), product = SDL_GetGamepadProductForID(ids[n]);
+                count += !IsWiiDevice(vendor, product) && !mscharged::platform::GamepadPortMayBeEmpty(vendor, product);
+            }
             SDL_free(ids);
         }
         if (count >= wanted || std::chrono::steady_clock::now() >= deadline) break;

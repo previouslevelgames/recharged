@@ -80,11 +80,12 @@ template<class F> void Until(F fn, const char* message, int seconds = 2) {
 struct GenericPad {
     SDL_JoystickID id{};
     SDL_Joystick* joystick{};
-    GenericPad() {
+    explicit GenericPad(Uint16 vendor = 0x1234, Uint16 product = 0x4321,
+                        const char* name = "Generated desktop controller for raw profile gate") {
         SDL_VirtualJoystickDesc d; SDL_INIT_INTERFACE(&d);
         d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
-        d.vendor_id = 0x1234; d.product_id = 0x4321;
-        d.name = "Generated desktop controller for raw profile gate";
+        d.vendor_id = vendor; d.product_id = product;
+        d.name = name;
         d.naxes = SDL_GAMEPAD_AXIS_COUNT; d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
         d.button_mask = (1u << SDL_GAMEPAD_BUTTON_COUNT) - 1;
         d.axis_mask = (1u << SDL_GAMEPAD_AXIS_COUNT) - 1;
@@ -1217,6 +1218,62 @@ void FullPlayersCycle(bool keyboard) {
     WPADShutdown();
     SetNativeWpadReservedChannels(0);
 }
+// #223: a GameCube adapter in PC mode lists all four ports, used or empty.
+// With player 1 on a Wii Remote and controllers in ports 1 and 4, those two
+// take players 2 and 3 in the order they are used, as the next free players
+// or the lineup's gamepads 1 and 2; ports 2 and 3 take none, and the press
+// that makes a port a gamepad does not reach the game.
+void AdapterPortsCycle(bool lineup) {
+    using namespace mscharged::platform;
+    ConfigureWpadSDL({0,3,false,false});
+    DesktopWpadSettings settings{};
+    settings.gamepads = settings.gamepad_players = true;
+    settings.free_gamepads = !lineup;
+    settings.gamepad_channels = lineup ? std::array<int, 4>{1, 2, -1, -1} : std::array<int, 4>{-1, -1, -1, -1};
+    SetNativeWpadReservedChannels(lineup ? 0b111 : 0b1);
+    InitializeDesktopWpad(window, settings);
+    WPADInit();
+    Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    WPADDeviceType type{};
+    const auto connected = [&](int port) { return WPADProbe(port, &type) == WPAD_ERR_OK; };
+    const auto gamepads = [] {
+        int open = 0;
+        for (const auto& pad : DesktopGamepads()) open += pad.connected;
+        return open;
+    };
+    {
+        WiiRemote remote;
+        SetNativeWpadFixedChannel(remote.id, 0);
+        Until([&] { return connected(0); }, "The Wii Remote did not connect as player 1");
+        Check(GamepadPortMayBeEmpty(0x0079, 0x1844) && !GamepadPortMayBeEmpty(0x045e, 0x028e),
+              "Adapter ports are not told from other controllers");
+        std::vector<std::unique_ptr<GenericPad>> ports;
+        for (int n = 0; n != 4; ++n)
+            ports.push_back(std::make_unique<GenericPad>(0x0079, 0x1844, "Nintendo GameCube Controller"));
+        for (int n = 0; n != 20; ++n) { Service(); SDL_Delay(2); }
+        Check(gamepads() == 0 && !connected(1) && !connected(2) && !connected(3),
+              "An adapter port took a player before it was used");
+        const auto use = [&](GenericPad& port, int player) {
+            SDL_SetJoystickVirtualButton(port.joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
+            Until([&] { return connected(player); }, "A used adapter port did not take the next player");
+            for (int n = 0; n != 5; ++n) { Service(); SDL_Delay(2); }
+            Check(Report(player).button == 0, "The press that made a port a gamepad reached the game");
+            SDL_SetJoystickVirtualButton(port.joystick, SDL_GAMEPAD_BUTTON_SOUTH, false);
+            for (int n = 0; n != 5; ++n) { Service(); SDL_Delay(2); }
+            SDL_SetJoystickVirtualButton(port.joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
+            Until([&] { return Report(player).button == WPAD_BUTTON_A; }, "A used adapter port did not play");
+            SDL_SetJoystickVirtualButton(port.joystick, SDL_GAMEPAD_BUTTON_SOUTH, false);
+            Until([&] { return Report(player).button == 0; }, "A used adapter port kept a press");
+        };
+        use(*ports[3], 1);
+        use(*ports[0], 2);
+        for (int n = 0; n != 20; ++n) { Service(); SDL_Delay(2); }
+        Check(gamepads() == 2 && !connected(3), "An unused adapter port took a player");
+    }
+    ShutdownDesktopWpad();
+    WPADShutdown();
+    SetNativeWpadReservedChannels(0);
+}
 // The game's PLAYERS page changes the players while the game runs
 // (SetDesktopPlayers): keyboard & mouse and a gamepad swap players, keyboard
 // & mouse stop playing, and a gamepad without a player sits out (still open,
@@ -2254,6 +2311,8 @@ int main() {
         FreeGamepadCycle();
         FullPlayersCycle(false);
         FullPlayersCycle(true);
+        AdapterPortsCycle(false);
+        AdapterPortsCycle(true);
         LivePlayersCycle();
         MouseKeysCycle();
         PanelHoldCycle();

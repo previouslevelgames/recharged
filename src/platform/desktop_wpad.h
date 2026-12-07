@@ -137,6 +137,10 @@ struct DesktopGamepad {
     int battery = -1;  // percent, on battery (a wired pad, or none known: -1)
 };
 std::array<DesktopGamepad, 4> DesktopGamepads();
+// GameCube controller adapters in PC mode (0079:1843/1844/1846) cannot tell
+// which ports have a controller in them, so SDL lists a gamepad for all four.
+// Such a port is a controller only once a button is pressed on it (#223).
+bool GamepadPortMayBeEmpty(std::uint16_t vendor, std::uint16_t product);
 // The game's GAMEPAD page of gamepad `slot` shows and tests its sticks and
 // triggers (-1: none; owner thread): until then they press, steer and point
 // nothing (neither the buttons bound to them, nor the Nunchuk stick or the

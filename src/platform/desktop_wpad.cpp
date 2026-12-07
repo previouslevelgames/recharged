@@ -68,6 +68,9 @@ struct Device {
     // The GAMEPAD page tests it (SetDesktopGamepadTest): its sticks and
     // triggers press, steer and point nothing.
     bool tested = false;
+    // An adapter port that joined with a press: it plays nothing until all
+    // its buttons are up, so that press does not reach the game.
+    bool quiet = false;
     Clock::time_point last_service{};
     // This pad's [gamepadN] buttons and sticks.
     mscharged::platform::GamepadProfile profile{mscharged::platform::DefaultGamepadBindings()};
@@ -90,6 +93,11 @@ struct State {
     // Pads outside the lineup that found no free player, each logged once;
     // they join when a player is free.
     std::vector<SDL_JoystickID> waiting_pads;
+    // Adapter ports that may be empty (GamepadPortMayBeEmpty) and are not a
+    // gamepad yet: open, so a press shows that one is used. A used port waits
+    // here for its player.
+    struct IdlePort { SDL_JoystickID id{}; SDL_Gamepad* input{}; bool used{}; };
+    std::vector<IdlePort> idle_ports;
     // Gyro pointer pads' motion by SDL instance, fed by the event watch.
     std::map<SDL_JoystickID, mscharged::platform::GyroMotion> gyro_motion;
     // Height over width of the presented picture, for the gyro pointer.
@@ -233,6 +241,13 @@ void DetachVirtualDevice(Device& device) {
     device.virtual_id = 0;
     device.channel = device.joined = -1;
     Require(SDL_DetachVirtualJoystick(id), "Retire desktop virtual core-Wii device");
+}
+bool AnyButtonHeld(SDL_Gamepad* input, bool triggers) {
+    for (int button = 0; button < SDL_GAMEPAD_BUTTON_COUNT; ++button)
+        if (SDL_GetGamepadButton(input, SDL_GamepadButton(button))) return true;
+    constexpr auto pressed = mscharged::platform::kGamepadTriggerPressed;
+    return triggers && (SDL_GetGamepadAxis(input, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > pressed ||
+                        SDL_GetGamepadAxis(input, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > pressed);
 }
 std::unique_ptr<Device> MakeDevice(SDL_Gamepad* input = nullptr) {
     auto result = std::make_unique<Device>();
@@ -788,6 +803,11 @@ void ServiceDesktopWpad() {
     auto& state = Get();
     SDL_UpdateGamepads();
     for (auto& pad : state.pads) if (pad && !SDL_GamepadConnected(pad->input)) Retire(pad);
+    std::erase_if(state.idle_ports, [](const State::IdlePort& port) {
+        if (SDL_GamepadConnected(port.input)) return false;
+        SDL_CloseGamepad(port.input);
+        return true;
+    });
     if (state.settings.gamepads) {
         int count = 0;
         SDL_JoystickID* ids = SDL_GetGamepads(&count);
@@ -806,6 +826,27 @@ void ServiceDesktopWpad() {
             // a physical Wii extension into a button-only desktop controller.
             const auto vendor = SDL_GetGamepadVendorForID(ids[n]), product = SDL_GetGamepadProductForID(ids[n]);
             if (vendor == 0x057e && (product == 0x0306 || product == 0x0330)) continue;
+            // An adapter port that may be empty becomes a gamepad once a button
+            // is pressed on it; the ports in use then take players in the
+            // order they are used, the empty ones none.
+            State::IdlePort* port = nullptr;
+            if (mscharged::platform::GamepadPortMayBeEmpty(vendor, product)) {
+                auto it = std::find_if(state.idle_ports.begin(), state.idle_ports.end(),
+                                       [&](const State::IdlePort& idle) { return idle.id == ids[n]; });
+                if (it == state.idle_ports.end()) {
+                    SDL_Gamepad* input = SDL_OpenGamepad(ids[n]);
+                    if (!input) continue;
+                    it = state.idle_ports.insert(it, {ids[n], input});
+                }
+                if (!it->used) {
+                    if (!AnyButtonHeld(it->input, false)) continue;
+                    it->used = true;
+                    const char* name = SDL_GetGamepadName(it->input);
+                    SDL_Log("Gamepad %s (%04x:%04x): a button was pressed on this adapter port, it is in use",
+                        name ? name : "controller", vendor, product);
+                }
+                port = &*it;
+            }
             // The lineup's gamepads first, in gamepad order; with free
             // gamepads the others take the lowest free player.
             std::unique_ptr<Device>* slot = nullptr;
@@ -839,8 +880,12 @@ void ServiceDesktopWpad() {
             // Every player has its pad: the others stay closed (opening them
             // here would open and close them again at every service).
             if (!slot) continue;
-            auto* input = SDL_OpenGamepad(ids[n]);
-            if (!input) continue;
+            SDL_Gamepad* input = nullptr;
+            const bool used_port = port != nullptr;
+            if (used_port) {
+                input = port->input;
+                state.idle_ports.erase(state.idle_ports.begin() + (port - state.idle_ports.data()));
+            } else if (!(input = SDL_OpenGamepad(ids[n]))) continue;
             const char* name = SDL_GetGamepadName(input);
             const int channel = state.settings.gamepad_players ? state.settings.gamepad_channels[index] : -1;
             if (state.settings.keyboard_stands_in && channel >= 0 && channel == state.settings.keyboard_channel)
@@ -853,6 +898,7 @@ void ServiceDesktopWpad() {
                     name ? name : "controller", vendor, product);
             try {
                 *slot = MakeDevice(input);
+                (*slot)->quiet = used_port;
                 ApplyPadProfile(state, **slot, index);
                 if (state.settings.gamepad_players) AttachGamepadPlayer(state, **slot, index);
             }
@@ -961,7 +1007,9 @@ void ServiceDesktopWpad() {
     for (std::size_t slot = 0; slot < state.pads.size(); ++slot) {
         auto& pad = state.pads[slot];
         if (!pad || !pad->virtual_id) continue;
-        const bool pad_focused = focused && int(slot) != state.capture_slot && int(slot) != state.quiet_slot;
+        if (pad->quiet && !AnyButtonHeld(pad->input, true)) pad->quiet = false;
+        const bool pad_focused = focused && int(slot) != state.capture_slot && int(slot) != state.quiet_slot &&
+                                 !pad->quiet;
         pad->tested = int(slot) == state.test_slot;
         UpdateStickDirections(*pad, pad_focused);
         std::array<bool, 11> buttons{};
@@ -1086,6 +1134,9 @@ void SetDesktopPlayers(const DesktopWpadSettings& players) {
             mscharged::platform::SetNativeWpadFixedChannel(pad->virtual_id, channel);
         }
     }
+}
+bool GamepadPortMayBeEmpty(std::uint16_t vendor, std::uint16_t product) {
+    return vendor == 0x0079 && (product == 0x1843 || product == 0x1844 || product == 0x1846);
 }
 std::array<DesktopGamepad, 4> DesktopGamepads() {
     std::array<DesktopGamepad, 4> pads{};
@@ -1231,6 +1282,8 @@ void ShutdownDesktopWpad() {
     Retire(state.keyboard);
     for (auto& pad : state.pads) Retire(pad);
     state.waiting_pads.clear();
+    for (const auto& port : state.idle_ports) SDL_CloseGamepad(port.input);
+    state.idle_ports.clear();
     state.capture_slot = state.quiet_slot = -1;
     state.capture_held.clear();
     state.capture_known = false;
