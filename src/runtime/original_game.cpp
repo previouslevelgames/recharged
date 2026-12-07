@@ -2827,6 +2827,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 return game.game_state==1 || game.game_state==5 || game.game_state==6; // kick-off, play, overtime
             });
         }
+        // A match (not the title screen's demo) is played.
+        auto inMatch=[&] {
+            ChargedPresenceSnapshot game{};
+            return presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.in_match && game.mode!=2;
+        };
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
         // The menus' online pages (the player's set, friends online, players
         // available, with their data from the server on a thread of its own
@@ -2924,11 +2929,6 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         bool overlayOpen=false; // the menus show (the online data comes)
         auto setTweaks=reinterpret_cast<void(*)(unsigned)>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_set_tweaks"));
-        // A match (not the title screen's demo) is played.
-        auto inMatch=[&] {
-            ChargedPresenceSnapshot game{};
-            return presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.in_match && game.mode!=2;
-        };
         // The server's version is at least major.minor.patch ("1.2.1").
         auto versionAtLeast=[](const std::string& text,int major,int minor,int patch) {
             int parts[3]={0,0,0};
