@@ -344,12 +344,37 @@ public:
         std::uint32_t colour = 0;
         std::optional<std::uint32_t> glow;
     };
+    // The player's rank of the season on mariostrikers.gg, as the site's
+    // profile card shows it: a box at the card's right (1V1, the rank's
+    // icon, its name or the placement matches played, the ELO) and, for the
+    // player's own, a strip under it with the season reward level: its
+    // label, then at the right the level's icon, name and count.
+    struct CardRank
+    {
+        std::string rank; // in capitals; "0/5 MATCHES PLAYED" while unranked
+        std::string elo;  // empty for none
+        // The ranks' atlas (0: none), and the rank's cell there
+        // (overlay::RankCell; -1: no icon).
+        ImTextureID icon = 0;
+        int cell = -1;
+        std::string one_v_one;
+        std::string season; // its label; empty: no strip (another player's card)
+        // The level: its name ("DIAMOND"), its count ("5/5 WINS", "0/5
+        // MATCHES PLAYED") and its icon's cell in the ranks' atlas.
+        std::string season_name, season_count;
+        int season_cell = -1;
+    };
     // A card at the top of a page: a big picture, a small orange line, the
     // title, and lines under it (`look` one of them); with `won`/`lost` of
-    // `games` (best of) the series as pips. Not lit.
+    // `games` (best of) the series as pips; with `rank` the player's rank.
+    // Not lit.
     void Card(const Person* person, const char* kicker, const char* title, const std::vector<std::string>& lines,
               Tone tone = Tone::Neutral, int games = 0, int won = 0, int lost = 0,
-              const std::optional<LineLook>& look = std::nullopt);
+              const std::optional<LineLook>& look = std::nullopt, const CardRank* rank = nullptr);
+    // A plate whose label is a title in its look on mariostrikers.gg (its
+    // colour 0xRRGGBB, its glow), `value` at its right end: true when pressed.
+    bool TitlePlate(const char* label, std::uint32_t colour, std::optional<std::uint32_t> glow, bool enabled,
+                    const char* value);
     // A bracket (LayOutBracket): the winners' section under `winners`, the
     // losers' under `losers`, wider than the screen scrolled sideways by left
     // and right, its arrow buttons or the hand's drag; the player's set

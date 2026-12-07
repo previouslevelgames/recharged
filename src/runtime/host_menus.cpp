@@ -114,6 +114,7 @@ bool OnlinePage(ui::PageId id)
     case ui::PageId::Random:
     case ui::PageId::FindPlayer:
     case ui::PageId::Profile:
+    case ui::PageId::Titles:
     case ui::PageId::Player:
     case ui::PageId::Setup:
     case ui::PageId::Ranked:
@@ -991,6 +992,7 @@ HostMenus::ModelNeeds HostMenus::Needs() const
         || std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return OnlinePage(page.id); });
     needs.leaderboard = top == ui::PageId::Leaderboard || top == ui::PageId::Ranked || top == ui::PageId::Profile;
     needs.stats = top == ui::PageId::Profile;
+    needs.titles = top == ui::PageId::Titles;
     if (std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return page.id == ui::PageId::FindPlayer; }))
         needs.find_players = pageState_.find.looked_for;
     needs.settings = !pages_.empty()

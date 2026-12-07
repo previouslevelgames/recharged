@@ -76,6 +76,7 @@
 #include "platform/row_picture.h"
 #include "platform/game_folder_lock.h"
 #include "overlay/flags.h"
+#include "overlay/ranks.h"
 #include "platform/wpad_sdl.h"
 #include "platform/discord_presence.h"
 #include "platform/game_presence.h"
@@ -4124,9 +4125,33 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 flagAtlas=aurora_imgui_add_texture(std::uint32_t(atlas.width),std::uint32_t(atlas.height),atlas.rgba.data());
             return flagAtlas;
         };
+        // The ranks' atlas (assets/ranks/ranks.png), made the first time
+        // the player's profile shows a rank.
+        ImTextureID rankAtlas{};
+        bool rankAtlasMade=false;
+        auto rankAtlasTexture=[&]()->ImTextureID {
+            if(rankAtlasMade) return rankAtlas;
+            rankAtlasMade=true;
+            const auto path=mscharged::PathUtf8(executableDirectory/"assets"/"ranks"/"ranks.png");
+            SDL_Surface* png=SDL_LoadPNG(path.c_str());
+            SDL_Surface* rgba=png ? SDL_ConvertSurface(png,SDL_PIXELFORMAT_RGBA32) : nullptr;
+            if(png) SDL_DestroySurface(png);
+            if(rgba && rgba->w>0 && rgba->h>0) {
+                std::vector<unsigned char> pixels(std::size_t(rgba->w)*std::size_t(rgba->h)*4);
+                for(int row=0;row<rgba->h;++row)
+                    std::memcpy(pixels.data()+std::size_t(row)*std::size_t(rgba->w)*4,
+                                static_cast<const unsigned char*>(rgba->pixels)+std::size_t(row)*std::size_t(rgba->pitch),
+                                std::size_t(rgba->w)*4);
+                rankAtlas=aurora_imgui_add_texture(std::uint32_t(rgba->w),std::uint32_t(rgba->h),pixels.data());
+            } else
+                mscharged::platform::SessionLogLine("Menus: no rank icons ("+path+" cannot be read): "+SDL_GetError());
+            if(rgba) SDL_DestroySurface(rgba);
+            return rankAtlas;
+        };
         auto overlayImage=[&](const std::string& key)->ImTextureID {
             if(key=="mii:own") return ownMiiTexture;
             if(key==mscharged::overlay::kFlagAtlas) return flagAtlasTexture();
+            if(key==mscharged::overlay::kRankAtlas) return rankAtlasTexture();
             if(key.rfind("miidata:",0)==0) return ImTextureID(miiHeads.Head(key));
             return overlayPictures.Images()(key);
         };
@@ -4147,7 +4172,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // fetched; `find`: FIND A PLAYER looks for players by that part of a
         // name (empty: it doesn't).
         auto buildOverlayModel=[&](mscharged::overlay::GameOverlayModel& model,bool leaderboard,bool online=true,
-                                   bool settings=true,bool stats=false,const std::string& find={}) {
+                                   bool settings=true,bool stats=false,const std::string& find={},
+                                   bool titles=false) {
             namespace ov=mscharged::overlay;
             // Competitive play that started after the overlay: its data from now on.
             if(!panelFeed && competitive && !panelFeedLate) {
@@ -4310,9 +4336,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // The player's records, for their profile.
                 model.online.stats=snapshot.stats;
                 model.online.stats_missing=snapshot.stats_missing;
+                // The titles to pick, for TITLE.
+                model.online.titles=snapshot.titles;
+                model.online.titles_error=snapshot.titles_error;
+                model.online.title_picking=snapshot.title_picking;
             }
             if(panelFeed) panelFeed->WantLeaderboard(leaderboard || gameLadder.shown);
             if(panelFeed) panelFeed->WantStats(stats);
+            if(panelFeed) panelFeed->WantTitles(titles);
             if(panelFeed) panelFeed->FindPlayers(online ? find : std::string());
             if(ownMiiFace.valid() && ownMiiFace.wait_for(std::chrono::seconds(0))==std::future_status::ready)
                 if(const auto face=ownMiiFace.get())
@@ -4399,6 +4430,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(online.remove_friend) panelFeed->RemoveFriend(*online.remove_friend);
                 if(online.add_mii_friend) panelFeed->AddMiiFriend(*online.add_mii_friend);
                 if(online.remove_mii_friend) panelFeed->RemoveMiiFriend(*online.remove_mii_friend);
+                // The pick's Discord token comes from the link the launcher
+                // keeps (closed while the game runs).
+                if(online.pick_title)
+                    panelFeed->PickTitle(*online.pick_title,mscharged::platform::DiscordLinkFile(
+                        mscharged::DataFolder(executableDirectory),launch.config.path));
                 if(online.ready && !locked) panelFeed->ReadyToPlay(set,true);
                 // The set's Withdraw of what the player waits for: its cancel.
                 if(online.cancel) {
@@ -4581,7 +4617,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::runtime::HostMenus::Host menusHost;
             menusHost.model=[&](mscharged::ui::PageModel& model,const mscharged::runtime::HostMenus::ModelNeeds& needs) {
                 buildOverlayModel(model.overlay,needs.leaderboard,needs.online,needs.settings,needs.stats,
-                                  needs.find_players);
+                                  needs.find_players,needs.titles);
                 if(menuSamples.online) SampleOnline(model.overlay,menuSamples.variant);
                 if(menuSamples.bluetooth && needs.settings) {
                     auto& settings=model.overlay.settings;

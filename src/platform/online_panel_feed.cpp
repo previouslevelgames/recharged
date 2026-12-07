@@ -142,6 +142,59 @@ void OnlinePanelFeed::WantStats(bool want)
     if (want) wake_.notify_all();
 }
 
+void OnlinePanelFeed::WantTitles(bool want)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (want == want_titles_) return;
+        want_titles_ = want;
+        if (want) due_ = titles_due_ = true;
+    }
+    if (want) wake_.notify_all();
+}
+
+void OnlinePanelFeed::PickTitle(std::string code, std::filesystem::path discord_link)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        snapshot_.title_picking = true;
+        snapshot_.titles_error.clear();
+        ++snapshot_.version;
+    }
+    Send(
+        [this, code = std::move(code), discord_link = std::move(discord_link)](ProfileService& api) {
+            std::optional<MarioStrikersStanding> standing;
+            std::string error;
+            try
+            {
+                standing = PickTitleLinked(api, discord_link, code);
+            }
+            catch (const ProfileError& e)
+            {
+                if (e.Cancelled()) throw;
+                error = TitleErrorCode(e);
+            }
+            catch (const std::exception& e)
+            {
+                error = TitleErrorCode(e);
+            }
+            if (log_) log_(error.empty() ? "Online: the player picked a title on mariostrikers.gg"
+                                         : "Online: the title pick failed (" + error + ")");
+            std::lock_guard<std::mutex> lock(mutex_);
+            snapshot_.title_picking = false;
+            snapshot_.titles_error = error;
+            if (error.empty())
+            {
+                auto& shown = snapshot_.me.mariostrikers;
+                shown.title = standing ? standing->title : std::string();
+                shown.title_style = standing ? standing->title_style : std::string();
+                if (snapshot_.titles) snapshot_.titles->selected = code;
+            }
+            ++snapshot_.version;
+        },
+        "Changing the title");
+}
+
 void OnlinePanelFeed::FindPlayers(std::string name)
 {
     {
@@ -365,7 +418,7 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
 {
     Snapshot fresh;
     fresh.me = api.Me();
-    bool leaderboard = false, stats = false;
+    bool leaderboard = false, stats = false, titles = false;
     std::vector<UploadedMii> miis;
     std::string find;
     {
@@ -383,6 +436,11 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
         fresh.stats_missing = snapshot_.stats_missing;
         fresh.stats_fetched = snapshot_.stats_fetched;
         fresh.found_missing = snapshot_.found_missing;
+        fresh.titles = snapshot_.titles;
+        fresh.titles_error = snapshot_.titles_error;
+        fresh.title_picking = snapshot_.title_picking;
+        titles = want_titles_ && titles_due_;
+        titles_due_ = false;
         find = find_name_;
         // The last answer stays while the same name is asked again.
         if (snapshot_.found_name == find)
@@ -480,6 +538,24 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
             // A server before 1.2.22 has none.
             if (e.Status() != 404) throw;
             fresh.stats_missing = true;
+        }
+    }
+    // The titles to pick, once each time their page opens.
+    if (titles)
+    {
+        try
+        {
+            fresh.titles = api.Titles();
+            fresh.titles_error.clear();
+        }
+        catch (const ProfileError& e)
+        {
+            if (e.Cancelled()) throw;
+            fresh.titles_error = TitleErrorCode(e);
+        }
+        catch (const std::exception& e)
+        {
+            fresh.titles_error = TitleErrorCode(e);
         }
     }
     fresh.loaded = true;
