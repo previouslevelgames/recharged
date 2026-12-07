@@ -43,6 +43,7 @@
 #include "launcher/update_service.h"
 #include "mscharged/build_version.h"
 #include "overlay/flags.h"
+#include "overlay/ranks.h"
 #include "platform/community.h"
 #include "platform/competitive_rules.h"
 #include "platform/utf8.h"
@@ -443,6 +444,9 @@ bool ValidProfileName(const std::string& name)
 // The leaderboards and events are the Recharged Game Menu's (its Ranked and
 // Events tabs); the settings that change while the game runs (the display
 // and sound, the gameplay options, the rumble...) are its OPTIONS.
+// The warm colour of mariostrikers.gg's profile card (1V1, SEASON REWARD LEVEL).
+constexpr ImVec4 kSeasonColour{0.976f, 0.784f, 0.627f, 1.0f}; // #F9C8A0
+
 enum Page { PagePlay, PageOnlineSettings, PageRules, PageSidekicks, PageGame, PageGraphics,
             PageControls, PageExtras, PageAdvanced, PageLive, PageReplays, PageAbout, PageCount };
 constexpr const char* page_ids[] = {"play",     "online-settings", "rules",    "sidekicks", "game",    "graphics",
@@ -878,6 +882,7 @@ public:
         for (const auto& level : logo_sizzle_) SDL_DestroyTexture(level.texture);
         if (aurora_logo_) SDL_DestroyTexture(aurora_logo_);
         if (flags_) SDL_DestroyTexture(flags_);
+        if (ranks_) SDL_DestroyTexture(ranks_);
         SetTextGlows(nullptr);
         for (SDL_Texture* texture : glow_textures_) SDL_DestroyTexture(texture);
         alert_sound_.reset(); // before SDL's audio goes
@@ -1002,6 +1007,13 @@ public:
         {
             flags_ = SDL_CreateTextureFromSurface(renderer_, flags.get());
             if (flags_) SDL_SetTextureScaleMode(flags_, SDL_SCALEMODE_LINEAR);
+        }
+        // The rank icons of mariostrikers.gg's ladder (overlay/ranks.h);
+        // without them the profile's ranks go by names alone.
+        if (SurfacePtr ranks{SDL_LoadPNG(PathUtf8(base_ / "assets/ranks/ranks.png").c_str()), SDL_DestroySurface})
+        {
+            ranks_ = SDL_CreateTextureFromSurface(renderer_, ranks.get());
+            if (ranks_) SDL_SetTextureScaleMode(ranks_, SDL_SCALEMODE_LINEAR);
         }
         // The welcome guide opens at the first start (never in development captures).
         LoadWelcome(resources / "welcome.md");
@@ -5779,7 +5791,8 @@ private:
     // made), "preview-mii-profile" / "-discord" / "-connect" / "-rename" /
     // "-signout" (a profile without Discord, with it, connecting it, its name
     // being changed, and Switch profile asked for one whose Mii has not been
-    // online yet), "preview-discord-choice" (Discord had a profile of its
+    // online yet; "-discord-unranked": with Discord, still in its placement
+    // matches on mariostrikers.gg), "preview-discord-choice" (Discord had a profile of its
     // own), the Mii editor on the profile's Mii with "preview-mii-editor" /
     // "-<section>" ("-hair": another hairstyle chosen), and on Create's new
     // Mii with "preview-mii-new-editor".
@@ -5859,10 +5872,27 @@ private:
             }
             return;
         }
-        if (mode == "preview-mii-profile-discord")
+        if (mode.rfind("preview-mii-profile-discord", 0) == 0)
         {
             status.player.account = "discord";
             status.player.discord = "bob";
+            // Their standing on mariostrikers.gg and the titles to pick;
+            // "-unranked" while the placement matches are played.
+            auto& standing = status.player.mariostrikers;
+            const bool unranked = mode == "preview-mii-profile-discord-unranked";
+            standing.rank = unranked ? "Unranked" : "Silver II";
+            standing.tier = unranked ? "Unranked" : "Silver";
+            standing.elo = unranked ? 1000 : 812;
+            standing.placement_required = unranked ? 5 : 0;
+            standing.season_reward = unranked ? platform::MarioStrikersSeasonReward{0, "Unranked", 0, 5}
+                                              : platform::MarioStrikersSeasonReward{2, "Silver", 3, 5};
+            standing.title = "WFC 200-0 SEASON WORLD RECORD";
+            standing.title_style = "special";
+            status.player.country = "IT";
+            status.titles = platform::MarioStrikersTitles{
+                "wfc-200-0", {}, {{"wfc-200-0", "WFC 200-0 SEASON WORLD RECORD", "special"},
+                                  {"tournament-winner-msc", "TOURNAMENT WINNER", "tournament"},
+                                  {"three-ghosts", "3 GHOSTS", "free"}}};
         }
         if (mode == "preview-discord-choice")
         {
@@ -7697,7 +7727,14 @@ private:
         BeginCard("##online_profile", nullptr);
         auto* draw = ImGui::GetWindowDrawList();
         const ImVec2 at = ImGui::GetCursorScreenPos();
-        const float width = ImGui::GetContentRegionAvail().x, height = Dp(64), avatar = Dp(58);
+        // The standing on mariostrikers.gg (Discord players with a profile
+        // there): the title under the name, the rank in a box on the right.
+        const auto& standing = player.mariostrikers;
+        const bool ranked = !standing.rank.empty(), titled = !standing.title.empty();
+        const int rank_cell = ranked ? overlay::RankCell(standing.rank, standing.tier) : -1;
+        const float width = ImGui::GetContentRegionAvail().x, avatar = Dp(58);
+        const float height = ranked ? Dp(92) : titled ? Dp(78) : Dp(64);
+        const float box = ranked ? Dp(170) : 0.0f;
         const ImVec2 center{at.x + avatar * 0.5f, at.y + height * 0.5f};
         // The profile's face; an older profile without one shows its initial.
         if (own && own->record.size() == platform::mii::kMiiRecordBytes)
@@ -7716,43 +7753,92 @@ private:
             DrawLabel(draw, fonts.title, {center.x - letter.x * 0.5f, center.y - letter.y * 0.5f}, Col(color::accent),
                       initial.c_str());
         }
-        // Switch profile (signing out), which also ends the Discord friends'
-        // link on this computer; a Mii player is asked first (their Mii's
-        // Continue brings them back).
-        const char* switch_label = texts::T("match_setup.profile_page.switch");
-        const ImVec2 sign_out{GhostWidth(switch_label, Icon::Close), Dp(38)};
-        ImGui::SetCursorScreenPos({at.x + width - sign_out.x, center.y - sign_out.y * 0.5f});
-        if (GhostButton("sign_out", switch_label, sign_out, !status.busy, Icon::Close))
+        // The rank of the season, as mariostrikers.gg's profile card: 1V1,
+        // its icon, its name and the ELO.
+        const float right = at.x + width;
+        if (ranked)
         {
-            if (mii_account) sign_out_prompt_ = true;
-            else SignOutPlayer();
+            const ImVec2 min{right - box, at.y}, max{right, at.y + height};
+            draw->AddRectFilled(min, max, Col(color::window, 0.55f), Dp(10));
+            draw->AddRect(min, max, Col(color::border), Dp(10), 0, Dp(1));
+            const float pad = Dp(12);
+            DrawLabel(draw, fonts.heading, {min.x + pad, min.y + pad - Dp(2)}, Col(kSeasonColour),
+                      texts::T("menus.profile.one_v_one"));
+            const float icon = Dp(44);
+            DrawRankIcon(draw, {max.x - pad - icon * 0.5f, min.y + pad + icon * 0.5f - Dp(4)}, icon, rank_cell);
+            // The rank (the placement matches played while unranked), beside
+            // the icon, shrunk to fit there.
+            const std::string name = overlay::RankBoxText(standing);
+            const float elo_top = max.y - pad - FontSize(fonts.body);
+            const float room = box - pad * 2.0f - icon - Dp(8), full = TextSize(fonts.label, name.c_str()).x;
+            const float size = FontSize(fonts.label) * (full > room ? room / full : 1.0f);
+            draw->AddText(fonts.label, size, {min.x + pad, elo_top - Dp(4) - size}, Col(color::text), name.c_str());
+            if (standing.elo)
+            {
+                const float mark = Dp(16);
+                DrawIcon(draw, Icon::Podium, {min.x + pad + mark * 0.5f, elo_top + FontSize(fonts.body) * 0.5f}, mark,
+                         Col(kSeasonColour));
+                DrawLabel(draw, fonts.body, {min.x + pad + mark + Dp(6), elo_top}, Col(color::text),
+                          std::to_string(*standing.elo).c_str());
+            }
         }
+        const float text_end = right - box - (ranked ? Dp(14) : 0.0f);
         const float text_left = at.x + avatar + Dp(18);
-        // Under the name: its Discord account, else its friend code.
+        // Under the name: its Discord account, else its friend code; then
+        // the title in its look.
         const std::string under = !player.discord.empty()
             ? texts::T("match_setup.profile.account_discord", {{"name", player.discord}})
             : player.test               ? std::string(texts::T("match_setup.test_player.title"))
             : !player.friend_code.empty() ? texts::T("match_setup.profile.account_mii", {{"code", player.friend_code}})
                                         : std::string(texts::T("match_setup.profile.account_mii_no_code"));
-        const float block = FontSize(fonts.heading) + Dp(4) + FontSize(fonts.body);
+        const float block = FontSize(fonts.heading) + Dp(4) + FontSize(fonts.body)
+            + (titled ? Dp(6) + FontSize(fonts.label) : 0.0f);
         const float top = center.y - block * 0.5f;
-        draw->PushClipRect({text_left, at.y}, {at.x + width - sign_out.x - Dp(16), at.y + height}, true);
+        draw->PushClipRect({text_left, at.y}, {text_end - Dp(4), at.y + height}, true);
         DrawLabel(draw, fonts.heading, {text_left, top}, Col(color::text), player.name.c_str());
         {
-            // What the player is doing, as a pill after the name.
+            // The flag, then what the player is doing as a pill, after the name.
+            float x = text_left + TextSize(fonts.heading, player.name.c_str()).x + Dp(10);
+            if (const float flag = DrawFlag(draw, {x, top + FontSize(fonts.heading) * 0.5f}, Dp(18), player.country);
+                flag > 0.0f)
+                x += flag + Dp(10);
             const auto [word, tint] = PlayerActivity(status.match);
             const ImVec2 size = TextSize(fonts.caption, word);
-            const ImVec2 pill{text_left + TextSize(fonts.heading, player.name.c_str()).x + Dp(12),
-                              top + (FontSize(fonts.heading) - Dp(22)) * 0.5f};
+            const ImVec2 pill{x + Dp(2), top + (FontSize(fonts.heading) - Dp(22)) * 0.5f};
             draw->AddRectFilled(pill, {pill.x + Dp(26) + size.x, pill.y + Dp(22)}, Col(tint, 0.14f), Dp(11));
             draw->AddCircleFilled({pill.x + Dp(11), pill.y + Dp(11)}, Dp(3.5f), Col(tint));
             DrawLabel(draw, fonts.caption, {pill.x + Dp(19), pill.y + (Dp(22) - size.y) * 0.5f}, Col(tint), word);
         }
         DrawLabel(draw, fonts.body, {text_left, top + FontSize(fonts.heading) + Dp(4)}, Col(color::muted),
                   under.c_str());
+        if (titled)
+            DrawTitle(draw, fonts.label,
+                      {text_left + Dp(2), top + FontSize(fonts.heading) + Dp(4) + FontSize(fonts.body) + Dp(6)},
+                      standing.title, standing.title_style);
         draw->PopClipRect();
         ImGui::SetCursorScreenPos(at);
         ImGui::Dummy({width, height});
+        // Below: the season reward level's label, then at the right the
+        // level's icon, its name and its count (during the placement
+        // matches, those played).
+        if (const auto& reward = standing.season_reward; ranked && reward)
+        {
+            ImGui::Dummy({0, Dp(8)});
+            const ImVec2 min = ImGui::GetCursorScreenPos(), max{min.x + width, min.y + Dp(40)};
+            draw->AddRectFilled(min, max, Col(color::window, 0.55f), Dp(8));
+            draw->AddRect(min, max, Col(color::border), Dp(8), 0, Dp(1));
+            const float middle = (min.y + max.y) * 0.5f, line = middle - FontSize(fonts.label) * 0.5f;
+            DrawLabel(draw, fonts.label, {min.x + Dp(12), line}, Col(kSeasonColour),
+                      texts::T("menus.profile.season_reward_level"));
+            const std::string count = overlay::SeasonRewardCount(standing), name = texts::Upper(reward->name);
+            float x = max.x - Dp(12) - TextSize(fonts.label, count.c_str()).x;
+            DrawLabel(draw, fonts.label, {x, line}, Col(color::text), count.c_str());
+            x -= Dp(10) + TextSize(fonts.label, name.c_str()).x;
+            DrawLabel(draw, fonts.label, {x, line}, Col(color::muted), name.c_str());
+            const float icon = Dp(28);
+            DrawRankIcon(draw, {x - Dp(8) - icon * 0.5f, middle}, icon, overlay::SeasonRewardCell(int(reward->number)));
+            ImGui::Dummy({width, Dp(40)});
+        }
         ImGui::Dummy({0, Dp(8)});
         {
             const ImVec2 line = ImGui::GetCursorScreenPos();
@@ -7821,27 +7907,17 @@ private:
 
             DiscordRow();
 
-            // The rank of the season and the title on mariostrikers.gg
-            // (servers from 1.3.8, for Discord players with a profile there).
-            if (const auto& standing = player.mariostrikers; !standing.Empty())
+            // The title on mariostrikers.gg (servers from 1.3.28, for Discord
+            // players): those they can pick, asked once a sign-in.
+            if (!player.discord.empty() && (!standing.Empty() || status.titles))
             {
-                Row(texts::T("match_setup.profile.mariostrikers"), texts::T("match_setup.profile.mariostrikers_about"));
-                if (!standing.rank.empty())
-                    value(standing.elo ? texts::T("match_setup.profile.mariostrikers_elo",
-                                                  {{"rank", standing.RankShown()}, {"elo", std::to_string(*standing.elo)}})
-                                       : standing.RankShown(),
-                          color::text, &color::accent);
-                if (!standing.title.empty())
+                if (titles_asked_ != status.sign_ins + 1)
                 {
-                    // In its look on the site.
-                    const auto look = mscharged::platform::TitleLookOf(standing.title_style);
-                    const auto rgb = [](std::uint32_t c) {
-                        return ImVec4(float(c >> 16 & 0xFF) / 255.0f, float(c >> 8 & 0xFF) / 255.0f,
-                                      float(c & 0xFF) / 255.0f, 1.0f);
-                    };
-                    if (look.glow) TextGlowing(fonts.caption, rgb(look.colour), rgb(*look.glow), standing.title.c_str());
-                    else TextColored(fonts.caption, rgb(look.colour), standing.title.c_str());
+                    titles_asked_ = status.sign_ins + 1;
+                    competitive_->LoadTitles();
                 }
+                Row(texts::T("menus.profile.title_row"), texts::T("menus.profile.title_about"));
+                TitleCombo(status);
             }
 
             // The flag beside the name (servers from 1.2.11 on say the choice).
@@ -7861,6 +7937,20 @@ private:
             value(host + (status.info.version.empty() ? std::string() : "  ·  " + status.info.version), color::text,
                   &color::success);
             EndRows();
+        }
+        // Switch profile (signing out), at the card's bottom right, which
+        // also ends the Discord friends' link on this computer; a Mii player
+        // is asked first (their Mii's Continue brings them back).
+        {
+            const char* switch_label = texts::T("match_setup.profile_page.switch");
+            const ImVec2 sign_out{GhostWidth(switch_label, Icon::Close), Dp(38)};
+            ImGui::Dummy({0, Dp(4)});
+            ImGui::SetCursorScreenPos({right - sign_out.x, ImGui::GetCursorScreenPos().y});
+            if (GhostButton("sign_out", switch_label, sign_out, !status.busy, Icon::Close))
+            {
+                if (mii_account) sign_out_prompt_ = true;
+                else SignOutPlayer();
+            }
         }
         EndCard();
         // A change of the profile the server refused (a taken name...).
@@ -8419,6 +8509,100 @@ private:
                               {uv.u0, uv.v0}, {uv.u1, uv.v1}, IM_COL32_WHITE, Dp(2));
         draw->AddRect(min, max, Col(color::text, 0.14f), Dp(2), 0, Dp(1));
         return width;
+    }
+
+    // A rank's icon (overlay::RankCell) in a `size` square about `center`:
+    // whether there was one to draw.
+    bool DrawRankIcon(ImDrawList* draw, ImVec2 center, float size, int cell) const
+    {
+        if (cell < 0 || !ranks_) return false;
+        const auto uv = overlay::RankCellUv(cell);
+        draw->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(ranks_)),
+                       {center.x - size * 0.5f, center.y - size * 0.5f}, {center.x + size * 0.5f, center.y + size * 0.5f},
+                       {uv.u0, uv.v0}, {uv.u1, uv.v1});
+        return true;
+    }
+
+    // A mariostrikers.gg title in its look on the site, at `at`.
+    static void DrawTitle(ImDrawList* draw, ImFont* font, ImVec2 at, const std::string& title,
+                          const std::string& style)
+    {
+        const auto look = platform::TitleLookOf(style);
+        const auto rgb = [](std::uint32_t c, float alpha) {
+            return IM_COL32(c >> 16 & 0xFF, c >> 8 & 0xFF, c & 0xFF, int(alpha * 255.0f));
+        };
+        // As the site: one Gaussian blur under the letters.
+        if (look.glow) DrawLabelGlowing(draw, font, at, rgb(look.colour, 1.0f), rgb(*look.glow, 1.0f), title.c_str());
+        else DrawLabel(draw, font, at, rgb(look.colour, 1.0f), title.c_str());
+    }
+
+    // The title on mariostrikers.gg as a dropdown of those the player can
+    // pick (servers from 1.3.28), each in its look, with No title first.
+    void TitleCombo(const CompetitiveService::Status& status)
+    {
+        const auto& fonts = CurrentFonts();
+        const auto& standing = status.player.mariostrikers;
+        const auto& titles = status.titles;
+        // Discord's link is traded for the pick's token: not while the
+        // Discord friends trade it themselves.
+        const bool trading = discord_status_.state == DiscordFriends::State::Connecting
+            || discord_status_.state == DiscordFriends::State::Linking;
+        const bool locked = titles && !titles->locked_until.empty();
+        const float row = Dp(34), width = std::min(ImGui::GetContentRegionAvail().x, Dp(360));
+        const auto line = [&](ImDrawList* draw, ImVec2 min, ImVec2 max, const std::string& title,
+                              const std::string& style) {
+            const float top = (min.y + max.y) * 0.5f - FontSize(fonts.label) * 0.5f;
+            draw->PushClipRect(min, max, true);
+            if (title.empty())
+                DrawLabel(draw, fonts.label, {min.x, top}, Col(color::muted), texts::T("menus.titles.none"));
+            else DrawTitle(draw, fonts.label, {min.x, top}, title, style);
+            draw->PopClipRect();
+        };
+        ImGui::SetNextItemWidth(width);
+        ImGui::BeginDisabled(status.busy || status.title_picking || trading || locked || !titles);
+        const ImGuiComboFlags flags = ImGuiComboFlags(ImGuiComboFlags_CustomPreview) | ImGuiComboFlags_HeightLarge;
+        if (ImGui::BeginCombo("##title", nullptr, flags))
+        {
+            std::optional<std::string> picked;
+            const auto option = [&](const char* id, const std::string& code, const std::string& title,
+                                    const std::string& style) {
+                const bool selected = titles->selected == code;
+                if (ImGui::Selectable(id, selected, 0, {0, row})) picked = code;
+                if (selected) ImGui::SetItemDefaultFocus();
+                line(ImGui::GetWindowDrawList(), {ImGui::GetItemRectMin().x + Dp(6), ImGui::GetItemRectMin().y},
+                     {ImGui::GetItemRectMax().x - Dp(6), ImGui::GetItemRectMax().y}, title, style);
+            };
+            option("##none", {}, {}, {});
+            ImGui::Separator();
+            for (std::size_t n = 0; n < titles->titles.size(); ++n)
+            {
+                const auto& title = titles->titles[n];
+                ImGui::PushID(int(n));
+                option("##title", title.code, title.title, title.title_style);
+                ImGui::PopID();
+            }
+            ImGui::EndCombo();
+            if (picked && *picked != titles->selected) competitive_->PickTitle(*picked);
+        }
+        if (ImGui::BeginComboPreview())
+        {
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float top = at.y - (ImGui::GetFrameHeight() - ImGui::GetFontSize()) * 0.5f;
+            const ImVec2 min{at.x, top}, max{at.x + width - ImGui::GetFrameHeight() - Dp(16), top + ImGui::GetFrameHeight()};
+            if ((!titles && status.titles_loading) || status.title_picking)
+                DrawLabel(ImGui::GetWindowDrawList(), fonts.label,
+                          {min.x, (min.y + max.y) * 0.5f - FontSize(fonts.label) * 0.5f}, Col(color::muted),
+                          texts::T(status.title_picking ? "menus.titles.picking" : "menus.common.loading"));
+            else line(ImGui::GetWindowDrawList(), min, max, standing.title, standing.title_style);
+            ImGui::EndComboPreview();
+        }
+        ImGui::EndDisabled();
+        if (locked)
+            TextWrappedColored(fonts.caption, color::muted,
+                               texts::T("menus.titles.locked_until",
+                                        {{"date", titles->locked_until.substr(0, 10)}})
+                                   .c_str());
+        if (!status.title_error.empty()) TextWrappedColored(fonts.caption, color::warning, status.title_error.c_str());
     }
 
     // The flag beside the player's name as a dropdown: Automatic (the
@@ -14931,7 +15115,9 @@ private:
     SDL_Texture* aurora_logo_ = nullptr;
     float aurora_logo_width_ = 1, aurora_logo_height_ = 1;
     SDL_Texture* flags_ = nullptr; // assets/flags/flags.png
-    // The titles' glows (TextGlowing) and their textures.
+    SDL_Texture* ranks_ = nullptr; // assets/ranks/ranks.png
+    std::uint64_t titles_asked_ = 0; // the sign-in (Status::sign_ins) whose titles were asked, plus one
+    // The titles' glows (DrawLabelGlowing) and their textures.
     std::unique_ptr<ui::TextGlows> title_glows_;
     std::vector<SDL_Texture*> glow_textures_;
     // Open standard gamepads (gamepad1-4 order); gamepad_ is the first.

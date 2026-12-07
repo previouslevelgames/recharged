@@ -734,18 +734,14 @@ void TextColored(ImFont* font, const ImVec4& color, const char* text)
 
 void SetTextGlows(ui::TextGlows* glows) { g_text_glows = glows; }
 
-void TextGlowing(ImFont* font, const ImVec4& color, const ImVec4& glow, const char* text)
+void DrawLabelGlowing(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, ImU32 glow, const char* text)
 {
-    ImGui::PushFont(font);
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    const float pixels = ImGui::GetFontSize();
-    const ImU32 colour = ImGui::GetColorU32(glow);
-    if (g_text_glows) g_text_glows->Draw(draw, ImGui::GetFont(), pixels, at, 0.0f, text, colour);
-    else ui::DrawRingGlow(draw, ImGui::GetFont(), pixels, at, 0.0f, text, colour);
-    ImGui::PopFont();
-    TextColored(font, color, text);
+    const float pixels = FontSize(font);
+    if (g_text_glows) g_text_glows->Draw(draw, font, pixels, position, 0.0f, text, glow);
+    else ui::DrawRingGlow(draw, font, pixels, position, 0.0f, text, glow);
+    DrawLabel(draw, font, position, color, text);
 }
+
 
 void TextWrappedColored(ImFont* font, const ImVec4& color, const char* text)
 {
