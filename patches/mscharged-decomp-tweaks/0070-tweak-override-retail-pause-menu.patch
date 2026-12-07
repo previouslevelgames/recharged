@@ -27,9 +27,10 @@ through commands done once a frame in BeginFrameTask
 
 The main menu's ONLINE (SHMainMenu::SelectItem) opens Recharged's online menu
 over the wheel instead of the game's way (its checks, the save's load, the
-Mii selection, the login and its online menu); its WII ONLINE presses ONLINE
-again through the same function, let through this time, so the game's own
-online is unchanged.
+Mii selection, the login and its online menu); a set's, RANKED's or
+TOURNAMENT's walk presses ONLINE again through the same function, let through
+this time (its Mii chosen by itself, its online menu stood in for by
+Recharged's ONLINE: tweak patch 0122).
 
 The players' cursors (wiicursor.fen's cursor0-3) are the game's own on top of
 those menus: while one shows, FERender::RenderTimeLineAsset marks a cursor's
@@ -108,9 +109,9 @@ index 0c42cda..abbd081 100644
      if (item == MAIN_MENU_ONLINE)
      {
 +#if defined(MSCHARGED_TWEAKS)
-+        // Override retail menus: Recharged's online menu opens instead (its
-+        // WII ONLINE comes back here, the game's way), also to say why online
-+        // play waits for an update; the check below still keeps it closed.
++        // Override retail menus: Recharged's online menu opens instead (a
++        // walk comes back here, the game's way), also to say why online play
++        // waits for an update; the check below still keeps it closed.
 +        if (mscharged_tweak_menu_press_taken(3, MAIN_MENU_ONLINE, (int)index))
 +        {
 +            return;

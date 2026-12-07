@@ -9,10 +9,10 @@
 
 // The menus' GAMEPLAY page (src/ui/rui_pages.cpp): the gameplay options, by
 // category, with their names and descriptions from kGameTweaks. They count
-// from the next match (Fast menus and Unlock everything at once, Skip intro
-// from the next start); a running match keeps what it started with, and
-// online matches play by their own rules. The Super Team, the development
-// switch and texture packs stay in the launcher's Extras.
+// from the next match (Fast menus, Stats first and Unlock everything at once,
+// Skip intro from the next start); a running match keeps what it started
+// with, and online matches play by their own rules. The Super Team, the
+// development switch and texture packs stay in the launcher's Extras.
 namespace mscharged::overlay
 {
 struct GameOptionsModel

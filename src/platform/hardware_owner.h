@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 struct SDL_Window;
 
@@ -32,17 +33,17 @@ NativeHardwareWindowCloseStatus GetNativeHardwareWindowCloseStatus();
 // Compose input with an existing SDK hardware owner. The exact STM input is
 // borrowed from that owner's initialized device and is never retired here.
 // These functions do not register/replace any SDK hardware endpoint.
-// Who plays (controls.player1-4): the WPAD channel (player - 1) of keyboard &
-// mouse, of each Wii Remote (by id, wiimote_ids.h: a DolphinBar slot or a
-// Bluetooth address) and of each gamepad, -1 = not a player. Controllers
-// missing at start drop out and the others close up; with nobody left
-// keyboard & mouse is player 1 and plays alone.
+// Who plays (controls.player1-4, start_players.h): keyboard & mouse, a Wii
+// Remote (by id, wiimote_ids.h: a DolphinBar slot or a Bluetooth address), a
+// gamepad or off. The connected controllers close up from player 1; the
+// others keep the next players and join when they connect, with keyboard &
+// mouse standing in as player 1 while nobody is there.
 struct NativePlayers {
     bool fixed = false; // false: remotes, then keyboard & mouse, as they connect
-    int keyboard = 0;
-    std::map<std::string, int> remotes;
-    // WPAD channel of the n-th connected standard gamepad, or -1.
-    std::array<int, 4> gamepads{-1, -1, -1, -1};
+    std::array<std::string, 4> lineup{"keyboard", "off", "off", "off"};
+    // A Wii Remote or gamepad outside the lineup that connects takes the
+    // lowest free player, as on a Wii.
+    bool free_join = false;
     // controls.mouse_pointer: the mouse also points for player 1 when that
     // player is a Wii Remote or gamepad and plays alone.
     bool mouse_with_controller = false;
@@ -50,6 +51,49 @@ struct NativePlayers {
 void InitializeNativeHardwareInput(SDL_Window* window, WpadSDLSettings settings,
     StmInput borrowed_stm, DesktopWpadSettings desktop = {}, NativePlayers players = {});
 void ServiceNativeHardwareInput();
+
+// The game's PLAYERS page (owner thread, between frames). A controller it can
+// offer: keyboard & mouse, each connected Wii Remote and gamepad, and the
+// lineup's controllers that are not connected.
+struct NativePlayerDevice {
+    std::string id;   // lineup id: "keyboard", a Wii Remote id, "gamepad1"-"gamepad4"
+    std::string name; // a gamepad's name
+    bool connected = false;
+    bool plus = false, nunchuk = false; // a Wii Remote's
+    int battery = -1;                   // percent (a Wii Remote's, a wireless gamepad's); -1: none
+};
+struct NativePlayersNow {
+    // The players can change now: the lineup is fixed and free joining is on
+    // (not in a watcher, nor in the second of two test instances).
+    bool live = false;
+    // Each player's controller (by WPAD channel), also one that joined
+    // freely; "off": nobody.
+    std::array<std::string, 4> players{"off", "off", "off", "off"};
+    // That controller is not connected: it joins as that player when it
+    // connects. Meanwhile keyboard & mouse may stand in as player 1.
+    std::array<bool, 4> waiting{};
+    bool keyboard_stands_in = false;
+    std::vector<NativePlayerDevice> devices;
+};
+NativePlayersNow GetNativePlayers();
+// The players become `lineup` (as controls.player1-4) by the rule the game
+// started with (start_players.h): the connected controllers close up from
+// player 1, the others join when they connect. Connected controllers not in
+// it stop playing until they connect again. False while not live.
+bool SetNativePlayers(const std::array<std::string, 4>& lineup);
+// The keyboard & mouse keys become `keys` (the game's KEYS page), at once.
+// False before the input started or off its thread.
+bool SetNativeKeys(const KeyBindings& keys);
+// The gamepads' profiles become `profiles` (the game's GAMEPAD pages), at once.
+bool SetNativeGamepadProfiles(const std::array<GamepadProfile, 4>& profiles);
+// controls.mouse_pointer changed (the game's CONTROLS page): the mouse also
+// points for a single player on a controller at once, or stops. False before
+// the input started, off its thread, or without a lineup (a watcher).
+bool SetNativeMousePointer(bool on);
+// Whether a match is played now (not the title screen's demo; owner thread).
+// When player 1's controller leaves, keyboard & mouse that play as another
+// player stand in as player 1 only outside a match.
+void SetNativeMatchRunning(bool running);
 void ShutdownNativeHardwareInput();
 
 // After native SDL/SDK host setup, before loading the original source module.

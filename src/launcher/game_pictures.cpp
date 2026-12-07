@@ -1,6 +1,9 @@
 #include "launcher/game_pictures.h"
 
+#include <xxhash.h>
+
 #include <array>
+#include <cstdlib>
 
 namespace mscharged::launcher
 {
@@ -64,14 +67,15 @@ std::uint32_t GameNameHash(std::string_view name)
     return hash;
 }
 
-ByteView BundleEntry(ByteView bundle, std::string_view name)
+ByteView BundleEntry(ByteView bundle, std::string_view name) { return BundleEntry(bundle, GameNameHash(name)); }
+
+ByteView BundleEntry(ByteView bundle, std::uint32_t hash)
 {
     if (!bundle.data || bundle.size < 16) return {};
     const std::uint64_t sector = BE32(bundle.data), files = BE32(bundle.data + 4);
     const std::uint64_t directory = BE32(bundle.data + 8) * sector;
     if (sector == 0 || files > bundle.size / 12 || directory > bundle.size || files * 12 > bundle.size - directory)
         return {};
-    const std::uint32_t hash = GameNameHash(name);
     for (std::uint64_t n = 0; n < files; ++n)
     {
         const std::uint8_t* entry = bundle.data + directory + n * 12;
@@ -163,5 +167,76 @@ std::string SidekickPicturePath(int sidekick, int team, bool alt)
     const char* captain = CaptainName(team);
     if (!name || !captain) return {};
     return std::string("fe/sidekick_images/attributes_") + name + "_" + captain + (alt ? "_alt" : "");
+}
+
+std::string SidekickIconPath(int sidekick, int team, bool alt)
+{
+    const char* name = SidekickName(sidekick);
+    const char* captain = CaptainName(team);
+    if (!name || !captain) return {};
+    return std::string("fe/sidekick_images/position_") + name + "_" + captain + (alt ? "_alt" : "");
+}
+
+std::uint32_t CaptainHeadHash(int team)
+{
+    // eTeamID order: the textures of choose_sidekicks_domination.fen's images
+    // mario_left, bowser_left ... peaches_left ... position_bowserjr,
+    // diddykong_left, PETEY_LEFT.
+    static constexpr std::uint32_t kHashes[] = {0xb89ad0c2u, 0xf431cbbcu, 0x5f053084u, 0xbcd430c2u,
+                                                0xd8052a84u, 0x5b3be903u, 0x6887883cu, 0xe1047c0cu,
+                                                0xd93070b6u, 0x322bdac2u, 0x6db7b487u, 0x529a9531u};
+    return team >= 0 && team < int(std::size(kHashes)) ? kHashes[team] : 0;
+}
+
+std::uint32_t CaptainRightHeadHash(int team)
+{
+    // The same scene's mario_right, bowser_right ... peaches_right ...
+    // bowserjr_right, position_diddykong, PETEY_right.
+    static constexpr std::uint32_t kHashes[] = {0xcc63b0b5u, 0x7ada0aefu, 0x401a08b7u, 0x57c910b5u,
+                                                0xd91942b7u, 0xc327d116u, 0x79e7576fu, 0x0202c53fu,
+                                                0xffad4f29u, 0xa9d0828bu, 0xfeeb5c91u, 0xa65c0304u};
+    return team >= 0 && team < int(std::size(kHashes)) ? kHashes[team] : 0;
+}
+
+std::uint32_t CaptainHudHeadHash(int team)
+{
+    // hud_2.fen's superabilities_mario ... superabilities_petey.
+    static constexpr std::uint32_t kHashes[] = {0xa5a415dcu, 0x417e5116u, 0xa501145eu, 0x1c41b713u,
+                                                0xa59cce5eu, 0xa5dc47c5u, 0xa0615216u, 0xa6590ae6u,
+                                                0xa684ed50u, 0x9a56fcb2u, 0xa5056032u, 0xa5dc98ebu};
+    return team >= 0 && team < int(std::size(kHashes)) ? kHashes[team] : 0;
+}
+
+bool MirrorsPicture(const Picture& picture, const Picture& copy)
+{
+    if (picture.width != copy.width || picture.height != copy.height || picture.rgba.size() != copy.rgba.size())
+        return false;
+    std::uint64_t same = 0, mirrored = 0;
+    const std::size_t width = std::size_t(picture.width);
+    for (std::size_t y = 0; y < std::size_t(picture.height); ++y)
+        for (std::size_t x = 0; x < width; ++x)
+            for (std::size_t c = 0; c < 4; ++c)
+            {
+                const int texel = picture.rgba[(y * width + x) * 4 + c];
+                same += std::uint64_t(std::abs(texel - copy.rgba[(y * width + x) * 4 + c]));
+                mirrored += std::uint64_t(std::abs(texel - copy.rgba[(y * width + width - 1 - x) * 4 + c]));
+            }
+    return mirrored < same;
+}
+
+bool TexturePackKey(ByteView texture, PackKey& out)
+{
+    if (!texture.data || texture.size < kTextureHeader) return false;
+    const std::uint32_t format = BE32(texture.data + 4);
+    const int width = BE16(texture.data + 14), height = BE16(texture.data + 16);
+    if (width <= 0 || height <= 0 || width > kMostSide || height > kMostSide) return false;
+    const std::size_t bytes = LevelBytes(format, width, height);
+    if (!bytes || bytes > texture.size - kTextureHeader) return false;
+    // The game's formats as GX names them: GX_TF_RGB5A3, GX_TF_CMPR, GX_TF_RGBA8.
+    out.format = format == kRGB5A3 ? 5 : format == kCMPR ? 14 : 6;
+    out.width = std::uint32_t(width);
+    out.height = std::uint32_t(height);
+    out.hash = XXH64(texture.data + kTextureHeader, bytes, 0);
+    return true;
 }
 } // namespace mscharged::launcher

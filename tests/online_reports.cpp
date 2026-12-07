@@ -591,6 +591,26 @@ void TestHttpSend()
                     == 1,
                 "dossiers off, logged once");
     }
+
+    // The game's WFC login: its ticket goes with every request while it has
+    // one, the questions' too.
+    {
+        FakeHttp http;
+        const auto login = std::make_shared<OnlineLogin>();
+        const auto send = OnlineReports::HttpSend("192.0.2.7", keep, http.Request(), {}, login);
+        const auto ask = OnlineReports::HttpAsk("192.0.2.7", http.Request(), login);
+        Require(send(kReports, "{}", cancel) && http.requests[0].headers.size() == 1,
+                "logged out: no ticket");
+        login->Set("aB3dE5gH7jK9mN1pQ3sT5vW7");
+        Require(send(kReports, "{}", cancel) && send(kDossiers, "x", cancel), "logged in: delivered");
+        Require(ask("/api/v1/wfc/forfeit?profile_id=1", cancel).has_value(), "and asked");
+        for (std::size_t request = 1; request < 4; ++request)
+            Require(http.requests[request].headers.back() == "X-Login-Ticket: aB3dE5gH7jK9mN1pQ3sT5vW7",
+                    "logged in: the ticket goes with request " + std::to_string(request));
+        Require(http.requests[1].body == "{}", "not in the body");
+        login->Set({});
+        Require(send(kErrors, "{}", cancel) && http.requests[4].headers.size() == 1, "logged out again: none");
+    }
 }
 
 // A dossier as the game module hands it over: its series by the module's

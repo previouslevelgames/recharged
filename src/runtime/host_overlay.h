@@ -79,7 +79,8 @@ public:
         bool operator==(const Status&) const = default;
     };
     void SetStatus(std::optional<Status> status);
-    // The mouse is over the status's button: it lights up.
+    // The mouse (or on the main menu its player's hand) is over the status's
+    // button: it lights up.
     void SetStatusHover(bool hover);
     // Where the status's button was drawn last, in surface pixels (left, top,
     // right, bottom); none while it is not shown.

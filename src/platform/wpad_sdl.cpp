@@ -111,10 +111,15 @@ struct Hardware {
     bool motor_enabled = false;
     u8 speaker_volume = 0;
     std::uint64_t generation = 0;
-    std::array<DpdProducer, WPAD_MAX_CONTROLLERS> dpd_producers{};
+    // Camera and Nunchuk sources belong to devices, not players: a device may
+    // hold them while it waits for its player (a lineup controller arriving
+    // while keyboard & mouse still stand in for it), so there is room for more
+    // than four.
+    static constexpr std::size_t kSources = 2 * WPAD_MAX_CONTROLLERS;
+    std::array<DpdProducer, kSources> dpd_producers{};
     std::thread::id dpd_owner{};
     std::uint64_t dpd_generation = 0;
-    std::array<NunchukProducer, WPAD_MAX_CONTROLLERS> nunchuk_producers{};
+    std::array<NunchukProducer, kSources> nunchuk_producers{};
     // Remotes SDL lists without the Wii HID driver's buttons and motion sensor
     // (for example only through the kernel driver). Opened once, not per frame.
     std::vector<SDL_JoystickID> rejected_remotes;
@@ -779,6 +784,35 @@ void SetNativeWpadReservedChannels(std::uint32_t mask) {
     RequireOwner();
     State().reserved_channels = mask & ((1u << WPAD_MAX_CONTROLLERS) - 1);
 }
+int NativeWpadFreePlayers() {
+    RequireOwner();
+    auto& state = State();
+    // Channels a joystick without a fixed one cannot take: played on, kept
+    // for the lineup, or the fixed channel of a joystick waiting for it.
+    std::uint32_t taken = state.reserved_channels;
+    for (s32 index = 0; index < WPAD_MAX_CONTROLLERS; ++index)
+        if (state.channels[index].pad) taken |= 1u << index;
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    if (!ids) throw std::runtime_error(SDL_GetError());
+    struct IDs { SDL_JoystickID* data; ~IDs() { SDL_free(data); } } owned_ids{ids};
+    int waiting = 0;
+    for (int n = 0; n < count; ++n) {
+        bool assigned = false;
+        for (const auto& channel : state.channels) assigned |= channel.id == ids[n];
+        if (assigned || !SupportedRemote(ids[n]) ||
+            std::find(state.rejected_remotes.begin(), state.rejected_remotes.end(), ids[n]) !=
+                state.rejected_remotes.end()) continue;
+        int fixed = -1;
+        for (const auto& [joystick, channel] : state.fixed_channels)
+            if (joystick == ids[n]) fixed = channel;
+        if (fixed >= 0) taken |= 1u << fixed;
+        else ++waiting;
+    }
+    int free = 0;
+    for (s32 index = 0; index < WPAD_MAX_CONTROLLERS; ++index) free += !(taken & (1u << index));
+    return std::max(free - waiting, 0);
+}
 
 bool GetNativeWpadCameraEnabled(std::uint32_t joystick_id) {
     auto& state = State();
@@ -803,7 +837,18 @@ void ServiceWpadSDL() {
     for (s32 index = 0; index < WPAD_MAX_CONTROLLERS; ++index) {
         auto& channel = state.channels[index];
         channel.disconnected_this_service = false;
-        if (channel.pad && !SDL_GamepadConnected(channel.pad)) {
+        // A device whose player changed while it plays (its fixed channel, or
+        // the reserved channels for a device without one) leaves its channel
+        // and connects again where it belongs below, as a Wii Remote that
+        // reconnects as another player.
+        bool moved = false;
+        if (channel.pad && SDL_GamepadConnected(channel.pad)) {
+            int fixed = -1;
+            for (const auto& [joystick, wanted] : state.fixed_channels)
+                if (joystick == channel.id) fixed = wanted;
+            moved = fixed >= 0 ? fixed != index : (state.reserved_channels & (1u << index)) != 0;
+        }
+        if (channel.pad && (moved || !SDL_GamepadConnected(channel.pad))) {
             // Original WPAD completes pending commands with NO_CONTROLLER
             // before clearing its control block and calling connectCB.
             if (channel.dpd_pending) {
@@ -1007,6 +1052,12 @@ std::size_t WpadSDLConnectedChannels() {
     std::size_t count = 0;
     for (auto& channel : State().channels) count += channel.pad != nullptr;
     return count;
+}
+bool WpadSDLChannelEmpty(int channel) {
+    RequireOwner();
+    auto& state = State();
+    return state.initialized && channel >= 0 && channel < int(state.channels.size())
+        && state.channels[std::size_t(channel)].pad == nullptr;
 }
 }
 

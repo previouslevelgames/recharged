@@ -327,10 +327,6 @@ struct Settings
     bool rollback = true;
     bool rollback_test = false;
     std::string rollback_log;
-    // [online] wii_online: PLAY ONLINE (the main menu's globe) has WII ONLINE
-    // (LEGACY), the game's own online menu. Off by default (issue #190); only
-    // the file turns it on, and saving never writes it.
-    bool wii_online = false;
     // gameplay.super_team_side: the team the Super Team tweak dresses as
     // robots: away, home or both.
     std::string super_team_side = "away";

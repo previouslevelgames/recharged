@@ -13,10 +13,10 @@ Add include/mscharged_tweaks.h, the hooks' interface to the port
 
 diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
 new file mode 100644
-index 0000000..2748c7a
+index 0000000..09bcff3
 --- /dev/null
 +++ b/include/mscharged_tweaks.h
-@@ -0,0 +1,265 @@
+@@ -0,0 +1,266 @@
 +#ifndef MSCHARGED_TWEAKS_H
 +#define MSCHARGED_TWEAKS_H
 +
@@ -49,6 +49,7 @@ index 0000000..2748c7a
 +    MSCHARGED_TWEAK_SECURE_STADIUMS = 13,
 +    MSCHARGED_TWEAK_MATCH_POINT = 14,
 +    MSCHARGED_TWEAK_OVERRIDE_RETAIL_MENUS = 15,
++    MSCHARGED_TWEAK_STATS_FIRST = 16,
 +};
 +
 +bool mscharged_tweak_enabled(int tweak);

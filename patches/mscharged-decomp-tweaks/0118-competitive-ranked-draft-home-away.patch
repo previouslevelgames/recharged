@@ -1,0 +1,65 @@
+From: mscharged-port
+Subject: Competitive play: the RANKED draft says HOME and AWAY (issue #216)
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+The draft screen (online_draft_screen.fen) shows HOME or AWAY beside each
+player's name in a friend match (SHOnlineFriendsDraft), but RANKED's
+(SHOnlineMatchmakingDraft) leaves the side empty: the retail game shows
+no side there, apart from GUEST for two players on one machine. Recharged
+plays its sets, challenges and tournaments through RANKED, so players
+never saw which side they would play on, which the friend matches they
+knew used to show.
+
+A RANKED draft of two players now gives each row the side the match will
+give that team: the draft's first team at home, unless the game start
+swaps the sides, as a set's game does to put this player on the set's
+side (0079) and RANKED by the official rules without Defence priority
+does (0112). mscharged_competitive_draft_team_side (src/platform/
+competitive_match.cpp) answers it; where the draft cannot tell (the
+game's online tournament, a set's player drafting against someone else
+than the set's opponent) the row keeps the retail empty side.
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+index 861650f..e8c8517 100644
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -206,6 +206,13 @@ bool mscharged_competitive_ranked_away_first(void);
+ int mscharged_competitive_series_games(int games);
+ #endif
+ 
++#if defined(MSCHARGED_TWEAKS)
++// The side the match will give the RANKED draft's team `team` (0 home, 1 away),
++// as StartNetworkedGame gives it, for the draft screen's HOME and AWAY (tweak
++// patch 0118); -1 when the draft cannot tell.
++int mscharged_competitive_draft_team_side(int team);
++#endif
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/Game/SH/SHOnlineMatchmakingDraft.cpp b/src/Game/SH/SHOnlineMatchmakingDraft.cpp
+index b79a6b8..01158f5 100644
+--- a/src/Game/SH/SHOnlineMatchmakingDraft.cpp
++++ b/src/Game/SH/SHOnlineMatchmakingDraft.cpp
+@@ -166,6 +166,21 @@ void SHOnlineMatchmakingDraft::UpdateDraftTeams()
+             row.mSide = ONLINE_ROW_GUEST;
+         else
+             row.mSide = ONLINE_ROW_NO_SIDE;
++#if defined(MSCHARGED_TWEAKS)
++        // Tweak patch 0118 (issue #216): a RANKED draft of two players says
++        // which side each plays on, HOME or AWAY beside the name, as a
++        // friend match's draft does on this screen. The side is the one the
++        // match will give the team, not the draft order's (sets and the
++        // official rules may swap them at the game start).
++        if (row.mSide == ONLINE_ROW_NO_SIDE)
++        {
++            const int side = mscharged_competitive_draft_team_side(i);
++            if (side == 0)
++                row.mSide = ONLINE_ROW_HOME;
++            else if (side == 1)
++                row.mSide = ONLINE_ROW_AWAY;
++        }
++#endif
+         row.mVisible = true;
+     }
+     for (; i < 8; ++i)

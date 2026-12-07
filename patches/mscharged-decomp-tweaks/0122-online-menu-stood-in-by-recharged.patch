@@ -1,0 +1,59 @@
+Subject: Recharged's ONLINE stands in for the game's online menu (issue #219)
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+The game's own online menu (NINTENDO WFC CENTRAL: FRIENDLY, FRIEND ROSTER,
+its LEADERBOARD) is where the game comes back to after an online match, a
+RANKED search's Back and its errors, a draft that lost its opponent, and the
+trophy room's way out. Its friend roster and friendly matches are the Wii's
+friend codes, which Recharged's friends list does not fill.
+
+With Recharged's menus on, the menu now stays undrawn and waits, as it does
+under the trophy room (tweak patch 0073): its Log Out hidden, its buttons,
+Back and friends' invitations idle. Recharged's ONLINE pages show in its
+place (src/runtime/host_menus.cpp: QUICK PLAY after RANKED, PRIVATE MATCH
+after a friend's set), and their BACK leaves for the main menu as its Log Out does
+(src/platform/menu_snapshot.cpp). A set or RANKED that starts meanwhile goes
+on into its search from the menu, as before.
+
+diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
+--- a/include/mscharged_tweaks.h
++++ b/include/mscharged_tweaks.h
+@@ -246,6 +246,10 @@
+ // shows the front end's world in its place, and its buttons, its Back and
+ // its friends' invitations do nothing meanwhile.
+ bool mscharged_tweak_online_menu_held(void);
++// Recharged's ONLINE pages stand in for the game's online menu (Recharged's
++// menus on, issue #219): the menu runs undrawn and waits, as in the trophy
++// room, its Log Out hidden; Recharged's BACK leaves it for the main menu.
++bool mscharged_tweak_online_menu_stood_in(void);
+ // The navigation called the front end's next transition `name` (behind its
+ // doors, gNextFETransition): Recharged's TOURNAMENT from the main menu puts
+ // the camera on the trophy room's trophy as the main menu goes online.
+diff --git a/src/Game/SH/SHOnlineHub.cpp b/src/Game/SH/SHOnlineHub.cpp
+--- a/src/Game/SH/SHOnlineHub.cpp
++++ b/src/Game/SH/SHOnlineHub.cpp
+@@ -150,8 +150,9 @@
+                 scene->SetBackButtonText(NAV_LOG_OUT);
+ #if defined(MSCHARGED_TWEAKS)
+                 // Back in Recharged's trophy room (from a set's search):
+-                // its Log Out stays hidden with the menu.
+-                if (mscharged_tweak_online_menu_held())
++                // its Log Out stays hidden with the menu. So it does under
++                // Recharged's ONLINE, which stands in for the menu.
++                if (mscharged_tweak_online_menu_held() || mscharged_tweak_online_menu_stood_in())
+                     scene->HideButtons();
+ #endif
+             }
+@@ -216,8 +217,10 @@
+ #if defined(MSCHARGED_TWEAKS)
+     // Recharged's trophy room: the menu stays on top, undrawn, and waits
+     // (a set's search above still goes from here). Its friends'
+-    // invitations wait too; its rankings and their errors go on.
+-    const bool held = mState == ONLINE_HUB_READY && mscharged_tweak_online_menu_held();
++    // invitations wait too; its rankings and their errors go on. So does
++    // the menu Recharged's ONLINE stands in for (issue #219).
++    const bool held = mState == ONLINE_HUB_READY
++        && (mscharged_tweak_online_menu_held() || mscharged_tweak_online_menu_stood_in());
+     if (!held && !GameSceneManager::Instance()->IsOnStack(SCENE_POPUP_MENU) && g_pFriendManager->FindHostInvitation())
+ #else
+     if (!GameSceneManager::Instance()->IsOnStack(SCENE_POPUP_MENU) && g_pFriendManager->FindHostInvitation())

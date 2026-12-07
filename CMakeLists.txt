@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(mscharged_port VERSION 1.2.5 LANGUAGES C CXX)
+project(mscharged_port VERSION 1.2.6 LANGUAGES C CXX)
 
 # The game module replaces the global operator new/delete with allocators whose
 # scopes are global state. GCC 15 assumes replaceable new/delete leave global
@@ -534,7 +534,7 @@ if(BUILD_TESTING)
         list(GET _variant 1 _version)
         add_executable(sim_profile_${_suffix}_tests tests/sim_profile.cpp src/platform/sim_profile.cpp)
         add_dependencies(sim_profile_${_suffix}_tests verify_prepared)
-        target_include_directories(sim_profile_${_suffix}_tests PRIVATE "${MSCHARGED_PREPARED}/include")
+        target_include_directories(sim_profile_${_suffix}_tests PRIVATE "${MSCHARGED_PREPARED}/include" src)
         target_compile_definitions(sim_profile_${_suffix}_tests PRIVATE
             MSCHARGED_NATIVE=1 MSCHARGED_GAME_MODULE=1 MSCHARGED_TWEAKS=1)
         set_target_properties(sim_profile_${_suffix}_tests PROPERTIES MSCHARGED_GAME_VERSION ${_version})
@@ -546,6 +546,11 @@ if(BUILD_TESTING)
     target_include_directories(autopilot_pad_tests PRIVATE src)
     target_compile_features(autopilot_pad_tests PRIVATE cxx_std_17)
     add_test(NAME autopilot_pad COMMAND autopilot_pad_tests)
+    # The connection quality's round trip beside its stars: bands and text (issue #226).
+    add_executable(connection_ping_tests tests/connection_ping.cpp)
+    target_include_directories(connection_ping_tests PRIVATE src)
+    target_compile_features(connection_ping_tests PRIVATE cxx_std_17)
+    add_test(NAME connection_ping COMMAND connection_ping_tests)
     # A set's game waits out DWC's friend list sync after its login, at any frame rate.
     add_executable(login_sync_wait_tests tests/login_sync_wait.cpp)
     target_include_directories(login_sync_wait_tests PRIVATE src)

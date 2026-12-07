@@ -118,8 +118,9 @@ struct ChargedMenuSnapshot
     // The game's LEADERBOARD is on top: it shows mariostrikers.gg's ladder
     // once the host gives it (charged_menu_ladder, tweak patch 0101).
     int leaderboard;
-    // The game's online menu is on top: it tells the player's standing there
-    // once the host gives it (charged_menu_hub, tweak patch 0102).
+    // The game's online menu is on top and drawn (Recharged's menus off): it
+    // tells the player's standing there once the host gives it
+    // (charged_menu_hub, tweak patch 0102).
     int online_hub;
     // The main menu at rest (Recharged's menus on or off), as it takes its
     // player (the front end's controller, whom it alone follows) each update
@@ -130,6 +131,16 @@ struct ChargedMenuSnapshot
     float main_pointer_x, main_pointer_y;
     unsigned main_presses;
     float main_press_x, main_press_y;
+    // The game's online menu is on top and at rest, undrawn, with Recharged's
+    // menus on (issue #219, tweak patch 0122): Recharged's ONLINE stands in for
+    // it, its BACK out to the main menu (CHARGED_MENU_BACK). Not while the
+    // trophy room uses the menu, nor while a set or RANKED goes on from it.
+    int online_stand_in;
+    // How many times the game went to open one of its closed online scenes
+    // (Recharged's menus on, issue #219, tweak patch 0123): its friendly
+    // matches, FRIEND ROSTER, friends' invitations or LEADERBOARD. It only
+    // grows; the module logs each, a development build stops (the host).
+    unsigned legacy_refused;
 };
 
 // A row of mariostrikers.gg's ladder for the game's LEADERBOARD: its place,
@@ -188,9 +199,9 @@ enum ChargedMenuCommandKind
     CHARGED_MENU_SAVE = 6,      // the game saves its options (as its SAVE button)
     CHARGED_MENU_RESUME = 7,    // the pause menu resumes the match (as its Resume)
     CHARGED_MENU_PRESS = 8,     // the Options' button `which` is pressed (2: Credits)
-    CHARGED_MENU_BACK = 9,      // the Options go back to the main menu (as its BACK)
-    CHARGED_MENU_WII_ONLINE = 10, // the main menu's ONLINE the game's way (Mii, login, its online menu);
-                                  // `value` 1: the Mii online last is chosen and used, as the player would
+    CHARGED_MENU_BACK = 9,      // the Options go back to the main menu (as its BACK); the online menu
+                                // Recharged's ONLINE stands in for too (as its Log Out)
+    // (10 was the main menu's ONLINE the game's way, WII ONLINE (LEGACY): gone with issue #219.)
     CHARGED_MENU_CURSORS = 11,  // the game hands its players' cursors over (`value` 1) or draws them (0)
     CHARGED_MENU_FORFEIT = 12,  // the online match is left, as the game leaves it when the disc lid opens
     CHARGED_MENU_MAIN_OPTIONS = 13, // the main menu's OPTIONS is pressed (the way to the Credits from there)

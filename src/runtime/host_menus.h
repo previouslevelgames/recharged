@@ -36,8 +36,13 @@ inline constexpr int kTournamentTrophy = 5;
 //   undrawn (its camera move, its way back), and the OPTIONS hub stands in
 //   for it: GAMEPLAY, SETTINGS, and CREDITS and BACK handed back to it.
 // - The main menu's ONLINE (the globe): the ONLINE hub stands in for the
-//   game's way, which its WII ONLINE takes (only with [online] wii_online,
-//   issue #190).
+//   game's way (its login).
+// - The game's own online menu (NINTENDO WFC CENTRAL), where the game comes
+//   back to after an online match, a RANKED search's Back and the trophy
+//   room's way out: the game's scene waits undrawn (issue #219) and the
+//   ONLINE hub stands in for it, on QUICK PLAY after Play RANKED and on
+//   PRIVATE MATCH after a set (SetOnlineLanding); its BACK leaves for the
+//   main menu, as the game's Log Out.
 // - The ONLINE hub's TOURNAMENT: into the trophy room, from the game's online
 //   menu, or from the main menu (the game logs in on the way with the
 //   player's own Mii, its Mii screens unseen), and the TOURNAMENT page over
@@ -132,6 +137,8 @@ public:
     void OpenFriends();
     // A page of `id` is in the stack.
     bool HasPage(ui::PageId id) const;
+    // The page on top is of `id`: its key ("" for one without); none otherwise.
+    std::optional<std::string> TopPageKey(ui::PageId id) const;
     // The set READY started is done, or its search was left: still in the
     // trophy room, its page comes again; out of it (the walk left the
     // game's online menu, `from_match` or not), the room is asked again
@@ -142,6 +149,11 @@ public:
     void TournamentSetStarts();
     // The trophy room shows (its camera there), as the game's last snapshot says.
     bool InTrophyRoom() const;
+    // Where the ONLINE hub standing in for the game's online menu opens the
+    // next time it comes (once): ui::PageId::Play (QUICK PLAY, after Play
+    // RANKED) or ui::PageId::Friends (PRIVATE MATCH, after a set of the
+    // player's); ui::PageId::Online, the hub itself, otherwise.
+    void SetOnlineLanding(ui::PageId page);
     // The Recharged menu has opened from its keys (F1, HOME, F2) in this run.
     bool KeyOpened() const { return keyOpened_; }
     // The game leaves the online match the player forfeited (Host::forfeit).
@@ -182,6 +194,7 @@ private:
         Anchored,  // stands in for the front end's Options scene
         Wheel,     // stands in for the main menu's globe
         TrophyRoom, // over the trophy room (TOURNAMENT)
+        OnlineMenu, // stands in for the game's online menu (its scene undrawn, issue #219)
     };
     // TOURNAMENT's way into the trophy room.
     enum class TournamentWay {
@@ -310,6 +323,12 @@ private:
     void Tournament(TournamentWay way);
     // The trophy room's way: follows the game (its login, the room's camera).
     void ServiceTournament(Clock::time_point now);
+    // The ONLINE hub in place of the game's online menu: once the menu is at
+    // rest with nothing of ours over it, a moment (an action that closed these
+    // pages takes the game away from it first); gone with the menu.
+    void ServiceOnlineMenu(Clock::time_point now);
+    std::optional<Clock::time_point> onlineRestSince_;
+    ui::PageId onlineLanding_ = ui::PageId::Online; // SetOnlineLanding
     // The game hands its players' cursors over while a page shows, and for
     // the host's own things on its menus (SetCursorsOnTop).
     bool cursors_ = false;

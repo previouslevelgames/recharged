@@ -164,6 +164,11 @@ struct Remote {
     bool ir_visible = false;
     Clock::time_point next_debug_log{};
     int led_channel = -2;
+    // Taken out of the players while the game runs (SetWiimoteHidChannels):
+    // not a player until it connects again.
+    bool sits_out = false;
+    // Outside the lineup with every player taken: it joins when one is free.
+    bool waiting_player = false;
     Clock::time_point next_mode_restore{}, last_data{}, next_data_restore{};
     bool sensors = false;
     SDL_JoystickID virtual_id = 0;
@@ -187,9 +192,11 @@ struct Driver {
     unsigned scans = 0;
     Clock::time_point next_open_retry{};
     bool reported_other_mode = false;
-    // Windows: scans over Bluetooth while a player's remote is missing.
+    // Windows: scans over Bluetooth while a player's remote is missing or
+    // the game's BLUETOOTH page is open; its Sync, Refresh and Reset too.
     std::unique_ptr<mscharged::platform::WiimoteBluetoothSearch> bluetooth;
     bool bluetooth_active = false;
+    bool bluetooth_page = false;
     Clock::time_point next_bluetooth_check{};
 };
 Driver& State() { static Driver driver; return driver; }
@@ -458,13 +465,14 @@ bool SDLCALL VirtualSensors(void* userdata, bool enabled) {
     return true;
 }
 
-// The fixed WPAD channel of this remote's player, -1 for none, or -2 when
-// the remote is not a player.
+// The fixed WPAD channel of this remote's player, -1 for none (it takes the
+// lowest free one), or -2 when the remote is not a player.
 int PlayerChannel(const Remote& remote) {
     const auto& settings = State().settings;
     if (!settings.fixed_players) return -1;
     const auto it = settings.channels.find(remote.id);
-    return it != settings.channels.end() && it->second >= 0 ? it->second : -2;
+    if (it != settings.channels.end() && it->second >= 0) return it->second;
+    return settings.free_join && !remote.sits_out ? -1 : -2;
 }
 
 void AttachVirtual(Remote& remote) {
@@ -472,6 +480,7 @@ void AttachVirtual(Remote& remote) {
     const int channel = PlayerChannel(remote);
     if (channel == -2) {
         // Connected but not a player: LEDs off.
+        remote.waiting_player = false;
         if (remote.led_channel != -3) {
             remote.led_channel = -3;
             Post(remote, {0x11, 0x00});
@@ -479,6 +488,19 @@ void AttachVirtual(Remote& remote) {
         }
         return;
     }
+    // Outside the lineup it becomes a player only while one is free (#223):
+    // gamepads and keyboard & mouse hold players too.
+    if (channel == -1 && mscharged::platform::NativeWpadFreePlayers() == 0) {
+        if (!remote.waiting_player) {
+            remote.waiting_player = true;
+            remote.led_channel = -3;
+            Post(remote, {0x11, 0x00});
+            SDL_Log("%s Wii Remote connected via %s: every player is taken, it joins when one is free",
+                    Time().c_str(), Describe(remote).c_str());
+        }
+        return;
+    }
+    remote.waiting_player = false;
     const SDL_VirtualJoystickSensorDesc sensor{SDL_SENSOR_ACCEL, 100.0f};
     SDL_VirtualJoystickDesc descriptor;
     SDL_INIT_INTERFACE(&descriptor);
@@ -513,10 +535,16 @@ void AttachVirtual(Remote& remote) {
         remote.nunchuk_source = mscharged::platform::AttachNativeWpadNunchukSource(remote.virtual_id);
     remote.logged_battery = mscharged::platform::WiimoteBatteryPercent(remote.battery);
     remote.logged_low = remote.battery_low;
+    // A remote outside the lineup says which player it became once WPAD has
+    // given it a channel (UpdateLeds).
+    const bool free = State().settings.fixed_players && channel < 0;
     SDL_Log("%s Wii Remote%s connected via %s%s%s, %s", Time().c_str(), remote.plus ? " Plus" : "",
             remote.adapter ? Describe(remote).c_str() : (Describe(remote) + " (" + remote.id + ")").c_str(),
             remote.nunchuk ? " with Nunchuk" : "",
-            channel >= 0 ? (" as player " + std::to_string(channel + 1)).c_str() : "", Battery(remote).c_str());
+            channel >= 0 ? (" as player " + std::to_string(channel + 1)).c_str()
+            : free       ? " (not in the player lineup: it takes the next free player)"
+                         : "",
+            Battery(remote).c_str());
 }
 
 void DetachVirtual(Remote& remote) {
@@ -549,6 +577,7 @@ void Lost(Remote& remote, const char* why) {
     }
     DetachVirtual(remote);
     remote.present = remote.ready = remote.probing = remote.waiting = false;
+    remote.sits_out = remote.waiting_player = false;
     remote.queue.clear();
     remote.extension = remote.nunchuk = false;
     remote.rumble = false;
@@ -860,6 +889,8 @@ void UpdateLeds(Remote& remote, Clock::time_point now) {
     const bool player = channel >= 0 && channel < 4;
     Post(remote, {0x11, player ? std::uint8_t(0x10u << channel) : std::uint8_t(0xf0)});
     if (player) StartBindRumble(remote, now);
+    if (player && State().settings.fixed_players && PlayerChannel(remote) == -1)
+        SDL_Log("Wii Remote (%s) plays as player %d", Describe(remote).c_str(), channel + 1);
 }
 
 bool Open(Remote& remote) {
@@ -988,11 +1019,14 @@ void ServiceRemote(Remote& remote, Clock::time_point now) {
 
 // Continuous scanning in the game (WiimoteHidSettings::bluetooth_search):
 // scans while a player's directly connected remote is gone, so 1+2 brings it
-// back and its SYNC button pairs it; a paired remote comes back with any
-// button anyway. Checked once a second; the scan runs on its own thread.
+// back and its SYNC button pairs it (a paired remote comes back with any
+// button anyway), and while the game's BLUETOOTH page is open, so 1+2
+// connects a new one there. Checked once a second; the scan runs on its own
+// thread.
 void UpdateBluetoothSearch(Driver& driver, Clock::time_point now) {
-    if (!driver.settings.bluetooth_search || now < driver.next_bluetooth_check) return;
+    if (now < driver.next_bluetooth_check) return;
     driver.next_bluetooth_check = now + 1s;
+    if (!driver.settings.bluetooth_search && !driver.bluetooth_active) return;
     std::string missing;
     for (const auto& [id, channel] : driver.settings.channels) {
         if (channel < 0 || mscharged::platform::WiimoteDolphinBarSlot(id) >= 0) continue;
@@ -1000,15 +1034,19 @@ void UpdateBluetoothSearch(Driver& driver, Clock::time_point now) {
                                        [&](const auto& remote) { return remote->ready && remote->id == id; });
         if (!ready) missing += (missing.empty() ? "" : ", ") + std::to_string(channel + 1);
     }
-    const bool search = !missing.empty();
+    const bool search = driver.settings.bluetooth_search && (driver.bluetooth_page || !missing.empty());
     if (search == driver.bluetooth_active) return;
     if (!driver.bluetooth) driver.bluetooth = std::make_unique<mscharged::platform::WiimoteBluetoothSearch>();
     if (!driver.bluetooth->Status().supported) return;
     driver.bluetooth_active = search;
     driver.bluetooth->SetActive(search);
-    if (search)
+    if (search && !missing.empty())
         SDL_Log("%s Wii Remote: scanning over Bluetooth for player %s (press 1+2 or SYNC on the Remote)",
                 Time().c_str(), missing.c_str());
+    else if (search)
+        SDL_Log("%s Wii Remote: scanning over Bluetooth while the BLUETOOTH page is open", Time().c_str());
+    else if (!driver.settings.bluetooth_search)
+        SDL_Log("%s Wii Remote: continuous Bluetooth scanning switched off", Time().c_str());
     else SDL_Log("%s Wii Remote: every player's Remote is connected; Bluetooth scanning stopped", Time().c_str());
 }
 
@@ -1051,7 +1089,10 @@ void InitializeWiimoteHid(WiimoteHidSettings settings) {
         bool pending = false;
         for (auto& remote : driver.remotes) {
             ServiceRemote(*remote, now);
-            pending |= remote->probing || (remote->present && !remote->ready);
+            // Only the lineup's remotes decide who plays at start; the others
+            // join whenever they are ready.
+            const bool lineup = !settings.fixed_players || settings.channels.count(remote->id);
+            pending |= lineup && (remote->probing || (remote->present && !remote->ready));
         }
         if (!pending) break;
         std::this_thread::sleep_for(5ms);
@@ -1074,19 +1115,41 @@ void ServiceWiimoteHid() {
             if (!remote->hid) Open(*remote);
     }
     for (auto& remote : driver.remotes) ServiceRemote(*remote, now);
+    for (auto& remote : driver.remotes)
+        if (remote->waiting_player && remote->ready && !remote->virtual_id) AttachVirtual(*remote);
     UpdateBluetoothSearch(driver, now);
 }
 
-void SetWiimoteHidChannels(std::map<std::string, int> channels) {
+void SetWiimoteHidChannels(std::map<std::string, int> channels, bool others_sit_out) {
     auto& driver = State();
     if (!driver.initialized) return;
     RequireOwner();
     driver.settings.channels = std::move(channels);
     for (auto& remote : driver.remotes) {
-        if (!remote->virtual_id) continue;
+        if (!remote->ready) continue;
+        if (driver.settings.channels.count(remote->id)) remote->sits_out = false;
+        else if (others_sit_out) remote->sits_out = true;
         const int channel = PlayerChannel(*remote);
-        if (channel >= 0) mscharged::platform::SetNativeWpadFixedChannel(remote->virtual_id, channel);
+        if (channel == -2) {
+            // No longer a player: WPAD sees it leave, its lights go out.
+            if (remote->virtual_id) {
+                DetachVirtual(*remote);
+                AttachVirtual(*remote);
+            }
+        } else if (!remote->virtual_id) AttachVirtual(*remote);
+        else mscharged::platform::SetNativeWpadFixedChannel(remote->virtual_id, channel);
     }
+}
+
+bool WiimoteHidPlayerArrived(int channel) {
+    auto& driver = State();
+    if (!driver.initialized || channel < 0) return false;
+    RequireOwner();
+    return std::any_of(driver.remotes.begin(), driver.remotes.end(), [&](const auto& remote) {
+        if (!remote->virtual_id || !driver.settings.fixed_players) return false;
+        const auto it = driver.settings.channels.find(remote->id);
+        return it != driver.settings.channels.end() && it->second == channel;
+    });
 }
 
 void SetWiimoteHidBindRumble(bool on) {
@@ -1094,6 +1157,57 @@ void SetWiimoteHidBindRumble(bool on) {
     if (!driver.initialized) return;
     RequireOwner();
     driver.settings.bind_rumble = on;
+}
+
+// The driver's Bluetooth search, made on first use.
+static mscharged::platform::WiimoteBluetoothSearch* BluetoothSearch(Driver& driver) {
+    if (!driver.initialized) return nullptr;
+    if (!driver.bluetooth) driver.bluetooth = std::make_unique<mscharged::platform::WiimoteBluetoothSearch>();
+    return driver.bluetooth.get();
+}
+
+WiimoteBluetoothStatus GetWiimoteHidBluetooth() {
+    auto& driver = State();
+    if (!driver.initialized) return {};
+    RequireOwner();
+    return BluetoothSearch(driver)->Status();
+}
+
+void RequestWiimoteHidBluetooth(WiimoteBluetoothRequest request) {
+    auto& driver = State();
+    if (!driver.initialized) return;
+    RequireOwner();
+    auto* search = BluetoothSearch(driver);
+    switch (request) {
+    case WiimoteBluetoothRequest::Refresh:
+        SDL_Log("%s Wii Remote: searching over Bluetooth once (BLUETOOTH page)", Time().c_str());
+        search->Refresh();
+        break;
+    case WiimoteBluetoothRequest::Sync:
+        SDL_Log("%s Wii Remote: Sync (BLUETOOTH page): press the red SYNC button on the Remote", Time().c_str());
+        search->Sync();
+        break;
+    case WiimoteBluetoothRequest::Reset:
+        SDL_Log("%s Wii Remote: forgetting the Wii Remotes Windows remembers (BLUETOOTH page)", Time().c_str());
+        search->Reset();
+        break;
+    }
+}
+
+void SetWiimoteHidBluetoothSearch(bool on) {
+    auto& driver = State();
+    if (!driver.initialized) return;
+    RequireOwner();
+    driver.settings.bluetooth_search = on;
+    driver.next_bluetooth_check = {};
+}
+
+void SetWiimoteHidBluetoothPage(bool open) {
+    auto& driver = State();
+    if (!driver.initialized || driver.bluetooth_page == open) return;
+    RequireOwner();
+    driver.bluetooth_page = open;
+    driver.next_bluetooth_check = {};
 }
 
 void ShutdownWiimoteHid() {
@@ -1113,6 +1227,7 @@ void ShutdownWiimoteHid() {
     driver.remotes.clear();
     driver.bluetooth.reset();
     driver.bluetooth_active = false;
+    driver.bluetooth_page = false;
     driver.initialized = false;
     driver.owner = {};
     SDL_hid_exit();

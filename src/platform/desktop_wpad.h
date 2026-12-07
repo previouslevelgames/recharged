@@ -5,6 +5,8 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
+#include <string>
 
 struct SDL_Window;
 
@@ -51,6 +53,10 @@ struct DesktopWpadSettings {
     // while it is in use (moving or a button held, then 3 s). -1: off.
     // Requires `mouse` without `keyboard`.
     int mouse_player_channel = -1;
+    // controls.mouse_pointer while keyboard & mouse stand in: once the
+    // controller joins on keyboard_channel and they stop playing, the mouse
+    // points for that player (mouse_player_channel). -1: it does not.
+    int mouse_after_stand_in = -1;
     // The game's KPAD calibrates the pointer for the sensor-bar position (the
     // USA build); the European build's KPAD does not, so the mouse and
     // gamepad pointers aim with its centre (see KpadPointerCentre).
@@ -58,10 +64,19 @@ struct DesktopWpadSettings {
     // controls.rumble_strength: how strongly a gamepad's motors run when the
     // game rumbles (0-100 %). Wii Remotes have an on/off motor.
     int rumble_strength = 100;
-    // Keyboard & mouse only stand in on keyboard_channel because no configured
-    // controller was there at start: the gamepad that joins on that channel
-    // takes it over, and keyboard & mouse stop playing.
-    bool keyboard_until_gamepad = false;
+    // Keyboard & mouse only stand in on keyboard_channel because no controller
+    // of the lineup was there at start: the gamepad that joins on that channel
+    // takes it over (a Wii Remote: EndDesktopKeyboardStandIn), and keyboard &
+    // mouse stop playing.
+    bool keyboard_stands_in = false;
+    // While keyboard_stands_in: the player keyboard & mouse played as before
+    // they moved to keyboard_channel (StartDesktopKeyboardStandIn with
+    // `move`); they go back to it when the controller joins. -1: they did not
+    // play before.
+    int keyboard_home_channel = -1;
+    // With gamepad_players: a pad beyond the lineup's (gamepad_channels -1)
+    // plays as the lowest free player, as a controller does on a Wii.
+    bool free_gamepads = false;
 };
 
 // Native desktop buttons are carried by explicit SDL virtual core-Wii devices.
@@ -93,4 +108,76 @@ bool DesktopMousePoints();
 // controls.rumble_strength changed while the game runs (owner thread): the
 // gamepads' next rumble runs at `percent`.
 void SetDesktopRumbleStrength(int percent);
+// The keys changed while the game runs (the game's KEYS page; owner thread):
+// the keyboard & mouse actions take `keys` from the next report.
+void SetDesktopKeys(const KeyBindings& keys);
+// The players changed while the game runs (the game's PLAYERS page; owner
+// thread): the player fields of `players` (keyboard, mouse, nunchuk,
+// share_mouse_with_remotes, keyboard_channel, mouse_player_channel, mouse_after_stand_in,
+// gamepad_players, gamepad_channels, keyboard_stands_in, free_gamepads) take
+// effect. Keyboard & mouse start or stop playing or take their new player;
+// each open gamepad takes its new player, and one without a player sits out
+// (its controller stays open, WPAD sees it leave) until it is chosen again
+// or connects again. WPAD moves the devices whose player changed
+// (SetNativeWpadFixedChannel).
+void SetDesktopPlayers(const DesktopWpadSettings& players);
+// controls.mouse_pointer changed while the game runs (owner thread): the
+// mouse points for the controller on `channel` (-1: for none) while keyboard
+// & mouse do not play; while they stand in, once they stop. Nothing changes
+// while they play.
+void SetDesktopMousePlayer(int channel);
+// The open gamepads by gamepad number (owner thread): a pad that sits out is
+// connected with channel -1; a free pad plays on the channel WPAD gave it.
+struct DesktopGamepad {
+    bool connected = false;
+    std::string name;
+    int channel = -1;
+    int type = 0;      // its SDL_GamepadType
+    bool gyro = false; // it has a gyro
+    int battery = -1;  // percent, on battery (a wired pad, or none known: -1)
+};
+std::array<DesktopGamepad, 4> DesktopGamepads();
+// GameCube controller adapters in PC mode (0079:1843/1844/1846) cannot tell
+// which ports have a controller in them, so SDL lists a gamepad for all four.
+// Such a port is a controller only once a button is pressed on it (#223).
+bool GamepadPortMayBeEmpty(std::uint16_t vendor, std::uint16_t product);
+// The game's GAMEPAD page of gamepad `slot` shows and tests its sticks and
+// triggers (-1: none; owner thread): until then they press, steer and point
+// nothing (neither the buttons bound to them, nor the Nunchuk stick or the
+// stick pointer); its other buttons and its gyro play on.
+void SetDesktopGamepadTest(int slot);
+// Gamepad `slot`'s sticks and triggers as SDL reads them now (SDL_GamepadAxis
+// order: left x, left y, right x, right y, left trigger, right trigger), for
+// the game's GAMEPAD page; none while it is not connected (owner thread).
+std::optional<std::array<Sint16, 6>> DesktopGamepadAxes(int slot);
+// The gamepads' profiles changed while the game runs (the game's GAMEPAD
+// pages; owner thread): each open pad plays with its new one at once (a
+// built-in one in its controller's layout), and its gyro starts or stops
+// pointing.
+void SetDesktopGamepadProfiles(const std::array<GamepadProfile, 4>& profiles);
+// The game's BUTTONS pages wait for a press on gamepad `slot` (0-3; -1 stops
+// waiting). From then until all its inputs are up after the press, that pad
+// reports nothing: neither the game nor the menus see it. Its first button,
+// trigger past half its travel or stick pushed one way past half its travel
+// that was not already held when the wait began (or let go since) is kept for
+// TakeDesktopGamepadCapture, and the wait ends. Nothing while the window has no
+// focus; a pad that disconnects ends the wait.
+void SetDesktopGamepadCapture(int slot);
+// The gamepad the wait is for (-1: none, or it got its press).
+int DesktopGamepadCaptureSlot();
+// The press the wait got, once.
+std::optional<GamepadInput> TakeDesktopGamepadCapture();
+// The WPAD channel keyboard & mouse stand in on (keyboard_stands_in), or -1.
+int DesktopKeyboardStandInChannel();
+// The controller keyboard & mouse stood in for connected (`device`, for the
+// log): keyboard & mouse stop playing and leave it their channel.
+void EndDesktopKeyboardStandIn(const char* device);
+// Player `channel`'s controller left and nobody took its place: keyboard &
+// mouse (as `profile` has them: keys, mouse, Nunchuk) stand in on that
+// channel, as at start, until a controller of that player joins on it (a
+// mouse that pointed for a controller points for it again then). Keyboard &
+// mouse that play as another player already move to `channel` with `move`
+// (with their own settings; back to their player when that controller
+// joins). False when they play already and do not move (owner thread).
+bool StartDesktopKeyboardStandIn(int channel, const DesktopWpadSettings& profile, bool move = false);
 } // namespace mscharged::platform

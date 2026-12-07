@@ -5,11 +5,15 @@ or play a [start.gg](https://www.start.gg) tournament without typing in a
 single score. It builds on the online play of 1.1. This is our plan: we are
 working on it, but details can still change if we find better options.
 
-The game's own online mode stays in the game, but out of sight: the main
-menu's globe opens Recharged's **PLAY ONLINE**, and its **WII ONLINE
-(LEGACY)**, the way into the game's own online menu (friend codes, ranked
-matches and rankings as on the Wii), shows only with `wii_online = true` in
-`[online]` of `recharged.ini`.
+The game's own online menu (NINTENDO WFC CENTRAL, with its friend roster,
+friend matches and rankings as on the Wii) is out of sight: the main menu's
+globe opens Recharged's **PLAY ONLINE**, and wherever the game comes back to
+its online menu (after an online match or a set, a search left with
+**Back**), Recharged's pages show in its place: **QUICK PLAY** after a RANKED
+match or a set against a random opponent, **PRIVATE MATCH** after a friend's
+set, else **PLAY ONLINE**. Their **BACK** leads to the main menu. The game's
+friend matches, friend roster, invitations and rankings are closed; Recharged
+finds friends by name on **PRIVATE MATCH**.
 
 ## How a match feels
 
@@ -21,10 +25,10 @@ matches and rankings as on the Wii), shows only with `wii_online = true` in
    game's Recharged Game Menu (**ONLINE** → **LEADERBOARD**): on a server
    with mariostrikers.gg, its ladder of the season (from 1.3.9; the server
    can send it the results of RANKED matches between two Discord players),
-   which the game's own LEADERBOARD (in **WII ONLINE (LEGACY)**) shows too, on
-   its MY RANKING and TOP pages, with the site's rating in place of the
-   points; the game's online menu shows your rank and rating there under
-   your Mii, and the time left of the site's season.
+   which the game's own LEADERBOARD shows too where its online menu still
+   shows (Recharged's menus off), on its MY RANKING and TOP pages, with the
+   site's rating in place of the points; that online menu shows your rank and
+   rating under your Mii, and the time left of the site's season.
 2. In the game, press **F1** (or HOME) for the **Recharged Game Menu**: its
    **ONLINE** has your set; its **QUICK PLAY** → **PRIVATE MATCH** has
    your friends and your recent opponents, and **FIND A PLAYER** finds anyone
@@ -84,11 +88,11 @@ with the score.
   friends, *Friend request sent*, until they are answered (**WITHDRAW
   REQUEST** takes one back); one nobody answers ends after 30 days. **REMOVE
   FRIEND** ends a friendship for both.
-- Outside a match, a box in the bottom-right corner tells you about friend
+- On the main menu, a box in the bottom-right corner tells you about friend
   requests waiting for your answer (also right after the game starts) and
-  about your requests accepted while the game runs; its **SHOW** opens
-  **PRIVATE MATCH**. Once **PRIVATE MATCH** has shown them, the box goes
-  until something new comes.
+  about your requests accepted while the game runs; its **SHOW** (point at it
+  and press A, or click it) opens **PRIVATE MATCH**. Once **PRIVATE MATCH**
+  has shown them, the box goes until something new comes.
 - **PRIVATE MATCH** lists the requests to you, then your friends (those
   online first), then **FIND A PLAYER** and, under it, the last five players
   you played a set against who aren't friends yet, online or not: send them a
@@ -108,7 +112,8 @@ with the score.
 - A flag beside a player's name shows their country: the one the server finds
   from where they connect, unless they chose another or none (Player profile →
   **Flag**; servers from 1.2.11 on). For the flag the server keeps only the
-  country, not the address.
+  country, not the address. RANKED's search and the DOMINATION DRAFT show the
+  players' flags after their names too (servers from 1.3.24 on).
 
 ## Discord friends
 

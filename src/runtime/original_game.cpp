@@ -58,6 +58,8 @@
 #include "platform/stm_device.h"
 #include "platform/ios_device.h"
 #include "platform/hardware_owner.h"
+#include "platform/start_players.h"
+#include "platform/wiimote_ids.h"
 #include "platform/desktop_presented_dpd.h"
 #include "platform/ai.h"
 #include "platform/console.h"
@@ -97,6 +99,7 @@
 #include "platform/video_device.h"
 #include "platform/video_output_device.h"
 #include "platform/desktop_wpad.h"
+#include "platform/gamepad_labels.h"
 #include "platform/wiimote_hid.h"
 #include "platform/interrupt_controller.h"
 #include "platform/filesystem_boot.h"
@@ -195,6 +198,29 @@ std::atomic<int> sStatusFriends{0};
 // there, which the game's main menu takes as well), for the host loop.
 std::atomic<int> sCommunityClicks{0};
 
+// A gamepad profile ([gamepad_profileN], a built-in one) as the game plays it.
+mscharged::platform::GamepadProfile GamepadProfileOf(const mscharged::Settings::PadProfile& profile)
+{
+    return {mscharged::platform::ParseGamepadBindings(profile.inputs), profile.sticks, profile.follows.has_value(),
+            profile.inner_deadzone, profile.outer_deadzone, profile.trigger_press, profile.octagon_stick,
+            profile.gyro_pointer, profile.gyro_speed, profile.follows.value_or(mscharged::GamepadLayout::Default)};
+}
+
+// The log's line about gamepad `pad`'s profile.
+std::string GamepadProfileLine(std::size_t pad, const mscharged::Settings::PadProfile& profile)
+{
+    return "Gamepad " + std::to_string(pad + 1) + ": profile " + profile.name
+        + (profile.octagon_stick ? ", octagonal Nunchuk stick" : "")
+        + ", stick dead zones " + std::to_string(profile.inner_deadzone) + "-"
+        + std::to_string(profile.outer_deadzone) + "%, trigger press point "
+        + std::to_string(profile.trigger_press) + "%, pointer "
+        + (profile.gyro_pointer ? "gyro (speed " + std::to_string(profile.gyro_speed) + "%)"
+                                : profile.sticks == mscharged::GamepadSticks::Split ? std::string("right stick")
+                                : profile.sticks == mscharged::GamepadSticks::Swapped
+                                    ? std::string("left stick")
+                                    : std::string("left stick, with the Nunchuk stick"));
+}
+
 // Training's options ([gameplay] training_*: saved by the TRAINING page, the
 // pause menu's TRAINING OPTIONS) handed to the game module, which uses them
 // from its next frame.
@@ -220,7 +246,19 @@ void ConfigureTraining(void* module,const mscharged::Settings& s)
 // passed: a replay keeps the viewer's (as the module does, match_replay.cpp).
 constexpr unsigned kReplayViewerTweaks=mscharged::GameTweakBit(mscharged::GameTweak::SkipIntro)
     |mscharged::GameTweakBit(mscharged::GameTweak::FastMenus)|mscharged::GameTweakBit(mscharged::GameTweak::NoHud)
-    |mscharged::GameTweakBit(mscharged::GameTweak::OverrideRetailMenus);
+    |mscharged::GameTweakBit(mscharged::GameTweak::OverrideRetailMenus)
+    |mscharged::GameTweakBit(mscharged::GameTweak::StatsFirst);
+// The tweaks this program can carry out. Override retail menus leaves the
+// game's pause menu and Options undrawn for Recharged's to take their place: a
+// program without Recharged's menus (built without the launcher, the Switch's)
+// keeps the game's own, else they would be invisible (issue #209).
+constexpr unsigned PlayableTweaks(unsigned mask) {
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    return mask;
+#else
+    return mask&~mscharged::GameTweakBit(mscharged::GameTweak::OverrideRetailMenus);
+#endif
+}
 // A replay's keys: O shows or hides the players of a match watched from the
 // online server, M turns the sound off and on. A replay from a file also has
 // speed keys: Ctrl+Right faster, Ctrl+Left slower, and from normal speed
@@ -708,10 +746,24 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                                               mscharged::platform::PcLanguages());
         const auto systemLanguage = languageChoice.language->sc_language;
         const auto releaseNote = mscharged::ReleaseNote(*release);
-        // A replay (--replay): it plays only on the release and revision it
-        // was recorded on (the game's data differ between them).
+        // A replay (--replay): it plays on the release it was recorded on,
+        // either European revision on the other, and a network match's on any
+        // release whose game runs the rules it played by (ReplayPlaysOn).
         std::vector<std::uint8_t> replayStream;
         mscharged::replay::Setup replaySetup;
+        // A watched network match plays by the rules its machines played by:
+        // ones this game simulates (RANKED's, the European revision 2's, run
+        // in every release). A stream without them (older builds) plays on
+        // the release that sent it.
+        [[maybe_unused]] const auto watchable=[&](const mscharged::replay::Setup& setup,bool sameRelease,std::string& why) {
+            const std::uint32_t rules=setup.online ? setup.sim_profile : 0;
+            if(rules==0 ? sameRelease : (mscharged::SimProfiles(release->code) & rules)!=0) return true;
+            const auto* owner=mscharged::ReleaseOfRules(rules);
+            why="it plays by the rules of "+(owner ? mscharged::ReleaseLabel(*owner)+" ("+owner->game_id+")"
+                                                   : std::string("another release"))
+                +", so it needs that game image";
+            return false;
+        };
         // A watch ticket (a replay file of version 2 from the WFC server's
         // dashboard): the match plays live from the server's stream.
         std::unique_ptr<mscharged::platform::LiveWatch> liveWatch;
@@ -740,9 +792,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
 #ifdef MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE
             Check(!launch.settings.online_server.empty(),
                   "Watching a match needs the online server that made the ticket: set it in the launcher's Online page.");
-            Check(watchTicket.release==std::string(release->game_id,4),
-                  ("This match is played with "+watchTicket.release+": start the ticket with that game image; this one is "
-                   +std::string(release->game_id,4)+".").c_str());
+            const bool ticketRelease=watchTicket.release==std::string(release->game_id,4);
             liveWatch=std::make_unique<mscharged::platform::LiveWatch>(launch.settings.online_server,watchTicket,
                 [](const std::string& text) {
                     mscharged::platform::SessionLogLine(text);
@@ -757,7 +807,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                              static_cast<long long>(watchTicket.set),launch.settings.online_server.c_str());
                 if(liveWatch->WaitForGame(std::chrono::seconds(4),game,replayStream,error,&playersTurned,
                                           &playersRecorded))
-                    Check(mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error),
+                    Check(mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error)
+                              && watchable(replaySetup,ticketRelease,error),
                           ("Cannot watch this set: "+error).c_str());
                 else {
                     Check(!liveWatch->Failed(),("Cannot watch this set: "+error).c_str());
@@ -770,7 +821,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 std::fprintf(stderr,"Watching: match %lld from %s, waiting for its game\n",
                              static_cast<long long>(watchTicket.match),launch.settings.online_server.c_str());
                 Check(liveWatch->WaitForGame(std::chrono::seconds(90),game,replayStream,error)
-                      && mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error),
+                      && mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error)
+                      && watchable(replaySetup,ticketRelease,error),
                       ("Cannot watch this match: "+error).c_str());
             }
             playersTicket=watchTicket;
@@ -786,7 +838,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 && mscharged::replay::DecodeFile(bytes.data(),bytes.size(),info,replayStream,error)
                 && mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error);
             Check(read,("This replay cannot be played: "+error).c_str());
-            Check(info.game_id==release->game_id && info.revision==release->revision,
+            // Its own revision, one that runs the same game code (either
+            // European revision), or a network match's rules this game runs.
+            Check(info.revision>=0 && info.revision<=255
+                      && mscharged::ReplayPlaysOn(info.game_id,std::uint8_t(info.revision),
+                                                  replaySetup.online ? replaySetup.sim_profile : 0u,discProfile),
                   ("This replay was recorded with "+info.game_id+" (revision "+std::to_string(info.revision)
                    +"). Start it with that game image; this one is "+release->game_id+" (revision "
                    +std::to_string(release->revision)+").").c_str());
@@ -801,6 +857,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             std::string line="Replay: "+mscharged::PathUtf8(launch.replay_path)+", "
                 +mscharged::replay::MatchLength(replaySetup.steps)+", recorded by "+info.build;
+            if(info.game_id!=release->game_id || info.revision!=release->revision)
+                line+=" on "+(info.game_id!=release->game_id ? info.game_id+" " : std::string())+"revision "
+                    +std::to_string(info.revision);
             if(info.build!=mscharged::build::version)line+=" (another build: the match may play differently)";
             std::fprintf(stderr,"%s\n",line.c_str()); // the console and the log
         }
@@ -1180,16 +1239,16 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // controls.speaker_volume the Remotes' speaker volume (BT.SPKV, 0-127
         // as the HOME Menu's 10 steps of 12.7; 0 sends no speaker sound).
         // controls.player1-4 fix who plays as which player.
+        // A Wii Remote or gamepad outside the lineup that connects takes the
+        // next free player, as on a Wii; not in a watcher (it plays beside the
+        // player's own game) nor in the second of two test instances on one
+        // computer (RECHARGED_NET_PAIR=1), which leave the controllers alone.
         mscharged::platform::NativePlayers players{};
         players.fixed = true;
-        players.keyboard = -1;
         players.mouse_with_controller = launch.settings.mouse_pointer;
-        for (int player = 0; player < 4; ++player) {
-            const auto& device = watcher ? std::string(player == 0 ? "keyboard" : "off") : launch.settings.players[player];
-            if (device == "keyboard") players.keyboard = player;
-            else if (device.rfind("gamepad", 0) == 0) players.gamepads[device.back() - '1'] = player;
-            else if (device != "off") players.remotes[device] = player;
-        }
+        if (!watcher) players.lineup = launch.settings.players;
+        const char* netPair = std::getenv("RECHARGED_NET_PAIR");
+        players.free_join = !watcher && !(netPair && std::string(netPair) == "1");
         // [hotkeys]: the host's hotkeys, which the keyboard player never presses.
         const auto hotkeys=mscharged::platform::ParseHotkeys(launch.settings.hotkeys);
         mscharged::platform::SetHotkeys(hotkeys);
@@ -1199,14 +1258,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         desktop.kpad_sensor_height=release->code!=mscharged::GameCode::Europe;
         desktop.rumble_strength=launch.settings.rumble_strength;
         // Each gamepad's profile (controls.gamepadN_profile).
-        for (std::size_t pad = 0; pad < desktop.gamepad_profiles.size(); ++pad) {
-            const auto& profile = launch.settings.PadProfileOf(pad);
-            desktop.gamepad_profiles[pad] = {mscharged::platform::ParseGamepadBindings(profile.inputs),
-                                             profile.sticks, profile.follows.has_value(),
-                                             profile.inner_deadzone, profile.outer_deadzone, profile.trigger_press,
-                                             profile.octagon_stick, profile.gyro_pointer, profile.gyro_speed,
-                                             profile.follows.value_or(mscharged::GamepadLayout::Default)};
-        }
+        for (std::size_t pad = 0; pad < desktop.gamepad_profiles.size(); ++pad)
+            desktop.gamepad_profiles[pad] = GamepadProfileOf(launch.settings.PadProfileOf(pad));
         mscharged::platform::WpadSDLSettings wpad{static_cast<std::uint8_t>(launch.settings.sensor_bar=="top"?1:0),
             static_cast<std::uint8_t>(launch.settings.ir_sensitivity),true,launch.settings.rumble};
         wpad.speaker_volume=static_cast<std::uint8_t>((launch.settings.speaker_volume*127+50)/100);
@@ -1238,16 +1291,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if (device.rfind("gamepad", 0) != 0) continue;
                 const std::size_t pad = std::size_t(device.back() - '1');
                 const auto& profile = s.PadProfileOf(pad);
-                mscharged::platform::SessionLogLine("Gamepad " + std::to_string(pad + 1) + ": profile " + profile.name
-                    + (profile.octagon_stick ? ", octagonal Nunchuk stick" : "")
-                    + ", stick dead zones " + std::to_string(profile.inner_deadzone) + "-"
-                    + std::to_string(profile.outer_deadzone) + "%, trigger press point "
-                    + std::to_string(profile.trigger_press) + "%, pointer "
-                    + (profile.gyro_pointer ? "gyro (speed " + std::to_string(profile.gyro_speed) + "%)"
-                                            : profile.sticks == mscharged::GamepadSticks::Split ? std::string("right stick")
-                                            : profile.sticks == mscharged::GamepadSticks::Swapped
-                                                ? std::string("left stick")
-                                                : std::string("left stick, with the Nunchuk stick")));
+                mscharged::platform::SessionLogLine(GamepadProfileLine(pad, profile));
             }
         }
 #if defined(MSCHARGED_HAS_ORIGINAL_GAME_AUDIO_INITIALIZE)
@@ -1294,10 +1338,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // A replay plays with the tweaks it was recorded with, the title
             // passed at once (Skip intro).
             // (A set watched before its first game: each game's come with it.)
-            const unsigned moduleTweaks=!spectating ? launch.settings.ModuleTweakMask()
+            const unsigned moduleTweaks=PlayableTweaks(!spectating ? launch.settings.ModuleTweakMask()
                 : (replaySetup.tweaks&~kReplayViewerTweaks)|(launch.settings.ModuleTweakMask()&kReplayViewerTweaks)
-                    |mscharged::GameTweakBit(mscharged::GameTweak::SkipIntro);
-            const unsigned tweaks=!spectating ? launch.settings.GameTweakMask() : moduleTweaks;
+                    |mscharged::GameTweakBit(mscharged::GameTweak::SkipIntro));
+            const unsigned tweaks=!spectating ? PlayableTweaks(launch.settings.GameTweakMask()) : moduleTweaks;
             auto* configureTweaks=reinterpret_cast<void(*)(unsigned)>(
                 mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_tweaks"));
             if(configureTweaks) configureTweaks(moduleTweaks);
@@ -1851,6 +1895,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto desyncDossier=reinterpret_cast<ChargedDesyncDossierFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_desync_dossier"));
         if(onlineReports&&desyncDossier)onlineReports->KeepDossiers(dataDirectory/"desyncs");
+        // The game's WFC login: its GPCM ticket goes with the reports, replays
+        // and streams, so the server takes them from any address the network
+        // sends them out by.
+        const auto reportsLogin=reinterpret_cast<ChargedWfcSnapshotFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_wfc_snapshot"));
         // Recorded matches go to the server too: the reports say this game
         // sends their replays when asked, and its online games stream as they
         // are played while the server takes them.
@@ -1868,7 +1917,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 onlineReports->ReplayAnswers(),live ? takeLive : nullptr,[](const std::string& text) {
                     mscharged::platform::SessionLogLine(text);
                     std::fprintf(stderr,"%s\n",text.c_str());
-                });
+                },onlineReports->Login());
             const std::string line=std::string("Online replays: sent when the server asks")
                 +(live ? ", streamed while played" : "");
             mscharged::platform::SessionLogLine(line);
@@ -2063,6 +2112,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             const auto now=std::chrono::steady_clock::now();
             if(now-lastOnlineMatch<std::chrono::seconds(1))return;
             lastOnlineMatch=now;
+            if(reportsLogin){
+                ChargedWfcSnapshot wfc{};
+                if(reportsLogin(&wfc,sizeof wfc))
+                    onlineReports->Login()->Set(wfc.logged_in ? std::string(wfc.login_ticket) : std::string());
+            }
             ChargedOnlineMatchSnapshot snapshot{};
             if(onlineMatchSnapshot(&snapshot,sizeof snapshot))onlineReports->Observe(snapshot);
             // The recordings of a series' games name it as the reports do.
@@ -2197,6 +2251,39 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto configureRankedOpponent=reinterpret_cast<ChargedConfigureRankedOpponentFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_opponent"));
         std::optional<unsigned> rankedOpponentGiven;
+        // The flags' atlas (assets/flags/flags.png) as RGBA pixels, read the
+        // first time a flag is needed: for the game's RANKED rows and the
+        // menus' texture.
+        struct FlagAtlasImage {
+            bool read=false;
+            int width=0,height=0;
+            std::vector<unsigned char> rgba;
+        } flagAtlasImage;
+        auto readFlagAtlas=[&]()->const FlagAtlasImage& {
+            if(flagAtlasImage.read) return flagAtlasImage;
+            flagAtlasImage.read=true;
+            const auto path=mscharged::PathUtf8(executableDirectory/"assets"/"flags"/"flags.png");
+            SDL_Surface* png=SDL_LoadPNG(path.c_str());
+            SDL_Surface* rgba=png ? SDL_ConvertSurface(png,SDL_PIXELFORMAT_RGBA32) : nullptr;
+            if(png) SDL_DestroySurface(png);
+            if(rgba && rgba->w>0 && rgba->h>0) {
+                flagAtlasImage.width=rgba->w;
+                flagAtlasImage.height=rgba->h;
+                flagAtlasImage.rgba.resize(std::size_t(rgba->w)*std::size_t(rgba->h)*4);
+                for(int row=0;row<rgba->h;++row)
+                    std::memcpy(flagAtlasImage.rgba.data()+std::size_t(row)*std::size_t(rgba->w)*4,
+                                static_cast<const unsigned char*>(rgba->pixels)+std::size_t(row)*std::size_t(rgba->pitch),
+                                std::size_t(rgba->w)*4);
+            } else
+                mscharged::platform::SessionLogLine("Menus: no flags ("+path+" cannot be read): "+SDL_GetError());
+            if(rgba) SDL_DestroySurface(rgba);
+            return flagAtlasImage;
+        };
+        // And the players' flags after their names on those screens: the
+        // countries given (two capital letters, empty for none).
+        auto configureFlags=reinterpret_cast<ChargedConfigureDisplayFlagsFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_flags"));
+        std::optional<std::pair<std::string,std::string>> flagsGiven;
         // A tournament's last game ends with its trophy's ceremony (tweak
         // patch 0076), given for each game of a set that may end it.
         auto configureTrophy=reinterpret_cast<ChargedConfigureTournamentTrophyFunction>(
@@ -2231,8 +2318,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         std::optional<mscharged::runtime::HostOverlay::Hint> panelHint;
         std::chrono::steady_clock::time_point panelHintChecked{};
         // When the game's screen was last asked whether it is the main menu
-        // (where the community's Discord badge shows).
+        // (where the community's Discord badge and the friend news show),
+        // and the answer.
         std::chrono::steady_clock::time_point communityChecked{};
+        [[maybe_unused]] bool onMainMenu=false;
+        // When the input was last told whether a match is played.
+        std::chrono::steady_clock::time_point matchChecked{};
 #if defined(__SWITCH__)
         std::chrono::steady_clock::time_point loadingChecked{};
 #endif
@@ -2251,6 +2342,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // Recharged's menus all close (a set going on into the game; set once
         // they exist).
         std::function<void()> closeMenus;
+        // Where Recharged's ONLINE opens when the game's online menu comes
+        // next (issue #219): QUICK PLAY after RANKED or a set with a random
+        // opponent, PRIVATE MATCH after a friend's set (set once the menus
+        // exist).
+        std::function<void(bool quickPlay)> onlineLanding;
         // A set of the profile server's tournament READY asked for: it goes on
         // from the trophy room (true when `match` is that set's), and back
         // there its page comes again (set once the menus exist).
@@ -2354,6 +2450,36 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     rankedOpponentGiven=rankedOpponent;
                 }
             }
+            if(configureFlags) {
+                // The same players' flags.
+                std::optional<std::pair<std::string,std::string>> countries;
+                if(set) countries.emplace(set->own_country,set->opponent_country);
+                else if(const auto ranked=competitive->CurrentRanked(); ranked && configureRankedOpponent)
+                    countries.emplace(ranked->own_country,ranked->their_country);
+                if(countries!=flagsGiven) {
+                    // A flag's cell of the atlas, or none.
+                    constexpr int width=int(kChargedDisplayFlagWidth),height=int(kChargedDisplayFlagHeight);
+                    static_assert(width==mscharged::overlay::kFlagWidth && height==mscharged::overlay::kFlagHeight);
+                    const auto cellOf=[&](const std::string& code,std::vector<unsigned char>& pixels)->const unsigned char* {
+                        const int cell=code.empty() ? -1 : mscharged::overlay::FlagCell(code);
+                        if(cell<0) return nullptr;
+                        const FlagAtlasImage& atlas=readFlagAtlas();
+                        const int x=cell%mscharged::overlay::kFlagColumns*width,y=cell/mscharged::overlay::kFlagColumns*height;
+                        if(x+width>atlas.width || y+height>atlas.height) return nullptr;
+                        pixels.resize(std::size_t(width)*height*4);
+                        for(int row=0;row<height;++row)
+                            std::memcpy(pixels.data()+std::size_t(row)*width*4,
+                                        atlas.rgba.data()+(std::size_t(y+row)*std::size_t(atlas.width)+std::size_t(x))*4,
+                                        std::size_t(width)*4);
+                        return pixels.data();
+                    };
+                    std::vector<unsigned char> own,opponent;
+                    if(countries) configureFlags(cellOf(countries->first,own),cellOf(countries->second,opponent),
+                                                 unsigned(width),unsigned(height));
+                    else configureFlags(nullptr,nullptr,unsigned(width),unsigned(height));
+                    flagsGiven=std::move(countries);
+                }
+            }
             // A set that went while this game is in its menus: it goes on into
             // RANKED from the main menu or the online menu, without closing.
             if(const auto start=competitive->TakeSetStart()) {
@@ -2366,7 +2492,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     // The menus it was challenged or accepted from close: the
                     // game goes on into the set (a tournament's from the
                     // trophy room, which stays).
-                    if(!(tournamentSetStarts && tournamentSetStarts(start->match)) && closeMenus) closeMenus();
+                    if(!(tournamentSetStarts && tournamentSetStarts(start->match))) {
+                        if(closeMenus) closeMenus();
+                        if(onlineLanding) onlineLanding(start->random);
+                    }
                     if(hostOverlay)
                         hostOverlay->ShowMessage(texts::T("menus.messages.set_start",{{"name",start->opponent}}),now);
                 } else mscharged::platform::SessionLogLine("Competitive: set "+std::to_string(start->match)
@@ -2378,6 +2507,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(endSet) endSet();
                 namesGiven.reset();
                 standingsGiven.reset();
+                flagsGiven.reset();
                 setStartedHere=false;
                 using How=mscharged::platform::CompetitiveHost::SetEnd::How;
                 const std::string opponent=end->opponent.empty()
@@ -2698,6 +2828,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 return game.game_state==1 || game.game_state==5 || game.game_state==6; // kick-off, play, overtime
             });
         }
+        // A match (not the title screen's demo) is played.
+        auto inMatch=[&] {
+            ChargedPresenceSnapshot game{};
+            return presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.in_match && game.mode!=2;
+        };
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
         // The menus' online pages (the player's set, friends online, players
         // available, with their data from the server on a thread of its own
@@ -2795,11 +2930,6 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         bool overlayOpen=false; // the menus show (the online data comes)
         auto setTweaks=reinterpret_cast<void(*)(unsigned)>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_set_tweaks"));
-        // A match (not the title screen's demo) is played.
-        auto inMatch=[&] {
-            ChargedPresenceSnapshot game{};
-            return presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.in_match && game.mode!=2;
-        };
         // The server's version is at least major.minor.patch ("1.2.1").
         auto versionAtLeast=[](const std::string& text,int major,int minor,int patch) {
             int parts[3]={0,0,0};
@@ -2923,6 +3053,411 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::SessionLogLine("Display: picture "+picture+(launch.settings.tv_border
                 ? ", TV border" : "")+" (Settings)");
         };
+        // The GAMEPAD pages: by gamepad, the profiles last offered
+        // (Settings::PadProfileAt indices), which a choice refers to, and
+        // what the latest change did.
+        std::array<std::vector<int>,4> padProfileChoices;
+        std::string padsResult;
+        // The profile kind of gamepad `slot`'s controller ("" when it is not
+        // connected) and the family its buttons are named and laid out for.
+        auto padKind=[&](std::size_t slot,const std::array<mscharged::platform::DesktopGamepad,4>& pads) {
+            namespace mp=mscharged::platform;
+            return pads[slot].connected
+                ? std::string(mp::GamepadProfileKind(mp::GamepadFamilyOf(SDL_GamepadType(pads[slot].type))))
+                : std::string();
+        };
+        // The gamepads play with the profiles of launch.settings at once.
+        auto padProfilesChanged=[&] {
+            std::array<mscharged::platform::GamepadProfile,4> profiles;
+            for(std::size_t pad=0;pad<profiles.size();++pad)
+                profiles[pad]=GamepadProfileOf(launch.settings.PadProfileOf(pad));
+            mscharged::platform::SetNativeGamepadProfiles(profiles);
+        };
+        // The profile gamepad `slot` plays with, to change: a built-in one
+        // never changes, so its first change goes into an own copy, which
+        // the gamepad then plays with (as in the launcher); null when all
+        // profiles are taken.
+        auto ownPadProfile=[&](std::size_t slot) -> mscharged::Settings::PadProfile* {
+            namespace mp=mscharged::platform;
+            auto& s=launch.settings;
+            const int index=s.PadProfileIndex(slot);
+            if(index>=0) return &s.pad_profiles[std::size_t(index)];
+            const auto& builtin=s.PadProfileAt(index);
+            if(s.pad_profiles.size()>=mscharged::kMaxGamepadProfiles) {
+                padsResult=texts::T("settings.controls.gamepad.builtin_full",{{"name",builtin.name}});
+                return nullptr;
+            }
+            const auto pads=mp::DesktopGamepads();
+            std::string kind=padKind(slot,pads);
+            if(kind.empty()) kind=builtin.controller;
+            auto copy=builtin;
+            if(copy.follows)
+                copy.inputs=mp::DefaultGamepadInputs(pads[slot].connected
+                    ? mp::GamepadFamilyOf(SDL_GamepadType(pads[slot].type)) : mp::GamepadFamilyOfKind(kind),
+                    *copy.follows);
+            for(int number=int(s.pad_profiles.size())+1;;++number) {
+                copy.name=texts::T("settings.controls.gamepad.new_profile_name",{{"number",std::to_string(number)}});
+                if(std::none_of(s.pad_profiles.begin(),s.pad_profiles.end(),[&](const auto& profile) {
+                       return mscharged::SamePadProfileName(profile.name,copy.name); }))
+                    break;
+            }
+            copy.controller=kind;
+            copy.follows.reset();
+            s.pad_profiles.push_back(copy);
+            s.pad_profile_names[slot]=copy.name;
+            padsResult=texts::T("settings.controls.gamepad.copy_made",{{"name",builtin.name},{"copy",copy.name}})
+                +" "+texts::T("settings.controls.gamepad.copy_assigned",{{"number",std::to_string(slot+1)}});
+            return &s.pad_profiles.back();
+        };
+        // The other actions of `bindings` that `input` presses too, by name.
+        auto sharedPadActions=[](const mscharged::platform::GamepadBindings& bindings,std::size_t action,
+                                 mscharged::platform::GamepadInput input) {
+            std::string actions;
+            for(std::size_t other=0;other<mscharged::GamepadActionCount;++other)
+                if(other!=action && mscharged::platform::GamepadBindingHas(bindings[other],input))
+                    actions+=(actions.empty() ? "" : ", ")+std::string(texts::PadActionName(other));
+            return actions;
+        };
+        // The BUTTONS pages: the gamepad, action and input (0-2) that wait
+        // for a press on that gamepad (-1: none; platform::
+        // SetDesktopGamepadCapture keeps it), and since when (ten seconds).
+        int padWait=-1,padWaitAction=-1,padWaitInput=-1;
+        // The gamepad whose GAMEPAD page shows: its sticks and triggers only
+        // move the page's test (SetDesktopGamepadTest).
+        int padTested=-1;
+        std::chrono::steady_clock::time_point padWaitSince{};
+        auto stopPadWait=[&] {
+            if(padWait<0) return;
+            padWait=padWaitAction=padWaitInput=-1;
+            mscharged::platform::SetDesktopGamepadCapture(-1);
+        };
+        // The gamepad profiles and their choice saved, as the GAMEPAD pages
+        // save them (outside applySetting: a press taken in the host frame).
+        auto savePads=[&] {
+            const auto save=[profiles=launch.settings.pad_profiles,names=launch.settings.pad_profile_names](
+                                mscharged::Settings& s) {
+                s.pad_profiles=profiles;
+                s.pad_profile_names=names;
+            };
+            save(advanced);
+            try {
+                mscharged::SaveSettings(launch.config.path,save);
+            } catch(const std::exception& error) {
+                overlayNotice=texts::T("menus.notices.setting_not_saved",{{"error",error.what()}});
+            }
+        };
+        // `binding` becomes action's of gamepad `slot`'s profile (a built-in
+        // one makes an own copy first); at once, logged and saved. `result`
+        // says what happened, after the copy's notice. False with no room for
+        // a copy.
+        auto setPadBinding=[&](std::size_t slot,std::size_t action,const mscharged::platform::GamepadBinding& binding,
+                               const std::string& result) {
+            namespace mp=mscharged::platform;
+            padsResult.clear();
+            auto* profile=ownPadProfile(slot);
+            if(!profile) return false;
+            const std::string copied=padsResult;
+            profile->inputs[action]=mp::FormatGamepadBinding(binding);
+            padProfilesChanged();
+            padsResult=copied.empty() ? result : copied+" "+result;
+            mp::SessionLogLine("Gamepad "+std::to_string(slot+1)+": "+mscharged::kGamepadActions[action].key+" = "
+                +profile->inputs[action]+" in "+profile->name+" (BUTTONS page)");
+            savePads();
+            return true;
+        };
+        // A press while an input waited: it takes that input's place, or is
+        // added, as in the launcher's gamepad view (a press may press other
+        // actions too; the result says so).
+        auto padPressed=[&](mscharged::platform::GamepadInput input) {
+            namespace mp=mscharged::platform;
+            const int slot=padWait,action=padWaitAction,place=padWaitInput;
+            stopPadWait();
+            if(slot<0 || action<0 || std::size_t(action)>=mscharged::GamepadActionCount
+               || mp::GamepadInputName(input).empty())
+                return;
+            const auto pads=mp::DesktopGamepads();
+            const std::string name=mp::GamepadInputLabel(input,SDL_GamepadType(pads[std::size_t(slot)].type));
+            const char* actionName=texts::PadActionName(std::size_t(action));
+            auto bindings=mp::ParseGamepadBindings(launch.settings.PadProfileOf(std::size_t(slot)).inputs);
+            auto mine=bindings[std::size_t(action)];
+            if(mp::GamepadBindingHas(mine,input)) {
+                padsResult=texts::T("menus.pad_buttons.already",{{"button",name},{"action",actionName}});
+                return;
+            }
+            if(std::size_t(place)<mp::GamepadBindingSize(mine)) mine[std::size_t(place)]=input;
+            else mp::AddGamepadInput(mine,input);
+            bindings[std::size_t(action)]=mine;
+            const auto shared=sharedPadActions(bindings,std::size_t(action),input);
+            setPadBinding(std::size_t(slot),std::size_t(action),mine,shared.empty()
+                ? texts::T("settings.controls.gamepad.now_presses",{{"button",name},{"action",actionName}})
+                : texts::T("settings.controls.gamepad.now_presses_shared",{{"button",name},{"action",actionName},
+                      {"others",shared}}));
+        };
+        // The GAMEPAD rows and pages: the connected gamepads and the
+        // lineup's, each with the profiles that fit its controller (all of
+        // them while it is not connected), as the launcher offers them.
+        auto buildPads=[&](mscharged::overlay::GameSettingsModel& settings) {
+            namespace mp=mscharged::platform;
+            const auto& s=launch.settings;
+            const auto pads=mp::DesktopGamepads();
+            for(std::size_t slot=0;slot<settings.gamepads.size();++slot) {
+                auto& model=settings.gamepads[slot];
+                const std::string id="gamepad"+std::to_string(slot+1);
+                model.connected=pads[slot].connected;
+                model.shown=model.connected || std::find(s.players.begin(),s.players.end(),id)!=s.players.end();
+                model.controller=pads[slot].name;
+                const std::string kind=padKind(slot,pads);
+                const int current=s.PadProfileIndex(slot);
+                auto& choices=padProfileChoices[slot];
+                choices.assign(1,-1);
+                for(std::size_t n=0;n<mscharged::Settings::BuiltinPadProfiles().size();++n)
+                    choices.push_back(mscharged::Settings::BuiltinPadProfileIndex(n));
+                for(int n=0;n<int(s.pad_profiles.size());++n) choices.push_back(n);
+                model.profiles.clear();
+                model.profile=0;
+                std::vector<int> offered;
+                for(const int n:choices) {
+                    const auto& profile=s.PadProfileAt(n);
+                    const bool fixed=!profile.follows;
+                    if(fixed && n!=current && !kind.empty() && profile.controller!=kind) continue;
+                    std::string label=n<0 ? texts::T("settings.controls.gamepad.built_in",{{"name",profile.name}})
+                                          : profile.name;
+                    if(fixed && (kind.empty() || profile.controller!=kind))
+                        label=texts::T("settings.controls.gamepad.for_kind",{{"profile",label},
+                            {"kind",profile.controller=="nintendo" || profile.controller=="gamecube"
+                                ? std::string(mp::GamepadKindName(profile.controller))
+                                : std::string(texts::T("settings.controls.gamepad.xbox_and_playstation"))}});
+                    if(n==current) model.profile=int(offered.size());
+                    offered.push_back(n);
+                    model.profiles.push_back(label);
+                }
+                choices=offered;
+                const auto& profile=s.PadProfileAt(current);
+                model.profile_name=profile.name;
+                model.builtin=current<0;
+                model.sticks=int(profile.sticks);
+                model.inner_deadzone=profile.inner_deadzone;
+                model.outer_deadzone=profile.outer_deadzone;
+                model.trigger_press=profile.trigger_press;
+                model.octagon_stick=profile.octagon_stick;
+                model.gyro_pointer=profile.gyro_pointer;
+                model.gyro_speed=profile.gyro_speed;
+                model.gyro=pads[slot].gyro;
+                // Its buttons, named as this controller (or the profile's
+                // kind of controller) prints them.
+                const auto type=pads[slot].connected ? SDL_GamepadType(pads[slot].type)
+                    : mp::GamepadTypeOfKind(kind.empty() ? profile.controller : kind);
+                const auto bindings=mp::ParseGamepadBindings(profile.inputs);
+                for(std::size_t action=0;action<mscharged::GamepadActionCount;++action) {
+                    auto& inputs=model.inputs[action];
+                    auto& shared=model.shared[action];
+                    inputs.clear();
+                    shared.clear();
+                    for(std::size_t k=0;k<mp::GamepadBindingSize(bindings[action]);++k) {
+                        const auto input=bindings[action][k];
+                        inputs.push_back(mp::GamepadInputLabel(input,type));
+                        const auto others=sharedPadActions(bindings,action,input);
+                        if(!others.empty())
+                            shared+=(shared.empty() ? "" : "; ")+texts::T("settings.controls.gamepad.also_presses",
+                                {{"button",inputs.back()},{"others",others}});
+                    }
+                    if(!shared.empty()) shared+=".";
+                }
+                // The page's test: its sticks and triggers now, as the
+                // launcher's dead-zone preview shows them.
+                model.sticks_now={};
+                model.triggers_now={};
+                if(const auto axes=mp::DesktopGamepadAxes(int(slot))) {
+                    using Role=mscharged::overlay::GameSettingsModel::Gamepad::Stick::Role;
+                    using mscharged::GamepadSticks;
+                    const auto axis=[&](int n) {
+                        return std::clamp(float((*axes)[std::size_t(n)])/32767.0f,-1.0f,1.0f);
+                    };
+                    for(int n=0;n<2;++n) {
+                        auto& stick=model.sticks_now[std::size_t(n)];
+                        const bool left=n==0;
+                        const bool nunchuk=left ? profile.sticks!=GamepadSticks::Swapped
+                                                : profile.sticks==GamepadSticks::Swapped;
+                        const bool pointer=!profile.gyro_pointer && (left ? profile.sticks!=GamepadSticks::Split
+                                                                         : profile.sticks==GamepadSticks::Split);
+                        bool buttons=false;
+                        for(const auto& binding:bindings)
+                            for(std::size_t k=0;k<mp::GamepadBindingSize(binding);++k)
+                                buttons=buttons || (mp::IsGamepadStickDirection(binding[k])
+                                    && (binding[k]-mp::kGamepadStickBase>=mp::RightStickUp)!=left);
+                        stick.role=nunchuk && pointer ? Role::NunchukPointer : nunchuk ? Role::Nunchuk
+                            : pointer ? Role::Pointer : buttons ? Role::Buttons : Role::Unused;
+                        const float rawX=axis(left ? 0 : 2),rawY=axis(left ? 1 : 3);
+                        float x=rawX,y=rawY;
+                        if(const float length=std::hypot(x,y);length>1.0f) { x/=length; y/=length; }
+                        if(nunchuk && profile.octagon_stick) {
+                            const auto counts=mp::OctagonNunchukStickCounts({x,-y});
+                            stick.octagon=true;
+                            stick.dead=float(mp::kNunchukStickDeadCounts)/float(mp::kNunchukGateCounts);
+                            stick.x=counts[0]/float(mp::kNunchukGateCounts);
+                            stick.y=-counts[1]/float(mp::kNunchukGateCounts);
+                            stick.pushed=mp::NunchukStickPushed(counts);
+                        } else {
+                            const auto tilt=mp::ApplyStickDeadzones(rawX,rawY,profile.inner_deadzone,
+                                profile.outer_deadzone);
+                            stick.x=x;
+                            stick.y=y;
+                            stick.pushed=std::min(1.0f,std::hypot(tilt.x,tilt.y));
+                        }
+                    }
+                    for(int n=0;n<2;++n) {
+                        auto& trigger=model.triggers_now[std::size_t(n)];
+                        const Sint16 raw=(*axes)[std::size_t(4+n)];
+                        trigger.name=mp::GamepadInputLabel(mp::kGamepadTriggerBase+SDL_GAMEPAD_AXIS_LEFT_TRIGGER+n,type);
+                        trigger.travel=std::clamp(float(raw)/32767.0f,0.0f,1.0f);
+                        trigger.pressed=raw>mp::GamepadTriggerThreshold(profile.trigger_press);
+                    }
+                }
+            }
+            settings.gamepads_result=padsResult;
+            settings.pad_waiting=padWait;
+            settings.pad_waiting_action=padWaitAction;
+            settings.pad_waiting_input=padWaitInput;
+        };
+        // The PLAYERS rows (CONTROLS): each player's controller and the ones
+        // to choose from, named as the launcher names them; the ids of the
+        // controllers last shown, which a choice refers to.
+        std::vector<std::string> playerControllers;
+        // The KEYS pages: the action and its key (0 or 1) that wait for a new
+        // key (-1: none; the hotkey filter keeps the next press for
+        // TakeKeyCapture), and what the latest key pressed there did.
+        int keyWaitAction=-1,keyWaitSlot=-1;
+        std::string keysResult;
+        // The keys changed there: they count at once and are saved.
+        auto keysChanged=[&](const std::array<std::string,mscharged::KeyActionCount>& keys) {
+            namespace mp=mscharged::platform;
+            launch.settings.keys=keys;
+            mp::SetNativeKeys(mp::ParseKeyBindings(keys,mp::ParseHotkeys(launch.settings.hotkeys)));
+            const auto save=[keys](mscharged::Settings& s) { s.keys=keys; };
+            save(advanced);
+            try {
+                mscharged::SaveSettings(launch.config.path,save);
+            } catch(const std::exception& error) {
+                overlayNotice=texts::T("menus.notices.setting_not_saved",{{"error",error.what()}});
+            }
+        };
+        auto stopKeyWait=[&] {
+            if(keyWaitAction<0) return;
+            keyWaitAction=keyWaitSlot=-1;
+            mscharged::platform::SetKeyCapture(false);
+        };
+        // A key (or mouse button) pressed while one waited: it takes that
+        // key's place, as in the launcher's keyboard view (AssignKey).
+        auto keyPressed=[&](int input) {
+            namespace mp=mscharged::platform;
+            const std::size_t action=std::size_t(keyWaitAction);
+            const int slot=keyWaitSlot;
+            stopKeyWait();
+            if(input==mp::kKeyNone || action>=mscharged::KeyActionCount) return;
+            const std::string name=mp::KeyInputLabel(input);
+            const auto hotkeys=mp::ParseHotkeys(launch.settings.hotkeys);
+            const auto assignment=mp::AssignKey(mp::ParseKeyBindings(launch.settings.keys,hotkeys),hotkeys,action,slot,
+                input);
+            const char* actionName=texts::KeyActionName(mscharged::kKeyActions[action]);
+            switch(assignment.result) {
+            case mp::KeyAssignment::IsHotkey:
+                keysResult=texts::T("menus.keys.is_hotkey",{{"key",name},
+                    {"hotkey",texts::HotkeyActionName(mscharged::kHotkeys[assignment.hotkey])}});
+                return;
+            case mp::KeyAssignment::OnlyKey:
+                keysResult=texts::T("settings.controls.keyboard.only_key",{{"key",name},
+                    {"action",texts::KeyActionName(mscharged::kKeyActions[assignment.other])}});
+                return;
+            case mp::KeyAssignment::Unchanged:
+                keysResult=texts::T("settings.controls.keyboard.now_presses",{{"key",name},{"action",actionName}});
+                return;
+            case mp::KeyAssignment::Set:
+            case mp::KeyAssignment::Moved:
+                break;
+            default: return;
+            }
+            auto keys=launch.settings.keys;
+            keys[action]=mp::FormatKeyBinding(assignment.bindings[action]);
+            const bool moved=assignment.result==mp::KeyAssignment::Moved;
+            if(moved) keys[assignment.other]=mp::FormatKeyBinding(assignment.bindings[assignment.other]);
+            keysChanged(keys);
+            keysResult=moved ? texts::T("settings.controls.keyboard.now_presses_moved",{{"key",name},
+                                   {"action",actionName},
+                                   {"from",texts::KeyActionName(mscharged::kKeyActions[assignment.other])}})
+                             : texts::T("settings.controls.keyboard.now_presses",{{"key",name},{"action",actionName}});
+            mscharged::platform::SessionLogLine("Keys: "+std::string(mscharged::kKeyActions[action].key)+" = "
+                +keys[action]+(moved ? std::string(", ")+mscharged::kKeyActions[assignment.other].key+" = "
+                                       +keys[assignment.other] : std::string())+" (KEYS page)");
+        };
+        auto buildPlayers=[&](mscharged::overlay::GameSettingsModel& settings) {
+            namespace mp=mscharged::platform;
+            const auto now=mp::GetNativePlayers();
+            const auto name=[](const std::string& id,const mp::NativePlayerDevice* device)->std::string {
+                if(id=="keyboard") return texts::T("menus.controls.keyboard");
+                if(id.empty() || id=="off") return texts::T("menus.controls.off");
+                if(const int pad=mp::LineupGamepad(id);pad>=0) {
+                    const std::string number=std::to_string(pad+1);
+                    if(device && !device->name.empty())
+                        return texts::T("settings.controls.players.gamepad_named",{{"number",number},
+                            {"name",device->name}});
+                    return texts::T("menus.controls.gamepad",{{"number",number}});
+                }
+                const std::string model=texts::T(device && device->plus ? "settings.controls.remote.wii_remote_plus"
+                                                                          : "settings.controls.remote.wii_remote");
+                const int slot=mp::WiimoteDolphinBarSlot(id);
+                std::string remote=slot>=0
+                    ? texts::T("settings.controls.remote.in_dolphinbar",{{"model",model},
+                        {"slot",std::to_string(slot+1)}})
+                    : texts::T("settings.controls.remote.over_bluetooth",{{"model",model},
+                        {"address",mp::WiimoteBluetoothAddress(id)}});
+                if(device && device->nunchuk)
+                    remote=texts::T("settings.controls.players.remote_nunchuk",{{"remote",remote}});
+                return remote;
+            };
+            const auto deviceOf=[&now](const std::string& id)->const mp::NativePlayerDevice* {
+                for(const auto& device:now.devices) if(device.id==id && device.connected) return &device;
+                return nullptr;
+            };
+            const auto battery=[](const mp::NativePlayerDevice* device)->std::string {
+                if(!device || device->battery<0) return {};
+                return texts::T("menus.controls.battery_about",{{"value",std::to_string(device->battery)}});
+            };
+            using Kind=mscharged::overlay::GameSettingsModel::Controller::Kind;
+            const auto kindOf=[](const std::string& id,const mp::NativePlayerDevice* device) {
+                if(id=="keyboard") return Kind::Keyboard;
+                if(id.empty() || id=="off") return Kind::Off;
+                if(mp::LineupGamepad(id)>=0) return Kind::Gamepad;
+                return device && device->nunchuk ? Kind::Nunchuk : Kind::Remote;
+            };
+            settings.players_live=now.live;
+            for(std::size_t n=0;n<4;++n) {
+                auto& player=settings.players[n];
+                const auto& id=now.players[n];
+                const auto* device=deviceOf(id);
+                player.id=id;
+                player.name=name(id,device);
+                player.connected=!now.waiting[n];
+                player.about=battery(device);
+                player.kind=kindOf(id,device);
+                player.battery=device ? device->battery : -1;
+                if(now.waiting[n]) {
+                    player.name=texts::T("menus.controls.missing",{{"name",player.name}});
+                    player.about=texts::T(n==0 && now.keyboard_stands_in ? "menus.controls.waiting_keyboard_about"
+                                                                         : "menus.controls.waiting_about");
+                }
+                // Keyboard & mouse play as player 1 until its controller is back.
+                else if(n>0 && id=="keyboard" && now.keyboard_stands_in)
+                    player.about=texts::T("menus.controls.keyboard_moved_about");
+            }
+            settings.controllers.clear();
+            playerControllers.clear();
+            for(const auto& device:now.devices) {
+                const auto* connected=device.connected ? &device : nullptr;
+                settings.controllers.push_back({device.id,name(device.id,connected),battery(connected),device.connected,
+                    kindOf(device.id,connected),connected ? device.battery : -1});
+                playerControllers.push_back(device.id);
+            }
+        };
         // The modern picture to go back to from the TV's.
         std::string modernPicture=launch.settings.picture=="soft" ? std::string("sharp") : launch.settings.picture;
         auto buildSettings=[&](mscharged::overlay::GameSettingsModel& settings) {
@@ -2984,6 +3519,54 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             settings.sensor_bar_top=launch.settings.sensor_bar=="top";
             settings.ir_sensitivity=launch.settings.ir_sensitivity;
             settings.speaker_volume=launch.settings.speaker_volume;
+            buildPlayers(settings);
+            // The KEYS pages: each action's keys, by name.
+            {
+                namespace mp=mscharged::platform;
+                const auto bindings=mp::ParseKeyBindings(launch.settings.keys,
+                    mp::ParseHotkeys(launch.settings.hotkeys));
+                for(std::size_t n=0;n<mscharged::KeyActionCount;++n)
+                    for(std::size_t k=0;k<2;++k) settings.keys[n][k]=mp::KeyInputLabel(bindings[n][k]);
+                settings.key_waiting_action=keyWaitAction;
+                settings.key_waiting_slot=keyWaitSlot;
+                settings.keys_default=launch.settings.keys==mscharged::Settings::DefaultKeys();
+                settings.keys_result=keysResult;
+            }
+            buildPads(settings);
+            // Windows: the BLUETOOTH page, as the launcher's pairing rows.
+            {
+                const auto bluetooth=mscharged::platform::GetWiimoteHidBluetooth();
+                settings.bluetooth=bluetooth.supported;
+#if !defined(_WIN32)
+                settings.bluetooth_system=true;
+#endif
+                settings.bluetooth_adapter=bluetooth.adapter;
+                settings.bluetooth_scanning=launch.settings.bluetooth_search;
+                settings.bluetooth_syncing=bluetooth.syncing;
+                settings.bluetooth_resetting=bluetooth.resetting;
+                // Its last three bytes, as the launcher names a Remote.
+                const auto& address=bluetooth.remote;
+                const std::string remote=address.size()>8 ? address.substr(address.size()-8) : address;
+                using Outcome=mscharged::platform::WiimoteBluetoothOutcome;
+                switch(bluetooth.outcome) {
+                case Outcome::Paired:
+                    settings.bluetooth_result=texts::T("settings.controls.bluetooth.notices.paired",
+                        {{"remote",remote}});
+                    break;
+                case Outcome::Connected:
+                    settings.bluetooth_result=texts::T("settings.controls.bluetooth.notices.connected",
+                        {{"remote",remote}});
+                    break;
+                case Outcome::NotPaired:
+                    settings.bluetooth_result=texts::T("settings.controls.bluetooth.notices.not_paired",
+                        {{"remote",remote}});
+                    break;
+                case Outcome::NotFound:
+                    settings.bluetooth_result=texts::T("settings.controls.bluetooth.notices.not_found");
+                    break;
+                case Outcome::None: settings.bluetooth_result=bluetooth.last; break;
+                }
+            }
             settings.discord_available=!discordApplication.empty() && presenceSnapshot;
             settings.discord_status=launch.settings.discord_status;
             settings.master_volume=launch.settings.master_volume;
@@ -3212,8 +3795,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 };
                 break;
             case GameSetting::MousePointer:
-                // From the next start: the players are fixed at start.
                 launch.settings.mouse_pointer=on;
+                if(!watcher) mscharged::platform::SetNativeMousePointer(on);
+                if(menuInput) menuInput->PlayersChanged();
                 save=[on](mscharged::Settings& s) { s.mouse_pointer=on; };
                 break;
             case GameSetting::ShowHud: {
@@ -3245,6 +3829,166 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     mscharged::platform::SetNativeWpadSpeakerVolume(static_cast<std::uint8_t>((volume*127+50)/100));
                 launch.settings.speaker_volume=volume;
                 save=[volume](mscharged::Settings& s) { s.speaker_volume=volume; };
+                break;
+            }
+            case GameSetting::Player: {
+                // As the controllers play now (the free ones too), with the
+                // chosen one as that player; at once, and from the next start.
+                if(change.group<0 || change.group>3) break;
+                const std::string device=change.value>=0 && std::size_t(change.value)<playerControllers.size()
+                    ? playerControllers[std::size_t(change.value)] : std::string("off");
+                const auto lineup=mscharged::platform::ChoosePlayer(mscharged::platform::GetNativePlayers().players,
+                    change.group,device);
+                if(!mscharged::platform::SetNativePlayers(lineup)) break;
+                if(menuInput) menuInput->PlayersChanged();
+                launch.settings.players=lineup;
+                save=[lineup](mscharged::Settings& s) { s.players=lineup; };
+                break;
+            }
+            // The BLUETOOTH page (Windows): the Wii Remote driver's own search.
+            case GameSetting::BluetoothScanning:
+                launch.settings.bluetooth_search=on;
+                if(!watcher) mscharged::platform::SetWiimoteHidBluetoothSearch(on);
+                save=[on](mscharged::Settings& s) { s.bluetooth_search=on; };
+                break;
+            case GameSetting::BluetoothRefresh:
+                mscharged::platform::RequestWiimoteHidBluetooth(mscharged::platform::WiimoteBluetoothRequest::Refresh);
+                break;
+            case GameSetting::BluetoothSync:
+                mscharged::platform::RequestWiimoteHidBluetooth(mscharged::platform::WiimoteBluetoothRequest::Sync);
+                break;
+            case GameSetting::BluetoothReset:
+                mscharged::platform::RequestWiimoteHidBluetooth(mscharged::platform::WiimoteBluetoothRequest::Reset);
+                break;
+            // The KEYS pages: a key waits for the next press (taken in the
+            // host frame, keyPressed), the second key goes, all reset.
+            case GameSetting::KeyWait:
+                stopKeyWait();
+                if(change.value<0 || change.value>1 || change.group<0
+                   || std::size_t(change.group)>=mscharged::KeyActionCount)
+                    break;
+                keyWaitAction=change.group;
+                keyWaitSlot=change.value;
+                mscharged::platform::SetKeyCapture(true);
+                break;
+            case GameSetting::KeyRemove: {
+                namespace mp=mscharged::platform;
+                if(change.group<0 || std::size_t(change.group)>=mscharged::KeyActionCount) break;
+                const std::size_t action=std::size_t(change.group);
+                stopKeyWait();
+                const auto bindings=mp::ParseKeyBindings(launch.settings.keys,
+                    mp::ParseHotkeys(launch.settings.hotkeys));
+                if(bindings[action][1]==mp::kKeyNone) break;
+                auto keys=launch.settings.keys;
+                keys[action]=mp::FormatKeyBinding({bindings[action][0],mp::kKeyNone});
+                keysChanged(keys);
+                keysResult=texts::T("menus.keys.removed",{{"action",
+                    texts::KeyActionName(mscharged::kKeyActions[action])},{"key",mp::KeyInputLabel(bindings[action][0])}});
+                mscharged::platform::SessionLogLine("Keys: "+std::string(mscharged::kKeyActions[action].key)+" = "
+                    +keys[action]+" (KEYS page)");
+                break;
+            }
+            case GameSetting::ResetKeys:
+                stopKeyWait();
+                keysChanged(mscharged::Settings::DefaultKeys());
+                keysResult=texts::T("menus.keys.reset_done");
+                mscharged::platform::SessionLogLine("Keys: the defaults (KEYS page)");
+                break;
+            // The GAMEPAD pages: the profile a gamepad plays with, and that
+            // profile's sticks, dead zones and gyro (a built-in one's change
+            // goes into an own copy); at once, and saved.
+            case GameSetting::PadProfile:
+            case GameSetting::PadSticks:
+            case GameSetting::PadOctagon:
+            case GameSetting::PadInnerDeadzone:
+            case GameSetting::PadOuterDeadzone:
+            case GameSetting::PadTriggerPress:
+            case GameSetting::PadGyro:
+            case GameSetting::PadGyroSpeed: {
+                if(change.group<0 || change.group>3) break;
+                const std::size_t slot=std::size_t(change.group);
+                if(change.setting==GameSetting::PadProfile) {
+                    const auto& choices=padProfileChoices[slot];
+                    if(change.value<0 || std::size_t(change.value)>=choices.size()) break;
+                    launch.settings.pad_profile_names[slot]=
+                        launch.settings.PadProfileAt(choices[std::size_t(change.value)]).name;
+                    padsResult.clear();
+                } else {
+                    auto* profile=ownPadProfile(slot);
+                    if(!profile) break;
+                    switch(change.setting) {
+                    case GameSetting::PadSticks:
+                        if(change.value>=0 && change.value<=2) profile->sticks=mscharged::GamepadSticks(change.value);
+                        break;
+                    case GameSetting::PadOctagon: profile->octagon_stick=on; break;
+                    case GameSetting::PadInnerDeadzone:
+                        profile->inner_deadzone=std::clamp(change.value,mscharged::kMinInnerDeadzone,
+                            mscharged::kMaxInnerDeadzone);
+                        break;
+                    case GameSetting::PadOuterDeadzone:
+                        profile->outer_deadzone=std::clamp(change.value,mscharged::kMinOuterDeadzone,
+                            mscharged::kMaxOuterDeadzone);
+                        break;
+                    case GameSetting::PadTriggerPress:
+                        profile->trigger_press=std::clamp(change.value,mscharged::kMinTriggerPress,
+                            mscharged::kMaxTriggerPress);
+                        break;
+                    case GameSetting::PadGyro: profile->gyro_pointer=on; break;
+                    case GameSetting::PadGyroSpeed:
+                        profile->gyro_speed=std::clamp(change.value,mscharged::kMinGyroSpeed,mscharged::kMaxGyroSpeed);
+                        break;
+                    default: break;
+                    }
+                }
+                padProfilesChanged();
+                mscharged::platform::SessionLogLine(GamepadProfileLine(slot,launch.settings.PadProfileOf(slot))
+                    +" (GAMEPAD page)");
+                save=[profiles=launch.settings.pad_profiles,names=launch.settings.pad_profile_names](
+                         mscharged::Settings& s) {
+                    s.pad_profiles=profiles;
+                    s.pad_profile_names=names;
+                };
+                break;
+            }
+            // The BUTTONS pages: an input waits for a press on its gamepad
+            // (taken in the host frame, padPressed), the last input goes.
+            case GameSetting::PadButtonWait: {
+                stopPadWait();
+                const int slot=change.group/mscharged::overlay::kPadActionGroup;
+                const int action=change.group%mscharged::overlay::kPadActionGroup;
+                if(change.value<0 || change.value>2 || change.group<0 || slot>3
+                   || std::size_t(action)>=mscharged::GamepadActionCount)
+                    break;
+                if(!mscharged::platform::DesktopGamepads()[std::size_t(slot)].connected) {
+                    padsResult=texts::T("menus.pad_buttons.not_connected",{{"number",std::to_string(slot+1)}});
+                    break;
+                }
+                mscharged::platform::SetDesktopGamepadCapture(slot);
+                if(mscharged::platform::DesktopGamepadCaptureSlot()!=slot) break;
+                padWait=slot;
+                padWaitAction=action;
+                padWaitInput=change.value;
+                padWaitSince=std::chrono::steady_clock::now();
+                break;
+            }
+            case GameSetting::PadButtonRemove: {
+                namespace mp=mscharged::platform;
+                stopPadWait();
+                const int slot=change.group/mscharged::overlay::kPadActionGroup;
+                const int action=change.group%mscharged::overlay::kPadActionGroup;
+                if(change.group<0 || slot>3 || std::size_t(action)>=mscharged::GamepadActionCount) break;
+                auto binding=mp::ParseGamepadBindings(launch.settings.PadProfileOf(std::size_t(slot)).inputs)
+                    [std::size_t(action)];
+                const auto used=mp::GamepadBindingSize(binding);
+                if(used==0) break;
+                const auto pads=mp::DesktopGamepads();
+                const auto& profile=launch.settings.PadProfileOf(std::size_t(slot));
+                const auto type=pads[std::size_t(slot)].connected ? SDL_GamepadType(pads[std::size_t(slot)].type)
+                    : mp::GamepadTypeOfKind(profile.controller);
+                const std::string name=mp::GamepadInputLabel(binding[used-1],type);
+                binding[used-1]=mp::kGamepadNone;
+                setPadBinding(std::size_t(slot),std::size_t(action),binding,texts::T("menus.pad_buttons.removed",
+                    {{"button",name},{"action",texts::PadActionName(std::size_t(action))}}));
                 break;
             }
             case GameSetting::DiscordStatus:
@@ -3332,20 +4076,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto flagAtlasTexture=[&]()->ImTextureID {
             if(flagAtlasMade) return flagAtlas;
             flagAtlasMade=true;
-            const auto path=mscharged::PathUtf8(executableDirectory/"assets"/"flags"/"flags.png");
-            SDL_Surface* png=SDL_LoadPNG(path.c_str());
-            SDL_Surface* rgba=png ? SDL_ConvertSurface(png,SDL_PIXELFORMAT_RGBA32) : nullptr;
-            if(png) SDL_DestroySurface(png);
-            if(rgba && rgba->w>0 && rgba->h>0) {
-                std::vector<unsigned char> pixels(std::size_t(rgba->w)*std::size_t(rgba->h)*4);
-                for(int row=0;row<rgba->h;++row)
-                    std::memcpy(pixels.data()+std::size_t(row)*std::size_t(rgba->w)*4,
-                                static_cast<const unsigned char*>(rgba->pixels)+std::size_t(row)*std::size_t(rgba->pitch),
-                                std::size_t(rgba->w)*4);
-                flagAtlas=aurora_imgui_add_texture(std::uint32_t(rgba->w),std::uint32_t(rgba->h),pixels.data());
-            } else
-                mscharged::platform::SessionLogLine("Menus: no flags ("+path+" cannot be read): "+SDL_GetError());
-            if(rgba) SDL_DestroySurface(rgba);
+            const FlagAtlasImage& atlas=readFlagAtlas();
+            if(!atlas.rgba.empty())
+                flagAtlas=aurora_imgui_add_texture(std::uint32_t(atlas.width),std::uint32_t(atlas.height),atlas.rgba.data());
             return flagAtlas;
         };
         auto overlayImage=[&](const std::string& key)->ImTextureID {
@@ -3558,10 +4291,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(startRanked(ownMii ? launch.competitive_mii.data() : nullptr,
                                ownMii ? unsigned(launch.competitive_mii.size()) : 0u)) {
                     mscharged::platform::SessionLogLine(std::string("Ranked: Play RANKED")
-                        +(ownMii ? " with the player's own Mii" : ", the player chooses the Mii"));
+                        +(ownMii ? " with the player's own Mii" : " with the Mii online last in the game (no own Mii)"));
                     rankedStage=CHARGED_SET_BOOT;
                     rankedSince=std::chrono::steady_clock::now();
                     started=true;
+                    if(onlineLanding) onlineLanding(true);
                     // Off to another match: what the player waits for is called off.
                     if(competitive) competitive->CallOffRequest();
                     hostOverlay->ShowMessage(texts::T("menus.messages.off_to_ranked"),std::chrono::steady_clock::now());
@@ -3744,8 +4478,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 mscharged::platform::SessionLogLine("Menus: "+std::to_string(launch.discord_friends.size())
                     +" Discord friends from the launcher");
             if(launch.settings.panel_hint) {
-                const std::string key=mscharged::platform::HotkeyName(hotkeys[mscharged::HotkeyPanel]);
-                const bool none=key.empty() || key==mscharged::kNoHotkey;
+                const std::string key=mscharged::platform::HotkeyLabel(hotkeys[mscharged::HotkeyPanel]);
+                const bool none=key.empty();
                 panelHint=mscharged::runtime::HostOverlay::Hint{
                     none ? std::vector<std::string>{"HOME"} : std::vector<std::string>{key,"HOME"},
                     texts::T("menus.hint.game_menu")};
@@ -3790,12 +4524,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // leaderboards; RECHARGED_CAPTURE_PROMPT a challenge until answered;
         // RECHARGED_CAPTURE_MATCH_MENU the menus as over an online match (the 1
         // button opens the match menu anywhere; the game knows of none, so
-        // nothing is forfeited).
+        // nothing is forfeited); RECHARGED_CAPTURE_BLUETOOTH the BLUETOOTH page
+        // on any system ("" idle, "syncing", "paired", "no-adapter"; nothing
+        // is searched).
         struct {
             bool online=std::getenv("RECHARGED_CAPTURE_ONLINE")!=nullptr;
             std::string variant=online ? std::getenv("RECHARGED_CAPTURE_ONLINE") : "";
             bool prompt=std::getenv("RECHARGED_CAPTURE_PROMPT")!=nullptr;
             bool match=std::getenv("RECHARGED_CAPTURE_MATCH_MENU")!=nullptr;
+            const char* bluetooth=std::getenv("RECHARGED_CAPTURE_BLUETOOTH");
         } menuSamples;
         if(hostOverlay && menuInput && menuSnapshot && menuCommand) {
             mscharged::runtime::HostMenus::Host menusHost;
@@ -3803,9 +4540,20 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 buildOverlayModel(model.overlay,needs.leaderboard,needs.online,needs.settings,needs.stats,
                                   needs.find_players);
                 if(menuSamples.online) SampleOnline(model.overlay,menuSamples.variant);
+                if(menuSamples.bluetooth && needs.settings) {
+                    auto& settings=model.overlay.settings;
+                    const std::string variant=menuSamples.bluetooth;
+                    settings.bluetooth=true;
+                    settings.bluetooth_system=false;
+                    settings.bluetooth_adapter=variant!="no-adapter";
+                    settings.bluetooth_syncing=variant=="syncing";
+                    settings.bluetooth_resetting=false;
+                    settings.bluetooth_result=variant=="paired"
+                        ? texts::T("settings.controls.bluetooth.notices.paired",{{"remote","D1:D4:C0"}})
+                        : std::string();
+                }
                 model.set_match=competitive && competitive->CurrentSet().has_value();
                 model.tournament_match=model.set_match && tournamentSetOn;
-                model.wii_online=launch.settings.wii_online;
             };
             menusHost.image=overlayImage;
             if(tournamentFeed) {
@@ -3907,6 +4655,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 std::move(menusHost));
             hostOverlay->SetMenus(&*hostMenus);
             closeMenus=[&] { hostMenus->CloseAll(); };
+            onlineLanding=[&](bool quickPlay) {
+                hostMenus->SetOnlineLanding(quickPlay ? mscharged::ui::PageId::Play : mscharged::ui::PageId::Friends);
+            };
             if(tournamentFeed) {
                 tournamentSetStarts=[&](std::int64_t match) {
                     if(match!=tournamentFeed->ReadyMatch())return false;
@@ -3967,8 +4718,6 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 & mscharged::GameTweakBit(mscharged::GameTweak::OverrideRetailMenus);
             mscharged::platform::SessionLogLine(replaced ? "Menus: Recharged's, also for the game's (Override retail menus)"
                                                          : "Menus: Recharged's");
-            if(replaced && launch.settings.wii_online)
-                mscharged::platform::SessionLogLine("Menus: PLAY ONLINE has WII ONLINE (LEGACY) ([online] wii_online)");
         }
 #endif
         // The persisted launcher toggle is authoritative; recordings live with
@@ -4581,6 +5330,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         auto setup=std::make_unique<mscharged::replay::Setup>();
                         if(liveRecorded) liveRecorded(recorded?1:0);
                         if(mscharged::replay::ReadSetup(start.data(),start.size(),*setup,error)
+                           && watchable(*setup,watchTicket.release==std::string(release->game_id,4),error)
                            && nextLiveReplay(start.data(),unsigned(start.size()))) {
                             liveWatch->Feed(liveFeed,liveSkip);
                             watchedRecorded=recorded;
@@ -4649,6 +5399,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                 std::string error;
                                 if(liveRecorded) liveRecorded(recorded?1:0);
                                 if(mscharged::replay::ReadSetup(start.data(),start.size(),*setup,error)
+                                   && watchable(*setup,watchTicket.release==std::string(release->game_id,4),error)
                                    && nextLiveReplay(start.data(),unsigned(start.size()))) {
                                     liveWatch->Feed(liveFeed,liveSkip);
                                     watchedRecorded=recorded;
@@ -4846,8 +5597,62 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(hostMenus) {
                 ChargedMenuSnapshot menu{};
                 const bool known=menuSnapshot(&menu,sizeof menu);
+                // The game went to one of its closed online scenes (issue #219,
+                // tweak patch 0123; the module logged which and showed Recharged's
+                // ONLINE): a development build stops there, so no way left to
+                // them goes unnoticed.
+                static unsigned legacyRefused=0;
+                if(known && menu.legacy_refused!=legacyRefused) {
+                    legacyRefused=menu.legacy_refused;
+                    if(std::string_view(mscharged::build::channel)=="dev") {
+                        mscharged::platform::SessionLogLine("Online: stopping, a development build ends where the game "
+                                                            "opens a closed online scene (see the line before)");
+                        mscharged::platform::FlushSessionLog();
+                        mscharged::platform::TerminateProcessNow(3);
+                    }
+                }
                 if(known && menuSamples.match) menu.network_match=CHARGED_NETWORK_ONLINE;
                 hostMenus->Service(known ? &menu : nullptr,now);
+                // The BLUETOOTH page scans while it shows (Windows).
+                mscharged::platform::SetWiimoteHidBluetoothPage(hostMenus->IsShown()
+                    && hostMenus->HasPage(mscharged::ui::PageId::Bluetooth));
+                // A key of the KEYS pages waits while they show; the key
+                // pressed takes its place.
+                if(keyWaitAction>=0) {
+                    if(!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Key)) stopKeyWait();
+                    else if(const auto pressed=mscharged::platform::TakeKeyCapture()) keyPressed(*pressed);
+                }
+                // Their LAST CHANGE goes with them, as a GAMEPAD page's note.
+                if(!keysResult.empty()
+                   && (!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Keys)))
+                    keysResult.clear();
+                if(!padsResult.empty()
+                   && (!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Gamepad)))
+                    padsResult.clear();
+                // An input of the BUTTONS pages waits for a press on its
+                // gamepad while its page shows, ten seconds at most; a pad
+                // that goes away ends the wait.
+                if(padWait>=0) {
+                    namespace mp=mscharged::platform;
+                    if(!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::PadAction)) stopPadWait();
+                    else if(const auto pressed=mp::TakeDesktopGamepadCapture()) padPressed(*pressed);
+                    else if(mp::DesktopGamepadCaptureSlot()!=padWait) {
+                        padsResult=texts::T("menus.pad_buttons.not_connected",{{"number",std::to_string(padWait+1)}});
+                        stopPadWait();
+                    } else if(now-padWaitSince>std::chrono::seconds(10)) {
+                        padsResult=texts::T("menus.pad_buttons.timed_out",
+                            {{"action",texts::PadActionName(std::size_t(padWaitAction))}});
+                        stopPadWait();
+                    }
+                }
+                {
+                    int tested=-1;
+                    if(hostMenus->IsShown())
+                        if(const auto key=hostMenus->TopPageKey(mscharged::ui::PageId::Gamepad);
+                           key && key->size()==1 && (*key)[0]>='0' && (*key)[0]<='3')
+                            tested=(*key)[0]-'0';
+                    if(tested!=padTested) mscharged::platform::SetDesktopGamepadTest(padTested=tested);
+                }
                 // The game's LEADERBOARD and online menu: the leaderboards
                 // fetched while one shows; mariostrikers.gg's ladder sent to
                 // the LEADERBOARD as it changes (none: the game's own
@@ -5025,7 +5830,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // A few times a second: what the game does, for the feed's asks
             // (the lists' too while the menus are closed), and the corner's
             // box about friends, from each new answer of the lists: seen once
-            // PRIVATE MATCH shows, never during a match.
+            // PRIVATE MATCH shows, only on the main menu (issue #218: on
+            // other screens it stood in the way, and there only the mouse
+            // could press its SHOW).
             if(panelFeed && now-feedActivityAt>=std::chrono::milliseconds(250)) {
                 feedActivityAt=now;
                 ChargedPresenceSnapshot game{};
@@ -5044,11 +5851,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     mscharged::platform::SessionLogLine("Online: "+news->title+" ("+news->text+")");
                 friendNewsLogged=news ? news->text : std::string();
                 std::optional<mscharged::runtime::HostOverlay::Status> box;
-                if(news && !playing && hostMenus) {
+                if(news && !playing && onMainMenu && hostMenus) {
                     std::string hint;
                     if(menuInput) {
-                        const std::string key=mscharged::platform::HotkeyName(hotkeys[mscharged::HotkeyPanel]);
-                        const bool none=key.empty() || key==mscharged::kNoHotkey;
+                        const std::string key=mscharged::platform::HotkeyLabel(hotkeys[mscharged::HotkeyPanel]);
+                        const bool none=key.empty();
                         hint=texts::T("menus.status.friends_hint",{{"keys",none ? std::string("HOME") : key+" / HOME"}});
                     }
                     box=mscharged::runtime::HostOverlay::Status{news->title,news->text,
@@ -5103,15 +5910,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 communityChecked=now;
                 constexpr int kMainMenu=1; // SceneList's SCENE_MAIN_MENU
                 ChargedPresenceSnapshot game{};
-                const bool mainMenu=presenceSnapshot && presenceSnapshot(&game,sizeof game) && !game.in_match
+                onMainMenu=presenceSnapshot && presenceSnapshot(&game,sizeof game) && !game.in_match
                     && game.scene_count>0 && game.scenes[0]==kMainMenu;
                 std::optional<mscharged::runtime::HostOverlay::Community> community;
-                if(mainMenu)
+                if(onMainMenu)
                     community=mscharged::runtime::HostOverlay::Community{mscharged::texts::T("menus.community.text")};
                 hostOverlay->SetCommunity(std::move(community),now);
-                // The game's hands over the badge, not under it: the host
-                // draws them there.
-                if(hostMenus) hostMenus->SetCursorsOnTop(mainMenu);
+                // The game's hands over the badge and the status, not under
+                // them: the host draws them there.
+                if(hostMenus) hostMenus->SetCursorsOnTop(onMainMenu);
             }
             // Changed game options reach the game between matches.
             if(pendingTweaks && setTweaks && !inMatch()) {
@@ -5131,8 +5938,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     const auto words=describeRequest(*asked,now);
                     std::string hint;
                     if(menuInput) {
-                        const std::string key=mscharged::platform::HotkeyName(hotkeys[mscharged::HotkeyPanel]);
-                        const bool none=key.empty() || key==mscharged::kNoHotkey;
+                        const std::string key=mscharged::platform::HotkeyLabel(hotkeys[mscharged::HotkeyPanel]);
+                        const bool none=key.empty();
                         hint=mscharged::texts::T("menus.status.cancel_hint",
                             {{"keys",none ? std::string("HOME") : key+" / HOME"}});
                     }
@@ -5215,16 +6022,24 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // game's buttons there do (issue #189): their hand over it
                 // (a Wii Remote, a gamepad's pointer, the mouse only where it
                 // is their pointer) lights it, their A on it opens it. The
-                // badge is in surface pixels, as the hand.
+                // status's button too (SHOW, CANCEL), which the mouse alone
+                // pressed before: the system's cursor is hidden over the
+                // window (issue #218). Both in surface pixels, as the hand.
                 if(hostMenus) {
-                    const auto badge=hostOverlay->CommunityArea();
-                    const auto onBadge=[&](const std::optional<ImVec2>& at) {
-                        return badge && at && at->x>=(*badge)[0] && at->x<(*badge)[2] && at->y>=(*badge)[1]
-                            && at->y<(*badge)[3];
+                    const auto within=[](const std::optional<std::array<float,4>>& area,
+                                         const std::optional<ImVec2>& at) {
+                        return area && at && at->x>=(*area)[0] && at->x<(*area)[2] && at->y>=(*area)[1]
+                            && at->y<(*area)[3];
                     };
                     const float surfaceWidth=float(size.native_fb_width),surfaceHeight=float(size.native_fb_height);
-                    communityHover=onBadge(hostMenus->MainMenuPointer(surfaceWidth,surfaceHeight));
-                    if(onBadge(hostMenus->TakeMainMenuPress(surfaceWidth,surfaceHeight))) sCommunityClicks.fetch_add(1);
+                    const auto badge=hostOverlay->CommunityArea();
+                    const auto statusArea=hostOverlay->StatusActionArea();
+                    const auto pointer=hostMenus->MainMenuPointer(surfaceWidth,surfaceHeight);
+                    const auto press=hostMenus->TakeMainMenuPress(surfaceWidth,surfaceHeight);
+                    communityHover=within(badge,pointer);
+                    hover=hover || within(statusArea,pointer);
+                    if(within(badge,press)) sCommunityClicks.fetch_add(1);
+                    else if(within(statusArea,press)) (friendBoxShown ? sStatusFriends : sStatusCancels).fetch_add(1);
                 }
 #endif
                 hostOverlay->SetStatusHover(hover);
@@ -5237,6 +6052,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 else mscharged::platform::SetHotkeyClickArea(mscharged::platform::HostClickStatus,0,0,0,0,nullptr);
             }
             if(windowMemory) windowMemory->Service(now);
+            // Whether a match is played, a few times a second: keyboard & mouse
+            // move to player 1 when player 1's controller leaves only outside one.
+            if(now-matchChecked>=std::chrono::milliseconds(250)) {
+                matchChecked=now;
+                mscharged::platform::SetNativeMatchRunning(inMatch());
+            }
 #if defined(__SWITCH__)
             // The CPU's boost clock while the game only loads (nx_init.cpp).
             if(presenceSnapshot && now-loadingChecked>=std::chrono::milliseconds(250)) {

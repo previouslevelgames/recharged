@@ -3,6 +3,7 @@
 // libcurl) the requests themselves against a small HTTP server here.
 #include "bootstrap/game_tweaks.h"
 #include "platform/base64.h"
+#include "platform/competitive_host.h"
 #include "platform/competitive_rules.h"
 #include "platform/http_client.h"
 #include "platform/json.h"
@@ -10,13 +11,16 @@
 #include "platform/profile_service.h"
 #include "platform/tournament_feed.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -308,7 +312,8 @@ const char* kMatch = R"({"id":12,"state":"accepted","side":"challenger","opponen
 "games":3,"stadium":"random"},"rules_hash":"abc","paired":false,"reported":false,"winner":null,"games":[],"created_at":1})";
 // The same set on a server with sets: both ready, go.
 const char* kSet = R"({"id":12,"state":"accepted","side":"challenger","opponent":{"id":8,"name":"Sam","discord":"sam",
-"mariostrikers":{"rank":"Silver II","tier":"Silver","elo":812,"title":null,"title_style":null}},
+"country":"DE","mariostrikers":{"rank":"Silver II","tier":"Silver","elo":812,"title":null,"title_style":null}},
+"you_country":"CH",
 "you_mariostrikers":{"rank":null,"tier":null,"elo":null,"placement":null,"title":"TOURNAMENT WINNER",
 "title_style":"tournament"},
 "rule_set":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time","time":180,"goals":5,"games":3,
@@ -410,8 +415,8 @@ void Requests()
         {"DELETE /api/v1/friends/miis/1000000004", 200, R"({"mii_friends":[]})"},
         {"GET /api/v1/wfc/1000000005/mariostrikers", 200,
          R"({"mariostrikers":{"rank":"Unranked","tier":"Unranked","elo":500,"placement":{"played":1,"required":5},)"
-         R"("title":"MSL WORLD","title_style":"msl-world"}})"},
-        {"GET /api/v1/wfc/1000000006/mariostrikers", 200, R"({"mariostrikers":null})"},
+         R"("title":"MSL WORLD","title_style":"msl-world"},"country":"IT"})"},
+        {"GET /api/v1/wfc/1000000006/mariostrikers", 200, R"({"mariostrikers":null,"country":null})"},
         // The player's own profile: with its RANKED ticket (1.3.17); none
         // while the site has not answered, and none of a broken one.
         {"GET /api/v1/wfc/1000000007/mariostrikers", 200,
@@ -493,6 +498,8 @@ void Requests()
               && set.you_mariostrikers.title == "TOURNAMENT WINNER"
               && set.you_mariostrikers.title_style == "tournament");
         CHECK(!set.you_mariostrikers.Empty() && lists.friends[0].mariostrikers.Empty());
+        // And their flags (servers from 1.3.24).
+        CHECK(set.opponent.country == "DE" && set.you_country == "CH");
         api.ReadyToPlay(12, true);
         api.Rematch(12);
         int interval = 0;
@@ -550,11 +557,14 @@ void Requests()
               && miis[0].friend_code == "3789-5712-2052"
               && miis[0].status == "matchmaking" && miis[0].last_online == 1793000000 && miis[0].is_friend);
         CHECK(api.RemoveMiiFriend(1000000004).empty());
-        // A RANKED opponent's standing by their WFC profile; none for nobody.
-        const auto standing = api.WfcStanding(1000000005);
+        // A RANKED opponent's standing by their WFC profile, with their flag;
+        // none for nobody.
+        std::string country;
+        const auto standing = api.WfcStanding(1000000005, &country);
         CHECK(standing && standing->rank == "Unranked" && standing->elo == 500 && standing->title == "MSL WORLD"
-              && standing->title_style == "msl-world" && standing->RankShown() == "Unranked (1/5)");
-        CHECK(!api.WfcStanding(1000000006));
+              && standing->title_style == "msl-world" && standing->RankShown() == "Unranked (1/5)"
+              && country == "IT");
+        CHECK(!api.WfcStanding(1000000006, &country) && country.empty());
         auto own = api.WfcOwnStanding(1000000007);
         CHECK(!own.standing && own.ticket && own.ticket->ticket == std::string(76, 'T')
               && own.ticket->key == std::string(32, 'K') && !own.needs_site_profile);
@@ -1134,6 +1144,208 @@ void FeedFriendRequests()
         CHECK(sent[18].body == R"({"player_id":99})");
     }
 }
+
+// A server for a client whose calls come in no fixed order (the game host's
+// worker): `answer` gets each request line ("GET /api/v1/matches/current")
+// and body and gives the status and answer.
+class RoutedServer
+{
+public:
+    using Answer = std::function<std::pair<int, std::string>(const std::string& line, const std::string& body)>;
+    explicit RoutedServer(Answer answer) : answer_(std::move(answer))
+    {
+        socket_ = ::socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        socklen_t size = sizeof address;
+        if (::bind(socket_, reinterpret_cast<sockaddr*>(&address), sizeof address) != 0 || ::listen(socket_, 8) != 0
+            || ::getsockname(socket_, reinterpret_cast<sockaddr*>(&address), &size) != 0)
+            throw std::runtime_error("the test server cannot listen");
+        port_ = ntohs(address.sin_port);
+        thread_ = std::thread([this] { Serve(); });
+    }
+    ~RoutedServer()
+    {
+        stop_ = true;
+        // A connection of its own wakes the accept.
+        const int wake = ::socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        address.sin_port = htons(std::uint16_t(port_));
+        ::connect(wake, reinterpret_cast<sockaddr*>(&address), sizeof address);
+        thread_.join();
+        ::close(wake);
+        ::close(socket_);
+    }
+    std::string Url() const { return "http://127.0.0.1:" + std::to_string(port_); }
+
+private:
+    void Serve()
+    {
+        while (true)
+        {
+            const int client = ::accept(socket_, nullptr, nullptr);
+            if (client < 0 || stop_)
+            {
+                if (client >= 0) ::close(client);
+                return;
+            }
+            std::string text;
+            char buffer[4096];
+            std::size_t headers = std::string::npos, length = 0;
+            while (true)
+            {
+                if (headers == std::string::npos && (headers = text.find("\r\n\r\n")) != std::string::npos)
+                {
+                    const auto found = text.find("Content-Length: ");
+                    if (found != std::string::npos && found < headers) length = std::stoul(text.substr(found + 16));
+                }
+                if (headers != std::string::npos && text.size() >= headers + 4 + length) break;
+                const auto got = ::recv(client, buffer, sizeof buffer, 0);
+                if (got <= 0) break;
+                text.append(buffer, std::size_t(got));
+            }
+            const auto line = text.substr(0, text.find(" HTTP/1.1"));
+            const auto [status, answer] =
+                answer_(line, headers == std::string::npos ? std::string() : text.substr(headers + 4));
+            const std::string reply = "HTTP/1.1 " + std::to_string(status)
+                + " X\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(answer.size())
+                + "\r\nConnection: close\r\n\r\n" + answer;
+            ::send(client, reply.data(), reply.size(), 0);
+            ::close(client);
+        }
+    }
+
+    Answer answer_;
+    std::atomic<bool> stop_{false};
+    int socket_ = -1;
+    int port_ = 0;
+    std::thread thread_;
+};
+
+// Issue #230: a set's games meet in RANKED but the presence snapshot leaves
+// them out of `ranked` (they are unranked). The game host still counts the
+// set's series, reports it and ends the set as played, at once, not only
+// after its 20 seconds' wait as a set without a game.
+void HostCountsSetSeries()
+{
+    if (!HttpUnavailable().empty()) return;
+    using namespace std::chrono_literals;
+    const std::string set = R"({"id":860,"state":"accepted","side":"challenged","opponent":{"id":8,"name":"BKXO",)"
+                            R"("wfc":[{"profile_id":1000000001,"game":"R4QP","friend_code":"0868-9934-5920",)"
+                            R"("mii":"B"}]},"rule_set":"Competitive","rules":{"tweaks":["no_mega_strikes"],)"
+                            R"("skill":"rookie","limit":"time","time":180,"goals":5,"games":3,"stadium":"random"},)"
+                            R"("rules_hash":"abc","paired":true,"reported":false,"winner":null,"games":[],)"
+                            R"("created_at":1,"stage":"go","you_ready":true,"opponent_ready":true,)"
+                            R"("opponent_online":true,"go_at":1792771200,"first_pick":"opponent"})";
+    std::string finished = set;
+    finished.replace(finished.find(R"("state":"accepted")"), 18, R"("state":"finished")");
+    finished.replace(finished.find(R"("winner":null)"), 13, R"("winner":"you")");
+    std::mutex mutex;
+    std::vector<std::string> reports, said;
+    RoutedServer server([&](const std::string& line, const std::string& body) -> std::pair<int, std::string> {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (line == "GET /api/v1/matches/current")
+            return {200, "{\"match\":" + (reports.empty() ? set : finished) + "}"};
+        if (line == "POST /api/v1/matches/860/report")
+        {
+            reports.push_back(body);
+            return {200, finished};
+        }
+        return {404, R"({"error":"not here"})"};
+    });
+    const auto folder = std::filesystem::temp_directory_path()
+        / ("recharged-host-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::remove_all(folder);
+    const auto session = ProfileSessionFile(folder, "host.ini");
+    SaveProfileSession(session, {server.Url(), "t0k3n", "Virt"});
+    {
+        std::string off;
+        auto host = CompetitiveHost::Start(
+            server.Url(), session,
+            [&](const std::string& text) {
+                std::lock_guard<std::mutex> lock(mutex);
+                said.push_back(text);
+            },
+            &off);
+        CHECK(host && off.empty());
+        if (!host)
+        {
+            std::filesystem::remove_all(folder);
+            return;
+        }
+        auto saw = [&](const std::string& part) {
+            std::lock_guard<std::mutex> lock(mutex);
+            for (const auto& text : said)
+                if (text.find(part) != std::string::npos) return true;
+            return false;
+        };
+        for (int wait = 0; wait < 100 && !saw("match 860 against BKXO"); ++wait) std::this_thread::sleep_for(20ms);
+        CHECK(saw("match 860 against BKXO"));
+        host->PlaySet(860);
+
+        // The set's game, as the module and the presence snapshot give it.
+        ChargedWfcSnapshot wfc{};
+        wfc.competitive = 1;
+        wfc.set_stage = CHARGED_SET_PLAYING;
+        wfc.set_popup = -1;
+        wfc.competitive_setups = 1;
+        wfc.competitive_games = 3;
+        wfc.local_side = 0;
+        wfc.ranked_online = 1;
+        ChargedPresenceSnapshot game{};
+        for (int& scene : game.scenes) scene = -2;
+        game.mode = 0;
+        game.online = 1;
+        game.ranked = 0; // a set's game (presence_snapshot.cpp)
+        game.in_match = 1;
+        game.teams[0] = 0; // mario
+        game.teams[1] = 1; // bowser
+        game.stadium = 2;
+        game.human_sides = 3;
+        std::optional<ChargedCompetitiveRules> rules;
+        auto step = [&](int state, int home, int away) {
+            game.game_state = state;
+            game.scores[0] = home;
+            game.scores[1] = away;
+            host->Observe(wfc, &game, rules);
+        };
+        constexpr int kPreGame = 0, kEnd = 3, kPlay = 5;
+        step(kPreGame, 0, 0);
+        step(kPlay, 4, 2);
+        step(kEnd, 10, 6);
+        const auto status = host->CurrentSet();
+        CHECK(status && status->opponent == "BKXO" && status->won == 1 && status->lost == 0);
+        step(kPreGame, 0, 0);
+        step(kPlay, 7, 1);
+        step(kEnd, 10, 4);
+        // Back from the match.
+        game.in_match = 0;
+        game.game_state = -1;
+        wfc.set_stage = CHARGED_SET_OVER;
+        host->Observe(wfc, &game, rules);
+
+        std::optional<CompetitiveHost::SetEnd> end;
+        for (int wait = 0; wait < 250 && !end; ++wait)
+        {
+            std::this_thread::sleep_for(20ms);
+            end = host->TakeSetEnd();
+        }
+        CHECK(end && end->match == 860 && end->how == CompetitiveHost::SetEnd::How::Over && end->won == 2
+              && end->lost == 0 && end->games == 3);
+    }
+    std::filesystem::remove_all(folder);
+    std::lock_guard<std::mutex> lock(mutex);
+    CHECK(reports.size() == 1);
+    if (reports.size() == 1)
+        CHECK(reports[0]
+              == R"({"games":[{"my_score":10,"opponent_score":6,"my_captain":"mario","opponent_captain":"bowser",)"
+                 R"("stadium":")"
+                     + StadiumKey(2) + R"("},{"my_score":10,"opponent_score":4,"my_captain":"mario",)"
+                     + R"("opponent_captain":"bowser","stadium":")" + StadiumKey(2) + R"("}]})");
+}
 #endif
 } // namespace
 
@@ -1437,6 +1649,7 @@ int main()
     FeedDiscordFriends();
     FeedChallengeRules();
     FeedFriendRequests();
+    HostCountsSetSeries();
     Tournaments();
 #endif
     Turns();

@@ -8,6 +8,7 @@
 #include "platform/stm_device.h"
 #include "platform/ios_device.h"
 #include "platform/thread_queues.h"
+#include "platform/start_players.h"
 #include "platform/wiimote_hid.h"
 
 #include <aurora/hardware.h>
@@ -19,6 +20,7 @@
 #include <chrono>
 #include <limits>
 #include <mutex>
+#include <string>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -37,11 +39,94 @@ struct Owner {
     std::uint32_t close_type{};
     std::uint64_t close_timestamp{};
     std::chrono::steady_clock::time_point next_input{};
+    // The players (controls.player1-4), for the PLAYERS page: who the game
+    // started with, keyboard & mouse's settings as it asked for them, each
+    // player's device by channel ("": nobody) as last placed, and whether
+    // they can change while the game runs (owner thread only).
+    mscharged::platform::NativePlayers players{};
+    mscharged::platform::DesktopWpadSettings keyboard_profile{};
+    std::array<std::string, 4> by_channel{};
+    bool live_players{};
+    // Since when nobody plays as player 1 (zero: someone does).
+    std::chrono::steady_clock::time_point player1_gone{};
+    // A match is played (SetNativeMatchRunning): keyboard & mouse that play
+    // as another player do not move to player 1 meanwhile.
+    bool match_running{};
 };
 Owner& State() { static Owner owner; return owner; }
 
+// The drivers' part of a plan of the players (start_players.h): the Wii
+// Remotes' channels, the channels kept for the lineup, each player's device by
+// channel, and the desktop settings' player fields (keyboard & mouse with
+// `profile`'s settings when they play).
+struct Placement {
+    std::map<std::string, int> remotes;
+    std::uint32_t reserved = 0;
+    std::array<std::string, 4> by_channel{};
+    bool waiting = false;
+};
+Placement Place(const mscharged::platform::NativePlayers& players, const mscharged::platform::StartPlayers& plan,
+                const mscharged::platform::DesktopWpadSettings& profile,
+                mscharged::platform::DesktopWpadSettings& desktop) {
+    using namespace mscharged::platform;
+    Placement placement;
+    int keyboard = -1;
+    std::array<int, 4> pads{-1, -1, -1, -1};
+    for (std::size_t n = 0; n < 4; ++n) {
+        const auto& device = players.lineup[n];
+        const int channel = plan.channel[n];
+        if (channel < 0) continue;
+        placement.by_channel[std::size_t(channel)] = device;
+        placement.reserved |= 1u << channel;
+        placement.waiting = placement.waiting || plan.waiting[n];
+        const int pad = LineupGamepad(device);
+        if (device == "keyboard") keyboard = channel;
+        else if (pad >= 0) pads[std::size_t(pad)] = channel;
+        else placement.remotes[device] = channel;
+    }
+    // Keyboard & mouse hand player 1 to its controller when it connects; with
+    // nobody in the lineup they are player 1.
+    desktop.keyboard_stands_in = plan.keyboard_stands_in && placement.waiting;
+    desktop.keyboard_home_channel = -1;
+    if (plan.keyboard_stands_in) {
+        keyboard = 0;
+        placement.reserved |= 1u;
+        if (placement.by_channel[0].empty()) placement.by_channel[0] = "keyboard";
+    }
+    desktop.keyboard = profile.keyboard;
+    desktop.mouse = profile.mouse;
+    desktop.nunchuk = profile.nunchuk;
+    desktop.share_mouse_with_remotes = profile.share_mouse_with_remotes;
+    desktop.keyboard_channel = keyboard;
+    desktop.mouse_player_channel = desktop.mouse_after_stand_in = -1;
+    // The mouse points beside a controller only for a single player 1 on it,
+    // also once it ends keyboard & mouse's stand-in.
+    int playing = int(placement.remotes.size());
+    for (const int channel : pads) playing += channel >= 0;
+    const bool mouse_beside = players.mouse_with_controller && playing == 1;
+    if (keyboard < 0) {
+        desktop.keyboard = desktop.mouse = desktop.nunchuk = desktop.share_mouse_with_remotes = false;
+        if (mouse_beside) {
+            desktop.mouse = true;
+            desktop.mouse_player_channel = 0;
+        }
+    } else if (desktop.keyboard_stands_in && mouse_beside)
+        desktop.mouse_after_stand_in = keyboard;
+    desktop.gamepad_channels = pads;
+    desktop.free_gamepads = players.free_join;
+    desktop.gamepad_players = desktop.gamepads = players.free_join ||
+        std::any_of(pads.begin(), pads.end(), [](int channel) { return channel >= 0; });
+    return placement;
+}
+
 void ClearInputState(Owner& state) {
     std::lock_guard lock(state.latch);
+    state.players = {};
+    state.keyboard_profile = {};
+    state.by_channel = {};
+    state.live_players = false;
+    state.player1_gone = {};
+    state.match_running = false;
     state.pending_power = 0;
     state.window = 0;
     state.stm = {};
@@ -97,8 +182,11 @@ void LogControllers(int gamepads, int wanted, long long milliseconds) {
 #else
             const char* type = SDL_GetGamepadStringForType(SDL_GetGamepadTypeForID(ids[n]));
 #endif
-            SDL_Log("  %s (%04x:%04x): %s", name ? name : "unnamed", vendor, product,
-                IsWiiDevice(vendor, product) ? "Wii device (own driver)" : type ? type : "gamepad");
+            const char* what = IsWiiDevice(vendor, product) ? "Wii device (own driver)"
+                : mscharged::platform::GamepadPortMayBeEmpty(vendor, product)
+                    ? "adapter port, a gamepad once a button is pressed on it"
+                    : type ? type : "gamepad";
+            SDL_Log("  %s (%04x:%04x): %s", name ? name : "unnamed", vendor, product, what);
         }
         SDL_free(ids);
     }
@@ -117,6 +205,7 @@ void LogControllers(int gamepads, int wanted, long long milliseconds) {
 
 // Standard gamepads (not Wii devices) connected now; waits up to 1.5 s for
 // `wanted` of them, since some systems announce controllers asynchronously.
+// An adapter port that may be empty is not one until a button is pressed on it.
 int ConnectedGamepads(int wanted) {
     SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_HIDAPI_WII, "0", SDL_HINT_DEFAULT);
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return 0;
@@ -127,8 +216,10 @@ int ConnectedGamepads(int wanted) {
         count = 0;
         int total = 0;
         if (SDL_JoystickID* ids = SDL_GetGamepads(&total)) {
-            for (int n = 0; n < total; ++n)
-                if (!IsWiiDevice(SDL_GetGamepadVendorForID(ids[n]), SDL_GetGamepadProductForID(ids[n]))) ++count;
+            for (int n = 0; n < total; ++n) {
+                const auto vendor = SDL_GetGamepadVendorForID(ids[n]), product = SDL_GetGamepadProductForID(ids[n]);
+                count += !IsWiiDevice(vendor, product) && !mscharged::platform::GamepadPortMayBeEmpty(vendor, product);
+            }
             SDL_free(ids);
         }
         if (count >= wanted || std::chrono::steady_clock::now() >= deadline) break;
@@ -162,8 +253,37 @@ void Service() {
         state.next_input = now + std::chrono::milliseconds(5);
         SDL_PumpEvents();
         mscharged::platform::ServiceWiimoteHid();
+        // Keyboard & mouse hand player 1 to the lineup's Wii Remote that
+        // joins on it (a gamepad takes it over in ServiceDesktopWpad).
+        if (const int channel = mscharged::platform::DesktopKeyboardStandInChannel();
+                channel >= 0 && mscharged::platform::WiimoteHidPlayerArrived(channel))
+            mscharged::platform::EndDesktopKeyboardStandIn("Wii Remote");
         mscharged::platform::ServiceDesktopWpad();
         mscharged::platform::ServiceWpadSDL();
+        // Player 1's controller left (or a dropout): after 3 s keyboard &
+        // mouse stand in as player 1 until a controller of player 1 joins,
+        // as at start, so that player 1 is always someone (the title screen
+        // and some menu buttons listen to player 1 only).
+        if (!state.live_players || !mscharged::platform::WpadSDLChannelEmpty(0))
+            state.player1_gone = {};
+        else if (state.player1_gone == std::chrono::steady_clock::time_point{})
+            state.player1_gone = now;
+        else if (now - state.player1_gone >= std::chrono::seconds(3)) {
+            // Keyboard & mouse that play as another player move to player 1,
+            // and back when player 1's controller connects; not in a match,
+            // where they would take over player 1's side (they keep theirs,
+            // and move once it is over).
+            state.player1_gone = {};
+            const int before = mscharged::platform::DesktopKeyboardWpadChannel();
+            if (mscharged::platform::StartDesktopKeyboardStandIn(0, state.keyboard_profile, !state.match_running)) {
+                if (before > 0)
+                    SDL_Log("Player 1's controller left: keyboard & mouse (player %d) play as player 1 until a "
+                            "controller of player 1 connects", before + 1);
+                else
+                    SDL_Log("Player 1's controller left: keyboard & mouse play as player 1 until a controller of "
+                            "player 1 connects");
+            }
+        }
     }
     {
         std::lock_guard lock(state.latch);
@@ -266,101 +386,65 @@ void InitializeNativeHardwareInput(SDL_Window* window, WpadSDLSettings settings,
     }
     ConfigureWpadSDL(settings);
     // Real Wii Remotes that are already on take their players before the
-    // keyboard device appears, so probe them first.
-    // Players are the remotes with a channel; the others stay unassigned.
-    for (auto it = players.remotes.begin(); it != players.remotes.end();)
-        it = it->second < 0 ? players.remotes.erase(it) : std::next(it);
+    // keyboard device appears, so probe them first; until the players close
+    // up, each Remote of the lineup waits for its own player.
     WiimoteHidSettings hid{settings.dpd_sensitivity};
     hid.speaker = settings.remote_speaker;
     hid.speaker_reg01 = settings.remote_speaker_reg01;
     hid.bluetooth_search = settings.bluetooth_search;
     hid.bind_rumble = settings.motor_enabled;
     hid.fixed_players = players.fixed;
-    hid.channels = players.remotes;
-    const bool remotes_play = !players.fixed || !players.remotes.empty();
+    hid.free_join = players.free_join;
+    if (players.fixed)
+        for (int n = 0; n < 4; ++n)
+            if (IsWiimoteId(players.lineup[std::size_t(n)])) hid.channels[players.lineup[std::size_t(n)]] = n;
+    // With free joining the driver runs even without a Remote in the lineup,
+    // so one switched on later still plays.
+    const bool remotes_play = !players.fixed || players.free_join || !hid.channels.empty();
     if (settings.physical_wii_remotes && remotes_play) InitializeWiimoteHid(hid);
     if (players.fixed) {
-        // Controllers that are configured but not there at start drop out and
-        // the other players close up in order; with nobody left keyboard &
-        // mouse is player 1, so the game can always be controlled.
-        bool dropped = false;
+        // Controllers that are not connected keep the next players and join
+        // when they connect (start_players.h); while none is there keyboard &
+        // mouse stand in as player 1, so the game can always be controlled.
         const auto status = GetWiimoteHidStatus();
-        for (auto it = players.remotes.begin(); it != players.remotes.end();) {
-            const auto& id = it->first;
-            const bool present = std::any_of(status.remotes.begin(), status.remotes.end(),
-                [&id](const WiimoteHidRemote& remote) { return remote.id == id; });
-            if (present) { ++it; continue; }
-            const int slot = WiimoteDolphinBarSlot(id);
-            if (slot >= 0)
-                SDL_Log("Wii Remote in DolphinBar slot %d is not connected: player %d is left out", slot + 1,
-                    it->second + 1);
-            else
-                SDL_Log("Wii Remote %s is not connected over Bluetooth: player %d is left out",
-                    WiimoteBluetoothAddress(id).c_str(), it->second + 1);
-            it = players.remotes.erase(it);
-            dropped = true;
-        }
-        if (players.remotes.empty()) ShutdownWiimoteHid();
-        const int wanted = int(std::count_if(players.gamepads.begin(), players.gamepads.end(),
-            [](int channel) { return channel >= 0; }));
-        // A gamepad that SDL announces late still plays once it connects (#168).
-        std::vector<int*> waiting;
-        if (wanted) {
-            int present = ConnectedGamepads(wanted);
-            for (auto& channel : players.gamepads) {
-                if (channel < 0) continue;
-                if (present > 0) { --present; continue; }
-                SDL_Log("Gamepad for player %d is not connected: the others close up, it joins when it connects",
+        int wanted = 0;
+        for (const auto& device : players.lineup) wanted += LineupGamepad(device) >= 0;
+        // Waits up to 1.5 s for them: some systems announce gamepads late (#168).
+        const int gamepads = wanted ? ConnectedGamepads(wanted) : 0;
+        const auto plan = PlanStartPlayers(players.lineup, [&status](const std::string& id) {
+            return std::any_of(status.remotes.begin(), status.remotes.end(),
+                               [&id](const WiimoteHidRemote& remote) { return remote.id == id; });
+        }, gamepads);
+        for (int n = 0; n < 4; ++n) {
+            if (!plan.waiting[std::size_t(n)]) continue;
+            const auto& device = players.lineup[std::size_t(n)];
+            const int channel = plan.channel[std::size_t(n)];
+            const int slot = WiimoteDolphinBarSlot(device);
+            if (LineupGamepad(device) >= 0)
+                SDL_Log("Player %d's gamepad is not connected: it joins as player %d when it connects", n + 1,
                     channel + 1);
-                channel = -1;
-                waiting.push_back(&channel);
-                dropped = true;
-            }
+            else if (slot >= 0)
+                SDL_Log("Player %d's Wii Remote in DolphinBar slot %d is not connected: it joins as player %d when it "
+                        "connects", n + 1, slot + 1, channel + 1);
+            else
+                SDL_Log("Player %d's Wii Remote %s is not connected over Bluetooth: it joins as player %d when it "
+                        "connects", n + 1, WiimoteBluetoothAddress(device).c_str(), channel + 1);
         }
-        if (dropped) {
-            std::array<int*, 4> by_channel{};
-            if (players.keyboard >= 0) by_channel[players.keyboard] = &players.keyboard;
-            for (auto& [id, channel] : players.remotes) if (channel >= 0) by_channel[channel] = &channel;
-            for (auto& channel : players.gamepads) if (channel >= 0) by_channel[channel] = &channel;
-            int next = 0;
-            for (auto* channel : by_channel) if (channel) *channel = next++;
-            if (!next) {
-                players.keyboard = 0;
-                if (waiting.empty())
-                    SDL_Log("No configured controller is connected: keyboard & mouse is player 1");
-                else {
-                    // Keyboard & mouse hand player 1 to the first gamepad that connects.
-                    desktop.keyboard_until_gamepad = true;
-                    SDL_Log("No configured controller is connected: keyboard & mouse is player 1 until a gamepad "
-                            "connects");
-                }
-            }
-            for (int* channel : waiting) *channel = next++;
-        }
-        SetWiimoteHidChannels(players.remotes);
-        std::uint32_t reserved = 0;
-        if (players.keyboard >= 0) {
-            desktop.keyboard_channel = players.keyboard;
-            reserved = 1u << players.keyboard;
-        } else {
-            desktop.keyboard = desktop.mouse = desktop.nunchuk = desktop.share_mouse_with_remotes = false;
-            // Only for a single player 1 on a controller.
-            int playing = 0;
-            for (const auto& [id, channel] : players.remotes) playing += channel >= 0;
-            for (const int channel : players.gamepads) playing += channel >= 0;
-            if (players.mouse_with_controller && playing == 1) {
-                desktop.mouse = true;
-                desktop.mouse_player_channel = 0;
-            }
-        }
-        for (const auto& [id, channel] : players.remotes)
-            if (channel >= 0) reserved |= 1u << channel;
-        desktop.gamepad_channels = players.gamepads;
-        desktop.gamepad_players = desktop.gamepads =
-            std::any_of(players.gamepads.begin(), players.gamepads.end(), [](int channel) { return channel >= 0; });
-        for (const int channel : players.gamepads)
-            if (channel >= 0) reserved |= 1u << channel;
-        SetNativeWpadReservedChannels(reserved);
+        // Keyboard & mouse's settings as the game asked for them, also when
+        // they start or stop playing later (SetNativePlayers).
+        const auto profile = desktop;
+        const auto placement = Place(players, plan, profile, desktop);
+        if (plan.keyboard_stands_in)
+            SDL_Log(placement.waiting ? "No controller of the lineup is connected: keyboard & mouse play as player 1 "
+                                        "until player 1's controller connects"
+                                      : "No controller is connected: keyboard & mouse is player 1");
+        if (players.free_join) SDL_Log("Controllers outside the lineup take the next free player when they connect");
+        SetWiimoteHidChannels(placement.remotes);
+        state.players = players;
+        state.keyboard_profile = profile;
+        state.by_channel = placement.by_channel;
+        state.live_players = players.free_join;
+        SetNativeWpadReservedChannels(placement.reserved);
     }
     try { InitializeDesktopWpad(window, desktop); }
     catch (...) { ShutdownWiimoteHid(); throw; }
@@ -411,6 +495,129 @@ void InitializeNativeHardwareInput(SDL_Window* window, WpadSDLSettings settings,
 }
 
 void ServiceNativeHardwareInput() { Service(); }
+
+namespace {
+bool OnOwnerThread(const Owner& state) { return state.ready && state.thread == std::this_thread::get_id(); }
+
+std::string PlayerText(const std::string& device) {
+    if (device == "keyboard") return "keyboard & mouse";
+    if (const int pad = LineupGamepad(device); pad >= 0) return "gamepad " + std::to_string(pad + 1);
+    if (const int slot = WiimoteDolphinBarSlot(device); slot >= 0)
+        return "Wii Remote in DolphinBar slot " + std::to_string(slot + 1);
+    return "Wii Remote " + WiimoteBluetoothAddress(device);
+}
+} // namespace
+
+NativePlayersNow GetNativePlayers() {
+    auto& state = State();
+    NativePlayersNow now;
+    if (!OnOwnerThread(state)) return now;
+    now.live = state.live_players;
+    const auto status = GetWiimoteHidStatus();
+    const auto pads = DesktopGamepads();
+    const auto connected = [&](const std::string& device) {
+        if (device == "keyboard") return true;
+        if (const int pad = LineupGamepad(device); pad >= 0) return pads[std::size_t(pad)].connected;
+        return std::any_of(status.remotes.begin(), status.remotes.end(),
+                           [&device](const WiimoteHidRemote& remote) { return remote.id == device; });
+    };
+    for (std::size_t channel = 0; channel < 4; ++channel)
+        if (!state.by_channel[channel].empty()) now.players[channel] = state.by_channel[channel];
+    // Controllers that joined freely play on a channel the lineup left free.
+    for (const auto& remote : status.remotes)
+        if (remote.channel >= 0 && remote.channel < 4 && now.players[std::size_t(remote.channel)] == "off")
+            now.players[std::size_t(remote.channel)] = remote.id;
+    for (std::size_t pad = 0; pad < pads.size(); ++pad)
+        if (pads[pad].channel >= 0 && pads[pad].channel < 4 && now.players[std::size_t(pads[pad].channel)] == "off")
+            now.players[std::size_t(pads[pad].channel)] = "gamepad" + std::to_string(pad + 1);
+    for (std::size_t channel = 0; channel < 4; ++channel)
+        now.waiting[channel] = now.players[channel] != "off" && !connected(now.players[channel]);
+    now.keyboard_stands_in = DesktopKeyboardStandInChannel() >= 0;
+
+    now.devices.push_back({"keyboard", {}, true});
+    for (const auto& remote : status.remotes) {
+        NativePlayerDevice device{remote.id, {}, true, remote.plus, remote.nunchuk, remote.battery};
+        now.devices.push_back(device);
+    }
+    for (std::size_t pad = 0; pad < pads.size(); ++pad)
+        if (pads[pad].connected)
+            now.devices.push_back({"gamepad" + std::to_string(pad + 1), pads[pad].name, true, false, false,
+                                   pads[pad].battery});
+    for (std::size_t channel = 0; channel < 4; ++channel)
+        if (now.waiting[channel]) now.devices.push_back({now.players[channel]});
+    return now;
+}
+
+bool SetNativeKeys(const KeyBindings& keys) {
+    auto& state = State();
+    if (!OnOwnerThread(state)) return false;
+    state.keyboard_profile.keys = keys;
+    SetDesktopKeys(keys);
+    return true;
+}
+bool SetNativeGamepadProfiles(const std::array<GamepadProfile, 4>& profiles) {
+    auto& state = State();
+    if (!OnOwnerThread(state)) return false;
+    state.keyboard_profile.gamepad_profiles = profiles;
+    SetDesktopGamepadProfiles(profiles);
+    return true;
+}
+bool SetNativePlayers(const std::array<std::string, 4>& lineup) {
+    auto& state = State();
+    if (!OnOwnerThread(state) || !state.live_players) return false;
+    const auto status = GetWiimoteHidStatus();
+    const auto pads = DesktopGamepads();
+    const auto plan = PlanPlayers(lineup, [&](const std::string& device) {
+        if (const int pad = LineupGamepad(device); pad >= 0) return pads[std::size_t(pad)].connected;
+        return std::any_of(status.remotes.begin(), status.remotes.end(),
+                           [&device](const WiimoteHidRemote& remote) { return remote.id == device; });
+    });
+    auto players = state.players;
+    players.lineup = lineup;
+    auto desktop = state.keyboard_profile;
+    const auto placement = Place(players, plan, state.keyboard_profile, desktop);
+    SetNativeWpadReservedChannels(placement.reserved);
+    SetWiimoteHidChannels(placement.remotes, true);
+    SetDesktopPlayers(desktop);
+    state.players = players;
+    state.by_channel = placement.by_channel;
+    std::string text;
+    for (std::size_t channel = 0; channel < 4; ++channel) {
+        const auto& device = placement.by_channel[channel];
+        if (device.empty()) continue;
+        if (!text.empty()) text += ", ";
+        text += std::to_string(channel + 1) + " " + PlayerText(device);
+        for (std::size_t n = 0; n < 4; ++n)
+            if (plan.channel[n] == int(channel) && plan.waiting[n]) text += " (joins when it connects)";
+    }
+    SDL_Log("Players changed in the game: %s%s", text.c_str(),
+        desktop.keyboard_stands_in ? "; keyboard & mouse play as player 1 until player 1's controller connects" : "");
+    return true;
+}
+
+void SetNativeMatchRunning(bool running) {
+    auto& state = State();
+    if (OnOwnerThread(state)) state.match_running = running;
+}
+
+bool SetNativeMousePointer(bool on) {
+    auto& state = State();
+    if (!OnOwnerThread(state) || !state.players.fixed) return false;
+    state.players.mouse_with_controller = on;
+    // As Place: beside a single player on a controller (the players now,
+    // also those who joined freely), unless keyboard & mouse play.
+    const auto now = GetNativePlayers();
+    int channel = -1, playing = 0;
+    bool keyboard = false;
+    for (std::size_t n = 0; n < 4; ++n) {
+        if (now.players[n] == "off") continue;
+        if (now.players[n] == "keyboard") keyboard = true;
+        else if (++playing == 1) channel = int(n);
+    }
+    SetDesktopMousePlayer(on && !keyboard && playing == 1 ? channel : -1);
+    SDL_Log("Mouse pointer beside a controller: %s", on ? "on" : "off");
+    return true;
+}
 
 void InitializeNativeHardwareOwner(SDL_Window* window, WpadSDLSettings settings) {
     { std::lock_guard lock(State().latch);

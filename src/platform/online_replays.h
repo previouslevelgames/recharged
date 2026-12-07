@@ -40,9 +40,10 @@ public:
     // Sends to `server` (online.server) what `answers` (the reports',
     // OnlineReports::ReplayAnswers) say the server takes; takes the live
     // stream through `take` (charged_take_live; none: replays after the game
-    // only).
+    // only). Its requests carry `login`'s ticket (OnlineReports::Login), when
+    // it has one.
     OnlineReplays(std::string server, std::shared_ptr<OnlineReplayAnswers> answers, ChargedTakeLiveFunction take,
-                  Log log);
+                  Log log, std::shared_ptr<const OnlineLogin> login = {});
     // Stops at once: a live stream or a replay under way is dropped.
     ~OnlineReplays();
     OnlineReplays(const OnlineReplays&) = delete;
@@ -73,7 +74,7 @@ public:
         int attempts = 5;
     };
     OnlineReplays(std::string server, std::shared_ptr<OnlineReplayAnswers> answers, ChargedTakeLiveFunction take,
-                  Log log, Limits limits);
+                  Log log, Limits limits, std::shared_ptr<const OnlineLogin> login = {});
 
 private:
     struct Live;
@@ -85,12 +86,15 @@ private:
     void SendLive(int unconfirmed);
     void SendSkips();
     void SendReplays();
+    // The header line of the login's ticket, empty without one.
+    std::string LoginHeader() const;
 
     std::string server_;
     std::shared_ptr<OnlineReplayAnswers> answers_;
     ChargedTakeLiveFunction take_;
     Log log_;
     Limits limits_;
+    std::shared_ptr<const OnlineLogin> login_;
 
     std::mutex mutex_;
     std::condition_variable wake_;

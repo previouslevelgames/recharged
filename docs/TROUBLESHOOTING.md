@@ -105,8 +105,8 @@ already connected stays silent until it is opened again.
   (`gamepad1` is the first connected one). Players fill in order: player 1
   must be set before player 2 plays.
 - The **Controller test** card on that page shows whether the buttons arrive.
-- Controllers that are missing when the game starts are left out; connect them
-  before pressing Play.
+- A gamepad that is not connected when the game starts joins when it connects;
+  until then the next controller, or keyboard & mouse, plays as player 1.
 - On a Steam Deck, or with Steam running, Steam Input must present the
   controller as a gamepad.
 

@@ -401,8 +401,9 @@ if(TARGET charged_overlay)
         add_test(NAME server_tournament COMMAND server_tournament_tests)
     endif()
 else()
-    # Without the launcher (the Switch): the fallback fonts the overlay's texts use.
-    target_sources(charged_original_game_host PRIVATE src/launcher/fallback_fonts.cpp)
+    # Without the launcher (the Switch): the fallback fonts the overlay's texts
+    # use and the flags of RANKED's rows (charged_overlay_model's flags.cpp).
+    target_sources(charged_original_game_host PRIVATE src/launcher/fallback_fonts.cpp src/overlay/flags.cpp)
 endif()
 # The graphics cards the menus' Advanced settings offer, as the launcher's.
 # A watched set's results show the game's stats as the Replays page counts

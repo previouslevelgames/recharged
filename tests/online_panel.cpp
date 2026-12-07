@@ -1014,6 +1014,8 @@ void TestMarioStrikers()
     CHECK(Row(online, "Sam") && Row(online, "Sam")->standing == OnlinePanelStanding{});
     const OnlinePanelStanding titled{"", "WFC 200-0 SEASON WORLD RECORD", {0xAEF7FF, 0x45A8FF}};
     CHECK(model.me.standing == titled);
+    // A title of shame is brown, without a glow.
+    CHECK((platform::TitleLookOf("shame") == platform::MarioStrikersTitleLook{0x8B5E34, {}}));
     // An unknown look is the plain one.
     CHECK(platform::TitleLookOf("free") == platform::MarioStrikersTitleLook{});
     CHECK((platform::TitleLookOf("brand-new") == platform::MarioStrikersTitleLook{0xB6B6B6, {}}));

@@ -66,6 +66,7 @@ public:
     {
         std::int64_t match = 0;
         std::string opponent;
+        bool random = false; // a search found the opponent (not a friend's set)
     };
     std::optional<SetStart> TakeSetStart();
     // On the game's thread after Observe: the set this game played is done
@@ -185,23 +186,26 @@ public:
     // On the game's thread after Observe: the set this game plays, for the
     // Discord status: the opponent, the games won and lost so far and how
     // many the series has, and both players' standings on mariostrikers.gg
-    // (for its RANKED screens); none outside a set's game.
+    // and flags (two capital letters, empty for none; for its RANKED
+    // screens); none outside a set's game.
     struct SetStatus
     {
         std::string opponent;
         int won = 0, lost = 0, games = 0;
         MarioStrikersStanding own_standing, opponent_standing;
+        std::string own_country, opponent_country;
     };
     std::optional<SetStatus> CurrentSet();
 
     // On the game's thread after Observe: outside a set while the game is in
     // RANKED, the opponent (their WFC profile in the draft, 0 before it) and
-    // the players' standings on mariostrikers.gg, once the server answered;
-    // none before or without.
+    // the players' standings on mariostrikers.gg and flags (as SetStatus's),
+    // once the server answered; none before or without.
     struct RankedStandings
     {
         unsigned opponent = 0;
         MarioStrikersStanding own, theirs;
+        std::string own_country, their_country;
         bool operator==(const RankedStandings&) const = default;
     };
     std::optional<RankedStandings> CurrentRanked();
@@ -403,6 +407,7 @@ private:
     std::string set_opponent_;
     std::string set_opponent_avatar_, set_opponent_mii_;
     MarioStrikersStanding set_own_standing_, set_opponent_standing_;
+    std::string set_own_country_, set_opponent_country_;
     int set_games_ = 0;
     // Its turn and stadium (ProfileMatch::first_pick, MatchRules::stadium),
     // for the rematch's.

@@ -31,6 +31,20 @@ KeyInput ParseKeyInput(std::string_view name) {
     return SDL_GetScancodeFromName(std::string(name).c_str());
 }
 
+// A character a key's name can be: a letter, digit or sign of Latin-1 or
+// Latin Extended (all in the launcher's and the game's fonts). Not a space,
+// a control, a soft hyphen or U+FFFD (SDL's mark for a key that types several
+// characters).
+bool ShownCharacter(SDL_Keycode key) {
+    return (key > 0x20 && key < 0x7F) || (key >= 0xA1 && key <= 0x24F && key != 0xAD);
+}
+
+// The UTF-8 of a ShownCharacter.
+std::string Utf8(SDL_Keycode c) {
+    if (c < 0x80) return std::string(1, char(c));
+    return {char(0xC0 | (c >> 6)), char(0x80 | (c & 0x3F))};
+}
+
 KeyBinding WithoutHotkeys(KeyBinding binding, const Hotkeys& hotkeys) {
     for (auto& input : binding)
         if (hotkeys.Find(input) != HotkeyCount) input = kKeyNone;
@@ -63,6 +77,34 @@ std::string KeyInputName(KeyInput input) {
         if (input == kMouseKeyBase + mouse.button) return mouse.name;
     if (input <= kKeyNone || input >= SDL_SCANCODE_COUNT) return {};
     return SDL_GetScancodeName(SDL_Scancode(input));
+}
+
+std::string LayoutKeyLabel(KeyInput input, SDL_Keycode key, SDL_Keycode shifted) {
+    auto name = KeyInputName(input);
+    if (name.empty() || MouseButtonOf(input) || !ShownCharacter(key)) return name;
+    // A letter shows its capital, as printed on the key: the key with Shift
+    // when that is the same letter ("Ö"; not "?" for "ß", not Swiss "è" for
+    // "ü"), Turkish dotted and dotless I included.
+    name = Utf8(key);
+    if (shifted != key && ShownCharacter(shifted)) {
+        auto capital = Utf8(shifted);
+        if (SDL_strcasecmp(name.c_str(), capital.c_str()) == 0 || (key == 'i' && shifted == 0x130)
+            || (key == 0x131 && shifted == 'I'))
+            return capital;
+    }
+    if (key >= 'a' && key <= 'z') return std::string(1, char(key - 'a' + 'A'));
+    return name;
+}
+
+std::string KeyInputLabel(KeyInput input) {
+    if (input <= kKeyNone || input >= SDL_SCANCODE_COUNT) return KeyInputName(input);
+    const auto scancode = SDL_Scancode(input);
+    // The key as the layout's key events name it, so with SDL's rules: a
+    // French number row reads as its digits, and a layout without Latin
+    // letters (Cyrillic, Greek, ...) reads as a US keyboard. With Shift, the
+    // layout itself (only its same letter's capital is taken).
+    return LayoutKeyLabel(input, SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, true),
+                          SDL_GetKeyFromScancode(scancode, SDL_KMOD_SHIFT, false));
 }
 
 KeyBinding ParseKeyBinding(std::string_view text) {
@@ -191,7 +233,7 @@ std::string HotkeyName(const Hotkey& hotkey) {
 
 std::vector<std::string> HotkeyKeys(const Hotkey& hotkey) {
     std::vector<std::string> keys;
-    const auto name = KeyInputName(hotkey.key);
+    const auto name = KeyInputLabel(hotkey.key);
     if (name.empty()) return keys;
 #if defined(__APPLE__)
     if (hotkey.modifiers & SDL_KMOD_CTRL) keys.emplace_back("Control");
@@ -229,5 +271,46 @@ KeyBindings DefaultKeyBindings() {
     KeyBindings bindings{};
     for (std::size_t n = 0; n < KeyActionCount; ++n) bindings[n] = ParseKeyBinding(kKeyActions[n].defaults);
     return bindings;
+}
+KeyAssignment AssignKey(const KeyBindings& bindings, const Hotkeys& hotkeys, std::size_t action, int slot,
+                        KeyInput input) {
+    KeyAssignment result;
+    result.bindings = bindings;
+    if (action >= KeyActionCount || slot < 0 || slot > 1 || KeyInputName(input).empty()) {
+        result.result = KeyAssignment::Unknown;
+        return result;
+    }
+    if (const auto hotkey = hotkeys.Find(input); hotkey != HotkeyCount) {
+        result.result = KeyAssignment::IsHotkey;
+        result.hotkey = hotkey;
+        return result;
+    }
+    auto& mine = result.bindings[action];
+    if (mine[0] == input || mine[1] == input) return result;
+    for (std::size_t other = 0; other < KeyActionCount; ++other) {
+        const auto& binding = bindings[other];
+        if (other == action) continue;
+        if ((binding[0] == input && binding[1] == kKeyNone) || (binding[1] == input && binding[0] == kKeyNone)) {
+            result.result = KeyAssignment::OnlyKey;
+            result.other = other;
+            result.bindings = bindings;
+            return result;
+        }
+    }
+    result.result = KeyAssignment::Set;
+    for (std::size_t other = 0; other < KeyActionCount; ++other) {
+        auto& binding = result.bindings[other];
+        if (other == action) continue;
+        for (int k = 0; k < 2; ++k)
+            if (binding[std::size_t(k)] == input) {
+                binding = {binding[std::size_t(1 - k)], kKeyNone};
+                result.result = KeyAssignment::Moved;
+                result.other = other;
+                break;
+            }
+    }
+    mine[std::size_t(slot)] = input;
+    if (mine[0] == kKeyNone) mine = {mine[1], kKeyNone};
+    return result;
 }
 } // namespace mscharged::platform

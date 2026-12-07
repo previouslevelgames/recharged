@@ -1,6 +1,7 @@
 #include "runtime/host_menus.h"
 
 #include "bootstrap/texts.h"
+#include "platform/name_glyphs.h"
 #include "platform/session_log.h"
 
 #include <aurora/imgui.h>
@@ -135,6 +136,10 @@ constexpr auto kTournamentLeftWait = std::chrono::seconds(120);
 // The set done, how long the host lets the game settle the trophy room: the
 // room goes out in the game's next frame once the walk that held it ends.
 constexpr auto kTournamentSettle = std::chrono::milliseconds(500);
+// How long the game's online menu rests before the ONLINE hub stands in for
+// it: a RANKED, a challenge or a BACK sent from the hub's pages takes the game
+// away from the menu in its next frame or two.
+constexpr auto kOnlineMenuSettle = std::chrono::milliseconds(400);
 
 const char* TournamentWayName(int way)
 {
@@ -275,6 +280,12 @@ bool HostMenus::HasPage(ui::PageId id) const
     return std::any_of(pages_.begin(), pages_.end(), [id](const Page& page) { return page.id == id; });
 }
 
+std::optional<std::string> HostMenus::TopPageKey(ui::PageId id) const
+{
+    if (pages_.empty() || pages_.back().id != id) return std::nullopt;
+    return pages_.back().key;
+}
+
 void HostMenus::TournamentSetDone(bool from_match)
 {
     const Clock::time_point now = Clock::now();
@@ -286,6 +297,41 @@ void HostMenus::TournamentSetDone(bool from_match)
 void HostMenus::TournamentSetStarts() { ClearPages(); }
 
 bool HostMenus::InTrophyRoom() const { return menu_.trophy_room == CHARGED_TROPHY_ROOM_IN; }
+
+void HostMenus::SetOnlineLanding(ui::PageId page)
+{
+    onlineLanding_ = page == ui::PageId::Play || page == ui::PageId::Friends ? page : ui::PageId::Online;
+}
+
+void HostMenus::ServiceOnlineMenu(Clock::time_point now)
+{
+    // The menu gone from rest (into a search or the trophy room, a popup over
+    // it, out to the main menu): the pages in its place go too.
+    if (!menu_.online_stand_in) {
+        onlineRestSince_.reset();
+        if (Opened(Origin::OnlineMenu)) ClearPages();
+        return;
+    }
+    // Not over pages or a question of ours, nor while TOURNAMENT is on its
+    // way into the trophy room or back to it after a set.
+    if (!pages_.empty() || prompt_ || tournament_ != TournamentWay::None || tournamentReturn_) {
+        onlineRestSince_.reset();
+        // The way out of the trophy room lands on ONLINE, whatever came before.
+        if (tournament_ != TournamentWay::None || tournamentReturn_) onlineLanding_ = ui::PageId::Online;
+        return;
+    }
+    if (!onlineRestSince_) onlineRestSince_ = now;
+    if (now - *onlineRestSince_ < kOnlineMenuSettle) return;
+    onlineRestSince_.reset();
+    const ui::PageId landing = std::exchange(onlineLanding_, ui::PageId::Online);
+    platform::SessionLogLine(landing == ui::PageId::Friends ? "Menus: the game's online menu; PRIVATE MATCH in its place"
+                             : landing == ui::PageId::Play  ? "Menus: the game's online menu; QUICK PLAY in its place"
+                                                            : "Menus: the game's online menu; ONLINE in its place");
+    channel_ = -1;
+    Push(ui::PageId::Online, 0, {}, Origin::OnlineMenu);
+    if (landing != ui::PageId::Online) Push(ui::PageId::Play);
+    if (landing == ui::PageId::Friends) Push(ui::PageId::Friends);
+}
 
 void HostMenus::LeaveMatch() { Command(CHARGED_MENU_FORFEIT); }
 
@@ -491,6 +537,14 @@ void HostMenus::Back()
         ClearPages();
         return;
     }
+    // The ONLINE hub in place of the game's online menu: out to the main
+    // menu, as that menu's Log Out.
+    if (pages_.size() == 1 && pages_.front().origin == Origin::OnlineMenu) {
+        platform::SessionLogLine("Menus: BACK from ONLINE; the game leaves its online menus");
+        Command(CHARGED_MENU_BACK);
+        ClearPages();
+        return;
+    }
     Pop();
 }
 
@@ -596,12 +650,6 @@ void HostMenus::Apply(const ui::PageActions& actions, bool live, const overlay::
     }
     if ((actions.tournament_join || actions.tournament_leave) && host_.tournament_entry)
         host_.tournament_entry(actions.tournament_join);
-    if (actions.wii_online) {
-        // The game's own online, as its main menu's globe: these pages go.
-        Command(CHARGED_MENU_WII_ONLINE);
-        ClearPages();
-        return;
-    }
     if ((actions.online.Any() || actions.ranked.Any()) && host_.online
         && host_.online(actions.online, actions.ranked, model))
         ClearPages();
@@ -644,6 +692,13 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
     if (menu_.fe_height > 0.0f) feHeight_ = menu_.fe_height;
     if (menu_.fe_width > 0.0f) feWidth_ = menu_.fe_width;
     const int scene = menu_.menu;
+    // The pause menu's title and buttons are the game's texts in its language:
+    // characters the shipped font lacks (Japanese, Korean) come from the
+    // system's fonts.
+    if (scene == CHARGED_MENU_PAUSE) {
+        platform::NoteNameGlyphs(menu_.title);
+        for (const ChargedMenuSnapshot::Button& button : menu_.buttons) platform::NoteNameGlyphs(button.label);
+    }
 
     // Each player's hand as the game drew it, around its pointer (the A
     // included), for the hand at the mouse: wherever the game draws it.
@@ -712,6 +767,7 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
         } else if (now > *creditsWalk_) creditsWalk_.reset();
     }
     ServiceTournament(now);
+    ServiceOnlineMenu(now);
     if (host_.tournament) {
         // The TOURNAMENT page on top shows its tournament.
         std::string shown;
@@ -934,7 +990,11 @@ HostMenus::ModelNeeds HostMenus::Needs() const
     if (std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return page.id == ui::PageId::FindPlayer; }))
         needs.find_players = pageState_.find.looked_for;
     needs.settings = !pages_.empty()
-        && (pages_.back().id == ui::PageId::Settings || pages_.back().id == ui::PageId::Training);
+        && (pages_.back().id == ui::PageId::Settings || pages_.back().id == ui::PageId::Training
+            || pages_.back().id == ui::PageId::Controller || pages_.back().id == ui::PageId::Bluetooth
+            || pages_.back().id == ui::PageId::Keys || pages_.back().id == ui::PageId::Key
+            || pages_.back().id == ui::PageId::Gamepad || pages_.back().id == ui::PageId::PadButtons
+            || pages_.back().id == ui::PageId::PadAction);
     return needs;
 }
 
@@ -943,7 +1003,6 @@ void HostMenus::BuildModel(ui::PageModel& model)
     if (host_.model) host_.model(model, Needs());
     model.image = host_.image ? &host_.image : nullptr;
     model.prompt = prompt_ ? &*prompt_ : nullptr;
-    model.from_wheel = Opened(Origin::Wheel);
     model.front_end = known_ ? menu_.front_end != 0 : true;
     using Reach = ui::PageModel::TournamentReach;
     model.tournament_reach = Opened(Origin::TrophyRoom) || tournament_ != TournamentWay::None ? Reach::There
@@ -1078,7 +1137,11 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
     }
     const bool backPressed = in.back || (in.click && under == 0);
     const bool resumePressed = pauseUnder && (in.resume || (in.click && under == 1));
-    const bool closePressed = !pauseUnder && in.click && under == 1;
+    // An online match's MATCH menu (nothing paused under it): the pause
+    // button that opened it closes it again, as its CONTINUE does. A question
+    // on top waits for its answer.
+    const bool matchMenu = pages_.front().id == ui::PageId::Match && page.id != ui::PageId::Prompt;
+    const bool closePressed = !pauseUnder && ((in.click && under == 1) || (matchMenu && in.resume));
     // Another category: - and +, or a click.
     if (!categories.empty() && (in.previous || in.next) && category < 0) {
         const int count = int(categories.size());

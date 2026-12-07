@@ -118,8 +118,9 @@ mute = false
 # Bluetooth, e.g. remote-9ce635c69076; the launcher lists connected ones),
 # gamepad1-gamepad4 (the n-th connected Xbox, PlayStation or other standard
 # gamepad, played as Wii Remote + Nunchuk) or off. Players fill in order and
-# each device plays once. Controllers missing when the game starts are left
-# out and the others close up in order.
+# each device plays once. Controllers missing when the game starts join when
+# they connect; the connected ones close up from player 1. A Wii Remote or
+# gamepad that is not listed takes the next free player when it connects.
 player1 = keyboard
 player2 = off
 player3 = off
@@ -153,6 +154,9 @@ gamepad4_profile = Default
 # Keys of the keyboard & mouse Wii Remote: one or two SDL key names per
 # action, separated by |; Mouse Middle, Mouse 4 and Mouse 5 (the side
 # buttons) can take a key's place. Change them on the launcher's Controls page.
+# The names are the key positions on a US keyboard, so the file works with
+# every layout; the launcher and the game show your layout's names (on a
+# German keyboard, Z is the key labeled Y).
 a = Return | Space
 b = Escape | Backspace
 one = Z
@@ -263,6 +267,9 @@ panel_hint = true
 # skip_intro: start at the main menu (no notices, logo, intro or title screen).
 # fast_menus: skip menu transitions, also in the pause menu and on the
 # screens after a match (matches, movies and credits unchanged).
+# stats_first: after a VS or online match, the newspaper opens on its last
+# page, the match stats (POST MATCH SUMMARY); scrolling up shows the result
+# pages before it.
 # no_mega_strikes: Mega Strikes off for both teams; Skillshots stay (Strikers
 # 101 lessons keep their own rules).
 # unlock_all: all characters, stadiums and cheats; the save is not changed.
@@ -324,6 +331,7 @@ panel_hint = true
 # giant: giant_banana).
 skip_intro = false
 fast_menus = false
+stats_first = false
 no_mega_strikes = false
 unlock_all = false
 cpu_vs_cpu = false
@@ -414,10 +422,6 @@ rich_presence = true
 # rollback = true
 # rollback_test = false
 # rollback_log =
-# wii_online = true puts WII ONLINE (LEGACY), the game's own online menu
-# (its friend codes, ranked matches and rankings), back on PLAY ONLINE, the
-# main menu's globe. Off by default; saving never writes it.
-# wii_online = false
 # Competitive play: the address of a Recharged WFC server's profile service
 # (https://, or http:// for a test server on this computer or network).
 # Players sign in to it with Discord or a Mii on the launcher's Online pages,

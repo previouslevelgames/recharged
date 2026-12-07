@@ -3,6 +3,7 @@
 #include "bootstrap/advanced_choices.h"
 #include "bootstrap/frame_rate.h"
 #include "bootstrap/game_tweaks.h"
+#include "bootstrap/gamepad_actions.h"
 #include "bootstrap/sound_groups.h"
 #include "bootstrap/table_texts.h"
 #include "bootstrap/texts.h"
@@ -10,6 +11,7 @@
 #include "platform/competitive_rules.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <iterator>
@@ -268,11 +270,79 @@ void DrawDisplay(const PageModel& model, List& list, PageActions& actions)
     }
 }
 
+using Controller = overlay::GameSettingsModel::Controller;
+// A controller's picture.
+DeviceIcon DeviceIconOf(Controller::Kind kind)
+{
+    switch (kind)
+    {
+    case Controller::Kind::Keyboard: return DeviceIcon::Keyboard;
+    case Controller::Kind::Remote: return DeviceIcon::Remote;
+    case Controller::Kind::Nunchuk: return DeviceIcon::Nunchuk;
+    case Controller::Kind::Gamepad: return DeviceIcon::Gamepad;
+    case Controller::Kind::Off: break;
+    }
+    return DeviceIcon::None;
+}
+
 void DrawControls(const PageModel& model, List& list, PageActions& actions)
 {
     using overlay::GameSetting;
     using overlay::GameSettingChange;
     const auto& settings = model.overlay.settings;
+    // Who plays as which player: each opens its choice of controllers.
+    list.Caption(T("menus.controls.players_caption"));
+    const bool players = settings.players_live && !model.network_match;
+    if (!settings.players_live) list.Note(T("menus.controls.players_fixed"));
+    else if (model.network_match) list.Note(T("menus.controls.players_network"));
+    for (std::size_t n = 0; n < settings.players.size(); ++n)
+    {
+        const auto& player = settings.players[n];
+        const std::string label = T("menus.controls.player", {{"number", std::to_string(n + 1)}});
+        if (!players)
+        {
+            list.Note((label + ": " + player.name).c_str());
+            continue;
+        }
+        // Its controller under it: grey, orange while it is not connected, dim for nobody.
+        const Tone tone = player.kind == Controller::Kind::Off ? Tone::Away
+                          : !player.connected                  ? Tone::Busy
+                                                               : Tone::Neutral;
+        if (list.DeviceRow(DeviceIconOf(player.kind), label.c_str(), player.name.c_str(), tone, player.battery, false,
+                           true, player.about.empty() ? T("menus.controls.player_about") : player.about.c_str()))
+        {
+            actions.open = PageId::Controller;
+            actions.open_key = std::to_string(n);
+        }
+    }
+    // Windows: the game pairs Wii Remotes itself; elsewhere the system does.
+    if (settings.bluetooth)
+    {
+        if (list.Row(T("menus.bluetooth.row"), T("menus.bluetooth.row_value"), T("menus.bluetooth.row_about")))
+            actions.open = PageId::Bluetooth;
+    }
+    else if (settings.bluetooth_system) list.Note(T("menus.bluetooth.system_note"));
+
+    // What each controller's buttons press.
+    list.Caption(T("menus.keys.caption"));
+    if (list.Row(T("menus.controls.keyboard"),
+                 settings.keys_default ? T("menus.keys.default_value") : T("menus.keys.changed_value"),
+                 T("menus.keys.row_about")))
+        actions.open = PageId::Keys;
+    for (std::size_t n = 0; n < settings.gamepads.size(); ++n)
+    {
+        const auto& pad = settings.gamepads[n];
+        if (!pad.shown) continue;
+        const std::string label = T("menus.controls.gamepad", {{"number", std::to_string(n + 1)}});
+        const std::string about = pad.connected ? T("menus.gamepad.row_about", {{"controller", pad.controller}})
+                                                : std::string(T("menus.gamepad.row_missing"));
+        if (list.Row(label.c_str(), pad.profile_name.c_str(), about.c_str()))
+        {
+            actions.open = PageId::Gamepad;
+            actions.open_key = std::to_string(n);
+        }
+    }
+
     list.Caption(T("menus.controls.rumble_caption"));
     SettingSwitch(list, actions, T("menus.controls.rumble"), settings.rumble, GameSetting::Rumble,
                   T("menus.controls.rumble_about"));
@@ -307,6 +377,412 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
             actions.setting = GameSettingChange{GameSetting::SpeakerVolume, *volume};
     }
     list.Note(T("menus.controls.launcher_note"));
+}
+
+// The controllers to play as a player (key: the player, "0"-"3"): the one
+// chosen plays as them, the one that played as them swaps with it; OFF takes
+// the player out.
+void DrawController(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    const int player = key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' : 0;
+    const std::string number = std::to_string(player + 1);
+    if (!settings.players_live || model.network_match)
+    {
+        list.Note(settings.players_live ? T("menus.controls.players_network") : T("menus.controls.players_fixed"));
+        if (list.Plate(T("menus.footer.back"))) actions.back = true;
+        return;
+    }
+    list.Note(T("menus.controls.choose_note", {{"number", number}}).c_str());
+    for (std::size_t n = 0; n < settings.controllers.size(); ++n)
+    {
+        const auto& controller = settings.controllers[n];
+        // Where it plays now: this player, another one (they swap), nobody.
+        int plays = -1;
+        for (std::size_t p = 0; p < settings.players.size(); ++p)
+            if (settings.players[p].id == controller.id) plays = int(p);
+        std::string status, about = controller.about;
+        Tone tone = Tone::Neutral;
+        const std::string other = std::to_string(plays + 1);
+        if (!controller.connected)
+        {
+            status = plays >= 0 ? T("menus.controls.status_waiting", {{"number", other}})
+                                : std::string(T("menus.controls.status_missing"));
+            tone = Tone::Away;
+        }
+        else if (plays == player)
+        {
+            status = T("menus.controls.status_here", {{"number", number}});
+            tone = Tone::Good;
+        }
+        else if (plays >= 0) status = T("menus.controls.status_other", {{"number", other}});
+        else status = T("menus.controls.status_free");
+        if (plays >= 0 && plays != player)
+        {
+            const std::string swap = T("menus.controls.swap_about", {{"player", other}, {"number", number}});
+            about = about.empty() ? swap : about + " " + swap;
+        }
+        else if (plays != player)
+        {
+            const std::string choose = T("menus.controls.choose_about", {{"number", number}});
+            about = about.empty() ? choose : about + " " + choose;
+        }
+        if (list.DeviceRow(DeviceIconOf(controller.kind), controller.name.c_str(), status.c_str(), tone,
+                           controller.battery, plays == player, false, about.empty() ? nullptr : about.c_str()))
+        {
+            actions.setting = GameSettingChange{GameSetting::Player, int(n), player};
+            actions.back = true;
+        }
+    }
+    const bool nobody = settings.players[std::size_t(player)].kind == Controller::Kind::Off;
+    if (list.DeviceRow(DeviceIcon::None, T("menus.controls.off"), T("menus.controls.status_nobody"), Tone::Away, -1,
+                       nobody, false, T("menus.controls.off_about", {{"number", number}}).c_str()))
+    {
+        actions.setting = GameSettingChange{GameSetting::Player, -1, player};
+        actions.back = true;
+    }
+}
+
+// Wii Remotes over Bluetooth (Windows): SYNC pairs one for good, a search
+// connects one after 1+2, continuous scanning, and forgetting them all.
+void DrawBluetooth(const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    if (!settings.bluetooth_adapter)
+    {
+        list.Note(T("menus.bluetooth.no_adapter"));
+        return;
+    }
+    const bool idle = !settings.bluetooth_syncing && !settings.bluetooth_resetting;
+    list.Note(settings.bluetooth_syncing     ? T("menus.bluetooth.syncing")
+              : settings.bluetooth_resetting ? T("menus.bluetooth.forgetting")
+                                             : T("menus.bluetooth.about"));
+    if (list.Plate(settings.bluetooth_syncing ? T("menus.bluetooth.sync_busy") : T("menus.bluetooth.sync"),
+                   T("menus.bluetooth.sync_about"), idle))
+        actions.setting = GameSettingChange{GameSetting::BluetoothSync};
+    if (list.Plate(T("menus.bluetooth.refresh"), T("menus.bluetooth.refresh_about"), idle))
+        actions.setting = GameSettingChange{GameSetting::BluetoothRefresh};
+    SettingSwitch(list, actions, T("menus.bluetooth.scanning"), settings.bluetooth_scanning,
+                  GameSetting::BluetoothScanning, T("menus.bluetooth.scanning_about"));
+    if (list.Plate(T("menus.bluetooth.reset"), T("menus.bluetooth.reset_about"), idle))
+        actions.setting = GameSettingChange{GameSetting::BluetoothReset};
+    if (!settings.bluetooth_result.empty())
+    {
+        list.Caption(T("menus.bluetooth.result"));
+        list.Note(settings.bluetooth_result.c_str());
+    }
+}
+
+// An action's keys as a row shows them: "Return, Space"; NONE without one.
+std::string KeysText(const std::array<std::string, 2>& keys)
+{
+    std::string text;
+    for (const auto& key : keys)
+        if (!key.empty()) text += (text.empty() ? "" : ", ") + key;
+    return text.empty() ? std::string(T("menus.keys.none")) : text;
+}
+
+// The action (the page's key, its kKeyActions index), or KeyActionCount.
+std::size_t KeyActionOf(const std::string& key)
+{
+    std::size_t action = 0;
+    for (const char c : key)
+    {
+        if (c < '0' || c > '9' || action > KeyActionCount) return KeyActionCount;
+        action = action * 10 + std::size_t(c - '0');
+    }
+    return key.empty() || action >= KeyActionCount ? KeyActionCount : action;
+}
+
+// The keyboard & mouse keys: each action with its keys, each to its own page
+// (DrawKey), as the launcher's keyboard groups them.
+void DrawKeys(const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    list.Note(T("menus.keys.about"));
+    for (std::size_t n = 0; n < KeyActionCount; ++n)
+    {
+        if (n == KeyActionA) list.Caption(T("menus.keys.remote_caption"));
+        if (n == KeyActionStickUp) list.Caption(T("menus.keys.nunchuk_caption"));
+        const auto& action = kKeyActions[n];
+        const std::string keys = settings.key_waiting_action == int(n) ? std::string(T("menus.keys.waiting"))
+                                                                      : KeysText(settings.keys[n]);
+        if (list.Row(texts::KeyActionName(action), keys.c_str(), texts::KeyActionAbout(action)))
+        {
+            actions.open = PageId::Key;
+            actions.open_key = std::to_string(n);
+        }
+    }
+    list.Note(T("menus.keys.mouse_note"));
+    if (list.Plate(T("menus.keys.reset"), T("menus.keys.reset_about"), !settings.keys_default))
+        actions.setting = GameSettingChange{GameSetting::ResetKeys};
+    if (!settings.keys_result.empty())
+    {
+        list.Caption(T("menus.keys.result"));
+        list.Note(settings.keys_result.c_str());
+    }
+}
+
+// An action's keys (key: its kKeyActions index): each waits for a new key or
+// mouse button when chosen; the second can go.
+void DrawKey(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    const std::size_t n = KeyActionOf(key);
+    if (n == KeyActionCount)
+    {
+        actions.back = true;
+        return;
+    }
+    const auto& keys = settings.keys[n];
+    const bool waits = settings.key_waiting_action == int(n);
+    const std::string name = texts::KeyActionName(kKeyActions[n]);
+    list.Note(waits ? T("menus.keys.waiting_note", {{"action", name}}).c_str() : T("menus.keys.key_about"));
+    const char* slots[2] = {T("menus.keys.first"), T("menus.keys.second")};
+    for (int slot = 0; slot < 2; ++slot)
+    {
+        // A second key only once there is a first.
+        if (slot == 1 && keys[0].empty()) break;
+        const bool waiting = waits && settings.key_waiting_slot == slot;
+        const std::string value = waiting                    ? std::string(T("menus.keys.waiting"))
+                                  : keys[std::size_t(slot)].empty() ? std::string(T("menus.keys.none"))
+                                                                    : keys[std::size_t(slot)];
+        if (list.Row(slots[slot], value.c_str(), slot == 0 ? T("menus.keys.first_about") : T("menus.keys.second_about")))
+            actions.setting = GameSettingChange{GameSetting::KeyWait, waiting ? -1 : slot, int(n)};
+    }
+    if (list.Plate(T("menus.keys.remove"), T("menus.keys.remove_about"), !keys[1].empty() && !waits))
+        actions.setting = GameSettingChange{GameSetting::KeyRemove, 0, int(n)};
+    if (!settings.keys_result.empty())
+    {
+        list.Caption(T("menus.keys.result"));
+        list.Note(settings.keys_result.c_str());
+    }
+}
+
+// A gamepad's profile (key: the gamepad, "0"-"3"): which one it plays with,
+// and that profile's sticks, dead zones, trigger press point and gyro. A
+// change to a built-in profile goes into an own copy (the host makes it).
+void DrawGamepad(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    const int n = key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' : 0;
+    const auto& pad = settings.gamepads[std::size_t(n)];
+    const auto change = [&](GameSetting setting, int value) { actions.setting = GameSettingChange{setting, value, n}; };
+    list.Note(pad.connected ? T("menus.gamepad.about", {{"controller", pad.controller}}).c_str()
+                            : T("menus.gamepad.about_missing"));
+    list.Caption(T("menus.gamepad.profile_caption"));
+    if (!pad.profiles.empty())
+    {
+        const int count = int(pad.profiles.size());
+        const int shown = std::clamp(pad.profile, 0, count - 1);
+        if (const auto step = list.Cycle(T("menus.gamepad.profile"), pad.profiles[std::size_t(shown)].c_str(),
+                                         T("menus.gamepad.profile_about")))
+            change(GameSetting::PadProfile, ((shown + *step) % count + count) % count);
+    }
+    if (pad.builtin) list.Note(T("menus.gamepad.builtin_note"));
+    if (!settings.gamepads_result.empty()) list.Note(settings.gamepads_result.c_str());
+    if (list.Row(T("menus.pad_buttons.row"), T("menus.pad_buttons.row_value"), T("menus.pad_buttons.row_about")))
+    {
+        actions.open = PageId::PadButtons;
+        actions.open_key = std::to_string(n);
+    }
+
+    list.Caption(T("menus.gamepad.sticks_caption"));
+    if (pad.connected)
+    {
+        // Its sticks and triggers now: how the dead zones below take them.
+        using Role = overlay::GameSettingsModel::Gamepad::Stick::Role;
+        std::vector<Gauge> gauges;
+        for (std::size_t n = 0; n < pad.sticks_now.size(); ++n)
+        {
+            const auto& now = pad.sticks_now[n];
+            Gauge gauge;
+            gauge.octagon = now.octagon;
+            gauge.dead = now.dead;
+            gauge.x = now.x;
+            gauge.y = now.y;
+            gauge.pushed = now.pushed;
+            gauge.inner = float(pad.inner_deadzone) / 100.0f;
+            gauge.outer = float(pad.outer_deadzone) / 100.0f;
+            const std::string stick = T(n == 0 ? "settings.controls.pad.left_stick" : "settings.controls.pad.right_stick");
+            const char* role = now.octagon                     ? "settings.controls.gamepad.dead_zones.stick_real_nunchuk"
+                : now.role == Role::NunchukPointer             ? "settings.controls.gamepad.dead_zones.stick_nunchuk_pointer"
+                : now.role == Role::Nunchuk                    ? "settings.controls.gamepad.dead_zones.stick_nunchuk"
+                : now.role == Role::Pointer                    ? "settings.controls.gamepad.dead_zones.stick_pointer"
+                : now.role == Role::Buttons                    ? "settings.controls.gamepad.dead_zones.stick_buttons"
+                                                               : "settings.controls.gamepad.dead_zones.stick_unused";
+            gauge.name = T(role, {{"stick", stick}});
+            gauge.state = T("settings.controls.gamepad.dead_zones.pushed",
+                            {{"percent", std::to_string(int(std::lround(now.pushed * 100.0f)))}});
+            gauges.push_back(std::move(gauge));
+        }
+        for (const auto& now : pad.triggers_now)
+        {
+            Gauge gauge;
+            gauge.trigger = true;
+            gauge.pushed = now.travel;
+            gauge.press = float(pad.trigger_press) / 100.0f;
+            gauge.on = now.pressed;
+            gauge.name = now.name;
+            gauge.state = T(now.pressed ? "settings.controls.gamepad.dead_zones.trigger_on"
+                                        : "settings.controls.gamepad.dead_zones.trigger_off");
+            gauges.push_back(std::move(gauge));
+        }
+        list.Gauges(gauges);
+    }
+    const std::vector<std::string> sticks{T("settings.controls.gamepad.sticks.nunchuk_left"),
+                                          T("settings.controls.gamepad.sticks.nunchuk_right"),
+                                          T("settings.controls.gamepad.sticks.shared")};
+    if (const auto chosen = list.Choice(T("settings.controls.gamepad.sticks.name"), sticks,
+                                        std::clamp(pad.sticks, 0, 2), T("settings.controls.gamepad.sticks.about")))
+        change(GameSetting::PadSticks, *chosen);
+    if (const auto on = list.Switch(T("settings.controls.gamepad.dead_zones.octagon.name"), pad.octagon_stick,
+                                    T("settings.controls.gamepad.dead_zones.octagon.about")))
+        change(GameSetting::PadOctagon, *on ? 1 : 0);
+    const auto bars = [&](const char* label, int value, int min, int max, int step, int count, const char* about,
+                          GameSetting setting) {
+        const std::string text = Percent(value);
+        if (const auto next = list.Bars(label, value, min, max, step, count, text.c_str(), about))
+            change(setting, *next);
+    };
+    bars(T("settings.controls.gamepad.dead_zones.inner.name"), pad.inner_deadzone, kMinInnerDeadzone,
+         kMaxInnerDeadzone, 1, 15, T("settings.controls.gamepad.dead_zones.inner.about"),
+         GameSetting::PadInnerDeadzone);
+    bars(T("settings.controls.gamepad.dead_zones.outer.name"), pad.outer_deadzone, kMinOuterDeadzone,
+         kMaxOuterDeadzone, 1, 15, T("settings.controls.gamepad.dead_zones.outer.about"),
+         GameSetting::PadOuterDeadzone);
+    bars(T("settings.controls.gamepad.dead_zones.trigger.name"), pad.trigger_press, kMinTriggerPress,
+         kMaxTriggerPress, 5, 16, T("settings.controls.gamepad.dead_zones.trigger.about"),
+         GameSetting::PadTriggerPress);
+
+    list.Caption(T("menus.gamepad.gyro_caption"));
+    if (pad.connected && !pad.gyro) list.Note(T("menus.gamepad.no_gyro"));
+    if (const auto on = list.Switch(T("settings.controls.gamepad.gyro_pointer.name"), pad.gyro_pointer,
+                                    T("settings.controls.gamepad.gyro_pointer.about")))
+        change(GameSetting::PadGyro, *on ? 1 : 0);
+    if (pad.gyro_pointer)
+        bars(T("settings.controls.gamepad.gyro_speed.name"), pad.gyro_speed, kMinGyroSpeed, kMaxGyroSpeed, 25, 11,
+             T("settings.controls.gamepad.gyro_speed.about"), GameSetting::PadGyroSpeed);
+    list.Note(T("menus.gamepad.launcher_note"));
+}
+
+// A BUTTONS page's key: the gamepad ("0"-"3"), or the gamepad and action
+// (gamepad * kPadActionGroup + action); -1 for neither.
+int PadKeyOf(const std::string& key)
+{
+    int value = 0;
+    for (const char c : key)
+    {
+        if (c < '0' || c > '9' || value > 4 * overlay::kPadActionGroup) return -1;
+        value = value * 10 + (c - '0');
+    }
+    return key.empty() ? -1 : value;
+}
+
+// The inputs of a gamepad's action, "A / RT", or NONE.
+std::string PadInputsText(const std::vector<std::string>& inputs)
+{
+    if (inputs.empty()) return T("menus.pad_buttons.none");
+    std::string text = inputs[0];
+    for (std::size_t n = 1; n < inputs.size(); ++n) text += " / " + inputs[n];
+    return text;
+}
+
+// A gamepad's buttons (key: the gamepad, "0"-"3"): the Wii actions of its
+// profile, each to its own page. The gyro pointer's recentring only with the
+// gyro pointer on, as in the launcher.
+void DrawPadButtons(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    const auto& settings = model.overlay.settings;
+    const int n = PadKeyOf(key);
+    if (n < 0 || n > 3)
+    {
+        actions.back = true;
+        return;
+    }
+    const auto& pad = settings.gamepads[std::size_t(n)];
+    list.Note(pad.connected ? T("menus.pad_buttons.about", {{"profile", pad.profile_name}}).c_str()
+                            : T("menus.pad_buttons.about_missing", {{"number", std::to_string(n + 1)}}).c_str());
+    for (std::size_t action = 0; action < GamepadActionCount; ++action)
+    {
+        if (action == GamepadActionRecenterPointer && !pad.gyro_pointer) continue;
+        if (action == GamepadActionA) list.Caption(T("menus.keys.remote_caption"));
+        if (action == GamepadActionC) list.Caption(T("menus.keys.nunchuk_caption"));
+        if (action == GamepadActionRecenterPointer) list.Caption(T("menus.gamepad.gyro_caption"));
+        const bool waits = settings.pad_waiting == n && settings.pad_waiting_action == int(action);
+        const std::string value = waits ? std::string(T("menus.pad_buttons.waiting")) : PadInputsText(pad.inputs[action]);
+        if (list.Row(texts::PadActionName(action), value.c_str(), texts::PadActionAbout(action)))
+        {
+            actions.open = PageId::PadAction;
+            actions.open_key = std::to_string(n * overlay::kPadActionGroup + int(action));
+        }
+    }
+    if (pad.builtin) list.Note(T("menus.gamepad.builtin_note"));
+    if (!settings.gamepads_result.empty())
+    {
+        list.Caption(T("menus.keys.result"));
+        list.Note(settings.gamepads_result.c_str());
+    }
+}
+
+// A gamepad action's inputs (key: gamepad * kPadActionGroup + action): each
+// waits for a press on that gamepad when chosen, then one more can be added
+// (up to three); the last can go.
+void DrawPadAction(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    const int value = PadKeyOf(key);
+    const int n = value / overlay::kPadActionGroup, action = value % overlay::kPadActionGroup;
+    if (value < 0 || n > 3 || action >= int(GamepadActionCount))
+    {
+        actions.back = true;
+        return;
+    }
+    const auto& pad = settings.gamepads[std::size_t(n)];
+    const auto& inputs = pad.inputs[std::size_t(action)];
+    const bool waits = settings.pad_waiting == n && settings.pad_waiting_action == action;
+    const std::string name = texts::PadActionName(std::size_t(action));
+    const std::string number = std::to_string(n + 1);
+    if (waits) list.Note(T("menus.pad_buttons.waiting_note", {{"action", name}, {"number", number}}).c_str());
+    else if (!pad.connected) list.Note(T("menus.pad_buttons.connect_note", {{"number", number}}).c_str());
+    else list.Note(T("menus.pad_buttons.action_about", {{"number", number}}).c_str());
+    const char* slots[3] = {T("menus.pad_buttons.first"), T("menus.pad_buttons.second"), T("menus.pad_buttons.third")};
+    for (std::size_t slot = 0; slot < 3; ++slot)
+    {
+        // One more after the inputs it has.
+        if (slot > inputs.size()) break;
+        const bool waiting = waits && settings.pad_waiting_input == int(slot);
+        const std::string shown = waiting                ? std::string(T("menus.pad_buttons.waiting"))
+                                  : slot < inputs.size() ? inputs[slot]
+                                  : slot == 0            ? std::string(T("menus.pad_buttons.none"))
+                                                         : std::string(T("menus.pad_buttons.add"));
+        if (list.Row(slots[slot], shown.c_str(),
+                     slot < inputs.size() ? T("menus.pad_buttons.change_about") : T("menus.pad_buttons.add_about")))
+            actions.setting = GameSettingChange{GameSetting::PadButtonWait, waiting ? -1 : int(slot), value};
+    }
+    if (list.Plate(T("menus.pad_buttons.remove"),
+                   inputs.size() > 1 ? T("menus.pad_buttons.remove_about") : T("menus.pad_buttons.remove_only_about"),
+                   !inputs.empty() && !waits))
+        actions.setting = GameSettingChange{GameSetting::PadButtonRemove, 0, value};
+    if (!pad.shared[std::size_t(action)].empty()) list.Note(pad.shared[std::size_t(action)].c_str());
+    if (pad.builtin) list.Note(T("menus.gamepad.builtin_note"));
+    if (!settings.gamepads_result.empty())
+    {
+        list.Caption(T("menus.keys.result"));
+        list.Note(settings.gamepads_result.c_str());
+    }
 }
 
 void DrawAdvanced(const PageModel& model, List& list, PageActions& actions)
@@ -533,10 +1009,9 @@ const overlay::OnlinePanelPreset* ChosenPreset(const overlay::OnlinePanelModel& 
 }
 
 // ONLINE: the set going on first, then where to go, the same whichever way it
-// opened (TOURNAMENT greyed where it can't go from, issue #192). From the main
-// menu's globe with [online] wii_online, last the game's own online menu (WII
-// ONLINE (LEGACY), issue #190: hidden by default). While online play waits for
-// an update, why first, and the game's own online stays closed.
+// opened (TOURNAMENT greyed where it can't go from, issue #192). While online
+// play waits for an update, why first. (The game's own online menu, WII ONLINE
+// (LEGACY), is gone: these pages stand in for it, issue #219.)
 void DrawOnline(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
@@ -554,10 +1029,6 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
     if (list.Plate(T("menus.online.profile"))) actions.open = PageId::Profile;
     if (list.Plate(T("menus.online.leaderboard"))) actions.open = PageId::Leaderboard;
     if (TournamentPlate(model, list, T("menus.online.tournament"))) actions.tournament = true;
-    if (model.from_wheel && model.wii_online
-        && list.Plate(T("menus.online.wii_online"), nullptr, !locked,
-                      locked ? overlay::UpdateLockReason(online.update_lock).c_str() : nullptr))
-        actions.wii_online = true;
 }
 
 // Play RANKED: greyed when it can't go now, why on it; else the official
@@ -1358,6 +1829,24 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Tournament: return T("menus.tournament.title");
     case PageId::Bracket: return T("menus.bracket.title");
     case PageId::Training: return T("menus.training.title");
+    case PageId::Bluetooth: return T("menus.bluetooth.title");
+    case PageId::Keys: return T("menus.keys.title");
+    case PageId::Gamepad:
+        return T("menus.gamepad.title",
+                 {{"number", std::to_string(key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' + 1 : 1)}});
+    case PageId::PadButtons:
+        return T("menus.pad_buttons.title",
+                 {{"number", std::to_string(PadKeyOf(key) >= 0 && PadKeyOf(key) <= 3 ? PadKeyOf(key) + 1 : 1)}});
+    case PageId::PadAction:
+        return PadKeyOf(key) >= 0 && PadKeyOf(key) % overlay::kPadActionGroup < int(GamepadActionCount)
+            ? Upper(texts::PadActionName(std::size_t(PadKeyOf(key) % overlay::kPadActionGroup)))
+            : std::string(T("menus.pad_buttons.title", {{"number", "1"}}));
+    case PageId::Key:
+        return KeyActionOf(key) < KeyActionCount ? Upper(texts::KeyActionName(kKeyActions[KeyActionOf(key)]))
+                                                 : std::string(T("menus.keys.title"));
+    case PageId::Controller:
+        return T("menus.controls.player_title",
+                 {{"number", std::to_string(key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' + 1 : 1)}});
     }
     return "";
 }
@@ -1441,6 +1930,13 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::Forfeit: DrawForfeit(model, list, actions); break;
     case PageId::Training: DrawTraining(model, list, actions); break;
     case PageId::FindPlayer: DrawFindPlayer(model, state, list, actions); break;
+    case PageId::Controller: DrawController(key, model, list, actions); break;
+    case PageId::Bluetooth: DrawBluetooth(model, list, actions); break;
+    case PageId::Keys: DrawKeys(model, list, actions); break;
+    case PageId::Key: DrawKey(key, model, list, actions); break;
+    case PageId::Gamepad: DrawGamepad(key, model, list, actions); break;
+    case PageId::PadButtons: DrawPadButtons(key, model, list, actions); break;
+    case PageId::PadAction: DrawPadAction(key, model, list, actions); break;
     }
 }
 } // namespace mscharged::ui

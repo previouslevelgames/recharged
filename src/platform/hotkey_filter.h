@@ -2,6 +2,8 @@
 
 #include "bootstrap/key_actions.h"
 
+#include <optional>
+
 struct SDL_Window;
 
 namespace mscharged::platform
@@ -29,9 +31,20 @@ void SetHotkeysTyping(bool typing);
 // searches, not stretches): only the menu's own, fullscreen and screenshot
 // hotkeys act.
 void SetHotkeysInMenu(bool in_menu);
-// The host's buttons over the game that the mouse alone clicks: the status
-// box's (CANCEL, SHOW). (The community's badge on the main menu takes the
-// main menu's player instead, as the game's buttons there do.)
+// The game's KEYS page waits for a key (on the window's thread): while
+// `waiting`, the next key pressed in the window (not a repeat), or a press of
+// the middle or a side mouse button, is kept for TakeKeyCapture and taken out
+// of the event stream with its release, so neither the game nor the pages see
+// it; a left or right click stops the wait (also taken out). Hotkeys don't act
+// while it waits: their keys are kept like any other. False forgets the wait.
+void SetKeyCapture(bool waiting);
+// What the wait got, once: nothing while it still waits or nothing waits;
+// kKeyNone for a click that stopped it, else the key or mouse button (a
+// KeyInput, platform/key_bindings.h).
+std::optional<int> TakeKeyCapture();
+// The host's buttons over the game that the mouse clicks: the status box's
+// (CANCEL, SHOW). (On the main menu its player's hand and A press it too, and
+// the community's badge there takes only them, as the game's buttons do.)
 enum HostClickArea
 {
     HostClickStatus,

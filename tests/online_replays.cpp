@@ -468,6 +468,7 @@ void Replays()
     Require(request.target == "/api/v1/wfc/replays?profile_id=1000000001&series=1792000000&game=1",
             "for its game: " + request.target);
     Require(request.body == bytes, "the file, whole");
+    Require(request.head.find("X-Login-Ticket") == std::string::npos, "no login: no ticket");
     Require(WaitUntil([&] {
                 std::lock_guard lock(log_mutex);
                 return !log.empty() && log.back() == "Replays: sent game 1 of series 1792000000";
@@ -484,12 +485,14 @@ void ReplaysInMemory()
     std::vector<std::string> log;
     std::mutex log_mutex;
     auto answers = Answers(false);
+    auto login = std::make_shared<OnlineLogin>();
+    login->Set("aB3dE5gH7jK9mN1pQ3sT5vW7");
     OnlineReplays replays(server.Address(), answers, Take,
                           [&](const std::string& line) {
                               std::lock_guard lock(log_mutex);
                               log.push_back(line);
                           },
-                          Fast());
+                          Fast(), login);
     Begin(7, 2);
     answers->Note("{\"event\":\"game\",\"series\":1792000100,\"profile_id\":1000000001,\"game\":{\"number\":1}}",
                   "{\"match_id\":8,\"replay\":true}");
@@ -503,6 +506,8 @@ void ReplaysInMemory()
     Require(request.target == "/api/v1/wfc/replays?profile_id=1000000001&series=1792000100&game=1",
             "for its game: " + request.target);
     Require(request.body == bytes, "the bytes, whole");
+    Require(request.head.find("\r\nX-Login-Ticket: aB3dE5gH7jK9mN1pQ3sT5vW7\r\n") != std::string::npos,
+            "the login's ticket in its head");
     Require(WaitUntil([&] {
                 std::lock_guard lock(log_mutex);
                 return !log.empty() && log.back() == "Replays: sent game 1 of series 1792000100";
@@ -1089,6 +1094,26 @@ void Watching()
         Require(!live.WaitForGame(5s, game, got, error) && live.Failed()
                     && error.find("four hours") != std::string::npos,
                 "a refused ticket says why: " + error);
+    }
+
+    // No seat free (a Live page's ticket): its reason alone, and no second try.
+    {
+        std::atomic<int> asks{0};
+        FakeServer server([&](const Received&, bool) {
+            ++asks;
+            return Http(429, "{\"error\":\"all 50 seats of this game are taken\"}");
+        });
+        WatchTicket watch;
+        watch.match = 12;
+        watch.ticket = "00ff";
+        LiveWatch live(server.Address(), watch, nullptr);
+        int game = 0;
+        std::vector<std::uint8_t> got;
+        Require(!live.WaitForGame(5s, game, got, error) && live.Failed()
+                    && error.find("all 50 seats of this game are taken") != std::string::npos
+                    && error.find("HTTP") == std::string::npos,
+                "the seats taken say so: " + error);
+        Require(asks == 1, "asked once");
     }
 }
 } // namespace

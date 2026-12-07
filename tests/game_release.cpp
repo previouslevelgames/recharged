@@ -58,6 +58,41 @@ void Releases()
     Check(usa->playable && SupportedRelease(Disc("R4QE01", 1)), "The USA release is playable");
     Check(japan->playable && SupportedRelease(Disc("R4QJ01", 0)), "The Japanese release is playable");
     Check(korea->playable && SupportedRelease(Disc("R4QK01", 0)), "The Korean release is playable");
+    Check(ReplayPlaysOn("R4QP01", 1, 0, Disc("R4QP01", 2)) && ReplayPlaysOn("R4QP01", 2, 0, Disc("R4QP01", 1))
+              && ReplayPlaysOn("R4QP01", 2, 0, Disc("R4QP01", 2)) && ReplayPlaysOn("R4QE01", 1, 0, Disc("R4QE01", 1)),
+          "A replay plays on its own image and on either European revision");
+    Check(!ReplayPlaysOn("R4QP01", 2, 0, Disc("R4QE01", 1)) && !ReplayPlaysOn("R4QE01", 1, 0, Disc("R4QP01", 2))
+              && !ReplayPlaysOn("R4QJ01", 0, 0, Disc("R4QK01", 0)) && !ReplayPlaysOn("R4QE01", 0, 0, Disc("R4QE01", 1))
+              && !ReplayPlaysOn("R4QP01", 3, 0, Disc("R4QP01", 2)),
+          "Other regions and unknown revisions do not play an offline replay");
+    // A network match by the European revision 2 rules (every RANKED match,
+    // and any between releases) plays on every release, whoever recorded it.
+    const DiscInfo all[] = {Disc("R4QE01", 1), Disc("R4QP01", 2), Disc("R4QP01", 1), Disc("R4QJ01", 0),
+                            Disc("R4QK01", 0)};
+    for (const auto& recorded : all)
+        for (const auto& image : all)
+            Check(ReplayPlaysOn(recorded.game_id, recorded.revision, kSimEuropeRev2, image),
+                  "A network match by the European revision 2 rules does not play on every release");
+    // A release's own rules (a set between two players of one release) stay
+    // on it, and nothing plays on an image Recharged does not know.
+    Check(ReplayPlaysOn("R4QE01", 1, kSimUsa, Disc("R4QE01", 1)) && !ReplayPlaysOn("R4QE01", 1, kSimUsa, Disc("R4QP01", 2))
+              && !ReplayPlaysOn("R4QE01", 1, kSimUsa, Disc("R4QJ01", 0))
+              && !ReplayPlaysOn("R4QJ01", 0, kSimJapan, Disc("R4QK01", 0))
+              && ReplayPlaysOn("R4QK01", 0, kSimKorea, Disc("R4QK01", 0))
+              && !ReplayPlaysOn("R4QK01", 0, kSimKorea, Disc("R4QE01", 1)),
+          "A release's own rules play on another release");
+    Check(!ReplayPlaysOn("R4QP01", 2, kSimUsa | kSimEuropeRev2, Disc("R4QE01", 1))
+              && !ReplayPlaysOn("R4QP01", 2, 0x20, Disc("R4QE01", 1))
+              && !ReplayPlaysOn("R4QP01", 2, kSimEuropeRev2, Disc("R4QX01", 0)),
+          "Unknown rules or an unknown image play a replay");
+    Check(SimProfiles(GameCode::Usa) == (kSimUsa | kSimEuropeRev2) && SimProfiles(GameCode::Europe) == kSimEuropeRev2
+              && SimProfiles(GameCode::Japan) == (kSimJapan | kSimEuropeRev2)
+              && SimProfiles(GameCode::Korea) == (kSimKorea | kSimEuropeRev2),
+          "A game module runs other rules than its own and the European revision 2's");
+    Check(ReleaseOfRules(kSimEuropeRev2) == europe2 && ReleaseOfRules(kSimUsa) == usa
+              && ReleaseOfRules(kSimJapan) == japan && ReleaseOfRules(kSimKorea) == korea
+              && ReleaseOfRules(kSimEuropeRev1) == nullptr && ReleaseOfRules(0) == nullptr,
+          "Rules name the wrong release");
 
     Check(ReleaseLabel(*usa) == "USA" && ReleaseLabel(*europe2) == "Europe, revision 2"
               && ReleaseLabel(*europe1) == "Europe, revision 1" && ReleaseLabel(*japan) == "Japan"

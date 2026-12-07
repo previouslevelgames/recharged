@@ -33,7 +33,8 @@ come from the reconstructed source, unchanged.
 
 - **Keyboard & mouse** play as a Wii Remote with Nunchuk; the mouse is the
   pointer, shown by the game's own hand (the system cursor stays hidden over
-  the game). Every key can be changed in the launcher, up to two per action,
+  the game). Every key can be changed in the launcher or in the game's
+  **SETTINGS → Controls**, up to two per action,
   and every mouse button (left, right, middle, Mouse 4, Mouse 5) can take a
   key's place ([#62](https://github.com/previouslevelgames/recharged/issues/62));
   left and right click are A and B while no action takes them.
@@ -56,7 +57,8 @@ come from the reconstructed source, unchanged.
   pushed one way can press a button, such as the right stick as the D-pad for
   dekes). A profile also sets the sticks'
   inner and outer dead zones and the triggers' press point, tried live on the
-  controller in the launcher; the defaults play like a Nunchuk on the Wii
+  controller in the launcher and in the game (the game's **SETTINGS → Controls**
+  picks a gamepad's profile and changes its buttons and these too); the defaults play like a Nunchuk on the Wii
   ([#62](https://github.com/previouslevelgames/recharged/issues/62)). A
   profile belongs to one kind of controller (Xbox and PlayStation share
   profiles), so each gamepad is offered the profiles that fit it; they are
@@ -68,6 +70,9 @@ come from the reconstructed source, unchanged.
   ([#60](https://github.com/previouslevelgames/recharged/issues/60)).
 - **Mouse beside a controller**: a single player on a Wii Remote or gamepad
   can also point and press A/B with the mouse.
+- **Controllers join while the game runs**, as on a Wii: one switched on
+  later takes its player or the next free one, and **SETTINGS → Controls** in
+  the game changes who plays as which player at once.
 
 ### Default bindings
 
@@ -143,7 +148,7 @@ play.
 ## Optional tweaks
 
 Off by default, except Defence priority and Match point; with all
-of them off the game plays as on the Wii. Five fixes of the original game are always
+of them off the game plays as on the Wii. Eight fixes of the original game are always
 on: a goal net no longer stays dented after a
 goal ([#19](https://github.com/previouslevelgames/recharged/issues/19)),
 electrocuted players flash with the game's lightning texture instead of a
@@ -155,9 +160,17 @@ shots pass through the goalies
 no star with "x3" flashes in the top corners when the HUD leaves the
 screen after a goal
 ([#68](https://github.com/previouslevelgames/recharged/issues/68)),
-and the item a team uses next no longer vanishes from the HUD when Bowser,
+the item a team uses next no longer vanishes from the HUD when Bowser,
 Wario, Waluigi or Petey start their super ability right after getting it
-([#178](https://github.com/previouslevelgames/recharged/issues/178)).
+([#178](https://github.com/previouslevelgames/recharged/issues/178)),
+a v, w or y no longer covers the l, i or j before it, as in "Silver"
+([#211](https://github.com/previouslevelgames/recharged/issues/211)),
+one shake of the Wii Remote no longer hits twice when you switch to another
+player during the hit ("hit switching",
+[#228](https://github.com/previouslevelgames/recharged/issues/228)),
+and the scroll bar of the game's own leaderboard stays
+on its track after a page change
+([#215](https://github.com/previouslevelgames/recharged/issues/215)).
 The game's **OPTIONS → GAMEPLAY** (or `[gameplay]` in `recharged.ini`) turns them on; the Super Team,
 still unfinished, only `super_team = true` in `recharged.ini`:
 
@@ -165,6 +178,10 @@ still unfinished, only `super_team = true` in `recharged.ini`:
   logo, intro movie and title screen.
 - **Fast menus**: skip menu transitions, also in the pause menu and on the
   screens after a match (matches, movies and credits unchanged).
+- **Stats first**: after a VS or online match, the newspaper opens on its
+  last page, the match stats (POST MATCH SUMMARY), instead of its title and
+  headline; scrolling up still shows the result pages. It changes only your
+  own screen, so it acts online too.
 - **No Mega Strikes** for both teams, the usual competitive rule. Skillshots
   stay, and Strikers 101 lessons keep their own rules.
 - **Unlock everything**: all characters, stadiums and cheats, through the
@@ -271,10 +288,12 @@ play; images of versions this build cannot run yet are listed with the reason
 ([game images](SETTINGS.md#game-images)).
 
 Under **Online**, its **Sidekicks** page sets the sidekicks each
-captain starts with, on a pitch laid out like the team plays: click a sidekick
-to put another one there. The game's sidekick screen then starts from that
-lineup, and what you choose there shows on the page: both are the lineups in
-your own game save ([saves](SETTINGS.md#saves)).
+captain starts with, on a pitch laid out like the team plays, with the game's
+own icons of the captains and sidekicks from your game image, sharper where a
+texture pack you use has them: click a sidekick to put another one there. The
+game's sidekick screen then starts from that lineup, and what you choose there
+shows on the page: both are the lineups in your own game save
+([saves](SETTINGS.md#saves)).
 
 Its **Match rules** page keeps presets of a battle's rules: series, time or
 goals, the stadium, the gameplay tweaks both teams play with and the stadium,
@@ -302,12 +321,17 @@ four times as fast, and pauses it. Each replay's match stats show there too:
 the score and who played, both sides' numbers side by side, the goals, a
 timeline, where each shot was taken, the items and each player's numbers.
 You can send a replay to a friend with the same game ([replays](REPLAYS.md)).
+The Live page lists the RANKED matches and tournament sets being played online,
+with the players, captains, sidekicks and score: pick one to watch it as it is
+played ([live games](REPLAYS.md#live-games)).
 
 ## Texture packs
 
 Texture packs made for Dolphin replace the game's textures, from a folder or
 straight from their `.zip` file, with several packs in an order you choose
-(Extras → Mods, [settings](SETTINGS.md#texture-packs)).
+(Extras → Mods, [settings](SETTINGS.md#texture-packs)). The launcher's
+Sidekicks page also shows a pack's pictures of the captains' heads and the
+sidekicks' icons (PNG images).
 
 ## Online play
 
@@ -319,8 +343,9 @@ needs `[online] server` ([settings](SETTINGS.md#online)). Friend
 codes are typed on the game's friend code screen, as described under Controls.
 The main menu's NINTENDO Wi-Fi CONNECTION button says **PLAY ONLINE** (in the
 game's language: ONLINE SPIELEN, JOUER EN LIGNE, JUGAR EN LÍNEA, GIOCA ONLINE,
-オンラインプレイ, ONLINE 대전) and opens Recharged's online menu; the game's own one is there as **WII ONLINE (LEGACY)**
-only with `wii_online = true` ([settings](SETTINGS.md#online)).
+オンラインプレイ, ONLINE 대전) and opens Recharged's online menu, which also takes the place of the game's own
+wherever the game comes back to it, after an online match, a set or a search
+([#219](https://github.com/previouslevelgames/recharged/issues/219)).
 
 The launcher's Play page shows the server's message when it has one (a
 restart, an event: its admins post it; the close button hides it until they
@@ -334,6 +359,12 @@ the connection by itself. Every player in the match needs rollback on. The
 performance overlay shows the connection's round trip, the input delay and how
 far the prediction went (LAT, DLY and RB). The frame rate is held to 60 FPS in
 these matches (see Picture and sound).
+
+Before an online match, the game's CONNECTION QUALITY screen shows the
+round trip in ms beside its stars, and the stars rate it by how rollback plays
+it: four stars and a green number under 80 ms, three and yellow under 150 ms,
+two and orange under 250 ms, one and red above
+([#226](https://github.com/previouslevelgames/recharged/issues/226)).
 
 ## Discord status
 

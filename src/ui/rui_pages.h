@@ -28,7 +28,7 @@ enum class PageId
     Gameplay,    // Recharged's gameplay options, by category
     Settings,    // the display (the game's match camera first), the sound, the controllers, the rest
     Quit,        // QUIT RECHARGED: are you sure?
-    Online,      // the hub: the player's set, PLAY, PROFILE, LEADERBOARD (and WII ONLINE from the main menu, opt-in)
+    Online,      // the hub: the player's set, PLAY, PROFILE, LEADERBOARD, TOURNAMENT
     Play,        // RANKED MATCH, PRIVATE MATCH (and REMATCH <name> after a set)
     Rematch,     // the last set this game played, asked for again
     Friends,     // PRIVATE MATCH: all of the friends, FIND A PLAYER, the last opponents of a set
@@ -46,6 +46,13 @@ enum class PageId
     Bracket,     // the tournament's bracket (the player's pool)
     Training,    // a training match's options (the pause menu's TRAINING OPTIONS)
     FindPlayer,  // FIND A PLAYER: a name typed, the players found, each to their page
+    Controller,  // the controller that plays as a player (key: the player, "0"-"3")
+    Bluetooth,   // Wii Remotes over Bluetooth (Windows): Sync, search, forget
+    Keys,        // the keyboard & mouse keys, by action, each to its own page
+    Key,         // an action's keys (key: its kKeyActions index): each waits for a new one
+    Gamepad,     // a gamepad's profile (key: the gamepad, "0"-"3"): sticks, dead zones, gyro
+    PadButtons,  // a gamepad's buttons (key: the gamepad), by Wii action, each to its own page
+    PadAction,   // an action's gamepad inputs (key: gamepad * kPadActionGroup + action): each waits for a press
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual
@@ -121,10 +128,6 @@ struct PageModel
     GameValues game;
     bool front_end = false;  // the game's menus, not a match
     bool credits = false;    // the game's Credits can be reached (its Options or its main menu shown)
-    bool from_wheel = false; // the ONLINE hub opened from the main menu's globe: WII ONLINE goes on there
-    // [online] wii_online: the hub from the globe has WII ONLINE (LEGACY), the
-    // game's own online menu (off by default, issue #190).
-    bool wii_online = false;
     // Where TOURNAMENT (and a tournament set's TROPHY ROOM) goes from where
     // the game is now, the same whichever way the ONLINE hub opened (the
     // globe, F1 or HOME; issue #192).
@@ -183,7 +186,6 @@ struct PageActions
     std::string open_key;       // its key (a player's)
     int open_category = 0;      // its category to show first
     bool credits = false;       // the game's Credits (the front end's Options)
-    bool wii_online = false;    // the game's own online, as its main menu's globe
     bool tournament = false;    // TOURNAMENT: into the trophy room
     bool tournament_own = false; // with `tournament`: on the player's own TOURNAMENT (their set's card)
     bool tournament_ready = false; // the tournament's READY (or its take-back, when you_ready)

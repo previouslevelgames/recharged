@@ -66,6 +66,39 @@ const GameRelease& DefaultRelease();
 const GameRelease* FindRelease(std::string_view game_id, std::uint8_t revision);
 inline const GameRelease* FindRelease(const DiscInfo& info) { return FindRelease(info.game_id, info.revision); }
 
+// The rules a game module simulates a match by (the bits of
+// include/mscharged_sim_profile.h, which tests/sim_profile.cpp holds to
+// these): its own release's, or the European revision 2's, which online
+// matches between releases and every RANKED match play by.
+constexpr std::uint32_t kSimUsa = 0x01;
+constexpr std::uint32_t kSimEuropeRev1 = 0x02;
+constexpr std::uint32_t kSimEuropeRev2 = 0x04;
+constexpr std::uint32_t kSimJapan = 0x08;
+constexpr std::uint32_t kSimKorea = 0x10;
+// A game code's own rules (both European revisions run revision 2's), and
+// all the rules its module simulates.
+constexpr std::uint32_t OwnSimProfile(GameCode code)
+{
+    return code == GameCode::Usa     ? kSimUsa
+         : code == GameCode::Japan ? kSimJapan
+         : code == GameCode::Korea ? kSimKorea
+                                   : kSimEuropeRev2;
+}
+constexpr std::uint32_t SimProfiles(GameCode code) { return OwnSimProfile(code) | kSimEuropeRev2; }
+
+// The release whose game code plays by these rules on its own (the first
+// revision of it), or nullptr.
+const GameRelease* ReleaseOfRules(std::uint32_t rules);
+
+// Whether a replay recorded with one game image plays on another: the same
+// disc ID and revision, or another revision that runs the same game code
+// (either European revision). A network match's replay plays by the rules
+// it recorded (`network_rules`, its sim_profile; 0 for an offline match),
+// as both machines did, so it plays on any image whose game runs those:
+// one by the European revision 2 rules, as every RANKED match, on any.
+bool ReplayPlaysOn(std::string_view recorded_id, std::uint8_t recorded_revision, std::uint32_t network_rules,
+                   const DiscInfo& image);
+
 // "USA" or "Europe, revision 2" (the revision only where a region has several).
 std::string ReleaseLabel(const GameRelease& release);
 

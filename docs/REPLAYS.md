@@ -94,6 +94,17 @@ is (*GAME 2 · BEST OF 3*). **O** hides the bar and shows it again; Recharged
 remembers it for the next games you watch (`show_players` below). The bar needs
 an online server of version 1.3.7 or later; with an older one it stays away.
 
+### Live games
+
+The launcher's **Live** page lists the RANKED matches and tournament sets being
+played on the online server: both players with their flags, their captains and
+sidekicks, the score of the game being played and the games each has won, the
+tournament and its round, and how many watch. Pick one, then **Watch**: it plays
+as a match watched live (above). Friends' matches are not listed. The server
+may limit how many watch a game: when its seats are taken, its line says
+*Full*; try again when someone leaves. The page needs an online server of
+version 1.3.22 or later.
+
 ### Watching a whole set, or streaming it
 
 A set's games play one after the other in the same window: it never closes
@@ -145,17 +156,19 @@ sidekicks' pictures come from your game image; without one, initials stand in.
 
 ### The game image a replay needs
 
-A replay plays only with the release and revision of the game it was
-recorded with, for example *USA, revision 1* or *Europe, revision 2*: the
-game's data differ between them. The launcher uses your chosen game image when
-it fits, otherwise a fitting image from your game folder
-([game images](SETTINGS.md#game-images)), without changing your choice. When
-none fits, it says which release the replay needs.
+A replay plays with the release of the game it was recorded with, for
+example *USA*; either European revision plays the other's. An online match
+plays by one set of rules on both machines, and every release can play by the
+European rules that RANKED and matches between two releases use, so their
+replays play with any release. The launcher prefers the image the replay was
+recorded with: your chosen game image when it fits, otherwise a fitting image
+from your game folder ([game images](SETTINGS.md#game-images)), without
+changing your choice. When none fits, it says which release the replay needs.
 
 From a terminal, `recharged --replay FILE` (or `recharged FILE.msc`) goes
 through the launcher the same way. With `--disc IMAGE` as well, the game
-starts at once with that image, without the launcher; for a replay of another
-release it shows a message naming the release the replay needs.
+starts at once with that image, without the launcher; when the replay cannot
+play with it, it shows a message naming the release the replay needs.
 
 ### Settings during a replay
 
@@ -164,8 +177,8 @@ are now: Fast terrain, Mirror match, Training's options and so on. An online
 match plays by the rules it had online: the gameplay tweaks that online play
 switches off stay off, and a set plays by its rule set's tweaks. What only
 changes how the game looks or how fast you get through the start stays yours:
-Skip intro, Fast menus, and whether the HUD shows (the HUD key, H unless you
-changed it, still switches it).
+Skip intro, Fast menus, Stats first, and whether the HUD shows (the HUD key,
+H unless you changed it, still switches it).
 
 ## Keeping replays
 
@@ -187,10 +200,10 @@ Renamed replays still show in the launcher and play the same way.
 
 ## Sharing replays
 
-Send the `.msc` file. Your friend needs the same release and revision of the
-game (the launcher's Play page shows yours, for example *Europe, revision 2*)
-and, for the replay to play exactly as it happened, the same version of
-Recharged.
+Send the `.msc` file. Your friend needs the same release of the game (the
+launcher's Play page shows yours, for example *Europe, revision 2*), or any
+release for a RANKED match or one between two releases, and, for the replay to
+play exactly as it happened, the same version of Recharged.
 
 ## When a replay plays differently
 

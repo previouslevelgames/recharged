@@ -346,6 +346,27 @@ void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color)
         draw->AddRectFilled(p(0.18f, -0.14f), p(0.40f, 0.36f), color, 0.04f * s);
         draw->AddRectFilled(p(-0.46f, 0.42f), p(0.46f, 0.48f), color);
         break;
+    case Icon::Live:
+    {
+        // Broadcasting (games watched live): a dot with two waves each side.
+        draw->AddCircleFilled(c, 0.11f * s, color);
+        for (const float r : {0.27f, 0.45f})
+        {
+            draw->PathArcTo(c, r * s, IM_PI * 0.72f, IM_PI * 1.28f, 10);
+            draw->PathStroke(color, 0, t);
+            draw->PathArcTo(c, r * s, -IM_PI * 0.28f, IM_PI * 0.28f, 10);
+            draw->PathStroke(color, 0, t);
+        }
+        break;
+    }
+    case Icon::Eye:
+        // Spectators: an eye, its lids two arcs, and the pupil.
+        draw->PathArcTo(p(0.0f, 0.42f), 0.62f * s, IM_PI * 1.237f, IM_PI * 1.763f, 14);
+        draw->PathStroke(color, 0, t);
+        draw->PathArcTo(p(0.0f, -0.42f), 0.62f * s, IM_PI * 0.237f, IM_PI * 0.763f, 14);
+        draw->PathStroke(color, 0, t);
+        draw->AddCircleFilled(c, 0.14f * s, color);
+        break;
     case Icon::Lock:
         // A padlock (rules that stay as they are): the shackle over its body.
         draw->PathArcTo(p(0.0f, -0.10f), 0.20f * s, IM_PI, 2.0f * IM_PI, 12);

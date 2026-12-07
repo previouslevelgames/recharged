@@ -65,9 +65,9 @@
       "remote_missing": "{{remote}}  (not connected)",
       "remote_nunchuk": "{{remote}} + Nunchuk",
       "swap": "{{device}}  (swap with player {{player}})",
-      "missing_tooltip": "Not connected. Connect it before you start the game.",
+      "missing_tooltip": "Not connected. It joins when it connects, also during the game.",
       "keys_tooltip": "Keyboard & mouse keys",
-      "drop_out_rule": "Controllers that are not connected when the game starts drop out. With nobody left, keyboard & mouse plays as player 1.",
+      "drop_out_rule": "A controller that is not connected joins as its player when it connects, also during the game. Until one is there, keyboard & mouse plays as player 1. Controllers not listed here take the next free player.",
       "access": {
         "name": "Wii Remote access",
         "udev": "A Wii Remote is connected, but this user can't open it. Install the udev rule (copy the commands, run them in a terminal), then turn the remote off and on.",
@@ -350,6 +350,40 @@
   "extras": {
     "title": "Extras",
     "about": "What needs files or the launcher. The other gameplay options are in the game's OPTIONS > GAMEPLAY."
+  },
+  "live": {
+    "title": "Live",
+    "about": "RANKED matches and tournament sets being played now. Pick one to tune in: the game opens and you watch it as it is played.",
+    "loading": "Looking for live games...",
+    "none": "Nobody is playing a RANKED match or a tournament set right now. Come back later.",
+    "no_server": "No Recharged server is set: the Online pages choose one.",
+    "unsupported": "This server streams no games.",
+    "failed": "The Recharged server did not answer. The list comes back by itself.",
+    "stale": "The server did not answer: this is its last list",
+    "ranked": "RANKED",
+    "tournament": "Tournament",
+    "best_of": "Best of {{count}}",
+    "one_game": "One game",
+    "game_series": "Game {{number}}  ·  Series {{home}}-{{away}}",
+    "between_games": "Between games",
+    "watching_one": "{{count}} watching",
+    "watching_other": "{{count}} watching",
+    "watching_seats": "{{count}} of {{seats}} watching",
+    "full": "Full",
+    "full_tooltip": "All seats of this game are taken: try again when someone leaves.",
+    "tune_in": "Tune in to this game",
+    "watching_all_one": "{{count}} spectator on this server",
+    "watching_all_other": "{{count}} spectators on this server",
+    "seats_all_one": "{{count}} seat in all",
+    "seats_all_other": "{{count}} seats in all",
+    "server_full": "All of the server's seats are taken: try again when someone leaves.",
+    "refresh": "Refresh",
+    "prompt": {
+      "title": "Tune in?",
+      "matchup": "{{home}} vs {{away}}",
+      "about": "The game opens and plays this match as it is played, a moment behind the players. Close the game to come back here.",
+      "watch": "Watch"
+    }
   },
   "replays": {
     "title": "Replays",

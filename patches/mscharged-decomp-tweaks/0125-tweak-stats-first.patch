@@ -1,0 +1,45 @@
+Subject: Tweak: Stats first, the newspaper after a match opens on its stats (issue #227)
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+After a VS (Domination) or online match, the game's newspaper
+(SHStrikerTimesBase in NEWS_FRIENDLY_RESULTS) plays its title page, then the
+headline, and the player scrolls down twice past the story to reach the POST
+MATCH SUMMARY with the stats; Done appears only there. Online, the screen
+goes on by itself after its 10-second countdown, often before the stats were
+reached.
+
+With the tweak on, the newspaper opens on the stats page as the game's other
+match summaries do (NEWS_MATCH_SUMMARY: "in", then "game summary"), and in the
+state scrolling down to it leaves: page 3, the scroll bar at its end, Done
+offline and the countdown alone online. Scrolling up still shows the story and
+the headline. Off, the newspaper stays retail. Only what this screen shows
+first changes, so it acts online as well: nothing of it is shared between the
+two games.
+
+diff --git a/src/Game/SH/SHStrikerTimesBase.cpp b/src/Game/SH/SHStrikerTimesBase.cpp
+index 3ed3d14..da38ea4 100644
+--- a/src/Game/SH/SHStrikerTimesBase.cpp
++++ b/src/Game/SH/SHStrikerTimesBase.cpp
+@@ -236,6 +236,22 @@ void SHStrikerTimesBase::Update(float dt)
+             }
+             else if (mDisplayMode == NEWS_FRIENDLY_RESULTS)
+             {
++#if defined(MSCHARGED_TWEAKS)
++                // Port tweak "Stats first" (issue #227): after a VS or online
++                // match the newspaper opens on its last page, the stats, as
++                // the game's other match summaries do, and as if the player
++                // had scrolled down to it (Done offline, only the countdown
++                // online). The result pages stay above it.
++                if (mscharged_tweak_enabled(MSCHARGED_TWEAK_STATS_FIRST))
++                {
++                    mPage = 3;
++                    mCanShowDone = GameInfoManager::Instance()->mIsOnlineMode == 0;
++                    mScrollBar.SetValue(mScrollBar.mMaxValue);
++                    mPresentation->SetActiveSlide("game summary", true);
++                    mPresentation->Update(0.0f);
++                    return;
++                }
++#endif
+                 mPresentation->SetActiveSlide("logo", true);
+                 mPresentation->Update(0.0f);
+             }

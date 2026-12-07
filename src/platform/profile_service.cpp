@@ -253,6 +253,7 @@ ProfileMatch ParseMatch(const JsonValue& value)
     match.side = value["side"].Text();
     match.opponent = ParsePlayer(value["opponent"]);
     match.you_mariostrikers = ParseMarioStrikers(value["you_mariostrikers"]);
+    match.you_country = value["you_country"].Text();
     match.rule_set = value["rule_set"].Text();
     match.rules = ParseRules(value["rules"]);
     match.rules_hash = value["rules_hash"].Text();
@@ -563,6 +564,9 @@ MarioStrikersTitleLook TitleLookOf(std::string_view style)
         {"developer", {0xBFFF72, 0x58E600}},    {"msl-world", {0xFFEB5C, 0xFF9400}},
         {"msl", {0xE8BC00, std::nullopt}},      {"tournament-x5", {0x77C300, std::nullopt}},
         {"hot-friday", {0xDA9000, std::nullopt}},
+        // A title of shame, which a moderator there gives a player for a while
+        // in place of their own (nobody picks one).
+        {"shame", {0x8B5E34, std::nullopt}},
     };
     for (const Look& look : kLooks)
         if (look.style == style) return look.look;
@@ -1115,11 +1119,11 @@ std::vector<ProfilePlayer> ProfileService::FindPlayers(const std::string& name)
     return ParsePlayers(Call("GET", "/api/v1/players/search?q=" + QueryValue(name), nullptr).body["players"]);
 }
 
-std::optional<MarioStrikersStanding> ProfileService::WfcStanding(unsigned profile_id)
+std::optional<MarioStrikersStanding> ProfileService::WfcStanding(unsigned profile_id, std::string* country)
 {
-    const auto standing =
-        ParseMarioStrikers(Call("GET", "/api/v1/wfc/" + std::to_string(profile_id) + "/mariostrikers", nullptr)
-                               .body["mariostrikers"]);
+    const auto answer = Call("GET", "/api/v1/wfc/" + std::to_string(profile_id) + "/mariostrikers", nullptr);
+    if (country) *country = answer.body["country"].Text();
+    const auto standing = ParseMarioStrikers(answer.body["mariostrikers"]);
     if (standing.Empty()) return std::nullopt;
     return standing;
 }

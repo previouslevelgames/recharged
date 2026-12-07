@@ -13,6 +13,8 @@
 #include "Game/Team.h"
 #include "NL/nlTask.h"
 
+extern "C" bool mscharged_competitive_set_game(void); // competitive_match.cpp
+
 extern "C" __attribute__((visibility("default"))) bool charged_presence_snapshot(ChargedPresenceSnapshot* snapshot,
                                                                                  unsigned size)
 {
@@ -47,7 +49,9 @@ extern "C" __attribute__((visibility("default"))) bool charged_presence_snapshot
             }
         }
         s.online = info->mIsOnlineMode;
-        s.ranked = info->mIsOnlineMode && info->mOnlineRankedMatch;
+        // A Recharged set's games meet in RANKED but are unranked, as their
+        // reports say (online_match_snapshot.cpp).
+        s.ranked = info->mIsOnlineMode && info->mOnlineRankedMatch && !mscharged_competitive_set_game();
         s.strikers101 = info->mIsInStrikers101Mode != 0;
     }
 

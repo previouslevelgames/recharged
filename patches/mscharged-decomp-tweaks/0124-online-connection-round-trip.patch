@@ -1,0 +1,113 @@
+From: mscharged-port
+Subject: Online: the connection quality shows the round trip beside its stars (issue #226)
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+Before an online match the game rates the connection with one to four stars
+(OnlineConnectionQualityScene::UpdateConnectionQuality): half the slowest
+connection's round trip, four stars up to 80 ms of it (160 ms round trip),
+three up to 160 ms. Recharged's rollback plays such connections far worse
+than four or three stars say. The stars now rate the round trip by how the
+rollback plays it, and the round trip shows beside them in ms in the
+rating's colour (src/platform/connection_ping.{h,cpp}): four green under
+80 ms, three yellow under 150 ms, two orange under 250 ms, one red above.
+FERender draws the stars moved over to make room, and the number after them
+in the font of the screen's timer text. Until the transport has measured a
+round trip (it reports 200 ms until its ping is answered) the stars show
+none and no number shows. Without a connection the stars stay the game's.
+Always on: the screen is online only.
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -225,6 +225,25 @@ int mscharged_competitive_series_games(int games);
+ int mscharged_competitive_draft_team_side(int team);
+ #endif
+ 
++#if defined(MSCHARGED_TWEAKS)
++// The connection quality before an online match (tweak patch 0124, issue
++// #226): the screen's stars (a TLComponentInstance) rate the slowest of its
++// `connections` connections' round trip, `round_trip_ms`, by how Recharged's
++// rollback plays it, and the round trip shows beside them in ms, in the font
++// of the screen's timer text (a TLTextInstance). The stars' slide comes back,
++// "0" until the transport measured a round trip; null without a connection
++// (the game's own stars). The screen calls _connection_gone as it goes.
++const char* mscharged_competitive_connection_stars(void* stars, void* timer, unsigned int round_trip_ms,
++                                                   int connections);
++void mscharged_competitive_connection_gone(void);
++// FERender is about to draw component `instance` with `matrix` (its nlMatrix4)
++// in `colour` (FERender's nlFloatColour) into `view` (a GLView) of a scene
++// with view matrix `view_matrix`: the connection quality's stars move over to
++// make room for the round trip, which is drawn beside them.
++void mscharged_competitive_connection_ping(void* instance, void* matrix, const void* view_matrix, const void* colour,
++                                           void* view);
++#endif
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/Game/FE/feRender.cpp b/src/Game/FE/feRender.cpp
+--- a/src/Game/FE/feRender.cpp
++++ b/src/Game/FE/feRender.cpp
+@@ -223,6 +223,12 @@ void FERender::RenderTimeLineAsset(TLInstance* pTLInstance, float fCurrentTime,
+         break;
+     }
+     case TLAT_COMPONENT:
++#if defined(MSCHARGED_TWEAKS)
++        // Recharged (issue #226): the connection quality's stars move over for
++        // the round trip, drawn beside them.
++        mscharged_competitive_connection_ping(pTLInstance, &combinedMatrix, &m_pRenderScene->m_matView,
++                                              &s_currentAssetColour, (GLView*)m_pRenderScene->m_uRenderView);
++#endif
+         RenderComponentInstance(static_cast<TLComponentInstance*>(pTLInstance), combinedMatrix);
+         break;
+     default:
+diff --git a/src/Game/SH/SHOnlineConnectionQuality.cpp b/src/Game/SH/SHOnlineConnectionQuality.cpp
+--- a/src/Game/SH/SHOnlineConnectionQuality.cpp
++++ b/src/Game/SH/SHOnlineConnectionQuality.cpp
+@@ -88,6 +88,9 @@ OnlineConnectionQualityScene::OnlineConnectionQualityScene()
+ 
+ OnlineConnectionQualityScene::~OnlineConnectionQualityScene()
+ {
++#if defined(MSCHARGED_TWEAKS)
++    mscharged_competitive_connection_gone();
++#endif
+     SHNavigation* scene = GetNavigationScene();
+     if (scene != 0)
+     {
+@@ -171,6 +174,9 @@ void OnlineConnectionQualityScene::UpdateConnectionQuality()
+ {
+     NetworkMachineRoster* roster = g_pNetworkSessionBase->GetMachineRoster();
+     unsigned int maxRoundTripTimeMS = 0;
++#if defined(MSCHARGED_TWEAKS)
++    int connections = 0;
++#endif
+     for (int i = 0; i < roster->GetMachineCount(); ++i)
+     {
+ #if defined(MSCHARGED_NATIVE)
+@@ -187,11 +193,26 @@ void OnlineConnectionQualityScene::UpdateConnectionQuality()
+         {
+ #endif
+             maxRoundTripTimeMS = maxRoundTripTimeMS >= connection->mRoundTripTimeMS ? maxRoundTripTimeMS : connection->mRoundTripTimeMS;
++#if defined(MSCHARGED_TWEAKS)
++            ++connections;
++#endif
+         }
+     }
+ 
+     TLComponentInstance* component = FEFinder<TLComponentInstance, 4>::FindOrDefault(mPresentation->m_currentSlide, "Layer", "QUALITY", "RATING", "stars");
+     mStarsComponent = component;
++#if defined(MSCHARGED_TWEAKS)
++    // Recharged (issue #226): the stars rate the round trip by how the
++    // rollback plays it, and the round trip shows beside them in ms.
++    const char* stars = mscharged_competitive_connection_stars(component,
++        FEFinder<TLTextInstance, 3>::Find(mPresentation->m_currentSlide, "Layer", "TIMER"), maxRoundTripTimeMS,
++        connections);
++    if (stars != 0)
++    {
++        component->SetActiveSlide(stars, true, false);
++        return;
++    }
++#endif
+     unsigned int latency = maxRoundTripTimeMS >> 1;
+     if (latency > 200)
+     {

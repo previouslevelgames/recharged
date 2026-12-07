@@ -269,6 +269,7 @@
     "player_profile": "Online player profile",
     "match_rules": "Match rules",
     "sidekicks": "Sidekicks",
+    "live": "Live",
     "replays": "Replays",
     "graphics": "Graphics",
     "controls": "Controls",
@@ -567,8 +568,7 @@
       "left_wing": "LEFT WING",
       "right_wing": "RIGHT WING",
       "defender": "DEFENDER",
-      "captain": "CAPTAIN",
-      "goalie": "GOALIE"
+      "captain": "CAPTAIN"
     }
   },
   "window": {
