@@ -43,11 +43,13 @@ std::string Hex(std::size_t value)
     return text;
 }
 
-std::string Head(const std::string& server, const std::string& target, const std::string& length)
+// `login`: the header line of the game's login ticket, empty without one.
+std::string Head(const std::string& server, const std::string& target, const std::string& length,
+                 const std::string& login)
 {
     return "POST " + target + " HTTP/1.1\r\nHost: " + server
         + "\r\nUser-Agent: Recharged\r\nContent-Type: application/octet-stream\r\n" + length
-        + "Connection: close\r\n\r\n";
+        + (login.empty() ? std::string() : login + "\r\n") + "Connection: close\r\n\r\n";
 }
 } // namespace
 
@@ -163,17 +165,23 @@ struct OnlineReplays::Upload
 };
 
 OnlineReplays::OnlineReplays(std::string server, std::shared_ptr<OnlineReplayAnswers> answers,
-                             ChargedTakeLiveFunction take, Log log)
-    : OnlineReplays(std::move(server), std::move(answers), take, std::move(log), Limits{})
+                             ChargedTakeLiveFunction take, Log log, std::shared_ptr<const OnlineLogin> login)
+    : OnlineReplays(std::move(server), std::move(answers), take, std::move(log), Limits{}, std::move(login))
 {
 }
 
 OnlineReplays::OnlineReplays(std::string server, std::shared_ptr<OnlineReplayAnswers> answers,
-                             ChargedTakeLiveFunction take, Log log, Limits limits)
+                             ChargedTakeLiveFunction take, Log log, Limits limits,
+                             std::shared_ptr<const OnlineLogin> login)
     : server_(std::move(server)), answers_(std::move(answers)), take_(take), log_(std::move(log)), limits_(limits),
-      taken_(kTakeBytes)
+      login_(std::move(login)), taken_(kTakeBytes)
 {
     thread_ = std::thread([this] { Run(); });
+}
+
+std::string OnlineReplays::LoginHeader() const
+{
+    return login_ ? login_->Header() : std::string();
 }
 
 OnlineReplays::~OnlineReplays()
@@ -317,7 +325,7 @@ void OnlineReplays::SendLive(int unconfirmed)
             + "&series=" + std::to_string(live.series) + "&game=" + std::to_string(live.begin.game)
             + "&offset=" + std::to_string(live.offset);
         std::string error;
-        if (!live.request.Open(server_, Head(server_, target, "Transfer-Encoding: chunked\r\n"), error))
+        if (!live.request.Open(server_, Head(server_, target, "Transfer-Encoding: chunked\r\n", LoginHeader()), error))
         {
             live.retry_at = now + limits_.retry;
             return;
@@ -413,7 +421,7 @@ void OnlineReplays::SendSkips()
             + "&series=" + std::to_string(live.series) + "&game=" + std::to_string(live.begin.game)
             + "&section=" + std::to_string(part) + "&after=" + std::to_string(after);
         std::string error;
-        if (!live.skip_request.Open(server_, Head(server_, target, "Content-Length: 0\r\n"), error)) return again();
+        if (!live.skip_request.Open(server_, Head(server_, target, "Content-Length: 0\r\n", LoginHeader()), error)) return again();
     }
     if (live.skip_request.Write(limits_.live_per_tick) < 0) return again();
     std::string body;
@@ -483,7 +491,7 @@ void OnlineReplays::SendReplays()
                 drop = true;
             else if (bytes.empty() || bytes.size() > kMostReplay)
                 drop = true;
-            else if (upload.request.Open(server_, Head(server_, target, "Content-Length: " + std::to_string(bytes.size()) + "\r\n"), error))
+            else if (upload.request.Open(server_, Head(server_, target, "Content-Length: " + std::to_string(bytes.size()) + "\r\n", LoginHeader()), error))
             {
                 upload.request.Queue(bytes);
                 upload.sending = true;

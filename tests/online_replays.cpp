@@ -468,6 +468,7 @@ void Replays()
     Require(request.target == "/api/v1/wfc/replays?profile_id=1000000001&series=1792000000&game=1",
             "for its game: " + request.target);
     Require(request.body == bytes, "the file, whole");
+    Require(request.head.find("X-Login-Ticket") == std::string::npos, "no login: no ticket");
     Require(WaitUntil([&] {
                 std::lock_guard lock(log_mutex);
                 return !log.empty() && log.back() == "Replays: sent game 1 of series 1792000000";
@@ -484,12 +485,14 @@ void ReplaysInMemory()
     std::vector<std::string> log;
     std::mutex log_mutex;
     auto answers = Answers(false);
+    auto login = std::make_shared<OnlineLogin>();
+    login->Set("aB3dE5gH7jK9mN1pQ3sT5vW7");
     OnlineReplays replays(server.Address(), answers, Take,
                           [&](const std::string& line) {
                               std::lock_guard lock(log_mutex);
                               log.push_back(line);
                           },
-                          Fast());
+                          Fast(), login);
     Begin(7, 2);
     answers->Note("{\"event\":\"game\",\"series\":1792000100,\"profile_id\":1000000001,\"game\":{\"number\":1}}",
                   "{\"match_id\":8,\"replay\":true}");
@@ -503,6 +506,8 @@ void ReplaysInMemory()
     Require(request.target == "/api/v1/wfc/replays?profile_id=1000000001&series=1792000100&game=1",
             "for its game: " + request.target);
     Require(request.body == bytes, "the bytes, whole");
+    Require(request.head.find("\r\nX-Login-Ticket: aB3dE5gH7jK9mN1pQ3sT5vW7\r\n") != std::string::npos,
+            "the login's ticket in its head");
     Require(WaitUntil([&] {
                 std::lock_guard lock(log_mutex);
                 return !log.empty() && log.back() == "Replays: sent game 1 of series 1792000100";

@@ -409,22 +409,26 @@ std::unique_ptr<OnlineReports> OnlineReports::Start(const std::string& server, c
 {
     if (server.empty()) return nullptr;
     auto answers = std::make_shared<OnlineReplayAnswers>();
-    Send send = HttpSend(server, log, {}, [answers](const std::string& body, const std::string& answer) {
-        answers->Note(body, answer);
-    });
+    auto login = std::make_shared<OnlineLogin>();
+    Send send = HttpSend(
+        server, log, {}, [answers](const std::string& body, const std::string& answer) { answers->Note(body, answer); },
+        login);
     return std::make_unique<OnlineReports>(release, build, HostOsName(), std::move(send), std::move(log),
-                                           std::chrono::seconds(5), HttpAsk(server), std::move(answers));
+                                           std::chrono::seconds(5), HttpAsk(server, {}, login), std::move(answers),
+                                           login);
 }
 
-OnlineReports::Ask OnlineReports::HttpAsk(const std::string& server, Request request)
+OnlineReports::Ask OnlineReports::HttpAsk(const std::string& server, Request request,
+                                          std::shared_ptr<const OnlineLogin> login)
 {
     if (!request) request = [](const HttpRequest& http) { return HttpGet(http); };
-    return [server, request = std::move(request)](const std::string& path,
-                                                  const std::shared_ptr<HttpCancel>& cancel)
-               -> std::optional<std::string> {
+    return [server, request = std::move(request), login = std::move(login)](
+               const std::string& path, const std::shared_ptr<HttpCancel>& cancel) -> std::optional<std::string> {
         HttpRequest http;
         http.url = "http://" + server + path;
         http.allow_http = true;
+        if (login)
+            if (std::string header = login->Header(); !header.empty()) http.headers.push_back(std::move(header));
         http.connect_timeout = 10;
         http.stall_timeout = 15;
         http.max_size = 16u << 10;
@@ -441,7 +445,8 @@ OnlineReports::Ask OnlineReports::HttpAsk(const std::string& server, Request req
     };
 }
 
-OnlineReports::Send OnlineReports::HttpSend(const std::string& server, Log log, Request request, Answered answered)
+OnlineReports::Send OnlineReports::HttpSend(const std::string& server, Log log, Request request, Answered answered,
+                                            std::shared_ptr<const OnlineLogin> login)
 {
     if (!request) request = [](const HttpRequest& http) { return HttpGet(http); };
     // A server without match reports (another WFC server) answers 404, and
@@ -454,8 +459,9 @@ OnlineReports::Send OnlineReports::HttpSend(const std::string& server, Log log, 
         std::atomic<bool> dossiers{false};
     };
     auto off = std::make_shared<Endpoints>();
-    return [server, log = std::move(log), request = std::move(request), off, answered = std::move(answered)](
-               const std::string& path, const std::string& body, const std::shared_ptr<HttpCancel>& cancel) {
+    return [server, log = std::move(log), request = std::move(request), off, answered = std::move(answered),
+            login = std::move(login)](const std::string& path, const std::string& body,
+                                      const std::shared_ptr<HttpCancel>& cancel) {
         const bool errors = path == kErrorsPath;
         const bool dossier = path == kDossiersPath;
         std::atomic<bool>& unsupported = errors ? off->errors : dossier ? off->dossiers : off->reports;
@@ -469,6 +475,9 @@ OnlineReports::Send OnlineReports::HttpSend(const std::string& server, Log log, 
         // gamestats) to the same server.
         http.allow_http = true;
         http.headers = {dossier ? "Content-Type: application/octet-stream" : "Content-Type: application/json"};
+        // The login proves the request whatever address it leaves by.
+        if (login)
+            if (std::string header = login->Header(); !header.empty()) http.headers.push_back(std::move(header));
         http.connect_timeout = 10;
         http.stall_timeout = 15;
         http.max_size = 64u << 10;
@@ -509,9 +518,11 @@ OnlineReports::Send OnlineReports::HttpSend(const std::string& server, Log log, 
 }
 
 OnlineReports::OnlineReports(std::string release, std::string build, std::string os, Send send, Log log,
-                             std::chrono::milliseconds retry, Ask ask, std::shared_ptr<OnlineReplayAnswers> answers)
+                             std::chrono::milliseconds retry, Ask ask, std::shared_ptr<OnlineReplayAnswers> answers,
+                             std::shared_ptr<OnlineLogin> login)
     : state_(std::make_shared<State>()), log_(log), release_(std::move(release)), build_(std::move(build)),
-      os_(std::move(os)), answers_(answers ? std::move(answers) : std::make_shared<OnlineReplayAnswers>())
+      os_(std::move(os)), answers_(answers ? std::move(answers) : std::make_shared<OnlineReplayAnswers>()),
+      login_(login ? std::move(login) : std::make_shared<OnlineLogin>())
 {
     thread_ = std::thread([state = state_, send = std::move(send), log = std::move(log), retry, ask = std::move(ask)] {
         std::unique_lock lock(state->mutex);

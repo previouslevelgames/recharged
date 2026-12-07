@@ -19,8 +19,9 @@
 // series (online_match_snapshot.h) into the events the server pairs between
 // both players' games: a series began, a game ended, the series ended. They
 // go to the server the game logs in to, http://<online.server>/api/v1/wfc/reports,
-// from a thread of their own and from this computer, which is how the server
-// trusts them (the address the profile's WFC login came from). The error
+// from a thread of their own. The server trusts them by the game's WFC login:
+// its GPCM ticket in an X-Login-Ticket header (OnlineLogin), or else the
+// address the login came from. The error
 // codes the game shows its player go to /api/v1/wfc/errors the same way. A
 // report that does not get through is tried again a few times, then dropped.
 // A desync dossier (desync_dossier.h) is written to its folder first and goes
@@ -54,6 +55,30 @@ bool OnlineServerTakesScores(const std::string& version);
 // played (its answer to their start), and the games whose replay it asked for
 // (its answer to their game report); and the reports' numbers of the game
 // module's series (OnlineReports::Observe). Any thread.
+// The game's WFC login as the host saw it last (charged_wfc_snapshot): the
+// reports, replays and streams carry its GPCM login ticket, which the server
+// knows, so they count from whatever address the network sends them out by.
+// The host sets it after a frame; the senders' threads read it.
+class OnlineLogin {
+public:
+    // Logged out: an empty ticket.
+    void Set(std::string ticket)
+    {
+        std::lock_guard lock(mutex_);
+        ticket_ = std::move(ticket);
+    }
+    // The request header line without its line end, empty when logged out.
+    std::string Header() const
+    {
+        std::lock_guard lock(mutex_);
+        return ticket_.empty() ? std::string() : "X-Login-Ticket: " + ticket_;
+    }
+
+private:
+    mutable std::mutex mutex_;
+    std::string ticket_;
+};
+
 class OnlineReplayAnswers {
 public:
     struct Wanted
@@ -114,18 +139,22 @@ public:
     // is (another 4xx); not when the server could not take it then (403: not
     // logged in, 429, 5xx) or has no endpoint for it.
     // A report the server stored goes to `answered` with its answer.
-    static Send HttpSend(const std::string& server, Log log, Request request = {}, Answered answered = {});
+    // Each request carries `login`'s ticket, when it has one.
+    static Send HttpSend(const std::string& server, Log log, Request request = {}, Answered answered = {},
+                         std::shared_ptr<const OnlineLogin> login = {});
     // How Start asks: a GET of http://<server><path> through `request`.
-    static Ask HttpAsk(const std::string& server, Request request = {});
+    static Ask HttpAsk(const std::string& server, Request request = {},
+                       std::shared_ptr<const OnlineLogin> login = {});
     // Reports through `send`, a failed one tried again after `retry`; asks
     // through `ask` (none: no questions) every `retry` / 2.5. The goals of the
     // game being played go only to a server that takes them: `ask` tells its
     // version once (none: they are dropped), and only the latest waits.
     // `answers` keeps what the server answered about replays (one of its own
     // when none is given).
+    // `login` is the one Login() gives (one of its own when none is given).
     OnlineReports(std::string release, std::string build, std::string os, Send send, Log log,
                   std::chrono::milliseconds retry = std::chrono::seconds(5), Ask ask = {},
-                  std::shared_ptr<OnlineReplayAnswers> answers = {});
+                  std::shared_ptr<OnlineReplayAnswers> answers = {}, std::shared_ptr<OnlineLogin> login = {});
     // Stops the report under way; reports not sent yet are dropped.
     ~OnlineReports();
     OnlineReports(const OnlineReports&) = delete;
@@ -139,6 +168,10 @@ public:
     // forfeited it (the server knows from their report; servers from 1.2.21
     // on): their Mii's name, once.
     std::optional<std::string> TakeOpponentForfeit();
+
+    // The game's WFC login, whose ticket Start's requests carry (and the
+    // replays', OnlineReplays).
+    const std::shared_ptr<OnlineLogin>& Login() const { return login_; }
 
     // The reports say this game sends replays when asked (before Observe).
     void SetReplays(bool replays) { replays_ = replays; }
@@ -173,5 +206,6 @@ private:
     std::uint64_t series_ = 0;
     bool replays_ = false;
     std::shared_ptr<OnlineReplayAnswers> answers_;
+    std::shared_ptr<OnlineLogin> login_;
 };
 } // namespace mscharged::platform

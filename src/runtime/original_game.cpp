@@ -1894,6 +1894,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto desyncDossier=reinterpret_cast<ChargedDesyncDossierFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_desync_dossier"));
         if(onlineReports&&desyncDossier)onlineReports->KeepDossiers(dataDirectory/"desyncs");
+        // The game's WFC login: its GPCM ticket goes with the reports, replays
+        // and streams, so the server takes them from any address the network
+        // sends them out by.
+        const auto reportsLogin=reinterpret_cast<ChargedWfcSnapshotFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_wfc_snapshot"));
         // Recorded matches go to the server too: the reports say this game
         // sends their replays when asked, and its online games stream as they
         // are played while the server takes them.
@@ -1911,7 +1916,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 onlineReports->ReplayAnswers(),live ? takeLive : nullptr,[](const std::string& text) {
                     mscharged::platform::SessionLogLine(text);
                     std::fprintf(stderr,"%s\n",text.c_str());
-                });
+                },onlineReports->Login());
             const std::string line=std::string("Online replays: sent when the server asks")
                 +(live ? ", streamed while played" : "");
             mscharged::platform::SessionLogLine(line);
@@ -2106,6 +2111,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             const auto now=std::chrono::steady_clock::now();
             if(now-lastOnlineMatch<std::chrono::seconds(1))return;
             lastOnlineMatch=now;
+            if(reportsLogin){
+                ChargedWfcSnapshot wfc{};
+                if(reportsLogin(&wfc,sizeof wfc))
+                    onlineReports->Login()->Set(wfc.logged_in ? std::string(wfc.login_ticket) : std::string());
+            }
             ChargedOnlineMatchSnapshot snapshot{};
             if(onlineMatchSnapshot(&snapshot,sizeof snapshot))onlineReports->Observe(snapshot);
             // The recordings of a series' games name it as the reports do.
