@@ -309,7 +309,9 @@ takes up to two keys, or up to three gamepad inputs; the middle and side mouse b
 A and B. The keys can also change in the game: *Controls* → **Buttons** →
 *Keyboard & mouse* lists the actions; choose one, then a key, and press the new
 key or mouse button. It counts at once and is saved; a left or right click
-stops waiting. One gamepad input can press several actions at once (a press does
+stops waiting. Keys show the names of your keyboard layout (QWERTZ, AZERTY,
+...); the settings file keeps the key positions by their US names, so it
+works with every layout. One gamepad input can press several actions at once (a press does
 all of them); the profile page marks it in orange. In the game, *Controls* →
 **Buttons** → *Gamepad N* picks the gamepad's profile and changes its sticks,
 dead zones, trigger press point and gyro pointer, with its sticks and triggers

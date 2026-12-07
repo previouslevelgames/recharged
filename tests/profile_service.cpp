@@ -3,6 +3,7 @@
 // libcurl) the requests themselves against a small HTTP server here.
 #include "bootstrap/game_tweaks.h"
 #include "platform/base64.h"
+#include "platform/competitive_host.h"
 #include "platform/competitive_rules.h"
 #include "platform/http_client.h"
 #include "platform/json.h"
@@ -10,13 +11,16 @@
 #include "platform/profile_service.h"
 #include "platform/tournament_feed.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -1140,6 +1144,208 @@ void FeedFriendRequests()
         CHECK(sent[18].body == R"({"player_id":99})");
     }
 }
+
+// A server for a client whose calls come in no fixed order (the game host's
+// worker): `answer` gets each request line ("GET /api/v1/matches/current")
+// and body and gives the status and answer.
+class RoutedServer
+{
+public:
+    using Answer = std::function<std::pair<int, std::string>(const std::string& line, const std::string& body)>;
+    explicit RoutedServer(Answer answer) : answer_(std::move(answer))
+    {
+        socket_ = ::socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        socklen_t size = sizeof address;
+        if (::bind(socket_, reinterpret_cast<sockaddr*>(&address), sizeof address) != 0 || ::listen(socket_, 8) != 0
+            || ::getsockname(socket_, reinterpret_cast<sockaddr*>(&address), &size) != 0)
+            throw std::runtime_error("the test server cannot listen");
+        port_ = ntohs(address.sin_port);
+        thread_ = std::thread([this] { Serve(); });
+    }
+    ~RoutedServer()
+    {
+        stop_ = true;
+        // A connection of its own wakes the accept.
+        const int wake = ::socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        address.sin_port = htons(std::uint16_t(port_));
+        ::connect(wake, reinterpret_cast<sockaddr*>(&address), sizeof address);
+        thread_.join();
+        ::close(wake);
+        ::close(socket_);
+    }
+    std::string Url() const { return "http://127.0.0.1:" + std::to_string(port_); }
+
+private:
+    void Serve()
+    {
+        while (true)
+        {
+            const int client = ::accept(socket_, nullptr, nullptr);
+            if (client < 0 || stop_)
+            {
+                if (client >= 0) ::close(client);
+                return;
+            }
+            std::string text;
+            char buffer[4096];
+            std::size_t headers = std::string::npos, length = 0;
+            while (true)
+            {
+                if (headers == std::string::npos && (headers = text.find("\r\n\r\n")) != std::string::npos)
+                {
+                    const auto found = text.find("Content-Length: ");
+                    if (found != std::string::npos && found < headers) length = std::stoul(text.substr(found + 16));
+                }
+                if (headers != std::string::npos && text.size() >= headers + 4 + length) break;
+                const auto got = ::recv(client, buffer, sizeof buffer, 0);
+                if (got <= 0) break;
+                text.append(buffer, std::size_t(got));
+            }
+            const auto line = text.substr(0, text.find(" HTTP/1.1"));
+            const auto [status, answer] =
+                answer_(line, headers == std::string::npos ? std::string() : text.substr(headers + 4));
+            const std::string reply = "HTTP/1.1 " + std::to_string(status)
+                + " X\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(answer.size())
+                + "\r\nConnection: close\r\n\r\n" + answer;
+            ::send(client, reply.data(), reply.size(), 0);
+            ::close(client);
+        }
+    }
+
+    Answer answer_;
+    std::atomic<bool> stop_{false};
+    int socket_ = -1;
+    int port_ = 0;
+    std::thread thread_;
+};
+
+// Issue #230: a set's games meet in RANKED but the presence snapshot leaves
+// them out of `ranked` (they are unranked). The game host still counts the
+// set's series, reports it and ends the set as played, at once, not only
+// after its 20 seconds' wait as a set without a game.
+void HostCountsSetSeries()
+{
+    if (!HttpUnavailable().empty()) return;
+    using namespace std::chrono_literals;
+    const std::string set = R"({"id":860,"state":"accepted","side":"challenged","opponent":{"id":8,"name":"BKXO",)"
+                            R"("wfc":[{"profile_id":1000000001,"game":"R4QP","friend_code":"0868-9934-5920",)"
+                            R"("mii":"B"}]},"rule_set":"Competitive","rules":{"tweaks":["no_mega_strikes"],)"
+                            R"("skill":"rookie","limit":"time","time":180,"goals":5,"games":3,"stadium":"random"},)"
+                            R"("rules_hash":"abc","paired":true,"reported":false,"winner":null,"games":[],)"
+                            R"("created_at":1,"stage":"go","you_ready":true,"opponent_ready":true,)"
+                            R"("opponent_online":true,"go_at":1792771200,"first_pick":"opponent"})";
+    std::string finished = set;
+    finished.replace(finished.find(R"("state":"accepted")"), 18, R"("state":"finished")");
+    finished.replace(finished.find(R"("winner":null)"), 13, R"("winner":"you")");
+    std::mutex mutex;
+    std::vector<std::string> reports, said;
+    RoutedServer server([&](const std::string& line, const std::string& body) -> std::pair<int, std::string> {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (line == "GET /api/v1/matches/current")
+            return {200, "{\"match\":" + (reports.empty() ? set : finished) + "}"};
+        if (line == "POST /api/v1/matches/860/report")
+        {
+            reports.push_back(body);
+            return {200, finished};
+        }
+        return {404, R"({"error":"not here"})"};
+    });
+    const auto folder = std::filesystem::temp_directory_path()
+        / ("recharged-host-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::remove_all(folder);
+    const auto session = ProfileSessionFile(folder, "host.ini");
+    SaveProfileSession(session, {server.Url(), "t0k3n", "Virt"});
+    {
+        std::string off;
+        auto host = CompetitiveHost::Start(
+            server.Url(), session,
+            [&](const std::string& text) {
+                std::lock_guard<std::mutex> lock(mutex);
+                said.push_back(text);
+            },
+            &off);
+        CHECK(host && off.empty());
+        if (!host)
+        {
+            std::filesystem::remove_all(folder);
+            return;
+        }
+        auto saw = [&](const std::string& part) {
+            std::lock_guard<std::mutex> lock(mutex);
+            for (const auto& text : said)
+                if (text.find(part) != std::string::npos) return true;
+            return false;
+        };
+        for (int wait = 0; wait < 100 && !saw("match 860 against BKXO"); ++wait) std::this_thread::sleep_for(20ms);
+        CHECK(saw("match 860 against BKXO"));
+        host->PlaySet(860);
+
+        // The set's game, as the module and the presence snapshot give it.
+        ChargedWfcSnapshot wfc{};
+        wfc.competitive = 1;
+        wfc.set_stage = CHARGED_SET_PLAYING;
+        wfc.set_popup = -1;
+        wfc.competitive_setups = 1;
+        wfc.competitive_games = 3;
+        wfc.local_side = 0;
+        wfc.ranked_online = 1;
+        ChargedPresenceSnapshot game{};
+        for (int& scene : game.scenes) scene = -2;
+        game.mode = 0;
+        game.online = 1;
+        game.ranked = 0; // a set's game (presence_snapshot.cpp)
+        game.in_match = 1;
+        game.teams[0] = 0; // mario
+        game.teams[1] = 1; // bowser
+        game.stadium = 2;
+        game.human_sides = 3;
+        std::optional<ChargedCompetitiveRules> rules;
+        auto step = [&](int state, int home, int away) {
+            game.game_state = state;
+            game.scores[0] = home;
+            game.scores[1] = away;
+            host->Observe(wfc, &game, rules);
+        };
+        constexpr int kPreGame = 0, kEnd = 3, kPlay = 5;
+        step(kPreGame, 0, 0);
+        step(kPlay, 4, 2);
+        step(kEnd, 10, 6);
+        const auto status = host->CurrentSet();
+        CHECK(status && status->opponent == "BKXO" && status->won == 1 && status->lost == 0);
+        step(kPreGame, 0, 0);
+        step(kPlay, 7, 1);
+        step(kEnd, 10, 4);
+        // Back from the match.
+        game.in_match = 0;
+        game.game_state = -1;
+        wfc.set_stage = CHARGED_SET_OVER;
+        host->Observe(wfc, &game, rules);
+
+        std::optional<CompetitiveHost::SetEnd> end;
+        for (int wait = 0; wait < 250 && !end; ++wait)
+        {
+            std::this_thread::sleep_for(20ms);
+            end = host->TakeSetEnd();
+        }
+        CHECK(end && end->match == 860 && end->how == CompetitiveHost::SetEnd::How::Over && end->won == 2
+              && end->lost == 0 && end->games == 3);
+    }
+    std::filesystem::remove_all(folder);
+    std::lock_guard<std::mutex> lock(mutex);
+    CHECK(reports.size() == 1);
+    if (reports.size() == 1)
+        CHECK(reports[0]
+              == R"({"games":[{"my_score":10,"opponent_score":6,"my_captain":"mario","opponent_captain":"bowser",)"
+                 R"("stadium":")"
+                     + StadiumKey(2) + R"("},{"my_score":10,"opponent_score":4,"my_captain":"mario",)"
+                     + R"("opponent_captain":"bowser","stadium":")" + StadiumKey(2) + R"("}]})");
+}
 #endif
 } // namespace
 
@@ -1443,6 +1649,7 @@ int main()
     FeedDiscordFriends();
     FeedChallengeRules();
     FeedFriendRequests();
+    HostCountsSetSeries();
     Tournaments();
 #endif
     Turns();

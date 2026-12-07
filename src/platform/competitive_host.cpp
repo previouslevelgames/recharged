@@ -289,8 +289,10 @@ bool CompetitiveHost::Observe(const ChargedWfcSnapshot& wfc, const ChargedPresen
 
     // The games of a series played by competitive rules, each counted when it
     // ends; the series is reported once one side has won it, or when the
-    // match ends before (a player left).
-    const bool in_series = presence && wfc.competitive && presence->in_match && presence->ranked;
+    // match ends before (a player left). A set's games meet in RANKED, which
+    // the presence snapshot's `ranked` leaves out (they are unranked): the
+    // module's own RANKED flag counts them.
+    const bool in_series = presence && wfc.competitive && presence->in_match && wfc.ranked_online;
     if (in_series && wfc.competitive_setups != series_setup_)
     {
         series_setup_ = wfc.competitive_setups;

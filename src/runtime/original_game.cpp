@@ -3395,7 +3395,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             const int slot=keyWaitSlot;
             stopKeyWait();
             if(input==mp::kKeyNone || action>=mscharged::KeyActionCount) return;
-            const std::string name=mp::KeyInputName(input);
+            const std::string name=mp::KeyInputLabel(input);
             const auto hotkeys=mp::ParseHotkeys(launch.settings.hotkeys);
             const auto assignment=mp::AssignKey(mp::ParseKeyBindings(launch.settings.keys,hotkeys),hotkeys,action,slot,
                 input);
@@ -3567,7 +3567,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 const auto bindings=mp::ParseKeyBindings(launch.settings.keys,
                     mp::ParseHotkeys(launch.settings.hotkeys));
                 for(std::size_t n=0;n<mscharged::KeyActionCount;++n)
-                    for(std::size_t k=0;k<2;++k) settings.keys[n][k]=mp::KeyInputName(bindings[n][k]);
+                    for(std::size_t k=0;k<2;++k) settings.keys[n][k]=mp::KeyInputLabel(bindings[n][k]);
                 settings.key_waiting_action=keyWaitAction;
                 settings.key_waiting_slot=keyWaitSlot;
                 settings.keys_default=launch.settings.keys==mscharged::Settings::DefaultKeys();
@@ -3924,7 +3924,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 keys[action]=mp::FormatKeyBinding({bindings[action][0],mp::kKeyNone});
                 keysChanged(keys);
                 keysResult=texts::T("menus.keys.removed",{{"action",
-                    texts::KeyActionName(mscharged::kKeyActions[action])},{"key",mp::KeyInputName(bindings[action][0])}});
+                    texts::KeyActionName(mscharged::kKeyActions[action])},{"key",mp::KeyInputLabel(bindings[action][0])}});
                 mscharged::platform::SessionLogLine("Keys: "+std::string(mscharged::kKeyActions[action].key)+" = "
                     +keys[action]+" (KEYS page)");
                 break;
@@ -4519,8 +4519,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 mscharged::platform::SessionLogLine("Menus: "+std::to_string(launch.discord_friends.size())
                     +" Discord friends from the launcher");
             if(launch.settings.panel_hint) {
-                const std::string key=mscharged::platform::HotkeyName(hotkeys[mscharged::HotkeyPanel]);
-                const bool none=key.empty() || key==mscharged::kNoHotkey;
+                const std::string key=mscharged::platform::HotkeyLabel(hotkeys[mscharged::HotkeyPanel]);
+                const bool none=key.empty();
                 panelHint=mscharged::runtime::HostOverlay::Hint{
                     none ? std::vector<std::string>{"HOME"} : std::vector<std::string>{key,"HOME"},
                     texts::T("menus.hint.game_menu")};
@@ -5895,8 +5895,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(news && !playing && onMainMenu && hostMenus) {
                     std::string hint;
                     if(menuInput) {
-                        const std::string key=mscharged::platform::HotkeyName(hotkeys[mscharged::HotkeyPanel]);
-                        const bool none=key.empty() || key==mscharged::kNoHotkey;
+                        const std::string key=mscharged::platform::HotkeyLabel(hotkeys[mscharged::HotkeyPanel]);
+                        const bool none=key.empty();
                         hint=texts::T("menus.status.friends_hint",{{"keys",none ? std::string("HOME") : key+" / HOME"}});
                     }
                     box=mscharged::runtime::HostOverlay::Status{news->title,news->text,
@@ -5979,8 +5979,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     const auto words=describeRequest(*asked,now);
                     std::string hint;
                     if(menuInput) {
-                        const std::string key=mscharged::platform::HotkeyName(hotkeys[mscharged::HotkeyPanel]);
-                        const bool none=key.empty() || key==mscharged::kNoHotkey;
+                        const std::string key=mscharged::platform::HotkeyLabel(hotkeys[mscharged::HotkeyPanel]);
+                        const bool none=key.empty();
                         hint=mscharged::texts::T("menus.status.cancel_hint",
                             {{"keys",none ? std::string("HOME") : key+" / HOME"}});
                     }

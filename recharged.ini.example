@@ -163,6 +163,9 @@ gamepad4_profile = Default
 # Keys of the keyboard & mouse Wii Remote: one or two SDL key names per
 # action, separated by |; Mouse Middle, Mouse 4 and Mouse 5 (the side
 # buttons) can take a key's place. Change them on the launcher's Controls page.
+# The names are the key positions on a US keyboard, so the file works with
+# every layout; the launcher and the game show your layout's names (on a
+# German keyboard, Z is the key labeled Y).
 a = Return | Space
 b = Escape | Backspace
 one = Z
