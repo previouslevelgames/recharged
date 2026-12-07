@@ -911,11 +911,23 @@ void TestRanks()
     CHECK(RankCell("Strikers Titan", "Strikers Titan") == 19 && RankCell("Strikers Titan") == 19);
     for (const char* none : {"", "Silver", "Silver IV", "Wood II"}) CHECK(RankCell(none) == -1);
     CHECK(SeasonRewardCell(1) == 20 && SeasonRewardCell(7) == 26);
-    CHECK(SeasonRewardCell(0) == -1 && SeasonRewardCell(8) == -1);
+    CHECK(SeasonRewardCell(0) == 0); // during the placement matches: Unranked's
+    CHECK(SeasonRewardCell(-1) == -1 && SeasonRewardCell(8) == -1);
     // Cells run 8 to a row, 128 pixels, in an atlas 1024 x 512.
     const RankUv first = RankCellUv(0), ninth = RankCellUv(9);
     CHECK(first.u0 == 0.0f && first.v0 == 0.0f && first.u1 == 128.0f / 1024.0f && first.v1 == 128.0f / 512.0f);
     CHECK(ninth.u0 == 128.0f / 1024.0f && ninth.v0 == first.v1);
+    // The card's texts: the placement matches played while unranked.
+    platform::MarioStrikersStanding standing;
+    standing.rank = "Unranked";
+    standing.placement_played = 1;
+    standing.placement_required = 5;
+    standing.season_reward = platform::MarioStrikersSeasonReward{0, "Unranked", 0, 5};
+    CHECK(RankBoxText(standing) == "1/5 MATCHES PLAYED" && SeasonRewardCount(standing) == "1/5 MATCHES PLAYED");
+    standing.rank = "Diamond I";
+    standing.placement_required = 0;
+    standing.season_reward = platform::MarioStrikersSeasonReward{5, "Diamond", 3, 5};
+    CHECK(RankBoxText(standing) == "DIAMOND I" && SeasonRewardCount(standing) == "3/5 WINS");
 }
 
 void TestFlags()
@@ -1027,12 +1039,14 @@ void TestMarioStrikers()
     context.me.mariostrikers.title_style = "special";
     const auto model = MakeOnlinePanelModel(lists, std::nullopt, context);
     const auto* online = Section(model, OnlinePanelSection::Id::Online);
-    const OnlinePanelStanding ranked{"Silver II · 812 ELO on mariostrikers.gg", "TOURNAMENT WINNER", {0x77C300, {}}};
+    const OnlinePanelStanding ranked{"Silver II · 812 ELO on mariostrikers.gg", "TOURNAMENT WINNER", {0x77C300, {}},
+                                       birnen.mariostrikers};
     CHECK(Row(online, "Birnen") && Row(online, "Birnen")->standing == ranked);
-    const OnlinePanelStanding unranked{"Unranked (1/5) on mariostrikers.gg", "", {}};
+    const OnlinePanelStanding unranked{"Unranked (1/5) on mariostrikers.gg", "", {}, kiki.mariostrikers};
     CHECK(Row(online, "Kiki") && Row(online, "Kiki")->standing == unranked);
     CHECK(Row(online, "Sam") && Row(online, "Sam")->standing == OnlinePanelStanding{});
-    const OnlinePanelStanding titled{"", "WFC 200-0 SEASON WORLD RECORD", {0xAEF7FF, 0x45A8FF}};
+    const OnlinePanelStanding titled{"", "WFC 200-0 SEASON WORLD RECORD", {0xAEF7FF, 0x45A8FF},
+                                      context.me.mariostrikers};
     CHECK(model.me.standing == titled);
     // A title of shame is brown, without a glow.
     CHECK((platform::TitleLookOf("shame") == platform::MarioStrikersTitleLook{0x8B5E34, {}}));

@@ -128,6 +128,11 @@ MarioStrikersStanding ParseMarioStrikers(const JsonValue& value)
     standing.elo = value["elo"].Integer();
     standing.placement_played = value["placement"]["played"].Integer().value_or(0);
     standing.placement_required = value["placement"]["required"].Integer().value_or(0);
+    if (const JsonValue& reward = value["season_reward"]; reward.IsObject())
+        standing.season_reward = MarioStrikersSeasonReward{reward["number"].Integer().value_or(0),
+                                                           reward["name"].Text(),
+                                                           reward["wins"].Integer().value_or(0),
+                                                           reward["required"].Integer().value_or(0)};
     standing.title = value["title"].Text();
     standing.title_style = value["title_style"].Text();
     return standing;
@@ -638,7 +643,7 @@ ProfileService::Answer ProfileService::Call(const char* method, const std::strin
         std::string message = answer.body["error"].Text();
         if (message.empty()) message = "The server answered " + std::to_string(response.status);
         else message[0] = char(std::toupper(static_cast<unsigned char>(message[0])));
-        throw ProfileError(message, response.status);
+        throw ProfileError(message, response.status, false, answer.body["code"].Text());
     }
     return answer;
 }
@@ -1145,6 +1150,36 @@ OwnStanding ProfileService::WfcOwnStanding(unsigned profile_id)
     return own;
 }
 
+MarioStrikersTitles ProfileService::Titles()
+{
+    const auto answer = Call("GET", "/api/v1/me/mariostrikers/titles", nullptr);
+    MarioStrikersTitles titles;
+    titles.selected = answer.body["selected"].Text();
+    titles.locked_until = answer.body["locked_until"].Text();
+    for (const auto& entry : answer.body["titles"].Items())
+    {
+        MarioStrikersTitle title;
+        title.code = entry["code"].Text();
+        title.title = entry["title"].Text();
+        title.title_style = entry["title_style"].Text();
+        if (!title.code.empty() && !title.title.empty()) titles.titles.push_back(std::move(title));
+    }
+    return titles;
+}
+
+std::optional<MarioStrikersStanding> ProfileService::PickTitle(const std::string& discord_access_token,
+                                                               const std::string& code)
+{
+    std::string body = "{\"discord_access_token\":";
+    AppendJsonString(body, discord_access_token);
+    body += ",\"title\":";
+    AppendJsonString(body, code);
+    body += '}';
+    auto standing = ParseMarioStrikers(Call("PUT", "/api/v1/me/mariostrikers/title", &body).body["mariostrikers"]);
+    if (standing.Empty()) return std::nullopt;
+    return standing;
+}
+
 std::vector<ProfilePlayer> FindDiscordPlayers(ProfileService& api, const std::vector<std::string>& discord_ids)
 {
     // As many at once as the server takes.
@@ -1549,6 +1584,31 @@ void SaveDiscordLink(const std::filesystem::path& file, const SavedDiscordLink& 
     AppendJsonString(text, link.refresh_token);
     text += "}\n";
     WritePrivateFile(file, text);
+}
+
+std::string FreshDiscordAccessToken(ProfileService& api, const std::filesystem::path& file)
+{
+    const auto link = LoadDiscordLink(file);
+    if (!link || link->server != api.Server()) return {};
+    const DiscordTokens tokens = api.RefreshDiscordToken(link->refresh_token);
+    SaveDiscordLink(file, {link->server, tokens.refresh_token});
+    return tokens.access_token;
+}
+
+std::optional<MarioStrikersStanding> PickTitleLinked(ProfileService& api, const std::filesystem::path& discord_link,
+                                                     const std::string& code)
+{
+    const std::string token = FreshDiscordAccessToken(api, discord_link);
+    if (token.empty()) throw ProfileError("no Discord link", 0, false, "discord_token");
+    return api.PickTitle(token, code);
+}
+
+std::string TitleErrorCode(const std::exception& error)
+{
+    const auto* profile = dynamic_cast<const ProfileError*>(&error);
+    if (!profile) return "unavailable";
+    if (!profile->Code().empty()) return profile->Code();
+    return profile->Status() == 404 ? "no_site" : "unavailable";
 }
 
 void ForgetProfileSession(const std::filesystem::path& file)

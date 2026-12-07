@@ -45,6 +45,18 @@ struct ListedSet
     int game = 0;            // the game their game plays, or last played; 0 when it doesn't say
 };
 
+// A season reward level on mariostrikers.gg (servers from 1.3.28): `number`
+// 0 ("Unranked") during the placement matches, then 1 (Bronze) to 7
+// (Strikers Titan), with the `wins` of the `required` ones it asks for.
+struct MarioStrikersSeasonReward
+{
+    std::int64_t number = 0;
+    std::string name;
+    std::int64_t wins = 0, required = 0;
+
+    bool operator==(const MarioStrikersSeasonReward&) const = default;
+};
+
 // A player's standing on mariostrikers.gg, the community's site for MSC's
 // rated play (servers from 1.3.8): their rank of the season and the title
 // they chose there (MSC's titles only). Discord players with a profile there only; empty
@@ -57,10 +69,12 @@ struct MarioStrikersStanding
     // The placement matches played of those a rank needs (servers from
     // 1.3.9); 0 needed once they are played.
     std::int64_t placement_played = 0, placement_required = 0;
+    std::optional<MarioStrikersSeasonReward> season_reward;
     std::string title;       // in capitals, "TOURNAMENT WINNER"
     std::string title_style; // its look on the site: "free", "season", "special", ...
 
     bool Empty() const { return rank.empty() && title.empty(); }
+    bool operator==(const MarioStrikersStanding&) const = default;
     // The rank as shown: with the placement matches while they are played,
     // "Unranked (1/5)".
     std::string RankShown() const;
@@ -92,6 +106,24 @@ struct OwnStanding
 // How mariostrikers.gg shows a title of a look (title_style): its colour and
 // the glow about it (0xRRGGBB; no glow for none), as the site's
 // player-popup.css. An unknown look is the plain one, grey.
+// The titles a Discord player can pick on mariostrikers.gg in Recharged
+// (servers from 1.3.28): MSC's, the Free Titles and those they won, in the
+// site's order.
+struct MarioStrikersTitle
+{
+    std::string code;        // what PickTitle sends
+    std::string title;       // in capitals
+    std::string title_style; // its look (TitleLookOf)
+};
+struct MarioStrikersTitles
+{
+    std::string selected; // the code of the title shown; empty for none
+    // While a moderator's title of shame keeps the player from picking (ISO
+    // 8601, UTC); empty otherwise.
+    std::string locked_until;
+    std::vector<MarioStrikersTitle> titles;
+};
+
 struct MarioStrikersTitleLook
 {
     std::uint32_t colour = 0xB6B6B6;
@@ -684,15 +716,18 @@ struct ReadyAnswer
 class ProfileError : public std::runtime_error
 {
 public:
-    ProfileError(const std::string& message, long status, bool cancelled = false)
-        : std::runtime_error(message), status_(status), cancelled_(cancelled) {}
+    ProfileError(const std::string& message, long status, bool cancelled = false, std::string code = {})
+        : std::runtime_error(message), status_(status), cancelled_(cancelled), code_(std::move(code)) {}
     long Status() const { return status_; }
-    bool SignedOut() const { return status_ == 401; }
+    bool SignedOut() const { return status_ == 401 && code_.empty(); }
     bool Cancelled() const { return cancelled_; }
+    // The server's word for why, where it gives one ("locked", ...).
+    const std::string& Code() const { return code_; }
 
 private:
     long status_;
     bool cancelled_;
+    std::string code_;
 };
 
 class ProfileService
@@ -868,6 +903,14 @@ public:
     // WfcStanding, and its RANKED ticket once the server's site answered for
     // the player (none before, and from servers before 1.3.17).
     OwnStanding WfcOwnStanding(unsigned profile_id);
+    // The titles the signed-in Discord player can pick on mariostrikers.gg,
+    // and their pick of `code` (empty for none) with their Discord access
+    // token, which goes to the site with that one request: their standing
+    // with it (servers from 1.3.28). A refusal's ProfileError::Code says why:
+    // "discord_token" (Discord does not take the token), "locked" (a title of
+    // shame), "not_available", "no_profile", "no_site", "unavailable".
+    MarioStrikersTitles Titles();
+    std::optional<MarioStrikersStanding> PickTitle(const std::string& discord_access_token, const std::string& code);
     ReadyAnswer Ready(std::int64_t match, std::int64_t profile_id, const std::string& rules_hash);
     ProfileMatch Report(std::int64_t match, const std::vector<MatchGame>& games);
     // The player gives the set up while it plays: the games played to the end
@@ -944,4 +987,19 @@ std::filesystem::path DiscordLinkFile(const std::filesystem::path& data_folder, 
 std::optional<SavedDiscordLink> LoadDiscordLink(const std::filesystem::path& file);
 // Readable by this user only, as the session; ForgetProfileSession removes it.
 void SaveDiscordLink(const std::filesystem::path& file, const SavedDiscordLink& link);
+// A Discord access token of the player's, from the link kept in `file` for
+// `api`'s server: its refresh token traded through the server, the new one
+// kept in its place. Empty without a link for that server. The token is for
+// one request (a title pick); nobody else may trade the link meanwhile, as
+// Discord ends the old refresh token.
+std::string FreshDiscordAccessToken(ProfileService& api, const std::filesystem::path& file);
+// Picks the title `code` (empty for none) with a Discord access token from
+// the link in `discord_link` (FreshDiscordAccessToken): the player's standing
+// with it. Without a link, a ProfileError whose code is "discord_token".
+std::optional<MarioStrikersStanding> PickTitleLinked(ProfileService& api, const std::filesystem::path& discord_link,
+                                                     const std::string& code);
+// Why the titles or a pick did not come: the server's code ("locked",
+// "discord_token", ... ; ProfileError::Code), "no_site" from a server without
+// titles, "unavailable" for anything else.
+std::string TitleErrorCode(const std::exception& error);
 } // namespace mscharged::platform

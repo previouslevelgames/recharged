@@ -94,6 +94,7 @@ OnlinePanelStanding StandingOf(const platform::MarioStrikersStanding& standing)
                                   : T("menus.player.mariostrikers", {{"rank", standing.RankShown()}});
     shown.title = standing.title;
     if (!shown.title.empty()) shown.title_look = platform::TitleLookOf(standing.title_style);
+    shown.site = standing;
     return shown;
 }
 

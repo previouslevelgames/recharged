@@ -388,7 +388,27 @@
     "unranked": "Unranked",
     "friends": "FRIENDS",
     "no_friends": "No friends yet: send a friend request from a player's page.",
-    "ranked": "Ranked"
+    "ranked": "Ranked",
+    "title_row": "Title",
+    "one_v_one": "1V1",
+    "elo": "{{elo}} ELO",
+    "placement": "{{played}}/{{required}} MATCHES PLAYED",
+    "season_reward_level": "SEASON REWARD LEVEL",
+    "season_wins": "{{wins}}/{{required}} WINS",
+    "title_about": "Your title on mariostrikers.gg: it shows in Recharged, on the site and on Discord."
+  },
+  "titles": {
+    "title": "TITLE",
+    "none": "No title",
+    "current": "CURRENT",
+    "picking": "Changing your title...",
+    "locked_until": "A moderator's title keeps yours until {{date}}.",
+    "discord_again": "Sign in with Discord again in the launcher to change your title.",
+    "locked": "A moderator's title keeps yours for now.",
+    "no_profile": "mariostrikers.gg has no profile for your Discord yet.",
+    "not_available": "You can't pick that title.",
+    "no_site": "This server can't change titles.",
+    "unavailable": "mariostrikers.gg doesn't answer now. Try again shortly."
   },
   "players": {
     "no_profile": "Online needs a player profile: the launcher's Player profile page makes one.",

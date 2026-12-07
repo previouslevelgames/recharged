@@ -1,5 +1,7 @@
 #include "overlay/ranks.h"
 
+#include "bootstrap/texts.h"
+
 #include <array>
 #include <cctype>
 #include <string>
@@ -38,7 +40,34 @@ int RankCell(std::string_view rank, std::string_view tier)
 
 int SeasonRewardCell(int level)
 {
+    if (level == 0) return 0;
     return level >= 1 && level <= kSeasonRewardCells ? kRankCells + level - 1 : -1;
+}
+
+std::string RankBoxText(const platform::MarioStrikersStanding& standing)
+{
+    if (standing.placement_required <= 0) return texts::Upper(standing.rank);
+    return texts::T("menus.profile.placement", {{"played", std::to_string(standing.placement_played)},
+                                                 {"required", std::to_string(standing.placement_required)}});
+}
+
+std::string SeasonRewardCount(const platform::MarioStrikersStanding& standing)
+{
+    const auto& reward = standing.season_reward;
+    if (!reward) return {};
+    if (reward->number == 0 && standing.placement_required > 0) return RankBoxText(standing);
+    return texts::T("menus.profile.season_wins",
+                    {{"wins", std::to_string(reward->wins)}, {"required", std::to_string(reward->required)}});
+}
+
+const char* TitleErrorText(std::string_view code)
+{
+    if (code == "discord_token" || code == "discord_application") return texts::T("menus.titles.discord_again");
+    if (code == "locked") return texts::T("menus.titles.locked");
+    if (code == "no_profile") return texts::T("menus.titles.no_profile");
+    if (code == "not_available") return texts::T("menus.titles.not_available");
+    if (code == "no_site") return texts::T("menus.titles.no_site");
+    return texts::T("menus.titles.unavailable");
 }
 
 RankUv RankCellUv(int cell)
