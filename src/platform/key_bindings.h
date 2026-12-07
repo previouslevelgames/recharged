@@ -25,15 +25,27 @@ inline constexpr KeyInput kMouseKeyBase = SDL_SCANCODE_COUNT;
 KeyInput MouseKeyInput(Uint8 button);
 // The mouse button (SDL_BUTTON_*) of `input`, or 0 for a key.
 Uint8 MouseButtonOf(KeyInput input);
-// "Return", "Mouse 4"; "" for kKeyNone or an unknown input.
+// "Return", "Mouse 4"; "" for kKeyNone or an unknown input. SDL's names of
+// the key positions on a US keyboard: what the settings file stores, so it
+// works with every keyboard layout.
 std::string KeyInputName(KeyInput input);
+// The name of `input` as the player's keyboard layout shows it, for display
+// (issue #225): a key that types a letter, digit or sign shows that character
+// (a letter its capital), so on a German keyboard the key stored as "Z" shows
+// "Y" and the one stored as ";" shows "Ö". Other keys and the mouse buttons
+// keep their names; "" when KeyInputName is "".
+std::string KeyInputLabel(KeyInput input);
+// KeyInputLabel's rule for a key whose layout types `key` alone and `shifted`
+// with Shift (SDL keycodes): the character when it is one the fonts draw (the
+// shifted one when that is the same letter's capital), else KeyInputName.
+std::string LayoutKeyLabel(KeyInput input, SDL_Keycode key, SDL_Keycode shifted);
 
 // One or two inputs per keyboard & mouse action; kKeyNone = unused.
 using KeyBinding = std::array<KeyInput, 2>;
 using KeyBindings = std::array<KeyBinding, KeyActionCount>;
 
-// "Return | Mouse 4" (SDL key names, or mouse button names). Unknown names
-// are left out.
+// "Return | Mouse 4" (KeyInputName's names, or mouse button names). Unknown
+// names are left out.
 KeyBinding ParseKeyBinding(std::string_view text);
 // Whether an action of `bindings` takes `input`.
 bool BindsInput(const KeyBindings& bindings, KeyInput input);
@@ -79,8 +91,9 @@ Hotkey ParseHotkey(std::string_view text);
 Hotkeys ParseHotkeys(const std::array<std::string, HotkeyCount>& names);
 // The [hotkeys] text of a hotkey ("Alt+Return"), or "none".
 std::string HotkeyName(const Hotkey& hotkey);
-// The keys of a hotkey as a keyboard shows them, in the order they are held:
-// "Alt", "Enter" ("Option", "Return" on a Mac); none when it is unused.
+// The keys of a hotkey as a keyboard shows them (its layout's names,
+// KeyInputLabel), in the order they are held: "Alt", "Enter" ("Option",
+// "Return" on a Mac); none when it is unused.
 std::vector<std::string> HotkeyKeys(const Hotkey& hotkey);
 // The same joined for text ("Alt+Enter"), or "" when it is unused.
 std::string HotkeyLabel(const Hotkey& hotkey);

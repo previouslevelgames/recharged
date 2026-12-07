@@ -278,6 +278,34 @@ void CustomKeysCycle() {
         Check(mscharged::platform::HotkeyKeys(standard[mscharged::HotkeyFullscreen]) == fullscreen
                   && mscharged::platform::HotkeyKeys({}).empty() && mscharged::platform::HotkeyLabel({}).empty(),
               "Hotkey labels");
+        // Shown names follow the keyboard layout (issue #225); the stored
+        // names stay the US positions. The dummy video driver's is the US one.
+        {
+            using mscharged::platform::KeyInputLabel;
+            using mscharged::platform::LayoutKeyLabel;
+            Check(LayoutKeyLabel(SDL_SCANCODE_Z, 'y', 'Y') == "Y" && LayoutKeyLabel(SDL_SCANCODE_Y, 'z', 'Z') == "Z"
+                      && LayoutKeyLabel(SDL_SCANCODE_SEMICOLON, 0xF6, 0xD6) == "\xC3\x96"
+                      && LayoutKeyLabel(SDL_SCANCODE_MINUS, 0xDF, '?') == "\xC3\x9F"
+                      && LayoutKeyLabel(SDL_SCANCODE_NONUSBACKSLASH, '<', '>') == "<"
+                      && LayoutKeyLabel(SDL_SCANCODE_LEFTBRACKET, 0xFC, 0xE8) == "\xC3\xBC"
+                      && LayoutKeyLabel(SDL_SCANCODE_APOSTROPHE, 'i', 0x130) == "\xC4\xB0"
+                      && LayoutKeyLabel(SDL_SCANCODE_I, 0x131, 'I') == "I"
+                      && LayoutKeyLabel(SDL_SCANCODE_1, '1', '!') == "1",
+                  "Layout key names (QWERTZ, Swiss, Turkish)");
+            Check(LayoutKeyLabel(SDL_SCANCODE_RETURN, SDLK_RETURN, SDLK_RETURN) == "Return"
+                      && LayoutKeyLabel(SDL_SCANCODE_F1, SDLK_F1, SDLK_F1) == "F1"
+                      && LayoutKeyLabel(SDL_SCANCODE_A, 0xFFFD, 0xFFFD) == "A"
+                      && LayoutKeyLabel(SDL_SCANCODE_A, 0x3061, 0x3061) == "A"
+                      && LayoutKeyLabel(SDL_SCANCODE_SPACE, ' ', ' ') == "Space"
+                      && LayoutKeyLabel(mscharged::platform::kKeyNone, 'a', 'A').empty()
+                      && LayoutKeyLabel(mscharged::platform::MouseKeyInput(SDL_BUTTON_X1), 'a', 'A') == "Mouse 4",
+                  "A key without a drawable character kept its name");
+            Check(KeyInputLabel(SDL_SCANCODE_Z) == "Z" && KeyInputLabel(SDL_SCANCODE_SEMICOLON) == ";"
+                      && KeyInputLabel(SDL_SCANCODE_RETURN) == "Return" && KeyInputLabel(SDL_SCANCODE_KP_1) == "Keypad 1"
+                      && KeyInputLabel(mscharged::platform::MouseKeyInput(SDL_BUTTON_MIDDLE)) == "Mouse Middle"
+                      && KeyInputLabel(mscharged::platform::kKeyNone).empty(),
+                  "US key names changed");
+        }
         // A key given to an action (the launcher's keyboard view, the game's
         // KEYS page): a hotkey's key and another action's only key are
         // refused; another action's second key moves.

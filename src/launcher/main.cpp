@@ -10958,7 +10958,7 @@ private:
         if (!input_capture_.Waits(InputCapture::Kind::Key)) return;
         const int action = input_capture_.action, slot = input_capture_.slot;
         input_capture_.Cancel();
-        const std::string name = platform::KeyInputName(code);
+        const std::string name = platform::KeyInputLabel(code);
         const auto assignment = platform::AssignKey(DraftBindings(), DraftHotkeys(), std::size_t(action), slot, code);
         switch (assignment.result)
         {
@@ -11155,7 +11155,7 @@ private:
                         if (slot == 1 && code == platform::kKeyNone && bindings[n][0] == platform::kKeyNone) break;
                         const bool waiting = input_capture_.WaitsFor(InputCapture::Kind::Key, int(n), slot);
                         const std::string label = waiting ? texts::T("settings.controls.keyboard.press_key")
-                            : code != platform::kKeyNone ? platform::KeyInputName(code) : "+";
+                            : code != platform::kKeyNone ? platform::KeyInputLabel(code) : "+";
                         if (slot) ImGui::SameLine(0, Dp(6));
                         ImGui::PushID(slot);
                         if (KeyCapButton("##key", label.c_str(), waiting))
