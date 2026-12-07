@@ -353,6 +353,12 @@ performance overlay shows the connection's round trip, the input delay and how
 far the prediction went (LAT, DLY and RB). The frame rate is held to 60 FPS in
 these matches (see Picture and sound).
 
+Before an online match, the game's CONNECTION QUALITY screen shows the
+round trip in ms beside its stars, and the stars rate it by how rollback plays
+it: four stars and a green number under 80 ms, three and yellow under 150 ms,
+two and orange under 250 ms, one and red above
+([#226](https://github.com/previouslevelgames/recharged/issues/226)).
+
 ## Discord status
 
 While the Discord app runs on the same computer, your Discord profile shows the
