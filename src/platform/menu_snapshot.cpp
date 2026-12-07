@@ -66,15 +66,44 @@ class cGame;
 extern cGame* g_pGame;
 
 namespace {
+// The game's text code at `text` (a '{', nlEscapeSequence): its length up to
+// its '}', 0 if there is none (the '{' is then text), and `shown`, what one
+// line shows for it: a space for {nbs} and {p} (a new line), the brace for
+// {{}, nothing (0) for a colour and the rest.
+std::size_t TextCode(const unsigned short* text, unsigned& shown)
+{
+    std::size_t end = 1;
+    while (end < 32 && text[end] && text[end] != '}') ++end;
+    if (text[end] != '}') return 0;
+    const auto is = [&](const char* word) {
+        const std::size_t length = std::strlen(word);
+        if (end - 1 != length) return false;
+        for (std::size_t k = 0; k < length; ++k)
+            if (text[1 + k] != static_cast<unsigned char>(word[k])) return false;
+        return true;
+    };
+    shown = is("nbs") || is("p") ? ' ' : is("{") ? '{' : 0;
+    return end + 1;
+}
+
 // The game's text (native UTF-16 of the basic plane) as UTF-8 in `out`,
 // cut at a whole character.
 void CopyUtf8(const unsigned short* text, char* out, std::size_t size)
 {
     std::size_t at = 0;
     for (std::size_t n = 0; text && text[n] && n < 256; ++n) {
-        const unsigned code = text[n];
+        unsigned code = text[n];
         char bytes[3];
         std::size_t count = 0;
+        if (code == '{') {
+            unsigned shown = 0;
+            if (const std::size_t length = TextCode(text + n, shown)) {
+                n += length - 1;
+                // One space where the game breaks the line, none at the start.
+                if (shown == 0 || (shown == ' ' && (at == 0 || out[at - 1] == ' '))) continue;
+                code = shown;
+            }
+        }
         if (code < 0x20) continue; // the game's line breaks and markers
         if (code < 0x80) bytes[count++] = char(code);
         else if (code < 0x800) {
@@ -90,6 +119,7 @@ void CopyUtf8(const unsigned short* text, char* out, std::size_t size)
         std::memcpy(out + at, bytes, count);
         at += count;
     }
+    while (at > 0 && out[at - 1] == ' ') --at;
     out[at] = '\0';
 }
 
