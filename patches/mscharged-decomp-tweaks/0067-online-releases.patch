@@ -72,10 +72,10 @@ index b361690..983574e 100644
  // Message IDs 16 and 17 are registered by this translation unit, but no
 diff --git a/include/mscharged_online_releases.h b/include/mscharged_online_releases.h
 new file mode 100644
-index 0000000..12f76fd
+index 0000000..fcab52c
 --- /dev/null
 +++ b/include/mscharged_online_releases.h
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,19 @@
 +#if defined(MSCHARGED_TWEAKS)
 +#ifndef MSCHARGED_ONLINE_RELEASES_H
 +#define MSCHARGED_ONLINE_RELEASES_H
@@ -87,9 +87,11 @@ index 0000000..12f76fd
 +// speak one protocol instead, this word; the online draft then picks the
 +// simulation profile they play by (include/mscharged_sim_profile.h). LAN
 +// keeps the original word. Raise the low half whenever the port's network
-+// protocol or a simulation profile changes, so games that would go out of
-+// sync never meet. It cannot be an original word (0x1B?3xxxx).
-+#define MSCHARGED_ONLINE_VERSION_WORD 0x52430001u
++// protocol or the way a match plays changes (a simulation profile, a fix of
++// the game's play), so games that would go out of sync never meet. It
++// cannot be an original word (0x1B?3xxxx). 2: the hit-switch fix (tweak
++// patch 0126).
++#define MSCHARGED_ONLINE_VERSION_WORD 0x52430002u
 +
 +#endif
 +#endif
