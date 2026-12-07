@@ -232,6 +232,33 @@ void TestTracks()
           "Not to a build that followed another pull request");
     update = FindUpdate(test69, UpdateChannel::Release, released);
     Check(update && update->tag == "v1.0.11", "The release channel ignores test builds");
+
+    // 2026-12-06: feature pull requests #207 and #208 had test builds of 1.2.4
+    // (main's version) when release 1.2.4 came out from the release pull
+    // request. A switch to #207 installed its build, whose start check then
+    // took the later release of "its" version as an update and installed it.
+    const std::string features = "["
+        + Release("v1.2.4", false, "2026-12-06T09:48:24Z", "1.2.4+g82e3adb19c23") + ","
+        + Release("test-pr208-f236bd634f6a", true, "2026-12-05T13:40:21Z", "1.2.4+gf236bd634f6a") + ","
+        + Release("test-pr207-6d6f6a007f73", true, "2026-12-05T13:33:24Z", "1.2.4+g6d6f6a007f73") + ","
+        + Release("v1.2.5", false, "2026-12-07T09:00:00Z", "1.2.5+g999999999999") + "]";
+    const auto open = ParseReleases(platform::ParseJson(features));
+    const BuildIdentity test207 = Build(BuildOrigin::Test, "1.2.4+g6d6f6a007f73", 1796474210, 207);
+    Check(!FindUpdate(test207, UpdateChannel::Test, open, 207) && !FindUpdate(test207, UpdateChannel::Test, open),
+          "An open pull request's test build is not replaced by a release, of its version or a higher one");
+    update = FindUpdate(Build(BuildOrigin::Release, "1.2.4+g82e3adb19c23", 1796550000), UpdateChannel::Test, open, 207);
+    Check(update && update->tag == "test-pr207-6d6f6a007f73", "Release 1.2.4 switches to the older 1.2.4 test build");
+    update = FindUpdate(test207, UpdateChannel::Test, open, 208);
+    Check(update && update->tag == "test-pr208-f236bd634f6a", "A test build switches to another chosen pull request");
+    update = FindUpdate(test207, UpdateChannel::Release, open);
+    Check(update && update->tag == "v1.2.5", "Release takes the test build back to the newest release");
+    // #207 merged: its test builds are gone, the newest release follows.
+    const auto closed = ParseReleases(platform::ParseJson("["
+        + Release("v1.2.4", false, "2026-12-06T09:48:24Z", "1.2.4+g82e3adb19c23") + ","
+        + Release("test-pr208-f236bd634f6a", true, "2026-12-05T13:40:21Z", "1.2.4+gf236bd634f6a") + "]"));
+    update = FindUpdate(test207, UpdateChannel::Test, closed, 207);
+    Check(update && update->tag == "v1.2.4" && ClassifyOffer(test207, *update) == OfferKind::Update,
+          "Once its pull request is closed, a test build moves on to the release");
 }
 
 // Enforced updates: a release plays online only while it is the newest
@@ -657,6 +684,56 @@ void TestInstall(const fs::path& fixtures, const fs::path& work)
         Check(Tree(root) == staged, "The unpacked package is back in its folder");
         Check(Tree(UpdateFolder(base) / "previous-1").empty(), "No previous files are left behind");
     }
+
+#ifndef _WIN32
+    // A failure half way whose move back fails too (a file in the way, as an
+    // antivirus lock on Windows): the old file stays among the previous ones,
+    // and the next start completes the update instead of deleting it.
+    {
+        const fs::path base = InstalledCopy(fixtures, work, "rollback-incomplete");
+        const fs::path root = UnpackPackage(fixtures / archive, UpdateFolder(base) / "staged-1");
+        const fs::path previous = UpdateFolder(base) / "previous-1";
+        std::string first;
+        int moves = 0;
+        bool incomplete = false;
+        Check(Throws([&] {
+                  ReplacePackage(base, root, previous,
+                                 [&](const std::string& relative) {
+                                     // The first file both packages have (its move back can be blocked).
+                                     if (first.empty() && fs::exists(root / relative) && fs::exists(base / relative))
+                                         first = relative;
+                                     if (++moves == 4)
+                                     {
+                                         // Blocks moving the first new file back, and so the old one too.
+                                         std::ofstream(root / first) << "in the way";
+                                         throw std::runtime_error("disk full");
+                                     }
+                                 },
+                                 &incomplete);
+              }),
+              "A failing move fails the replacement");
+        Check(incomplete, "A failed move back is reported");
+        Check(fs::exists(previous / first), "The old file stays among the previous ones");
+        // InstallStagedPackage keeps its marker then; the lock goes away by the next start.
+        std::ofstream(UpdateFolder(base) / "replacing") << "staged-1/" << root.filename().generic_string()
+                                                        << "\nprevious-1\n";
+        fs::remove(root / first);
+        Check(FinishUpdates(base) == "1.0.9+gaaaaaaaaaaaa", "The next start completes the update");
+        Check(Read(base / "recharged") == "new launcher\n" && Read(base / "docs/NEW.md") == "only in the new package\n"
+                  && !fs::exists(base / "docs/OLD.md")
+                  && ReadPackageManifest(base / kPackageManifest).version == "1.0.10+gbbbbbbbbbbbb",
+              "The completed update has every new file");
+    }
+
+    // A half done replacement that cannot be finished yet is not silent.
+    {
+        const fs::path base = InstalledCopy(fixtures, work, "finish-failing");
+        fs::create_directories(UpdateFolder(base));
+        std::ofstream(UpdateFolder(base) / "replacing") << "../outside\nprevious-1\n";
+        Check(Throws([&] { FinishUpdates(base); }), "An unfinishable replacement is reported");
+        Check(fs::exists(UpdateFolder(base) / "replacing"), "Its marker stays for the next start");
+    }
+#endif
 
     // An interrupted replacement (the launcher was killed) is completed at the next start.
     {

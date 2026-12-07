@@ -2,14 +2,15 @@
 
 Ready-made packages for Windows, Linux, Steam Deck, macOS, iPhone and iPad.
 You do not need to build anything. On a Steam Deck, follow the
-[Steam Deck guide](STEAM_DECK.md) instead, and on an iPhone or iPad the
+[Steam Deck guide](STEAM_DECK.md) instead, on a Nintendo Switch with custom
+firmware the [Switch guide](SWITCH.md), and on an iPhone or iPad the
 [iPhone and iPad guide](IOS.md).
 
 > **The packages contain no game files.** You need your own copy of
-> **Mario Strikers Charged** as an `.iso`, `.rvz` or `.wbfs` disc image: the
-> USA version (game ID `R4QE01`, revision 1) or the European version (game ID
-> `R4QP01`, revision 1 or 2). Other regions do not work yet, and renaming a
-> file does not change that. An image patched for Wiimmfi plays too.
+> **Mario Strikers Charged** as an `.iso`, `.rvz` or `.wbfs` disc image: USA
+> (game ID `R4QE01`, revision 1), Europe (`R4QP01`, revision 1 or 2), Japan
+> (`R4QJ01`) or Korea (`R4QK01`). Renaming a file does not make another game
+> work. An image patched for Wiimmfi plays too.
 
 ## 1. Download
 
@@ -22,6 +23,7 @@ and download the package for your system:
 | Linux, x86_64 | `recharged-<version>-linux-x86_64.tar.gz` |
 | Steam Deck, SteamOS 3.7+ | `recharged-<version>-steamdeck-x86_64.tar.gz` |
 | macOS 15+, Apple Silicon or Intel | `recharged-<version>-macos-universal.dmg` |
+| Nintendo Switch, homebrew ([guide](SWITCH.md)) | `recharged-<version>-switch-aarch64.zip` |
 | iPhone, iPad, iOS 18+ ([guide](IOS.md)) | `recharged-<version>-ios-arm64.ipa` |
 
 `SHA256SUMS` on the release page lists the checksums.

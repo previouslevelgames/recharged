@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <fstream>
 #include <set>
 #include <stdexcept>
@@ -133,6 +134,59 @@ bool IsReplacementImageName(std::string_view filename)
         && std::all_of(stem.begin() + std::ptrdiff_t(mip + 4), stem.end(), [](char c) { return c >= '0' && c <= '9'; }))
         return false;
     return true;
+}
+
+std::optional<ReplacementName> ParseReplacementName(std::string_view filename)
+{
+    // As Aurora's parse_replacement_filename: tex1_<w>x<h>[_m]_<hash>[_<palette
+    // hash>]_<format>[_arb], .png or .dds in any case.
+    if (!EndsWithNoCase(filename, ".png") && !EndsWithNoCase(filename, ".dds")) return std::nullopt;
+    const auto stem = filename.substr(0, filename.size() - 4);
+    std::vector<std::string_view> parts;
+    for (std::size_t start = 0;;)
+    {
+        const auto end = stem.find('_', start);
+        parts.push_back(stem.substr(start, end == std::string_view::npos ? std::string_view::npos : end - start));
+        if (end == std::string_view::npos) break;
+        start = end + 1;
+    }
+    if (parts.size() < 4 || parts.size() > 6 || parts[0] != "tex1") return std::nullopt;
+    const auto number = [](std::string_view text, std::uint32_t& value) {
+        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+        return !text.empty() && error == std::errc{} && end == text.data() + text.size();
+    };
+    const auto hex = [](std::string_view text, std::uint64_t& value) {
+        value = 0;
+        for (const char c : text)
+        {
+            const int digit = c >= '0' && c <= '9' ? c - '0'
+                            : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                            : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+            if (digit < 0) return false;
+            value = value << 4 | std::uint64_t(digit);
+        }
+        return !text.empty();
+    };
+    ReplacementName name;
+    const auto x = parts[1].find('x');
+    if (x == std::string_view::npos || !number(parts[1].substr(0, x), name.width)
+        || !number(parts[1].substr(x + 1), name.height))
+        return std::nullopt;
+    std::size_t index = parts[2] == "m" ? 3 : 2;
+    std::size_t remaining = parts.size() - index;
+    if (remaining != 2 && remaining != 3) return std::nullopt;
+    if (parts[index] == "$" || !hex(parts[index], name.hash)) return std::nullopt;
+    auto format = parts.back();
+    if (format == "arb")
+    {
+        format = parts[parts.size() - 2];
+        --remaining;
+    }
+    if (!number(format, name.format)) return std::nullopt;
+    name.palette = remaining == 3;
+    std::uint64_t palette_hash = 0;
+    if (name.palette && parts[index + 1] != "$" && !hex(parts[index + 1], palette_hash)) return std::nullopt;
+    return name;
 }
 
 std::vector<TexturePack> FindTexturePacks(const fs::path& folder)

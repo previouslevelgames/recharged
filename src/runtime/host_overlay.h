@@ -1,6 +1,9 @@
 #pragma once
 
 #include "runtime/fps_overlay_layout.h"
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+#include "ui/rui_kit.h"
+#endif
 #include "platform/system_usage.h"
 
 #include <array>
@@ -15,14 +18,15 @@ struct ImFont;
 
 namespace mscharged::runtime {
 
+class HostMenus;
 class TouchControls;
 
 // What the host draws over the presented picture, in windowed and fullscreen
 // mode: the performance overlay (display.fps_overlay: FPS | GPU % | CPU %, then
 // in network sessions LAT (round trip, ms) and in network matches with rollback
-// DLY (input delay, ms) | RB (rollback frames)) and short messages, such as what a display hotkey changed. Host
-// presentation only; the game never sees it. Use it on the presentation owner
-// thread, between game frames.
+// DLY (input delay, ms) | RB (rollback frames)), short messages, such as what a display hotkey changed, and
+// Recharged's menus. Host presentation only; the game never sees it. Use it on the presentation owner thread,
+// between game frames.
 class HostOverlay {
 public:
     using Clock = std::chrono::steady_clock;
@@ -37,6 +41,8 @@ public:
 
     // A new measurement, in frames per second.
     void SetRate(double rate);
+    // The performance numbers in `corner`, or none (the game's Settings switch them).
+    void SetPerformance(std::optional<OverlayCorner> corner);
     // The network numbers: none outside network sessions (LAT, DLY and RB
     // hidden), a latency alone in one, all three in a match with rollback.
     struct Network {
@@ -51,13 +57,145 @@ public:
     void SetTouchControls(const TouchControls* controls) { touch_ = controls; }
     // Shows `text` for a moment, replacing the message shown before.
     void ShowMessage(std::string text, Clock::time_point now);
+    // A lasting hint in the top-left corner (the menus' key while the game is
+    // in its menus): its keys as keycaps, then `text`. Hidden while the menus
+    // show; messages show below it. None hides it. With `until` it shows until
+    // then, fades out and is gone.
+    struct Hint {
+        std::vector<std::string> keys;
+        std::string text;
+        std::optional<Clock::time_point> until;
+        bool operator==(const Hint&) const = default;
+    };
+    void SetHint(std::optional<Hint> hint);
+    // A lasting status in the bottom-right corner (a request that waits for
+    // its answer): a small gold title above its text, on a plate in the
+    // menus' look; above the performance numbers when they share the corner.
+    // With `action`, a button under them (its label; `hint` beside it), which
+    // the host makes clickable (StatusActionArea). Hidden while the menus
+    // show. None hides it.
+    struct Status {
+        std::string title;
+        std::string text;
+        std::string action; // the button's label, or empty for none
+        std::string hint;   // small, beside the button
+        bool operator==(const Status&) const = default;
+    };
+    void SetStatus(std::optional<Status> status);
+    // The mouse (or on the main menu its player's hand) is over the status's
+    // button: it lights up.
+    void SetStatusHover(bool hover);
+    // Where the status's button was drawn last, in surface pixels (left, top,
+    // right, bottom); none while it is not shown.
+    std::optional<std::array<float, 4>> StatusActionArea() const { return statusAction_; }
+    // The community's Discord server on the game's main menu: Discord's logo
+    // on a round badge in the picture's bottom-right (where the menu's BACK
+    // is on the left; a status stands above it). Under the mouse it lights up
+    // and a plate beside it says what it is: `title` small and gold above
+    // `text`, `hint` small under them. The host makes it clickable
+    // (CommunityArea). It fades in; hidden while the menus show. None hides
+    // it.
+    struct Community {
+        std::string text; // shown while the badge is lit
+        bool operator==(const Community&) const = default;
+    };
+    void SetCommunity(std::optional<Community> community, Clock::time_point now);
+    // The main menu's player points at the badge: it lights up and its plate
+    // shows.
+    void SetCommunityHover(bool hover);
+    // Where the badge was drawn last, in surface pixels (left, top, right,
+    // bottom); none while it is not shown.
+    std::optional<std::array<float, 4>> CommunityArea() const { return communityArea_; }
+    // A live replay that catches up with its match: a screen over the whole
+    // picture (the match draws nothing behind it) with a gold title, the
+    // score, how far it got and when it is live, and a bar for that. Over it
+    // only messages and the performance numbers. None hides it.
+    struct CatchUp {
+        std::string title;
+        std::string score;    // empty: not known yet
+        std::string progress; // how far it got, when it is live
+        int percent = 0;      // of the way to the live match, 0..100
+        bool operator==(const CatchUp&) const = default;
+    };
+    void SetCatchUp(std::optional<CatchUp> catchUp);
+    // A watched match's players and how far its set is: a bar at the bottom,
+    // each side's flag and name in the middle of its half, the games each
+    // side won between them and above them which game of how many it is.
+    // Hidden while the menus or the catch-up screen show. None hides it.
+    struct Scorebug {
+        struct Side {
+            std::string name;
+            std::string country; // two capital letters, or empty
+            int wins = 0;
+            bool operator==(const Side&) const = default;
+        };
+        Side home, away;
+        bool set = false;    // a set of more games: the games won and the caption show
+        std::string caption; // which game of how many
+        bool operator==(const Scorebug&) const = default;
+    };
+    void SetScorebug(std::optional<Scorebug> scorebug);
+    // A watched match between its games and after its last: a screen over the
+    // whole picture (the finished game stands, or the next loads, behind it).
+    // At the top its title, both players with their flags and in a set the
+    // games each has won; under them pages in turn: the last game's score
+    // with its captains, its stats side by side, and the set's games. With
+    // `motion` each page's parts fly in. Over it only messages and the
+    // performance numbers. None hides it.
+    struct Results {
+        struct Side {
+            std::string name;    // the player, else the captain
+            std::string country; // two capital letters, or empty
+            std::string captain; // the last game's captain, or empty
+            int goals = 0;       // in the last game
+            int wins = 0;        // games won in the set
+            bool operator==(const Side&) const = default;
+        };
+        Side home, away;
+        bool set = false;      // a set of more games: the games won show
+        bool score = true;     // the last game's score; false before a set's first game
+        std::string upcoming;  // without a score: the game to come, large on its page
+        std::string title;     // gold, at the top
+        std::string headline;  // under the players: the set's winner, or empty
+        std::string status;    // at the bottom: what comes next
+        std::string score_title; // the score page's
+        struct Row {
+            std::string label;
+            int home = 0, away = 0;
+            bool percent = false;
+            bool operator==(const Row&) const = default;
+        };
+        std::string stats_title;
+        std::vector<Row> stats; // the stats page; none: no such page
+        struct Game {
+            std::string label;  // which game
+            int home = 0, away = 0;
+            bool operator==(const Game&) const = default;
+        };
+        std::string set_title;
+        std::vector<Game> games; // the set's page; none: no such page
+        bool motion = true;
+        Clock::time_point since{}; // when it came up: its pages turn from then
+        bool operator==(const Results&) const = default;
+    };
+    void SetResults(std::optional<Results> results);
+    // The flags' atlas (overlay/flags.h) for the scorebug; without it a
+    // country shows as its letters.
+    void SetFlagAtlas(void* texture) { flagAtlas_ = texture; }
+    // Recharged's menus, drawn while shown under the performance numbers and
+    // messages; null for none.
+    void SetMenus(HostMenus* menus);
     // Rebuild only when a displayed value, the message's fade or the window's
-    // pixel size changes. Unknown measurements show N/A, including during the
-    // first sample window.
+    // pixel size changes, and every call while the menus show. Unknown
+    // measurements show N/A, including during the first sample window.
     void Update(std::uint32_t surface_width, std::uint32_t surface_height, Clock::time_point now);
 
 private:
-    void BuildFonts(float size);
+    void BuildFonts(float size, float menuScale);
+    void DrawCatchUp(const CatchUp& catchUp, std::uint32_t surface_width, std::uint32_t surface_height, float size);
+    void DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_width, std::uint32_t surface_height, float size);
+    void DrawResults(const Results& results, std::uint32_t surface_width, std::uint32_t surface_height, float size,
+                     Clock::time_point now);
 
     std::optional<OverlayCorner> performance_;
     std::optional<platform::SystemUsageMonitor> usage_;
@@ -65,6 +203,24 @@ private:
     std::optional<int> value_;
     Network network_;
     std::string message_;
+    std::optional<Hint> hint_, shownHint_;
+    std::optional<Status> status_, shownStatus_;
+    bool statusHover_ = false, shownStatusHover_ = false;
+    std::optional<std::array<float, 4>> statusAction_;
+    std::optional<Community> community_, shownCommunity_;
+    Clock::time_point communitySince_{};
+    bool communityHover_ = false, shownCommunityHover_ = false;
+    int shownCommunityOpacity_ = 0;
+    int shownHintOpacity_ = 0;
+    std::array<float, 4> shownPicture_{};
+    std::optional<std::array<float, 4>> communityArea_;
+    std::optional<CatchUp> catchUp_, shownCatchUp_;
+    std::optional<Scorebug> scorebug_, shownScorebug_;
+    std::optional<Results> results_, shownResults_;
+    int shownResultsPage_ = -1;
+    void* flagAtlas_ = nullptr, *shownFlagAtlas_ = nullptr;
+    HostMenus* menus_ = nullptr;
+    bool shownMenus_ = false;
     Clock::time_point messageShown_{};
     std::array<std::optional<int>, kMaxPerformanceMetrics> shownValues_{};
     std::size_t shownCount_ = 0;
@@ -74,11 +230,23 @@ private:
     std::uint32_t shownWidth_ = 0;
     std::uint32_t shownHeight_ = 0;
     float builtSize_ = 0.0f;
+    float builtMenuScale_ = 0.0f;
     const TouchControls* touch_ = nullptr;
     std::uint64_t shownTouch_ = 0;
     ImFont* number_ = nullptr;
     ImFont* label_ = nullptr;
     ImFont* messageFont_ = nullptr;
+    ImFont* catchUpFont_ = nullptr; // the catch-up screen's score
+    ImFont* scorebugName_ = nullptr;   // the scorebug's names
+    ImFont* scorebugNumber_ = nullptr; // and its games won (bold)
+    ImFont* resultsName_ = nullptr;    // the results screen's names
+    ImFont* resultsRow_ = nullptr;     // its captains and stats' labels
+    ImFont* resultsNumber_ = nullptr;  // its games won and stats (bold)
+    ImFont* resultsScore_ = nullptr;   // its score (bold, large)
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    // Recharged's menus' (bold): their title, plates, rows and small lines.
+    ui::Fonts menuFonts_{};
+#endif
 };
 
 } // namespace mscharged::runtime

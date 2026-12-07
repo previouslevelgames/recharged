@@ -5,11 +5,15 @@
 #endif
 #include "platform/presence_snapshot.h"
 
+#include "Game/FE/feManager.h"
 #include "Game/Game.h"
 #include "Game/GameInfo.h"
 #include "Game/GameSceneManager.h"
 #include "Game/Sys/clock.h"
 #include "Game/Team.h"
+#include "NL/nlTask.h"
+
+extern "C" bool mscharged_competitive_set_game(void); // competitive_match.cpp
 
 extern "C" __attribute__((visibility("default"))) bool charged_presence_snapshot(ChargedPresenceSnapshot* snapshot,
                                                                                  unsigned size)
@@ -45,13 +49,18 @@ extern "C" __attribute__((visibility("default"))) bool charged_presence_snapshot
             }
         }
         s.online = info->mIsOnlineMode;
-        s.ranked = info->mIsOnlineMode && info->mOnlineRankedMatch;
+        // A Recharged set's games meet in RANKED but are unranked, as their
+        // reports say (online_match_snapshot.cpp).
+        s.ranked = info->mIsOnlineMode && info->mOnlineRankedMatch && !mscharged_competitive_set_game();
         s.strikers101 = info->mIsInStrikers101Mode != 0;
     }
+
+    if (const nlTaskManager* tasks = nlTaskManager::m_pInstance) s.task_state = tasks->mCurrentState;
 
     if (cGame* game = g_pGame)
     {
         s.in_match = 1;
+        s.match_menu = FrontEnd::m_bInPauseMenuState;
         s.game_state = game->m_eGameState;
         s.game_duration = game->m_fGameDuration;
         if (game->m_pGameClock) s.game_time = game->m_pGameClock->m_fTimer;

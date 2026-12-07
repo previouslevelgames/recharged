@@ -130,6 +130,8 @@ static int so_configure_native_socket(so_sys_socket sock, int type)
     if (result == SO_SUCCESS && type == SO_SOCK_DGRAM
         && setsockopt(sock, SOL_SOCKET, SO_BROADCAST, (const char*)&enable, sizeof(enable)) < 0)
         result = so_last_error();
+    if (result == SO_SUCCESS && type == SO_SOCK_DGRAM)
+        so_sys_ignore_datagram_icmp(sock);
     if (result != SO_SUCCESS)
         so_sys_close(sock);
     return result;

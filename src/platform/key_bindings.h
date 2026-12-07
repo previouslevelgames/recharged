@@ -54,11 +54,13 @@ SDL_Keymod HotkeyModifiers(SDL_Keymod mod);
 
 // The host's hotkeys ([hotkeys], kHotkeys order): a screenshot, the match HUD
 // (No HUD, issue #58), the stretched picture and the 3D resolution up and down
-// (issue #91), and fullscreen or a window (issue #77). They work whoever
+// (issue #91), fullscreen or a window (issue #77), and the game's overlay on
+// its Online and Game options tabs. They work whoever
 // plays; no keyboard & mouse action takes a hotkey's key pressed alone.
 struct Hotkeys {
     std::array<Hotkey, HotkeyCount> keys{{{SDL_SCANCODE_P}, {SDL_SCANCODE_H}, {SDL_SCANCODE_F}, {SDL_SCANCODE_PAGEUP},
-                                          {SDL_SCANCODE_PAGEDOWN}, {SDL_SCANCODE_RETURN, SDL_KMOD_ALT}}};
+                                          {SDL_SCANCODE_PAGEDOWN}, {SDL_SCANCODE_RETURN, SDL_KMOD_ALT},
+                                          {SDL_SCANCODE_F1}, {SDL_SCANCODE_F2}}};
     const Hotkey& operator[](HotkeyIndex hotkey) const { return keys[hotkey]; }
     Hotkey& operator[](HotkeyIndex hotkey) { return keys[hotkey]; }
     // The hotkey that `input` pressed alone is, or HotkeyCount.
@@ -87,4 +89,18 @@ std::string HotkeyLabel(const Hotkey& hotkey);
 // its default keys (also without the hotkeys).
 KeyBindings ParseKeyBindings(const std::array<std::string, KeyActionCount>& texts, const Hotkeys& hotkeys);
 KeyBindings DefaultKeyBindings();
+
+// A key or mouse button given to slot `slot` (0 or 1) of `action` (the
+// launcher's keyboard view and the game's KEYS page): it leaves another action
+// that has it, unless it is that action's only key; a hotkey's key pressed
+// alone is refused. A first slot left empty takes the second key.
+struct KeyAssignment {
+    enum Result { Unchanged, Set, Moved, IsHotkey, OnlyKey, Unknown };
+    Result result = Unchanged;
+    KeyBindings bindings{};              // after it (as given unless Set or Moved)
+    std::size_t other = KeyActionCount;  // Moved: the action it left; OnlyKey: the one it stays with
+    HotkeyIndex hotkey = HotkeyCount;    // IsHotkey: the hotkey it is
+};
+KeyAssignment AssignKey(const KeyBindings& bindings, const Hotkeys& hotkeys, std::size_t action, int slot,
+                        KeyInput input);
 } // namespace mscharged::platform

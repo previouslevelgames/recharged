@@ -1,0 +1,109 @@
+Subject: Fix: a v, w or y no longer covers the l, i or j before it (issue #211)
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A fix of the original game, always on and without a switch, like the other
+fixes in this series.
+
+The game's text fonts (art/fe/fonts/<language>fonttext18.res) carry each
+letter with a 3-pixel black outline in its picture, and nlFont::DrawString
+draws a text's letters in order, each on top of the one before. In the US
+English and French fonts and the European one, l, i and j keep no room on
+their right (the other upright letters, d, h, n and u, keep one pixel), and
+v, w and y start right where the letter before them ends. The font kerns none
+of these pairs, so the outline of the v in "lv" covered the right edge of the
+l: "Silver II" in the RANKED rows (issue #211), names like "Kelly", and in the
+original game the "iv" of French texts ("activer"). Retail English, German,
+Italian and Spanish texts contain none of these pairs.
+
+After the font's own kerning, nlFont::Load now adds one pixel to these nine
+pairs where the two letters' pictures without their outlines meet (the
+font's render ascent above its ascent is the outline). Pairs the font kerns
+itself, and fonts without an outline (Japanese, Arial), stay as they are.
+Measuring and drawing both read the kerning table, so alignment and line
+breaks follow.
+
+diff --git a/src/NL/nlFont.cpp b/src/NL/nlFont.cpp
+index daea320..bff014d 100644
+--- a/src/NL/nlFont.cpp
++++ b/src/NL/nlFont.cpp
+@@ -94,6 +94,69 @@ static inline nlFont::GlyphInfo* AddExtendedGlyph(nlFont* self, nlListSlotPoolHi
+     return &pEntry->entry;
+ }
+ 
++#if defined(MSCHARGED_TWEAKS)
++// Fix of the original game (issue #211): the text fonts draw every letter with
++// its black outline around it, and the letter after it on top. Their l, i and
++// j keep no room on their right (d, h, n and u keep one pixel), and v, w and y
++// start right where the letter before them ends, so in "lv" the v's outline
++// covered the right edge of the l. These pairs get the one pixel the other
++// letters keep. Pairs the font kerns itself, and fonts without an outline (the
++// font's render ascent above its ascent), stay as they are.
++static void AddOutlineKernPairs(nlFont* self, unsigned short RenderAscent,
++    nlListSlotPoolHigh<nlFont::KernPair>& KernList)
++{
++    const int outline = (int)RenderAscent - (int)self->m_Metrics.Ascent;
++    if (outline <= 0)
++    {
++        return;
++    }
++
++    static const char sNoRoomAfter[] = "lij";
++    static const char sStartAtPen[] = "vwy";
++    for (const char* a = sNoRoomAfter; *a != 0; a++)
++    {
++        nlFont::GlyphInfo& left = self->m_GlyphLookup[*a - 0x20];
++        if (!left.IsValid())
++        {
++            continue;
++        }
++        for (const char* b = sStartAtPen; *b != 0; b++)
++        {
++            const nlFont::GlyphInfo& right = self->m_GlyphLookup[*b - 0x20];
++            if (!right.IsValid())
++            {
++                continue;
++            }
++            // The room between the two letters, without their outlines.
++            const int room = (int)left.Advance - ((int)left.RenderWidth - 2 * outline) + (int)right.Offset;
++            if (room >= 1)
++            {
++                continue;
++            }
++            bool kerned = false;
++            for (const ListEntry<nlFont::KernPair>* entry = KernList.m_Head; entry != NULL; entry = entry->next)
++            {
++                if (entry->entry.s.A == (unsigned short)*a && entry->entry.s.B == (unsigned short)*b)
++                {
++                    kerned = true;
++                }
++            }
++            if (kerned)
++            {
++                continue;
++            }
++            nlFont::KernPair kp;
++            kp.s.A = (unsigned short)*a;
++            kp.s.B = (unsigned short)*b;
++            kp.Kern = 1 - room;
++            KernList.AddEntry(kp);
++            self->m_KernTableSize++;
++            left.HasKernPairs = 1;
++        }
++    }
++}
++#endif
++
+ unsigned char nlFont::Load(const char* szFontName, char* pFontDescData, nlFontWord HashId)
+ {
+     nlFontWord CurrentPage;
+@@ -372,6 +435,10 @@ unsigned char nlFont::Load(const char* szFontName, char* pFontDescData, nlFontWo
+         pCurrentLine = pEOL + 2;
+     }
+ 
++#if defined(MSCHARGED_TWEAKS)
++    AddOutlineKernPairs(this, RenderAscent, KernList);
++#endif
++
+     if (m_KernTableSize != 0)
+     {
+         m_pKernTable = (KernPair*)nlMalloc(m_KernTableSize * sizeof(KernPair), 8, false);

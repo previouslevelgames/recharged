@@ -48,6 +48,18 @@ bool StorablePackName(std::string_view name);
 // A replacement image's file name (tex1_..., .png or .dds), not a mip level.
 bool IsReplacementImageName(std::string_view filename);
 
+// The texture a replacement image's file name names, read as the game reads
+// it: its size, GX format and hash (XXH64 of its first level as the game has
+// it, seed 0), and whether a palette's hash follows. Nothing for another name,
+// and for a wildcard ($) hash, which names no one texture.
+struct ReplacementName
+{
+    std::uint32_t width = 0, height = 0, format = 0;
+    std::uint64_t hash = 0;
+    bool palette = false;
+};
+std::optional<ReplacementName> ParseReplacementName(std::string_view filename);
+
 // The images of one pack, read from any thread.
 class TexturePackFiles
 {

@@ -30,6 +30,10 @@ struct WiimoteBluetoothSearch::State {
     // Requested once each, run in the order Reset, Sync, Refresh.
     bool refresh = false, sync = false, reset = false;
     WiimoteBluetoothStatus status;
+    // The latest pairing (the search's thread only): a Sync just after a
+    // scan paired the remote says so instead of finding nothing.
+    std::string paired_remote;
+    std::chrono::steady_clock::time_point paired_at;
 };
 
 namespace {
@@ -54,7 +58,8 @@ constexpr GUID kHidService{0x00001124, 0x0000, 0x1000, {0x80, 0x00, 0x00, 0x80, 
 // the inquiry channels for its first 2.56 s and only then on the other half,
 // so a shorter one misses a remote that listens on the second half.
 constexpr UCHAR kInquiry = 3;
-// Sync repeats its inquiry, so a remote that missed one is still paired.
+// Sync repeats its inquiry, so a remote that missed one is still paired; it
+// ends after the inquiry that found one.
 constexpr int kSyncRounds = 3;
 
 // BluetoothAuthenticateDevice: pairing with a given PIN (the Ex variant asks a
@@ -150,12 +155,17 @@ template <class Visit> bool EachWiimote(const Api& bt, UCHAR inquiry, Visit&& vi
     return true;
 }
 
-void Event(State& state, const std::string& text, int connected = 0, int paired = 0) {
-    SDL_Log("%s Wii Remote Bluetooth: %s", WiimoteLogTime().c_str(), text.c_str());
+// `text` is the launcher's "Last:" line, `detail` only goes to the log. An
+// outcome other than None is shown as the launcher's notice too.
+void Event(State& state, const std::string& text, const std::string& detail = {},
+           WiimoteBluetoothOutcome outcome = WiimoteBluetoothOutcome::None, const std::string& remote = {}) {
+    SDL_Log("%s Wii Remote Bluetooth: %s%s", WiimoteLogTime().c_str(), text.c_str(), detail.c_str());
     std::lock_guard<std::mutex> lock(state.mutex);
     state.status.last = text;
-    state.status.connected += connected;
-    state.status.paired += paired;
+    if (outcome == WiimoteBluetoothOutcome::None) return;
+    state.status.outcome = outcome;
+    state.status.remote = remote;
+    ++state.status.outcomes;
 }
 
 // Windows cannot reconnect a remembered remote that is not paired (connected
@@ -165,7 +175,7 @@ bool ForgetUnusable(const Api& bt, State& state) {
     const bool adapter = EachWiimote(bt, 0, [&](HANDLE, BLUETOOTH_DEVICE_INFO& device) {
         if (!device.fRemembered || device.fConnected || device.fAuthenticated) return;
         if (bt.RemoveDevice(&device.Address) == ERROR_SUCCESS)
-            Event(state, "forgot disconnected " + Address(device.Address));
+            Event(state, "forgot " + Address(device.Address) + ", which was connected without pairing");
     });
     std::lock_guard<std::mutex> lock(state.mutex);
     state.status.adapter = adapter;
@@ -176,56 +186,98 @@ DWORD Connect(const Api& bt, HANDLE radio, BLUETOOTH_DEVICE_INFO& device) {
     return bt.SetServiceState(radio, &device, &kHidService, BLUETOOTH_SERVICE_ENABLE);
 }
 
-// Continuous scanning and Refresh: connects the remotes that wait after 1+2
-// or SYNC, for as long as they stay on.
+// Pairs a remote whose SYNC button was pressed: like a Wii, it takes the PC's
+// Bluetooth address as its PIN, the six bytes in the order Windows keeps them
+// (the reverse of the written address). After 1+2 a remote expects its own
+// address instead, for that one connection only, so this pairing fails.
+// Empty when paired, else why not (for the log).
+std::string Pair(const Api& bt, HANDLE radio, BLUETOOTH_DEVICE_INFO& device) {
+    BLUETOOTH_RADIO_INFO pc{};
+    pc.dwSize = sizeof(pc);
+    if (const DWORD error = bt.GetRadioInfo(radio, &pc); error != ERROR_SUCCESS)
+        return "reading the adapter's address failed with error " + std::to_string(error);
+    WCHAR pin[6];
+    for (int n = 0; n < 6; ++n) pin[n] = pc.address.rgBytes[n];
+    if (const DWORD error = bt.Authenticate(nullptr, radio, &device, pin, 6); error != ERROR_SUCCESS)
+        return "pairing failed with error " + std::to_string(error);
+    // Then list the remote's services, or the pairing is not kept.
+    DWORD services = 0;
+    const DWORD listed = bt.EnumerateInstalledServices(radio, &device, &services, nullptr);
+    if (listed != ERROR_SUCCESS && listed != ERROR_MORE_DATA)
+        return "listing its services after pairing failed with error " + std::to_string(listed);
+    return {};
+}
+
+// Pairs and connects a new remote that waits after SYNC or 1+2. Windows
+// cannot tell the two apart, so the pairing is tried first: a remote after
+// SYNC is then paired for good, one after 1+2 fails it and is only connected,
+// until it turns off. A scan that only connected took the remote away from a
+// Sync that came after it (#167). True if the remote is connected now.
+bool Attach(const Api& bt, State& state, HANDLE radio, BLUETOOTH_DEVICE_INFO& device) {
+    const auto address = Address(device.Address);
+    const auto start = std::chrono::steady_clock::now();
+    const std::string pairing = Pair(bt, radio, device);
+    const auto took = std::to_string(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
+    const DWORD result = Connect(bt, radio, device);
+    const std::string error = " (error " + std::to_string(result) + ")";
+    if (pairing.empty()) {
+        state.paired_remote = address;
+        state.paired_at = std::chrono::steady_clock::now();
+    }
+    if (pairing.empty() && result == ERROR_SUCCESS)
+        Event(state, "paired " + address, " in " + took + " ms", WiimoteBluetoothOutcome::Paired, address);
+    else if (pairing.empty())
+        Event(state, "paired " + address + ", but could not connect it" + error, " (paired in " + took + " ms)");
+    else if (result == ERROR_SUCCESS)
+        Event(state, "connected " + address + " until it turns off: 1+2 does not pair it, SYNC does",
+              "; " + pairing + ", after " + took + " ms", WiimoteBluetoothOutcome::Connected, address);
+    else Event(state, "could not connect " + address + error, "; " + pairing + ", after " + took + " ms");
+    return result == ERROR_SUCCESS;
+}
+
+// Continuous scanning and Refresh: pairs or connects the remotes that wait
+// after SYNC or 1+2 (Attach).
 void Scan(const Api& bt, State& state) {
     if (!ForgetUnusable(bt, state)) return;
     EachWiimote(bt, kInquiry, [&](HANDLE radio, BLUETOOTH_DEVICE_INFO& device) {
         // A remote connected now would be skipped by the Sync that waits.
         if (device.fConnected || Paired(device) || TaskWaiting(state)) return;
-        const DWORD result = Connect(bt, radio, device);
-        if (result == ERROR_SUCCESS) Event(state, "connected " + Address(device.Address), 1);
-        else Event(state, "could not connect " + Address(device.Address) + " (error " + std::to_string(result) + ")");
+        Attach(bt, state, radio, device);
     });
 }
 
-// Pairs a remote whose SYNC button was pressed: like a Wii, it takes the PC's
-// Bluetooth address as its PIN, the six bytes in the order Windows keeps them
-// (the reverse of the written address). After 1+2 a remote expects its own
-// address instead, for that one connection only.
-bool Pair(const Api& bt, HANDLE radio, BLUETOOTH_DEVICE_INFO& device) {
-    BLUETOOTH_RADIO_INFO pc{};
-    pc.dwSize = sizeof(pc);
-    if (bt.GetRadioInfo(radio, &pc) != ERROR_SUCCESS) return false;
-    WCHAR pin[6];
-    for (int n = 0; n < 6; ++n) pin[n] = pc.address.rgBytes[n];
-    if (bt.Authenticate(nullptr, radio, &device, pin, 6) != ERROR_SUCCESS) return false;
-    // Then list the remote's services, or the pairing is not kept.
-    DWORD services = 0;
-    const DWORD listed = bt.EnumerateInstalledServices(radio, &device, &services, nullptr);
-    return listed == ERROR_SUCCESS || listed == ERROR_MORE_DATA;
-}
-
 void SyncRemotes(const Api& bt, State& state) {
+    const auto start = std::chrono::steady_clock::now();
     if (!ForgetUnusable(bt, state)) return;
-    int found = 0;
-    for (int round = 0; round < kSyncRounds && !Quitting(state); ++round) {
+    bool found = false, attached = false;
+    std::string unpaired; // a remote connected without pairing (after 1+2)
+    for (int round = 0; round < kSyncRounds && !attached && !Quitting(state); ++round) {
         EachWiimote(bt, kInquiry, [&](HANDLE radio, BLUETOOTH_DEVICE_INFO& device) {
-            if (device.fConnected) return;
-            const bool known = Paired(device);
-            const bool paired = !known && Pair(bt, radio, device);
+            if (device.fConnected) {
+                if (!device.fAuthenticated) unpaired = Address(device.Address);
+                return;
+            }
             // Also connects a remote paired before whose SYNC button was pressed.
-            const DWORD result = Connect(bt, radio, device);
-            if (known) return;
-            ++found;
-            const auto address = Address(device.Address);
-            if (paired) Event(state, "paired " + address, result == ERROR_SUCCESS, 1);
-            else if (result == ERROR_SUCCESS)
-                Event(state, "connected " + address + " without pairing it (press SYNC, not 1+2)", 1);
-            else Event(state, "could not pair " + address + " (error " + std::to_string(result) + ")");
+            if (Paired(device)) {
+                Connect(bt, radio, device);
+                return;
+            }
+            found = true;
+            attached |= Attach(bt, state, radio, device);
         });
     }
-    if (!found && !Quitting(state)) Event(state, "Sync found no new Wii Remote");
+    if (found || Quitting(state)) return;
+    // SYNC pressed before Sync: continuous scanning paired the remote first.
+    if (!state.paired_remote.empty() && state.paired_at >= start - std::chrono::seconds(30))
+        Event(state, state.paired_remote + " was paired just before this Sync", {}, WiimoteBluetoothOutcome::Paired,
+              state.paired_remote);
+    // A remote that is already connected is not paired by a Sync: it would
+    // have to be connected again, and it turns off when its connection ends.
+    else if (!unpaired.empty())
+        Event(state, unpaired + " is connected without pairing: turn it off, press Sync, then its red SYNC button", {},
+              WiimoteBluetoothOutcome::NotPaired, unpaired);
+    else Event(state, "Sync found no new Wii Remote", {}, WiimoteBluetoothOutcome::NotFound);
 }
 
 void ForgetAll(const Api& bt, State& state) {

@@ -1,0 +1,54 @@
+Subject: Fix: the first item no longer stays hidden after a tank super ability (issue #178)
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A fix of the original game, always on and without a switch, like the other
+fixes in this series.
+
+The match HUD shows a team's two items on two pads: the item used next on the
+ring farther from the captain's face, the second one on the ring next to it.
+An item that arrives plays a short flash on its pad (its "get pup" slide, with
+the flare inside it), and HUDPowerUpDisplay::DisplayPowerUps keeps the item's
+picture hidden until the flare's slide reaches its end. While Bowser's,
+Wario's, Waluigi's or Petey's super ability runs, HUDCaptainMeter::Update puts
+the first pad on its "tank" slide every frame, and on "no pup" afterwards. A
+super ability started during the first pad's flash (the captain item used
+right after it arrives) stopped the flare, so the flash never ended: the first
+slot stayed hidden until it was empty, while the next items moved into it.
+Players saw only the second item, and "use" fired the hidden first one (issue
+#178; the opponent's HUD showed it too). The original code does the same.
+
+A flash whose pad no longer shows "get pup" now ends as a finished one does,
+without touching the pad, which the captain meter keeps. The first item stays
+hidden while the super ability runs, as before, and shows once it ends. Only
+the HUD changes: the item's "new" flag is read by the HUD alone.
+
+diff --git a/src/Game/FE/Overlay/OverlayHandlerHUD.cpp b/src/Game/FE/Overlay/OverlayHandlerHUD.cpp
+index 7ad0aca..6163ef4 100644
+--- a/src/Game/FE/Overlay/OverlayHandlerHUD.cpp
++++ b/src/Game/FE/Overlay/OverlayHandlerHUD.cpp
+@@ -358,6 +358,25 @@ void HUDPowerUpDisplay::DisplayPowerUps(float fDeltaT)
+                         g_pTeams[team]->SetIsPowerUpNew(i, false);
+                         mNumFlareCycles[team][i] = -1;
+                     }
++#if defined(MSCHARGED_TWEAKS)
++                    // Port fix, always on (issue #178): the flash plays inside the
++                    // pad's "get pup" slide. While Bowser's, Wario's, Waluigi's or
++                    // Petey's super ability runs, the captain meter puts its tank on
++                    // the first pad instead, so a flash under way there never ended
++                    // and its item stayed hidden until the slot was empty: players
++                    // saw only the second item while "use" fired the hidden first
++                    // one. Such a flash ends now; the captain meter keeps the pad.
++                    else
++                    {
++                        TLSlide* padSlide = m_pPowerUpPads[team][i]->GetActiveSlide();
++                        if (padSlide == 0 || padSlide->m_hash != nlStringLowerHash("get pup"))
++                        {
++                            m_pImageFlares[team][i]->m_bVisible = false;
++                            g_pTeams[team]->SetIsPowerUpNew(i, false);
++                            mNumFlareCycles[team][i] = -1;
++                        }
++                    }
++#endif
+                 }
+             }
+             TLImageInstance* pImageInstance = m_pImagePowerUps[0][team][i];

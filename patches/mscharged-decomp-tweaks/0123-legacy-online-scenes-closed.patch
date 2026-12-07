@@ -1,0 +1,170 @@
+Subject: The game's friendly matches, friend roster and LEADERBOARD are closed (issue #219)
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+With Recharged's menus on, Recharged's ONLINE stands in for the game's
+online menu (tweak patch 0122), so nothing leads to the game's friendly
+matches (FRIENDLY with its player count, guest controllers, invitations,
+draft and Choose Sides), its FRIEND ROSTER and friend code entry, or its
+LEADERBOARD any more. They are closed until they are removed: friends'
+invitations are not taken (FriendManager::FindHostInvitation), and a way
+in that is left ends on the online menu instead, where Recharged's ONLINE
+shows, with the log naming the scene and where it came from (a
+development build stops there: src/runtime/original_game.cpp). The three
+callers outside those screens that use the scene they open check for none.
+Once inside (the menus switched on on the way), the game goes on.
+
+diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
+--- a/include/mscharged_tweaks.h
++++ b/include/mscharged_tweaks.h
+@@ -250,6 +250,15 @@ bool mscharged_tweak_online_menu_held(void);
+ // menus on, issue #219): the menu runs undrawn and waits, as in the trophy
+ // room, its Log Out hidden; Recharged's BACK leaves it for the main menu.
+ bool mscharged_tweak_online_menu_stood_in(void);
++// Recharged's menus on (issue #219): the game's friendly matches (FRIENDLY,
++// their draft and Choose Sides), its FRIEND ROSTER and friend code entry,
++// its friends' invitations and its LEADERBOARD are closed. True when `scene`
++// is one of those and Recharged's menus are on.
++bool mscharged_tweak_legacy_online_scene(int scene);
++// The game went to open the closed `scene` from `from` (the scene on top, -1
++// for none): it shows its online menu instead, where Recharged's ONLINE
++// stands in, and the log names both (a development build stops there).
++void mscharged_tweak_legacy_online_scene_refused(int scene, int from);
+ // The navigation called the front end's next transition `name` (behind its
+ // doors, gNextFETransition): Recharged's TOURNAMENT from the main menu puts
+ // the camera on the trophy room's trophy as the main menu goes online.
+diff --git a/src/Game/FE/BaseGameSceneManager.cpp b/src/Game/FE/BaseGameSceneManager.cpp
+--- a/src/Game/FE/BaseGameSceneManager.cpp
++++ b/src/Game/FE/BaseGameSceneManager.cpp
+@@ -79,6 +79,9 @@
+ #include "Game/FE/Overlay/OverlayHandlerChallengePreview.h"
+ #include "Game/FE/Overlay/OverlayHandlerControllerMap.h"
+ #include "Game/FE/Overlay/OverlayHandlerDefensivePlay.h"
++#if defined(MSCHARGED_TWEAKS)
++#include "mscharged_tweaks.h"
++#endif
+ 
+ FEMiniBundle* gFEMiniBundle;
+ GLResourcePool* gFEResourcePool;
+@@ -310,6 +313,43 @@ BaseGameSceneManager::~BaseGameSceneManager()
+ 
+ BaseSceneHandler* BaseGameSceneManager::Push(SceneList newscene, ScreenMovement movement, bool popfirst)
+ {
++#if defined(MSCHARGED_TWEAKS)
++    // Recharged's menus on (issue #219): the game's friendly matches, friend
++    // roster, friends' invitations and LEADERBOARD are closed, and nothing
++    // should lead there any more. A way in that is left ends on the online
++    // menu instead, where Recharged's ONLINE stands in, with no scene for the
++    // caller, and the log names it. Once inside (the menus were switched on
++    // on the way), the game goes on.
++    if (mscharged_tweak_legacy_online_scene(newscene))
++    {
++        bool inside = false;
++        for (int i = 0; i < mCurrentStackDepth; ++i)
++        {
++            if (mscharged_tweak_legacy_online_scene(m_sceneStack[i]))
++            {
++                inside = true;
++            }
++        }
++        if (!inside)
++        {
++            mscharged_tweak_legacy_online_scene_refused(
++                newscene, mCurrentStackDepth > 0 ? (int)m_sceneStack[mCurrentStackDepth - 1] : -1);
++            if (popfirst)
++            {
++                Pop();
++            }
++            if (IsOnStack(SCENE_ONLINE_MENU))
++            {
++                PopToScene(SCENE_ONLINE_MENU);
++            }
++            else
++            {
++                Push(SCENE_ONLINE_MENU, movement, false);
++            }
++            return 0;
++        }
++    }
++#endif
+     if (popfirst)
+     {
+         Pop();
+diff --git a/src/Game/FriendManager.cpp b/src/Game/FriendManager.cpp
+--- a/src/Game/FriendManager.cpp
++++ b/src/Game/FriendManager.cpp
+@@ -21,6 +21,9 @@
+ 
+ #include <string.h>
+ #include "Game/SharedStaticStorage.h"
++#if defined(MSCHARGED_TWEAKS)
++#include "mscharged_tweaks.h"
++#endif
+ 
+ FriendManager* g_pFriendManagerInstance;
+ FriendManager* g_pFriendManager;
+@@ -417,6 +420,14 @@ FriendStatusPayload* FriendManager::GetFriendStatusPayload(int index)
+ 
+ bool FriendManager::FindHostInvitation()
+ {
++#if defined(MSCHARGED_TWEAKS)
++    // Recharged's menus on (issue #219): a friend's invitation to the game's
++    // friendly match is not taken; its screens are closed (tweak patch 0123).
++    if (mscharged_tweak_legacy_online_scene(SCENE_ONLINE_INVITE_RESPONSE))
++    {
++        return false;
++    }
++#endif
+     for (int i = 0; i < 64; ++i)
+     {
+         if (!mFriendStatusChanged[i])
+diff --git a/src/Game/NetworkSession.cpp b/src/Game/NetworkSession.cpp
+--- a/src/Game/NetworkSession.cpp
++++ b/src/Game/NetworkSession.cpp
+@@ -1943,6 +1943,13 @@ int NetworkSession::ProcessMessage(
+         {
+             SHOnlineFriendsChooseSides* scene = (SHOnlineFriendsChooseSides*)
+                 GameSceneManager::Instance()->Push(SCENE_ONLINE_FRIENDS_CHOOSE_SIDES, SCREEN_FORWARD, true);
++#if defined(MSCHARGED_TWEAKS)
++            // Closed with Recharged's menus on (tweak patch 0123): no scene.
++            if (scene == 0)
++            {
++                break;
++            }
++#endif
+             scene->SetDraftMessage(*(NetMessageDraft*)message);
+         }
+         else
+diff --git a/src/Game/SH/SHOnlineConnectionQuality.cpp b/src/Game/SH/SHOnlineConnectionQuality.cpp
+--- a/src/Game/SH/SHOnlineConnectionQuality.cpp
++++ b/src/Game/SH/SHOnlineConnectionQuality.cpp
+@@ -530,6 +530,13 @@ void OnlineConnectionQualityScene::CloseConnectionsAndReturn()
+     {
+         SHOnlineInvitePlayers* scene = static_cast<SHOnlineInvitePlayers*>(
+             GameSceneManager::Instance()->Push(SCENE_ONLINE_INVITE_PLAYERS, SCREEN_NOTHING, true));
++#if defined(MSCHARGED_TWEAKS)
++        // Closed with Recharged's menus on (tweak patch 0123): no scene.
++        if (scene == 0)
++        {
++            return;
++        }
++#endif
+         scene->mIsHost = true;
+         scene->mStartFriendServer = true;
+     }
+diff --git a/src/Game/SH/SHStadiumSelect.cpp b/src/Game/SH/SHStadiumSelect.cpp
+--- a/src/Game/SH/SHStadiumSelect.cpp
++++ b/src/Game/SH/SHStadiumSelect.cpp
+@@ -487,6 +487,13 @@ void StadiumSelectScene::OnSelectStadium(int, void*)
+             FrontEndPresentation::GetInstance()->Call("FromStadiumSelectToUnrankedMatch");
+             GameInfoManager::Instance()->SetStadium(mStadiumOrder[mStadiumIndex]);
+             SHOnlineInvitePlayers* scene = (SHOnlineInvitePlayers*)GameSceneManager::Instance()->Push(SCENE_ONLINE_INVITE_PLAYERS, SCREEN_NOTHING, true);
++#if defined(MSCHARGED_TWEAKS)
++            // Closed with Recharged's menus on (tweak patch 0123): no scene.
++            if (scene == 0)
++            {
++                return;
++            }
++#endif
+             scene->mIsHost = true;
+             scene->mStartFriendServer = true;
+         }

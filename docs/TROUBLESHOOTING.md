@@ -60,7 +60,7 @@ can also quarantine new unsigned programs; restore the file and allow it.
 - Update the graphics driver, from the GPU maker (Intel, AMD, NVIDIA) or the
   PC maker. Vulkan refuses Intel drivers below 101.2111, the last two parts of
   the driver version (as in 31.0.**101.2111**).
-- On a laptop with two GPUs, **Advanced → Graphics card** chooses the one that
+- On a laptop with two GPUs, **Graphics → Rendering → Graphics card** chooses the one that
   draws. If only the built-in GPU is listed, the other one is switched off:
   check Device Manager → Display adapters and the laptop's GPU mode (Hybrid or
   dedicated rather than integrated only).
@@ -106,8 +106,8 @@ already connected stays silent until it is opened again.
   (`gamepad1` is the first connected one). Players fill in order: player 1
   must be set before player 2 plays.
 - The **Controller test** card on that page shows whether the buttons arrive.
-- Controllers that are missing when the game starts are left out; connect them
-  before pressing Play.
+- A gamepad that is not connected when the game starts joins when it connects;
+  until then the next controller, or keyboard & mouse, plays as player 1.
 - On a Steam Deck, or with Steam running, Steam Input must present the
   controller as a gamepad.
 
@@ -115,16 +115,18 @@ already connected stays silent until it is opened again.
 
 See [Wii Remotes](SETTINGS.md#wii-remotes): the DolphinBar must be in mode 4,
 and on Linux the udev rule there must be installed once. On Windows, pair the
-Remote with **Sync** on the Controls page; if a paired Remote no longer
-connects, press **Reset** and sync it again. Over Bluetooth the Remote needs a
-sensor bar for its pointer. The Controls page shows each connected Remote and
-its battery.
+Remote on the Controls page: press **Sync**, then the red SYNC button under its
+battery cover (1+2 connects it only until it turns off). If a paired Remote no
+longer connects, press **Reset** and sync it again. Over Bluetooth the Remote
+needs a sensor bar for its pointer. The Controls page shows each connected
+Remote and its battery.
 
 ## No sound
 
 The game plays through your system's default audio device. Check
-**Audio → Mute**, **Master volume** and the **Sound levels** in the launcher,
-and the game's own music, effects and voice levels in its *Options* menu.
+**Mute**, **Master volume** and the **Sound levels** in the game's
+**Settings → Sound** (F1 or HOME → OPTIONS), and the game's own music, effects
+and voice levels there.
 
 ## Resetting the settings
 

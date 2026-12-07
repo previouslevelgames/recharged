@@ -1,0 +1,86 @@
+From: mscharged-port
+Subject: Loading screen: the series the match plays, as the port sets it (issue #202)
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+The match's loading screen (MatchLoadingScene) says "BEST OF n" from
+GameInfoManager::GetCurrentSettings, which it reads when it is made: while
+the front end still runs its way into the game, before the loading's
+InitializeGameState1 calls SetupGameFromConfig. Before that setup the game
+answers with the mode's own settings (RANKED: mDefaultSettings, a best of 3;
+a friendly match: the save's), afterwards with the match's own copy. The
+retail game changes the series on that copy only for a challenge (one
+game), whose loading screen shows the challenge instead, so the two agree.
+
+The port's changes made on that copy did not reach the screen: a RANKED
+match by the official rules (a single game, issue #202) or by a set's rules
+(tweak patch 0055) said "BEST OF 3", and Training's match (a single one,
+tweak patch 0038) said the save's series. The games were played as set up;
+only the text was wrong. The screen now asks for the series of the match
+about to be set up: Training says 1, and RANKED takes the rules
+mscharged_competitive_begin will give the match (src/platform/
+competitive_match.cpp), unless the match's own copy is already in use.
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+index 5035fb7..861650f 100644
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -198,6 +198,14 @@ bool mscharged_competitive_draft_refused(void);
+ bool mscharged_competitive_ranked_away_first(void);
+ #endif
+ 
++#if defined(MSCHARGED_TWEAKS)
++// The games of the series of the RANKED match about to be set up, by the rules
++// mscharged_competitive_begin will give it (a set's or the official ones), or
++// `games` when it has none: its loading screen says it before the setup (tweak
++// patch 0116).
++int mscharged_competitive_series_games(int games);
++#endif
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/Game/SH/SHLoading.cpp b/src/Game/SH/SHLoading.cpp
+index 563ed39..9c6de1a 100644
+--- a/src/Game/SH/SHLoading.cpp
++++ b/src/Game/SH/SHLoading.cpp
+@@ -36,6 +36,10 @@
+ #include "Game/FE/feTextureResource.h"
+ #include "mscharged_tweaks.h"
+ #endif
++#if defined(MSCHARGED_TWEAKS)
++#include "Game/Team.h"
++#include "mscharged_competitive.h"
++#endif
+ 
+ static void DisplayBestOfText(MatchLoadingScene* scene, TLTextInstance* text, int numGames);
+ 
+@@ -359,6 +363,13 @@ void MatchLoadingScene::SceneCreated()
+ void MatchLoadingScene::DisplayFriendlyInfo()
+ {
+     int numGames = GameInfoManager::Instance()->GetCurrentSettings()->NumGames;
++#if defined(MSCHARGED_TWEAKS)
++    // Port tweak "Training": its match is a single one (SetupGameFromConfig,
++    // which runs after this screen is made, on the match's own copy of the
++    // settings); the screen says so, not the save's series.
++    if (GetTrainingSide() >= 0)
++        numGames = 1;
++#endif
+     DisplayBestOfText(this, mTextInstances[0], numGames);
+ }
+ 
+@@ -507,6 +518,15 @@ void MatchLoadingScene::SetTeamLogo(int side, CharacterInfo character)
+ void MatchLoadingScene::DisplayOnlineInfo()
+ {
+     int numGames = GameInfoManager::Instance()->GetCurrentSettings()->NumGames;
++#if defined(MSCHARGED_TWEAKS)
++    // Competitive play: a RANKED match by a set's or the official rules plays
++    // their series, which SetupGameFromConfig gives the match's own copy of
++    // the settings (tweak patch 0055) only after this screen is made. Before
++    // that copy exists the game reads RANKED's own settings, a best of 3, so
++    // the screen asks the rules the match is about to be set up with.
++    if (!GameInfoManager::Instance()->mUseCurGameSettings)
++        numGames = mscharged_competitive_series_games(numGames);
++#endif
+     DisplayBestOfText(this, mTextInstances[0], numGames);
+ }
+ 

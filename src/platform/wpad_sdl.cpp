@@ -15,6 +15,7 @@
 #include <limits>
 #include <stdexcept>
 #include <thread>
+#include <utility>
 #include <vector>
 #if defined(__linux__)
 #include <unistd.h>
@@ -58,6 +59,25 @@ struct Channel {
     WPADResult dpd_result = WPAD_ERR_OK;
     bool announced = false;
     bool pending_disconnect = false;
+    // A host card's hold (SetNativeWpadHold): the buttons down at its last
+    // report, whether the hold's first report is still to come (buttons
+    // already down then are no press), and after it whether the game waits
+    // for every button to come up.
+    u16 hold_seen = 0;
+    bool hold_fresh = false, hold_release = false;
+    // The host panel's: this channel's own buttons (no mouse A/B) at its last
+    // report, the ones down when the panel opened (hidden from it until
+    // released), whether HOME was down at the last report, and the reports
+    // left of a button press for the game (PressNativeWpadButton).
+    u16 own_seen = 0, panel_hidden = 0;
+    bool home_down = false;
+    bool pause_down = false; // WPAD 1, the game's pause
+    int press_reports = 0;
+    u16 press_button = 0;
+    // The pointer and motion of its last report before a hold, which the
+    // game keeps seeing while held.
+    WPADFSStatus still{};
+    bool still_known = false;
     bool disconnected_this_service = false;
     bool motor_running = false;
     bool rumble_failure_logged = false;
@@ -91,10 +111,15 @@ struct Hardware {
     bool motor_enabled = false;
     u8 speaker_volume = 0;
     std::uint64_t generation = 0;
-    std::array<DpdProducer, WPAD_MAX_CONTROLLERS> dpd_producers{};
+    // Camera and Nunchuk sources belong to devices, not players: a device may
+    // hold them while it waits for its player (a lineup controller arriving
+    // while keyboard & mouse still stand in for it), so there is room for more
+    // than four.
+    static constexpr std::size_t kSources = 2 * WPAD_MAX_CONTROLLERS;
+    std::array<DpdProducer, kSources> dpd_producers{};
     std::thread::id dpd_owner{};
     std::uint64_t dpd_generation = 0;
-    std::array<NunchukProducer, WPAD_MAX_CONTROLLERS> nunchuk_producers{};
+    std::array<NunchukProducer, kSources> nunchuk_producers{};
     // Remotes SDL lists without the Wii HID driver's buttons and motion sensor
     // (for example only through the kernel driver). Opened once, not per frame.
     std::vector<SDL_JoystickID> rejected_remotes;
@@ -110,6 +135,19 @@ struct Hardware {
     int mouse_channel = -1;
     bool mouse_pointer = false, mouse_a = false, mouse_b = false;
     mscharged::platform::NativeDpdObservation mouse_observation{};
+    // A host card, the host panel or a replay (this computer only watches)
+    // holds every player's input: A and B presses since the card last took
+    // them (not while the panel holds).
+    bool hold = false, card_hold = false, panel_hold = false, watch_hold = false;
+    int held_a = 0, held_b = 0;
+    // The host panel: HOME taken from the game, the channels that pressed it
+    // since the panel last asked, and while it holds each channel's buttons
+    // and Nunchuk stick, and the buttons pressed since it last read them.
+    bool home_taken = false;
+    std::uint32_t home_presses = 0;
+    std::uint32_t pause_presses = 0;
+    std::array<u16, WPAD_MAX_CONTROLLERS> panel_down{}, panel_pressed{};
+    std::array<std::int8_t, WPAD_MAX_CONTROLLERS> panel_stick_x{}, panel_stick_y{};
     // Player assignment of native providers: joysticks with a fixed channel,
     // and the channels kept free for them.
     std::vector<std::pair<SDL_JoystickID, int>> fixed_channels;
@@ -212,6 +250,8 @@ void ClearReports(Channel& channel) {
     channel.current = {};
     channel.current.err = WPAD_ERR_NO_CONTROLLER;
     channel.current.dev = WPAD_DEV_NOT_FOUND;
+    channel.still_known = channel.home_down = channel.pause_down = false;
+    channel.press_reports = 0;
 }
 bool RawAccel(float value, bool invert, s16& output) {
     // SDL's pinned Wii HID driver uses a fixed 100 counts/g and zero-point
@@ -283,6 +323,7 @@ bool SDLCALL Watch(void*, SDL_Event* event) {
         report.dev = channel.device;
         report.err = WPAD_ERR_OK;
         report.button = channel.buttons;
+        const int index = int(&channel - state.channels.data());
         CopyDpdObservation(channel, report);
         if (int(&channel - state.channels.data()) == state.mouse_channel) {
             if (state.mouse_a) report.button |= WPAD_BUTTON_A;
@@ -294,6 +335,59 @@ bool SDLCALL Watch(void*, SDL_Event* event) {
                 }
         }
         CopyNunchukObservation(channel, report);
+        // The channel's own buttons, without the mouse's A and B.
+        u16 own = channel.buttons | (report.button & (WPAD_BUTTON_FS_C | WPAD_BUTTON_FS_Z));
+        // The host panel takes HOME: the game never sees it.
+        if (state.home_taken) {
+            const bool home = report.button & WPAD_BUTTON_HOME;
+            if (home && !channel.home_down) state.home_presses |= 1u << index;
+            channel.home_down = home;
+            report.button &= ~WPAD_BUTTON_HOME;
+            own &= ~WPAD_BUTTON_HOME;
+        }
+        // The game's pause (its pad button 0x2F: WPAD 1) pressed, also where
+        // the game refuses it (network matches): the host's to see. It still
+        // reaches the game.
+        {
+            const bool pause = report.button & WPAD_BUTTON_1;
+            if (pause && !channel.pause_down && !state.hold) state.pause_presses |= 1u << index;
+            channel.pause_down = pause;
+        }
+        // A host card asks something or the host panel is open: the presses
+        // are theirs, and the game sees nothing until every button is up again
+        // afterwards.
+        if (state.hold || channel.hold_release) {
+            const u16 down = report.button;
+            if (state.hold) {
+                if (channel.hold_fresh) channel.hold_seen = down;
+                channel.hold_fresh = false;
+                const u16 pressed = down & ~channel.hold_seen;
+                if (!state.panel_hold) {
+                    if (pressed & WPAD_BUTTON_A) ++state.held_a;
+                    if (pressed & WPAD_BUTTON_B) ++state.held_b;
+                } else {
+                    // Buttons down when the panel opened count once released.
+                    channel.panel_hidden &= own;
+                    const u16 shown = own & ~channel.panel_hidden;
+                    state.panel_down[index] = shown;
+                    state.panel_pressed[index] |= shown & ~channel.own_seen;
+                    state.panel_stick_x[index] = report.fsStickX;
+                    state.panel_stick_y[index] = report.fsStickY;
+                }
+                channel.hold_seen = down;
+            } else if (!down) channel.hold_release = false;
+            if (state.hold || channel.hold_release) {
+                report.button = 0;
+                report.fsStickX = report.fsStickY = 0;
+            }
+            // A button of the game's for a moment (the panel's offline pause;
+            // never while a replay plays, PressNativeWpadButton).
+            if (state.hold && channel.press_reports > 0) {
+                report.button = channel.press_button;
+                --channel.press_reports;
+            }
+        }
+        channel.own_seen = own;
         // Retail WPADiExcludeButton removes opposite right/down bits.
         if ((report.button & (WPAD_BUTTON_LEFT | WPAD_BUTTON_RIGHT)) ==
                 (WPAD_BUTTON_LEFT | WPAD_BUTTON_RIGHT)) report.button &= ~WPAD_BUTTON_RIGHT;
@@ -303,6 +397,24 @@ bool SDLCALL Watch(void*, SDL_Event* event) {
             !RawAccel(event->gsensor.data[2], false, report.accY) ||
             !RawAccel(event->gsensor.data[1], false, report.accZ))
             report.err = WPAD_ERR_CORRUPTED;
+        // Held, the player stands still for the game: the pointer and the
+        // motion of the last report before the hold (no shake, no pointing),
+        // or of its first one, held before it reported.
+        if (state.hold && channel.still_known) {
+            report.accX = channel.still.accX;
+            report.accY = channel.still.accY;
+            report.accZ = channel.still.accZ;
+            report.fsAccX = channel.still.fsAccX;
+            report.fsAccY = channel.still.fsAccY;
+            report.fsAccZ = channel.still.fsAccZ;
+            std::memcpy(report.obj, channel.still.obj, sizeof report.obj);
+            report.err = WPAD_ERR_OK;
+        } else if (report.err == WPAD_ERR_OK) {
+            channel.still = report;
+            channel.still_known = true;
+        }
+        // A replay plays: this computer's players point nowhere either.
+        if (state.watch_hold) std::memset(report.obj, 0, sizeof report.obj);
         if (channel.count == kPendingReports) {
             channel.head = (channel.head + 1) % kPendingReports;
             --channel.count;
@@ -545,6 +657,106 @@ void DetachNativeWpadNunchukSource(NativeNunchukSource source) {
     for (const auto& producer : state.nunchuk_producers) any |= producer.source.generation != 0;
     if (!any) state.nunchuk_owner = {};
 }
+namespace {
+// Held while a card, the panel or a replay holds; a channel's buttons reach
+// the game again once all are up after the last one let go.
+void ApplyHold(Hardware& state) {
+    const bool hold = state.card_hold || state.panel_hold || state.watch_hold;
+    if (state.hold == hold) return;
+    state.hold = hold;
+    for (auto& channel : state.channels) {
+        channel.hold_fresh = hold;
+        channel.hold_release = !hold;
+    }
+}
+}
+void SetNativeWpadHold(bool hold) {
+    auto& state = State();
+    std::lock_guard lock(state.reports);
+    if (state.card_hold == hold) return;
+    state.card_hold = hold;
+    state.held_a = state.held_b = 0;
+    ApplyHold(state);
+}
+void SetNativeWpadPanelHold(bool hold) {
+    auto& state = State();
+    std::lock_guard lock(state.reports);
+    if (state.panel_hold == hold) return;
+    state.panel_hold = hold;
+    state.panel_down = state.panel_pressed = {};
+    state.panel_stick_x = state.panel_stick_y = {};
+    for (auto& channel : state.channels) {
+        channel.press_reports = 0;
+        // What is down as it opens counts once released.
+        channel.panel_hidden = channel.own_seen;
+    }
+    ApplyHold(state);
+}
+void SetNativeWpadWatchHold(bool hold) {
+    auto& state = State();
+    std::lock_guard lock(state.reports);
+    if (state.watch_hold == hold) return;
+    state.watch_hold = hold;
+    for (auto& channel : state.channels) channel.press_reports = 0;
+    ApplyHold(state);
+}
+void SetNativeWpadHomeTaken(bool taken) {
+    auto& state = State();
+    std::lock_guard lock(state.reports);
+    state.home_taken = taken;
+    state.home_presses = state.pause_presses = 0;
+}
+std::uint32_t TakeNativeWpadHomePresses() {
+    auto& state = State();
+    std::lock_guard lock(state.reports);
+    return std::exchange(state.home_presses, 0u);
+}
+std::uint32_t TakeNativeWpadPausePresses() {
+    auto& state = State();
+    std::lock_guard lock(state.reports);
+    return std::exchange(state.pause_presses, 0u);
+}
+NativeWpadPanelButtons TakeNativeWpadPanelButtons() {
+    auto& state = State();
+    std::lock_guard lock(state.reports);
+    NativeWpadPanelButtons buttons;
+    for (std::size_t n = 0; n < WPAD_MAX_CONTROLLERS; ++n) {
+        buttons.down[n] = state.panel_down[n];
+        buttons.pressed[n] = state.panel_pressed[n];
+        buttons.stick_x[n] = state.panel_stick_x[n];
+        buttons.stick_y[n] = state.panel_stick_y[n];
+        // The channel's own camera: not the mouse's, lent to a remote without
+        // one or replacing a controller's (the mouse points as itself).
+        const auto* producer = FindDpdProducer(state.channels[n].id);
+        if (producer && !(int(n) == state.mouse_channel && state.mouse_pointer)) {
+            buttons.camera[n] = producer->observation;
+            buttons.cameras |= 1u << n;
+        }
+    }
+    buttons.sensor_bar_position = state.settings.sensor_bar_position;
+    state.panel_pressed = {};
+    return buttons;
+}
+int PressNativeWpadButton(int channel, std::uint16_t button) {
+    auto& state = State();
+    std::lock_guard lock(state.reports);
+    if (!state.panel_hold || state.watch_hold || channel < -1 || channel >= WPAD_MAX_CONTROLLERS) return -1;
+    if (channel < 0)
+        for (int n = 0; n < WPAD_MAX_CONTROLLERS && channel < 0; ++n)
+            if (state.channels[n].id) channel = n;
+    if (channel < 0 || !state.channels[channel].id) return -1;
+    // About 100 ms at the desktop devices' 200 reports a second.
+    state.channels[channel].press_reports = 20;
+    state.channels[channel].press_button = button;
+    return channel;
+}
+NativeWpadHeldPresses TakeNativeWpadHeldPresses() {
+    auto& state = State();
+    std::lock_guard lock(state.reports);
+    const NativeWpadHeldPresses presses{state.held_a, state.held_b};
+    state.held_a = state.held_b = 0;
+    return presses;
+}
 void ConfigureWpadSDL(WpadSDLSettings settings) {
     auto& state = State();
     if (state.initialized) throw std::logic_error("WPAD system preferences must precede initialization");
@@ -572,6 +784,35 @@ void SetNativeWpadReservedChannels(std::uint32_t mask) {
     RequireOwner();
     State().reserved_channels = mask & ((1u << WPAD_MAX_CONTROLLERS) - 1);
 }
+int NativeWpadFreePlayers() {
+    RequireOwner();
+    auto& state = State();
+    // Channels a joystick without a fixed one cannot take: played on, kept
+    // for the lineup, or the fixed channel of a joystick waiting for it.
+    std::uint32_t taken = state.reserved_channels;
+    for (s32 index = 0; index < WPAD_MAX_CONTROLLERS; ++index)
+        if (state.channels[index].pad) taken |= 1u << index;
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    if (!ids) throw std::runtime_error(SDL_GetError());
+    struct IDs { SDL_JoystickID* data; ~IDs() { SDL_free(data); } } owned_ids{ids};
+    int waiting = 0;
+    for (int n = 0; n < count; ++n) {
+        bool assigned = false;
+        for (const auto& channel : state.channels) assigned |= channel.id == ids[n];
+        if (assigned || !SupportedRemote(ids[n]) ||
+            std::find(state.rejected_remotes.begin(), state.rejected_remotes.end(), ids[n]) !=
+                state.rejected_remotes.end()) continue;
+        int fixed = -1;
+        for (const auto& [joystick, channel] : state.fixed_channels)
+            if (joystick == ids[n]) fixed = channel;
+        if (fixed >= 0) taken |= 1u << fixed;
+        else ++waiting;
+    }
+    int free = 0;
+    for (s32 index = 0; index < WPAD_MAX_CONTROLLERS; ++index) free += !(taken & (1u << index));
+    return std::max(free - waiting, 0);
+}
 
 bool GetNativeWpadCameraEnabled(std::uint32_t joystick_id) {
     auto& state = State();
@@ -596,7 +837,18 @@ void ServiceWpadSDL() {
     for (s32 index = 0; index < WPAD_MAX_CONTROLLERS; ++index) {
         auto& channel = state.channels[index];
         channel.disconnected_this_service = false;
-        if (channel.pad && !SDL_GamepadConnected(channel.pad)) {
+        // A device whose player changed while it plays (its fixed channel, or
+        // the reserved channels for a device without one) leaves its channel
+        // and connects again where it belongs below, as a Wii Remote that
+        // reconnects as another player.
+        bool moved = false;
+        if (channel.pad && SDL_GamepadConnected(channel.pad)) {
+            int fixed = -1;
+            for (const auto& [joystick, wanted] : state.fixed_channels)
+                if (joystick == channel.id) fixed = wanted;
+            moved = fixed >= 0 ? fixed != index : (state.reserved_channels & (1u << index)) != 0;
+        }
+        if (channel.pad && (moved || !SDL_GamepadConnected(channel.pad))) {
             // Original WPAD completes pending commands with NO_CONTROLLER
             // before clearing its control block and calling connectCB.
             if (channel.dpd_pending) {
@@ -800,6 +1052,12 @@ std::size_t WpadSDLConnectedChannels() {
     std::size_t count = 0;
     for (auto& channel : State().channels) count += channel.pad != nullptr;
     return count;
+}
+bool WpadSDLChannelEmpty(int channel) {
+    RequireOwner();
+    auto& state = State();
+    return state.initialized && channel >= 0 && channel < int(state.channels.size())
+        && state.channels[std::size_t(channel)].pad == nullptr;
 }
 }
 
@@ -1111,3 +1369,8 @@ s32 WBCRead(void*, f64*, int) { return WPAD_ERR_NO_CONTROLLER; }
 s32 WBCSetZEROPoint(f64*, int) { return WPAD_ERR_NO_CONTROLLER; }
 s32 WBCGetTGCWeight(f64, f64*, void*) { return WPAD_ERR_NO_CONTROLLER; }
 }
+
+namespace mscharged::platform {
+void SetNativeWpadMotorEnabled(bool enabled) { WPADEnableMotor(enabled ? TRUE : FALSE); }
+void SetNativeWpadSpeakerVolume(std::uint8_t volume) { WPADSetSpeakerVolume(volume); }
+} // namespace mscharged::platform

@@ -16,6 +16,7 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <mswsock.h>
 #include <string.h>
 #else
 #include <errno.h>
@@ -95,6 +96,23 @@ static inline int so_sys_set_nonblocking(so_sys_socket sock, bool nonblocking)
         return -1;
     flags = nonblocking ? flags | O_NONBLOCK : flags & ~O_NONBLOCK;
     return fcntl(sock, F_SETFL, flags);
+#endif
+}
+
+// Winsock fails the next receive on a UDP socket with WSAECONNRESET when an
+// earlier datagram drew an ICMP "port unreachable" (WSAENETRESET for "TTL
+// expired"). The Wii's SO never reports these, nor do Linux and macOS on an
+// unconnected socket, and GameSpy's GT2 closes a connection over the reset.
+// Both reports are switched off; a system without the options keeps them.
+static inline void so_sys_ignore_datagram_icmp(so_sys_socket sock)
+{
+#ifdef _WIN32
+    BOOL report = FALSE;
+    DWORD returned = 0;
+    WSAIoctl(sock, SIO_UDP_CONNRESET, &report, sizeof(report), NULL, 0, &returned, NULL, NULL);
+    WSAIoctl(sock, SIO_UDP_NETRESET, &report, sizeof(report), NULL, 0, &returned, NULL, NULL);
+#else
+    (void)sock;
 #endif
 }
 

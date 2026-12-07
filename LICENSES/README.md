@@ -34,6 +34,8 @@ notices for everything it includes:
 | `LICENSES/toolchain/` (Windows) | The LLVM-MinGW C++ runtime (`libc++`, `libunwind`) and mingw-w64 runtime and winpthreads notices |
 | `LICENSES/dxc/`, `LICENSES/windows-sdk/` (Windows) | The notices of the bundled Microsoft DirectX shader compilers |
 | `assets/launcher/` | Launcher artwork with its provenance, and the Roboto font with the Apache 2.0 text |
+| `assets/flags/` | The flags beside players' names, drawn from [flag-icons](https://github.com/lipis/flag-icons) with its MIT license |
+| `LICENSES/discord-social-sdk/` | The open source notices of the Discord Social SDK, in packages that include it (see below) |
 | `SOURCE-MANIFEST.json` | The exact source commits, patches and file hashes of the build |
 
 The notice collection is deliberately broad: it does not assert that every
@@ -61,12 +63,25 @@ table names the principal ones.
 | fmt | MIT terms and exception |
 | xxHash | BSD |
 | Tracy | BSD |
+| Monocypher (`src/third_party/monocypher`, its Ed25519 check) | CC0 1.0 (selected from BSD-2-Clause or CC0); its `LICENCE.md` is in the packages at the same path |
 | Abseil | Apache 2.0 |
 | LLVM-MinGW runtime (Windows) | Apache 2.0 with LLVM exception (`libc++`, `libunwind`); mingw-w64 runtime and winpthreads notices |
 | DirectX shader compilers (Windows) | Microsoft DXC and Windows SDK redistributables; versions and hashes in [windows_graphics.json](../tools/windows_graphics.json) |
 
 Portions of this software are copyright © 2026 The FreeType Project
 (https://freetype.org). All rights reserved.
+
+## Discord Social SDK
+
+Official packages include the Discord Social SDK (`discord_partner_sdk.dll`,
+`libdiscord_partner_sdk.dylib` or `libdiscord_partner_sdk.so`) for the
+launcher's Discord friends. It is Discord's proprietary library, distributed
+under the [Discord Social SDK Terms](https://support-dev.discord.com/hc/en-us/articles/30225844245271-Discord-Social-SDK-Terms)
+as part of Recharged only: it is outside the CC0 dedication, may not be
+redistributed on its own, and is not part of this repository. The notices of
+the open source software inside it are in `LICENSES/discord-social-sdk/`.
+Builds from source go without it unless it is downloaded separately
+([BUILDING.md](../docs/BUILDING.md)).
 
 ## Application artwork
 
@@ -81,8 +96,15 @@ conversion) comes from
 Both are third-party artwork outside the CC0 dedication; their sources do not
 specify a redistribution license. The Recharged logo
 (`assets/launcher/logo.png`) is outside the CC0 dedication too. The screenshot
-`docs/images/launcher.png` shows the launcher with this header and the logo. See
+`docs/images/launcher.jpg` shows the launcher with this header and the logo. The
+other screenshots in `docs/images/` show the game: its characters, stadiums and
+artwork belong to Nintendo and are outside the CC0 dedication too. See
 [artwork provenance](../assets/launcher/README.md).
+
+Discord's logo (the outline of its symbol in `src/launcher/discord_symbol.cpp`,
+as [Discord's brand page](https://discord.com/branding) publishes it) is
+Discord's trademark, shown as its brand guidelines allow on the buttons and the
+badge that link to Discord. It is outside the CC0 dedication.
 
 The launcher's Roboto Medium font comes from the pinned Dear ImGui font bundle
 and uses Apache 2.0, as recorded in its

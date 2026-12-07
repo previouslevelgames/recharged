@@ -1,11 +1,17 @@
 #include "launcher/ui_kit.h"
 
+#include "launcher/discord_symbol.h"
+#include "launcher/fallback_fonts.h"
+
 #include "imgui_internal.h"
 
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <map>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 namespace mscharged::launcher
 {
@@ -20,7 +26,11 @@ ImVec2 Sub(ImVec2 a, ImVec2 b) { return {a.x - b.x, a.y - b.y}; }
 
 ImU32 Col(const ImVec4& color, float alpha)
 {
-    return ImGui::ColorConvertFloat4ToU32({color.x, color.y, color.z, color.w * std::clamp(alpha, 0.0f, 1.0f)});
+    // ImGui's style alpha is lowered inside BeginDisabled: the launcher's own
+    // drawing dims with it, as ImGui's widgets do, so a disabled control looks it.
+    const float style = ImGui::GetCurrentContext() ? ImGui::GetStyle().Alpha : 1.0f;
+    return ImGui::ColorConvertFloat4ToU32(
+        {color.x, color.y, color.z, color.w * std::clamp(alpha, 0.0f, 1.0f) * style});
 }
 
 ImVec4 Mix(const ImVec4& a, const ImVec4& b, float t)
@@ -36,12 +46,20 @@ Fonts LoadFonts(const std::string& ttf, float font_raster, float density)
 {
     auto& io = ImGui::GetIO();
     io.Fonts->Clear();
-    // Latin-1 plus the typographic punctuation and arrows used by the launcher.
+    // Players' names may need characters it lacks: those from the system's fonts.
+    PrepareNameGlyphs();
+    // Latin-1 plus the typographic punctuation and arrows used by the
+    // launcher, and all the font has for players' names: Latin Extended,
+    // Greek, Cyrillic, the general punctuation, currency and letterlike
+    // symbols (™).
     static ImVector<ImWchar> ranges;
     if (ranges.empty())
     {
+        static const ImWchar kNames[] = {0x0100, 0x024F, 0x0370, 0x03FF, 0x0400, 0x052F, 0x2000, 0x206F,
+                                         0x20A0, 0x20CF, 0x2100, 0x214F, 0};
         ImFontGlyphRangesBuilder builder;
         builder.AddRanges(io.Fonts->GetGlyphRangesDefault());
+        builder.AddRanges(kNames);
         builder.AddText("\xE2\x80\x93\xE2\x80\x94\xE2\x80\xA2\xE2\x80\xA6\xE2\x86\x90\xE2\x86\x91\xE2\x86\x92"
                         "\xE2\x86\x93\xE2\x88\x92\xE2\x80\x98\xE2\x80\x99\xE2\x80\x9C\xE2\x80\x9D");
         builder.BuildRanges(&ranges);
@@ -53,6 +71,7 @@ Fonts LoadFonts(const std::string& ttf, float font_raster, float density)
         config.PixelSnapH = false;
         ImFont* font = io.Fonts->AddFontFromFileTTF(ttf.c_str(), std::round(dp * font_raster), &config, ranges.Data);
         if (!font) throw std::runtime_error("Cannot load the launcher font; rebuild to restore resources");
+        MergeNameGlyphs(*io.Fonts, std::round(dp * font_raster));
         return font;
     };
     Fonts fonts;
@@ -63,6 +82,14 @@ Fonts LoadFonts(const std::string& ttf, float font_raster, float density)
     fonts.title = add(30.0f);
     fonts.button = add(22.0f);
     fonts.overline = add(21.0f);
+    {
+        static const ImWchar digits[] = {'0', '9', 0};
+        ImFontConfig config;
+        config.OversampleH = 1;
+        config.OversampleV = 1;
+        fonts.display = io.Fonts->AddFontFromFileTTF(ttf.c_str(), std::round(72.0f * font_raster), &config, digits);
+        if (!fonts.display) throw std::runtime_error("Cannot load the launcher font; rebuild to restore resources");
+    }
     io.FontDefault = fonts.body;
     io.FontGlobalScale = 1.0f / density;
     g_fonts = fonts;
@@ -70,7 +97,6 @@ Fonts LoadFonts(const std::string& ttf, float font_raster, float density)
 }
 
 const Fonts& CurrentFonts() { return g_fonts; }
-
 float FontSize(ImFont* font)
 {
     return font->FontSize * ImGui::GetIO().FontGlobalScale;
@@ -161,55 +187,16 @@ void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color)
     }
     case Icon::Target:
     {
-        // Align the circular elements with ImGui's line rasterization.
-        const ImVec2 center{c.x + 0.5f, c.y + 0.5f};
-
-        // Outer ring.
-        draw->AddCircle(
-            center,
-            0.30f * s,
-            color,
-            0,
-            t
-        );
-
-        // Top and bottom markers.
-        draw->AddLine(
-            p(0.0f, -0.50f),
-            p(0.0f, -0.36f),
-            color,
-            t
-        );
-
-        draw->AddLine(
-            p(0.0f, 0.36f),
-            p(0.0f, 0.50f),
-            color,
-            t
-        );
-
-        // Left and right markers.
-        draw->AddLine(
-            p(-0.50f, 0.0f),
-            p(-0.36f, 0.0f),
-            color,
-            t
-        );
-
-        draw->AddLine(
-            p(0.36f, 0.0f),
-            p(0.50f, 0.0f),
-            color,
-            t
-        );
-
-        // Center point.
-        draw->AddCircleFilled(
-            center,
-            0.07f * s,
-            color
-        );
-
+        // Ring, the four markers and the dot around one centre on a pixel's
+        // middle, so that the small icon stays sharp.
+        const ImVec2 m{std::floor(c.x) + 0.5f, std::floor(c.y) + 0.5f};
+        const auto q = [&](float x, float y) { return ImVec2{m.x + x * s, m.y + y * s}; };
+        draw->AddCircle(m, 0.30f * s, color, 0, t);
+        draw->AddLine(q(0.0f, -0.52f), q(0.0f, -0.36f), color, t);
+        draw->AddLine(q(0.0f, 0.36f), q(0.0f, 0.52f), color, t);
+        draw->AddLine(q(-0.52f, 0.0f), q(-0.36f, 0.0f), color, t);
+        draw->AddLine(q(0.36f, 0.0f), q(0.52f, 0.0f), color, t);
+        draw->AddCircleFilled(m, std::max(1.2f, 0.08f * s), color);
         break;
     }
     case Icon::Play:
@@ -340,6 +327,62 @@ void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color)
         draw->PathStroke(color, 0, t);
         draw->AddTriangleFilled(p(0.18f, -0.42f), p(0.48f, -0.30f), p(0.24f, -0.06f), color);
         break;
+    case Icon::Paint:
+    {
+        // A painter's palette: a round board with a notch for the thumb at the
+        // lower right, and three dots of paint.
+        draw->PathArcTo(c, 0.44f * s, 1.05f, 0.30f + 2.0f * IM_PI, 28);
+        draw->PathBezierQuadraticCurveTo(p(0.10f, 0.20f), p(0.218f, 0.382f));
+        draw->PathStroke(color, 0, t);
+        draw->AddCircleFilled(p(-0.20f, -0.12f), 0.105f * s, color);
+        draw->AddCircleFilled(p(0.10f, -0.22f), 0.105f * s, color);
+        draw->AddCircleFilled(p(-0.14f, 0.20f), 0.105f * s, color);
+        break;
+    }
+    case Icon::Stats:
+        // A bar chart (a match's stats): three bars on a base line.
+        draw->AddRectFilled(p(-0.40f, 0.04f), p(-0.18f, 0.36f), color, 0.04f * s);
+        draw->AddRectFilled(p(-0.11f, -0.36f), p(0.11f, 0.36f), color, 0.04f * s);
+        draw->AddRectFilled(p(0.18f, -0.14f), p(0.40f, 0.36f), color, 0.04f * s);
+        draw->AddRectFilled(p(-0.46f, 0.42f), p(0.46f, 0.48f), color);
+        break;
+    case Icon::Live:
+    {
+        // Broadcasting (games watched live): a dot with two waves each side.
+        draw->AddCircleFilled(c, 0.11f * s, color);
+        for (const float r : {0.27f, 0.45f})
+        {
+            draw->PathArcTo(c, r * s, IM_PI * 0.72f, IM_PI * 1.28f, 10);
+            draw->PathStroke(color, 0, t);
+            draw->PathArcTo(c, r * s, -IM_PI * 0.28f, IM_PI * 0.28f, 10);
+            draw->PathStroke(color, 0, t);
+        }
+        break;
+    }
+    case Icon::Eye:
+        // Spectators: an eye, its lids two arcs, and the pupil.
+        draw->PathArcTo(p(0.0f, 0.42f), 0.62f * s, IM_PI * 1.237f, IM_PI * 1.763f, 14);
+        draw->PathStroke(color, 0, t);
+        draw->PathArcTo(p(0.0f, -0.42f), 0.62f * s, IM_PI * 0.237f, IM_PI * 0.763f, 14);
+        draw->PathStroke(color, 0, t);
+        draw->AddCircleFilled(c, 0.14f * s, color);
+        break;
+    case Icon::Lock:
+        // A padlock (rules that stay as they are): the shackle over its body.
+        draw->PathArcTo(p(0.0f, -0.10f), 0.20f * s, IM_PI, 2.0f * IM_PI, 12);
+        draw->PathLineTo(p(0.20f, 0.02f));
+        draw->PathStroke(color, 0, t);
+        draw->PathLineTo(p(-0.20f, 0.02f));
+        draw->PathLineTo(p(-0.20f, -0.10f));
+        draw->PathStroke(color, 0, t);
+        draw->AddRectFilled(p(-0.34f, 0.0f), p(0.34f, 0.44f), color, 0.08f * s);
+        break;
+    case Icon::Dice:
+        draw->AddRect(p(-0.40f, -0.40f), p(0.40f, 0.40f), color, 0.14f * s, 0, t);
+        draw->AddCircleFilled(p(-0.18f, -0.18f), 0.07f * s, color);
+        draw->AddCircleFilled(c, 0.07f * s, color);
+        draw->AddCircleFilled(p(0.18f, 0.18f), 0.07f * s, color);
+        break;
     case Icon::Mouse:
         draw->AddRect(p(-0.28f, -0.45f), p(0.28f, 0.45f), color, 0.28f * s, 0, t);
         draw->AddLine(p(0.0f, -0.38f), p(0.0f, -0.14f), color, t);
@@ -428,6 +471,13 @@ void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color)
         draw->AddLine(p(-0.28f, -0.28f), p(0.28f, 0.28f), color, t * 1.3f);
         draw->AddLine(p(0.28f, -0.28f), p(-0.28f, 0.28f), color, t * 1.3f);
         break;
+    case Icon::Medal:
+        // A medal (competitive play): the ribbon's two bands over the disc.
+        draw->AddLine(p(-0.24f, -0.44f), p(-0.04f, -0.06f), color, t * 1.6f);
+        draw->AddLine(p(0.24f, -0.44f), p(0.04f, -0.06f), color, t * 1.6f);
+        draw->AddCircle(p(0.0f, 0.18f), 0.24f * s, color, 0, t * 1.3f);
+        draw->AddCircleFilled(p(0.0f, 0.18f), 0.11f * s, color);
+        break;
     case Icon::Person:
         // A Mii: the head over rounded shoulders.
         draw->AddCircleFilled(p(0.0f, -0.20f), 0.20f * s, color);
@@ -492,6 +542,12 @@ void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color)
         draw->PathBezierCubicCurveTo(p(0.48f, 0.02f), p(0.30f, 0.16f), p(0.0f, 0.40f));
         draw->PathFillConcave(color);
         break;
+    case Icon::Chat:
+        // A speech bubble, its tail at the lower left, with three dots.
+        draw->AddRect(p(-0.46f, -0.38f), p(0.46f, 0.22f), color, 0.16f * s, 0, t);
+        draw->AddTriangleFilled(p(-0.30f, 0.20f), p(-0.04f, 0.20f), p(-0.32f, 0.46f), color);
+        for (int n = -1; n <= 1; ++n) draw->AddCircleFilled(p(0.21f * float(n), -0.08f), 0.065f * s, color);
+        break;
     case Icon::Bug:
     {
         // A beetle: body, head, antennae and three legs a side.
@@ -547,6 +603,31 @@ void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color)
         draw->AddRectFilled(p(-0.15f, -0.46f), p(0.15f, -0.24f), color, s * 0.05f);
         draw->AddLine(p(-0.15f, -0.02f), p(0.15f, -0.02f), color, t);
         draw->AddLine(p(-0.15f, 0.20f), p(0.07f, 0.20f), color, t);
+        break;
+    case Icon::Bracket:
+    {
+        // A tournament's bracket: four lines meeting in two, the two in one.
+        for (const float y : {-0.40f, -0.12f, 0.12f, 0.40f})
+            draw->AddLine(p(-0.46f, y), p(-0.18f, y), color, t);
+        for (const float y : {-0.26f, 0.26f})
+        {
+            const float half = 0.14f;
+            const ImVec2 arm[] = {p(-0.18f, y - half), p(-0.18f, y + half)};
+            draw->AddPolyline(arm, 2, color, 0, t);
+            draw->AddLine(p(-0.18f, y), p(0.10f, y), color, t);
+        }
+        const ImVec2 join[] = {p(0.10f, -0.26f), p(0.10f, 0.26f)};
+        draw->AddPolyline(join, 2, color, 0, t);
+        draw->AddLine(p(0.10f, 0.0f), p(0.30f, 0.0f), color, t);
+        draw->AddCircleFilled(p(0.36f, 0.0f), 0.10f * s, color);
+        break;
+    }
+    case Icon::Podium:
+        // A leaderboard's podium: the winner's block in the middle, higher.
+        draw->AddRectFilled(p(-0.46f, 0.02f), p(-0.17f, 0.42f), color, 0.04f * s);
+        draw->AddRectFilled(p(-0.14f, -0.26f), p(0.14f, 0.42f), color, 0.04f * s);
+        draw->AddRectFilled(p(0.17f, 0.14f), p(0.46f, 0.42f), color, 0.04f * s);
+        draw->AddCircleFilled(p(0.0f, -0.40f), 0.07f * s, color);
         break;
     case Icon::Up:
     case Icon::Down:
@@ -650,6 +731,23 @@ void TextColored(ImFont* font, const ImVec4& color, const char* text)
     ImGui::PopFont();
 }
 
+void TextGlowing(ImFont* font, const ImVec4& color, const ImVec4& glow, const char* text)
+{
+    // The glow: the text about itself in two rings, the outer one fainter.
+    ImGui::PushFont(font);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    for (const auto& [radius, part] : {std::pair{1.0f, 0.55f}, std::pair{2.2f, 0.22f}})
+        for (int n = 0; n < 8; ++n)
+        {
+            const float angle = float(n) * 0.7853982f;
+            draw->AddText({at.x + std::cos(angle) * radius, at.y + std::sin(angle) * radius},
+                          ImGui::GetColorU32(ImVec4(glow.x, glow.y, glow.z, glow.w * part)), text);
+        }
+    ImGui::PopFont();
+    TextColored(font, color, text);
+}
+
 void TextWrappedColored(ImFont* font, const ImVec4& color, const char* text)
 {
     ImGui::PushFont(font);
@@ -688,12 +786,22 @@ void FillGradient(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 first, ImU32 s
     ImGui::ShadeVertsLinearColorGradientKeepAlpha(draw, start, end, min, to, first, second);
 }
 
-bool NavItem(const char* label, Icon icon, bool selected, float width)
+bool ClickArea(const char* id, ImVec2 size, ImGuiButtonFlags flags)
+{
+    return ImGui::InvisibleButton(id, size, flags | ImGuiButtonFlags_EnableNav);
+}
+
+NavTarget LastNavTarget()
+{
+    return {ImGui::GetItemID(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
+}
+
+bool NavItem(const char* label, Icon icon, bool selected, float width, float height)
 {
     ImGui::PushID(label);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const ImVec2 size{width, Dp(44)};
-    const bool pressed = ImGui::InvisibleButton("##nav", size);
+    const ImVec2 size{width, height > 0.0f ? height : Dp(44)};
+    const bool pressed = ClickArea("##nav", size);
     const bool hovered = ImGui::IsItemHovered();
     const float hover = Animate(ImGui::GetID("##hover"), hovered || selected, 12.0f);
     const float active = Animate(ImGui::GetID("##active"), selected, 12.0f);
@@ -702,7 +810,7 @@ bool NavItem(const char* label, Icon icon, bool selected, float width)
         draw->AddRectFilled(pos, Add(pos, size), Col(selected ? Mix(color::field, color::accent, 0.10f) : color::field,
                                                       hover), Dp(10));
     if (active > 0.0f)
-        draw->AddRectFilled({pos.x, pos.y + Dp(11)}, {pos.x + Dp(4), pos.y + size.y - Dp(11)},
+        draw->AddRectFilled({pos.x, pos.y + size.y * 0.25f}, {pos.x + Dp(4), pos.y + size.y * 0.75f},
                             Col(color::accent, active), Dp(2));
     const ImVec4 tint = Mix(color::muted, selected ? color::accent : color::text, std::max(hover * 0.75f, active));
     DrawIcon(draw, icon, {pos.x + Dp(28), pos.y + size.y * 0.5f}, Dp(19), Col(tint));
@@ -713,15 +821,23 @@ bool NavItem(const char* label, Icon icon, bool selected, float width)
     return pressed;
 }
 
-int NavGroup(const char* label, Icon icon, bool open, std::initializer_list<NavPage> pages, float width)
+float NavGroupPagesHeight(std::size_t pages)
 {
+    // A top margin, the page rows 38 dp apart (each 36 dp high) and a bottom margin.
+    return Dp(4) + Dp(38) * float(pages) - Dp(2) + Dp(10);
+}
+
+int NavGroup(const char* label, Icon icon, bool open, const std::vector<NavPage>& pages, float width,
+             float row_height, const ImVec4* status, bool pulse, NavTarget* rows)
+{
+    if (rows) std::fill(rows, rows + 1 + pages.size(), NavTarget{});
     ImGui::PushID(label);
     auto* draw = ImGui::GetWindowDrawList();
     const auto& fonts = CurrentFonts();
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const float row = Dp(44), page_row = Dp(36), step = Dp(38), top = Dp(4), bottom = Dp(10);
+    const float row = row_height > 0.0f ? row_height : Dp(44), page_row = Dp(36), step = Dp(38), top = Dp(4);
     const float shown = Animate(ImGui::GetID("##open"), open, 11.0f);
-    const float height = row + (top + step * float(pages.size()) - (step - page_row) + bottom) * shown;
+    const float height = row + (pages.empty() ? 0.0f : NavGroupPagesHeight(pages.size()) * shown);
     const ImVec2 max{pos.x + width, pos.y + height};
     int clicked = -1;
 
@@ -737,7 +853,8 @@ int NavGroup(const char* label, Icon icon, bool open, std::initializer_list<NavP
     }
 
     // The group's row: its icon on a badge, tinted while open, and a chevron that turns.
-    if (ImGui::InvisibleButton("##group", {width, row})) clicked = 0;
+    if (ClickArea("##group", {width, row})) clicked = 0;
+    if (rows) rows[0] = LastNavTarget();
     const float hover = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered(), 12.0f);
     if (hover > 0.0f && shown < 1.0f)
         draw->AddRectFilled(pos, {max.x, pos.y + row}, Col(color::field, hover * (1.0f - shown)), Dp(10));
@@ -748,8 +865,24 @@ int NavGroup(const char* label, Icon icon, bool open, std::initializer_list<NavP
                                 shown)),
                         Dp(8));
     DrawIcon(draw, icon, badge, Dp(17), Col(Mix(Mix(color::muted, color::text, hover), color::accent, shown)));
-    DrawLabel(draw, fonts.label, {pos.x + Dp(54), pos.y + (row - FontSize(fonts.label)) * 0.5f},
+    const float label_left = pos.x + Dp(54);
+    DrawLabel(draw, fonts.label, {label_left, pos.y + (row - FontSize(fonts.label)) * 0.5f},
               Col(Mix(Mix(color::muted, color::text, hover), ImVec4{1, 1, 1, 1}, shown)), label);
+    if (status)
+    {
+        // The status dot after the label: a soft halo, or for a live one a
+        // ring that grows out of it and fades, every 1.8 s.
+        const ImVec2 dot{label_left + TextSize(fonts.label, label).x + Dp(12), pos.y + row * 0.5f};
+        if (pulse)
+        {
+            const float t = float(std::fmod(ImGui::GetTime(), 1.8) / 1.8);
+            draw->AddCircleFilled(dot, Dp(4) + Dp(8) * t, Col(*status, 0.5f * (1.0f - t) * (1.0f - t)));
+        }
+        else
+            draw->AddCircleFilled(dot, Dp(7), Col(*status, 0.18f));
+        draw->AddCircleFilled(dot, Dp(4), Col(*status));
+    }
+    if (!pages.empty())
     {
         const float turn = 3.14159265f * shown, c = std::cos(turn), s = std::sin(turn), size = Dp(12);
         const ImVec2 at{max.x - Dp(20), pos.y + row * 0.5f};
@@ -772,7 +905,10 @@ int NavGroup(const char* label, Icon icon, bool open, std::initializer_list<NavP
             const float y = first + step * float(n - 1), middle = y + page_row * 0.5f;
             ImGui::SetCursorScreenPos({pos.x, y});
             ImGui::PushID(n);
-            if (ImGui::InvisibleButton("##page", {width, page_row})) clicked = n;
+            // The rows of a folding panel are for the mouse only.
+            if (open ? ClickArea("##page", {width, page_row}) : ImGui::InvisibleButton("##page", {width, page_row}))
+                clicked = n;
+            if (rows && open) rows[n] = LastNavTarget();
             const float over = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered() || page.selected, 12.0f);
             const float active = Animate(ImGui::GetID("##active"), page.selected, 12.0f);
             ImGui::PopID();
@@ -803,7 +939,7 @@ bool PrimaryButton(const char* id, const char* label, ImVec2 size, bool enabled,
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::BeginDisabled(!enabled);
-    const bool pressed = ImGui::InvisibleButton("##primary", size);
+    const bool pressed = ClickArea("##primary", size);
     const bool hovered = ImGui::IsItemHovered();
     const bool held = ImGui::IsItemActive();
     ImGui::EndDisabled();
@@ -856,13 +992,13 @@ SplitPress SplitPrimaryButton(const char* id, const char* label, ImVec2 size, co
     SplitPress result;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::BeginDisabled(!enabled);
-    result.button = ImGui::InvisibleButton("##button", size) && enabled;
+    result.button = ClickArea("##button", size) && enabled;
     result.button_hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
     const bool button_held = ImGui::IsItemActive();
     ImGui::EndDisabled();
     const float split = pos.x + size.x;
     ImGui::SetCursorScreenPos({split, pos.y});
-    result.segment = ImGui::InvisibleButton("##segment", {segment.width, size.y});
+    result.segment = ClickArea("##segment", {segment.width, size.y});
     result.segment_hovered = ImGui::IsItemHovered();
     const bool segment_held = ImGui::IsItemActive();
     const float button_hover = Animate(ImGui::GetID("##button_hover"), result.button_hovered && enabled, 10.0f);
@@ -944,7 +1080,7 @@ bool SecondaryButton(const char* id, const char* label, ImVec2 size, bool enable
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::BeginDisabled(!enabled);
-    const bool pressed = ImGui::InvisibleButton("##secondary", size);
+    const bool pressed = ClickArea("##secondary", size);
     const bool hovered = ImGui::IsItemHovered();
     const bool held = ImGui::IsItemActive();
     ImGui::EndDisabled();
@@ -973,7 +1109,7 @@ bool GhostButton(const char* id, const char* label, ImVec2 size, bool enabled, I
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::BeginDisabled(!enabled);
-    const bool pressed = ImGui::InvisibleButton("##ghost", size);
+    const bool pressed = ClickArea("##ghost", size);
     const bool hovered = ImGui::IsItemHovered();
     const bool held = ImGui::IsItemActive();
     ImGui::EndDisabled();
@@ -1014,39 +1150,12 @@ bool Toggle(const char* id, bool* value)
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const ImVec2 size = Dp(48, 28);
-    const bool pressed = ImGui::InvisibleButton("##toggle", size);
+    const bool pressed = ClickArea("##toggle", size);
     if (pressed) *value = !*value;
     const bool hovered = ImGui::IsItemHovered();
     const float on = Animate(ImGui::GetID("##on"), *value, 14.0f);
     const float hover = Animate(ImGui::GetID("##hover"), hovered, 12.0f);
     DrawSwitch(ImGui::GetWindowDrawList(), pos, size, on, hover);
-    ImGui::PopID();
-    return pressed;
-}
-
-bool MenuToggle(const char* id, const char* label, const char* description, bool* value, float width)
-{
-    ImGui::PushID(id);
-    const auto& fonts = CurrentFonts();
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const ImVec2 pad = Dp(12, 10);
-    const ImVec2 switch_size = Dp(40, 24);
-    const float text_width = width - pad.x * 3 - switch_size.x;
-    const float label_height = FontSize(fonts.label);
-    const ImVec2 detail = fonts.caption->CalcTextSizeA(FontSize(fonts.caption), FLT_MAX, text_width, description);
-    const ImVec2 size{width, pad.y * 2 + label_height + Dp(3) + detail.y};
-    const bool pressed = ImGui::InvisibleButton("##row", size);
-    if (pressed) *value = !*value;
-    const bool hovered = ImGui::IsItemHovered();
-    const float hover = Animate(ImGui::GetID("##hover"), hovered, 14.0f);
-    const float on = Animate(ImGui::GetID("##on"), *value, 14.0f);
-    auto* draw = ImGui::GetWindowDrawList();
-    if (hover > 0.0f) draw->AddRectFilled(pos, Add(pos, size), Col(color::text, 0.06f * hover), Dp(7));
-    DrawLabel(draw, fonts.label, {pos.x + pad.x, pos.y + pad.y}, Col(color::text), label);
-    draw->AddText(fonts.caption, FontSize(fonts.caption), {pos.x + pad.x, pos.y + pad.y + label_height + Dp(3)},
-                  Col(color::muted), description, nullptr, text_width);
-    DrawSwitch(draw, {pos.x + width - pad.x - switch_size.x, pos.y + (size.y - switch_size.y) * 0.5f}, switch_size,
-               on, hover);
     ImGui::PopID();
     return pressed;
 }
@@ -1057,7 +1166,7 @@ bool MenuAction(const char* id, const char* label, float width)
     const auto& fonts = CurrentFonts();
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const ImVec2 size{width, Dp(38)};
-    const bool pressed = ImGui::InvisibleButton("##row", size);
+    const bool pressed = ClickArea("##row", size);
     const float hover = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered(), 14.0f);
     auto* draw = ImGui::GetWindowDrawList();
     if (hover > 0.0f) draw->AddRectFilled(pos, Add(pos, size), Col(color::text, 0.06f * hover), Dp(7));
@@ -1109,7 +1218,7 @@ bool Segmented(const char* id, int* selected, const std::vector<const char*>& it
     {
         ImGui::SetCursorScreenPos({pos.x + segment * float(index), pos.y});
         ImGui::PushID(index);
-        if (ImGui::InvisibleButton("##segment", {segment, height}) && *selected != index)
+        if (ClickArea("##segment", {segment, height}) && *selected != index)
         {
             *selected = index;
             changed = true;
@@ -1166,7 +1275,7 @@ bool SegmentedIcons(const char* id, int* selected, std::initializer_list<Segment
         const SegmentItem& item = items_begin[index];
         ImGui::SetCursorScreenPos({pos.x + segment * float(index), pos.y});
         ImGui::PushID(index);
-        if (ImGui::InvisibleButton("##segment", {segment, size.y}))
+        if (ClickArea("##segment", {segment, size.y}))
         {
             if (pressed) *pressed = index;
             if (*selected != index)
@@ -1223,7 +1332,7 @@ bool PercentSlider(const char* id, int* value, float width, const char* zero_lab
 
     // ImGui centres its grab between 2 px of padding at each end; the knob follows it.
     auto* draw = ImGui::GetWindowDrawList();
-    const float alpha = ImGui::GetStyle().Alpha; // dimmed while disabled (Mute)
+    const float alpha = 1.0f; // (Col dims it while disabled, Mute's)
     const float left = pos.x + 2.0f + knob * 0.5f, right = pos.x + track_width - 2.0f - knob * 0.5f;
     const float x = left + (right - left)
         * std::clamp(float(*value - minimum) / float(std::max(1, maximum - minimum)), 0.0f, 1.0f);
@@ -1241,6 +1350,92 @@ bool PercentSlider(const char* id, int* value, float width, const char* zero_lab
     const ImVec2 size = TextSize(fonts.body, text.c_str());
     DrawLabel(draw, fonts.body, {pos.x + width - size.x, y - size.y * 0.5f}, Col(color::text, 0.85f * alpha), text.c_str());
     ImGui::PopID();
+    return changed;
+}
+
+bool StepSlider(const char* id, int* value, int minimum, int maximum, float width, const char* label, bool reversed)
+{
+    ImGui::PushID(id);
+    const auto& fonts = CurrentFonts();
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float height = ImGui::GetFrameHeight(), button = height;
+    const float label_width = std::max(TextSize(fonts.body, label).x, Dp(28)) + Dp(12);
+    const float track_width = std::max(Dp(60), width - label_width - 2 * button - Dp(16));
+    auto* draw = ImGui::GetWindowDrawList();
+    const float alpha = 1.0f; // (Col dims it while disabled)
+    // Shown: the value as it reads left to right.
+    int shown = reversed ? minimum + maximum - *value : *value;
+    bool changed = false;
+    // The minus and plus buttons: one step left or right as shown. For the
+    // mouse only: the keyboard and gamepads step with the slider between them.
+    const auto step = [&](const char* button_id, float x, int direction) {
+        ImGui::SetCursorScreenPos({x, pos.y});
+        const bool enabled = direction < 0 ? shown > minimum : shown < maximum;
+        ImGui::BeginDisabled(!enabled);
+        // Held, it repeats.
+        ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
+        const bool pressed = ImGui::InvisibleButton(button_id, {button, height});
+        ImGui::PopItemFlag();
+        const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered() && enabled, 14.0f);
+        ImGui::EndDisabled();
+        const ImVec2 center{x + button * 0.5f, pos.y + height * 0.5f};
+        draw->AddCircleFilled(center, button * 0.42f, Col(Mix(color::field, color::card_hover, hover), alpha));
+        draw->AddCircle(center, button * 0.42f, Col(color::border, (enabled ? 1.0f : 0.5f) * alpha), 0, Dp(1));
+        const ImU32 ink = Col(enabled ? Mix(color::muted, color::text, 0.4f + 0.6f * hover) : color::dim, alpha);
+        const float arm = button * 0.16f;
+        draw->AddLine({center.x - arm, center.y}, {center.x + arm, center.y}, ink, Dp(1.8f));
+        if (direction > 0) draw->AddLine({center.x, center.y - arm}, {center.x, center.y + arm}, ink, Dp(1.8f));
+        if (pressed && enabled)
+        {
+            shown += direction;
+            changed = true;
+        }
+    };
+    step("##less", pos.x, -1);
+
+    // The track: ImGui's slider keeps the input, the knob is drawn here.
+    const float left_edge = pos.x + button + Dp(8);
+    ImGui::SetCursorScreenPos({left_edge, pos.y});
+    const float knob = Dp(16);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4{0, 0, 0, 0});
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4{0, 0, 0, 0});
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4{0, 0, 0, 0});
+    ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImVec4{0, 0, 0, 0});
+    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4{0, 0, 0, 0});
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, knob);
+    ImGui::SetNextItemWidth(track_width);
+    if (ImGui::SliderInt("##slider", &shown, minimum, maximum, "", ImGuiSliderFlags_AlwaysClamp)) changed = true;
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(5);
+    const bool active = ImGui::IsItemActive();
+    const float lift = Animate(ImGui::GetID("##lift"), active || ImGui::IsItemHovered(), 14.0f);
+    const float left = left_edge + 2.0f + knob * 0.5f, right = left_edge + track_width - 2.0f - knob * 0.5f;
+    const float x = left + (right - left) * std::clamp(float(shown - minimum) / float(std::max(1, maximum - minimum)),
+                                                       0.0f, 1.0f);
+    const float y = pos.y + height * 0.5f, half = Dp(2);
+    draw->AddRectFilled({left, y - half}, {right, y + half}, Col(color::text, 0.12f * alpha), half);
+    // A tick per value when there are few, so steps can be counted.
+    if (maximum - minimum <= 24)
+        for (int v = minimum; v <= maximum; ++v)
+        {
+            const float tx = left + (right - left) * float(v - minimum) / float(std::max(1, maximum - minimum));
+            draw->AddCircleFilled({tx, y}, Dp(1.6f), Col(color::text, 0.22f * alpha));
+        }
+    const float radius = knob * 0.5f * (1.0f + 0.12f * lift);
+    if (lift > 0.01f) draw->AddCircleFilled({x, y}, radius + Dp(5), Col(color::accent, 0.16f * lift * alpha));
+    draw->AddCircleFilled({x, y + Dp(1)}, radius, Col(ImVec4{0, 0, 0, 1}, 0.35f * alpha));
+    draw->AddCircleFilled({x, y}, radius, Col(active ? color::accent_hi : color::text, alpha));
+
+    step("##more", left_edge + track_width + Dp(8), 1);
+    const ImVec2 size = TextSize(fonts.body, label);
+    DrawLabel(draw, fonts.body, {pos.x + width - size.x, y - size.y * 0.5f}, Col(color::text, 0.85f * alpha), label);
+    ImGui::SetCursorScreenPos(pos);
+    ImGui::Dummy({width, height});
+    ImGui::PopID();
+    shown = std::clamp(shown, minimum, maximum);
+    const int next = reversed ? minimum + maximum - shown : shown;
+    changed = changed && next != *value;
+    *value = next;
     return changed;
 }
 
@@ -1305,7 +1500,7 @@ bool KeyCapButton(const char* id, const char* key, bool waiting)
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const ImVec2 label = TextSize(fonts.caption, key);
     const ImVec2 size{std::max(Dp(30), label.x + Dp(18)), Dp(28)};
-    const bool pressed = ImGui::InvisibleButton(id, {size.x, size.y + Dp(2)});
+    const bool pressed = ClickArea(id, {size.x, size.y + Dp(2)});
     const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 12.0f);
     const float pulse = waiting ? 0.5f + 0.5f * std::sin(float(ImGui::GetTime()) * 6.0f) : 0.0f;
     auto* draw = ImGui::GetWindowDrawList();
@@ -1334,7 +1529,7 @@ bool KeyComboButton(const char* id, const std::vector<std::string>& keys, bool w
         width += widths.back() + (widths.size() > 1 ? gap * 2 + plus.x : 0.0f);
     }
     const float height = Dp(28);
-    const bool pressed = ImGui::InvisibleButton(id, {std::max(width, Dp(30)), height + Dp(2)});
+    const bool pressed = ClickArea(id, {std::max(width, Dp(30)), height + Dp(2)});
     const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 12.0f);
     const float pulse = waiting ? 0.5f + 0.5f * std::sin(float(ImGui::GetTime()) * 6.0f) : 0.0f;
     auto* draw = ImGui::GetWindowDrawList();
@@ -1362,28 +1557,6 @@ bool KeyComboButton(const char* id, const std::vector<std::string>& keys, bool w
     return pressed;
 }
 
-void KeyCapArrow(int direction)
-{
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const ImVec2 size{Dp(30), Dp(28)};
-    auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled({pos.x, pos.y + Dp(2)}, Add(pos, {size.x, size.y + Dp(2)}), Col(color::window), Dp(7));
-    draw->AddRectFilled(pos, Add(pos, size), Col(Mix(color::field, color::border, 0.5f)), Dp(7));
-    draw->AddRect(pos, Add(pos, size), Col(color::border), Dp(7), 0, Dp(1));
-    const ImVec2 c{pos.x + size.x * 0.5f, pos.y + size.y * 0.5f};
-    const float r = Dp(5);
-    ImVec2 a, b, tip;
-    switch (direction)
-    {
-    case 0: tip = {c.x, c.y - r}; a = {c.x - r, c.y + r * 0.6f}; b = {c.x + r, c.y + r * 0.6f}; break;
-    case 1: tip = {c.x, c.y + r}; a = {c.x + r, c.y - r * 0.6f}; b = {c.x - r, c.y - r * 0.6f}; break;
-    case 2: tip = {c.x - r, c.y}; a = {c.x + r * 0.6f, c.y + r}; b = {c.x + r * 0.6f, c.y - r}; break;
-    default: tip = {c.x + r, c.y}; a = {c.x - r * 0.6f, c.y - r}; b = {c.x - r * 0.6f, c.y + r}; break;
-    }
-    draw->AddTriangleFilled(tip, a, b, Col(color::text));
-    ImGui::Dummy({size.x, size.y + Dp(2)});
-}
-
 void DrawChevron(ImDrawList* draw, ImVec2 center, float size, ImU32 color)
 {
     const ImVec2 points[] = {{center.x - size * 0.2f, center.y - size * 0.4f}, {center.x + size * 0.2f, center.y},
@@ -1398,73 +1571,98 @@ void DrawChevronDown(ImDrawList* draw, ImVec2 center, float size, ImU32 color)
     draw->AddPolyline(points, 3, color, 0, std::max(1.5f, size * 0.14f));
 }
 
-void DrawDiscordMark(ImDrawList* draw, ImVec2 center, float width, ImU32 color, ImU32 eyes)
+namespace
 {
-    // Discord's published logo (127.14 x 96.36), sampled and scaled to a width
-    // of 1 around its centre. Filled as one outline it lost its arms, so each
-    // arm is a polygon of its own and the body, drawn last, covers the joins.
-    static constexpr ImVec2 left_arm[] = {
-        {-0.4958f, 0.2519f}, {-0.4389f, 0.2904f}, {-0.3791f, 0.3241f}, {-0.3167f, 0.3527f},
-        {-0.2427f, 0.3790f}, {-0.2138f, 0.3364f}, {-0.1885f, 0.2916f}, {-0.2321f, 0.2731f},
-        {-0.2739f, 0.2508f}};
-    static constexpr ImVec2 right_arm[] = {
-        {0.2739f, 0.2508f}, {0.2320f, 0.2731f}, {0.1884f, 0.2916f}, {0.2136f, 0.3365f},
-        {0.2426f, 0.3790f}, {0.2965f, 0.3607f}, {0.3576f, 0.3347f}, {0.4082f, 0.3086f},
-        {0.4647f, 0.2739f}, {0.4958f, 0.2520f}};
-    // The body runs from the top right down the left side, along the mouth
-    // between the arms and up the right side.
-    static constexpr ImVec2 body[] = {
-        {0.3471f, -0.3155f}, {0.2460f, -0.3540f}, {0.1408f, -0.3790f}, {0.1144f, -0.3252f},
-        {0.0573f, -0.3317f}, {-0.0001f, -0.3338f}, {-0.0575f, -0.3317f}, {-0.1146f, -0.3252f},
-        {-0.1410f, -0.3790f}, {-0.2463f, -0.3539f}, {-0.3475f, -0.3153f}, {-0.3881f, -0.2501f},
-        {-0.4261f, -0.1759f}, {-0.4524f, -0.1114f}, {-0.4749f, -0.0380f}, {-0.4900f, 0.0349f},
-        {-0.4981f, 0.1076f}, {-0.4999f, 0.1799f}, {-0.4958f, 0.2519f}, {-0.2739f, 0.2508f},
-        {-0.2529f, 0.2351f}, {-0.1889f, 0.2608f}, {-0.1320f, 0.2768f}, {-0.0738f, 0.2870f},
-        {-0.0049f, 0.2916f}, {0.0640f, 0.2882f}, {0.1320f, 0.2768f}, {0.1983f, 0.2576f},
-        {0.2529f, 0.2351f}, {0.2739f, 0.2508f}, {0.4958f, 0.2520f}, {0.4988f, 0.1203f},
-        {0.4937f, 0.0619f}, {0.4846f, 0.0050f}, {0.4638f, -0.0776f}, {0.4345f, -0.1572f},
-        {0.3973f, -0.2337f}};
-    auto fill = [&](const auto& shape) {
-        ImVec2 points[std::size(body)];
-        for (std::size_t i = 0; i < std::size(shape); ++i)
-            points[i] = {center.x + shape[i].x * width, center.y + shape[i].y * width};
-        draw->AddConcavePolyFilled(points, int(std::size(shape)), color);
-    };
-    fill(left_arm);
-    fill(right_arm);
-    fill(body);
-    for (const float x : {-0.1661f, 0.1661f})
-        draw->AddEllipseFilled({center.x + x * width, center.y + 0.0378f * width}, {0.0901f * width, 0.1000f * width},
-                               eyes);
+TextureMaker sTextureMaker = nullptr;
+void* sTextureContext = nullptr;
+// Discord's logo made so far, by its width in pixels (0: it could not be made).
+std::map<int, ImTextureID> sDiscordMarks;
+
+// The logo's width in pixels for a wish of `pixels`: small ones as asked,
+// larger ones down to steps 4 % apart, so a window being resized makes few
+// textures (the game's overlay cannot free one).
+int DiscordMarkPixels(float pixels)
+{
+    const int asked = std::max(8, int(pixels));
+    if (asked < 48) return asked;
+    const int steps = int(std::floor(std::log(float(asked) / 48.0f) / std::log(1.04f)));
+    return std::min(asked, int(std::lround(48.0f * std::pow(1.04f, float(steps)))));
+}
+} // namespace
+
+void SetTextureMaker(TextureMaker maker, void* context)
+{
+    sTextureMaker = maker;
+    sTextureContext = context;
+    sDiscordMarks.clear();
 }
 
-bool DiscordButton(const char* id, const char* label, ImVec2 size)
+void DrawDiscordMark(ImDrawList* draw, ImVec2 center, float width, ImU32 color)
+{
+    // Drawn pixel for pixel: at its own size (the screen's pixels, not the
+    // layout's), its corner on a pixel.
+    const float density = ImGui::GetIO().DisplayFramebufferScale.x > 0.0f ? ImGui::GetIO().DisplayFramebufferScale.x
+                                                                           : 1.0f;
+    const int pixels = DiscordMarkPixels(width * density);
+    auto made = sDiscordMarks.find(pixels);
+    if (made == sDiscordMarks.end())
+    {
+        if (!sTextureMaker) return;
+        const DiscordSymbolRaster raster = RasterizeDiscordSymbol(pixels);
+        std::vector<unsigned char> rgba(raster.alpha.size() * 4, 255);
+        for (std::size_t n = 0; n < raster.alpha.size(); ++n) rgba[n * 4 + 3] = raster.alpha[n];
+        made = sDiscordMarks.emplace(pixels, sTextureMaker(sTextureContext, raster.width, raster.height, rgba.data()))
+                   .first;
+    }
+    if (!made->second) return;
+    const float w = float(pixels) / density;
+    const float h = std::ceil(float(pixels) * 0.75f - 0.001f) / density;
+    const ImVec2 min{std::round((center.x - w * 0.5f) * density) / density,
+                     std::round((center.y - h * 0.5f) * density) / density};
+    draw->AddImage(made->second, min, {min.x + w, min.y + h}, {0, 0}, {1, 1}, color);
+}
+
+bool DiscordButton(const char* id, const char* label, ImVec2 size, bool hero)
 {
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const bool pressed = ImGui::InvisibleButton("##discord", size);
+    const bool pressed = ClickArea("##discord", size);
     const bool held = ImGui::IsItemActive();
     const float hover = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered(), 12.0f);
+    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     auto* draw = ImGui::GetWindowDrawList();
-    const float rounding = std::min(size.y * 0.5f, Dp(10));
+    const float rounding = hero ? size.y * 0.5f : std::min(size.y * 0.5f, Dp(10));
     const ImVec2 max = Add(pos, size);
     const ImVec4 white{1, 1, 1, 1};
     const ImVec4 fill = held ? Mix(color::discord, color::window, 0.15f) : Mix(color::discord, white, 0.10f * hover);
-    // A soft glow while hovered, as the Play button's.
-    if (hover > 0.0f)
-        for (int i = 0; i < 3; ++i)
+    // A soft glow, as the Play button's: while hovered, and always (stronger
+    // under the pointer) for the hero.
+    const float glow = hero ? 0.55f + 0.45f * hover : hover;
+    if (glow > 0.0f)
+        for (int i = 0; i < 4; ++i)
         {
-            const float grow = Dp(1.5f + 2.5f * float(i));
+            const float grow = Dp(1.5f + 3.0f * float(i));
             draw->AddRectFilled({pos.x - grow, pos.y - grow}, {max.x + grow, max.y + grow},
-                                Col(color::discord, (0.10f - 0.03f * float(i)) * hover), rounding + grow);
+                                Col(color::discord, (0.11f - 0.025f * float(i)) * glow), rounding + grow);
         }
-    FillGradient(draw, pos, max, Col(Mix(fill, white, 0.06f)), Col(fill), rounding, false);
+    FillGradient(draw, pos, max, Col(Mix(fill, white, hero ? 0.16f : 0.06f)), Col(fill), rounding, false);
     const auto& fonts = CurrentFonts();
-    const ImVec2 text = TextSize(fonts.body, label);
-    const float mark = Dp(20), gap = Dp(10);
+    ImFont* font = hero ? fonts.heading : fonts.body;
+    const ImVec2 text = TextSize(font, label);
+    const float mark = hero ? Dp(26) : Dp(20), gap = hero ? Dp(12) : Dp(10);
     const float left = pos.x + (size.x - (text.x + mark + gap)) * 0.5f;
-    DrawDiscordMark(draw, {left + mark * 0.5f, pos.y + size.y * 0.5f}, mark, IM_COL32_WHITE, Col(fill));
-    DrawLabel(draw, fonts.body, {left + mark + gap, pos.y + (size.y - text.y) * 0.5f}, IM_COL32_WHITE, label);
+    DrawDiscordMark(draw, {left + mark * 0.5f, pos.y + size.y * 0.5f}, mark, IM_COL32_WHITE);
+    const ImVec2 at{left + mark + gap, pos.y + (size.y - text.y) * 0.5f};
+    if (hero)
+    {
+        // Bold: the only font is a medium weight, so the label is drawn twice
+        // a little apart, over a soft shadow.
+        DrawLabel(draw, font, {at.x, at.y + Dp(1.5f)}, Col(color::window, 0.35f), label);
+        DrawLabel(draw, font, at, IM_COL32_WHITE, label);
+        DrawLabel(draw, font, {at.x + Dp(0.7f), at.y}, IM_COL32_WHITE, label);
+    }
+    else
+        DrawLabel(draw, font, at, IM_COL32_WHITE, label);
     ImGui::PopID();
     return pressed;
 }
@@ -1475,8 +1673,10 @@ void BeginCard(const char* id, const char* title, const char* subtitle, Icon ico
     ImGui::PushStyleColor(ImGuiCol_Border, color::border);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, Dp(16));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(22, 20));
+    // Flattened: the keyboard and gamepads move from card to card as on one
+    // page, rather than entering each card with A and leaving it with B.
     ImGui::BeginChild(id, {width, 0}, ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY
-        | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
+        | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar);
     const auto& fonts = CurrentFonts();
     if (title)
     {
@@ -1619,6 +1819,32 @@ void PageHeader(const char* title, const char* description)
     TextWrappedColored(fonts.body, color::muted, description);
     ImGui::Dummy({0, Dp(8)});
 }
+
+bool PageHeader(const char* title, const char* description, const char* label, const char* about, const char* id,
+                bool* value)
+{
+    const auto& fonts = CurrentFonts();
+    const ImVec2 start = ImGui::GetCursorPos();
+    const float right = start.x + ImGui::GetContentRegionAvail().x;
+    TextColored(fonts.title, color::text, title);
+    const float below = ImGui::GetCursorPosY();
+    // The switch, centred on the title's line, and its label left of it.
+    const ImVec2 size = Dp(48, 28);
+    ImGui::SetCursorPos({right - size.x, start.y + (FontSize(fonts.title) - size.y) * 0.5f});
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const bool switched = Toggle(id, value);
+    const bool hovered = ImGui::IsItemHovered();
+    const ImVec2 text = TextSize(fonts.label, label);
+    const ImVec2 label_at{at.x - Dp(12) - text.x, at.y + (size.y - text.y) * 0.5f};
+    DrawLabel(ImGui::GetWindowDrawList(), fonts.label, label_at, Col(Mix(color::muted, color::text, 0.7f)), label);
+    if (about && (hovered || ImGui::IsMouseHoveringRect(label_at, Add(label_at, text))))
+        ImGui::SetTooltip("%s", about);
+    ImGui::SetCursorPos({start.x, below});
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Dp(4));
+    TextWrappedColored(fonts.body, color::muted, description);
+    ImGui::Dummy({0, Dp(8)});
+    return switched;
+}
 void Spinner(ImVec2 center, float radius, ImU32 color)
 {
     auto* draw = ImGui::GetWindowDrawList();
@@ -1629,16 +1855,19 @@ void Spinner(ImVec2 center, float radius, ImU32 color)
 
 // Each letter is placed at its fractional position, as AddText places the
 // letters of one string (the fonts are oversampled for it): AddText per
-// letter would snap each one to the pixel and space them unevenly.
+// letter would snap each one to the pixel and space them unevenly. Letters
+// are UTF-8 characters, as the translated texts have them.
 void DrawTracked(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, const char* text, float tracking)
 {
     if ((color & IM_COL32_A_MASK) == 0) return;
     const float size = FontSize(font), scale = size / font->FontSize;
     float x = position.x;
     const float y = std::floor(position.y); // the baseline snaps, as with AddText
-    for (const char* c = text; *c; ++c)
+    for (const char* c = text; *c;)
     {
-        const ImFontGlyph* glyph = font->FindGlyph(ImWchar(static_cast<unsigned char>(*c)));
+        unsigned int letter = 0;
+        c += ImTextCharFromUtf8(&letter, c, nullptr);
+        const ImFontGlyph* glyph = font->FindGlyph(ImWchar(letter));
         if (!glyph) continue;
         if (glyph->Visible)
         {
@@ -1654,11 +1883,12 @@ float TrackedWidth(ImFont* font, const char* text, float tracking)
 {
     const float size = FontSize(font);
     float width = 0.0f;
-    char glyph[2] = {0, 0};
-    for (const char* c = text; *c; ++c)
+    for (const char* c = text; *c;)
     {
-        glyph[0] = *c;
-        width += font->CalcTextSizeA(size, FLT_MAX, 0.0f, glyph).x + tracking;
+        unsigned int letter = 0;
+        const char* next = c + ImTextCharFromUtf8(&letter, c, nullptr);
+        width += font->CalcTextSizeA(size, FLT_MAX, 0.0f, c, next).x + tracking;
+        c = next;
     }
     return text[0] ? width - tracking : 0.0f;
 }

@@ -1,6 +1,6 @@
 # The systems Recharged builds for, decided once for every build file: test
 # these variables, not CMAKE_SYSTEM_NAME, so that a new system is added here.
-#   MSCHARGED_SUPPORTED_SYSTEM  Linux, macOS, iOS/iPadOS or Windows
+#   MSCHARGED_SUPPORTED_SYSTEM  Linux, macOS, iOS/iPadOS, Windows or Nintendo Switch
 #   MSCHARGED_APPLE             macOS or iOS/iPadOS (Apple's SDKs and compilers)
 #   MSCHARGED_IOS               iOS/iPadOS (preset ios-release, tools/package_ios.py):
 #                               an Apple system like macOS, without AppKit,
@@ -9,7 +9,7 @@
 # beside it.
 include_guard(GLOBAL)
 
-if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin|iOS|Windows)$")
+if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin|iOS|Windows|NintendoSwitch)$")
     set(MSCHARGED_SUPPORTED_SYSTEM ON)
 else()
     set(MSCHARGED_SUPPORTED_SYSTEM OFF)

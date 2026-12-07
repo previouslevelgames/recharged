@@ -2,17 +2,19 @@ Subject: Tweak: blue Peach
 Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
 
 Peach has a second kit on the disc, blue with yellow: peach_alt.rlt, her
-goalie's peachgoalie_alt.rlt and her six sidekicks' <sidekick>_peach_alt.rlt
-textures. CharacterLoader dresses a captain in his alternate kit against a
-captain of his colours (GetAlternateCaptain, NeedsAlternateColour), but no
-other captain shares Peach's colour, so the retail game never shows it.
+goalie's peachgoalie_alt.rlt and her eight sidekicks' <sidekick>_peach_alt.rlt
+textures (Shy Guy's was never finished; fix patch 0087 makes it).
+CharacterLoader dresses a captain in his alternate kit against a captain of
+his colours (GetAlternateCaptain, NeedsAlternateColour), but no other captain
+shares Peach's colour, so the retail game never shows it.
 
 With "Blue Peach" enabled, Peach's team wears it on the field:
 HasAlternateSwapTexture swaps Peach's and her goalie's kit for it, her
 sidekicks load their _alt team textures, and the player indicators and the
 defensive play overlay take its colour (Peach's alternate colour). The game
 has no blue version of her menu pictures, Mega Strike hand, stadium banners
-or crowd, so those stay pink. In a match of Peach against herself (Mirror
+or crowd; patch 0111 makes her pictures and hand, the rest stays pink. In a
+match of Peach against herself (Mirror
 match) the away team wears the blue kit, as without the tweak.
 
 diff --git a/include/Game/DB/CharacterInfo.h b/include/Game/DB/CharacterInfo.h

@@ -400,6 +400,37 @@ SDL_AudioStream* Stop(AIState& state) {
     }
     return stream;
 }
+
+// The default playback device, or a silent one on a PC without any sound
+// output (all outputs unplugged or disabled, no audio service). SDL's dummy
+// driver takes the PCM at the device rate, so the game's audio runs and keeps
+// its timing, only unheard; an output connected later counts from the next start.
+SDL_AudioStream* OpenOutput(AIState& state, const SDL_AudioSpec& spec) {
+    const bool audio = SDL_InitSubSystem(SDL_INIT_AUDIO);
+    if (audio)
+        if (auto* stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Feed, &state))
+            return stream;
+    const std::string reason = SDL_GetError();
+    const auto error = std::runtime_error(std::string(audio ? "AI audio device creation failed: " :
+        "AI SDL audio initialization failed: ") + reason);
+    if (audio) SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    // Override: an SDL_AUDIO_DRIVER in the environment would win otherwise.
+    SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+    const bool silent = SDL_InitSubSystem(SDL_INIT_AUDIO);
+    SDL_ResetHint(SDL_HINT_AUDIO_DRIVER);
+    if (!silent) throw error;
+    // Another holder of SDL's audio keeps the real driver running: no silent device.
+    const char* driver = SDL_GetCurrentAudioDriver();
+    auto* stream = driver && std::strcmp(driver, "dummy") == 0 ?
+        SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Feed, &state) : nullptr;
+    if (!stream) {
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+        throw error;
+    }
+    std::fprintf(stderr, "Audio: no sound output (%s): the game runs without sound until it starts with one\n",
+                 reason.c_str());
+    return stream;
+}
 } // namespace
 
 extern "C" AIDCallback AIRegisterDMACallback(AIDCallback callback) {
@@ -418,14 +449,8 @@ extern "C" void AIInit(u8*) {
         std::lock_guard lock(state.mutex);
         if (state.initialized) return;
     }
-    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) throw SDLError("AI SDL audio initialization failed");
     const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, Frequency(AI_SAMPLERATE_32KHZ)};
-    auto* stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Feed, &state);
-    if (!stream) {
-        const auto error = SDLError("AI audio device creation failed");
-        SDL_QuitSubSystem(SDL_INIT_AUDIO);
-        throw error;
-    }
+    auto* stream = OpenOutput(state, spec);
     const int channel_map[2]{1, 0};
     if (!SDL_SetAudioStreamInputChannelMap(stream, channel_map, 2)) {
         const auto error = SDLError("AI hardware stereo channel mapping failed");

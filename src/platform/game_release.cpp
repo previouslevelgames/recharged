@@ -94,6 +94,26 @@ const GameRelease* FindRelease(std::string_view game_id, std::uint8_t revision)
     return nullptr;
 }
 
+const GameRelease* ReleaseOfRules(std::uint32_t rules)
+{
+    for (const auto& release : kReleases)
+        if (OwnSimProfile(release.code) == rules) return &release;
+    return nullptr;
+}
+
+bool ReplayPlaysOn(std::string_view recorded_id, std::uint8_t recorded_revision, std::uint32_t network_rules,
+                   const DiscInfo& image)
+{
+    if (recorded_id == image.game_id && recorded_revision == image.revision) return true;
+    const auto* recorded = FindRelease(recorded_id, recorded_revision);
+    const auto* other = FindRelease(image);
+    if (!other) return false;
+    if (recorded && recorded->code == other->code) return true;
+    // One release's rules, and ones this image's game code runs.
+    const bool one = network_rules != 0 && (network_rules & (network_rules - 1)) == 0;
+    return one && (SimProfiles(other->code) & network_rules) != 0;
+}
+
 std::string ReleaseLabel(const GameRelease& release)
 {
     std::string label = release.region;

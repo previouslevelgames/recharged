@@ -1,5 +1,6 @@
 #include "runtime/fps_overlay_layout.h"
 
+#include <cmath>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -87,6 +88,65 @@ int main()
                     Check(message.text_x > message.left && message.right >= message.text_x + words
                         && message.text_y > message.top && message.text_y + font < message.bottom
                         && message.text_y == std::round(message.text_y), "Message text inside its panel");
+                    // A lasting status (a rematch's wait): bottom-right, above
+                    // the performance overlay when that takes the same corner.
+                    const bool below = corner == OverlayCorner::BottomRight;
+                    const float title = std::round(font * 0.78f);
+                    const auto status
+                        = LayoutOverlayStatus(size[0], size[1], font, title, words, below ? &layout : nullptr);
+                    Check(status.right == size[0] - margin
+                        && (below ? status.bottom < layout.top : status.bottom == size[1] - margin),
+                          "Status corner");
+                    Check(status.left >= 0 && status.top >= 0 && status.text_x > status.left
+                        && (status.left == 0 || status.right >= status.text_x + words)
+                        && status.title_y > status.top && status.text_y >= status.title_y + title
+                        && status.text_y + font < status.bottom && status.title_y == std::round(status.title_y)
+                        && status.text_y == std::round(status.text_y), "Status title and text inside its panel");
+                    // With a button row (CANCEL): the same corner, taller, the
+                    // button under the text and inside the panel.
+                    const float button = std::round(title * 1.9f);
+                    const auto withButton = LayoutOverlayStatus(size[0], size[1], font, title, words,
+                                                                below ? &layout : nullptr, button);
+                    Check(withButton.right == status.right && withButton.bottom == status.bottom
+                        && (withButton.top == 0 || withButton.top < status.top)
+                        && withButton.action_y >= withButton.text_y + font
+                        && (withButton.top == 0 || withButton.action_y + button < withButton.bottom)
+                        && withButton.action_y == std::round(withButton.action_y), "Status button row inside its panel");
+                    // The community's badge on the main menu, for the picture
+                    // filling the surface, pillarboxed (4:3 in a wider one)
+                    // and letterboxed: where BACK is on the other side, round
+                    // and whole, inside the surface, above the performance
+                    // numbers it would meet; a status that reaches over it
+                    // stands above it.
+                    const float wide = std::min(float(size[0]), size[1] * 4.0f / 3.0f);
+                    const float tall = std::min(float(size[1]), size[0] * 9.0f / 16.0f);
+                    const float pictures[][4] = {{0, 0, float(size[0]), float(size[1])},
+                                                 {std::round((size[0] - wide) * 0.5f), 0, wide, float(size[1])},
+                                                 {0, std::round((size[1] - tall) * 0.5f), float(size[0]), tall}};
+                    for (const auto& picture : pictures) {
+                        const auto badge = LayoutOverlayBadge(size[0], size[1], picture[0], picture[1], picture[2],
+                                                              picture[3], below ? &layout : nullptr);
+                        const float unit = picture[3] / 448.0f;
+                        Check(badge.radius >= 16 && badge.radius == std::round(badge.radius)
+                            && badge.right - badge.left == 2 * badge.radius
+                            && badge.bottom - badge.top == 2 * badge.radius
+                            && badge.centre_x == badge.left + badge.radius
+                            && badge.centre_y == badge.top + badge.radius, "The badge is round and whole");
+                        Check(badge.left >= 0 && badge.top >= 0 && badge.right <= size[0] - margin
+                            && badge.bottom <= size[1] - margin, "The badge stays inside the surface's margin");
+                        if (picture[0] + picture[2] - 34 * unit <= size[0] - margin && picture[2] > 4 * badge.radius)
+                            Check(std::abs(picture[0] + picture[2] - badge.right - 34 * unit) <= 1,
+                                  "The badge is as far in from the picture's side as BACK");
+                        if (below && badge.right > layout.left)
+                            Check(badge.bottom < layout.top, "The badge stands above the performance numbers");
+                        const auto over = LayoutOverlayStatus(size[0], size[1], font, title, words,
+                                                              below ? &layout : nullptr, button, &badge);
+                        if (over.left < badge.right && over.right > badge.left && over.top > 0)
+                            Check(over.bottom < badge.top && over.right == status.right,
+                                  "A status reaching over the badge stands above it");
+                        else if (over.left >= badge.right || over.right <= badge.left)
+                            Check(over.bottom == withButton.bottom, "A status beside the badge keeps its place");
+                    }
                 }
             }
         std::cout << checks << " host overlay layout checks passed\n";

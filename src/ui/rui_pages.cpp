@@ -1,0 +1,1942 @@
+#include "ui/rui_pages.h"
+
+#include "bootstrap/advanced_choices.h"
+#include "bootstrap/frame_rate.h"
+#include "bootstrap/game_tweaks.h"
+#include "bootstrap/gamepad_actions.h"
+#include "bootstrap/sound_groups.h"
+#include "bootstrap/table_texts.h"
+#include "bootstrap/texts.h"
+#include "overlay/flags.h"
+#include "platform/competitive_rules.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <functional>
+#include <iterator>
+#include <string>
+#include <vector>
+
+namespace mscharged::ui
+{
+namespace
+{
+using texts::T;
+
+std::string Percent(int value) { return T("menus.sound.percent", {{"value", std::to_string(value)}}); }
+
+// A switch of a setting: its new state as the change.
+void SettingSwitch(List& list, PageActions& actions, const char* label, bool on, overlay::GameSetting setting,
+                   const char* about = nullptr)
+{
+    if (const auto next = list.Switch(label, on, about))
+        actions.setting = overlay::GameSettingChange{setting, *next ? 1 : 0};
+}
+
+// A volume in percent, in steps of 5 over 20 bars.
+std::optional<int> VolumeBars(List& list, const char* label, int value, const char* about)
+{
+    const std::string text = Percent(value);
+    return list.Bars(label, value, 0, 100, 5, 20, text.c_str(), about);
+}
+
+// A choice of a list, stepped through by name (for lists too long for a row
+// of buttons); a list of one is shown as a fact.
+void CycleSetting(List& list, PageActions& actions, const char* label, const std::vector<std::string>& names,
+                  int chosen, const char* about, overlay::GameSetting setting)
+{
+    if (names.empty()) return;
+    const int count = int(names.size());
+    chosen = std::clamp(chosen, 0, count - 1);
+    if (count == 1)
+    {
+        list.Row(label, names.front().c_str(), about);
+        return;
+    }
+    if (const auto step = list.Cycle(label, names[std::size_t(chosen)].c_str(), about))
+        actions.setting = overlay::GameSettingChange{setting, (chosen + *step + count) % count};
+}
+
+// "2 friend requests" for the menus leading to them; empty for none.
+std::string FriendRequestsText(const PageModel& model)
+{
+    const auto& online = model.overlay.online;
+    if (online.signed_out || online.friend_requests <= 0) return {};
+    return texts::Count("menus.play.friend_requests", online.friend_requests);
+}
+
+void DrawMenu(const PageModel& model, List& list, PageActions& actions)
+{
+    const std::string requests = FriendRequestsText(model);
+    if (list.Plate(T("menus.menu.online"), nullptr, true, requests.empty() ? nullptr : requests.c_str()))
+        actions.open = PageId::Online;
+    if (list.Plate(T("menus.menu.options"))) actions.open = PageId::Options;
+    if (list.Plate(T("menus.menu.quit"))) actions.open = PageId::Quit;
+}
+
+void DrawQuit(const PageModel& model, List& list, PageActions& actions)
+{
+    list.Note(model.front_end ? T("menus.quit.note") : T("menus.quit.note_match"));
+    if (list.Plate(T("menus.quit.quit"))) actions.quit = true;
+    if (list.Plate(T("menus.common.cancel"))) actions.back = true;
+}
+
+// The names of Training's items (kTrainingItemKinds' types, -1 none to 9 the
+// captain's own power-up) and skills (kTrainingSkills), as the launcher
+// names them.
+const char* TrainingItemName(int type)
+{
+    static constexpr const char* kNames[] = {"none",   "green_shell", "red_shell",   "spiny_shell",
+                                             "freeze_shell", "banana", "bob_omb", "chain_chomp",
+                                             "mushroom", "star", "captains_ability"};
+    const int at = std::clamp(type + 1, 0, int(std::size(kNames)) - 1);
+    return T(std::string("launcher.names.items.") + kNames[at]);
+}
+
+// A training match's options (the pause menu's TRAINING OPTIONS): the item
+// of the team that trains, by kind and then how many (or one always giant),
+// and the opponent.
+void DrawTraining(const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    list.Note(T("menus.training.note"));
+    list.Caption(T("menus.training.your_team"));
+    const int item = std::clamp(settings.training_item, 0, int(kTrainingItemKinds.size()) - 1);
+    const int type = kTrainingItemKinds[std::size_t(item)].type;
+    // The kinds in the table's order, each by its first entry (one of it).
+    std::vector<int> kinds;
+    for (std::size_t n = 0; n < kTrainingItemKinds.size(); ++n)
+        if (n == 0 || kTrainingItemKinds[n].type != kTrainingItemKinds[n - 1].type) kinds.push_back(int(n));
+    int kind = 0;
+    for (std::size_t n = 0; n < kinds.size(); ++n)
+        if (kTrainingItemKinds[std::size_t(kinds[n])].type == type) kind = int(n);
+    if (const auto step = list.Cycle(T("menus.training.item"), TrainingItemName(type), T("menus.training.item_about")))
+    {
+        const int count = int(kinds.size());
+        actions.setting = GameSettingChange{GameSetting::TrainingItem, kinds[std::size_t((kind + *step + count) % count)]};
+    }
+    // How many of it, where the game gives more than one. A single one is
+    // thrown giant anyway, so there is no giant one to choose (a giant one of
+    // the settings shows as one).
+    std::vector<int> variants;
+    std::vector<std::string> labels;
+    int chosen = 0;
+    for (std::size_t n = 0; n < kTrainingItemKinds.size(); ++n)
+    {
+        const TrainingItemKind& variant = kTrainingItemKinds[n];
+        if (variant.type != type || variant.giant) continue;
+        if (int(n) == item) chosen = int(variants.size());
+        variants.push_back(int(n));
+        labels.push_back(std::to_string(variant.count));
+    }
+    if (variants.size() > 1)
+    {
+        if (const auto picked = list.Choice(T("menus.training.quantity"), labels, chosen,
+                                            T("menus.training.quantity_about")))
+            actions.setting = GameSettingChange{GameSetting::TrainingItem, variants[std::size_t(*picked)]};
+    }
+    list.Caption(T("menus.training.opponent"));
+    static const std::vector<std::string> kFielders{"0", "1", "2", "3", "4"};
+    if (const auto picked = list.Choice(T("menus.training.fielders"), kFielders,
+                                        std::clamp(settings.training_fielders, 0, 4),
+                                        T("menus.training.fielders_about")))
+        actions.setting = GameSettingChange{GameSetting::TrainingFielders, *picked};
+    SettingSwitch(list, actions, T("menus.training.goalie"), settings.training_goalie, GameSetting::TrainingGoalie,
+                  T("menus.training.goalie_about"));
+    std::vector<std::string> skills;
+    for (const char* skill : kTrainingSkills) skills.push_back(T(std::string("launcher.names.skills.") + skill));
+    CycleSetting(list, actions, T("menus.training.skill"), skills, settings.training_skill,
+                 T("menus.training.skill_about"), GameSetting::TrainingSkill);
+    SettingSwitch(list, actions, T("menus.training.skip_goals"), settings.training_skip_goals,
+                  GameSetting::TrainingSkipGoals, T("menus.training.skip_goals_about"));
+}
+
+void DrawOptions(const PageModel& model, List& list, PageActions& actions)
+{
+    if (list.Plate(T("menus.options.gameplay")))
+        actions.open = PageId::Gameplay;
+    if (list.Plate(T("menus.options.settings"))) actions.open = PageId::Settings;
+    if (model.credits && list.Plate(T("menus.options.credits"))) actions.credits = true;
+}
+
+void DrawGameplay(int category, const PageModel& model, List& list, PageActions& actions)
+{
+    const auto& groups = overlay::GameOptionGroups();
+    if (groups.empty()) return;
+    const auto& group = groups[std::size_t(std::clamp(category, 0, int(groups.size()) - 1))];
+    list.Note(group.about);
+    if (model.overlay.options.in_match) list.Note(T("menus.gameplay.in_match"));
+    for (const GameTweak tweak : group.tweaks)
+    {
+        const std::size_t index = GameTweakIndex(tweak);
+        const GameTweakInfo& info = kGameTweaks[index];
+        const bool on = model.overlay.options.tweaks[index];
+        if (const auto next = list.Switch(texts::TweakName(info), on, texts::TweakAbout(info)))
+            actions.option = overlay::GameOptionChange{tweak, *next};
+    }
+}
+
+void DrawDisplay(const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    if (model.game.known && model.network_match)
+        list.Note(T("menus.display.camera_online"));
+    else if (model.game.known)
+    {
+        list.Caption(T("menus.display.match_camera"));
+        // The game's Visual Options, in its words.
+        if (const auto on = list.Switch(T("menus.display.camera"), model.game.auto_zoom,
+                                        T("menus.display.camera_about"), T("menus.display.static"),
+                                        T("menus.display.dynamic")))
+            actions.auto_zoom = *on;
+        static const std::vector<std::string> kLevels{"1", "2", "3", "4", "5"};
+        if (const auto zoom = list.Choice(T("menus.display.zoom_level"), kLevels, model.game.zoom,
+                                          T("menus.display.zoom_level_about")))
+            actions.zoom = *zoom;
+    }
+    list.Caption(T("menus.display.window"));
+    SettingSwitch(list, actions, T("menus.display.fullscreen"), settings.fullscreen, GameSetting::Fullscreen);
+    if (settings.pictures.size() > 1)
+        if (const auto picked = list.Choice(T("menus.display.picture"), settings.pictures, settings.picture,
+                                            settings.picture_about.c_str()))
+            actions.setting = GameSettingChange{GameSetting::Picture, *picked};
+    list.Caption(T("menus.display.rendering"));
+    if (!settings.resolutions.empty())
+        if (const auto picked = list.Choice(T("menus.display.resolution"), settings.resolutions, settings.resolution,
+                                            settings.resolution_about.c_str()))
+            actions.setting = GameSettingChange{GameSetting::Resolution, *picked};
+    if (const auto tv = list.Switch(T("menus.display.style"), settings.picture_style == 1,
+                                    T("menus.display.style_about"), T("menus.display.modern"),
+                                    T("menus.display.original_tv")))
+        actions.setting = GameSettingChange{GameSetting::PictureStyle, *tv ? 1 : 0};
+    if (settings.picture_style == 1)
+        SettingSwitch(list, actions, T("menus.display.tv_border"), settings.tv_border, GameSetting::TvBorder,
+                      T("menus.display.tv_border_about"));
+    else if (settings.upscaling_shown)
+        if (const auto sharp = list.Switch(T("menus.display.upscaling"), settings.sharp,
+                                           T("menus.display.upscaling_about"), T("menus.display.smooth"),
+                                           T("menus.display.sharp")))
+            actions.setting = GameSettingChange{GameSetting::Upscaling, *sharp ? 1 : 0};
+    SettingSwitch(list, actions, T("menus.display.performance_mode"), settings.performance_mode,
+                  GameSetting::PerformanceMode, T("menus.display.performance_mode_about"));
+
+    list.Caption(T("menus.display.motion"));
+    SettingSwitch(list, actions, T("menus.display.vsync"), settings.vsync, GameSetting::VSync,
+                  T("menus.display.vsync_about"));
+    {
+        // A rate of recharged.ini the page does not offer is shown as it is
+        // until another is chosen.
+        std::vector<std::string> rates = settings.frame_rates;
+        int chosen = settings.frame_rate;
+        if (chosen < 0)
+        {
+            rates.push_back(settings.frame_rate_other);
+            chosen = int(rates.size()) - 1;
+        }
+        const int count = int(rates.size());
+        if (count > 0)
+            if (const auto step = list.Cycle(T("menus.display.frame_rate"), rates[std::size_t(chosen)].c_str(),
+                                             T("menus.display.frame_rate_about")))
+            {
+                const int offered = int(settings.frame_rates.size());
+                const int next = (chosen + *step + count) % count;
+                if (next < offered) actions.setting = GameSettingChange{GameSetting::FrameRate, next};
+                else if (offered > 0)
+                    actions.setting = GameSettingChange{GameSetting::FrameRate, *step > 0 ? 0 : offered - 1};
+            }
+    }
+    {
+        std::vector<std::string> rates{T("menus.display.background_off")};
+        for (const int rate : kBackgroundFrameRates) rates.push_back(std::to_string(rate));
+        if (const auto picked = list.Choice(T("menus.display.background"), rates, settings.background_rate,
+                                            T("menus.display.background_about")))
+            actions.setting = GameSettingChange{GameSetting::BackgroundRate, *picked};
+    }
+
+    list.Caption(T("menus.display.performance"));
+    SettingSwitch(list, actions, T("menus.display.performance_numbers"), settings.performance_numbers,
+                  GameSetting::PerformanceNumbers, T("menus.display.performance_numbers_about"));
+    if (settings.performance_numbers)
+    {
+        std::vector<std::string> corners{T("menus.display.top_left"), T("menus.display.top_right"),
+                                         T("menus.display.bottom_left"), T("menus.display.bottom_right")};
+        CycleSetting(list, actions, T("menus.display.corner"), corners, settings.performance_corner, nullptr,
+                     GameSetting::PerformanceCorner);
+    }
+}
+
+using Controller = overlay::GameSettingsModel::Controller;
+// A controller's picture.
+DeviceIcon DeviceIconOf(Controller::Kind kind)
+{
+    switch (kind)
+    {
+    case Controller::Kind::Keyboard: return DeviceIcon::Keyboard;
+    case Controller::Kind::Remote: return DeviceIcon::Remote;
+    case Controller::Kind::Nunchuk: return DeviceIcon::Nunchuk;
+    case Controller::Kind::Gamepad: return DeviceIcon::Gamepad;
+    case Controller::Kind::Off: break;
+    }
+    return DeviceIcon::None;
+}
+
+void DrawControls(const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    // Who plays as which player: each opens its choice of controllers.
+    list.Caption(T("menus.controls.players_caption"));
+    const bool players = settings.players_live && !model.network_match;
+    if (!settings.players_live) list.Note(T("menus.controls.players_fixed"));
+    else if (model.network_match) list.Note(T("menus.controls.players_network"));
+    for (std::size_t n = 0; n < settings.players.size(); ++n)
+    {
+        const auto& player = settings.players[n];
+        const std::string label = T("menus.controls.player", {{"number", std::to_string(n + 1)}});
+        if (!players)
+        {
+            list.Note((label + ": " + player.name).c_str());
+            continue;
+        }
+        // Its controller under it: grey, orange while it is not connected, dim for nobody.
+        const Tone tone = player.kind == Controller::Kind::Off ? Tone::Away
+                          : !player.connected                  ? Tone::Busy
+                                                               : Tone::Neutral;
+        if (list.DeviceRow(DeviceIconOf(player.kind), label.c_str(), player.name.c_str(), tone, player.battery, false,
+                           true, player.about.empty() ? T("menus.controls.player_about") : player.about.c_str()))
+        {
+            actions.open = PageId::Controller;
+            actions.open_key = std::to_string(n);
+        }
+    }
+    // Windows: the game pairs Wii Remotes itself; elsewhere the system does.
+    if (settings.bluetooth)
+    {
+        if (list.Row(T("menus.bluetooth.row"), T("menus.bluetooth.row_value"), T("menus.bluetooth.row_about")))
+            actions.open = PageId::Bluetooth;
+    }
+    else if (settings.bluetooth_system) list.Note(T("menus.bluetooth.system_note"));
+
+    // What each controller's buttons press.
+    list.Caption(T("menus.keys.caption"));
+    if (list.Row(T("menus.controls.keyboard"),
+                 settings.keys_default ? T("menus.keys.default_value") : T("menus.keys.changed_value"),
+                 T("menus.keys.row_about")))
+        actions.open = PageId::Keys;
+    for (std::size_t n = 0; n < settings.gamepads.size(); ++n)
+    {
+        const auto& pad = settings.gamepads[n];
+        if (!pad.shown) continue;
+        const std::string label = T("menus.controls.gamepad", {{"number", std::to_string(n + 1)}});
+        const std::string about = pad.connected ? T("menus.gamepad.row_about", {{"controller", pad.controller}})
+                                                : std::string(T("menus.gamepad.row_missing"));
+        if (list.Row(label.c_str(), pad.profile_name.c_str(), about.c_str()))
+        {
+            actions.open = PageId::Gamepad;
+            actions.open_key = std::to_string(n);
+        }
+    }
+
+    list.Caption(T("menus.controls.rumble_caption"));
+    SettingSwitch(list, actions, T("menus.controls.rumble"), settings.rumble, GameSetting::Rumble,
+                  T("menus.controls.rumble_about"));
+    if (settings.rumble)
+        if (const auto strength = VolumeBars(list, T("menus.controls.rumble_strength"), settings.rumble_strength,
+                                             T("menus.controls.rumble_strength_about")))
+            actions.setting = GameSettingChange{GameSetting::RumbleStrength, *strength};
+
+    list.Caption(T("menus.controls.play_caption"));
+    SettingSwitch(list, actions, T("menus.controls.show_hud"), settings.show_hud, GameSetting::ShowHud,
+                  T("menus.controls.show_hud_about"));
+    SettingSwitch(list, actions, T("menus.controls.mouse_pointer"), settings.mouse_pointer,
+                  GameSetting::MousePointer, T("menus.controls.mouse_pointer_about"));
+
+    list.Caption(T("menus.controls.wii_remote_caption"));
+    if (const auto top = list.Switch(T("menus.controls.sensor_bar"), settings.sensor_bar_top,
+                                     T("menus.controls.sensor_bar_about"), T("menus.controls.below"),
+                                     T("menus.controls.above")))
+        actions.setting = GameSettingChange{GameSetting::SensorBar, *top ? 1 : 0};
+    {
+        static const std::vector<std::string> kLevels{"1", "2", "3", "4", "5"};
+        if (const auto level = list.Choice(T("menus.controls.ir_sensitivity"), kLevels,
+                                           std::clamp(settings.ir_sensitivity, 1, 5) - 1,
+                                           T("menus.controls.ir_sensitivity_about")))
+            actions.setting = GameSettingChange{GameSetting::IrSensitivity, *level + 1};
+    }
+    {
+        const std::string text = settings.speaker_volume ? Percent(settings.speaker_volume)
+                                                         : std::string(T("menus.controls.speaker_off"));
+        if (const auto volume = list.Bars(T("menus.controls.speaker"), settings.speaker_volume, 0, 100, 10, 10,
+                                          text.c_str(), T("menus.controls.speaker_about")))
+            actions.setting = GameSettingChange{GameSetting::SpeakerVolume, *volume};
+    }
+    list.Note(T("menus.controls.launcher_note"));
+}
+
+// The controllers to play as a player (key: the player, "0"-"3"): the one
+// chosen plays as them, the one that played as them swaps with it; OFF takes
+// the player out.
+void DrawController(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    const int player = key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' : 0;
+    const std::string number = std::to_string(player + 1);
+    if (!settings.players_live || model.network_match)
+    {
+        list.Note(settings.players_live ? T("menus.controls.players_network") : T("menus.controls.players_fixed"));
+        if (list.Plate(T("menus.footer.back"))) actions.back = true;
+        return;
+    }
+    list.Note(T("menus.controls.choose_note", {{"number", number}}).c_str());
+    for (std::size_t n = 0; n < settings.controllers.size(); ++n)
+    {
+        const auto& controller = settings.controllers[n];
+        // Where it plays now: this player, another one (they swap), nobody.
+        int plays = -1;
+        for (std::size_t p = 0; p < settings.players.size(); ++p)
+            if (settings.players[p].id == controller.id) plays = int(p);
+        std::string status, about = controller.about;
+        Tone tone = Tone::Neutral;
+        const std::string other = std::to_string(plays + 1);
+        if (!controller.connected)
+        {
+            status = plays >= 0 ? T("menus.controls.status_waiting", {{"number", other}})
+                                : std::string(T("menus.controls.status_missing"));
+            tone = Tone::Away;
+        }
+        else if (plays == player)
+        {
+            status = T("menus.controls.status_here", {{"number", number}});
+            tone = Tone::Good;
+        }
+        else if (plays >= 0) status = T("menus.controls.status_other", {{"number", other}});
+        else status = T("menus.controls.status_free");
+        if (plays >= 0 && plays != player)
+        {
+            const std::string swap = T("menus.controls.swap_about", {{"player", other}, {"number", number}});
+            about = about.empty() ? swap : about + " " + swap;
+        }
+        else if (plays != player)
+        {
+            const std::string choose = T("menus.controls.choose_about", {{"number", number}});
+            about = about.empty() ? choose : about + " " + choose;
+        }
+        if (list.DeviceRow(DeviceIconOf(controller.kind), controller.name.c_str(), status.c_str(), tone,
+                           controller.battery, plays == player, false, about.empty() ? nullptr : about.c_str()))
+        {
+            actions.setting = GameSettingChange{GameSetting::Player, int(n), player};
+            actions.back = true;
+        }
+    }
+    const bool nobody = settings.players[std::size_t(player)].kind == Controller::Kind::Off;
+    if (list.DeviceRow(DeviceIcon::None, T("menus.controls.off"), T("menus.controls.status_nobody"), Tone::Away, -1,
+                       nobody, false, T("menus.controls.off_about", {{"number", number}}).c_str()))
+    {
+        actions.setting = GameSettingChange{GameSetting::Player, -1, player};
+        actions.back = true;
+    }
+}
+
+// Wii Remotes over Bluetooth (Windows): SYNC pairs one for good, a search
+// connects one after 1+2, continuous scanning, and forgetting them all.
+void DrawBluetooth(const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    if (!settings.bluetooth_adapter)
+    {
+        list.Note(T("menus.bluetooth.no_adapter"));
+        return;
+    }
+    const bool idle = !settings.bluetooth_syncing && !settings.bluetooth_resetting;
+    list.Note(settings.bluetooth_syncing     ? T("menus.bluetooth.syncing")
+              : settings.bluetooth_resetting ? T("menus.bluetooth.forgetting")
+                                             : T("menus.bluetooth.about"));
+    if (list.Plate(settings.bluetooth_syncing ? T("menus.bluetooth.sync_busy") : T("menus.bluetooth.sync"),
+                   T("menus.bluetooth.sync_about"), idle))
+        actions.setting = GameSettingChange{GameSetting::BluetoothSync};
+    if (list.Plate(T("menus.bluetooth.refresh"), T("menus.bluetooth.refresh_about"), idle))
+        actions.setting = GameSettingChange{GameSetting::BluetoothRefresh};
+    SettingSwitch(list, actions, T("menus.bluetooth.scanning"), settings.bluetooth_scanning,
+                  GameSetting::BluetoothScanning, T("menus.bluetooth.scanning_about"));
+    if (list.Plate(T("menus.bluetooth.reset"), T("menus.bluetooth.reset_about"), idle))
+        actions.setting = GameSettingChange{GameSetting::BluetoothReset};
+    if (!settings.bluetooth_result.empty())
+    {
+        list.Caption(T("menus.bluetooth.result"));
+        list.Note(settings.bluetooth_result.c_str());
+    }
+}
+
+// An action's keys as a row shows them: "Return, Space"; NONE without one.
+std::string KeysText(const std::array<std::string, 2>& keys)
+{
+    std::string text;
+    for (const auto& key : keys)
+        if (!key.empty()) text += (text.empty() ? "" : ", ") + key;
+    return text.empty() ? std::string(T("menus.keys.none")) : text;
+}
+
+// The action (the page's key, its kKeyActions index), or KeyActionCount.
+std::size_t KeyActionOf(const std::string& key)
+{
+    std::size_t action = 0;
+    for (const char c : key)
+    {
+        if (c < '0' || c > '9' || action > KeyActionCount) return KeyActionCount;
+        action = action * 10 + std::size_t(c - '0');
+    }
+    return key.empty() || action >= KeyActionCount ? KeyActionCount : action;
+}
+
+// The keyboard & mouse keys: each action with its keys, each to its own page
+// (DrawKey), as the launcher's keyboard groups them.
+void DrawKeys(const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    list.Note(T("menus.keys.about"));
+    for (std::size_t n = 0; n < KeyActionCount; ++n)
+    {
+        if (n == KeyActionA) list.Caption(T("menus.keys.remote_caption"));
+        if (n == KeyActionStickUp) list.Caption(T("menus.keys.nunchuk_caption"));
+        const auto& action = kKeyActions[n];
+        const std::string keys = settings.key_waiting_action == int(n) ? std::string(T("menus.keys.waiting"))
+                                                                      : KeysText(settings.keys[n]);
+        if (list.Row(texts::KeyActionName(action), keys.c_str(), texts::KeyActionAbout(action)))
+        {
+            actions.open = PageId::Key;
+            actions.open_key = std::to_string(n);
+        }
+    }
+    list.Note(T("menus.keys.mouse_note"));
+    if (list.Plate(T("menus.keys.reset"), T("menus.keys.reset_about"), !settings.keys_default))
+        actions.setting = GameSettingChange{GameSetting::ResetKeys};
+    if (!settings.keys_result.empty())
+    {
+        list.Caption(T("menus.keys.result"));
+        list.Note(settings.keys_result.c_str());
+    }
+}
+
+// An action's keys (key: its kKeyActions index): each waits for a new key or
+// mouse button when chosen; the second can go.
+void DrawKey(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    const std::size_t n = KeyActionOf(key);
+    if (n == KeyActionCount)
+    {
+        actions.back = true;
+        return;
+    }
+    const auto& keys = settings.keys[n];
+    const bool waits = settings.key_waiting_action == int(n);
+    const std::string name = texts::KeyActionName(kKeyActions[n]);
+    list.Note(waits ? T("menus.keys.waiting_note", {{"action", name}}).c_str() : T("menus.keys.key_about"));
+    const char* slots[2] = {T("menus.keys.first"), T("menus.keys.second")};
+    for (int slot = 0; slot < 2; ++slot)
+    {
+        // A second key only once there is a first.
+        if (slot == 1 && keys[0].empty()) break;
+        const bool waiting = waits && settings.key_waiting_slot == slot;
+        const std::string value = waiting                    ? std::string(T("menus.keys.waiting"))
+                                  : keys[std::size_t(slot)].empty() ? std::string(T("menus.keys.none"))
+                                                                    : keys[std::size_t(slot)];
+        if (list.Row(slots[slot], value.c_str(), slot == 0 ? T("menus.keys.first_about") : T("menus.keys.second_about")))
+            actions.setting = GameSettingChange{GameSetting::KeyWait, waiting ? -1 : slot, int(n)};
+    }
+    if (list.Plate(T("menus.keys.remove"), T("menus.keys.remove_about"), !keys[1].empty() && !waits))
+        actions.setting = GameSettingChange{GameSetting::KeyRemove, 0, int(n)};
+    if (!settings.keys_result.empty())
+    {
+        list.Caption(T("menus.keys.result"));
+        list.Note(settings.keys_result.c_str());
+    }
+}
+
+// A gamepad's profile (key: the gamepad, "0"-"3"): which one it plays with,
+// and that profile's sticks, dead zones, trigger press point and gyro. A
+// change to a built-in profile goes into an own copy (the host makes it).
+void DrawGamepad(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    const int n = key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' : 0;
+    const auto& pad = settings.gamepads[std::size_t(n)];
+    const auto change = [&](GameSetting setting, int value) { actions.setting = GameSettingChange{setting, value, n}; };
+    list.Note(pad.connected ? T("menus.gamepad.about", {{"controller", pad.controller}}).c_str()
+                            : T("menus.gamepad.about_missing"));
+    list.Caption(T("menus.gamepad.profile_caption"));
+    if (!pad.profiles.empty())
+    {
+        const int count = int(pad.profiles.size());
+        const int shown = std::clamp(pad.profile, 0, count - 1);
+        if (const auto step = list.Cycle(T("menus.gamepad.profile"), pad.profiles[std::size_t(shown)].c_str(),
+                                         T("menus.gamepad.profile_about")))
+            change(GameSetting::PadProfile, ((shown + *step) % count + count) % count);
+    }
+    if (pad.builtin) list.Note(T("menus.gamepad.builtin_note"));
+    if (!settings.gamepads_result.empty()) list.Note(settings.gamepads_result.c_str());
+    if (list.Row(T("menus.pad_buttons.row"), T("menus.pad_buttons.row_value"), T("menus.pad_buttons.row_about")))
+    {
+        actions.open = PageId::PadButtons;
+        actions.open_key = std::to_string(n);
+    }
+
+    list.Caption(T("menus.gamepad.sticks_caption"));
+    if (pad.connected)
+    {
+        // Its sticks and triggers now: how the dead zones below take them.
+        using Role = overlay::GameSettingsModel::Gamepad::Stick::Role;
+        std::vector<Gauge> gauges;
+        for (std::size_t n = 0; n < pad.sticks_now.size(); ++n)
+        {
+            const auto& now = pad.sticks_now[n];
+            Gauge gauge;
+            gauge.octagon = now.octagon;
+            gauge.dead = now.dead;
+            gauge.x = now.x;
+            gauge.y = now.y;
+            gauge.pushed = now.pushed;
+            gauge.inner = float(pad.inner_deadzone) / 100.0f;
+            gauge.outer = float(pad.outer_deadzone) / 100.0f;
+            const std::string stick = T(n == 0 ? "settings.controls.pad.left_stick" : "settings.controls.pad.right_stick");
+            const char* role = now.octagon                     ? "settings.controls.gamepad.dead_zones.stick_real_nunchuk"
+                : now.role == Role::NunchukPointer             ? "settings.controls.gamepad.dead_zones.stick_nunchuk_pointer"
+                : now.role == Role::Nunchuk                    ? "settings.controls.gamepad.dead_zones.stick_nunchuk"
+                : now.role == Role::Pointer                    ? "settings.controls.gamepad.dead_zones.stick_pointer"
+                : now.role == Role::Buttons                    ? "settings.controls.gamepad.dead_zones.stick_buttons"
+                                                               : "settings.controls.gamepad.dead_zones.stick_unused";
+            gauge.name = T(role, {{"stick", stick}});
+            gauge.state = T("settings.controls.gamepad.dead_zones.pushed",
+                            {{"percent", std::to_string(int(std::lround(now.pushed * 100.0f)))}});
+            gauges.push_back(std::move(gauge));
+        }
+        for (const auto& now : pad.triggers_now)
+        {
+            Gauge gauge;
+            gauge.trigger = true;
+            gauge.pushed = now.travel;
+            gauge.press = float(pad.trigger_press) / 100.0f;
+            gauge.on = now.pressed;
+            gauge.name = now.name;
+            gauge.state = T(now.pressed ? "settings.controls.gamepad.dead_zones.trigger_on"
+                                        : "settings.controls.gamepad.dead_zones.trigger_off");
+            gauges.push_back(std::move(gauge));
+        }
+        list.Gauges(gauges);
+    }
+    const std::vector<std::string> sticks{T("settings.controls.gamepad.sticks.nunchuk_left"),
+                                          T("settings.controls.gamepad.sticks.nunchuk_right"),
+                                          T("settings.controls.gamepad.sticks.shared")};
+    if (const auto chosen = list.Choice(T("settings.controls.gamepad.sticks.name"), sticks,
+                                        std::clamp(pad.sticks, 0, 2), T("settings.controls.gamepad.sticks.about")))
+        change(GameSetting::PadSticks, *chosen);
+    if (const auto on = list.Switch(T("settings.controls.gamepad.dead_zones.octagon.name"), pad.octagon_stick,
+                                    T("settings.controls.gamepad.dead_zones.octagon.about")))
+        change(GameSetting::PadOctagon, *on ? 1 : 0);
+    const auto bars = [&](const char* label, int value, int min, int max, int step, int count, const char* about,
+                          GameSetting setting) {
+        const std::string text = Percent(value);
+        if (const auto next = list.Bars(label, value, min, max, step, count, text.c_str(), about))
+            change(setting, *next);
+    };
+    bars(T("settings.controls.gamepad.dead_zones.inner.name"), pad.inner_deadzone, kMinInnerDeadzone,
+         kMaxInnerDeadzone, 1, 15, T("settings.controls.gamepad.dead_zones.inner.about"),
+         GameSetting::PadInnerDeadzone);
+    bars(T("settings.controls.gamepad.dead_zones.outer.name"), pad.outer_deadzone, kMinOuterDeadzone,
+         kMaxOuterDeadzone, 1, 15, T("settings.controls.gamepad.dead_zones.outer.about"),
+         GameSetting::PadOuterDeadzone);
+    bars(T("settings.controls.gamepad.dead_zones.trigger.name"), pad.trigger_press, kMinTriggerPress,
+         kMaxTriggerPress, 5, 16, T("settings.controls.gamepad.dead_zones.trigger.about"),
+         GameSetting::PadTriggerPress);
+
+    list.Caption(T("menus.gamepad.gyro_caption"));
+    if (pad.connected && !pad.gyro) list.Note(T("menus.gamepad.no_gyro"));
+    if (const auto on = list.Switch(T("settings.controls.gamepad.gyro_pointer.name"), pad.gyro_pointer,
+                                    T("settings.controls.gamepad.gyro_pointer.about")))
+        change(GameSetting::PadGyro, *on ? 1 : 0);
+    if (pad.gyro_pointer)
+        bars(T("settings.controls.gamepad.gyro_speed.name"), pad.gyro_speed, kMinGyroSpeed, kMaxGyroSpeed, 25, 11,
+             T("settings.controls.gamepad.gyro_speed.about"), GameSetting::PadGyroSpeed);
+    list.Note(T("menus.gamepad.launcher_note"));
+}
+
+// A BUTTONS page's key: the gamepad ("0"-"3"), or the gamepad and action
+// (gamepad * kPadActionGroup + action); -1 for neither.
+int PadKeyOf(const std::string& key)
+{
+    int value = 0;
+    for (const char c : key)
+    {
+        if (c < '0' || c > '9' || value > 4 * overlay::kPadActionGroup) return -1;
+        value = value * 10 + (c - '0');
+    }
+    return key.empty() ? -1 : value;
+}
+
+// The inputs of a gamepad's action, "A / RT", or NONE.
+std::string PadInputsText(const std::vector<std::string>& inputs)
+{
+    if (inputs.empty()) return T("menus.pad_buttons.none");
+    std::string text = inputs[0];
+    for (std::size_t n = 1; n < inputs.size(); ++n) text += " / " + inputs[n];
+    return text;
+}
+
+// A gamepad's buttons (key: the gamepad, "0"-"3"): the Wii actions of its
+// profile, each to its own page. The gyro pointer's recentring only with the
+// gyro pointer on, as in the launcher.
+void DrawPadButtons(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    const auto& settings = model.overlay.settings;
+    const int n = PadKeyOf(key);
+    if (n < 0 || n > 3)
+    {
+        actions.back = true;
+        return;
+    }
+    const auto& pad = settings.gamepads[std::size_t(n)];
+    list.Note(pad.connected ? T("menus.pad_buttons.about", {{"profile", pad.profile_name}}).c_str()
+                            : T("menus.pad_buttons.about_missing", {{"number", std::to_string(n + 1)}}).c_str());
+    for (std::size_t action = 0; action < GamepadActionCount; ++action)
+    {
+        if (action == GamepadActionRecenterPointer && !pad.gyro_pointer) continue;
+        if (action == GamepadActionA) list.Caption(T("menus.keys.remote_caption"));
+        if (action == GamepadActionC) list.Caption(T("menus.keys.nunchuk_caption"));
+        if (action == GamepadActionRecenterPointer) list.Caption(T("menus.gamepad.gyro_caption"));
+        const bool waits = settings.pad_waiting == n && settings.pad_waiting_action == int(action);
+        const std::string value = waits ? std::string(T("menus.pad_buttons.waiting")) : PadInputsText(pad.inputs[action]);
+        if (list.Row(texts::PadActionName(action), value.c_str(), texts::PadActionAbout(action)))
+        {
+            actions.open = PageId::PadAction;
+            actions.open_key = std::to_string(n * overlay::kPadActionGroup + int(action));
+        }
+    }
+    if (pad.builtin) list.Note(T("menus.gamepad.builtin_note"));
+    if (!settings.gamepads_result.empty())
+    {
+        list.Caption(T("menus.keys.result"));
+        list.Note(settings.gamepads_result.c_str());
+    }
+}
+
+// A gamepad action's inputs (key: gamepad * kPadActionGroup + action): each
+// waits for a press on that gamepad when chosen, then one more can be added
+// (up to three); the last can go.
+void DrawPadAction(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    const int value = PadKeyOf(key);
+    const int n = value / overlay::kPadActionGroup, action = value % overlay::kPadActionGroup;
+    if (value < 0 || n > 3 || action >= int(GamepadActionCount))
+    {
+        actions.back = true;
+        return;
+    }
+    const auto& pad = settings.gamepads[std::size_t(n)];
+    const auto& inputs = pad.inputs[std::size_t(action)];
+    const bool waits = settings.pad_waiting == n && settings.pad_waiting_action == action;
+    const std::string name = texts::PadActionName(std::size_t(action));
+    const std::string number = std::to_string(n + 1);
+    if (waits) list.Note(T("menus.pad_buttons.waiting_note", {{"action", name}, {"number", number}}).c_str());
+    else if (!pad.connected) list.Note(T("menus.pad_buttons.connect_note", {{"number", number}}).c_str());
+    else list.Note(T("menus.pad_buttons.action_about", {{"number", number}}).c_str());
+    const char* slots[3] = {T("menus.pad_buttons.first"), T("menus.pad_buttons.second"), T("menus.pad_buttons.third")};
+    for (std::size_t slot = 0; slot < 3; ++slot)
+    {
+        // One more after the inputs it has.
+        if (slot > inputs.size()) break;
+        const bool waiting = waits && settings.pad_waiting_input == int(slot);
+        const std::string shown = waiting                ? std::string(T("menus.pad_buttons.waiting"))
+                                  : slot < inputs.size() ? inputs[slot]
+                                  : slot == 0            ? std::string(T("menus.pad_buttons.none"))
+                                                         : std::string(T("menus.pad_buttons.add"));
+        if (list.Row(slots[slot], shown.c_str(),
+                     slot < inputs.size() ? T("menus.pad_buttons.change_about") : T("menus.pad_buttons.add_about")))
+            actions.setting = GameSettingChange{GameSetting::PadButtonWait, waiting ? -1 : int(slot), value};
+    }
+    if (list.Plate(T("menus.pad_buttons.remove"),
+                   inputs.size() > 1 ? T("menus.pad_buttons.remove_about") : T("menus.pad_buttons.remove_only_about"),
+                   !inputs.empty() && !waits))
+        actions.setting = GameSettingChange{GameSetting::PadButtonRemove, 0, value};
+    if (!pad.shared[std::size_t(action)].empty()) list.Note(pad.shared[std::size_t(action)].c_str());
+    if (pad.builtin) list.Note(T("menus.gamepad.builtin_note"));
+    if (!settings.gamepads_result.empty())
+    {
+        list.Caption(T("menus.keys.result"));
+        list.Note(settings.gamepads_result.c_str());
+    }
+}
+
+void DrawAdvanced(const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    const auto& settings = model.overlay.settings;
+    const auto cycle = [&](const char* label, const std::vector<std::string>& names, int chosen, const char* about,
+                           GameSetting setting) { CycleSetting(list, actions, label, names, chosen, about, setting); };
+    if (settings.discord_available)
+    {
+        list.Caption(T("menus.advanced.discord"));
+        SettingSwitch(list, actions, T("menus.advanced.discord_status"), settings.discord_status,
+                      GameSetting::DiscordStatus, T("menus.advanced.discord_status_about"));
+    }
+    list.Caption(T("menus.advanced.launcher"));
+    if (settings.reopen_known)
+        SettingSwitch(list, actions, T("menus.advanced.reopen_launcher"), settings.reopen_launcher,
+                      GameSetting::ReopenLauncher, T("menus.advanced.reopen_launcher_about"));
+    else list.Note(T("menus.advanced.no_launcher"));
+    cycle(T("menus.advanced.launcher_size"), settings.launcher_sizes, settings.launcher_size,
+          T("menus.advanced.launcher_size_about"), GameSetting::LauncherSize);
+
+    list.Caption(T("menus.advanced.graphics"));
+    cycle(T("menus.advanced.graphics_api"), settings.graphics_apis, settings.graphics_api,
+          settings.graphics_apis.size() > 1 ? T("menus.advanced.graphics_api_about")
+                                            : T("menus.advanced.graphics_api_only"),
+          GameSetting::GraphicsApi);
+    if (settings.graphics_cards_shown)
+    {
+        if (settings.graphics_cards_listing && settings.graphics_cards.size() <= 1)
+            list.Row(T("menus.advanced.graphics_card"), T("menus.advanced.looking"),
+                     T("menus.advanced.looking_about"));
+        else
+            cycle(T("menus.advanced.graphics_card"), settings.graphics_cards, settings.graphics_card,
+                  T("menus.advanced.graphics_card_about"), GameSetting::GraphicsCard);
+    }
+
+    list.Caption(T("menus.advanced.diagnostics"));
+    SettingSwitch(list, actions, T("menus.advanced.performance_stats"), settings.frame_logging,
+                  GameSetting::FrameLogging, T("menus.advanced.performance_stats_about"));
+    SettingSwitch(list, actions, T("menus.advanced.api_validation"), settings.graphics_validation,
+                  GameSetting::GraphicsValidation, T("menus.advanced.api_validation_about"));
+    std::vector<std::string> details;
+    for (const auto& level : kLogLevels) details.push_back(texts::ChoiceLabel("log_levels", level));
+    if (const auto picked = list.Choice(T("menus.advanced.log_detail"), details, settings.log_detail,
+                                        T("menus.advanced.log_detail_about")))
+        actions.setting = overlay::GameSettingChange{GameSetting::LogDetail, *picked};
+    SettingSwitch(list, actions, T("menus.advanced.verbose_console"), settings.verbose_console,
+                  GameSetting::VerboseConsole, T("menus.advanced.verbose_console_about"));
+    if (settings.log_window_shown)
+        SettingSwitch(list, actions, T("menus.advanced.log_window"), settings.log_window, GameSetting::LogWindow,
+                      T("menus.advanced.log_window_about"));
+    list.Note(T("menus.advanced.launcher_note"));
+}
+
+void DrawSound(const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    list.Caption(T("menus.sound.master"));
+    if (const auto volume = VolumeBars(list, T("menus.sound.master_volume"), settings.master_volume,
+                                       T("menus.sound.master_volume_about")))
+        actions.setting = GameSettingChange{GameSetting::MasterVolume, *volume};
+    SettingSwitch(list, actions, T("menus.sound.mute"), settings.mute, GameSetting::Mute);
+    list.Caption(T("menus.sound.sound_levels"));
+    for (std::size_t n = 0; n < kSoundGroups.size(); ++n)
+        if (const auto volume = VolumeBars(list, texts::SoundGroupName(kSoundGroups[n]), settings.sound_volumes[n],
+                                           texts::SoundGroupAbout(kSoundGroups[n])))
+            actions.setting = GameSettingChange{GameSetting::SoundVolume, *volume, int(n)};
+    if (settings.sound_volumes != DefaultSoundVolumes()
+        && list.Plate(T("menus.sound.reset_levels"), T("menus.sound.reset_levels_about")))
+        actions.setting = GameSettingChange{GameSetting::ResetSoundLevels};
+    if (model.game.known && !model.network_match)
+    {
+        list.Caption(T("menus.sound.game_levels"));
+        const char* about = T("menus.sound.game_levels_about");
+        // Each bar 0-10, its level as the game shows it.
+        const auto bar = [&](const char* label, int value, std::optional<int>& out) {
+            const std::string text = std::to_string(value);
+            if (const auto next = list.Bars(label, value, 0, 10, 1, 10, text.c_str(), about)) out = *next;
+        };
+        bar(T("menus.sound.game_music"), model.game.music, actions.music);
+        bar(T("menus.sound.game_effects"), model.game.effects, actions.effects);
+        bar(T("menus.sound.game_voices"), model.game.voices, actions.voices);
+    }
+}
+
+// The online pages ---------------------------------------------------------
+
+Tone ToneOf(overlay::Tone tone)
+{
+    switch (tone)
+    {
+    case overlay::Tone::Good: return Tone::Good;
+    case overlay::Tone::Busy: return Tone::Busy;
+    case overlay::Tone::Away: return Tone::Away;
+    case overlay::Tone::Bad: return Tone::Bad;
+    default: return Tone::Neutral;
+    }
+}
+
+Person PersonOf(const PageModel& model, const std::string& image, const std::string& initials, std::int64_t tint,
+                int presence, const std::string& country)
+{
+    Person person;
+    if (model.image && !image.empty()) person.image = (*model.image)(image);
+    person.initials = initials;
+    person.tint = tint;
+    person.presence = presence;
+    person.country = country;
+    if (const int cell = overlay::FlagCell(country); model.image && cell >= 0)
+        if ((person.flag = (*model.image)(std::string(overlay::kFlagAtlas))))
+        {
+            const overlay::FlagUv uv = overlay::FlagCellUv(cell);
+            person.flag_uv0 = {uv.u0, uv.v0};
+            person.flag_uv1 = {uv.u1, uv.v1};
+        }
+    return person;
+}
+
+Person PersonOf(const PageModel& model, const overlay::OnlinePanelRow& row, bool presence = true)
+{
+    const int dot = !presence ? -1 : row.presence == overlay::Presence::Free ? 0
+                    : row.presence == overlay::Presence::Busy ? 1 : 2;
+    return PersonOf(model, row.image, row.initials, row.tint_seed, dot, row.country);
+}
+
+// A player's setup (or the search's) starts from the preset used last.
+void OpenSetup(const PageModel& model, PageState& state, PageActions& actions, const std::string& key)
+{
+    overlay::StartOnlinePanelSetup(state.online, model.overlay.online, key);
+    actions.open = PageId::Setup;
+    actions.open_key = key;
+}
+
+void Choices(List& list, const char* label, const std::vector<platform::RuleChoice>& choices, std::string& key);
+
+// A plate into the trophy room (TOURNAMENT, a tournament set's TROPHY ROOM):
+// greyed where it can't go from, why on it, or while online play waits for an
+// update (back to the room's pages it always goes).
+bool TournamentPlate(const PageModel& model, List& list, const char* label)
+{
+    using Reach = PageModel::TournamentReach;
+    const auto lock = model.overlay.online.update_lock;
+    std::string why;
+    if (model.tournament_reach == Reach::Elsewhere) why = T("menus.online.tournament_main_menu");
+    else if (model.tournament_reach == Reach::Match) why = T("menus.blocked.in_match");
+    else if (model.tournament_reach == Reach::Go && lock != overlay::UpdateLock::None)
+        why = overlay::UpdateLockReason(lock);
+    return list.Plate(label, nullptr, why.empty(), why.empty() ? nullptr : why.c_str());
+}
+
+// The player's set (what it is, and what they can do now), wherever it is shown.
+void DrawSet(const PageModel& model, PageState& state, List& list, PageActions& actions)
+{
+    const auto& set = model.overlay.online.set;
+    if (set.stage == overlay::OnlinePanelSet::Stage::None) return;
+    const Person opponent = PersonOf(model, set.opponent);
+    std::vector<std::string> about{set.status};
+    if (!set.rules.empty()) about.push_back(set.rules);
+    if (set.you_pick) about.push_back(T("menus.sets.your_pick"));
+    list.Card(&opponent, T("menus.you.your_set"), set.title.c_str(), about, ToneOf(set.tone), set.games, set.won,
+              set.lost);
+    // A rematch that is the player's turn: ACCEPT or REMATCH goes with the
+    // stadium under it, the set's to start with.
+    auto& pick = state.online;
+    if (set.you_pick && pick.pick_for != set.match)
+    {
+        pick.pick_for = set.match;
+        pick.pick_stadium = set.stadium;
+    }
+    const std::string stadium =
+        set.you_pick ? platform::RuleChoiceLabel(platform::StadiumChoices(), pick.pick_stadium) : std::string();
+    const char* picked = set.you_pick ? stadium.c_str() : nullptr;
+    if (set.can_accept && list.Plate(T("menus.you.accept"), nullptr, true, picked))
+    {
+        actions.online.accept = true;
+        if (set.you_pick) actions.online.stadium = pick.pick_stadium;
+    }
+    if (set.you_pick && set.can_accept)
+        Choices(list, T("menus.setup.stadium"), platform::StadiumChoices(), pick.pick_stadium);
+    if (set.can_decline && list.Plate(T("menus.you.decline"))) actions.online.decline = true;
+    if (set.can_ready && list.Plate(T("menus.you.ready"))) actions.online.ready = true;
+    // A tournament's set: on to the trophy room, the player's tournament.
+    if (set.trophy_room && TournamentPlate(model, list, T("menus.you.trophy_room")))
+    {
+        actions.tournament = true;
+        actions.tournament_own = true;
+    }
+    if (set.can_rematch && list.Plate(T("menus.you.rematch"), nullptr, true, picked))
+    {
+        actions.online.rematch = true;
+        if (set.you_pick) actions.online.stadium = pick.pick_stadium;
+    }
+    if (set.you_pick && set.can_rematch)
+        Choices(list, T("menus.setup.stadium"), platform::StadiumChoices(), pick.pick_stadium);
+    if (set.can_cancel)
+    {
+        const std::string label =
+            Upper(set.cancel_label.empty() ? T("menus.you.cancel_set") : set.cancel_label.c_str());
+        if (list.Plate(label.c_str())) actions.online.cancel = true;
+    }
+}
+
+// Without a player profile: where to make one.
+void DrawNoProfile(List& list)
+{
+    list.Card(nullptr, nullptr, T("menus.you.no_profile_title"), {T("menus.you.no_profile")});
+}
+
+// The rows of a section of the online lists, or -1 when it is not there.
+int SectionRows(const overlay::OnlinePanelModel& online, overlay::OnlinePanelSection::Id id)
+{
+    for (const auto& section : online.sections)
+        if (section.id == id) return int(section.rows.size());
+    return -1;
+}
+
+// The rule set a challenge or a search goes out with: the one used last.
+const overlay::OnlinePanelPreset* ChosenPreset(const overlay::OnlinePanelModel& online)
+{
+    return online.presets.empty() ? nullptr : &online.presets[std::size_t(overlay::ChosenOnlinePanelPreset(online))];
+}
+
+// ONLINE: the set going on first, then where to go, the same whichever way it
+// opened (TOURNAMENT greyed where it can't go from, issue #192). While online
+// play waits for an update, why first. (The game's own online menu, WII ONLINE
+// (LEGACY), is gone: these pages stand in for it, issue #219.)
+void DrawOnline(const PageModel& model, PageState& state, List& list, PageActions& actions)
+{
+    const auto& online = model.overlay.online;
+    const bool locked = online.update_lock != overlay::UpdateLock::None;
+    if (locked) list.Note(overlay::UpdateLockNote(online.update_lock).c_str());
+    // A set going on or waiting; an ended one only for a tournament (the
+    // trophy room goes on from it): another's rematch is QUICK PLAY's.
+    using Stage = overlay::OnlinePanelSet::Stage;
+    if (online.signed_out) DrawNoProfile(list);
+    else if (online.set.stage != Stage::Ended || online.set.trophy_room) DrawSet(model, state, list, actions);
+    // QUICK PLAY leads to the friend requests: its plate says how many wait.
+    const std::string requests = FriendRequestsText(model);
+    if (list.Plate(T("menus.online.play"), nullptr, true, requests.empty() ? nullptr : requests.c_str()))
+        actions.open = PageId::Play;
+    if (list.Plate(T("menus.online.profile"))) actions.open = PageId::Profile;
+    if (list.Plate(T("menus.online.leaderboard"))) actions.open = PageId::Leaderboard;
+    if (TournamentPlate(model, list, T("menus.online.tournament"))) actions.tournament = true;
+}
+
+// Play RANKED: greyed when it can't go now, why on it; else the official
+// rules it plays by, ticked, and what they are in its help.
+bool RankedPlate(List& list, const char* label, const overlay::RankedModel& ranked)
+{
+    const char* why = ranked.can_play || ranked.blocked.empty() ? nullptr : ranked.blocked.c_str();
+    const bool official = !why && !ranked.official.empty();
+    const std::string about = official ? T("menus.ranked.official", {{"rules", ranked.official_rules}}) : std::string();
+    return list.Plate(label, official ? about.c_str() : nullptr, ranked.can_play,
+                      why ? why : official ? ranked.official.c_str() : nullptr, official);
+}
+
+// PLAY: a RANKED match (straight away, no page between), or a PRIVATE MATCH
+// against a friend or a recent opponent (PageId::Friends); each with how it
+// stands. How many others are available is not shown. UNRANKED MATCH (the
+// server's search, PageId::Random) is hidden: its page stays
+// (RECHARGED_CAPTURE_PAGE=random). What the player sent from this game and
+// waits for (a challenge, a rematch, a search) first, with its cancel; after a
+// set played in this game, REMATCH <name> under the two. Only friends
+// challenge each other, so there is nothing to switch off: PRIVATE MATCH
+// says how many friend requests wait for an answer.
+void DrawPlay(const PageModel& model, List& list, PageActions& actions)
+{
+    const auto& online = model.overlay.online;
+    if (const auto& request = online.request; request.waiting)
+    {
+        const Person person = PersonOf(model, request.opponent, false);
+        list.Card(request.search ? nullptr : &person, request.kicker.c_str(), request.status.c_str(), {},
+                  Tone::Busy);
+        if (list.Plate(request.search ? T("menus.you.stop_searching") : T("menus.play.cancel_request")))
+            actions.online.cancel_request = true;
+    }
+    std::string friends = FriendRequestsText(model);
+    if (friends.empty() && !online.signed_out)
+    {
+        if (const int count = SectionRows(online, overlay::OnlinePanelSection::Id::Online); count > 0)
+            friends = texts::Count("menus.play.online_count", count);
+    }
+    // RANKED MATCH is PLAY RANKED itself (greyed, why on it, when it can't
+    // go now); on the way, the RANKED page with its STOP.
+    const auto& ranked = model.overlay.ranked;
+    if (ranked.going)
+    {
+        if (list.Plate(T("menus.play.ranked"), nullptr, true, T("menus.play.on_the_way")))
+            actions.open = PageId::Ranked;
+    }
+    else
+    {
+        if (RankedPlate(list, T("menus.play.ranked"), ranked)) actions.ranked.play = true;
+    }
+    if (list.Plate(T("menus.play.friends"), T("menus.play.friends_about"), true, friends.c_str()))
+        actions.open = PageId::Friends;
+    if (const auto& rematch = online.rematch; rematch.shown && !online.signed_out)
+    {
+        const std::string label = Upper(T("menus.play.rematch", {{"name", rematch.opponent.name}}).c_str());
+        if (list.Plate(label.c_str(), nullptr, rematch.can, rematch.can ? nullptr : rematch.blocked.c_str()))
+            actions.open = PageId::Rematch;
+    }
+}
+
+// REMATCH: the last set this game played (its result, its rules) and the
+// way to ask for it again by the same rules; when it is the player's turn,
+// with the stadium they pick (the set's to start with). Sent, the menu
+// closes and the box in the corner waits for the answer.
+void DrawRematch(const PageModel& model, PageState& state, List& list, PageActions& actions)
+{
+    const auto& rematch = model.overlay.online.rematch;
+    if (!rematch.shown)
+    {
+        list.Note(T("menus.rematch.gone"));
+        return;
+    }
+    const Person opponent = PersonOf(model, rematch.opponent, false);
+    std::vector<std::string> about{rematch.status};
+    if (!rematch.rules.empty()) about.push_back(rematch.rules);
+    about.push_back(rematch.you_pick ? T("menus.sets.your_pick")
+                                     : T("menus.rematch.their_pick", {{"name", rematch.opponent.name}}));
+    list.Card(&opponent, T("menus.rematch.last_set"), rematch.title.c_str(), about, ToneOf(rematch.tone),
+              rematch.games, rematch.won, rematch.lost);
+    auto& pick = state.online;
+    if (rematch.you_pick && pick.pick_for != rematch.match)
+    {
+        pick.pick_for = rematch.match;
+        pick.pick_stadium = rematch.stadium;
+    }
+    const std::string stadium =
+        rematch.you_pick ? platform::RuleChoiceLabel(platform::StadiumChoices(), pick.pick_stadium) : std::string();
+    const char* value = !rematch.can ? rematch.blocked.c_str() : rematch.you_pick ? stadium.c_str() : nullptr;
+    if (list.Plate(T("menus.rematch.send"), nullptr, rematch.can, value))
+    {
+        actions.online.rematch = true;
+        if (rematch.you_pick) actions.online.stadium = pick.pick_stadium;
+    }
+    if (rematch.you_pick && rematch.can)
+        Choices(list, T("menus.setup.stadium"), platform::StadiumChoices(), pick.pick_stadium);
+}
+
+// A section of the online lists: a player who can be challenged now opens
+// the match's setup, any other their page (why not, and the friend buttons);
+// `to_page`: every player opens their page.
+void DrawSection(const PageModel& model, PageState& state, List& list, PageActions& actions,
+                 overlay::OnlinePanelSection::Id id, bool to_page = false)
+{
+    const auto& online = model.overlay.online;
+    if (online.signed_out)
+    {
+        list.Note(T("menus.players.no_profile"));
+        return;
+    }
+    for (const auto& section : online.sections)
+    {
+        if (section.id != id) continue;
+        if (!section.aside.empty()) list.Note(section.aside.c_str());
+        if (section.rows.empty())
+        {
+            list.Note(section.empty.c_str());
+            if (!section.hint.empty()) list.Note(section.hint.c_str());
+        }
+        for (const auto& row : section.rows)
+        {
+            const Person person = PersonOf(model, row);
+            if (list.PlayerRow(person, row.name.c_str(), row.status.c_str(), ToneOf(row.tone),
+                               row.version.empty() ? nullptr : row.version.c_str(), nullptr))
+            {
+                if (!to_page && row.can_challenge && !online.presets.empty())
+                    OpenSetup(model, state, actions, row.key);
+                else
+                {
+                    actions.open = PageId::Player;
+                    actions.open_key = row.key;
+                }
+            }
+        }
+    }
+}
+
+// PRIVATE MATCH: the friend requests waiting for the player's answer (only
+// while there are any), all of the friends (those online first, the others
+// as offline, then the requests the player sent, greyed), FIND A PLAYER to
+// ask anyone else, then the last opponents of a set who aren't friends (to
+// ask), each from their page.
+void DrawFriends(const PageModel& model, PageState& state, List& list, PageActions& actions)
+{
+    const auto& online = model.overlay.online;
+    if (online.signed_out)
+    {
+        DrawNoProfile(list);
+        return;
+    }
+    if (!online.note.empty()) list.Note(online.note.c_str());
+    if (SectionRows(online, overlay::OnlinePanelSection::Id::Requests) > 0)
+    {
+        list.Caption(T("menus.friends.requests"));
+        DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Requests, true);
+    }
+    list.Caption(T("menus.friends.friends"));
+    DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Friends);
+#if !defined(__SWITCH__) // a name is typed on a keyboard
+    if (list.Plate(T("menus.find.title")))
+    {
+        actions.open = PageId::FindPlayer;
+        state.find = {};
+    }
+#endif
+    list.Caption(T("menus.friends.recent"));
+    DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Recent);
+}
+
+// FIND A PLAYER: a name typed (looked for once the typing pauses, or at
+// Return), then the players the server finds by it, online or not, each to
+// their page (SEND FRIEND REQUEST; CHALLENGE for a friend). The server
+// forgives how it is written: letter case, accents, spaces, a part of the
+// name, a typo.
+void DrawFindPlayer(const PageModel& model, PageState& state, List& list, PageActions& actions)
+{
+    const auto& online = model.overlay.online;
+    if (online.signed_out)
+    {
+        DrawNoProfile(list);
+        return;
+    }
+    auto& find = state.find;
+    const double now = ImGui::GetTime();
+    const std::string before = find.typed;
+    const bool submitted = list.TextField(T("menus.find.name"), find.typed, T("menus.find.placeholder"), 32);
+    if (find.typed != before) find.changed = now;
+    // What is looked for: the name as typed, trimmed.
+    std::string name = find.typed;
+    name.erase(0, name.find_first_not_of(' '));
+    name.erase(name.find_last_not_of(' ') + 1);
+    if (name.empty()) find.looked_for.clear();
+    else if (name != find.looked_for && (submitted || now - find.changed >= 0.4)) find.looked_for = name;
+    if (find.looked_for.empty())
+    {
+        list.Note(T("menus.find.hint"));
+        return;
+    }
+    list.Caption(T("menus.find.players"));
+    DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Found, true);
+}
+
+// UNRANKED MATCH: the search (its setup: the rules, FIND NOW); the
+// server finds the opponent, nobody else is listed. Do not disturb is on
+// QUICK PLAY.
+void DrawRandom(const PageModel& model, PageState& state, List& list, PageActions& actions)
+{
+    const auto& online = model.overlay.online;
+    if (online.signed_out)
+    {
+        DrawNoProfile(list);
+        return;
+    }
+    const double now = ImGui::GetTime();
+    if (overlay::OnlinePanelSearchRunning(online, state.online, now))
+    {
+        const std::string time = online.search.active
+            ? T("menus.random.search_time", {{"seconds", std::to_string(online.search.seconds)},
+                                             {"asked", std::to_string(online.search.asked)}})
+            : std::string();
+        if (list.Plate(T("menus.you.stop_searching"), nullptr, true, time.c_str()))
+        {
+            actions.online.stop_search = true;
+            state.online.search_sent = -100.0;
+        }
+    }
+    else
+    {
+        const auto* preset = ChosenPreset(online);
+        const bool can = online.can_search && preset;
+        if (list.Plate(T("menus.random.find"), nullptr, can, preset ? preset->name.c_str() : nullptr,
+                       preset && preset->official))
+            OpenSetup(model, state, actions, kSearchKey);
+    }
+    if (!online.note.empty()) list.Note(online.note.c_str());
+}
+
+// A record as sets "won – lost", with the share won once a set was decided.
+std::string SetsText(const platform::StatsRecord& record)
+{
+    const std::string won = std::to_string(record.series_won), lost = std::to_string(record.series_lost);
+    const int decided = record.series_won + record.series_lost;
+    if (decided == 0) return T("menus.profile.record", {{"won", won}, {"lost", lost}});
+    const int share = int((100.0 * record.series_won / decided) + 0.5);
+    return T("menus.profile.record_percent", {{"won", won}, {"lost", lost}, {"percent", std::to_string(share)}});
+}
+
+// A player's mariostrikers.gg standing as a card's lines: their rank, then
+// their title in its look (the card's look of that line).
+std::optional<List::LineLook> AddStanding(std::vector<std::string>& lines, const overlay::OnlinePanelStanding& standing)
+{
+    if (!standing.rank.empty()) lines.push_back(standing.rank);
+    if (standing.title.empty()) return std::nullopt;
+    lines.push_back(standing.title);
+    return List::LineLook{lines.size() - 1, standing.title_look.colour, standing.title_look.glow};
+}
+
+// PROFILE: the player, their record of all time, and all their friends.
+void DrawProfile(const PageModel& model, PageState& state, List& list, PageActions& actions)
+{
+    const auto& online = model.overlay.online;
+    if (online.signed_out)
+    {
+        DrawNoProfile(list);
+        return;
+    }
+    const auto& me = online.me;
+    const Person you = PersonOf(model, me.image, me.initials, me.tint_seed, -1, me.country);
+    std::vector<std::string> lines;
+    if (!me.detail.empty()) lines.push_back(me.detail);
+    const auto look = AddStanding(lines, me.standing);
+    list.Card(&you, nullptr, me.name.c_str(), lines, Tone::Neutral, 0, 0, 0, look);
+    if (!online.message.empty()) list.Note(online.message.c_str());
+
+    list.Caption(T("menus.profile.stats"));
+    if (online.stats_missing) list.Note(T("menus.profile.no_stats"));
+    else if (!online.stats) list.Note(T("menus.common.loading"));
+    else
+    {
+        // Sets won and lost: RANKED (it opens its page, this season and
+        // today) and unranked (friends, quick matches, the game's friendly
+        // online; the server's "friends").
+        if (const auto* ranked = online.stats->Mode("ranked"))
+            if (list.Row(T("menus.profile.ranked"), SetsText(ranked->all).c_str())) actions.open = PageId::Ranked;
+        if (const auto* unranked = online.stats->Mode("friends"))
+            list.Row(T("menus.profile.unranked"), SetsText(unranked->all).c_str());
+    }
+
+    list.Caption(T("menus.profile.friends"));
+    DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Friends);
+}
+
+// The friendship's buttons: ACCEPT and DECLINE a friend request they sent,
+// WITHDRAW REQUEST the player's, REMOVE FRIEND (for both) or SEND FRIEND
+// REQUEST; a Mii's ADD or REMOVE FRIEND (Mii friends are the player's own
+// list). A Discord friend stays Discord's: no buttons but a request's. A
+// player's buttons go back to the list they came from, which shows what
+// changed (and a second press can't undo it on the same spot); a request
+// sent or accepted goes back to PRIVATE MATCH's friends, where the player
+// now is (from FIND A PLAYER too, past its search).
+void FriendButton(const overlay::OnlinePanelRow& row, List& list, PageActions& actions)
+{
+    using Request = overlay::OnlinePanelRow::Request;
+    if (row.kind == overlay::OnlinePanelRow::Kind::Mii)
+    {
+        if (!row.can_befriend) return;
+        if (list.Plate(row.is_friend ? T("menus.player.remove_friend") : T("menus.player.add_friend")))
+            row.is_friend ? void(actions.online.remove_mii_friend = row.mii_profile)
+                          : void(actions.online.add_mii_friend = row.mii_profile);
+        return;
+    }
+    const auto befriend = [&](const char* label) {
+        if (!list.Plate(label)) return;
+        actions.online.add_friend = row.player_id;
+        actions.back_to = PageId::Friends;
+    };
+    const auto unfriend = [&](const char* label) {
+        if (!list.Plate(label)) return;
+        actions.online.remove_friend = row.player_id;
+        actions.back = true;
+    };
+    if (row.request == Request::Received)
+    {
+        befriend(T("menus.player.accept_request"));
+        unfriend(T("menus.player.decline_request"));
+    }
+    else if (!row.can_befriend) return;
+    else if (row.request == Request::Sent) unfriend(T("menus.player.withdraw_request"));
+    else if (row.is_friend) unfriend(T("menus.player.remove_friend"));
+    else befriend(T("menus.player.send_request"));
+}
+
+void DrawPlayer(const std::string& key, const PageModel& model, PageState& state, List& list, PageActions& actions)
+{
+    const auto* row = overlay::FindRow(model.overlay.online, key);
+    if (!row)
+    {
+        list.Note(T("menus.player.gone"));
+        return;
+    }
+    // Who they are and how they are.
+    const Person person = PersonOf(model, *row);
+    std::vector<std::string> lines{row->status};
+    if (!row->detail.empty()) lines.push_back(row->detail);
+    const auto look = AddStanding(lines, row->standing);
+    if (!row->version.empty()) lines.push_back(T("menus.player.version", {{"version", row->version}}));
+    list.Card(&person, row->is_friend ? T("menus.player.friend") : T("menus.player.player"), row->name.c_str(), lines,
+              ToneOf(row->tone), 0, 0, 0, look);
+    // CHALLENGE: the match's setup, once they can be challenged; greyed
+    // until then, why on it. Only friends challenge each other: a stranger's
+    // page has the friend request alone.
+    const auto& online = model.overlay.online;
+    const bool can = row->can_challenge && !online.presets.empty();
+    const char* why = can || row->blocked.empty() ? nullptr : row->blocked.c_str();
+    if (!row->stranger && list.Plate(T("menus.player.challenge"), nullptr, can, why))
+        OpenSetup(model, state, actions, row->key);
+    FriendButton(*row, list, actions);
+}
+
+std::string GameLength(int seconds)
+{
+    if (seconds % 60 == 0) return T("menus.setup.minutes", {{"minutes", std::to_string(seconds / 60)}});
+    return std::to_string(seconds / 60) + ":" + (seconds % 60 < 10 ? "0" : "") + std::to_string(seconds % 60);
+}
+
+// One of a few values as buttons (the value kept among them).
+void Values(List& list, const char* label, std::vector<int> values, int& value,
+            const std::function<std::string(int)>& text)
+{
+    if (std::find(values.begin(), values.end(), value) == values.end())
+    {
+        values.push_back(value);
+        std::sort(values.begin(), values.end());
+    }
+    std::vector<std::string> names;
+    int chosen = 0;
+    for (std::size_t n = 0; n < values.size(); ++n)
+    {
+        names.push_back(text(values[n]));
+        if (values[n] == value) chosen = int(n);
+    }
+    if (const auto picked = list.Choice(label, names, chosen)) value = values[std::size_t(*picked)];
+}
+
+// One of the choices of a list, stepped through by name.
+void Choices(List& list, const char* label, const std::vector<platform::RuleChoice>& choices, std::string& key)
+{
+    if (const auto step = list.Cycle(label, platform::RuleChoiceLabel(choices, key).c_str()))
+        key = platform::StepRuleChoice(choices, key, *step);
+}
+
+void DrawSetup(const std::string& key, const PageModel& model, PageState& state, List& list, PageActions& actions)
+{
+    const auto& online = model.overlay.online;
+    const bool search = key == kSearchKey;
+    const auto* row = search ? nullptr : overlay::FindRow(online, key);
+    auto& setup = state.online;
+    if ((!search && !row) || online.presets.empty() || setup.setup_for != key)
+    {
+        list.Note(!search && !row ? T("menus.player.gone") : T("menus.players.no_rules"));
+        return;
+    }
+    const int count = int(online.presets.size());
+    setup.preset = std::clamp(setup.preset, 0, count - 1);
+    const auto& preset = online.presets[std::size_t(setup.preset)];
+    auto& rules = setup.rules;
+    const bool changed = !(rules == preset.rules);
+    // A search runs from its request until the server has it, or says why not.
+    const double now = ImGui::GetTime();
+    const bool searching = overlay::OnlinePanelSearchRunning(online, setup, now) && search;
+    if (row)
+    {
+        const Person person = PersonOf(model, *row);
+        list.Card(&person, nullptr, row->name.c_str(), {row->status}, ToneOf(row->tone));
+    }
+    // The way on first (the rules it goes out with on it, or why it can't go
+    // now), the rules under it.
+    const bool can = search ? online.can_search || searching : row->can_challenge;
+    const char* label = !search ? T("menus.setup.send_challenge")
+        : searching             ? T("menus.setup.stop_searching")
+                                : T("menus.setup.find_now");
+    const std::string going = !can && row && !row->blocked.empty() ? row->blocked
+        : changed ? T("menus.setup.changed_rules", {{"rules", preset.name}})
+                  : preset.name;
+    // The official rules, as they are: with their badge.
+    const bool official = preset.official && !changed && (can || !row || row->blocked.empty());
+    if (list.Plate(label, nullptr, can, searching ? nullptr : going.c_str(), official))
+    {
+        if (searching)
+        {
+            actions.online.stop_search = true;
+            setup.search_sent = -100.0;
+        }
+        else
+        {
+            auto challenge = overlay::MakeOnlinePanelChallenge(preset, rules, search ? 0 : row->player_id);
+            challenge.discord_friend = row && row->discord;
+            if (row) challenge.opponent = row->name;
+            actions.online.set_challenge_rules = preset.name;
+            if (search)
+            {
+                actions.online.search = challenge;
+                setup.search_sent = now;
+                // Give and take: who looks for an opponent can be found.
+                if (!online.me.available && online.me.can_set_available) actions.online.set_available = true;
+            }
+            else
+            {
+                actions.online.challenge = challenge;
+                actions.back = true;
+            }
+        }
+    }
+    if (searching) return;
+    list.Caption(T("menus.setup.preset"));
+    if (const auto step = list.Cycle(T("menus.setup.start_from"), preset.name.c_str(), nullptr, preset.official))
+    {
+        setup.preset = (setup.preset + *step + count) % count;
+        rules = online.presets[std::size_t(setup.preset)].rules;
+    }
+    list.Caption(T("menus.setup.match"));
+    Values(list, T("menus.setup.series"), {1, 3, 5, 7}, rules.games, [](int n) { return std::to_string(n); });
+    const std::vector<std::string> limits{T("menus.setup.by_time"), T("menus.setup.by_goals")};
+    if (const auto picked = list.Choice(T("menus.setup.win_by"), limits, rules.limit == "goals" ? 1 : 0))
+        rules.limit = *picked == 1 ? "goals" : "time";
+    if (rules.limit == "goals")
+        Values(list, T("menus.setup.goals"), {3, 4, 5, 6, 7, 8, 9, 10}, rules.goals,
+               [](int n) { return std::to_string(n); });
+    else Values(list, T("menus.setup.time"), {120, 180, 240, 300}, rules.time, GameLength);
+    Choices(list, T("menus.setup.stadium"), platform::StadiumChoices(), rules.stadium);
+    list.Caption(T("menus.setup.cheats"));
+    Choices(list, T("menus.setup.stadium_cheat"), platform::StadiumCheatChoices(), rules.stadium_cheat);
+    Choices(list, T("menus.setup.player_cheat"), platform::PlayerCheatChoices(), rules.player_cheat);
+    Choices(list, T("menus.setup.powerup_cheat"), platform::PowerupCheatChoices(), rules.powerup_cheat);
+    list.Caption(T("menus.setup.gameplay"));
+    for (const auto& tweak : platform::RuleTweakChoices())
+    {
+        const auto found = std::find(rules.tweaks.begin(), rules.tweaks.end(), tweak.key);
+        const bool on = found != rules.tweaks.end();
+        if (const auto next = list.Switch(tweak.label, on))
+        {
+            if (!*next) rules.tweaks.erase(found);
+            else
+            {
+                rules.tweaks.push_back(tweak.key);
+                std::sort(rules.tweaks.begin(), rules.tweaks.end());
+            }
+        }
+    }
+    // The player challenged: a friend added in the game or not.
+    if (row && row->can_befriend)
+    {
+        list.Caption(T("menus.player.friend"));
+        FriendButton(*row, list, actions);
+    }
+}
+
+std::string Record(const platform::LeaderboardEntry& entry);
+std::string LadderRecord(const platform::LadderRow& row);
+
+// RANKED: play it, and the player's places this season and today, each
+// opening its board.
+void DrawRanked(const PageModel& model, List& list, PageActions& actions)
+{
+    const auto& ranked = model.overlay.ranked;
+    if (ranked.going)
+    {
+        // Waiting: the player has to go back to a menu the game goes on from.
+        if (ranked.waiting) list.Note(T("menus.ranked.waiting"));
+        if (list.Plate(T("menus.ranked.stop"), nullptr, true, T("menus.play.on_the_way"))) actions.ranked.stop = true;
+    }
+    else
+    {
+        if (RankedPlate(list, T("menus.ranked.play"), ranked)) actions.ranked.play = true;
+    }
+    if (ranked.boards && !ranked.signed_out && ranked.boards->mariostrikers)
+    {
+        // mariostrikers.gg's ladder instead of the game's boards: one place.
+        list.Caption(T("menus.ranked.your_place"));
+        const auto& ladder = *ranked.boards->mariostrikers;
+        const auto* you = ladder.You();
+        const std::string place = you ? T("menus.ranked.ladder_place", {{"place", std::to_string(you->position)},
+                                                                        {"rank", you->rank},
+                                                                        {"elo", std::to_string(you->elo)},
+                                                                        {"record", LadderRecord(*you)}})
+                                      : std::string(T("menus.ranked.ladder_not_placed"));
+        const std::string label = ladder.season.empty() ? std::string(T("menus.ranked.season")) : ladder.season;
+        if (list.Row(label.c_str(), place.c_str()))
+        {
+            actions.open = PageId::Leaderboard;
+            actions.open_category = 0;
+        }
+    }
+    else if (ranked.boards && !ranked.signed_out)
+    {
+        list.Caption(T("menus.ranked.your_place"));
+        // A row without a game (the game puts an empty one) is no place.
+        const auto place = [](const platform::LeaderboardBoard& board) {
+            const auto& you = board.you;
+            if (!you || you->rank <= 0 || (you->points == 0 && you->wins.value_or(0) + you->losses.value_or(0) == 0))
+                return std::string(T("menus.ranked.not_placed"));
+            return texts::Count("menus.ranked.place", board.you->points,
+                                {{"place", std::to_string(board.you->rank)}, {"record", Record(*board.you)}});
+        };
+        const std::string season = place(ranked.boards->season), today = place(ranked.boards->daily);
+        if (list.Row(T("menus.ranked.season"), season.c_str()))
+        {
+            actions.open = PageId::Leaderboard;
+            actions.open_category = 0;
+        }
+        if (list.Row(T("menus.ranked.today"), today.c_str()))
+        {
+            actions.open = PageId::Leaderboard;
+            actions.open_category = 1;
+        }
+    }
+}
+
+std::string Record(const platform::LeaderboardEntry& entry)
+{
+    return (entry.wins ? std::to_string(*entry.wins) : std::string("-")) + " \xE2\x80\x93 "
+        + (entry.losses ? std::to_string(*entry.losses) : std::string("-"));
+}
+
+std::string LadderRecord(const platform::LadderRow& row)
+{
+    return std::to_string(row.wins) + " \xE2\x80\x93 " + std::to_string(row.losses);
+}
+
+// mariostrikers.gg's ladder of the season, whole: the player's own row in
+// gold, and a word when they are not on it.
+void DrawLadder(const platform::Ladder& ladder, List& list)
+{
+    const std::string players = texts::Count("menus.leaderboard.players", ladder.players);
+    const std::string summary = ladder.season.empty()
+        ? T("menus.leaderboard.ladder_between", {{"players", players}})
+        : T("menus.leaderboard.ladder_summary",
+            {{"season", ladder.season}, {"day", ladder.ends_at.substr(0, 10)}, {"players", players}});
+    list.Note(summary.c_str());
+    if (ladder.rows.empty()) list.Note(T("menus.leaderboard.ladder_nobody"));
+    for (const auto& row : ladder.rows)
+    {
+        const std::string record = row.rank.empty() ? LadderRecord(row) : row.rank + "  \xC2\xB7  " + LadderRecord(row);
+        list.BoardRow(row.position, row.name.c_str(), record.c_str(), std::to_string(row.elo).c_str(), row.you);
+    }
+    if (!ladder.You()) list.Note(T("menus.leaderboard.ladder_not_on"));
+}
+
+void DrawLeaderboard(int category, const PageModel& model, List& list)
+{
+    const auto& ranked = model.overlay.ranked;
+    if (ranked.signed_out)
+    {
+        list.Note(T("menus.leaderboard.no_profile"));
+        return;
+    }
+    if (ranked.missing)
+    {
+        list.Note(T("menus.leaderboard.missing"));
+        return;
+    }
+    if (!ranked.boards)
+    {
+        list.Note(T("menus.common.loading"));
+        return;
+    }
+    if (ranked.boards->mariostrikers)
+    {
+        DrawLadder(*ranked.boards->mariostrikers, list);
+        return;
+    }
+    const bool daily = category == 1;
+    const auto& board = daily ? ranked.boards->daily : ranked.boards->season;
+    const std::string days = board.first_day == board.last_day || board.last_day.empty()
+        ? board.first_day : board.first_day + "  \xE2\x80\x93  " + board.last_day;
+    const std::string players = texts::Count("menus.leaderboard.players", board.players);
+    const std::string summary = T("menus.leaderboard.summary", {{"days", days}, {"players", players}});
+    list.Note(summary.c_str());
+    if (board.top.empty())
+        list.Note(daily ? T("menus.leaderboard.nobody_today") : T("menus.leaderboard.nobody"));
+    bool youShown = false;
+    for (const auto& entry : board.top)
+    {
+        const std::string name = entry.player.empty() ? entry.mii : entry.player;
+        list.BoardRow(entry.rank, name.c_str(), Record(entry).c_str(), std::to_string(entry.points).c_str(), entry.you);
+        youShown = youShown || entry.you;
+    }
+    if (board.you && !youShown)
+    {
+        list.Caption(T("menus.leaderboard.you_caption"));
+        const auto& you = *board.you;
+        const std::string name = you.player.empty() ? you.mii : you.player;
+        list.BoardRow(you.rank, name.c_str(), Record(you).c_str(), std::to_string(you.points).c_str(), true);
+    }
+}
+
+void DrawMatch(List& list, PageActions& actions)
+{
+    if (list.Plate(T("menus.match.continue"))) actions.close = true;
+    if (list.Plate(T("menus.match.forfeit"))) actions.open = PageId::Forfeit;
+}
+
+void DrawForfeit(const PageModel& model, List& list, PageActions& actions)
+{
+    if (model.forfeiting)
+    {
+        list.Note(T("menus.forfeit.leaving"));
+        return;
+    }
+    list.Note(model.tournament_match ? T("menus.forfeit.tournament_note")
+              : model.set_match      ? T("menus.forfeit.set_note")
+                                     : T("menus.forfeit.match_note"));
+    if (list.Plate(T("menus.forfeit.forfeit"))) actions.forfeit = true;
+    if (list.Plate(T("menus.common.cancel"))) actions.back = true;
+}
+
+// TOURNAMENTS, over the trophy room: the big card (the player's own or the
+// newest) with its way in, then the others and the last that ended, each a
+// row that opens its page (the footer's BACK leaves the room).
+void DrawTournaments(const PageModel& model, List& list, PageActions& actions)
+{
+    if (!model.tournaments) return;
+    const auto& tournaments = *model.tournaments;
+    const auto open = [&](const TournamentEntry& entry) {
+        actions.open = PageId::Tournament;
+        actions.open_key = entry.key;
+    };
+    if (!tournaments.note.empty()) list.Note(tournaments.note.c_str());
+    if (const auto& featured = tournaments.featured)
+    {
+        const Person picture = PersonOf(model, std::string{}, featured->initials,
+                                        std::int64_t(std::hash<std::string>{}(featured->key) & 0x7FFFFFFF), -1,
+                                        std::string{});
+        list.Card(&picture, featured->kicker.c_str(), featured->name.c_str(), featured->lines, featured->tone);
+        if (list.Plate(T("menus.tournaments.open"))) open(*featured);
+    }
+    const auto rows = [&](const char* caption, const std::vector<TournamentEntry>& entries) {
+        if (entries.empty()) return;
+        list.Caption(caption);
+        for (const auto& entry : entries)
+            if (list.Row(entry.name.c_str(), entry.value.c_str(), entry.kicker.c_str())) open(entry);
+    };
+    rows(T("menus.tournaments.others"), tournaments.others);
+    rows(T("menus.tournaments.past"), tournaments.past);
+}
+
+// TOURNAMENT, over the trophy room: the player's next set, READY, BRACKET
+// (the footer's BACK leaves the room).
+void DrawTournament(const PageModel& model, List& list, PageActions& actions)
+{
+    if (!model.tournament) return;
+    const auto& tournament = *model.tournament;
+    if (tournament.sample) list.Note(T("menus.tournament.sample"));
+    if (!tournament.note.empty()) list.Note(tournament.note.c_str());
+    if (tournament.has_set)
+    {
+        const Person opponent = PersonOf(model, std::string{}, tournament.opponent_initials, 0, -1, std::string{});
+        std::vector<std::string> lines{tournament.round, tournament.event};
+        if (tournament.games > 0) lines.push_back(texts::Count("menus.common.best_of", tournament.games));
+        if (!tournament.score.empty()) lines.push_back(tournament.score);
+        list.Card(&opponent, tournament.name.c_str(), tournament.opponent.c_str(), lines);
+    }
+    else if (!tournament.name.empty()) list.Card(nullptr, nullptr, tournament.name.c_str(), {tournament.event});
+    if (list.Plate(tournament.you_ready ? T("menus.tournament.server.unready") : T("menus.tournament.ready"), nullptr,
+                   tournament.has_set && tournament.opponent_known))
+        actions.tournament_ready = true;
+    if (tournament.can_join && list.Plate(T("menus.tournament.server.join"), nullptr, true))
+        actions.tournament_join = true;
+    if (tournament.can_leave && list.Plate(T("menus.tournament.server.leave"), nullptr, true))
+        actions.tournament_leave = true;
+    if (list.Plate(T("menus.tournament.bracket"), nullptr, !tournament.bracket.empty()))
+        actions.open = PageId::Bracket;
+}
+
+// BRACKET: the player's pool, the winners' bracket above the losers' (or the
+// main bracket above the ash bracket; the footer's BACK goes back).
+void DrawBracket(const PageModel& model, List& list, PageActions& actions)
+{
+    if (!model.tournament) return;
+    const auto& bracket = model.tournament->bracket;
+    if (bracket.empty()) list.Note(T("menus.tournament.no_sets"));
+    const auto found = std::find_if(bracket.begin(), bracket.end(), [&](const BracketSet& set) {
+        return !set.games.empty() && set.id == model.bracket_picked;
+    });
+    const BracketSet* picked = found == bracket.end() ? nullptr : &*found;
+    const bool losers =
+        std::any_of(bracket.begin(), bracket.end(), [](const BracketSet& set) { return set.round < 0; });
+    const bool ash = model.tournament->ash;
+    if (const auto pressed = list.Bracket(bracket, model.bracket_picked, losers ? T(ash ? "menus.bracket.main" : "menus.bracket.winners") : nullptr,
+                                          T(ash ? "menus.bracket.ash" : "menus.bracket.losers")))
+        actions.bracket_pick = bracket[*pressed].id;
+    // Under it, the picked set's games: each its result on the game's screen
+    // (a game reported without its stats has only its line).
+    if (picked)
+        for (const auto& game : picked->games)
+        {
+            if (list.Plate(game.text.c_str(), nullptr, game.stats.has_value())) actions.game_results = game;
+        }
+    else if (std::any_of(bracket.begin(), bracket.end(), [](const BracketSet& set) { return !set.games.empty(); }))
+        list.Note(T("menus.bracket.pick"));
+}
+
+void DrawPrompt(const PageModel& model, List& list, PageActions& actions)
+{
+    if (!model.prompt) return;
+    const auto& prompt = *model.prompt;
+    const Person person = PersonOf(model, prompt.opponent, false);
+    std::vector<std::string> lines;
+    if (!prompt.detail.empty()) lines.push_back(prompt.detail);
+    if (!prompt.turn.empty()) lines.push_back(prompt.turn);
+    // Its kind ("CHALLENGE") is the page's title.
+    list.Card(&person, nullptr, prompt.title.c_str(), lines, Tone::Neutral,
+              prompt.has_score ? prompt.games : 0, prompt.won, prompt.lost);
+    const std::string primary = Upper(prompt.primary.c_str()), secondary = Upper(prompt.secondary.c_str());
+    // The player's pick of the stadium: the first answer goes with the one
+    // under it (shown at its end).
+    const std::string stadium =
+        prompt.stadium.empty() ? std::string() : platform::RuleChoiceLabel(platform::StadiumChoices(), prompt.stadium);
+    if (list.Plate(primary.c_str(), nullptr, true, stadium.empty() ? nullptr : stadium.c_str())) actions.answer = 1;
+    if (!prompt.stadium.empty())
+    {
+        std::string key = prompt.stadium;
+        Choices(list, T("menus.setup.stadium"), platform::StadiumChoices(), key);
+        if (key != prompt.stadium) actions.prompt_stadium = key;
+    }
+    if (!secondary.empty() && list.Plate(secondary.c_str())) actions.answer = 2;
+}
+} // namespace
+
+std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
+{
+    switch (id)
+    {
+    case PageId::Menu: return T("menus.menu.title");
+    case PageId::Options: return T("menus.options.title");
+    case PageId::Gameplay: return T("menus.gameplay.title");
+    case PageId::Settings: return T("menus.settings.title");
+    case PageId::Quit: return T("menus.quit.title");
+    case PageId::Online: return T("menus.online.title");
+    case PageId::Play: return T("menus.play.title");
+    case PageId::Rematch: return T("menus.rematch.title");
+    case PageId::Friends: return T("menus.friends.title");
+    case PageId::Random: return T("menus.random.title");
+    case PageId::FindPlayer: return T("menus.find.title");
+    case PageId::Profile: return T("menus.profile.title");
+    case PageId::Player:
+        if (const auto* row = overlay::FindRow(model.overlay.online, key)) return row->name;
+        return T("menus.player.title");
+    case PageId::Setup: return key == kSearchKey ? T("menus.setup.title_random") : T("menus.setup.title_challenge");
+    case PageId::Ranked: return T("menus.ranked.title");
+    case PageId::Leaderboard: return T("menus.leaderboard.title");
+    case PageId::Prompt:
+        if (model.prompt && !model.prompt->kicker.empty()) return model.prompt->kicker;
+        return T("menus.prompt.title");
+    case PageId::Match: return T("menus.match.title");
+    case PageId::Forfeit: return T("menus.forfeit.title");
+    case PageId::Tournaments: return T("menus.tournaments.title");
+    case PageId::Tournament: return T("menus.tournament.title");
+    case PageId::Bracket: return T("menus.bracket.title");
+    case PageId::Training: return T("menus.training.title");
+    case PageId::Bluetooth: return T("menus.bluetooth.title");
+    case PageId::Keys: return T("menus.keys.title");
+    case PageId::Gamepad:
+        return T("menus.gamepad.title",
+                 {{"number", std::to_string(key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' + 1 : 1)}});
+    case PageId::PadButtons:
+        return T("menus.pad_buttons.title",
+                 {{"number", std::to_string(PadKeyOf(key) >= 0 && PadKeyOf(key) <= 3 ? PadKeyOf(key) + 1 : 1)}});
+    case PageId::PadAction:
+        return PadKeyOf(key) >= 0 && PadKeyOf(key) % overlay::kPadActionGroup < int(GamepadActionCount)
+            ? Upper(texts::PadActionName(std::size_t(PadKeyOf(key) % overlay::kPadActionGroup)))
+            : std::string(T("menus.pad_buttons.title", {{"number", "1"}}));
+    case PageId::Key:
+        return KeyActionOf(key) < KeyActionCount ? Upper(texts::KeyActionName(kKeyActions[KeyActionOf(key)]))
+                                                 : std::string(T("menus.keys.title"));
+    case PageId::Controller:
+        return T("menus.controls.player_title",
+                 {{"number", std::to_string(key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' + 1 : 1)}});
+    }
+    return "";
+}
+
+std::vector<std::string> PageCategories(PageId id, const PageModel& model)
+{
+    switch (id)
+    {
+    case PageId::Gameplay:
+    {
+        std::vector<std::string> names;
+        for (const auto& group : overlay::GameOptionGroups()) names.push_back(Upper(group.short_title));
+        return names;
+    }
+    case PageId::Settings:
+        return {T("menus.settings.display"), T("menus.settings.sound"), T("menus.settings.controls"),
+                T("menus.settings.advanced")};
+    case PageId::Leaderboard:
+    {
+        // The game's two boards; mariostrikers.gg's ladder is one.
+        const auto& boards = model.overlay.ranked.boards;
+        if (boards && boards->mariostrikers) return {};
+        return {T("menus.leaderboard.season"), T("menus.leaderboard.today")};
+    }
+    default: return {};
+    }
+}
+
+bool PageWide(PageId id)
+{
+    // All but the hubs and the questions: room for a page's lists and for
+    // the facts on its buttons.
+    switch (id)
+    {
+    case PageId::Menu:
+    case PageId::Options:
+    case PageId::Online:
+    case PageId::Quit:
+    case PageId::Prompt:
+    case PageId::Match:
+    case PageId::Forfeit:
+    case PageId::Tournament: return false;
+    default: return true;
+    }
+}
+
+bool PageCompact(PageId id) { return id == PageId::Prompt || id == PageId::Match || id == PageId::Forfeit; }
+
+bool PageTakesText(PageId id) { return id == PageId::FindPlayer; }
+
+void DrawPage(PageId id, int category, const std::string& key, const PageModel& model, PageState& state, List& list,
+              PageActions& actions)
+{
+    switch (id)
+    {
+    case PageId::Menu: DrawMenu(model, list, actions); break;
+    case PageId::Options: DrawOptions(model, list, actions); break;
+    case PageId::Quit: DrawQuit(model, list, actions); break;
+    case PageId::Gameplay: DrawGameplay(category, model, list, actions); break;
+    case PageId::Settings:
+        if (category == kSettingsSound) DrawSound(model, list, actions);
+        else if (category == kSettingsControls) DrawControls(model, list, actions);
+        else if (category == kSettingsAdvanced) DrawAdvanced(model, list, actions);
+        else DrawDisplay(model, list, actions);
+        break;
+    case PageId::Online: DrawOnline(model, state, list, actions); break;
+    case PageId::Play: DrawPlay(model, list, actions); break;
+    case PageId::Rematch: DrawRematch(model, state, list, actions); break;
+    case PageId::Friends: DrawFriends(model, state, list, actions); break;
+    case PageId::Random: DrawRandom(model, state, list, actions); break;
+    case PageId::Profile: DrawProfile(model, state, list, actions); break;
+    case PageId::Player: DrawPlayer(key, model, state, list, actions); break;
+    case PageId::Setup: DrawSetup(key, model, state, list, actions); break;
+    case PageId::Ranked: DrawRanked(model, list, actions); break;
+    case PageId::Leaderboard: DrawLeaderboard(category, model, list); break;
+    case PageId::Prompt: DrawPrompt(model, list, actions); break;
+    case PageId::Tournaments: DrawTournaments(model, list, actions); break;
+    case PageId::Tournament: DrawTournament(model, list, actions); break;
+    case PageId::Bracket: DrawBracket(model, list, actions); break;
+    case PageId::Match: DrawMatch(list, actions); break;
+    case PageId::Forfeit: DrawForfeit(model, list, actions); break;
+    case PageId::Training: DrawTraining(model, list, actions); break;
+    case PageId::FindPlayer: DrawFindPlayer(model, state, list, actions); break;
+    case PageId::Controller: DrawController(key, model, list, actions); break;
+    case PageId::Bluetooth: DrawBluetooth(model, list, actions); break;
+    case PageId::Keys: DrawKeys(model, list, actions); break;
+    case PageId::Key: DrawKey(key, model, list, actions); break;
+    case PageId::Gamepad: DrawGamepad(key, model, list, actions); break;
+    case PageId::PadButtons: DrawPadButtons(key, model, list, actions); break;
+    case PageId::PadAction: DrawPadAction(key, model, list, actions); break;
+    }
+}
+} // namespace mscharged::ui
