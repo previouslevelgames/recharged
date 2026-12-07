@@ -11,7 +11,9 @@ globe opens Recharged's **PLAY ONLINE**, and wherever the game comes back to
 its online menu (after an online match or a set, a search left with
 **Back**), Recharged's pages show in its place: **QUICK PLAY** after a RANKED
 match or a set against a random opponent, **PRIVATE MATCH** after a friend's
-set, else **PLAY ONLINE**. Their **BACK** leads to the main menu.
+set, else **PLAY ONLINE**. Their **BACK** leads to the main menu. The game's
+friend matches, friend roster, invitations and rankings are closed; Recharged
+finds friends by name on **PRIVATE MATCH**.
 
 ## How a match feels
 

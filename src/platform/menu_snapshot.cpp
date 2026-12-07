@@ -194,6 +194,10 @@ float sMainPressX = kNowhere, sMainPressY = kNowhere;
 // Recharged's menus on, that menu is never drawn (tweak patch 0122).
 bool OnlineMenuStoodIn() { return Replaced(); }
 
+// How many times the game went to open one of its closed online scenes (tweak
+// patch 0123): there should be no way left to them.
+unsigned sLegacyRefused = 0;
+
 // The game's online menu (NINTENDO WFC CENTRAL) on top and at rest where
 // Recharged's ONLINE stands in for it: not the trophy room's (on its way, in
 // it, on its way out), no set or RANKED on its way from it. Null otherwise.
@@ -800,6 +804,44 @@ void mscharged_tweak_main_menu_pointer(int pad, float x, float y, bool valid, bo
 // ONLINE (StoodInOnlineMenu: the pages show once it is at rest).
 bool mscharged_tweak_online_menu_stood_in(void) { return OnlineMenuStoodIn(); }
 
+// Tweak patch 0123: with Recharged's menus on, the game's friendly matches,
+// FRIEND ROSTER, friends' invitations and LEADERBOARD are closed (they wait to
+// be removed). Recharged's sets go the RANKED way and use none of them.
+bool mscharged_tweak_legacy_online_scene(int scene)
+{
+    if (!OnlineMenuStoodIn()) return false;
+    switch (scene) {
+    case SCENE_ONLINE_UNRANKED:
+    case SCENE_ONLINE_GUEST_CONTROLLER_SELECT:
+    case SCENE_ONLINE_INVITE_PLAYERS:
+    case SCENE_ONLINE_INVITE_PREVIEW:
+    case SCENE_ONLINE_RANKING:
+    case SCENE_ONLINE_FRIENDS:
+    case SCENE_ONLINE_FRIEND_CODE_ENTRY:
+    case SCENE_ONLINE_FRIENDS_DRAFT:
+    case SCENE_ONLINE_INVITE_RESPONSE:
+    case SCENE_ONLINE_INVITE_STATUS:
+    case SCENE_ONLINE_FRIENDS_CHOOSE_SIDES:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// A way into them was left: the game shows its online menu instead (Recharged's
+// ONLINE); the log says which, and the host stops a development build.
+void mscharged_tweak_legacy_online_scene_refused(int scene, int from)
+{
+    const auto file = [](int id) {
+        return id >= 0 && id <= OVERLAY_DEFENSIVE_PLAY ? SceneEntryTable[id].mFenFileName : "nothing";
+    };
+    ++sLegacyRefused;
+    std::fprintf(stderr,
+                 "Online: ERROR the game opened %s (scene %d) from %s (scene %d), closed with Recharged's menus "
+                 "(issue #219); Recharged's ONLINE shows instead\n",
+                 file(scene), scene, file(from), from);
+}
+
 bool mscharged_tweak_menu_scene_hidden(unsigned long scene)
 {
     static const unsigned long pauseMenu = nlStringLowerHash("art/fe/pausemenu_v3.fen");
@@ -1017,6 +1059,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_snapshot(Cha
         ? 1
         : 0;
     s.online_stand_in = StoodInOnlineMenu() ? 1 : 0;
+    s.legacy_refused = sLegacyRefused;
     s.taken_button = sTakenButton;
     s.taken_pad = sTakenPad;
     ReadGameOptions(s);

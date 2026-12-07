@@ -5591,6 +5591,20 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(hostMenus) {
                 ChargedMenuSnapshot menu{};
                 const bool known=menuSnapshot(&menu,sizeof menu);
+                // The game went to one of its closed online scenes (issue #219,
+                // tweak patch 0123; the module logged which and showed Recharged's
+                // ONLINE): a development build stops there, so no way left to
+                // them goes unnoticed.
+                static unsigned legacyRefused=0;
+                if(known && menu.legacy_refused!=legacyRefused) {
+                    legacyRefused=menu.legacy_refused;
+                    if(std::string_view(mscharged::build::channel)=="dev") {
+                        mscharged::platform::SessionLogLine("Online: stopping, a development build ends where the game "
+                                                            "opens a closed online scene (see the line before)");
+                        mscharged::platform::FlushSessionLog();
+                        mscharged::platform::TerminateProcessNow(3);
+                    }
+                }
                 if(known && menuSamples.match) menu.network_match=CHARGED_NETWORK_ONLINE;
                 hostMenus->Service(known ? &menu : nullptr,now);
                 // The BLUETOOTH page scans while it shows (Windows).

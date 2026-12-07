@@ -136,6 +136,11 @@ struct ChargedMenuSnapshot
     // it, its BACK out to the main menu (CHARGED_MENU_BACK). Not while the
     // trophy room uses the menu, nor while a set or RANKED goes on from it.
     int online_stand_in;
+    // How many times the game went to open one of its closed online scenes
+    // (Recharged's menus on, issue #219, tweak patch 0123): its friendly
+    // matches, FRIEND ROSTER, friends' invitations or LEADERBOARD. It only
+    // grows; the module logs each, a development build stops (the host).
+    unsigned legacy_refused;
 };
 
 // A row of mariostrikers.gg's ladder for the game's LEADERBOARD: its place,
