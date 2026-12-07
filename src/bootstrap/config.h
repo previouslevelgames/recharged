@@ -120,8 +120,11 @@ struct Settings
     // Bluetooth, e.g. remote-9ce635c69076), gamepad1-gamepad4 or off.
     // Players fill in order; each device plays once.
 #if defined(MSCHARGED_PLATFORM_IOS)
-    // iOS: player 1 plays with the on-screen touch controls.
-    std::array<std::string, 4> players{"touch", "off", "off", "off"};
+    // iOS: the touch controls play as keyboard & mouse (an iPhone has
+    // neither). Player 1 waits for a gamepad, and meanwhile the touch
+    // controls stand in (platform/start_players.h): a controller that
+    // connects plays instead, and they come back when it leaves.
+    std::array<std::string, 4> players{"gamepad1", "off", "off", "off"};
     // controls.touch_layout: where the on-screen controls sit and how big
     // they are (bootstrap/touch_layout.h), set in the launcher's layout
     // editor; empty for the default layout.

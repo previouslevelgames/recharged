@@ -10974,7 +10974,12 @@ private:
         }
 
         const auto name = [&](const std::string& device) {
+#if defined(MSCHARGED_PLATFORM_IOS)
+            // iOS: the touch controls play as keyboard & mouse.
+            if (device == "keyboard") return std::string(texts::T("settings.controls.players.touch"));
+#else
             if (device == "keyboard") return std::string(texts::T("settings.controls.players.keyboard"));
+#endif
             if (device == "off") return std::string(texts::T("settings.controls.players.off"));
             if (device.rfind("gamepad", 0) == 0)
             {
@@ -11075,17 +11080,16 @@ private:
                 }
                 if (shown == "keyboard")
                 {
+#if defined(MSCHARGED_PLATFORM_IOS)
+                    if (SecondaryButton("##touch_layout", "", Dp(36, 30), true, Icon::Sliders)) OpenTouchLayout();
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("%s", texts::T("settings.controls.players.touch_tooltip"));
+#else
                     if (SecondaryButton("##keys", "", Dp(36, 30), true, Icon::Sliders)) OpenKeyboardView();
                     if (ImGui::IsItemHovered())
                         ImGui::SetTooltip("%s", texts::T("settings.controls.players.keys_tooltip"));
-                }
-#if defined(MSCHARGED_PLATFORM_IOS)
-                if (shown == "touch")
-                {
-                    if (SecondaryButton("##touch_layout", "", Dp(36, 30), true, Icon::Sliders)) OpenTouchLayout();
-                    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Place the on-screen controls");
-                }
 #endif
+                }
                 ImGui::PopID();
             }
             ImGui::EndTable();
@@ -11524,6 +11528,25 @@ private:
     // [hotkeys]: keys of the game window, whoever plays, each a key alone or
     // with Ctrl, Shift or Alt. Whether matches start with the HUD is the
     // game's CONTROLS setting.
+#if defined(MSCHARGED_PLATFORM_IOS)
+    // iOS: the touch controls, which play as keyboard & mouse, and their
+    // layout editor (also beside them in the players above).
+    void TouchControlsCard()
+    {
+        BeginCard("##touch_controls", texts::T("settings.controls.touch.title"),
+                  texts::T("settings.controls.touch.about"), Icon::Gamepad);
+        if (BeginRows("##touch_rows"))
+        {
+            Row(texts::T("settings.controls.touch.layout.name"), texts::T("settings.controls.touch.layout.about"));
+            if (SecondaryButton("edit_touch_layout", texts::T("settings.controls.touch.layout.edit"),
+                                {ImGui::GetContentRegionAvail().x, Dp(40)}, true, Icon::Sliders))
+                OpenTouchLayout();
+            EndRows();
+        }
+        EndCard();
+    }
+#endif
+
     void HotkeysCard()
     {
         BeginCard("##hotkeys", texts::T("settings.controls.hotkeys.title"), texts::T("settings.controls.hotkeys.about"),
@@ -12652,6 +12675,9 @@ private:
         PageHeader(texts::T("settings.controls.title"), texts::T("settings.controls.about"));
 #endif
         PlayersCard();
+#if defined(MSCHARGED_PLATFORM_IOS)
+        TouchControlsCard();
+#endif
         HotkeysCard();
 
         BeginCard("##controller", texts::T("settings.controls.test.title"), texts::T("settings.controls.test.about"),
@@ -13232,13 +13258,6 @@ private:
             live_games_->Refresh();
         EndCard();
     }
-#if defined(MSCHARGED_PLATFORM_IOS)
-    bool TouchPlayer() const
-    {
-        return std::any_of(draft_.players.begin(), draft_.players.end(),
-                           [](const std::string& device) { return device == "touch"; });
-    }
-#endif
 
     // "Tune in?" for a line of the Live page: Watch opens the game as its
     // spectator.

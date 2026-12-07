@@ -43,12 +43,14 @@ struct DesktopWpadSettings {
     // `gamepad_players` every pad takes the lowest free channel, buttons only.
     bool gamepad_players = false;
     std::array<int, 4> gamepad_channels{-1, -1, -1, -1};
-    // iOS touch controls: the gamepad slot kept for their virtual gamepad
-    // (SDL joystick id touch_id), which takes no other slot; -1: none (with
-    // an id, standing by: that gamepad takes no slot at all). A
-    // controller with no slot of its own takes this one while it is connected.
-    int touch_slot = -1;
+#if defined(MSCHARGED_PLATFORM_IOS)
+    // iOS: the SDL joystick id of the touch controls' virtual gamepad
+    // (runtime/touch_controls.h), or 0. An iPhone has no keyboard and mouse:
+    // the touch controls play their part. The keyboard & mouse remote also
+    // reads that gamepad (in the Classic layout its buttons follow), and its
+    // pointing finger is the mouse; it never plays as a gamepad of its own.
     std::uint32_t touch_id = 0;
+#endif
     // Buttons and sticks of the n-th gamepad (its profile, controls.gamepadN_profile).
     // With gyro_pointer a pad that has a gyro points with it instead of the stick.
     std::array<GamepadProfile, 4> gamepad_profiles{
@@ -108,6 +110,11 @@ void ServiceDesktopWpad();
 void ShutdownDesktopWpad();
 // The WPAD channel (player - 1) the keyboard & mouse remote plays on, or -1.
 int DesktopKeyboardWpadChannel();
+#if defined(MSCHARGED_PLATFORM_IOS)
+// Whether keyboard & mouse play now, as a player or standing in (owner
+// thread): the touch controls show only then.
+bool DesktopKeyboardPlays();
+#endif
 // Whether the mouse points in the game: for the keyboard & mouse player, or
 // (controls.mouse_pointer) for a controller playing alone as player 1.
 bool DesktopMousePoints();

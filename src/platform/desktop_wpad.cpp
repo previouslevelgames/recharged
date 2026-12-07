@@ -265,7 +265,19 @@ void Retire(std::unique_ptr<Device>& device) {
 }
 // The keyboard & mouse remote and its observation producers.
 void AttachKeyboard(State& state) {
+#if defined(MSCHARGED_PLATFORM_IOS)
+    // iOS: the remote also reads the touch controls' virtual gamepad, whose
+    // buttons follow the Classic layout (runtime/touch_controls.h).
+    SDL_Gamepad* touch = nullptr;
+    if (state.settings.touch_id && !(touch = SDL_OpenGamepad(SDL_JoystickID(state.settings.touch_id))))
+        SDL_Log("Touch controls not opened: %s", SDL_GetError());
+    state.keyboard = MakeDevice(touch);
+    if (touch)
+        state.keyboard->profile = mscharged::platform::GamepadLayoutProfile(mscharged::platform::GamepadFamily::Xbox,
+                                                                            mscharged::GamepadLayout::Classic);
+#else
     state.keyboard = MakeDevice();
+#endif
     try {
         if (state.settings.mouse)
             state.keyboard->dpd_source = mscharged::platform::AttachNativeWpadDpdSource(state.keyboard->virtual_id);
@@ -818,6 +830,9 @@ void ServiceDesktopWpad() {
         int free_players = -1;
         for (int n = 0; n < count; ++n) {
             bool known = state.keyboard && ids[n] == state.keyboard->virtual_id;
+#if defined(MSCHARGED_PLATFORM_IOS)
+            known |= ids[n] == SDL_JoystickID(state.settings.touch_id); // keyboard & mouse's
+#endif
             for (const auto& pad : state.pads) if (pad)
                 known |= ids[n] == pad->input_id || ids[n] == pad->virtual_id;
             if (known) continue;
@@ -998,6 +1013,25 @@ void ServiceDesktopWpad() {
             } else if (!keyboard_input) keyboard.shaking[shake] = false;
         }
         if (keyboard_input) nunchuk = KeyboardNunchuk(keyboard_keys, state.settings.keys);
+#if defined(MSCHARGED_PLATFORM_IOS)
+        // iOS: the touch controls press, steer and shake as a gamepad does,
+        // beside an iPad's keyboard; their pointing finger is the mouse.
+        if (keyboard.input) {
+            UpdateStickDirections(keyboard, keyboard_input);
+            UpdateGamepadShakes(keyboard, keyboard_input);
+            if (keyboard_input) {
+                for (std::size_t n = 0; n < buttons.size(); ++n)
+                    buttons[n] = buttons[n] || PadHeld(keyboard, mscharged::GamepadActionA + n);
+                const auto touch = GamepadNunchuk(keyboard, true);
+                if (touch.stick_x || touch.stick_y) {
+                    nunchuk.stick_x = touch.stick_x;
+                    nunchuk.stick_y = touch.stick_y;
+                }
+                nunchuk.c = nunchuk.c || touch.c;
+                nunchuk.z = nunchuk.z || touch.z;
+            }
+        }
+#endif
         Report(keyboard, buttons, now, state.settings.mouse ? &observation : nullptr, &nunchuk);
     }
     // A pad that sits out (SetDesktopPlayers) plays no part until it is
@@ -1037,6 +1071,12 @@ int DesktopKeyboardWpadChannel() {
     if (!state.ready || !state.keyboard) return -1;
     return GetNativeWpadChannel(state.keyboard->virtual_id);
 }
+#if defined(MSCHARGED_PLATFORM_IOS)
+bool DesktopKeyboardPlays() {
+    auto& state = Get();
+    return state.ready && state.keyboard && state.settings.keyboard;
+}
+#endif
 void SetDesktopMousePlayer(int channel) {
     auto& state = Get();
     if (!state.ready) return;

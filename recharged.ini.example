@@ -121,8 +121,9 @@ mute = false
 # each device plays once. Controllers missing when the game starts join when
 # they connect; the connected ones close up from player 1. A Wii Remote or
 # gamepad that is not listed takes the next free player when it connects. On
-# iPhone and iPad also touch (the on-screen controls, player 1's default
-# there).
+# iPhone and iPad keyboard is the touch screen (the on-screen controls), and
+# player 1 is gamepad1 by default: until a gamepad connects, the touch
+# controls play as player 1.
 player1 = keyboard
 player2 = off
 player3 = off

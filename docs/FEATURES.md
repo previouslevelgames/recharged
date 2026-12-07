@@ -77,7 +77,8 @@ come from the reconstructed source, unchanged.
   Wii Remote's and Nunchuk's buttons and the D-pad; a finger points the
   Remote. Their place, size and opacity are set in the launcher, and on an
   iPhone the game's rumble and a light tap on each press are felt in the
-  phone. A Bluetooth controller takes over as soon as it connects
+  phone. A Bluetooth controller takes over as soon as it connects, and the
+  touch controls come back when it leaves
   ([iPhone and iPad guide](IOS.md#5-playing)).
 
 ### Default bindings

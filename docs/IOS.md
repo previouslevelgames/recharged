@@ -62,17 +62,19 @@ Then press **Play**.
 
 ## 5. Playing
 
-- **Touch screen**: player 1 plays with on-screen controls by default: a
-  stick, the Wii Remote's and Nunchuk's buttons (**Hit** shakes the Remote,
+- **Touch screen**: until a controller connects, player 1 plays with
+  on-screen controls: a stick, the Wii Remote's and Nunchuk's buttons (**Hit** shakes the Remote,
   **Swap** shakes the Nunchuk), **−**, **+**, **1** (pause), **2** and the
   D-pad. A finger anywhere else on the screen points the Remote.
-- **Your own layout**: on the **Controls** page, the sliders button beside
-  *Touch screen* opens the controls over the whole screen. Drag a control to
+- **Your own layout**: on the **Controls** page, **Edit layout** under
+  *Touch controls* opens the controls over the whole screen. Drag a control to
   move it, tap it and use **−** and **+** to size it, and set the opacity and
   *Vibrate on press*. **Save** keeps the layout.
-- **Bluetooth controllers** (Xbox, PlayStation, MFi and others) play as soon
-  as they are connected, and the touch controls hide. With no controller
-  connected when the game starts, the touch screen plays as player 1.
+- **Bluetooth controllers** (Xbox, PlayStation, MFi and others) play as
+  player 1 as soon as they are connected, and the touch controls hide; they
+  come back about 3 seconds after the controller disconnects. To keep the
+  touch controls as player 1 with a controller as player 2, choose *Touch
+  screen* for player 1 on the **Controls** page.
 - **Rumble**: on an iPhone, the game's rumble and a light tap on each press
   are felt in the phone (iPads have no Taptic Engine). The **Controls**
   page sets the rumble's strength.

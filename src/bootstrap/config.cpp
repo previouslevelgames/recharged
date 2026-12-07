@@ -5,6 +5,7 @@
 #include "platform/path.h"
 #include "platform/wiimote_ids.h"
 #if defined(MSCHARGED_PLATFORM_IOS)
+#include "platform/start_players.h"
 #include "touch_layout.h"
 #endif
 
@@ -284,10 +285,20 @@ Settings Decode(const Values& values, bool builtin = false)
         choice(key.c_str(), s.players[n], {"keyboard", "remote1", "remote2", "remote3", "remote4",
                                             "gamepad1", "gamepad2", "gamepad3", "gamepad4",
 #if defined(MSCHARGED_PLATFORM_IOS)
-                                            "touch", // the on-screen controls (runtime/touch_controls.h)
+                                            "touch", // earlier builds' touch screen, read below
 #endif
                                             "off"});
     }
+#if defined(MSCHARGED_PLATFORM_IOS)
+    // Earlier iOS builds had a "touch" player, which a controller that
+    // connected replaced. The touch controls now play as keyboard & mouse,
+    // which stand in as player 1 while the lineup's controllers are away: that
+    // player waits for gamepad 1 instead (unless another player has it).
+    for (auto& device : s.players)
+        if (device == "touch")
+            device = std::find(s.players.begin(), s.players.end(), "gamepad1") == s.players.end() ? "gamepad1" : "off";
+    s.players = platform::ChoosePlayer(s.players, -1, "");
+#endif
 #if defined(MSCHARGED_PLATFORM_IOS)
     // Read as far as it can be (bootstrap/touch_layout.h): never an error.
     if (const auto it = values.find("controls.touch_layout"); it != values.end())

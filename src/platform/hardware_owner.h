@@ -5,7 +5,6 @@
 #include "platform/stm_device.h"
 
 #include <array>
-#include <cstdint>
 #include <map>
 #include <optional>
 #include <string>

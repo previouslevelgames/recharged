@@ -257,7 +257,7 @@ int TouchControls::ButtonAt(float x, float y) const
     return best;
 }
 
-void TouchControls::Service(float width, float height, float left, float right)
+void TouchControls::Service(float width, float height, float left, float right, bool playing)
 {
     if (width <= 0 || height <= 0) return;
     if (width != width_ || height != height_ || left != left_ || right != right_) {
@@ -280,17 +280,18 @@ void TouchControls::Service(float width, float height, float left, float right)
         }
     }
 
-    // A controller that connects plays instead (platform/desktop_wpad.cpp):
-    // the controls hide, release everything and come back when it is gone.
-    // Their virtual gamepad stays attached, so its id keeps the touch slot.
-    const std::string physical = PhysicalGamepad(id_);
-    const bool visible = physical.empty();
+    // While keyboard & mouse do not play (a controller took their player,
+    // platform/start_players.h), the controls hide and release everything;
+    // they come back when keyboard & mouse play again. Their virtual gamepad
+    // stays attached.
+    const bool visible = playing;
     if (visible != visible_ || first) {
         visible_ = visible;
         ++revision_;
         if (visible) Log("shown");
         else {
-            Log("hidden: %s plays instead", physical.c_str());
+            const std::string physical = PhysicalGamepad(id_);
+            Log("hidden: %s plays instead", physical.empty() ? "a controller" : physical.c_str());
             // The game's rumble goes to the controller now: the iPhone's
             // looping vibration would otherwise go on (touch_haptics.mm).
             TouchRumble(0);

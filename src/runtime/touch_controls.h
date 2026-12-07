@@ -20,8 +20,9 @@ struct ImFont;
 namespace mscharged::runtime {
 
 // On-screen controls for touch screens (iOS): a stick and buttons drawn over
-// the game, driving an SDL virtual gamepad. The game takes that gamepad like
-// any other (platform/desktop_wpad.cpp) with the default layout of
+// the game, driving an SDL virtual gamepad. On iOS they play the part of
+// keyboard & mouse (platform/desktop_wpad.cpp reads that gamepad for the
+// keyboard & mouse remote) with the Classic layout of
 // bootstrap/gamepad_actions.h: the stick is the Nunchuk stick, A/B the Remote's
 // A/B, C and Z the Nunchuk buttons, "Hit" shakes the Remote (hit an
 // opponent), "Swap" shakes the Nunchuk (swap items; C uses one), +, -, 1 and
@@ -29,13 +30,14 @@ namespace mscharged::runtime {
 // the small pad is the D-pad. A small cross at the top left opens "Quit the
 // game?": Quit asks the game window to close, as closing it does on a
 // computer (the game powers off like a Wii; iOS cannot start the app again, so
-// the app closes); Cancel goes back to the game. Created only when a player
-// chose the touch screen (controls.playerN = touch), before the input owner
-// sets up the players. While a physical controller is connected it plays
-// instead and the controls hide (the virtual gamepad stays attached, released).
-// A finger that lands away from the buttons and the stick's corner points the
-// Wii Remote: it is sent to the game as a mouse (the mouse points for player 1
-// when the touch screen plays alone, platform/hardware_owner.cpp); A clicks.
+// the app closes); Cancel goes back to the game. Created with the game window,
+// before the input owner sets up the players. They show while keyboard &
+// mouse play: chosen as a player, or standing in as player 1 while none of
+// the lineup's controllers is connected (platform/start_players.h); while a
+// controller has taken that player they hide (the virtual gamepad stays
+// attached, released). A finger that lands away from the buttons and the
+// stick's corner points the Wii Remote: it is sent to the game as the mouse
+// of keyboard & mouse; A clicks.
 // The controls sit where controls.touch_layout puts them (the launcher's
 // layout editor; bootstrap/touch_layout.h), by default as described here.
 // Use it on the presentation thread, between frames.
@@ -56,10 +58,12 @@ public:
     // fingers to the virtual gamepad.
     // `left` and `right`: the screen's safe area margins on the surface (a
     // notch or a Dynamic Island in landscape), which the controls keep clear of.
-    void Service(float width, float height, float left = 0, float right = 0);
+    // `playing`: keyboard & mouse play (platform::DesktopKeyboardPlays); the
+    // controls show only then.
+    void Service(float width, float height, float left, float right, bool playing);
     bool Visible() const { return visible_; }
-    // The virtual gamepad's SDL joystick id (0 when SDL refused it), which the
-    // input owner gives the touch player's channel (NativePlayers::touch_id).
+    // The virtual gamepad's SDL joystick id (0 when SDL refused it), which
+    // keyboard & mouse read (DesktopWpadSettings::touch_id).
     std::uint32_t JoystickId() const { return id_; }
     // Changes whenever the drawing changes.
     std::uint64_t Revision() const { return revision_; }

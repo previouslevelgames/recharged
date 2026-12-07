@@ -1294,26 +1294,19 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         wpad.remote_speaker_reg01=release->code==mscharged::GameCode::Europe ? 0x08 : 0x80;
         wpad.bluetooth_search=launch.settings.bluetooth_search && !watcher;
 #if defined(MSCHARGED_PLATFORM_IOS)
-        // iOS: a stick and buttons on the screen for the player who chose the
-        // touch screen (runtime/touch_controls.h). Created before the input
-        // owner, which gives that player's channel to their virtual gamepad.
-        // Made even when nobody chose them: they stand in as player 1 when no
-        // configured controller is connected (an iPhone has no keyboard and
-        // mouse to fall back on), and go once the input owner has decided.
+        // iOS: a stick and buttons on the screen (runtime/touch_controls.h),
+        // which play the part of keyboard & mouse: chosen as a player, or
+        // standing in as player 1 while none of the lineup's controllers is
+        // connected (an iPhone has no keyboard and mouse). Created before the
+        // input owner, which reads their virtual gamepad for keyboard & mouse.
         std::optional<mscharged::runtime::TouchControls> touchControls;
         if(nativeSend) {
             touchControls.emplace(launch.settings.touch_layout,launch.settings.touch_opacity,launch.settings.touch_haptics); // the launcher's layout editor
-            players.touch_id=touchControls->JoystickId();
+            desktop.touch_id=touchControls->JoystickId();
         }
 #endif
         mscharged::platform::InitializeNativeHardwareInput(host.window,wpad,
             mscharged::platform::GetNativeSTMInput(), desktop, players);
-#if defined(MSCHARGED_PLATFORM_IOS)
-        if(touchControls && !mscharged::platform::NativeTouchControlsPlay()) {
-            touchControls.reset();
-            mscharged::platform::SessionLogLine("Touch controls: not playing, removed");
-        }
-#endif
         if(spectating) {
             mscharged::platform::SetNativeWpadWatchHold(true);
             mscharged::platform::SessionLogLine("Controls: a replay plays; the game sees no player's input");
@@ -6057,7 +6050,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         left=float(safe.x)*scale;
                         right=float(windowWidth-safe.x-safe.w)*scale;
                     }
-                    touchControls->Service(float(size.native_fb_width),float(size.native_fb_height),left,right);
+                    touchControls->Service(float(size.native_fb_width),float(size.native_fb_height),left,right,
+                                           mscharged::platform::DesktopKeyboardPlays());
                 }
 #endif
                 // The status's button, in the window's coordinates (the mouse's):

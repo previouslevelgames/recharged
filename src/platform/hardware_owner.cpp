@@ -206,7 +206,8 @@ void LogControllers(int gamepads, int wanted, long long milliseconds) {
 // Standard gamepads (not Wii devices) connected now; waits up to 1.5 s for
 // `wanted` of them, since some systems announce controllers asynchronously.
 // An adapter port that may be empty is not one until a button is pressed on it.
-int ConnectedGamepads(int wanted) {
+// `touch`: iOS's touch controls, which play as keyboard & mouse, not as a gamepad.
+int ConnectedGamepads(int wanted, SDL_JoystickID touch = 0) {
     SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_HIDAPI_WII, "0", SDL_HINT_DEFAULT);
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return 0;
     const auto start = std::chrono::steady_clock::now();
@@ -218,7 +219,8 @@ int ConnectedGamepads(int wanted) {
         if (SDL_JoystickID* ids = SDL_GetGamepads(&total)) {
             for (int n = 0; n < total; ++n) {
                 const auto vendor = SDL_GetGamepadVendorForID(ids[n]), product = SDL_GetGamepadProductForID(ids[n]);
-                count += !IsWiiDevice(vendor, product) && !mscharged::platform::GamepadPortMayBeEmpty(vendor, product);
+                count += ids[n] != touch && !IsWiiDevice(vendor, product) &&
+                         !mscharged::platform::GamepadPortMayBeEmpty(vendor, product);
             }
             SDL_free(ids);
         }
@@ -410,7 +412,11 @@ void InitializeNativeHardwareInput(SDL_Window* window, WpadSDLSettings settings,
         int wanted = 0;
         for (const auto& device : players.lineup) wanted += LineupGamepad(device) >= 0;
         // Waits up to 1.5 s for them: some systems announce gamepads late (#168).
+#if defined(MSCHARGED_PLATFORM_IOS)
+        const int gamepads = wanted ? ConnectedGamepads(wanted, SDL_JoystickID(desktop.touch_id)) : 0;
+#else
         const int gamepads = wanted ? ConnectedGamepads(wanted) : 0;
+#endif
         const auto plan = PlanStartPlayers(players.lineup, [&status](const std::string& id) {
             return std::any_of(status.remotes.begin(), status.remotes.end(),
                                [&id](const WiimoteHidRemote& remote) { return remote.id == id; });

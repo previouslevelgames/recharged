@@ -60,6 +60,7 @@
       "no_remote_hint": "Pair one over Bluetooth, or use a Mayflash DolphinBar in mode 4.",
       "player": "Player {{number}}",
       "keyboard": "Keyboard & mouse",
+      "touch": "Touch screen",
       "off": "Off",
       "gamepad_named": "Gamepad {{number}}: {{name}}",
       "gamepad_missing": "Gamepad {{number}}  (not connected)",
@@ -68,6 +69,7 @@
       "swap": "{{device}}  (swap with player {{player}})",
       "missing_tooltip": "Not connected. It joins when it connects, also during the game.",
       "keys_tooltip": "Keyboard & mouse keys",
+      "touch_tooltip": "Place the on-screen controls",
       "drop_out_rule": "A controller that is not connected joins as its player when it connects, also during the game. Until one is there, keyboard & mouse plays as player 1. Controllers not listed here take the next free player.",
       "access": {
         "name": "Wii Remote access",
@@ -75,6 +77,15 @@
         "copy_commands": "Copy commands",
         "copied": "Udev rule commands copied to the clipboard.",
         "in_use": "A Wii Remote is connected, but it could not be opened. Close other programs that use it (Dolphin, Steam), then turn the remote off and on."
+      }
+    },
+    "touch": {
+      "title": "Touch controls",
+      "about": "The stick and buttons on the screen. They play as player 1 while none of the players' controllers is connected, and hide while one plays instead.",
+      "layout": {
+        "name": "Layout",
+        "about": "Where the controls sit, how big and how visible they are, and the vibration on each press.",
+        "edit": "Edit layout"
       }
     },
     "remote": {

@@ -862,7 +862,7 @@ way the first one was ([iPhone and iPad guide](IOS.md#7-updates)).
 
 | Key | Values | Default |
 | --- | --- | --- |
-| `[controls] player1` … `player4` | also `touch`: the on-screen controls | player 1: `touch` |
+| `[controls] player1` … `player4` | `keyboard` is the touch screen (the on-screen controls) | player 1: `gamepad1`; the touch controls play until a gamepad connects |
 | `[controls] touch_layout` | where each on-screen control sits and its size, written by the layout editor | empty: the default layout |
 | `[controls] touch_opacity` | 20-100 (%) | 100 |
 | `[controls] touch_haptics` | `true` / `false`: a light tap on each press | `true` |
