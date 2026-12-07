@@ -276,6 +276,9 @@ panel_hint = true
 # skip_intro: start at the main menu (no notices, logo, intro or title screen).
 # fast_menus: skip menu transitions, also in the pause menu and on the
 # screens after a match (matches, movies and credits unchanged).
+# stats_first: after a VS or online match, the newspaper opens on its last
+# page, the match stats (POST MATCH SUMMARY); scrolling up shows the result
+# pages before it.
 # no_mega_strikes: Mega Strikes off for both teams; Skillshots stay (Strikers
 # 101 lessons keep their own rules).
 # unlock_all: all characters, stadiums and cheats; the save is not changed.
@@ -337,6 +340,7 @@ panel_hint = true
 # giant: giant_banana).
 skip_intro = false
 fast_menus = false
+stats_first = false
 no_mega_strikes = false
 unlock_all = false
 cpu_vs_cpu = false

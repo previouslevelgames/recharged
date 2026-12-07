@@ -177,8 +177,8 @@ are now: Fast terrain, Mirror match, Training's options and so on. An online
 match plays by the rules it had online: the gameplay tweaks that online play
 switches off stay off, and a set plays by its rule set's tweaks. What only
 changes how the game looks or how fast you get through the start stays yours:
-Skip intro, Fast menus, and whether the HUD shows (the HUD key, H unless you
-changed it, still switches it).
+Skip intro, Fast menus, Stats first, and whether the HUD shows (the HUD key,
+H unless you changed it, still switches it).
 
 ## Keeping replays
 

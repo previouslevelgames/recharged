@@ -428,8 +428,8 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   A player on another version of the game carries its tag (US, EU, JP, KR); a
   set between two versions plays by the European one.
 - **OPTIONS**: **GAMEPLAY**, the gameplay options (saved at once, counting
-  from the next match; Fast menus and Unlock everything at once, Skip intro
-  from the next start; online matches play by their own rules), and
+  from the next match; Fast menus, Stats first and Unlock everything at once,
+  Skip intro from the next start; online matches play by their own rules), and
   **SETTINGS**: *Display* (fullscreen, the picture's shape and style, the 3D
   resolution, Performance mode, VSync, the frame rate, the performance
   numbers), *Sound* (master volume, mute, the sound levels, the challenge

@@ -182,6 +182,10 @@ still unfinished, only `super_team = true` in `recharged.ini`:
   logo, intro movie and title screen.
 - **Fast menus**: skip menu transitions, also in the pause menu and on the
   screens after a match (matches, movies and credits unchanged).
+- **Stats first**: after a VS or online match, the newspaper opens on its
+  last page, the match stats (POST MATCH SUMMARY), instead of its title and
+  headline; scrolling up still shows the result pages. It changes only your
+  own screen, so it acts online too.
 - **No Mega Strikes** for both teams, the usual competitive rule. Skillshots
   stay, and Strikers 101 lessons keep their own rules.
 - **Unlock everything**: all characters, stadiums and cheats, through the

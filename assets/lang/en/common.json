@@ -11,6 +11,10 @@
       "name": "Fast menus",
       "about": "Skips the transitions between menu screens."
     },
+    "stats_first": {
+      "name": "Stats first",
+      "about": "After VS and online matches, the results open on the stats. Scroll up for the newspaper."
+    },
     "no_mega_strikes": {
       "name": "No Mega Strikes",
       "about": "Mega Strikes are off for both teams."

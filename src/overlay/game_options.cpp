@@ -12,7 +12,7 @@ std::vector<GameOptionGroup> GameOptionGroups()
     // and the development switch stay in the launcher's Extras.
     return {
         {"Menus & startup", texts::T("menus.gameplay.menus.name"), texts::T("menus.gameplay.menus.about"),
-         {GameTweak::FastMenus, GameTweak::SkipIntro, GameTweak::UnlockAll}},
+         {GameTweak::FastMenus, GameTweak::StatsFirst, GameTweak::SkipIntro, GameTweak::UnlockAll}},
         {"Matches & unlocks", texts::T("menus.gameplay.matches.name"), texts::T("menus.gameplay.matches.about"),
          {GameTweak::CpuVsCpu, GameTweak::MirrorMatch, GameTweak::BluePeach, GameTweak::RobotGoalies}},
         {"Competitive gameplay", texts::T("menus.gameplay.competitive.name"),
@@ -29,7 +29,10 @@ bool GameOption(GameTweak tweak)
     return false;
 }
 
-bool GameOptionAtOnce(GameTweak tweak) { return tweak == GameTweak::FastMenus || tweak == GameTweak::UnlockAll; }
+bool GameOptionAtOnce(GameTweak tweak)
+{
+    return tweak == GameTweak::FastMenus || tweak == GameTweak::StatsFirst || tweak == GameTweak::UnlockAll;
+}
 
 bool GameOptionNextStart(GameTweak tweak) { return tweak == GameTweak::SkipIntro; }
 } // namespace mscharged::overlay
