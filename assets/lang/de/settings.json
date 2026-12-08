@@ -362,7 +362,7 @@
     "stale": "Der Server hat nicht geantwortet: Das ist seine letzte Liste",
     "ranked": "PUNKTSPIEL",
     "tournament": "Turnier",
-    "best_of": "Bester aus {{count}}",
+    "best_of": "Best of {{count}}",
     "one_game": "Ein Spiel",
     "game_series": "Spiel {{number}}  ·  Serie {{home}}:{{away}}",
     "between_games": "Zwischen den Spielen",
