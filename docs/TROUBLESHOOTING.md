@@ -101,10 +101,10 @@ already connected stays silent until it is opened again.
 
 ## A gamepad does nothing
 
-- On the launcher's **Controls** page, assign the gamepad to a player
-  (`gamepad1` is the first connected one). Players fill in order: player 1
-  must be set before player 2 plays.
-- The **Controller test** card on that page shows whether the buttons arrive.
+- In the game's **Settings → Controls** (F1 or HOME → OPTIONS), give the
+  gamepad to a player (`gamepad1` is the first connected one). Players fill in
+  order: player 1 must be set before player 2 plays.
+- Its **Gamepad N** page shows the sticks and triggers move.
 - A gamepad that is not connected when the game starts joins when it connects;
   until then the next controller, or keyboard & mouse, plays as player 1.
 - On a Steam Deck, or with Steam running, Steam Input must present the
@@ -123,11 +123,12 @@ playing: only one program can use the adapter.
 
 See [Wii Remotes](SETTINGS.md#wii-remotes): the DolphinBar must be in mode 4,
 and on Linux the udev rule there must be installed once. On Windows, pair the
-Remote on the Controls page: press **Sync**, then the red SYNC button under its
+Remote in the game's **Settings → Controls → Bluetooth**: press **Sync**, then the red SYNC button under its
 battery cover (1+2 connects it only until it turns off). If a paired Remote no
-longer connects, press **Reset** and sync it again. Over Bluetooth the Remote
-needs a sensor bar for its pointer. The Controls page shows each connected
-Remote and its battery.
+longer connects, press **Forget paired Remotes** and sync it again. Over
+Bluetooth the Remote needs a sensor bar for its pointer. The game's
+**Settings → Controls** shows each player's Remote and its battery; the
+launcher's **Controls** page shows the Remotes it finds.
 
 ## No sound
 

@@ -232,8 +232,7 @@
     "ir_sensitivity_about": "How readily the Remote sees the sensor bar (3 is the Wii's), from the next start.",
     "speaker": "Speaker volume",
     "speaker_about": "The Remotes' speakers. Turning them off or on counts from the next start.",
-    "speaker_off": "OFF",
-    "launcher_note": "The Wii Remotes' pointer calibration is set up in the launcher."
+    "speaker_off": "OFF"
   },
   "bluetooth": {
     "title": "BLUETOOTH",
@@ -293,10 +292,25 @@
     "profile": "Profile",
     "profile_about": "The buttons and sticks this gamepad plays with. Gamepads can share a profile.",
     "builtin_note": "Built in: a change below makes your own copy, which this gamepad then plays with.",
+    "manage": "Name",
+    "manage_value": "Rename or delete",
+    "manage_about": "Rename this profile, or delete it: its gamepads then play with Default.",
     "sticks_caption": "STICKS & TRIGGERS",
     "gyro_caption": "GYRO",
-    "no_gyro": "This controller has no gyro: its stick points.",
-    "launcher_note": "Renaming or deleting profiles is done in the launcher."
+    "no_gyro": "This controller has no gyro: its stick points."
+  },
+  "pad_profile": {
+    "title": "PROFILE",
+    "note": "Type a new name and press Return, or delete the profile.",
+    "name": "Name",
+    "rename": "RENAME",
+    "delete": "DELETE",
+    "really_delete": "DELETE: ARE YOU SURE?",
+    "delete_note": "Gamepads that play with it switch to {{default}}.",
+    "invalid_name": "A profile name has 1 to 32 characters, without quotes, brackets, = or |, and is not the name of a built-in profile.",
+    "name_taken": "Another profile is already named {{name}}.",
+    "renamed": "{{old}} is now {{name}}.",
+    "deleted": "Deleted {{name}}. Its gamepads now play with {{default}}."
   },
   "pad_buttons": {
     "row": "Buttons",

@@ -3998,6 +3998,51 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 };
                 break;
             }
+            // The PROFILE page: the gamepad's own profile renamed (every
+            // gamepad playing with it follows) or deleted (they play with
+            // Default); at once, and saved.
+            case GameSetting::PadProfileRename:
+            case GameSetting::PadProfileDelete: {
+                if(change.group<0 || change.group>3) break;
+                const std::size_t slot=std::size_t(change.group);
+                auto& s=launch.settings;
+                const int index=s.PadProfileIndex(slot);
+                if(index<0) break;
+                const std::string old=s.pad_profiles[std::size_t(index)].name;
+                if(change.setting==GameSetting::PadProfileRename) {
+                    const std::string& name=change.text;
+                    const bool taken=std::any_of(s.pad_profiles.begin(),s.pad_profiles.end(),[&](const auto& other) {
+                        return &other!=&s.pad_profiles[std::size_t(index)]
+                            && mscharged::SamePadProfileName(other.name,name); });
+                    if(!mscharged::ValidPadProfileName(name)) {
+                        padsResult=texts::T("menus.pad_profile.invalid_name");
+                        break;
+                    }
+                    if(taken) {
+                        padsResult=texts::T("menus.pad_profile.name_taken",{{"name",name}});
+                        break;
+                    }
+                    if(name==old) break;
+                    for(auto& assigned:s.pad_profile_names)
+                        if(mscharged::SamePadProfileName(assigned,old)) assigned=name;
+                    s.pad_profiles[std::size_t(index)].name=name;
+                    padsResult=texts::T("menus.pad_profile.renamed",{{"old",old},{"name",name}});
+                    mscharged::platform::SessionLogLine("Gamepad profile "+old+" renamed "+name+" (PROFILE page)");
+                } else {
+                    s.pad_profiles.erase(s.pad_profiles.begin()+index);
+                    for(auto& assigned:s.pad_profile_names)
+                        if(mscharged::SamePadProfileName(assigned,old)) assigned=mscharged::kDefaultGamepadProfile;
+                    padsResult=texts::T("menus.pad_profile.deleted",
+                        {{"name",old},{"default",mscharged::kDefaultGamepadProfile}});
+                    mscharged::platform::SessionLogLine("Gamepad profile "+old+" deleted (PROFILE page)");
+                    padProfilesChanged();
+                }
+                save=[profiles=s.pad_profiles,names=s.pad_profile_names](mscharged::Settings& saved) {
+                    saved.pad_profiles=profiles;
+                    saved.pad_profile_names=names;
+                };
+                break;
+            }
             // The BUTTONS pages: an input waits for a press on its gamepad
             // (taken in the host frame, padPressed), the last input goes.
             case GameSetting::PadButtonWait: {

@@ -244,8 +244,8 @@
       "signing_in_what": "The game starts in a moment..."
     },
     "notes": {
-      "connect_controllers_one": "Connect it or choose who plays on the Controls page.",
-      "connect_controllers_other": "Connect them or choose who plays on the Controls page.",
+      "connect_controllers_one": "Connect it, or choose who plays in the game's OPTIONS > SETTINGS > CONTROLS.",
+      "connect_controllers_other": "Connect them, or choose who plays in the game's OPTIONS > SETTINGS > CONTROLS.",
       "tweaks_on_one": "{{count}} gameplay tweak on",
       "tweaks_on_other": "{{count}} gameplay tweaks on",
       "tweaks_on_list": "Gameplay tweaks on (the game's OPTIONS > GAMEPLAY changes them):"

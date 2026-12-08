@@ -377,7 +377,6 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
                                           text.c_str(), T("menus.controls.speaker_about")))
             actions.setting = GameSettingChange{GameSetting::SpeakerVolume, *volume};
     }
-    list.Note(T("menus.controls.launcher_note"));
 }
 
 // The controllers to play as a player (key: the player, "0"-"3"): the one
@@ -591,6 +590,11 @@ void DrawGamepad(const std::string& key, const PageModel& model, List& list, Pag
             change(GameSetting::PadProfile, ((shown + *step) % count + count) % count);
     }
     if (pad.builtin) list.Note(T("menus.gamepad.builtin_note"));
+    else if (list.Row(T("menus.gamepad.manage"), T("menus.gamepad.manage_value"), T("menus.gamepad.manage_about")))
+    {
+        actions.open = PageId::PadProfile;
+        actions.open_key = std::to_string(n);
+    }
     if (!settings.gamepads_result.empty()) list.Note(settings.gamepads_result.c_str());
     if (list.Row(T("menus.pad_buttons.row"), T("menus.pad_buttons.row_value"), T("menus.pad_buttons.row_about")))
     {
@@ -674,7 +678,55 @@ void DrawGamepad(const std::string& key, const PageModel& model, List& list, Pag
     if (pad.gyro_pointer)
         bars(T("settings.controls.gamepad.gyro_speed.name"), pad.gyro_speed, kMinGyroSpeed, kMaxGyroSpeed, 25, 11,
              T("settings.controls.gamepad.gyro_speed.about"), GameSetting::PadGyroSpeed);
-    list.Note(T("menus.gamepad.launcher_note"));
+}
+
+// A gamepad's own profile (key: the gamepad, "0"-"3"): a new name typed
+// (Return or RENAME), DELETE pressed twice; both go back to its GAMEPAD page,
+// whose note says what happened. Built-in profiles have neither.
+void DrawPadProfile(const std::string& key, const PageModel& model, PageState& state, List& list,
+                    PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const int n = key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' : 0;
+    const auto& pad = model.overlay.settings.gamepads[std::size_t(n)];
+    auto& page = state.pad_profile;
+    // Opened again: it starts with the profile's name.
+    const int frame = ImGui::GetFrameCount();
+    if (page.drawn + 1 < frame)
+    {
+        page.typed = pad.profile_name;
+        page.confirm = false;
+    }
+    page.drawn = frame;
+    if (pad.builtin)
+    {
+        list.Note(T("menus.gamepad.builtin_note"));
+        if (list.Plate(T("menus.footer.back"))) actions.back = true;
+        return;
+    }
+    list.Note(T("menus.pad_profile.note"));
+    const bool submitted = list.TextField(T("menus.pad_profile.name"), page.typed, pad.profile_name.c_str(), 32);
+    std::string name = page.typed;
+    name.erase(0, name.find_first_not_of(' '));
+    name.erase(name.find_last_not_of(' ') + 1);
+    const bool renamed = !name.empty() && name != pad.profile_name;
+    if ((list.Plate(T("menus.pad_profile.rename"), nullptr, renamed) || submitted) && renamed)
+    {
+        actions.setting = GameSettingChange{GameSetting::PadProfileRename, 0, n, false, name};
+        actions.back = true;
+        return;
+    }
+    if (page.confirm) list.Note(T("menus.pad_profile.delete_note", {{"default", kDefaultGamepadProfile}}).c_str());
+    if (list.Plate(page.confirm ? T("menus.pad_profile.really_delete") : T("menus.pad_profile.delete")))
+    {
+        if (!page.confirm) page.confirm = true;
+        else
+        {
+            actions.setting = GameSettingChange{GameSetting::PadProfileDelete, 0, n};
+            actions.back = true;
+        }
+    }
 }
 
 // A BUTTONS page's key: the gamepad ("0"-"3"), or the gamepad and action
@@ -1918,6 +1970,7 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Gamepad:
         return T("menus.gamepad.title",
                  {{"number", std::to_string(key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' + 1 : 1)}});
+    case PageId::PadProfile: return T("menus.pad_profile.title");
     case PageId::PadButtons:
         return T("menus.pad_buttons.title",
                  {{"number", std::to_string(PadKeyOf(key) >= 0 && PadKeyOf(key) <= 3 ? PadKeyOf(key) + 1 : 1)}});
@@ -1979,7 +2032,7 @@ bool PageWide(PageId id)
 
 bool PageCompact(PageId id) { return id == PageId::Prompt || id == PageId::Match || id == PageId::Forfeit; }
 
-bool PageTakesText(PageId id) { return id == PageId::FindPlayer; }
+bool PageTakesText(PageId id) { return id == PageId::FindPlayer || id == PageId::PadProfile; }
 
 void DrawPage(PageId id, int category, const std::string& key, const PageModel& model, PageState& state, List& list,
               PageActions& actions)
@@ -2019,6 +2072,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::Keys: DrawKeys(model, list, actions); break;
     case PageId::Key: DrawKey(key, model, list, actions); break;
     case PageId::Gamepad: DrawGamepad(key, model, list, actions); break;
+    case PageId::PadProfile: DrawPadProfile(key, model, state, list, actions); break;
     case PageId::PadButtons: DrawPadButtons(key, model, list, actions); break;
     case PageId::PadAction: DrawPadAction(key, model, list, actions); break;
     case PageId::Titles: DrawTitles(model, list, actions); break;

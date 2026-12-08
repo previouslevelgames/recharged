@@ -26,6 +26,13 @@
 #include <thread>
 #include <vector>
 
+namespace mscharged::platform {
+namespace {
+// The device's name for the log (defined below).
+std::string PlayerText(const std::string& device);
+}
+}
+
 namespace {
 struct Owner {
     std::mutex latch;
@@ -283,6 +290,22 @@ void Service() {
                 else
                     SDL_Log("Player 1's controller left: keyboard & mouse play as player 1 until a controller of "
                             "player 1 connects");
+            }
+        }
+        // Keyboard & mouse alone (the default lineup): a controller that
+        // joined freely becomes player 1, keyboard & mouse player 2
+        // (start_players.h); for this run, and not in a match, where it would
+        // swap the sides.
+        if (state.live_players && !state.match_running && mscharged::platform::KeyboardAlone(state.players.lineup)
+                && mscharged::platform::WpadSDLConnectedChannels() > 1) {
+            const auto now = mscharged::platform::GetNativePlayers();
+            for (std::size_t channel = 1; channel < 4; ++channel) {
+                const auto& device = now.players[channel];
+                if (device == "off" || device == "keyboard" || now.waiting[channel]) continue;
+                if (mscharged::platform::SetNativePlayers({device, "keyboard", "off", "off"}))
+                    SDL_Log("Keyboard & mouse played alone: %s plays as player 1, keyboard & mouse as player 2",
+                        mscharged::platform::PlayerText(device).c_str());
+                break;
             }
         }
     }

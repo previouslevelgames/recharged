@@ -71,15 +71,11 @@
 #include "platform/shader_cache.h"
 #include "platform/texture_packs.h"
 #include "platform/session_log.h"
-#include "platform/gamepad_bindings.h"
-#include "platform/gamepad_labels.h"
 #include "platform/graphics_cards.h"
-#include "platform/gyro_pointer.h"
 #include "platform/key_bindings.h"
 #include "platform/launcher_reopen.h"
 #include "platform/live_watch.h"
 #include "platform/gamecube_adapter.h"
-#include "platform/wiimote_bluetooth.h"
 #include "platform/wiimote_hid.h"
 #ifdef MSCHARGED_HAS_GAME_STARTUP
 #include "runtime/startup.h"
@@ -757,16 +753,14 @@ bool SafeGameId(const std::string& id)
 enum class NoticeKind { Info, Success, Warning, Error };
 enum class FolderPurpose { SaveFolder, DolphinSave, DolphinMiis, GameFolder, TextureFolder, ProfileImport };
 
-// What waits for an input to bind it, one at a time: a keyboard action's key
-// (the keyboard view), a hotkey (the Controls page's Hotkeys card) or a
-// gamepad action's input (the gamepad view). Leaving the page or view,
-// Revert, Escape and a click elsewhere stop the wait.
+// The hotkey waiting for its new keys (the Controls page's Hotkeys card).
+// Leaving the page, Revert, Escape and a click elsewhere stop the wait.
 struct InputCapture
 {
-    enum class Kind { None, Key, Hotkey, Pad };
+    enum class Kind { None, Hotkey };
     Kind kind = Kind::None;
-    int action = -1; // the action (a HotkeyIndex for a hotkey)
-    int slot = -1;   // which of its bindings (none for a hotkey)
+    int action = -1; // the HotkeyIndex
+    int slot = -1;
 
     bool Waits(Kind wanted) const { return kind == wanted; }
     bool WaitsFor(Kind wanted, int wanted_action, int wanted_slot = -1) const
@@ -1092,7 +1086,7 @@ public:
             SDL_Event event;
             while (SDL_PollEvent(&event))
             {
-                const bool capturing = input_capture_.Waits(InputCapture::Kind::Key) || input_capture_.Waits(InputCapture::Kind::Hotkey);
+                const bool capturing = input_capture_.Waits(InputCapture::Kind::Hotkey);
                 if (!capturing || (event.type != SDL_EVENT_KEY_DOWN && event.type != SDL_EVENT_TEXT_INPUT))
                     ImGui_ImplSDL3_ProcessEvent(&event);
                 if (event.type == SDL_EVENT_QUIT || (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED
@@ -1124,29 +1118,10 @@ public:
                 else if (event.type == SDL_EVENT_DROP_FILE && event.drop.data
                     && !(page_ == PageExtras && config_ok_ && pack_library_.Add(PathFromUtf8(event.drop.data), TextureFolder())))
                     SelectDisc(event.drop.data);
-                if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && input_capture_.Waits(InputCapture::Kind::Key))
-                    CaptureKey(event.key.scancode);
                 if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && input_capture_.Waits(InputCapture::Kind::Hotkey))
                     CaptureHotkey(event.key.scancode, event.key.mod);
-                // Mouse buttons can take a key's place (#62); a left click is
-                // taken on the waiting keycap itself (KeyboardView), elsewhere
-                // it stops the wait.
-                if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && input_capture_.Waits(InputCapture::Kind::Key)
-                    && event.button.button != SDL_BUTTON_LEFT
-                    && platform::MouseKeyInput(event.button.button) != platform::kKeyNone)
-                    CaptureKey(platform::MouseKeyInput(event.button.button));
-                GamepadCaptureEvent(event);
-                GyroPreviewEvent(event);
             }
-            // The gyro preview takes readings only while it is on screen.
-            if (!gyro_preview_drawn_) StopGyroPreview();
-            gyro_preview_drawn_ = false;
-            // While an input waits for a gamepad press, and until the press
-            // that set it is released, the gamepad does not drive the launcher.
             auto& io = ImGui::GetIO();
-            if (pad_capture_release_ && pad_inputs_held_.empty()) pad_capture_release_ = false;
-            if (input_capture_.Waits(InputCapture::Kind::Pad) || pad_capture_release_) io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
-            else io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
             PollResults();
             SyncLibrary();
             // Moving between displays or changing the interface size rebuilds
@@ -1429,7 +1404,7 @@ private:
         {
             file_ = LoadConfig(file_.path, true);
             draft_ = file_.settings;
-            input_capture_.Cancel(); // what waited may be gone with the changes (a gamepad profile)
+            input_capture_.Cancel();
             LoadTexts();
             mscharged::platform::SetVerboseConsole(file_.settings.verbose_console);
             mscharged::platform::SetLogWindow(file_.settings.log_window);
@@ -3598,14 +3573,10 @@ private:
     // Wii Remotes have their own driver and are left out.
     void RefreshGamepad()
     {
-        // Every pad stays open: the gamepad setup takes presses from any of them.
-        StopGyroPreview();
+        // Every pad stays open: any of them drives the launcher.
         for (auto* pad : pads_) SDL_CloseGamepad(pad);
         pads_.clear();
-        gamepad_ = nullptr;
         gamepad_names_.clear();
-        trigger_held_.clear();
-        stick_held_.clear();
         int count = 0;
         auto* ids = SDL_GetGamepads(&count);
         for (int n = 0; ids && n < count; ++n)
@@ -3615,7 +3586,6 @@ private:
             const char* name = SDL_GetGamepadNameForID(ids[n]);
             gamepad_names_.push_back(name ? name : texts::T("launcher.devices.unnamed_controller"));
             pads_.push_back(SDL_OpenGamepad(ids[n]));
-            if (!gamepad_) gamepad_ = pads_.back();
         }
         SDL_free(ids);
     }
@@ -3623,15 +3593,11 @@ private:
     // The gamepads drive the launcher as they drive the game's own menus
     // (#147): every one of them (ImGui's SDL backend takes the first only),
     // the left stick as the D-pad, the right stick scrolling (KeepNavFocus).
-    // While a gamepad input is waited for (NavEnableGamepad off) they are
-    // released; while a stick preview is on screen the sticks are tested
-    // there instead (they would move the focus or a slider under it).
     void FeedGamepads()
     {
         auto& io = ImGui::GetIO();
         const bool on = (io.ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) != 0;
-        const float sticks = on && !sticks_tested_ ? 1.0f : 0.0f;
-        sticks_tested_ = false;
+        const float sticks = on ? 1.0f : 0.0f;
         if (on && std::any_of(pads_.begin(), pads_.end(), [](SDL_Gamepad* pad) { return pad != nullptr; }))
             io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
         const auto held = [&](SDL_GamepadButton button) {
@@ -4175,7 +4141,7 @@ private:
     void TurnPageWithShoulders()
     {
         const bool back = ImGui::IsKeyPressed(ImGuiKey_GamepadL1), next = ImGui::IsKeyPressed(ImGuiKey_GamepadR1);
-        if (back == next || GImGui->ActiveId != 0 || DialogOpen() || gyro_preview_pad_) return;
+        if (back == next || GImGui->ActiveId != 0 || DialogOpen()) return;
         const bool online = OnlineBlocker().empty();
         int page = page_;
         do page = (page + (next ? 1 : PageCount - 1)) % PageCount;
@@ -4438,18 +4404,12 @@ private:
 
     void DrawMain(ImVec2 origin, ImVec2 size, bool& quit)
     {
-        if (page_ != PageControls && keyboard_view_) CloseKeyboardView();
-        if (page_ != PageControls && gamepad_view_) CloseGamepadView();
-        // An input still waiting for its key (a hotkey's) would take the next
-        // key pressed on another page, a text box's included.
+        // A hotkey still waiting for its key would take the next key pressed
+        // on another page, a text box's included.
         if (page_ != PageControls) input_capture_.Cancel();
         if (page_ != PageRules) preset_delete_ = -1;
-        // Bluetooth inquiries can disturb other Bluetooth devices: search only
-        // while the Controls page is open (never in development captures).
-        bluetooth_search_.SetActive(page_ == PageControls && config_ok_ && draft_.bluetooth_search && !capture_);
-        NoticeBluetoothOutcome();
-        // Which Wii Remotes answer: for the Players card, and for the Play
-        // page when a player uses a remote.
+        // Which Wii Remotes answer: for the Controls page, and for the Play
+        // page when a player uses a remote (their lights show who they play).
         if (page_ == PageControls || (page_ == PagePlay && RemotePlayer())) PollWiimotes();
         if (page_ == PageControls) PollGameCubeAdapters();
         // The Play page has the bottom bar only for unsaved changes or a problem.
@@ -4811,7 +4771,7 @@ private:
                 notes.push_back({Icon::Gamepad, color::warning, true, brief.missing, brief.instead,
                                  MissingControllersNote(draft_.players, lineup) + "\n"
                                      + texts::Count("launcher.play.notes.connect_controllers", missing_count),
-                                 PageControls});
+                                 -1});
             }
             // Gameplay tweaks change the original game: never silently (the
             // development switch for the menus changes no gameplay).
@@ -10398,96 +10358,6 @@ private:
     }
 
 
-    // Gamepad `slot`'s profile as a two-column table: pad control, then Wii input.
-    void GamepadLayoutTooltip(std::size_t slot)
-    {
-        const auto& profile = draft_.PadProfileOf(slot);
-        const auto type = PadType(int(slot));
-        const bool builtin = profile.follows.has_value();
-        const auto family = platform::GamepadFamilyOf(type);
-        const auto bindings = builtin ? platform::DefaultGamepadBindings(family, *profile.follows)
-                                      : platform::ParseGamepadBindings(profile.inputs);
-        const auto& fonts = CurrentFonts();
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(16, 14));
-        if (ImGui::BeginTooltip())
-        {
-            TextColored(fonts.label, color::text,
-                        (builtin ? texts::T("settings.controls.pad_tooltip.profile_family",
-                                            {{"name", profile.name}, {"family", platform::GamepadFamilyName(family)}})
-                                 : texts::T("settings.controls.pad_tooltip.profile", {{"name", profile.name}}))
-                            .c_str());
-            TextColored(fonts.caption, color::muted, texts::T("settings.controls.pad_tooltip.about"));
-            const auto row = [&](const std::string& pad, const char* wii) {
-                ImGui::TableNextRow();
-                ImGui::TableSetColumnIndex(0);
-                TextColored(fonts.body, color::text, pad.c_str());
-                ImGui::TableSetColumnIndex(1);
-                TextColored(fonts.body, color::accent, wii);
-            };
-            const auto table = [&](const char* title, const char* id, const auto& rows) {
-                ImGui::Dummy({0, Dp(6)});
-                TextColored(fonts.caption, color::dim, title);
-                ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, Dp(0, 3));
-                if (ImGui::BeginTable(id, 2, ImGuiTableFlags_SizingFixedFit))
-                {
-                    ImGui::TableSetupColumn("pad", ImGuiTableColumnFlags_WidthFixed, Dp(150));
-                    ImGui::TableSetupColumn("wii", ImGuiTableColumnFlags_WidthFixed, Dp(200));
-                    rows();
-                    ImGui::EndTable();
-                }
-                ImGui::PopStyleVar();
-            };
-            table(texts::T("settings.controls.pad_tooltip.buttons"), "##pad_buttons", [&] {
-                for (std::size_t n = 0; n < GamepadActionC; ++n)
-                    row(platform::GamepadBindingLabel(bindings[n], type), texts::PadActionName(n));
-            });
-            table(texts::T("settings.controls.pad_tooltip.nunchuk_motion"), "##pad_sticks", [&] {
-                row(NunchukStickName(profile), texts::T("settings.controls.pad.nunchuk_stick"));
-                for (std::size_t n = GamepadActionC; n < GamepadActionRecenterPointer; ++n)
-                    row(platform::GamepadBindingLabel(bindings[n], type), texts::PadActionName(n));
-                row(PointerName(profile), texts::T("settings.controls.pad.pointer"));
-                if (profile.gyro_pointer)
-                    row(platform::GamepadBindingLabel(bindings[GamepadActionRecenterPointer], type),
-                        texts::PadActionName(GamepadActionRecenterPointer));
-            });
-            ImGui::Dummy({0, Dp(6)});
-            const std::string inner = std::to_string(profile.inner_deadzone),
-                              outer = std::to_string(profile.outer_deadzone),
-                              trigger = std::to_string(profile.trigger_press);
-            TextColored(fonts.caption, color::muted,
-                        (profile.gyro_pointer
-                             ? texts::T("settings.controls.pad_tooltip.feel_gyro",
-                                        {{"inner", inner}, {"outer", outer}, {"trigger", trigger},
-                                         {"gyro", std::to_string(profile.gyro_speed)}})
-                             : texts::T("settings.controls.pad_tooltip.feel",
-                                        {{"inner", inner}, {"outer", outer}, {"trigger", trigger}}))
-                            .c_str());
-            ImGui::EndTooltip();
-        }
-        ImGui::PopStyleVar();
-    }
-
-    // The controller type whose button names to show: gamepad `slot`, else
-    // the first connected one (Xbox names without any).
-    SDL_GamepadType PadType(int slot) const
-    {
-        SDL_Gamepad* pad = slot >= 0 && slot < int(pads_.size()) ? pads_[std::size_t(slot)] : gamepad_;
-        return pad ? SDL_GetGamepadType(pad) : SDL_GAMEPAD_TYPE_STANDARD;
-    }
-
-    // The stick of the Nunchuk stick and what moves the pointer.
-    static const char* NunchukStickName(const Settings::PadProfile& profile)
-    {
-        return profile.sticks == GamepadSticks::Swapped ? texts::T("settings.controls.pad.right_stick")
-                                                        : texts::T("settings.controls.pad.left_stick");
-    }
-    static const char* PointerName(const Settings::PadProfile& profile)
-    {
-        return profile.gyro_pointer                    ? texts::T("settings.controls.pad.gyro")
-            : profile.sticks == GamepadSticks::Split ? texts::T("settings.controls.pad.right_stick")
-                                                     : texts::T("settings.controls.pad.left_stick");
-    }
-
     void WindowSizeControl()
     {
         // The sizes the graphics card offers for the chosen display (its
@@ -10673,48 +10543,6 @@ private:
     }
 
 
-    // Keycaps side by side. `together`: the keys are pressed at once
-    // ("Alt + Enter"), not alternatives.
-    static void KeyCaps(std::initializer_list<const char*> keys, bool together)
-    {
-        bool first = true;
-        for (const char* key : keys)
-        {
-            if (!first) ImGui::SameLine(0, Dp(6));
-            if (!first && together)
-            {
-                // Centred on the 28 dp keycaps.
-                const float height = TextSize(CurrentFonts().label, "+").y;
-                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (Dp(28) - height) * 0.5f);
-                TextColored(CurrentFonts().label, color::muted, "+");
-                ImGui::SameLine(0, Dp(6));
-            }
-            KeyCap(key);
-            first = false;
-        }
-    }
-
-    void KeyRow(const char* button, std::initializer_list<const char*> keys, const char* alternative = nullptr,
-                const char* note = nullptr, bool together = false)
-    {
-        ImGui::TableNextRow(ImGuiTableRowFlags_None, Dp(40));
-        ImGui::TableSetColumnIndex(0);
-        TextColored(CurrentFonts().label, color::text, button);
-        if (note)
-        {
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Dp(6));
-            TextColored(CurrentFonts().caption, color::muted, note);
-        }
-        ImGui::TableSetColumnIndex(1);
-        KeyCaps(keys, together);
-        if (alternative)
-        {
-            ImGui::SameLine(0, Dp(10));
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Dp(4));
-            TextColored(CurrentFonts().caption, color::muted, alternative);
-        }
-    }
-
     void PollWiimotes()
     {
         const Uint64 now = SDL_GetTicksNS();
@@ -10732,7 +10560,7 @@ private:
             wii_next_probe_ns_ = now + 2000000000ull;
             wii_probe_.Start(250);
             // HID unavailable (the probe did not start): no remotes, and the
-            // Players card stops looking instead of trying every frame.
+            // Controls page stops looking instead of trying every frame.
             if (!wii_probe_.Active())
             {
                 AcceptWiimoteProbe({});
@@ -10741,8 +10569,8 @@ private:
         }
     }
 
-    // GameCube adapters in Wii U mode, for the Players card: a look at the USB
-    // devices every 2 s (gamecube_adapter.h).
+    // GameCube adapters in Wii U mode, for the Controls page: a look at the
+    // USB devices every 2 s (gamecube_adapter.h).
     void PollGameCubeAdapters()
     {
         const Uint64 now = SDL_GetTicksNS();
@@ -10752,7 +10580,7 @@ private:
     }
 
     // A remote that is still listed but missed one status answer keeps its
-    // last state, so a flaky Bluetooth link does not flip the Players card.
+    // last state, so a flaky Bluetooth link does not flip the Controls page.
     // It is gone once its device disappears or it misses twice in a row.
     void AcceptWiimoteProbe(platform::WiimoteHidStatus status)
     {
@@ -10815,111 +10643,21 @@ private:
         return nullptr;
     }
 
-    // "Wii Remote (DolphinBar slot 2)" or "Wii Remote Plus (Bluetooth C6:90:76)".
-    std::string RemoteName(const std::string& id) const
-    {
-        const auto* remote = ConnectedRemote(id);
-        const std::string model = remote && remote->plus ? texts::T("settings.controls.remote.wii_remote_plus")
-                                                         : texts::T("settings.controls.remote.wii_remote");
-        const int slot = platform::WiimoteDolphinBarSlot(id);
-        if (slot >= 0)
-            return texts::T("settings.controls.remote.in_dolphinbar",
-                            {{"model", model}, {"slot", std::to_string(slot + 1)}});
-        const auto address = platform::WiimoteBluetoothAddress(id);
-        return texts::T("settings.controls.remote.over_bluetooth",
-                        {{"model", model},
-                         {"address", address.size() > 8 ? address.substr(address.size() - 8) : address}});
-    }
-
-    // A Bluetooth pairing or connection, or a Sync that found none, as the
-    // notice: the "Last:" line under Bluetooth pairing is easy to miss, and a
-    // Remote connected without pairing turns up again only after 1+2 (#167).
-    void NoticeBluetoothOutcome()
-    {
-        const auto search = bluetooth_search_.Status();
-        if (search.outcomes == bluetooth_outcomes_) return;
-        bluetooth_outcomes_ = search.outcomes;
-        // Its last three bytes, as the Players card names a remote.
-        const auto& address = search.remote;
-        const std::string remote = address.size() > 8 ? address.substr(address.size() - 8) : address;
-        using Outcome = platform::WiimoteBluetoothOutcome;
-        switch (search.outcome)
-        {
-        case Outcome::Paired:
-            Notice(texts::T("settings.controls.bluetooth.notices.paired", {{"remote", remote}}), NoticeKind::Success);
-            break;
-        case Outcome::Connected:
-            Notice(texts::T("settings.controls.bluetooth.notices.connected", {{"remote", remote}}),
-                   NoticeKind::Warning);
-            break;
-        case Outcome::NotPaired:
-            Notice(texts::T("settings.controls.bluetooth.notices.not_paired", {{"remote", remote}}),
-                   NoticeKind::Warning);
-            break;
-        case Outcome::NotFound:
-            Notice(texts::T("settings.controls.bluetooth.notices.not_found"), NoticeKind::Info);
-            break;
-        case Outcome::None: break;
-        }
-    }
-
-    // Windows: connect and pair Wii Remotes over Bluetooth (wiimote_bluetooth.h).
-    void BluetoothRows()
-    {
-        const auto search = bluetooth_search_.Status();
-        if (!search.supported || !BeginRows("##bluetooth_rows")) return;
-        Row(texts::T("settings.controls.bluetooth.scanning.name"),
-            !search.adapter         ? texts::T("settings.controls.bluetooth.scanning.no_adapter")
-            : draft_.bluetooth_search ? texts::T("settings.controls.bluetooth.scanning.on")
-                                      : texts::T("settings.controls.bluetooth.scanning.off"));
-        if (Toggle("##bluetooth_search", &draft_.bluetooth_search)) dirty_ = true;
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", texts::T("settings.controls.bluetooth.scanning.tooltip"));
-        std::string text = search.syncing     ? texts::T("settings.controls.bluetooth.pairing.syncing")
-                           : search.resetting ? texts::T("settings.controls.bluetooth.pairing.forgetting")
-                                              : texts::T("settings.controls.bluetooth.pairing.about");
-        if (!search.syncing && !search.resetting && !search.last.empty())
-            text += " " + texts::T("settings.controls.bluetooth.pairing.last", {{"result", search.last}});
-        Row(texts::T("settings.controls.bluetooth.pairing.name"), text.c_str());
-        const bool idle = !search.syncing && !search.resetting;
-        const float gap = Dp(8), width = (ImGui::GetContentRegionAvail().x - 2 * gap) / 3;
-        if (SecondaryButton("##bluetooth_refresh", texts::T("settings.controls.bluetooth.refresh"), {width, Dp(36)},
-                            idle))
-            bluetooth_search_.Refresh();
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", texts::T("settings.controls.bluetooth.refresh_tooltip"));
-        ImGui::SameLine(0, gap);
-        if (SecondaryButton("##bluetooth_sync",
-                            search.syncing ? texts::T("settings.controls.bluetooth.syncing")
-                                           : texts::T("settings.controls.bluetooth.sync"),
-                            {width, Dp(36)}, idle))
-            bluetooth_search_.Sync();
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", texts::T("settings.controls.bluetooth.sync_tooltip"));
-        ImGui::SameLine(0, gap);
-        if (SecondaryButton("##bluetooth_reset", texts::T("settings.controls.bluetooth.reset"), {width, Dp(36)}, idle))
-            bluetooth_search_.Reset();
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", texts::T("settings.controls.bluetooth.reset_tooltip"));
-        EndRows();
-    }
-
-    // controls.player1-4: keyboard & mouse, a Wii Remote (in a DolphinBar
-    // slot or paired over Bluetooth), a gamepad or off. Players fill in order
-    // and each device plays once. Controllers that are not connected join
-    // when they connect (platform/start_players.h).
-    void PlayersCard()
+    // The controllers the launcher finds that need more than a plug: Wii
+    // Remotes (in a DolphinBar, over Bluetooth) and GameCube adapters in Wii U
+    // mode; and what keeps one from playing: a DolphinBar in another mode, a
+    // device this user may not open (Linux: the commands that allow it), an
+    // adapter without the WinUSB driver (Windows).
+    void DevicesCard()
     {
         const auto& status = wii_status_;
-        const bool bar = status.dolphinbar;
         int bluetooth = 0;
         for (const auto& remote : status.remotes) bluetooth += remote.slot < 0;
-        auto& players = draft_.players;
-        const auto lineup = StartLineup();
-        const auto note = MissingControllersNote(players, lineup);
-        // The layout stays put while remotes come and go: a fixed subtitle and
-        // one line of status chips, whatever the remotes do.
-        BeginCard("##players", texts::T("settings.controls.players.title"), texts::T("settings.controls.players.about"),
+        BeginCard("##devices", texts::T("settings.controls.devices.title"), texts::T("settings.controls.devices.about"),
                   Icon::Gamepad);
         bool chip = false;
         const auto next_chip = [&] { if (chip) ImGui::SameLine(0, Dp(8)); chip = true; };
-        if (bar)
+        if (status.dolphinbar)
         {
             next_chip();
             Chip("DolphinBar", color::success, Icon::Check);
@@ -10927,29 +10665,29 @@ private:
         else if (status.dolphinbar_other_mode)
         {
             next_chip();
-            Chip(texts::T("settings.controls.players.dolphinbar_mode"), color::warning, Icon::Warning);
+            Chip(texts::T("settings.controls.devices.dolphinbar_mode"), color::warning, Icon::Warning);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", texts::T("settings.controls.players.dolphinbar_mode_tooltip"));
+                ImGui::SetTooltip("%s", texts::T("settings.controls.devices.dolphinbar_mode_tooltip"));
         }
         if (bluetooth)
         {
             next_chip();
-            const auto text = texts::Count("settings.controls.players.bluetooth_remotes", bluetooth);
+            const auto text = texts::Count("settings.controls.devices.bluetooth_remotes", bluetooth);
             Chip(text.c_str(), color::success, Icon::Check);
         }
         if (status.no_permission)
         {
             next_chip();
-            Chip(texts::T("settings.controls.players.no_access"), color::warning, Icon::Warning);
+            Chip(texts::T("settings.controls.devices.no_access"), color::warning, Icon::Warning);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", texts::T("settings.controls.players.no_access_tooltip"));
+                ImGui::SetTooltip("%s", texts::T("settings.controls.devices.no_access_tooltip"));
         }
         const auto& adapters = gc_adapters_;
         const bool adapter = !adapters.adapters.empty();
         if (!chip)
         {
-            Chip(wii_known_ ? texts::T("settings.controls.players.no_remote")
-                            : texts::T("settings.controls.players.looking"),
+            Chip(wii_known_ ? texts::T("settings.controls.devices.no_remote")
+                            : texts::T("settings.controls.devices.looking"),
                  color::muted, wii_known_ ? Icon::Info : Icon::None);
             chip = true;
             // With a GameCube adapter's chip on the line the hint stays out.
@@ -10957,7 +10695,7 @@ private:
             {
                 ImGui::SameLine(0, Dp(10));
                 ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Dp(5));
-                TextColored(CurrentFonts().caption, color::muted, texts::T("settings.controls.players.no_remote_hint"));
+                TextColored(CurrentFonts().caption, color::muted, texts::T("settings.controls.devices.no_remote_hint"));
             }
         }
         // GameCube adapters in Wii U mode: fine, blocked (no access on Linux,
@@ -10966,192 +10704,58 @@ private:
         {
             next_chip();
             const bool fine = !adapters.library.empty() && !adapters.Blocked();
-            const char* label = texts::T("settings.controls.players.gamecube_adapter");
-            const char* tooltip = texts::T("settings.controls.players.gamecube_adapter_tooltip");
+            const char* label = texts::T("settings.controls.devices.gamecube_adapter");
+            const char* tooltip = texts::T("settings.controls.devices.gamecube_adapter_tooltip");
             if (adapters.library.empty())
             {
-                label = texts::T("settings.controls.players.gamecube_pc_mode");
-                tooltip = texts::T("settings.controls.players.gamecube_pc_mode_tooltip");
+                label = texts::T("settings.controls.devices.gamecube_pc_mode");
+                tooltip = texts::T("settings.controls.devices.gamecube_pc_mode_tooltip");
             }
             else if (!fine)
             {
 #if defined(_WIN32)
-                label = texts::T("settings.controls.players.gamecube_driver");
-                tooltip = texts::T("settings.controls.players.gamecube_driver_tooltip");
+                label = texts::T("settings.controls.devices.gamecube_driver");
+                tooltip = texts::T("settings.controls.devices.gamecube_driver_tooltip");
 #else
-                label = texts::T("settings.controls.players.gamecube_no_access");
-                tooltip = texts::T("settings.controls.players.gamecube_no_access_tooltip");
+                label = texts::T("settings.controls.devices.gamecube_no_access");
+                tooltip = texts::T("settings.controls.devices.gamecube_no_access_tooltip");
 #endif
             }
             Chip(label, fine ? color::success : color::warning, fine ? Icon::Check : Icon::Warning);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tooltip);
         }
-
-        const auto name = [&](const std::string& device) {
-            if (device == "keyboard") return std::string(texts::T("settings.controls.players.keyboard"));
-            if (device == "off") return std::string(texts::T("settings.controls.players.off"));
-            if (device.rfind("gamepad", 0) == 0)
-            {
-                const int slot = device.back() - '1';
-                const std::string number = std::to_string(slot + 1);
-                return slot < int(gamepad_names_.size())
-                    ? texts::T("settings.controls.players.gamepad_named",
-                               {{"number", number}, {"name", gamepad_names_[slot]}})
-                    : texts::T("settings.controls.players.gamepad_missing", {{"number", number}});
-            }
-            const auto* remote = ConnectedRemote(device);
-            if (!remote) return texts::T("settings.controls.players.remote_missing", {{"remote", RemoteName(device)}});
-            if (remote->nunchuk)
-                return texts::T("settings.controls.players.remote_nunchuk", {{"remote", RemoteName(device)}});
-            return RemoteName(device);
-        };
-        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, Dp(0, 5));
-        if (ImGui::BeginTable("##player_slots", 4))
-        {
-            ImGui::TableSetupColumn("player", ImGuiTableColumnFlags_WidthFixed, Dp(110));
-            ImGui::TableSetupColumn("device", ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableSetupColumn("actions", ImGuiTableColumnFlags_WidthFixed, Dp(84));
-            ImGui::TableSetupColumn("battery", ImGuiTableColumnFlags_WidthFixed, Dp(84));
-            for (int n = 0; n < 4; ++n)
-            {
-                ImGui::PushID(n);
-                ImGui::TableNextRow(ImGuiTableRowFlags_None, Dp(36));
-                ImGui::TableSetColumnIndex(0);
-                const std::string shown = players[n];
-                const bool enabled = n == 0 || players[n - 1] != "off";
-                ImGui::AlignTextToFramePadding();
-                TextColored(CurrentFonts().label, enabled || n == 0 ? color::text : color::dim,
-                            texts::T("settings.controls.players.player", {{"number", std::to_string(n + 1)}}).c_str());
-                ImGui::TableSetColumnIndex(1);
-                ImGui::BeginDisabled(!enabled);
-                // A gamepad also shows its profile beside it.
-                const bool gamepad_row = shown.rfind("gamepad", 0) == 0;
-                const float profile_width = Dp(150);
-                ImGui::SetNextItemWidth(gamepad_row ? -(profile_width + Dp(20)) : -Dp(12));
-                if (ImGui::BeginCombo("##device", name(shown).c_str()))
-                {
-                    const auto option = [&](const std::string& device) {
-                        int other = -1;
-                        for (int m = 0; m < 4; ++m)
-                            if (m != n && device != "off" && players[m] == device) other = m;
-                        // Choosing another player's device swaps the two; an
-                        // empty player cannot take one (that would leave a gap).
-                        if (other >= 0 && players[n] == "off") return;
-                        const auto label = other >= 0
-                            ? texts::T("settings.controls.players.swap",
-                                       {{"device", name(device)}, {"player", std::to_string(other + 1)}})
-                            : name(device);
-                        if (ImGui::Selectable(StableLabel(label.c_str(), device).c_str(), players[n] == device))
-                        {
-                            if (other >= 0) players[other] = players[n];
-                            players[n] = device;
-                            if (device == "off")
-                                for (int m = n + 1; m < 4; ++m) players[m] = "off";
-                            dirty_ = true;
-                        }
-                    };
-                    option("keyboard");
-                    // Connected Wii Remotes, then this player's remote when it is away.
-                    for (const auto& remote : status.remotes) option(remote.id);
-                    if (platform::IsWiimoteId(players[n]) && !ConnectedRemote(players[n])) option(players[n]);
-                    for (int pad = 0; pad < 4; ++pad)
-                    {
-                        const auto device = "gamepad" + std::to_string(pad + 1);
-                        if (pad < int(gamepad_names_.size()) || players[n] == device) option(device);
-                    }
-                    if (n > 0) option("off");
-                    ImGui::EndCombo();
-                }
-                if (gamepad_row)
-                {
-                    ImGui::SameLine(0, Dp(8));
-                    ProfileCombo("##profile", std::size_t(shown.back() - '1'), profile_width);
-                }
-                ImGui::EndDisabled();
-                const auto* remote = platform::IsWiimoteId(shown) ? ConnectedRemote(shown) : nullptr;
-                ImGui::TableSetColumnIndex(3);
-                if (remote) BatteryIcon(remote->battery);
-                else if (lineup.missing[std::size_t(n)])
-                {
-                    const ImVec2 pos = ImGui::GetCursorScreenPos();
-                    DrawIcon(ImGui::GetWindowDrawList(), Icon::Warning, {pos.x + Dp(9), pos.y + Dp(12.5f)}, Dp(17),
-                             Col(color::warning));
-                    ImGui::Dummy(Dp(25, 25));
-                    if (ImGui::IsItemHovered())
-                        ImGui::SetTooltip("%s", texts::T("settings.controls.players.missing_tooltip"));
-                }
-                ImGui::TableSetColumnIndex(2);
-                if (shown.rfind("gamepad", 0) == 0)
-                {
-                    const std::size_t pad = std::size_t(shown.back() - '1');
-                    if (SecondaryButton("##layout", "", Dp(36, 30), true, Icon::Sliders)) OpenGamepadView(pad);
-                    if (ImGui::IsItemHovered()) GamepadLayoutTooltip(pad);
-                }
-                if (shown == "keyboard")
-                {
-                    if (SecondaryButton("##keys", "", Dp(36, 30), true, Icon::Sliders)) OpenKeyboardView();
-                    if (ImGui::IsItemHovered())
-                        ImGui::SetTooltip("%s", texts::T("settings.controls.players.keys_tooltip"));
-                }
-                ImGui::PopID();
-            }
-            ImGui::EndTable();
-        }
-        ImGui::PopStyleVar();
-        // Under the table a block says what happens to a controller that is
-        // not connected: the rule, or in warning colour what happens now. It
-        // is as tall as the longest of its texts (every such controller
-        // missing included), so the rows below stay put as controllers come
-        // and go.
-        if (std::any_of(players.begin(), players.end(),
-                        [](const std::string& device) { return device != "keyboard" && device != "off"; }))
-        {
-            const std::string rule = texts::T("settings.controls.players.drop_out_rule");
-            const auto& fonts = CurrentFonts();
-            const float width = ImGui::GetContentRegionAvail().x;
-            const auto height = [&](const std::string& text) {
-                return fonts.caption->CalcTextSizeA(FontSize(fonts.caption), FLT_MAX, width, text.c_str()).y;
-            };
-            const float block = std::max(
-                {height(rule), height(MissingControllersNote(players, WorstLineup(players))), height(note)});
-            ImGui::GetWindowDrawList()->AddText(fonts.caption, FontSize(fonts.caption), ImGui::GetCursorScreenPos(),
-                                                Col(note.empty() ? color::muted : color::warning),
-                                                (note.empty() ? rule : note).c_str(), nullptr, width);
-            ImGui::Dummy({width, block});
-        }
-        BluetoothRows();
         if (status.no_permission && BeginRows("##wiimote_access_rows"))
         {
 #if defined(__linux__)
-            Row(texts::T("settings.controls.players.access.name"), texts::T("settings.controls.players.access.udev"));
-            if (SecondaryButton("##copy_udev", texts::T("settings.controls.players.access.copy_commands"),
+            Row(texts::T("settings.controls.devices.access.name"), texts::T("settings.controls.devices.access.udev"));
+            if (SecondaryButton("##copy_udev", texts::T("settings.controls.devices.access.copy_commands"),
                                 {ImGui::GetContentRegionAvail().x, Dp(36)}, true, Icon::Copy))
             {
                 if (SDL_SetClipboardText(kWiimoteUdevCommands))
-                    Notice(texts::T("settings.controls.players.access.copied"), NoticeKind::Success);
+                    Notice(texts::T("settings.controls.devices.access.copied"), NoticeKind::Success);
             }
 #else
-            Row(texts::T("settings.controls.players.access.name"), texts::T("settings.controls.players.access.in_use"));
+            Row(texts::T("settings.controls.devices.access.name"), texts::T("settings.controls.devices.access.in_use"));
             ImGui::Dummy({0, 0});
 #endif
             EndRows();
         }
-        if (!gc_adapters_.library.empty() && gc_adapters_.Blocked() && BeginRows("##gamecube_access_rows"))
+        if (!adapters.library.empty() && adapters.Blocked() && BeginRows("##gamecube_access_rows"))
         {
 #if defined(_WIN32)
-            Row(texts::T("settings.controls.players.gamecube_access.driver_name"),
-                texts::T("settings.controls.players.gamecube_access.driver"));
-            if (SecondaryButton("##open_zadig", texts::T("settings.controls.players.gamecube_access.open_zadig"),
+            Row(texts::T("settings.controls.devices.gamecube_access.driver_name"),
+                texts::T("settings.controls.devices.gamecube_access.driver"));
+            if (SecondaryButton("##open_zadig", texts::T("settings.controls.devices.gamecube_access.open_zadig"),
                                 {ImGui::GetContentRegionAvail().x, Dp(36)}, true, Icon::Link))
                 SDL_OpenURL("https://zadig.akeo.ie/");
 #else
-            Row(texts::T("settings.controls.players.gamecube_access.name"),
-                texts::T("settings.controls.players.gamecube_access.udev"));
-            if (SecondaryButton("##copy_gamecube_udev", texts::T("settings.controls.players.access.copy_commands"),
+            Row(texts::T("settings.controls.devices.gamecube_access.name"),
+                texts::T("settings.controls.devices.gamecube_access.udev"));
+            if (SecondaryButton("##copy_gamecube_udev", texts::T("settings.controls.devices.access.copy_commands"),
                                 {ImGui::GetContentRegionAvail().x, Dp(36)}, true, Icon::Copy))
             {
                 if (SDL_SetClipboardText(platform::kGameCubeAdapterUdevCommands))
-                    Notice(texts::T("settings.controls.players.gamecube_access.copied"), NoticeKind::Success);
+                    Notice(texts::T("settings.controls.devices.gamecube_access.copied"), NoticeKind::Success);
             }
 #endif
             EndRows();
@@ -11159,35 +10763,14 @@ private:
         EndCard();
     }
 
-    // Controls: the Players view, or the keyboard & mouse keys or gamepad
-    // buttons view that slides in from a player row and saves when it goes back.
+    // Controls: the Wii Remotes and GameCube adapters the launcher finds,
+    // and the hotkeys. Who plays, the keys and the gamepads' buttons are the
+    // game's OPTIONS > SETTINGS > CONTROLS.
     void ControlsPage()
     {
-        const bool detail = keyboard_view_ || gamepad_view_;
-        const float t = Animate(ImGui::GetID("##keyboard_slide"), detail, 14.0f);
-        const float shift = detail ? (1.0f - t) * Dp(120) : -t * Dp(120);
-        if (std::fabs(shift) > 0.5f) ImGui::Indent(shift);
-        if (keyboard_view_) KeyboardView();
-        else if (gamepad_view_) GamepadView();
-        else ControlsMain();
-        if (std::fabs(shift) > 0.5f) ImGui::Unindent(shift);
-    }
-
-    // The keyboard and gamepad views save their changes when going back,
-    // unless other changes waited to be saved when they opened: those are not
-    // saved without asking, the bottom bar keeps them all.
-    void OpenKeyboardView()
-    {
-        keyboard_view_ = true;
-        view_opened_clean_ = !dirty_;
-        input_capture_.Cancel();
-    }
-
-    void CloseKeyboardView()
-    {
-        keyboard_view_ = false;
-        input_capture_.Cancel();
-        if (view_opened_clean_ && dirty_ && config_ok_) Save();
+        PageHeader(texts::T("settings.controls.title"), texts::T("settings.controls.about"));
+        DevicesCard();
+        HotkeysCard();
     }
 
     platform::Hotkeys DraftHotkeys() const { return platform::ParseHotkeys(draft_.hotkeys); }
@@ -11209,43 +10792,6 @@ private:
         return names;
     }
     platform::KeyBindings DraftBindings() const { return platform::ParseKeyBindings(draft_.keys, DraftHotkeys()); }
-
-    // A key or mouse button pressed while a keycap waits: it takes that slot,
-    // moving it from another action unless it is that action's only key.
-    void CaptureKey(platform::KeyInput code)
-    {
-        if (!input_capture_.Waits(InputCapture::Kind::Key)) return;
-        const int action = input_capture_.action, slot = input_capture_.slot;
-        input_capture_.Cancel();
-        const std::string name = platform::KeyInputLabel(code);
-        const auto assignment = platform::AssignKey(DraftBindings(), DraftHotkeys(), std::size_t(action), slot, code);
-        switch (assignment.result)
-        {
-        case platform::KeyAssignment::IsHotkey:
-            Notice(texts::T("settings.controls.keyboard.is_hotkey",
-                            {{"key", name}, {"hotkey", texts::HotkeyActionName(kHotkeys[assignment.hotkey])}}),
-                   NoticeKind::Warning);
-            return;
-        case platform::KeyAssignment::OnlyKey:
-            Notice(texts::T("settings.controls.keyboard.only_key",
-                            {{"key", name}, {"action", texts::KeyActionName(kKeyActions[assignment.other])}}),
-                   NoticeKind::Warning);
-            return;
-        case platform::KeyAssignment::Set:
-        case platform::KeyAssignment::Moved: break;
-        default: return;
-        }
-        const bool moved = assignment.result == platform::KeyAssignment::Moved;
-        draft_.keys[std::size_t(action)] = platform::FormatKeyBinding(assignment.bindings[std::size_t(action)]);
-        if (moved) draft_.keys[assignment.other] = platform::FormatKeyBinding(assignment.bindings[assignment.other]);
-        dirty_ = true;
-        Notice(moved ? texts::T("settings.controls.keyboard.now_presses_moved",
-                                {{"key", name}, {"action", texts::KeyActionName(kKeyActions[std::size_t(action)])},
-                                 {"from", texts::KeyActionName(kKeyActions[assignment.other])}})
-                     : texts::T("settings.controls.keyboard.now_presses",
-                                {{"key", name}, {"action", texts::KeyActionName(kKeyActions[std::size_t(action)])}}),
-               NoticeKind::Info);
-    }
 
     // A key pressed while a hotkey's keycaps wait (input_capture_: its
     // HotkeyIndex), with the Ctrl, Shift and Alt held (`mod`): Escape stops
@@ -11362,1104 +10908,6 @@ private:
         EndCard();
         // A click anywhere else stops waiting for keys.
         if (input_capture_.Waits(InputCapture::Kind::Hotkey) && !clicked && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) input_capture_.Cancel();
-    }
-
-    // What left and right click do: the actions that take them, or A and B
-    // while no action does.
-    static std::string PointerNote(const platform::KeyBindings& bindings)
-    {
-        const auto click = [&](const char* id, Uint8 button, const char* fallback) {
-            std::string actions;
-            const auto input = platform::MouseKeyInput(button);
-            for (std::size_t n = 0; n < KeyActionCount; ++n)
-                if (bindings[n][0] == input || bindings[n][1] == input)
-                    actions += (actions.empty() ? "" : ", ") + std::string(texts::KeyActionName(kKeyActions[n]));
-            if (actions.empty())
-                actions = texts::T("settings.controls.keyboard.mouse.until_taken", {{"button", fallback}});
-            return texts::T(id, {{"what", actions}});
-        };
-        return click("settings.controls.keyboard.mouse.left_click", SDL_BUTTON_LEFT, "A") + "; "
-               + click("settings.controls.keyboard.mouse.right_click", SDL_BUTTON_RIGHT, "B");
-    }
-
-    void KeyboardView()
-    {
-        if (SecondaryButton("##back", texts::T("settings.controls.back_to_players"), Dp(124, 36), true, Icon::Back))
-        { CloseKeyboardView(); return; }
-        ImGui::Dummy(Dp(0, 6));
-        PageHeader(texts::T("settings.controls.keyboard.title"), texts::T("settings.controls.keyboard.about"));
-        const auto bindings = DraftBindings();
-        bool clicked = false, on_waiting = false;
-        const auto rows = [&](std::size_t first, std::size_t last) {
-            ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, Dp(0, 6));
-            if (ImGui::BeginTable("##keys", 2))
-            {
-                ImGui::TableSetupColumn("action", ImGuiTableColumnFlags_WidthFixed, Dp(220));
-                ImGui::TableSetupColumn("keys", ImGuiTableColumnFlags_WidthStretch);
-                for (std::size_t n = first; n < last; ++n)
-                {
-                    ImGui::PushID(int(n));
-                    ImGui::TableNextRow(ImGuiTableRowFlags_None, Dp(40));
-                    ImGui::TableSetColumnIndex(0);
-                    TextColored(CurrentFonts().label, color::text, texts::KeyActionName(kKeyActions[n]));
-                    if (const char* note = texts::KeyActionAbout(kKeyActions[n]))
-                    {
-                        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Dp(6));
-                        TextColored(CurrentFonts().caption, color::muted, note);
-                    }
-                    ImGui::TableSetColumnIndex(1);
-                    for (int slot = 0; slot < 2; ++slot)
-                    {
-                        const platform::KeyInput code = bindings[n][slot];
-                        if (slot == 1 && code == platform::kKeyNone && bindings[n][0] == platform::kKeyNone) break;
-                        const bool waiting = input_capture_.WaitsFor(InputCapture::Kind::Key, int(n), slot);
-                        const std::string label = waiting ? texts::T("settings.controls.keyboard.press_key")
-                            : code != platform::kKeyNone ? platform::KeyInputLabel(code) : "+";
-                        if (slot) ImGui::SameLine(0, Dp(6));
-                        ImGui::PushID(slot);
-                        if (KeyCapButton("##key", label.c_str(), waiting))
-                        {
-                            clicked = true;
-                            // A click on the waiting keycap is the left button.
-                            if (waiting) CaptureKey(platform::MouseKeyInput(SDL_BUTTON_LEFT));
-                            else input_capture_.Wait(InputCapture::Kind::Key, int(n), slot);
-                        }
-                        if (waiting && ImGui::IsItemHovered()) on_waiting = true;
-                        if (ImGui::IsItemHovered())
-                            ImGui::SetTooltip("%s", waiting ? texts::T("settings.controls.keyboard.waiting_tooltip")
-                                                    : code != platform::kKeyNone
-                                                        ? texts::T("settings.controls.keyboard.change_tooltip")
-                                                        : texts::T("settings.controls.keyboard.add_tooltip"));
-                        ImGui::PopID();
-                    }
-                    if (bindings[n][1] != platform::kKeyNone)
-                    {
-                        ImGui::SameLine(0, Dp(6));
-                        if (SecondaryButton("##remove", "", Dp(30, 30), true, Icon::Error))
-                        {
-                            draft_.keys[n] = platform::FormatKeyBinding({bindings[n][0], platform::kKeyNone});
-                            dirty_ = true;
-                        }
-                        if (ImGui::IsItemHovered())
-                            ImGui::SetTooltip("%s", texts::T("settings.controls.keyboard.remove_tooltip"));
-                    }
-                    ImGui::PopID();
-                }
-                ImGui::EndTable();
-            }
-            ImGui::PopStyleVar();
-        };
-        BeginCard("##remote_keys", texts::T("settings.controls.keyboard.remote.title"),
-                  texts::T("settings.controls.keyboard.remote.about"), Icon::Keyboard);
-        rows(KeyActionA, KeyActionStickUp);
-        EndCard();
-        BeginCard("##nunchuk_keys", texts::T("settings.controls.keyboard.nunchuk.title"),
-                  texts::T("settings.controls.keyboard.nunchuk.about"), Icon::Gamepad);
-        rows(KeyActionStickUp, KeyActionCount);
-        EndCard();
-        BeginCard("##mouse_keys", texts::T("settings.controls.keyboard.mouse.title"),
-                  texts::T("settings.controls.keyboard.mouse.about"), Icon::Mouse);
-        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, Dp(0, 6));
-        if (ImGui::BeginTable("##fixed_keys", 2))
-        {
-            ImGui::TableSetupColumn("action", ImGuiTableColumnFlags_WidthFixed, Dp(220));
-            ImGui::TableSetupColumn("keys", ImGuiTableColumnFlags_WidthStretch);
-            KeyRow(texts::T("settings.controls.pad.pointer"), {texts::T("settings.controls.keyboard.mouse.mouse")},
-                   PointerNote(bindings).c_str(), texts::T("settings.controls.keyboard.mouse.point"));
-            ImGui::EndTable();
-        }
-        ImGui::PopStyleVar();
-        if (SecondaryButton("##reset_keys", texts::T("settings.controls.keyboard.reset"), Dp(180, 36),
-                            draft_.keys != Settings::DefaultKeys(), Icon::Refresh))
-        {
-            draft_.keys = Settings::DefaultKeys();
-            input_capture_.Cancel();
-            dirty_ = true;
-        }
-        EndCard();
-        // A click anywhere else stops waiting for a key; one on the waiting
-        // keycap is taken when it is released.
-        if (input_capture_.Waits(InputCapture::Kind::Key) && !clicked && !on_waiting && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-            input_capture_.Cancel();
-    }
-
-    // Gamepad profiles: the built-in Default and named button layouts kept in
-    // recharged.ini, each made for one kind of controller; each gamepad plays
-    // with the one chosen for it.
-    void OpenGamepadView(std::size_t slot)
-    {
-        gamepad_view_ = true;
-        pad_slot_ = slot;
-        edit_profile_ = draft_.PadProfileIndex(slot);
-        renaming_ = confirm_delete_ = false;
-        view_opened_clean_ = !dirty_;
-        input_capture_.Cancel();
-    }
-
-    // Going back assigns the profile on screen to the gamepad the page was opened for.
-    void CloseGamepadView()
-    {
-        if (gamepad_view_ && pad_slot_ < kGamepadSlots)
-        {
-            const auto& name = ProfileAt(edit_profile_).name;
-            if (draft_.pad_profile_names[pad_slot_] != name)
-            {
-                draft_.pad_profile_names[pad_slot_] = name;
-                dirty_ = true;
-            }
-        }
-        gamepad_view_ = false;
-        renaming_ = confirm_delete_ = false;
-        input_capture_.Cancel();
-        if (view_opened_clean_ && dirty_ && config_ok_) Save();
-    }
-
-    // Profile `index` (below 0: built in, see Settings::PadProfileAt).
-    const Settings::PadProfile& ProfileAt(int index) const { return draft_.PadProfileAt(index); }
-
-    // The profile kind of gamepad `slot`'s connected controller, or "" when it
-    // is not connected.
-    std::string SlotKind(std::size_t slot) const
-    {
-        return slot < pads_.size() ? platform::GamepadProfileKind(platform::GamepadFamilyOf(PadType(int(slot))))
-                                   : std::string();
-    }
-
-    // The page follows its gamepad's controller; without one connected it
-    // follows the profile on screen.
-    std::string PageKind() const
-    {
-        const auto kind = SlotKind(pad_slot_);
-        return !kind.empty() ? kind : ProfileAt(edit_profile_).controller;
-    }
-    platform::GamepadFamily PageFamily() const
-    {
-        return pad_slot_ < pads_.size() ? platform::GamepadFamilyOf(PadType(int(pad_slot_)))
-                                        : platform::GamepadFamilyOfKind(PageKind());
-    }
-    // Button names: exactly the connected controller's (Cross on a DualSense).
-    SDL_GamepadType PageType() const
-    {
-        return pad_slot_ < pads_.size() ? PadType(int(pad_slot_)) : platform::GamepadFamilyType(PageFamily());
-    }
-
-    // Profile `index` as shown: a built-in layout (Default, Classic 1.1) for
-    // the page's controller.
-    Settings::PadProfile ShownProfile(int index) const
-    {
-        auto profile = ProfileAt(index);
-        if (profile.follows) profile.inputs = platform::DefaultGamepadInputs(PageFamily(), *profile.follows);
-        return profile;
-    }
-
-    std::string ProfileUsers(int index) const
-    {
-        std::string users;
-        for (std::size_t slot = 0; slot < kGamepadSlots; ++slot)
-            if (draft_.PadProfileIndex(slot) == index)
-                users += (users.empty() ? "" : ", ")
-                    + texts::T("settings.controls.gamepad.gamepad_number", {{"number", std::to_string(slot + 1)}});
-        return users;
-    }
-
-    // A free name like "Profile 2".
-    std::string NewProfileName() const
-    {
-        for (int n = int(draft_.pad_profiles.size()) + 1;; ++n)
-        {
-            const auto name = texts::T("settings.controls.gamepad.new_profile_name", {{"number", std::to_string(n)}});
-            if (std::none_of(draft_.pad_profiles.begin(), draft_.pad_profiles.end(),
-                             [&](const auto& profile) { return SamePadProfileName(profile.name, name); }))
-                return name;
-        }
-    }
-
-    // Selectables for the built-in profiles, then the named ones, of `kind`
-    // (every profile, with its kind, when `kind` is empty), plus `current`;
-    // returns the chosen index or kNoProfileChosen.
-    static constexpr int kNoProfileChosen = -1000;
-    int ProfileOptions(int current, const std::string& kind)
-    {
-        std::vector<int> indices{-1};
-        for (std::size_t n = 0; n < Settings::BuiltinPadProfiles().size(); ++n)
-            indices.push_back(Settings::BuiltinPadProfileIndex(n));
-        for (int n = 0; n < int(draft_.pad_profiles.size()); ++n) indices.push_back(n);
-        int chosen = kNoProfileChosen;
-        for (const int n : indices)
-        {
-            const auto& profile = ProfileAt(n);
-            // A built-in layout fits every controller.
-            const bool fixed = !profile.follows;
-            if (fixed && n != current && !kind.empty() && profile.controller != kind) continue;
-            ImGui::PushID(n);
-            std::string label = n < 0 ? texts::T("settings.controls.gamepad.built_in", {{"name", profile.name}})
-                                      : profile.name;
-            if (fixed && (kind.empty() || profile.controller != kind))
-                label = texts::T("settings.controls.gamepad.for_kind",
-                                 {{"profile", label}, {"kind", KindName(profile.controller)}});
-            if (ImGui::Selectable(StableLabel(label.c_str(), "profile").c_str(), n == current)) chosen = n;
-            ImGui::PopID();
-        }
-        return chosen;
-    }
-
-    // The controllers a profile kind is for (platform::GamepadKindName) in the
-    // player's language: Nintendo, GameCube, Xbox and PlayStation.
-    static std::string KindName(std::string_view kind)
-    {
-        if (kind == "nintendo" || kind == "gamecube") return platform::GamepadKindName(kind);
-        return texts::T("settings.controls.gamepad.xbox_and_playstation");
-    }
-
-    // Gamepad presses while an input waits for one: a button, a trigger
-    // pressed past half its travel or a stick pushed one way past half its
-    // travel. Escape stops waiting.
-    void GamepadCaptureEvent(const SDL_Event& event)
-    {
-        if (event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && event.gaxis.axis <= SDL_GAMEPAD_AXIS_RIGHTY)
-            if (SDL_Gamepad* pad = SDL_GetGamepadFromID(event.gaxis.which))
-            {
-                const int first = event.gaxis.axis >= SDL_GAMEPAD_AXIS_RIGHTX ? platform::RightStickUp
-                                                                              : platform::LeftStickUp;
-                auto& held = stick_held_[event.gaxis.which];
-                for (int direction = first; direction < first + 4; ++direction)
-                {
-                    const auto input = platform::kGamepadStickBase + direction;
-                    const bool pressed = platform::GamepadStickDirectionHeld(pad, input, held[direction]);
-                    if (pressed && !held[direction] && input_capture_.Waits(InputCapture::Kind::Pad)) CaptureGamepadInput(input);
-                    held[direction] = pressed;
-                    TrackPadInput(event.gaxis.which, input, pressed);
-                }
-            }
-        if (event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && (event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER
-                                                            || event.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER))
-        {
-            auto& held = trigger_held_[event.gaxis.which][event.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER];
-            const bool pressed = event.gaxis.value > platform::kGamepadTriggerPressed;
-            if (pressed && !held && input_capture_.Waits(InputCapture::Kind::Pad))
-                CaptureGamepadInput(platform::kGamepadTriggerBase + event.gaxis.axis);
-            held = pressed;
-            TrackPadInput(event.gaxis.which, platform::kGamepadTriggerBase + event.gaxis.axis, pressed);
-        }
-        if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || event.type == SDL_EVENT_GAMEPAD_BUTTON_UP)
-            TrackPadInput(event.gbutton.which, event.gbutton.button, event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
-        if (event.type == SDL_EVENT_GAMEPAD_REMOVED)
-            for (auto it = pad_inputs_held_.begin(); it != pad_inputs_held_.end();)
-                it = it->first == event.gdevice.which ? pad_inputs_held_.erase(it) : std::next(it);
-        if (!input_capture_.Waits(InputCapture::Kind::Pad)) return;
-        if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) CaptureGamepadInput(event.gbutton.button);
-        else if (event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_ESCAPE) input_capture_.Cancel();
-    }
-
-    // Gamepad buttons and triggers held down, to keep a captured press away
-    // from the launcher's navigation until it is released.
-    void TrackPadInput(SDL_JoystickID pad, platform::GamepadInput input, bool down)
-    {
-        if (down) pad_inputs_held_.insert({pad, input});
-        else pad_inputs_held_.erase({pad, input});
-    }
-
-    // The other actions of `bindings` that `input` presses too.
-    static std::string SharedPadActions(const platform::GamepadBindings& bindings, std::size_t action,
-                                        platform::GamepadInput input)
-    {
-        std::string actions;
-        for (std::size_t other = 0; other < GamepadActionCount; ++other)
-            if (other != action && platform::GamepadBindingHas(bindings[other], input))
-                actions += (actions.empty() ? "" : ", ") + std::string(texts::PadActionName(other));
-        return actions;
-    }
-
-    // A press while an input waits: it takes that slot. An input may press
-    // several actions at once (Default's Start presses 1 and +); the page
-    // warns about it.
-    void CaptureGamepadInput(platform::GamepadInput input)
-    {
-        if (!input_capture_.Waits(InputCapture::Kind::Pad)) return;
-        const int action = input_capture_.action, slot = input_capture_.slot;
-        input_capture_.Cancel();
-        pad_capture_release_ = true;
-        // (The profile edited may be gone: Revert reloads the list.)
-        if (action < 0 || edit_profile_ < 0 || std::size_t(edit_profile_) >= draft_.pad_profiles.size()
-            || platform::GamepadInputName(input).empty())
-            return;
-        auto& profile = draft_.pad_profiles[std::size_t(edit_profile_)];
-        const std::string name = platform::GamepadInputLabel(input, PageType());
-        auto bindings = platform::ParseGamepadBindings(profile.inputs);
-        auto& mine = bindings[std::size_t(action)];
-        if (platform::GamepadBindingHas(mine, input)) return;
-        if (std::size_t(slot) < platform::GamepadBindingSize(mine)) mine[std::size_t(slot)] = input;
-        else platform::AddGamepadInput(mine, input);
-        profile.inputs[std::size_t(action)] = platform::FormatGamepadBinding(mine);
-        dirty_ = true;
-        const auto shared = SharedPadActions(bindings, std::size_t(action), input);
-        Notice(shared.empty()
-                   ? texts::T("settings.controls.gamepad.now_presses",
-                              {{"button", name}, {"action", texts::PadActionName(std::size_t(action))}})
-                   : texts::T("settings.controls.gamepad.now_presses_shared",
-                              {{"button", name}, {"action", texts::PadActionName(std::size_t(action))}, {"others", shared}}),
-               shared.empty() ? NoticeKind::Info : NoticeKind::Warning);
-    }
-
-    // A combo choosing the profile of gamepad `slot`: Default and the
-    // profiles for its connected controller (all without one).
-    void ProfileCombo(const char* id, std::size_t slot, float width)
-    {
-        ImGui::SetNextItemWidth(width);
-        const int current = draft_.PadProfileIndex(slot);
-        const auto kind = SlotKind(slot);
-        const auto& profile = ProfileAt(current);
-        const bool mismatch = !profile.follows && !kind.empty() && profile.controller != kind;
-        if (ImGui::BeginCombo(id, profile.name.c_str()))
-        {
-            const int chosen = ProfileOptions(current, kind);
-            if (chosen != kNoProfileChosen)
-            {
-                draft_.pad_profile_names[slot] = ProfileAt(chosen).name;
-                dirty_ = true;
-            }
-            ImGui::EndCombo();
-        }
-        if (ImGui::IsItemHovered() && !ImGui::IsPopupOpen(id))
-            ImGui::SetTooltip("%s", mismatch ? texts::T("settings.controls.gamepad.made_for",
-                                                        {{"name", profile.name},
-                                                         {"kind", KindName(profile.controller)}})
-                                                   .c_str()
-                                             : texts::T("settings.controls.gamepad.profile_tooltip"));
-    }
-
-    void EditProfile(int index)
-    {
-        edit_profile_ = index;
-        renaming_ = confirm_delete_ = false;
-        input_capture_.Cancel();
-    }
-
-    // A copy of the profile on screen, which the page then edits; false when
-    // all profile slots are taken.
-    bool CopyShownProfile()
-    {
-        auto& profiles = draft_.pad_profiles;
-        if (profiles.size() >= kMaxGamepadProfiles) return false;
-        auto copy = ShownProfile(edit_profile_);
-        copy.name = NewProfileName();
-        copy.controller = PageKind();
-        copy.follows.reset();
-        profiles.push_back(copy);
-        EditProfile(int(profiles.size()) - 1);
-        dirty_ = true;
-        return true;
-    }
-
-    // A built-in profile never changes: a change to it goes into a copy,
-    // which the page's gamepad plays with from then on. Null when all
-    // profile slots are taken.
-    Settings::PadProfile* OwnCopyForChange()
-    {
-        const auto builtin = ProfileAt(edit_profile_).name;
-        if (!CopyShownProfile())
-        {
-            Notice(texts::T("settings.controls.gamepad.builtin_full", {{"name", builtin}}), NoticeKind::Warning);
-            return nullptr;
-        }
-        auto& copy = draft_.pad_profiles.back();
-        std::string user = texts::T("settings.controls.gamepad.copy_unassigned");
-        if (pad_slot_ < kGamepadSlots)
-        {
-            draft_.pad_profile_names[pad_slot_] = copy.name;
-            user = texts::T("settings.controls.gamepad.copy_assigned", {{"number", std::to_string(pad_slot_ + 1)}});
-        }
-        Notice(texts::T("settings.controls.gamepad.copy_made", {{"name", builtin}, {"copy", copy.name}}) + " " + user,
-               NoticeKind::Info);
-        return &copy;
-    }
-
-    void ProfileCard()
-    {
-        auto& profiles = draft_.pad_profiles;
-        const bool builtin = edit_profile_ < 0;
-        const std::string assigns = texts::T("settings.controls.gamepad.profile.about",
-                                             {{"number", std::to_string(pad_slot_ + 1)}});
-        BeginCard("##profile", texts::T("settings.controls.gamepad.profile.title"), assigns.c_str(), Icon::Gamepad);
-        if (BeginRows("##profile_rows"))
-        {
-            Row(texts::T("settings.controls.gamepad.profile.edit"), nullptr);
-            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-            if (renaming_)
-            {
-                if (rename_focus_) { ImGui::SetKeyboardFocusHere(); rename_focus_ = false; }
-                const bool done = ImGui::InputText("##rename", &rename_buffer_, ImGuiInputTextFlags_EnterReturnsTrue);
-                if (done || ImGui::IsItemDeactivated())
-                {
-                    renaming_ = false;
-                    auto& profile = profiles[std::size_t(edit_profile_)];
-                    const auto name = rename_buffer_;
-                    const bool taken = std::any_of(profiles.begin(), profiles.end(), [&](const auto& other) {
-                        return &other != &profile && SamePadProfileName(other.name, name);
-                    });
-                    if (!ValidPadProfileName(name))
-                        Notice(texts::T("settings.controls.gamepad.profile.invalid_name"), NoticeKind::Warning);
-                    else if (taken)
-                        Notice(texts::T("settings.controls.gamepad.profile.name_taken", {{"name", name}}),
-                               NoticeKind::Warning);
-                    else if (name != profile.name)
-                    {
-                        for (auto& assigned : draft_.pad_profile_names)
-                            if (SamePadProfileName(assigned, profile.name)) assigned = name;
-                        profile.name = name;
-                        dirty_ = true;
-                    }
-                }
-            }
-            else if (ImGui::BeginCombo("##edit_profile", ProfileAt(edit_profile_).name.c_str()))
-            {
-                const int chosen = ProfileOptions(edit_profile_, SlotKind(pad_slot_));
-                if (chosen != kNoProfileChosen) EditProfile(chosen);
-                ImGui::EndCombo();
-            }
-            EndRows();
-        }
-        // Which controller the page follows.
-        const std::string kind_name = KindName(PageKind());
-        const std::string controller = pad_slot_ < gamepad_names_.size()
-            ? texts::T("settings.controls.gamepad.profile.connected",
-                       {{"controller", gamepad_names_[pad_slot_]}, {"kind", kind_name}})
-            : texts::T("settings.controls.gamepad.profile.not_connected",
-                       {{"number", std::to_string(pad_slot_ + 1)}, {"kind", kind_name}});
-        TextColored(CurrentFonts().caption, color::muted, controller.c_str());
-        const auto users = ProfileUsers(edit_profile_);
-        const std::string used = users.empty()
-            ? std::string(texts::T("settings.controls.gamepad.profile.unused"))
-            : texts::T("settings.controls.gamepad.profile.used_by", {{"users", users}});
-        TextColored(CurrentFonts().caption, color::muted,
-                    (builtin ? texts::T("settings.controls.gamepad.profile.builtin_copy") + std::string(" ") + used
-                             : used)
-                        .c_str());
-        ImGui::Dummy(Dp(0, 4));
-        if (SecondaryButton("##new_profile", texts::T("settings.controls.gamepad.profile.new"), Dp(110, 36),
-                            profiles.size() < kMaxGamepadProfiles, Icon::Copy)
-            && CopyShownProfile())
-            Notice(texts::T("settings.controls.gamepad.profile.new_made", {{"name", profiles.back().name}}),
-                   NoticeKind::Info);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", profiles.size() < kMaxGamepadProfiles
-                                        ? texts::T("settings.controls.gamepad.profile.new_tooltip")
-                                        : texts::T("settings.controls.gamepad.profile.new_full_tooltip"));
-        ImGui::SameLine(0, Dp(8));
-        if (SecondaryButton("##rename_profile", texts::T("settings.controls.gamepad.profile.rename"), Dp(120, 36),
-                            !builtin && !renaming_, Icon::None))
-        {
-            renaming_ = rename_focus_ = true;
-            confirm_delete_ = false;
-            rename_buffer_ = profiles[std::size_t(edit_profile_)].name;
-        }
-        ImGui::SameLine(0, Dp(8));
-        // Deleting asks once more; gamepads using the profile play with Default.
-        if (SecondaryButton("##delete_profile",
-                            confirm_delete_ ? texts::T("settings.controls.gamepad.profile.really_delete")
-                                            : texts::T("settings.controls.gamepad.profile.delete"),
-                            Dp(confirm_delete_ ? 170 : 120, 36), !builtin, Icon::Error))
-        {
-            if (!confirm_delete_) confirm_delete_ = true;
-            else
-            {
-                const auto removed = profiles[std::size_t(edit_profile_)].name;
-                profiles.erase(profiles.begin() + edit_profile_);
-                for (auto& assigned : draft_.pad_profile_names)
-                    if (SamePadProfileName(assigned, removed)) assigned = kDefaultGamepadProfile;
-                EditProfile(-1);
-                dirty_ = true;
-                Notice(texts::T("settings.controls.gamepad.profile.deleted",
-                                {{"name", removed}, {"default", kDefaultGamepadProfile}}),
-                       NoticeKind::Info);
-            }
-        }
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", (builtin ? texts::T("settings.controls.gamepad.profile.builtin_delete_tooltip")
-                                     : confirm_delete_
-                                         ? texts::T("settings.controls.gamepad.profile.confirm_delete_tooltip",
-                                                    {{"default", kDefaultGamepadProfile}})
-                                         : texts::T("settings.controls.gamepad.profile.delete_tooltip"))
-                                        .c_str());
-        else if (confirm_delete_ && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-            confirm_delete_ = false;
-        EndCard();
-    }
-
-    void GamepadView()
-    {
-        if (SecondaryButton("##back", texts::T("settings.controls.back_to_players"), Dp(124, 36), true, Icon::Back))
-        { CloseGamepadView(); return; }
-        ImGui::Dummy(Dp(0, 6));
-        PageHeader(texts::T("settings.controls.gamepad.title"), texts::T("settings.controls.gamepad.about"));
-        if (edit_profile_ >= int(draft_.pad_profiles.size())
-            || edit_profile_ < Settings::BuiltinPadProfileIndex(Settings::BuiltinPadProfiles().size() - 1))
-            edit_profile_ = -1;
-        ProfileCard();
-        // A built-in profile never changes: its first change makes an own copy.
-        const bool builtin = edit_profile_ < 0;
-        Settings::PadProfile scratch = ShownProfile(edit_profile_);
-        auto& profile = builtin ? scratch : draft_.pad_profiles[std::size_t(edit_profile_)];
-        const auto editable = [&]() -> Settings::PadProfile* { return builtin ? OwnCopyForChange() : &profile; };
-        const auto type = PageType();
-        const auto bindings = platform::ParseGamepadBindings(profile.inputs);
-        bool clicked = false;
-        const auto rows = [&](std::size_t first, std::size_t last) {
-            ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, Dp(0, 6));
-            if (ImGui::BeginTable("##pad_inputs", 2))
-            {
-                ImGui::TableSetupColumn("action", ImGuiTableColumnFlags_WidthFixed, Dp(220));
-                ImGui::TableSetupColumn("inputs", ImGuiTableColumnFlags_WidthStretch);
-                for (std::size_t n = first; n < last; ++n)
-                {
-                    ImGui::PushID(int(n));
-                    ImGui::TableNextRow(ImGuiTableRowFlags_None, Dp(40));
-                    ImGui::TableSetColumnIndex(0);
-                    TextColored(CurrentFonts().label, color::text, texts::PadActionName(n));
-                    if (const char* note = texts::PadActionAbout(n))
-                    {
-                        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Dp(6));
-                        TextColored(CurrentFonts().caption, color::muted, note);
-                    }
-                    ImGui::TableSetColumnIndex(1);
-                    const auto used = platform::GamepadBindingSize(bindings[n]);
-                    for (int slot = 0; slot < int(platform::kGamepadBindingInputs); ++slot)
-                    {
-                        // The inputs, then a slot to add one more.
-                        if (std::size_t(slot) > used) break;
-                        const auto input = bindings[n][std::size_t(slot)];
-                        const bool waiting = input_capture_.WaitsFor(InputCapture::Kind::Pad, int(n), slot);
-                        const std::string label = waiting ? texts::T("settings.controls.gamepad.press_button")
-                            : input != platform::kGamepadNone ? platform::GamepadInputLabel(input, type)
-                            : slot == 0 ? texts::T("settings.controls.pad.not_set") : "+";
-                        if (slot) ImGui::SameLine(0, Dp(6));
-                        ImGui::PushID(slot);
-                        if (KeyCapButton("##input", label.c_str(), waiting) && (waiting || editable()))
-                        {
-                            clicked = true;
-                            if (waiting) input_capture_.Cancel();
-                            else input_capture_.Wait(InputCapture::Kind::Pad, int(n), slot);
-                        }
-                        if (ImGui::IsItemHovered() && !waiting)
-                            ImGui::SetTooltip("%s", input != platform::kGamepadNone
-                                                        ? texts::T("settings.controls.gamepad.change_tooltip")
-                                                    : slot == 0 ? texts::T("settings.controls.gamepad.none_tooltip")
-                                                                : texts::T("settings.controls.gamepad.add_tooltip"));
-                        ImGui::PopID();
-                    }
-                    if (used > 0)
-                    {
-                        // Removes the last button, or the only one (no button then).
-                        ImGui::SameLine(0, Dp(6));
-                        if (SecondaryButton("##remove", "", Dp(30, 30), true, Icon::Error))
-                            if (auto* target = editable())
-                            {
-                                auto binding = bindings[n];
-                                binding[used - 1] = platform::kGamepadNone;
-                                target->inputs[n] = platform::FormatGamepadBinding(binding);
-                                dirty_ = true;
-                            }
-                        if (ImGui::IsItemHovered())
-                            ImGui::SetTooltip("%s", used > 1
-                                                        ? texts::T("settings.controls.gamepad.remove_last_tooltip")
-                                                        : texts::T("settings.controls.gamepad.remove_only_tooltip"));
-                    }
-                    // Inputs that press other actions too.
-                    std::string shared;
-                    for (std::size_t k = 0; k < used; ++k)
-                    {
-                        const auto others = SharedPadActions(bindings, n, bindings[n][k]);
-                        if (!others.empty())
-                            shared += (shared.empty() ? "" : "; ")
-                                + texts::T("settings.controls.gamepad.also_presses",
-                                           {{"button", platform::GamepadInputLabel(bindings[n][k], type)}, {"others", others}});
-                    }
-                    if (!shared.empty())
-                    {
-                        ImGui::SameLine(0, Dp(10));
-                        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Dp(7));
-                        TextColored(CurrentFonts().caption, color::warning, shared.c_str());
-                        if (ImGui::IsItemHovered())
-                            ImGui::SetTooltip("%s", texts::T("settings.controls.gamepad.both_tooltip"));
-                    }
-                    ImGui::PopID();
-                }
-                ImGui::EndTable();
-            }
-            ImGui::PopStyleVar();
-        };
-        BeginCard("##pad_remote", texts::T("settings.controls.gamepad.remote.title"),
-                  texts::T("settings.controls.gamepad.remote.about"), Icon::Gamepad);
-        rows(GamepadActionA, GamepadActionC);
-        EndCard();
-        BeginCard("##pad_nunchuk", texts::T("settings.controls.gamepad.nunchuk.title"),
-                  texts::T("settings.controls.gamepad.nunchuk.about"), Icon::Gamepad);
-        const auto sticks = profile.sticks;
-        const bool gyro = profile.gyro_pointer;
-        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, Dp(0, 6));
-        if (ImGui::BeginTable("##pad_sticks", 2))
-        {
-            ImGui::TableSetupColumn("action", ImGuiTableColumnFlags_WidthFixed, Dp(220));
-            ImGui::TableSetupColumn("inputs", ImGuiTableColumnFlags_WidthStretch);
-            KeyRow(texts::T("settings.controls.gamepad.nunchuk.stick"), {NunchukStickName(profile)}, nullptr,
-                   texts::T("settings.controls.gamepad.nunchuk.stick_note"));
-            KeyRow(texts::T("settings.controls.pad.pointer"), {PointerName(profile)}, nullptr,
-                   texts::T("settings.controls.gamepad.nunchuk.pointer_note"));
-            ImGui::EndTable();
-        }
-        ImGui::PopStyleVar();
-        if (BeginRows("##pad_swap_rows"))
-        {
-            Row(texts::T("settings.controls.gamepad.sticks.name"), texts::T("settings.controls.gamepad.sticks.about"));
-            int stick_choice = int(sticks);
-            if (Segmented("##sticks", &stick_choice,
-                          {texts::T("settings.controls.gamepad.sticks.nunchuk_left"),
-                           texts::T("settings.controls.gamepad.sticks.nunchuk_right"),
-                           texts::T("settings.controls.gamepad.sticks.shared")},
-                          ImGui::GetContentRegionAvail().x)
-                && stick_choice != int(sticks))
-                if (auto* target = editable())
-                {
-                    target->sticks = GamepadSticks(stick_choice);
-                    dirty_ = true;
-                }
-            // Gyro pointer (issue #14).
-            Row(texts::T("settings.controls.gamepad.gyro_pointer.name"),
-                texts::T("settings.controls.gamepad.gyro_pointer.about"));
-            bool gyro_on = gyro;
-            if (Toggle("##gyro_pointer", &gyro_on))
-                if (auto* target = editable())
-                {
-                    target->gyro_pointer = gyro_on;
-                    dirty_ = true;
-                }
-            if (gyro)
-            {
-                BeginSubRows();
-                Row(texts::T("settings.controls.gamepad.gyro_speed.name"),
-                    texts::T("settings.controls.gamepad.gyro_speed.about"));
-                int speed = profile.gyro_speed;
-                if (PercentSlider("##gyro_speed", &speed, ImGui::GetContentRegionAvail().x, nullptr, kMinGyroSpeed,
-                                  kMaxGyroSpeed)
-                    && speed != profile.gyro_speed)
-                    if (auto* target = editable())
-                    {
-                        target->gyro_speed = speed;
-                        dirty_ = true;
-                    }
-                EndSubRows();
-            }
-            // A stick that neither moves the Nunchuk stick nor points (the
-            // right one with shared sticks, the one the gyro frees) can press
-            // the D-pad.
-            if (gyro || sticks == GamepadSticks::Shared)
-            {
-                const int free_stick = sticks == GamepadSticks::Swapped ? platform::LeftStickUp : platform::RightStickUp;
-                bool stick_dpad = true;
-                for (int n = 0; n < 4; ++n)
-                {
-                    const auto& binding = bindings[GamepadActionUp + std::size_t(n)];
-                    const auto input = platform::kGamepadStickBase + free_stick + n;
-                    stick_dpad = stick_dpad && platform::GamepadBindingHas(binding, input);
-                }
-                Row(free_stick == platform::LeftStickUp ? texts::T("settings.controls.gamepad.stick_dpad.left")
-                                                        : texts::T("settings.controls.gamepad.stick_dpad.right"),
-                    texts::T("settings.controls.gamepad.stick_dpad.about"));
-                if (Toggle("##stick_dpad", &stick_dpad))
-                    if (auto* target = editable())
-                    {
-                        SetStickDpad(*target, free_stick, stick_dpad);
-                        dirty_ = true;
-                    }
-            }
-            EndRows();
-        }
-        if (gyro)
-        {
-            rows(GamepadActionRecenterPointer, GamepadActionCount);
-            GyroPreview(profile, bindings);
-        }
-        rows(GamepadActionC, GamepadActionRecenterPointer);
-        // A stick's directions bound to buttons while it also moves the
-        // Nunchuk stick or the pointer do both at once.
-        const auto stick_bound = [&](int first) {
-            for (const auto& binding : bindings)
-                for (const auto input : binding)
-                    if (input >= platform::kGamepadStickBase + first && input < platform::kGamepadStickBase + first + 4)
-                        return true;
-            return false;
-        };
-        const int nunchuk_stick = sticks == GamepadSticks::Swapped ? platform::RightStickUp : platform::LeftStickUp;
-        const int pointer_stick = sticks == GamepadSticks::Split ? platform::RightStickUp : platform::LeftStickUp;
-        std::string stick_note;
-        if (stick_bound(nunchuk_stick))
-            stick_note = nunchuk_stick == platform::LeftStickUp
-                ? texts::T("settings.controls.gamepad.stick_bound.left_nunchuk")
-                : texts::T("settings.controls.gamepad.stick_bound.right_nunchuk");
-        else if (!gyro && stick_bound(pointer_stick))
-            stick_note = pointer_stick == platform::LeftStickUp
-                ? texts::T("settings.controls.gamepad.stick_bound.left_pointer")
-                : texts::T("settings.controls.gamepad.stick_bound.right_pointer");
-        if (!stick_note.empty()) TextWrappedColored(CurrentFonts().caption, color::warning, stick_note.c_str());
-        EndCard();
-
-        // Dead zones and trigger press point (issue #62), tried live on the
-        // page's gamepad.
-        BeginCard("##pad_deadzones", texts::T("settings.controls.gamepad.dead_zones.title"),
-                  texts::T("settings.controls.gamepad.dead_zones.about"), Icon::Sliders);
-        if (BeginRows("##pad_deadzone_rows"))
-        {
-            Row(texts::T("settings.controls.gamepad.dead_zones.octagon.name"),
-                texts::T("settings.controls.gamepad.dead_zones.octagon.about"));
-            bool octagon = profile.octagon_stick;
-            if (Toggle("##octagon_stick", &octagon))
-                if (auto* target = editable())
-                {
-                    target->octagon_stick = octagon;
-                    dirty_ = true;
-                }
-            const auto slider = [&](const char* label, const char* description, const char* id, int value,
-                                    int minimum, int maximum, int Settings::PadProfile::*field) {
-                Row(label, description);
-                if (PercentSlider(id, &value, ImGui::GetContentRegionAvail().x, nullptr, minimum, maximum)
-                    && value != profile.*field)
-                    if (auto* target = editable())
-                    {
-                        target->*field = value;
-                        dirty_ = true;
-                    }
-            };
-            slider(texts::T("settings.controls.gamepad.dead_zones.inner.name"),
-                   texts::T("settings.controls.gamepad.dead_zones.inner.about"), "##inner_deadzone",
-                   profile.inner_deadzone, kMinInnerDeadzone, kMaxInnerDeadzone, &Settings::PadProfile::inner_deadzone);
-            slider(texts::T("settings.controls.gamepad.dead_zones.outer.name"),
-                   texts::T("settings.controls.gamepad.dead_zones.outer.about"), "##outer_deadzone",
-                   profile.outer_deadzone, kMinOuterDeadzone, kMaxOuterDeadzone, &Settings::PadProfile::outer_deadzone);
-            slider(texts::T("settings.controls.gamepad.dead_zones.trigger.name"),
-                   texts::T("settings.controls.gamepad.dead_zones.trigger.about"), "##trigger_press",
-                   profile.trigger_press, kMinTriggerPress, kMaxTriggerPress, &Settings::PadProfile::trigger_press);
-            EndRows();
-        }
-        DeadzonePreview(profile);
-        // Defaults of the controller shown above.
-        const auto defaults = platform::DefaultGamepadInputs(PageFamily());
-        const auto& default_profile = Settings::DefaultPadProfile();
-        const bool changed = platform::ParseGamepadBindings(profile.inputs) != platform::ParseGamepadBindings(defaults)
-            || sticks != default_profile.sticks || profile.inner_deadzone != default_profile.inner_deadzone
-            || profile.outer_deadzone != default_profile.outer_deadzone
-            || profile.trigger_press != default_profile.trigger_press
-            || profile.octagon_stick != default_profile.octagon_stick || profile.gyro_pointer != default_profile.gyro_pointer || profile.gyro_speed != default_profile.gyro_speed;
-        ImGui::Dummy(Dp(0, 4));
-        // (A built-in profile is not changed: it stays as it is made.)
-        if (SecondaryButton("##reset_pad", texts::T("settings.controls.gamepad.reset"), Dp(180, 36), changed && !builtin,
-                            Icon::Refresh))
-        {
-            profile.inputs = defaults;
-            profile.sticks = default_profile.sticks;
-            profile.inner_deadzone = default_profile.inner_deadzone;
-            profile.outer_deadzone = default_profile.outer_deadzone;
-            profile.trigger_press = default_profile.trigger_press;
-            profile.octagon_stick = default_profile.octagon_stick;
-            profile.gyro_pointer = default_profile.gyro_pointer;
-            profile.gyro_speed = default_profile.gyro_speed;
-            input_capture_.Cancel();
-            dirty_ = true;
-        }
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", texts::T("settings.controls.gamepad.reset_tooltip",
-                                             {{"default", kDefaultGamepadProfile}}).c_str());
-        EndCard();
-        // A click anywhere else stops waiting for a press.
-        if (input_capture_.Waits(InputCapture::Kind::Pad) && !clicked && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) input_capture_.Cancel();
-    }
-
-    // Adds a stick's four directions to the D-pad's inputs, after the D-pad's
-    // own (a direction bound elsewhere moves here), or takes them away again;
-    // a D-pad action left without input gets its default back.
-    void SetStickDpad(Settings::PadProfile& profile, int first_direction, bool on)
-    {
-        const auto before = platform::ParseGamepadBindings(profile.inputs);
-        const auto defaults = platform::ParseGamepadBindings(platform::DefaultGamepadInputs(PageFamily()));
-        auto bindings = before;
-        for (int n = 0; n < 4; ++n)
-        {
-            const auto input = platform::kGamepadStickBase + first_direction + n;
-            for (auto& binding : bindings) platform::RemoveGamepadInput(binding, input);
-            const std::size_t action = GamepadActionUp + std::size_t(n);
-            auto& dpad = bindings[action];
-            // A full D-pad action gives up its last button for the stick.
-            if (on && !platform::AddGamepadInput(dpad, input)) dpad.back() = input;
-            else if (!on && dpad[0] == platform::kGamepadNone) dpad = defaults[action];
-        }
-        for (std::size_t action = 0; action < GamepadActionCount; ++action)
-            if (bindings[action] != before[action]) profile.inputs[action] = platform::FormatGamepadBinding(bindings[action]);
-    }
-
-    // The page's gamepad turning a pointer over a picture-shaped box at the
-    // profile's gyro speed, as in the game; its recentre button or a click
-    // centres it. Without a gyro the stick points, as in the game.
-    void GyroPreview(const Settings::PadProfile& profile, const platform::GamepadBindings& bindings)
-    {
-        gyro_preview_drawn_ = true;
-        const auto& fonts = CurrentFonts();
-        SDL_Gamepad* pad = pad_slot_ < pads_.size() ? pads_[pad_slot_] : nullptr;
-        if (!pad)
-        {
-            TextWrappedColored(fonts.caption, color::muted,
-                               texts::T("settings.controls.gamepad.gyro_preview.connect",
-                                        {{"number", std::to_string(pad_slot_ + 1)}})
-                                   .c_str());
-            return;
-        }
-        const std::string name = pad_slot_ < gamepad_names_.size()
-            ? gamepad_names_[pad_slot_]
-            : std::string(texts::T("settings.controls.gamepad.gyro_preview.this_controller"));
-        if (!SDL_GamepadHasSensor(pad, SDL_SENSOR_GYRO))
-        {
-            TextWrappedColored(fonts.caption, color::warning,
-                               (profile.sticks == GamepadSticks::Split
-                                    ? texts::T("settings.controls.gamepad.gyro_preview.no_gyro_right", {{"name", name}})
-                                    : texts::T("settings.controls.gamepad.gyro_preview.no_gyro_left", {{"name", name}}))
-                                   .c_str());
-            return;
-        }
-        if (gyro_preview_pad_ != pad)
-        {
-            StopGyroPreview();
-            SDL_SetGamepadSensorEnabled(pad, SDL_SENSOR_GYRO, true);
-            if (SDL_GamepadHasSensor(pad, SDL_SENSOR_ACCEL)) SDL_SetGamepadSensorEnabled(pad, SDL_SENSOR_ACCEL, true);
-            gyro_preview_pad_ = pad;
-        }
-        const auto& recenter_binding = bindings[GamepadActionRecenterPointer];
-        const bool recenter = platform::GamepadBindingHeld(pad, recenter_binding, profile.trigger_press);
-        const Uint64 now = SDL_GetTicksNS();
-        const float seconds = gyro_preview_ns_ ? float(double(now - gyro_preview_ns_) * 1e-9) : 0.0f;
-        gyro_preview_ns_ = now;
-        const auto turn = platform::TakeGyroTurn(gyro_preview_motion_, seconds);
-        if (recenter && !gyro_preview_recenter_held_) CentreGyroPreview();
-        else platform::MoveGyroPointer(gyro_preview_x_, gyro_preview_y_, turn, profile.gyro_speed, 9.0f / 16.0f);
-        gyro_preview_recenter_held_ = recenter;
-        ImGui::Dummy(Dp(0, 8));
-        const float width = std::min(ImGui::GetContentRegionAvail().x, Dp(320)), height = width * 9.0f / 16.0f;
-        const ImVec2 origin = ImGui::GetCursorScreenPos(), end{origin.x + width, origin.y + height};
-        if (ImGui::InvisibleButton("##gyro_preview", {width, height})) CentreGyroPreview();
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", texts::T("settings.controls.gamepad.gyro_preview.click_tooltip"));
-        auto* draw = ImGui::GetWindowDrawList();
-        draw->AddRectFilled(origin, end, Col(color::field), Dp(8));
-        // Hairlines as thin rectangles: SDL's software renderer drops parts of long lines.
-        const float hair = std::max(1.0f, Dp(1)), cx = origin.x + width * 0.5f, cy = origin.y + height * 0.5f;
-        draw->AddRectFilled({cx - hair * 0.5f, origin.y}, {cx + hair * 0.5f, end.y}, Col(color::border));
-        draw->AddRectFilled({origin.x, cy - hair * 0.5f}, {end.x, cy + hair * 0.5f}, Col(color::border));
-        draw->AddRect(origin, end, Col(color::border), Dp(8), 0, Dp(1.5f));
-        const ImVec2 dot{origin.x + gyro_preview_x_ * width, origin.y + gyro_preview_y_ * height};
-        draw->AddCircle(dot, Dp(11), Col(color::accent, 0.45f), 24, Dp(1.5f));
-        draw->AddCircleFilled(dot, Dp(6), Col(color::accent_hi));
-        const std::string centre = recenter_binding[0] != platform::kGamepadNone
-            ? texts::T("settings.controls.gamepad.gyro_preview.button_centres",
-                       {{"button", platform::GamepadInputLabel(recenter_binding[0], SDL_GetGamepadType(pad))}})
-            : std::string(texts::T("settings.controls.gamepad.gyro_preview.click_centres"));
-        TextWrappedColored(fonts.caption, color::muted,
-                           (texts::T("settings.controls.gamepad.gyro_preview.turn", {{"name", name}}) + " " + centre)
-                               .c_str());
-    }
-
-    // Readings of the gamepad whose gyro the preview shows.
-    void GyroPreviewEvent(const SDL_Event& event)
-    {
-        if (event.type != SDL_EVENT_GAMEPAD_SENSOR_UPDATE || !gyro_preview_pad_
-            || event.gsensor.which != SDL_GetGamepadID(gyro_preview_pad_))
-            return;
-        if (event.gsensor.sensor == SDL_SENSOR_GYRO)
-            platform::AddGyroReading(gyro_preview_motion_, event.gsensor.data, event.gsensor.sensor_timestamp);
-        else if (event.gsensor.sensor == SDL_SENSOR_ACCEL)
-            platform::AddAccelReading(gyro_preview_motion_, event.gsensor.data, event.gsensor.sensor_timestamp);
-    }
-
-    // Turns the preview's sensors off; it starts again centred.
-    void StopGyroPreview()
-    {
-        if (gyro_preview_pad_)
-        {
-            SDL_SetGamepadSensorEnabled(gyro_preview_pad_, SDL_SENSOR_GYRO, false);
-            SDL_SetGamepadSensorEnabled(gyro_preview_pad_, SDL_SENSOR_ACCEL, false);
-        }
-        gyro_preview_pad_ = nullptr;
-        gyro_preview_motion_ = {};
-        gyro_preview_ns_ = 0;
-        gyro_preview_x_ = gyro_preview_y_ = 0.5f;
-        gyro_preview_recenter_held_ = false;
-    }
-
-    // Puts the preview's pointer back in the middle.
-    void CentreGyroPreview()
-    {
-        gyro_preview_x_ = gyro_preview_y_ = 0.5f;
-        platform::ClearGyroTurn(gyro_preview_motion_);
-    }
-
-    // Both sticks and triggers of the page's gamepad, live, with `profile`'s
-    // dead zones and press point: the shaded centre is the inner dead zone,
-    // the ring the outer one; the figure is how far the game sees the stick
-    // pushed. A real Nunchuk's stick (octagon_stick) shows its octagonal gate
-    // and the game's dead zone along both axes.
-    void DeadzonePreview(const Settings::PadProfile& profile)
-    {
-        const auto bindings = platform::ParseGamepadBindings(profile.inputs);
-        SDL_Gamepad* pad = pad_slot_ < pads_.size() ? pads_[pad_slot_] : nullptr;
-        if (!pad)
-        {
-            TextWrappedColored(CurrentFonts().caption, color::muted,
-                               texts::T("settings.controls.gamepad.dead_zones.connect",
-                                        {{"number", std::to_string(pad_slot_ + 1)}})
-                                   .c_str());
-            return;
-        }
-        // While the focus is on this card (its sliders), the sticks are tried
-        // here and do not move it (FeedGamepads).
-        if (ImGuiWindow* focus = GImGui->NavWindow;
-            focus && ImGui::IsWindowChildOf(focus, ImGui::GetCurrentWindow(), false, false))
-            sticks_tested_ = true;
-        ImGui::Dummy(Dp(0, 8));
-        const auto& fonts = CurrentFonts();
-        auto* draw = ImGui::GetWindowDrawList();
-        const float radius = Dp(52), bar_w = Dp(26), caption = Dp(40), gap = Dp(28);
-        const ImVec2 origin = ImGui::GetCursorScreenPos();
-        const auto axis = [&](SDL_GamepadAxis which) {
-            return std::clamp(float(SDL_GetGamepadAxis(pad, which)) / 32767.0f, -1.0f, 1.0f);
-        };
-        const auto centred = [&](float centre_x, float y, ImFont* font, const ImVec4& tint, const std::string& text) {
-            const ImVec2 size = TextSize(font, text.c_str());
-            DrawLabel(draw, font, {centre_x - size.x * 0.5f, y}, Col(tint), text.c_str());
-        };
-        const auto stick = [&](float left, bool left_stick, bool nunchuk, bool pointer) {
-            const ImVec2 c{left + radius, origin.y + radius};
-            const auto x_axis = left_stick ? SDL_GAMEPAD_AXIS_LEFTX : SDL_GAMEPAD_AXIS_RIGHTX;
-            const auto y_axis = left_stick ? SDL_GAMEPAD_AXIS_LEFTY : SDL_GAMEPAD_AXIS_RIGHTY;
-            const char* stick_name = left_stick ? texts::T("settings.controls.pad.left_stick")
-                                                : texts::T("settings.controls.pad.right_stick");
-            float x = axis(x_axis), y = axis(y_axis);
-            if (const float length = std::hypot(x, y); length > 1.0f) { x /= length; y /= length; }
-            // Hairlines as thin rectangles: SDL's software renderer drops parts of long lines.
-            const float hair = std::max(1.0f, Dp(1));
-            if (nunchuk && profile.octagon_stick)
-            {
-                const auto counts = platform::OctagonNunchukStickCounts({x, -y});
-                const float pushed = platform::NunchukStickPushed(counts);
-                const float unit = radius / platform::kNunchukGateCounts;
-                ImVec2 corners[8];
-                for (int n = 0; n < 8; ++n)
-                    corners[n] = {c.x + radius * std::cos(n * 0.785398163f), c.y + radius * std::sin(n * 0.785398163f)};
-                draw->AddConvexPolyFilled(corners, 8, Col(color::field));
-                // The game's dead zone along each axis, up to the gate's edge.
-                const float band = unit * platform::kNunchukStickDeadCounts, reach = radius - band * 0.4142f;
-                draw->AddRectFilled({c.x - reach, c.y - band}, {c.x + reach, c.y + band}, Col(color::dim, 0.30f));
-                draw->AddRectFilled({c.x - band, c.y - reach}, {c.x + band, c.y + reach}, Col(color::dim, 0.30f));
-                draw->AddRectFilled({c.x - reach, c.y - hair * 0.5f}, {c.x + reach, c.y + hair * 0.5f}, Col(color::border));
-                draw->AddRectFilled({c.x - hair * 0.5f, c.y - reach}, {c.x + hair * 0.5f, c.y + reach}, Col(color::border));
-                draw->AddPolyline(corners, 8, Col(color::border), ImDrawFlags_Closed, Dp(1.5f));
-                const ImVec4 dot = pushed <= 0.0f ? color::muted : pushed >= 1.0f ? color::accent_hi : color::accent;
-                draw->AddCircleFilled({c.x + counts[0] * unit, c.y - counts[1] * unit}, Dp(6), Col(dot));
-                centred(c.x, origin.y + radius * 2 + Dp(6), fonts.caption, color::muted,
-                        texts::T("settings.controls.gamepad.dead_zones.stick_real_nunchuk", {{"stick", stick_name}}));
-                centred(c.x, origin.y + radius * 2 + Dp(22), fonts.caption, pushed > 0 ? color::text : color::dim,
-                        texts::T("settings.controls.gamepad.dead_zones.pushed",
-                                 {{"percent", std::to_string(int(std::lround(pushed * 100)))}}));
-                return;
-            }
-            const auto tilt = platform::GamepadStickTilt(pad, x_axis, y_axis, profile.inner_deadzone,
-                                                         profile.outer_deadzone);
-            const float pushed = std::min(1.0f, std::hypot(tilt.x, tilt.y));
-            draw->AddCircleFilled(c, radius, Col(color::field), 48);
-            draw->AddCircleFilled(c, radius, Col(color::accent, 0.10f), 48);
-            draw->AddCircleFilled(c, radius * profile.outer_deadzone / 100.0f, Col(color::field), 48);
-            draw->AddCircle(c, radius * profile.outer_deadzone / 100.0f, Col(color::accent, 0.55f), 48, Dp(1.5f));
-            draw->AddRectFilled({c.x - radius, c.y - hair * 0.5f}, {c.x + radius, c.y + hair * 0.5f}, Col(color::border));
-            draw->AddRectFilled({c.x - hair * 0.5f, c.y - radius}, {c.x + hair * 0.5f, c.y + radius}, Col(color::border));
-            if (profile.inner_deadzone > 0)
-                draw->AddCircleFilled(c, radius * profile.inner_deadzone / 100.0f, Col(color::dim, 0.45f), 32);
-            draw->AddCircle(c, radius, Col(color::border), 48, Dp(1.5f));
-            const ImVec4 dot = pushed <= 0.0f ? color::muted : pushed >= 1.0f ? color::accent_hi : color::accent;
-            draw->AddCircleFilled({c.x + x * radius, c.y + y * radius}, Dp(6), Col(dot));
-            bool buttons = false;
-            for (const auto& binding : bindings)
-                for (const auto input : binding)
-                    buttons = buttons
-                        || (platform::IsGamepadStickDirection(input)
-                            && (input - platform::kGamepadStickBase >= platform::RightStickUp) != left_stick);
-            const std::initializer_list<texts::Arg> stick_arg = {{"stick", stick_name}};
-            const std::string name = nunchuk && pointer
-                ? texts::T("settings.controls.gamepad.dead_zones.stick_nunchuk_pointer", stick_arg)
-                : nunchuk ? texts::T("settings.controls.gamepad.dead_zones.stick_nunchuk", stick_arg)
-                : pointer ? texts::T("settings.controls.gamepad.dead_zones.stick_pointer", stick_arg)
-                : buttons ? texts::T("settings.controls.gamepad.dead_zones.stick_buttons", stick_arg)
-                          : texts::T("settings.controls.gamepad.dead_zones.stick_unused", stick_arg);
-            centred(c.x, origin.y + radius * 2 + Dp(6), fonts.caption, color::muted, name);
-            centred(c.x, origin.y + radius * 2 + Dp(22), fonts.caption, pushed > 0 ? color::text : color::dim,
-                    texts::T("settings.controls.gamepad.dead_zones.pushed",
-                             {{"percent", std::to_string(int(std::lround(pushed * 100)))}}));
-        };
-        const auto trigger = [&](float left, SDL_GamepadAxis which) {
-            const float top = origin.y, bottom = origin.y + radius * 2;
-            const float value = std::clamp(float(SDL_GetGamepadAxis(pad, which)) / 32767.0f, 0.0f, 1.0f);
-            const bool pressed = SDL_GetGamepadAxis(pad, which) > platform::GamepadTriggerThreshold(profile.trigger_press);
-            draw->AddRectFilled({left, top}, {left + bar_w, bottom}, Col(color::field), Dp(6));
-            if (value > 0)
-                draw->AddRectFilled({left, bottom - (bottom - top) * value}, {left + bar_w, bottom},
-                                    Col(pressed ? color::accent : color::muted, pressed ? 0.85f : 0.45f), Dp(6));
-            const float mark = bottom - (bottom - top) * profile.trigger_press / 100.0f;
-            draw->AddRectFilled({left - Dp(4), mark - Dp(1)}, {left + bar_w + Dp(4), mark + Dp(1)}, Col(color::accent_hi));
-            draw->AddRect({left, top}, {left + bar_w, bottom}, Col(color::border), Dp(6), 0, Dp(1.5f));
-            const auto name = platform::GamepadInputLabel(platform::kGamepadTriggerBase + which, SDL_GetGamepadType(pad));
-            centred(left + bar_w * 0.5f, origin.y + radius * 2 + Dp(6), fonts.caption, color::muted, name);
-            centred(left + bar_w * 0.5f, origin.y + radius * 2 + Dp(22), fonts.caption,
-                    pressed ? color::accent : color::dim,
-                    pressed ? texts::T("settings.controls.gamepad.dead_zones.trigger_on")
-                            : texts::T("settings.controls.gamepad.dead_zones.trigger_off"));
-        };
-        float left = origin.x + Dp(4);
-        const bool stick_pointer = !profile.gyro_pointer;
-        stick(left, true, profile.sticks != GamepadSticks::Swapped, stick_pointer && profile.sticks != GamepadSticks::Split);
-        left += radius * 2 + gap;
-        stick(left, false, profile.sticks == GamepadSticks::Swapped, stick_pointer && profile.sticks == GamepadSticks::Split);
-        left += radius * 2 + gap;
-        trigger(left, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
-        left += bar_w + gap;
-        trigger(left, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
-        ImGui::Dummy({left + bar_w - origin.x, radius * 2 + caption});
-    }
-
-    void ControlsMain()
-    {
-        PageHeader(texts::T("settings.controls.title"), texts::T("settings.controls.about"));
-        PlayersCard();
-        HotkeysCard();
-
-        BeginCard("##controller", texts::T("settings.controls.test.title"), texts::T("settings.controls.test.about"),
-                  Icon::Gamepad);
-        if (!gamepad_)
-            TextWrappedColored(CurrentFonts().body, color::muted, texts::T("settings.controls.test.none"));
-        else
-        {
-            const char* name = SDL_GetGamepadName(gamepad_);
-            Chip(name ? name : texts::T("settings.controls.test.connected"), color::accent, Icon::Gamepad);
-            const float x = float(SDL_GetGamepadAxis(gamepad_, SDL_GAMEPAD_AXIS_LEFTX)) / 32768.0f;
-            const float y = float(SDL_GetGamepadAxis(gamepad_, SDL_GAMEPAD_AXIS_LEFTY)) / 32768.0f;
-            const std::string stick = texts::T("settings.controls.test.left_stick",
-                                               {{"x", std::to_string(int(std::lround(x * 100)))},
-                                                {"y", std::to_string(int(std::lround(y * 100)))}});
-            TextColored(CurrentFonts().body, color::text, stick.c_str());
-            const SDL_GamepadButton buttons[] = {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST,
-                                                SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH};
-            const char* labels[] = {texts::T("settings.controls.test.south"), texts::T("settings.controls.test.east"),
-                                    texts::T("settings.controls.test.west"), texts::T("settings.controls.test.north")};
-            for (int i = 0; i < 4; ++i)
-            {
-                if (i) ImGui::SameLine(0, Dp(8));
-                Chip(labels[i], SDL_GetGamepadButton(gamepad_, buttons[i]) ? color::accent : color::dim);
-            }
-        }
-        EndCard();
     }
 
     // The Super Team ([gameplay] super_team, only in the settings file) needs a
@@ -15182,26 +13630,17 @@ private:
     // The titles' glows (DrawLabelGlowing) and their textures.
     std::unique_ptr<ui::TextGlows> title_glows_;
     std::vector<SDL_Texture*> glow_textures_;
-    // Open standard gamepads (gamepad1-4 order); gamepad_ is the first.
+    // Open standard gamepads (gamepad1-4 order).
     std::vector<SDL_Gamepad*> pads_;
-    SDL_Gamepad* gamepad_ = nullptr;
     std::vector<std::string> gamepad_names_;
-    // Triggers past half travel per pad, so a held trigger is not a new press;
-    // the same for stick directions.
-    std::map<SDL_JoystickID, std::array<bool, 2>> trigger_held_;
-    std::map<SDL_JoystickID, std::array<bool, platform::GamepadStickDirectionCount>> stick_held_;
-    std::set<std::pair<SDL_JoystickID, platform::GamepadInput>> pad_inputs_held_;
-    bool pad_capture_release_ = false;
     // Keyboard and gamepad focus (#147, KeepNavFocus): the D-pad direction
-    // the left stick presses (left, right, up, down; -1 none), whether a live
-    // stick preview was on screen (the sticks then only move it), the Play
+    // the left stick presses (left, right, up, down; -1 none), the Play
     // button and each page's sidebar row as drawn this frame (no ID: not
     // drawn), the page whose contents were drawn (this frame, the last), the
     // ##page child, whether Right from a sidebar row may enter the page, the
     // row LB/RB moved the focus to (until when it follows the group's
     // unfolding), the item active last frame, and whether the start is over.
     int stick_direction_ = -1;
-    bool sticks_tested_ = false;
     NavTarget nav_play_;
     NavTarget nav_rows_[PageCount];
     int nav_drawn_page_ = -1;
@@ -15219,32 +13658,13 @@ private:
     bool nav_started_ = false;
     // Wii Remote / DolphinBar detection for the Controls and Play pages (non-blocking).
     platform::WiimoteHidProbe wii_probe_;
-    // Windows: Bluetooth Wii Remotes; scans continuously while Controls is open.
-    platform::WiimoteBluetoothSearch bluetooth_search_;
-    int bluetooth_outcomes_ = 0; // the search's outcomes shown as notices
     platform::WiimoteHidStatus wii_status_{};
     // The player each connected remote shows on its lights (-1: none).
     std::map<std::string, int> remote_players_;
     std::unique_ptr<platform::WiimotePlayerLights> remote_lights_;
     std::set<std::string> wii_held_; // remotes kept through one missed status answer
-    // Controls: keyboard & mouse keys view, and the keycap waiting for a key.
-    bool keyboard_view_ = false;
+    // Controls: the hotkey waiting for its keys.
     InputCapture input_capture_;
-    bool view_opened_clean_ = false; // no unsaved changes when the keyboard or gamepad view opened
-    // Gamepad profiles view: the profile being edited, its rename field and
-    // the input waiting for a gamepad press.
-    bool gamepad_view_ = false;
-    int edit_profile_ = -1; // below 0: built in (-1 Default)
-    std::size_t pad_slot_ = 0; // the gamepad the page was opened for
-    bool renaming_ = false, rename_focus_ = false, confirm_delete_ = false;
-    std::string rename_buffer_;
-    // Gyro pointer preview on the profile page: the pad whose gyro it shows,
-    // its readings and the preview pointer (0..1 of the box).
-    SDL_Gamepad* gyro_preview_pad_ = nullptr;
-    platform::GyroMotion gyro_preview_motion_;
-    Uint64 gyro_preview_ns_ = 0;
-    float gyro_preview_x_ = 0.5f, gyro_preview_y_ = 0.5f;
-    bool gyro_preview_recenter_held_ = false, gyro_preview_drawn_ = false;
     bool wii_known_ = false;
     Uint64 wii_next_probe_ns_ = 0;
     platform::GameCubeAdapterState gc_adapters_; // GameCube adapters in Wii U mode

@@ -36,12 +36,6 @@ PlayerLineup PredictLineup(const std::array<std::string, 4>& players, RemoteConn
     return lineup;
 }
 
-// Every controller but keyboard & mouse missing: the longest note there can be.
-inline PlayerLineup WorstLineup(const std::array<std::string, 4>& players)
-{
-    return PredictLineup(players, [](const std::string&) { return false; }, 0);
-}
-
 inline std::string ShortDeviceName(const std::string& device)
 {
     if (device == "keyboard") return "keyboard & mouse";

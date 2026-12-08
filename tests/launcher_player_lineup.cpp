@@ -89,18 +89,18 @@ int main()
 
         // The longest note: every controller missing, nobody to close up.
         players = {kRemote, "gamepad1", "off", "off"};
-        lineup = WorstLineup(players);
+        lineup = PredictLineup(players, Connected(false), 0);
         Require(lineup.missing[0] && lineup.missing[1] && lineup.player[0] == 0 && lineup.player[1] == 1 &&
                     lineup.keyboard_stands_in,
                 "Worst case: keyboard & mouse stands in, both wait in order");
         RequireNote(MissingControllersNote(players, lineup),
                     "Player 1's Wii Remote and player 2's gamepad 1 are not connected. They join when they connect; "
                     "until then keyboard & mouse play as player 1.");
-        RequireNote(MissingControllersNote({"keyboard", "off", "off", "off"}, WorstLineup({"keyboard", "off", "off", "off"})),
+        RequireNote(MissingControllersNote({"keyboard", "off", "off", "off"}, PredictLineup({"keyboard", "off", "off", "off"}, Connected(false), 0)),
                     "");
         // A gamepad alone: its own name, capitalised.
         players = {"gamepad1", "off", "off", "off"};
-        RequireBrief(MissingControllersBrief(players, WorstLineup(players)), "Gamepad 1 not connected",
+        RequireBrief(MissingControllersBrief(players, PredictLineup(players, Connected(false), 0)), "Gamepad 1 not connected",
                      "keyboard & mouse plays until then");
 
         Require(JoinList({"a"}) == "a" && JoinList({"a", "b"}) == "a and b" && JoinList({"a", "b", "c"}) == "a, b and c",
@@ -133,8 +133,16 @@ int main()
         Require(live.channel[1] == 0 && live.channel[2] == 1 && live.channel[0] == 2 && live.waiting[0] &&
                     !live.waiting[2] && !live.keyboard_stands_in,
                 "A live change places players by the start rule");
+        // Keyboard & mouse alone hand player 1 to a controller that joins;
+        // a lineup chosen with a controller in it stays.
+        using mscharged::platform::KeyboardAlone;
+        Require(KeyboardAlone({"keyboard", "off", "off", "off"}) && KeyboardAlone({"keyboard", "", "", ""}),
+                "Keyboard & mouse alone is the default lineup");
+        Require(!KeyboardAlone({"keyboard", "gamepad1", "off", "off"}) && !KeyboardAlone({"gamepad1", "off", "off", "off"})
+                    && !KeyboardAlone({"keyboard", "off", "off", kRemote}),
+                "A lineup with a controller stays as chosen");
         std::puts("Launcher player lineup passed (missing remotes and gamepads wait, gamepad order, close-up, "
-                  "stand-in, notes, short notes, in-game choices).");
+                  "stand-in, notes, short notes, in-game choices, keyboard alone).");
         return 0;
     }
     catch (const std::exception& error)
