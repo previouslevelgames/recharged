@@ -23,13 +23,15 @@
 // The game shows its players by their Mii names (10 characters, also what
 // the network carries). During a set, its two players' rows on the RANKED
 // search and draft screen show their profile names instead
-// (charged_configure_display_names, tweak patch 0059), made to fit the row.
+// (charged_configure_display_names, tweak patch 0059), made to fit the row;
+// RANKED's outside a set show the players' Discord usernames, the opponent's
+// once the draft has their WFC profile.
 // A set is unranked: in place of RANKED's rank and record the rows show the
 // players' rank and title on mariostrikers.gg, the community's site for rated
 // play (charged_configure_display_standings), or nothing. So do RANKED's rows
 // outside a set (charged_configure_ranked_opponent): this player's from the
-// search on, the opponent's once the draft has their WFC profile; their names
-// stay the Miis'. Nothing sent changes. Both show the players' flags after
+// search on, the opponent's once the draft has their WFC profile. Nothing
+// sent changes. Both show the players' flags after
 // their names, as Recharged's menus do (charged_configure_display_flags, tweak
 // patch 0119).
 //
@@ -50,6 +52,7 @@
 #include "platform/login_sync_wait.h"
 #include "platform/menu_snapshot.h"
 #include "platform/ranked_ticket.h"
+#include "platform/row_picture.h"
 
 #include "Game/FE/FrontendSceneCatalog.h"
 #include "Game/FE/feText.h"
@@ -57,6 +60,7 @@
 #include "Game/FE/tlTextInstance.h"
 #include "Game/GameInfo.h"
 #include "Game/GameSceneManager.h"
+#include "Game/MiiManager.h"
 #include "Game/NetworkDebug.h"
 #include "Game/NetworkDraft.h"
 #include "Game/NetworkLobby.h"
@@ -84,6 +88,7 @@
 #include <dwc/dwc_main.h>
 #include <dwc/dwc_report.h>
 
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -1023,10 +1028,10 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_dwc_rep
     DWC_SetReportLevel(sDwcReport);
 }
 
-// Host entry, between frames: the set's players' profile names (UTF-16, at
-// most 32 units, the characters the game's screens can show): this player's
-// and the opponent's; null or empty for a player who keeps the Mii name. Both
-// null: none (the set ended).
+// Host entry, between frames: the set's players' profile names, or outside a
+// set RANKED's (UTF-16, at most 32 units, the characters the game's screens
+// can show): this player's and the opponent's; null or empty for a player who
+// keeps the Mii name. Both null: none (the set or RANKED ended).
 extern "C" __attribute__((visibility("default"))) void charged_configure_display_names(const unsigned short* own,
                                                                                        const unsigned short* opponent)
 {
@@ -1081,13 +1086,93 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_display
     ++sFlagsVersion;
 }
 
+// Aurora (GXExtra.cpp): forgets the EFB copy made to `dest`, whose texture
+// then is the memory there again.
+extern "C" void GXDestroyCopyTex(void* dest);
+
+namespace {
+// The players' Discord pictures (charged_configure_display_pictures): this
+// player's and the opponent's as the Mii icons' texture (RGB5A3), whether
+// there is one, and a version for each change.
+alignas(32) unsigned char sPictures[2][mscharged::platform::kRowPictureTextureBytes];
+bool sHasPicture[2]{};
+unsigned sPictureVersion[2]{};
+// The rows of the RANKED search and draft fill MiiManager's icons 0 to 3,
+// every frame: the picture each of them holds (who, version) and when it was
+// asked last. An icon not asked for a while may hold another screen's Mii.
+struct IconPicture
+{
+    int who = -1;
+    unsigned version = 0;
+    std::chrono::steady_clock::time_point asked{};
+};
+IconPicture sIcons[4];
+constexpr auto kIconForgotten = std::chrono::milliseconds(250);
+} // namespace
+
+// Host entry, between frames: the Discord pictures of the set's or RANKED's
+// players for its rows (tweak patch 0127), this player's and the opponent's,
+// each 128 x 128 RGBA (FitRowPicture); null: none, the Mii stays.
+extern "C" __attribute__((visibility("default"))) void charged_configure_display_pictures(const unsigned char* own,
+                                                                                         const unsigned char* opponent)
+{
+    const unsigned char* given[2] = {own, opponent};
+    for (int who = 0; who < 2; ++who)
+    {
+        sHasPicture[who] = given[who] != nullptr;
+        if (given[who]) mscharged::platform::EncodeRowPicture(given[who], sPictures[who]);
+        ++sPictureVersion[who];
+    }
+}
+
+// Tweak patch 0127, as a row of the RANKED search or draft makes its Mii's
+// icon `slot`: a set's or RANKED's player with a Discord picture has it there
+// instead.
+extern "C" bool mscharged_competitive_row_picture(const unsigned short* mii_name, const unsigned char* mii_data,
+                                                  int slot)
+{
+    if (slot < 0 || slot >= int(std::size(sIcons)) || !mii_name || !mii_data) return false;
+    IconPicture& icon = sIcons[slot];
+    const auto now = std::chrono::steady_clock::now();
+    if (now - icon.asked > kIconForgotten) icon.who = -1;
+    icon.asked = now;
+    GameSceneManager* manager = GameSceneManager::Instance();
+    // (MiiManager::Instance() has no definition in the module.)
+    MiiManager* miis = MiiManager::s_pInstance;
+    int who = -1;
+    if (manager && miis && manager->IsOnStack(SCENE_ONLINE_MATCHMAKING_DRAFT))
+    {
+        who = NoSetWalk() ? -1 : SetPlayer(mii_name, mii_data);
+        if (who < 0) who = RankedPlayer(mii_name, mii_data);
+    }
+    if (who < 0 || !sHasPicture[who])
+    {
+        // The game makes the Mii's icon there.
+        icon.who = -1;
+        return false;
+    }
+    if (icon.who == who && icon.version == sPictureVersion[who]) return true;
+    // The texture's memory gets the picture, and Aurora draws it from there
+    // instead of the Mii's EFB copy; the texture object made anew is loaded
+    // again.
+    void* buffer = miis->mIconBuffers[slot];
+    std::memcpy(buffer, sPictures[who], sizeof(sPictures[who]));
+    GXDestroyCopyTex(buffer);
+    miis->mIconTextures[slot]->Prepare();
+    icon.who = who;
+    icon.version = sPictureVersion[who];
+    std::fprintf(stderr, "Competitive: a RANKED row shows %s Discord picture\n",
+                 who == 0 ? "this player's" : "the opponent's");
+    return true;
+}
+
 // Match stats (match_stats.cpp): the set's players' profile names on the sides
-// they play, home first; false outside a set's online match or before its
-// sides are set.
+// they play, home first; false outside a set's online match (RANKED's names
+// are for its rows alone) or before its sides are set.
 extern "C" bool mscharged_competitive_side_names(unsigned short (*names)[kNameUnits + 1])
 {
     const short side = LocalSide();
-    if (side < 0 || (!sNames[0][0] && !sNames[1][0])) return false;
+    if (sRanked || side < 0 || (!sNames[0][0] && !sNames[1][0])) return false;
     for (int who = 0; who < 2; ++who)
     {
         unsigned short* to = names[who == 0 ? side : 1 - side];
@@ -1269,6 +1354,7 @@ extern "C" __attribute__((visibility("default"))) void charged_competitive_end_s
     charged_configure_display_names(nullptr, nullptr);
     charged_configure_display_standings(nullptr, nullptr, 0, nullptr, nullptr, 0);
     charged_configure_display_flags(nullptr, nullptr, kChargedDisplayFlagWidth, kChargedDisplayFlagHeight);
+    charged_configure_display_pictures(nullptr, nullptr);
     mscharged_tweak_set_end();
 }
 
@@ -1295,13 +1381,13 @@ extern "C" void mscharged_competitive_show_name(void* name, void* rank, void* re
         return;
     }
     // The rows show the players' mariostrikers.gg rank and title (in its
-    // colour there) instead of RANKED's rank and record, or nothing; a set's
-    // also their profile names.
+    // colour there) instead of RANKED's rank and record, or nothing, and the
+    // names the host gave (a set's profile names, RANKED's Discord usernames).
     if (auto* shown = static_cast<TLTextInstance*>(rank); shown && !Show(shown, who, Shown::Rank))
         shown->SetVisible(false);
     if (title && Show(title, who, Shown::Title)) Tint(title, sTitleColours[who]);
     else if (title) title->SetVisible(false);
-    if (set) Show(text, who, Shown::Name);
+    if (sNames[who][0]) Show(text, who, Shown::Name);
     // Its flag after the name it shows now.
     NoteName(text, who);
 }

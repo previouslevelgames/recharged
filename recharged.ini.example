@@ -416,6 +416,9 @@ test_build = 0
 # Show the menu or match you are in as your Discord status, while the Discord
 # app runs on this computer.
 rich_presence = true
+# In the game's RANKED search and draft, show the players' Discord pictures in
+# place of their Miis (on your screen only: your opponent chooses for theirs).
+pictures = true
 # For testing only: the Discord application to show it under instead of this
 # build's own (its ID from the Discord Developer Portal; public, not a secret).
 # application_id =

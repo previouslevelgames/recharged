@@ -7,6 +7,7 @@
 #include "platform/match_kind.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <iterator>
 #include <tuple>
@@ -30,10 +31,12 @@ constexpr auto kSetWaitEvery = 2s;
 // back.
 constexpr auto kWithdrawWait = 2s;
 constexpr auto kRetry = 15s;
-// A RANKED match's standings the server doesn't know yet: asked this many
-// times, this far apart.
-constexpr int kRankedAsks = 5;
-constexpr auto kRankedAgain = 3s;
+// A RANKED match's standings the server doesn't know yet (it asks the site
+// in the background, which can take a while: after the server starts, for a
+// player it has not seen): asked kRankedSoonAsks times kRankedAgain apart,
+// then kRankedLater apart, about two minutes in all (the draft's time).
+constexpr int kRankedSoonAsks = 5, kRankedAsks = kRankedSoonAsks + 12;
+constexpr auto kRankedAgain = 3s, kRankedLater = 10s;
 // The official RANKED rules change rarely: asked this often.
 constexpr auto kOfficialEvery = 60s;
 // How often the player's own ELO is asked; in RANKED with their RANKED
@@ -41,6 +44,10 @@ constexpr auto kOfficialEvery = 60s;
 // takes two tickets signed at most two minutes apart).
 constexpr auto kOwnEloEvery = 60s;
 constexpr auto kOwnTicketEvery = 30s;
+// After a RANKED series outside a set: the server sends it to mariostrikers.gg
+// as both games end and asks the players' standings again 5, 15 and 45
+// seconds after the site took it, so they are asked here a little after.
+constexpr std::array kRatedAfter{8s, 20s, 50s};
 // cGame's eGameState.
 constexpr int kGamePreGame = 0, kGameKickoff = 1, kGameEnd = 3, kGameUnloading = 4, kGamePlay = 5;
 // GameInfoManager::eGameMode: the title screen's demo match.
@@ -445,7 +452,15 @@ std::optional<CompetitiveHost::RankedStandings> CompetitiveHost::CurrentRanked()
     std::lock_guard<std::mutex> lock(mutex_);
     if (!ranked_on_ || !ranked_) return std::nullopt;
     // Asked before the draft named the opponent: the player's own meanwhile.
-    if (ranked_->opponent != ranked_opponent_) return RankedStandings{0, ranked_->own, {}, ranked_->own_country, {}};
+    if (ranked_->opponent != ranked_opponent_)
+    {
+        RankedStandings own;
+        own.own = ranked_->own;
+        own.own_country = ranked_->own_country;
+        own.own_avatar = ranked_->own_avatar;
+        own.own_name = ranked_->own_name;
+        return own;
+    }
     return ranked_;
 }
 
@@ -513,6 +528,8 @@ std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
     status.opponent_standing = set_opponent_standing_;
     status.own_country = set_own_country_;
     status.opponent_country = set_opponent_country_;
+    status.own_avatar = own_avatar_;
+    status.opponent_avatar = set_opponent_avatar_;
     status.games = set_games_;
     // The games this game counted (the game's thread keeps them).
     if (series_match_ == set_)
@@ -636,6 +653,36 @@ void CompetitiveHost::ObserveOnline(const ChargedOnlineMatchSnapshot& online)
 {
     online_ = online;
     online_known_ = true;
+    // A RANKED series over: its new ELO is asked for in a few seconds.
+    if (!online.ranked || !online.ended || !online.series || online.series == rated_series_) return;
+    rated_series_ = online.series;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (set_) return; // a set's series is not rated on the site
+        rated_from_ = Clock::now();
+        rated_asks_ = 0;
+        kick_ = true;
+    }
+    wake_.notify_all();
+}
+
+Clock::time_point CompetitiveHost::RatedDue() const
+{
+    return rated_asks_ < kRatedAfter.size() ? rated_from_ + kRatedAfter[rated_asks_] : Clock::time_point::max();
+}
+
+void CompetitiveHost::TakeRatedAsk(Clock::time_point now)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (now < RatedDue()) return;
+    while (now >= RatedDue()) ++rated_asks_;
+    next_own_elo_ = {};
+    // The standings RANKED shows (rank, placement): asked once more.
+    if (ranked_on_)
+    {
+        ranked_asks_ = std::min(ranked_asks_, kRankedAsks - 1);
+        next_ranked_ = {};
+    }
 }
 
 void CompetitiveHost::TakeOnlineGames()
@@ -806,6 +853,7 @@ void CompetitiveHost::Run()
             std::lock_guard<std::mutex> relock(mutex_);
             next = ReadyDue() ? std::min(next_match_, next_ready_) : next_match_;
             if (ranked_on_ && ranked_asks_ < kRankedAsks) next = std::min(next, next_ranked_);
+            next = std::min(next, RatedDue());
         }
         catch (const ProfileError& e)
         {
@@ -908,7 +956,7 @@ void CompetitiveHost::Run()
 }
 
 // The RANKED match's players' standings, while the server doesn't know both
-// yet (it asks the site in the background): a few asks, kRankedAgain apart.
+// yet (it asks the site in the background): kRankedAsks asks at most.
 void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point now)
 {
     unsigned own = 0, opponent = 0;
@@ -917,21 +965,29 @@ void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point 
         if (!ranked_on_ || ranked_asks_ >= kRankedAsks || now < next_ranked_) return;
         own = login_profile_;
         opponent = ranked_opponent_;
+        next_ranked_ = now + (ranked_asks_ < kRankedSoonAsks ? kRankedAgain : kRankedLater);
         ++ranked_asks_;
-        next_ranked_ = now + kRankedAgain;
     }
-    RankedStandings standings{opponent, {}, {}, {}, {}};
+    RankedStandings standings;
+    standings.opponent = opponent;
     bool both = true;
     try
     {
-        for (auto [profile, standing, country] : {std::tuple{own, &standings.own, &standings.own_country},
-                                                  std::tuple{opponent, &standings.theirs, &standings.their_country}})
-            if (profile)
-            {
-                auto found = api.WfcStanding(profile, country);
-                both = both && found;
-                if (found) *standing = std::move(*found);
-            }
+        // Each player's, as the server knows them now.
+        const auto ask = [&](unsigned profile) {
+            WfcPlayer player = profile ? api.WfcStanding(profile) : WfcPlayer{};
+            both = both && (!profile || player.standing);
+            return player;
+        };
+        WfcPlayer mine = ask(own), theirs = ask(opponent);
+        standings.own = mine.standing.value_or(MarioStrikersStanding{});
+        standings.own_country = std::move(mine.country);
+        standings.own_avatar = std::move(mine.avatar_url);
+        standings.own_name = std::move(mine.name);
+        standings.theirs = theirs.standing.value_or(MarioStrikersStanding{});
+        standings.their_country = std::move(theirs.country);
+        standings.their_avatar = std::move(theirs.avatar_url);
+        standings.their_name = std::move(theirs.name);
     }
     catch (const ProfileError& e)
     {
@@ -1009,12 +1065,14 @@ void CompetitiveHost::AskOwnElo(ProfileService& api, Clock::time_point now)
     std::optional<std::int64_t> elo;
     std::optional<SignedRankedTicket> ticket;
     bool needs_site_profile = false;
+    std::string avatar;
     try
     {
         auto own = api.WfcOwnStanding(profile);
         if (own.standing) elo = own.standing->elo;
         ticket = std::move(own.ticket);
         needs_site_profile = own.needs_site_profile;
+        avatar = std::move(own.avatar_url);
     }
     catch (const ProfileError& e)
     {
@@ -1055,6 +1113,7 @@ void CompetitiveHost::AskOwnElo(ProfileService& api, Clock::time_point now)
         }
         elo_news = profile != own_elo_profile_ || elo != own_elo_;
         own_elo_profile_ = profile;
+        own_avatar_ = std::move(avatar);
         if (elo_news)
         {
             own_elo_ = elo;
@@ -1087,6 +1146,7 @@ void CompetitiveHost::Work(ProfileService& api)
         again_stadium = again_stadium_;
         again_match_ = 0;
     }
+    TakeRatedAsk(now);
     AskRankedStandings(api, now);
     AskRankedRules(api, now);
     AskOwnElo(api, now);

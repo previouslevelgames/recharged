@@ -128,6 +128,7 @@ Values Encode(const Settings& s)
             {"replays.results_stats", s.replays_results_stats ? "true" : "false"},
             {"replays.results_motion", s.replays_results_motion ? "true" : "false"},
             {"discord.rich_presence", s.discord_status ? "true" : "false"},
+            {"discord.pictures", s.discord_pictures ? "true" : "false"},
             {"mods.texture_packs", s.texture_packs ? "true" : "false"}, {"mods.texture_folder", s.texture_folder},
             {"mods.texture_pack_order", s.texture_pack_order}, {"mods.texture_packs_off", s.texture_packs_off},
             {"mods.dump_textures", s.dump_textures ? "true" : "false"}};
@@ -478,6 +479,7 @@ Settings Decode(const Values& values, bool builtin = false)
     boolean("replays.results_stats", s.replays_results_stats);
     boolean("replays.results_motion", s.replays_results_motion);
     boolean("discord.rich_presence", s.discord_status);
+    boolean("discord.pictures", s.discord_pictures);
     if (const auto it = values.find("discord.application_id"); it != values.end() && !it->second.empty())
     {
         const auto& id = it->second;

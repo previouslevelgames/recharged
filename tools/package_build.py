@@ -121,6 +121,8 @@ def common_files(build, source):
               (source, Path("assets/gameplay/README.md"))]
     # The flags beside players' names (flag-icons, MIT).
     files += [(source, Path("assets/flags") / flags) for flags in ("flags.png", "README.md", "LICENSE-flag-icons")]
+    # The rank icons of mariostrikers.gg's ladder (the site's, for Recharged).
+    files += [(source, Path("assets/ranks") / ranks) for ranks in ("ranks.png", "README.md")]
     # Recharged's texts in every language (assets/lang/<language>/*.json).
     files += [(source, Path("assets/lang/README.md"))]
     files += [(source, text.relative_to(source)) for text in sorted((source / "assets" / "lang").glob("*/*.json"))]

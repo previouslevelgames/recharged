@@ -33,7 +33,7 @@ enum class PageId
     Rematch,     // the last set this game played, asked for again
     Friends,     // PRIVATE MATCH: all of the friends, FIND A PLAYER, the last opponents of a set
     Random,      // the search for an opponent, Do not disturb
-    Profile,     // the player, their records and all their friends
+    Profile,     // the player, their title, their records and all their friends
     Player,      // one player (the page's key): challenge, friend
     Setup,       // a challenge's rules (key: the player's), or a search's ("search")
     Ranked,      // Play RANKED, the player's place this season and today
@@ -53,6 +53,7 @@ enum class PageId
     Gamepad,     // a gamepad's profile (key: the gamepad, "0"-"3"): sticks, dead zones, gyro
     PadButtons,  // a gamepad's buttons (key: the gamepad), by Wii action, each to its own page
     PadAction,   // an action's gamepad inputs (key: gamepad * kPadActionGroup + action): each waits for a press
+    Titles,      // the player's title on mariostrikers.gg: those they can pick
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual

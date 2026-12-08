@@ -151,6 +151,7 @@ struct GameSettingsModel
     // Discord: the game shown on the player's profile (builds with a Discord application).
     bool discord_available = false;
     bool discord_status = true;
+    bool discord_pictures = true; // RANKED's rows show Discord pictures in place of Miis
     bool reopen_launcher = false; // the launcher opens again when the game closes
     bool reopen_known = true;     // the game was started from the launcher: it can open again
     // The launcher's Advanced settings (not its files and folders): the
@@ -238,6 +239,7 @@ enum class GameSetting
     PadButtonWait,     // value: the input (0-2) that waits for a press (-1: no more)
     PadButtonRemove,   // the action's last input goes
     DiscordStatus,
+    DiscordPictures,
     TrainingItem,      // value: the kTrainingItems index
     TrainingFielders,  // value: 0-4
     TrainingGoalie,

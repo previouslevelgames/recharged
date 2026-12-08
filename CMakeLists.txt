@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(mscharged_port VERSION 1.2.6 LANGUAGES C CXX)
+project(mscharged_port VERSION 1.2.7 LANGUAGES C CXX)
 
 # The game module replaces the global operator new/delete with allocators whose
 # scopes are global state. GCC 15 assumes replaceable new/delete leave global
@@ -568,6 +568,11 @@ if(BUILD_TESTING)
     target_include_directories(login_sync_wait_tests PRIVATE src)
     target_compile_features(login_sync_wait_tests PRIVATE cxx_std_17)
     add_test(NAME login_sync_wait COMMAND login_sync_wait_tests)
+    # The players' Discord pictures fitted into the Mii icon and made its texture.
+    add_executable(row_picture_tests tests/row_picture.cpp)
+    target_include_directories(row_picture_tests PRIVATE src)
+    target_compile_features(row_picture_tests PRIVATE cxx_std_17)
+    add_test(NAME row_picture COMMAND row_picture_tests)
     # Mirror match away kits made from the home kit's textures.
     add_executable(away_kits_tests tests/away_kits.cpp src/platform/away_kits.cpp src/platform/gx_texture.cpp
         src/platform/host_metadata.cpp)

@@ -114,6 +114,7 @@ bool OnlinePage(ui::PageId id)
     case ui::PageId::Random:
     case ui::PageId::FindPlayer:
     case ui::PageId::Profile:
+    case ui::PageId::Titles:
     case ui::PageId::Player:
     case ui::PageId::Setup:
     case ui::PageId::Ranked:
@@ -189,7 +190,11 @@ ui::TournamentModel SampleTournament()
 }
 } // namespace
 
-HostMenus::HostMenus(Game game, MenuInput& input, Host host) : game_(game), input_(input), host_(std::move(host))
+HostMenus::HostMenus(Game game, MenuInput& input, Host host)
+    : game_(game), input_(input), host_(std::move(host)),
+      glows_([](int width, int height, const void* rgba) {
+          return aurora_imgui_add_texture(std::uint32_t(width), std::uint32_t(height), rgba);
+      })
 {
     input_.SetMenuKeys([this](MenuInput::MenuKey key, int channel) { MenuKey(key, channel); });
 }
@@ -951,7 +956,7 @@ HostMenus::Tv HostMenus::LayOut(const Frame& frame, Clock::time_point now)
     tv.screenBottom = screenBottom_;
     // Centred: lowered by half of what the frame is shorter; dropping in.
     const float lower = (ui::kFrameBottom - frameBottom_) * 0.5f - frame.drop * ui::kDesignHeight;
-    tv.set = {ImGui::GetForegroundDrawList(), s, {frame.middle.x, frame.middle.y + lower * s}, 1.0f};
+    tv.set = {ImGui::GetForegroundDrawList(), s, {frame.middle.x, frame.middle.y + lower * s}, 1.0f, &glows_};
     tv.screen = tv.set.Faded(frame.content);
     tv.body = tv.screen.Faded(frame.pageIn);
     return tv;
@@ -987,6 +992,7 @@ HostMenus::ModelNeeds HostMenus::Needs() const
         || std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return OnlinePage(page.id); });
     needs.leaderboard = top == ui::PageId::Leaderboard || top == ui::PageId::Ranked || top == ui::PageId::Profile;
     needs.stats = top == ui::PageId::Profile;
+    needs.titles = top == ui::PageId::Titles;
     if (std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return page.id == ui::PageId::FindPlayer; }))
         needs.find_players = pageState_.find.looked_for;
     needs.settings = !pages_.empty()
@@ -1137,7 +1143,11 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
     }
     const bool backPressed = in.back || (in.click && under == 0);
     const bool resumePressed = pauseUnder && (in.resume || (in.click && under == 1));
-    const bool closePressed = !pauseUnder && in.click && under == 1;
+    // An online match's MATCH menu (nothing paused under it): the pause
+    // button that opened it closes it again, as its CONTINUE does. A question
+    // on top waits for its answer.
+    const bool matchMenu = pages_.front().id == ui::PageId::Match && page.id != ui::PageId::Prompt;
+    const bool closePressed = !pauseUnder && ((in.click && under == 1) || (matchMenu && in.resume));
     // Another category: - and +, or a click.
     if (!categories.empty() && (in.previous || in.next) && category < 0) {
         const int count = int(categories.size());

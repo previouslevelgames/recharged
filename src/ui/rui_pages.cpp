@@ -8,6 +8,7 @@
 #include "bootstrap/table_texts.h"
 #include "bootstrap/texts.h"
 #include "overlay/flags.h"
+#include "overlay/ranks.h"
 #include "platform/competitive_rules.h"
 
 #include <algorithm>
@@ -797,12 +798,12 @@ void DrawAdvanced(const PageModel& model, List& list, PageActions& actions)
     const auto& settings = model.overlay.settings;
     const auto cycle = [&](const char* label, const std::vector<std::string>& names, int chosen, const char* about,
                            GameSetting setting) { CycleSetting(list, actions, label, names, chosen, about, setting); };
+    list.Caption(T("menus.advanced.discord"));
     if (settings.discord_available)
-    {
-        list.Caption(T("menus.advanced.discord"));
         SettingSwitch(list, actions, T("menus.advanced.discord_status"), settings.discord_status,
                       GameSetting::DiscordStatus, T("menus.advanced.discord_status_about"));
-    }
+    SettingSwitch(list, actions, T("menus.advanced.discord_pictures"), settings.discord_pictures,
+                  GameSetting::DiscordPictures, T("menus.advanced.discord_pictures_about"));
     list.Caption(T("menus.advanced.launcher"));
     if (settings.reopen_known)
         SettingSwitch(list, actions, T("menus.advanced.reopen_launcher"), settings.reopen_launcher,
@@ -1292,6 +1293,41 @@ std::optional<List::LineLook> AddStanding(std::vector<std::string>& lines, const
     return List::LineLook{lines.size() - 1, standing.title_look.colour, standing.title_look.glow};
 }
 
+// A player's standing on their card, as mariostrikers.gg's profile card:
+// with a rank, the title among the lines (its look returned) and the rank in
+// `rank`'s box (the placement matches while unranked), and the strip of the
+// season reward level for the player's own (`season`); without one, as
+// AddStanding.
+std::optional<List::LineLook> AddCardStanding(const PageModel& model, std::vector<std::string>& lines,
+                                              const overlay::OnlinePanelStanding& standing, bool season,
+                                              std::optional<List::CardRank>& rank)
+{
+    const auto& site = standing.site;
+    if (site.rank.empty()) return AddStanding(lines, standing);
+    std::optional<List::LineLook> look;
+    if (!standing.title.empty())
+    {
+        lines.push_back(standing.title);
+        look = List::LineLook{lines.size() - 1, standing.title_look.colour, standing.title_look.glow};
+    }
+    List::CardRank shown;
+    shown.rank = overlay::RankBoxText(site);
+    if (site.elo) shown.elo = T("menus.profile.elo", {{"elo", std::to_string(*site.elo)}});
+    shown.one_v_one = T("menus.profile.one_v_one");
+    if (model.image) shown.icon = (*model.image)(std::string(overlay::kRankAtlas));
+    shown.cell = overlay::RankCell(site.rank, site.tier);
+    // The season reward level, on the player's own card.
+    if (const auto& reward = site.season_reward; season && reward)
+    {
+        shown.season = T("menus.profile.season_reward_level");
+        shown.season_name = Upper(reward->name.c_str());
+        shown.season_count = overlay::SeasonRewardCount(site);
+        shown.season_cell = overlay::SeasonRewardCell(int(reward->number));
+    }
+    rank = std::move(shown);
+    return look;
+}
+
 // PROFILE: the player, their record of all time, and all their friends.
 void DrawProfile(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
@@ -1305,9 +1341,17 @@ void DrawProfile(const PageModel& model, PageState& state, List& list, PageActio
     const Person you = PersonOf(model, me.image, me.initials, me.tint_seed, -1, me.country);
     std::vector<std::string> lines;
     if (!me.detail.empty()) lines.push_back(me.detail);
-    const auto look = AddStanding(lines, me.standing);
-    list.Card(&you, nullptr, me.name.c_str(), lines, Tone::Neutral, 0, 0, 0, look);
+    // With a rank on mariostrikers.gg, as the site's profile card.
+    std::optional<List::CardRank> rank;
+    const auto look = AddCardStanding(model, lines, me.standing, true, rank);
+    list.Card(&you, nullptr, me.name.c_str(), lines, Tone::Neutral, 0, 0, 0, look, rank ? &*rank : nullptr);
     if (!online.message.empty()) list.Note(online.message.c_str());
+    // A player with a profile on mariostrikers.gg picks their title there.
+    if (!me.standing.rank.empty() || !me.standing.title.empty())
+        if (list.Row(T("menus.profile.title_row"),
+                     me.standing.title.empty() ? T("menus.titles.none") : me.standing.title.c_str(),
+                     T("menus.profile.title_about")))
+            actions.open = PageId::Titles;
 
     list.Caption(T("menus.profile.stats"));
     if (online.stats_missing) list.Note(T("menus.profile.no_stats"));
@@ -1325,6 +1369,42 @@ void DrawProfile(const PageModel& model, PageState& state, List& list, PageActio
 
     list.Caption(T("menus.profile.friends"));
     DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Friends);
+}
+
+// TITLE: the titles the player can pick on mariostrikers.gg (servers from
+// 1.3.28), NO TITLE first; the one shown is ticked. A pick goes back to
+// PROFILE, which shows it once the site took it.
+void DrawTitles(const PageModel& model, List& list, PageActions& actions)
+{
+    const auto& online = model.overlay.online;
+    if (!online.titles_error.empty()) list.Note(overlay::TitleErrorText(online.titles_error));
+    if (online.title_picking)
+    {
+        list.Note(T("menus.titles.picking"));
+        return;
+    }
+    if (!online.titles)
+    {
+        if (online.titles_error.empty()) list.Note(T("menus.common.loading"));
+        return;
+    }
+    const auto& titles = *online.titles;
+    const bool locked = !titles.locked_until.empty();
+    if (locked) list.Note(T("menus.titles.locked_until", {{"date", titles.locked_until.substr(0, 10)}}).c_str());
+    const auto plate = [&](const std::string& code, const char* label, const std::string& style) {
+        const bool shown = titles.selected == code;
+        // Each in its look, as the card shows it (No title plain).
+        const auto look = code.empty() ? platform::MarioStrikersTitleLook{0xDCE4E8, std::nullopt}
+                                       : platform::TitleLookOf(style);
+        if (list.TitlePlate(label, look.colour, look.glow, !locked, shown ? T("menus.titles.current") : nullptr)
+            && !shown)
+        {
+            actions.online.pick_title = code;
+            actions.back = true;
+        }
+    };
+    plate({}, T("menus.titles.none"), {});
+    for (const auto& title : titles.titles) plate(title.code, title.title.c_str(), title.title_style);
 }
 
 // The friendship's buttons: ACCEPT and DECLINE a friend request they sent,
@@ -1379,10 +1459,13 @@ void DrawPlayer(const std::string& key, const PageModel& model, PageState& state
     const Person person = PersonOf(model, *row);
     std::vector<std::string> lines{row->status};
     if (!row->detail.empty()) lines.push_back(row->detail);
-    const auto look = AddStanding(lines, row->standing);
+    // Their rank as the player's own card shows it, without the season
+    // reward level (the player's own).
+    std::optional<List::CardRank> rank;
+    const auto look = AddCardStanding(model, lines, row->standing, false, rank);
     if (!row->version.empty()) lines.push_back(T("menus.player.version", {{"version", row->version}}));
     list.Card(&person, row->is_friend ? T("menus.player.friend") : T("menus.player.player"), row->name.c_str(), lines,
-              ToneOf(row->tone), 0, 0, 0, look);
+              ToneOf(row->tone), 0, 0, 0, look, rank ? &*rank : nullptr);
     // CHALLENGE: the match's setup, once they can be challenged; greyed
     // until then, why on it. Only friends challenge each other: a stranger's
     // page has the friend request alone.
@@ -1820,6 +1903,7 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Random: return T("menus.random.title");
     case PageId::FindPlayer: return T("menus.find.title");
     case PageId::Profile: return T("menus.profile.title");
+    case PageId::Titles: return T("menus.titles.title");
     case PageId::Player:
         if (const auto* row = overlay::FindRow(model.overlay.online, key)) return row->name;
         return T("menus.player.title");
@@ -1943,6 +2027,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::Gamepad: DrawGamepad(key, model, list, actions); break;
     case PageId::PadButtons: DrawPadButtons(key, model, list, actions); break;
     case PageId::PadAction: DrawPadAction(key, model, list, actions); break;
+    case PageId::Titles: DrawTitles(model, list, actions); break;
     }
 }
 } // namespace mscharged::ui

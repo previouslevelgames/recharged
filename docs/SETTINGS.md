@@ -611,6 +611,14 @@ activity privacy setting hides it too. Builds that do not come from the
 project's releases and test builds have no Discord application and show no
 status, unless `[discord] application_id` names one.
 
+The rows of the game's RANKED search and draft show the players who play
+with Discord by their Discord picture in place of their Mii: yours, and your
+opponent's in a set or a RANKED match (on WFC servers that send them). A player
+without Discord, or whose picture can't be loaded, keeps their Mii. It is
+your own choice for your screen: **Settings → Advanced → Discord pictures**
+(`[discord] pictures`) switches it off, at once; what your opponent sees is
+theirs to choose.
+
 ## Online
 
 `[online]` keys in `recharged.ini`; the launcher has no page for them.

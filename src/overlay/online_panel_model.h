@@ -31,9 +31,11 @@ enum class Tone
 // of their rank (and ELO), and their title in its look; empty for none.
 struct OnlinePanelStanding
 {
-    std::string rank;
+    std::string rank; // as a line shows it: the rank (with its placement) and the ELO
     std::string title;
     platform::MarioStrikersTitleLook title_look;
+    // As the site says it, for the profile's card.
+    platform::MarioStrikersStanding site;
 
     bool operator==(const OnlinePanelStanding&) const = default;
 };
@@ -282,6 +284,12 @@ struct OnlinePanelModel
     // `stats_missing` for a server without them.
     std::optional<platform::PlayerStats> stats;
     bool stats_missing = false;
+    // The titles the player can pick on mariostrikers.gg (the host's, while
+    // TITLE shows), why the last ask or pick failed (the server's code), and
+    // a pick on its way.
+    std::optional<platform::MarioStrikersTitles> titles;
+    std::string titles_error;
+    bool title_picking = false;
     // The host's: what the player waits for, and the set to play again.
     OnlinePanelRequest request;
     OnlinePanelRematch rematch;

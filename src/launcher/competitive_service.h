@@ -90,6 +90,13 @@ public:
         // page; `profile_serial` changes with every finished one.
         std::string profile_error;
         std::uint64_t profile_serial = 0;
+        // The player's titles on mariostrikers.gg (LoadTitles; none before
+        // they came), and why the last load or pick (PickTitle) failed, for
+        // the title's list; `titles_serial` changes with every finished one.
+        std::optional<platform::MarioStrikersTitles> titles;
+        bool titles_loading = false, title_picking = false;
+        std::string title_error;
+        std::uint64_t titles_serial = 0;
         bool busy = false;           // an action is running
         std::uint64_t serial = 0;    // changes with every change
     };
@@ -158,6 +165,11 @@ public:
     // The flag beside the player's name: "auto", "none" or a country's two
     // capital letters (ProfileService::ChooseCountry).
     void ChooseCountry(std::string choice);
+    // The titles the player can pick on mariostrikers.gg (Status::titles),
+    // and their pick of `code` (empty: no title) with a Discord token from
+    // the link this computer keeps (platform::FreshDiscordAccessToken).
+    void LoadTitles();
+    void PickTitle(std::string code);
     Status Snapshot() const;
 
 private:

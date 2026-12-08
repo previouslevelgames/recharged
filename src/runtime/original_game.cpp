@@ -49,6 +49,7 @@
 #include <memory>
 #include <optional>
 #include <chrono>
+#include <deque>
 #include <thread>
 #include <aurora/video.h>
 #include <aurora/dvd.h>
@@ -72,8 +73,10 @@
 #include "bootstrap/watch_link.h"
 #include "platform/competitive_host.h"
 #include "platform/competitive_rules.h"
+#include "platform/row_picture.h"
 #include "platform/game_folder_lock.h"
 #include "overlay/flags.h"
+#include "overlay/ranks.h"
 #include "platform/wpad_sdl.h"
 #include "platform/discord_presence.h"
 #include "platform/game_presence.h"
@@ -2336,6 +2339,24 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto configureFlags=reinterpret_cast<ChargedConfigureDisplayFlagsFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_flags"));
         std::optional<std::pair<std::string,std::string>> flagsGiven;
+        // And their Discord pictures in place of their Miis, unless the player
+        // switched them off (discord.pictures): downloaded on a thread, fitted
+        // into the Mii icon's square on this one as the rows ask for them,
+        // and kept for the run (a few players' at most). Not on the Switch: it
+        // has no game overlay, whose image cache loads them; the Miis stay.
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+        auto configurePictures=reinterpret_cast<ChargedConfigureDisplayPicturesFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_pictures"));
+        std::deque<std::vector<std::uint8_t>> rowPictures;
+        mscharged::overlay::OverlayImageLimits rowPictureLimits;
+        rowPictureLimits.textures=16;
+        rowPictureLimits.keys=64;
+        mscharged::overlay::OverlayImageCache rowPictureCache([&rowPictures](int width,int height,const void* rgba) {
+            rowPictures.push_back(mscharged::platform::FitRowPicture(width,height,static_cast<const std::uint8_t*>(rgba)));
+            return ImTextureID(rowPictures.size());
+        },rowPictureLimits);
+        std::pair<const std::uint8_t*,const std::uint8_t*> picturesGiven{};
+#endif
         // A tournament's last game ends with its trophy's ceremony (tweak
         // patch 0076), given for each game of a set that may end it.
         auto configureTrophy=reinterpret_cast<ChargedConfigureTournamentTrophyFunction>(
@@ -2462,6 +2483,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 std::optional<std::pair<std::u16string,std::u16string>> names;
                 if(set) names.emplace(mscharged::platform::ScreenName(competitive->PlayerName()),
                     mscharged::platform::ScreenName(set->opponent));
+                // RANKED's: the players by their Discord usernames, once known.
+                else if(const auto ranked=competitive->CurrentRanked(); ranked && configureRankedOpponent)
+                    names.emplace(mscharged::platform::ScreenName(ranked->own_name),
+                        mscharged::platform::ScreenName(ranked->their_name));
                 if(names!=namesGiven) {
                     const auto units=[](const std::u16string& name) {
                         return name.empty() ? nullptr : reinterpret_cast<const unsigned short*>(name.c_str());
@@ -2532,6 +2557,25 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     flagsGiven=std::move(countries);
                 }
             }
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+            if(configurePictures) {
+                const auto picture=[&](const std::string& url) -> const std::uint8_t* {
+                    const ImTextureID id=url.empty() ? ImTextureID(0) : rowPictureCache.Get(url);
+                    return id ? rowPictures[std::size_t(id)-1].data() : nullptr;
+                };
+                std::pair<const std::uint8_t*,const std::uint8_t*> pictures{};
+                if(launch.settings.discord_pictures) {
+                    // The same players' pictures.
+                    if(set) pictures={picture(set->own_avatar),picture(set->opponent_avatar)};
+                    else if(const auto ranked=competitive->CurrentRanked(); ranked && configureRankedOpponent)
+                        pictures={picture(ranked->own_avatar),picture(ranked->their_avatar)};
+                }
+                if(pictures!=picturesGiven) {
+                    configurePictures(pictures.first,pictures.second);
+                    picturesGiven=pictures;
+                }
+            }
+#endif
             // A set that went while this game is in its menus: it goes on into
             // RANKED from the main menu or the online menu, without closing.
             if(const auto start=competitive->TakeSetStart()) {
@@ -2560,6 +2604,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 namesGiven.reset();
                 standingsGiven.reset();
                 flagsGiven.reset();
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+                picturesGiven={};
+#endif
                 setStartedHere=false;
                 using How=mscharged::platform::CompetitiveHost::SetEnd::How;
                 const std::string opponent=end->opponent.empty()
@@ -3621,6 +3668,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             settings.discord_available=!discordApplication.empty() && presenceSnapshot;
             settings.discord_status=launch.settings.discord_status;
+            settings.discord_pictures=launch.settings.discord_pictures;
             settings.master_volume=launch.settings.master_volume;
             settings.mute=launch.settings.mute;
             settings.sound_volumes=launch.settings.sound_volumes;
@@ -4060,6 +4108,13 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
                 save=[on](mscharged::Settings& s) { s.discord_status=on; };
                 break;
+            case GameSetting::DiscordPictures:
+                // The rows take it at their next frame.
+                launch.settings.discord_pictures=on;
+                mscharged::platform::SessionLogLine(std::string("Discord pictures in RANKED: ")+(on ? "on" : "off")
+                    +" (Settings)");
+                save=[on](mscharged::Settings& s) { s.discord_pictures=on; };
+                break;
             // A training match's options (the TRAINING page): the module has
             // them for its next frame, and the next start.
             case GameSetting::TrainingItem:
@@ -4140,9 +4195,33 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 flagAtlas=aurora_imgui_add_texture(std::uint32_t(atlas.width),std::uint32_t(atlas.height),atlas.rgba.data());
             return flagAtlas;
         };
+        // The ranks' atlas (assets/ranks/ranks.png), made the first time
+        // the player's profile shows a rank.
+        ImTextureID rankAtlas{};
+        bool rankAtlasMade=false;
+        auto rankAtlasTexture=[&]()->ImTextureID {
+            if(rankAtlasMade) return rankAtlas;
+            rankAtlasMade=true;
+            const auto path=mscharged::PathUtf8(executableDirectory/"assets"/"ranks"/"ranks.png");
+            SDL_Surface* png=SDL_LoadPNG(path.c_str());
+            SDL_Surface* rgba=png ? SDL_ConvertSurface(png,SDL_PIXELFORMAT_RGBA32) : nullptr;
+            if(png) SDL_DestroySurface(png);
+            if(rgba && rgba->w>0 && rgba->h>0) {
+                std::vector<unsigned char> pixels(std::size_t(rgba->w)*std::size_t(rgba->h)*4);
+                for(int row=0;row<rgba->h;++row)
+                    std::memcpy(pixels.data()+std::size_t(row)*std::size_t(rgba->w)*4,
+                                static_cast<const unsigned char*>(rgba->pixels)+std::size_t(row)*std::size_t(rgba->pitch),
+                                std::size_t(rgba->w)*4);
+                rankAtlas=aurora_imgui_add_texture(std::uint32_t(rgba->w),std::uint32_t(rgba->h),pixels.data());
+            } else
+                mscharged::platform::SessionLogLine("Menus: no rank icons ("+path+" cannot be read): "+SDL_GetError());
+            if(rgba) SDL_DestroySurface(rgba);
+            return rankAtlas;
+        };
         auto overlayImage=[&](const std::string& key)->ImTextureID {
             if(key=="mii:own") return ownMiiTexture;
             if(key==mscharged::overlay::kFlagAtlas) return flagAtlasTexture();
+            if(key==mscharged::overlay::kRankAtlas) return rankAtlasTexture();
             if(key.rfind("miidata:",0)==0) return ImTextureID(miiHeads.Head(key));
             return overlayPictures.Images()(key);
         };
@@ -4163,7 +4242,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // fetched; `find`: FIND A PLAYER looks for players by that part of a
         // name (empty: it doesn't).
         auto buildOverlayModel=[&](mscharged::overlay::GameOverlayModel& model,bool leaderboard,bool online=true,
-                                   bool settings=true,bool stats=false,const std::string& find={}) {
+                                   bool settings=true,bool stats=false,const std::string& find={},
+                                   bool titles=false) {
             namespace ov=mscharged::overlay;
             // Competitive play that started after the overlay: its data from now on.
             if(!panelFeed && competitive && !panelFeedLate) {
@@ -4326,9 +4406,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // The player's records, for their profile.
                 model.online.stats=snapshot.stats;
                 model.online.stats_missing=snapshot.stats_missing;
+                // The titles to pick, for TITLE.
+                model.online.titles=snapshot.titles;
+                model.online.titles_error=snapshot.titles_error;
+                model.online.title_picking=snapshot.title_picking;
             }
             if(panelFeed) panelFeed->WantLeaderboard(leaderboard || gameLadder.shown);
             if(panelFeed) panelFeed->WantStats(stats);
+            if(panelFeed) panelFeed->WantTitles(titles);
             if(panelFeed) panelFeed->FindPlayers(online ? find : std::string());
             if(ownMiiFace.valid() && ownMiiFace.wait_for(std::chrono::seconds(0))==std::future_status::ready)
                 if(const auto face=ownMiiFace.get())
@@ -4415,6 +4500,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(online.remove_friend) panelFeed->RemoveFriend(*online.remove_friend);
                 if(online.add_mii_friend) panelFeed->AddMiiFriend(*online.add_mii_friend);
                 if(online.remove_mii_friend) panelFeed->RemoveMiiFriend(*online.remove_mii_friend);
+                // The pick's Discord token comes from the link the launcher
+                // keeps (closed while the game runs).
+                if(online.pick_title)
+                    panelFeed->PickTitle(*online.pick_title,mscharged::platform::DiscordLinkFile(
+                        mscharged::DataFolder(executableDirectory),launch.config.path));
                 if(online.ready && !locked) panelFeed->ReadyToPlay(set,true);
                 // The set's Withdraw of what the player waits for: its cancel.
                 if(online.cancel) {
@@ -4597,7 +4687,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::runtime::HostMenus::Host menusHost;
             menusHost.model=[&](mscharged::ui::PageModel& model,const mscharged::runtime::HostMenus::ModelNeeds& needs) {
                 buildOverlayModel(model.overlay,needs.leaderboard,needs.online,needs.settings,needs.stats,
-                                  needs.find_players);
+                                  needs.find_players,needs.titles);
                 if(menuSamples.online) SampleOnline(model.overlay,menuSamples.variant);
                 if(menuSamples.bluetooth && needs.settings) {
                     auto& settings=model.overlay.settings;

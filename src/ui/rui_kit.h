@@ -77,14 +77,19 @@ struct Area
     float x0, x1, top, bottom;
 };
 
+class TextGlows;
+
 // Design pixels on the screen: `s` screen pixels each, from `c` (the TV's
-// middle), y down; colours faded by `fade` (0..1).
+// middle), y down; colours faded by `fade` (0..1); texts' glows as
+// mariostrikers.gg's titles' through `glows` (the host's), or without it
+// rings of the text.
 struct Painter
 {
     ImDrawList* draw = nullptr;
     float s = 1.0f;
     ImVec2 c{0, 0};
     float fade = 1.0f;
+    TextGlows* glows = nullptr;
 
     ImVec2 At(float x, float y) const;
     ImU32 Col(int r, int g, int b, int a = 255) const;
@@ -99,13 +104,13 @@ struct Painter
               float align = 0.5f) const;
     float TextWidth(ImFont* font, float size, const char* text) const; // in design pixels
     // Text wrapped at `width` design pixels from (x, y) down; its height.
-    // With a `glow` (its alpha not 0) the text glows in it instead of
-    // casting its shadow.
+    // With a `glow` (its alpha not 0) the text glows in it (a Gaussian blur,
+    // as mariostrikers.gg's titles) instead of casting its shadow.
     float Wrapped(ImFont* font, float size, float x, float y, float width, const char* text, ImU32 fill,
                   ImU32 glow = 0) const;
     // The height Wrapped gives that text (`none` without a font).
     float WrappedHeight(ImFont* font, float size, float width, const char* text, float none = 0.0f) const;
-    Painter Faded(float alpha) const { return {draw, s, c, fade * alpha}; }
+    Painter Faded(float alpha) const { return {draw, s, c, fade * alpha, glows}; }
     // The point of the screen `screen` in design pixels.
     ImVec2 ToDesign(ImVec2 screen) const { return {(screen.x - c.x) / s, (screen.y - c.y) / s}; }
 };
@@ -339,12 +344,37 @@ public:
         std::uint32_t colour = 0;
         std::optional<std::uint32_t> glow;
     };
+    // The player's rank of the season on mariostrikers.gg, as the site's
+    // profile card shows it: a box at the card's right (1V1, the rank's
+    // icon, its name or the placement matches played, the ELO) and, for the
+    // player's own, a strip under it with the season reward level: its
+    // label, then at the right the level's icon, name and count.
+    struct CardRank
+    {
+        std::string rank; // in capitals; "0/5 MATCHES PLAYED" while unranked
+        std::string elo;  // empty for none
+        // The ranks' atlas (0: none), and the rank's cell there
+        // (overlay::RankCell; -1: no icon).
+        ImTextureID icon = 0;
+        int cell = -1;
+        std::string one_v_one;
+        std::string season; // its label; empty: no strip (another player's card)
+        // The level: its name ("DIAMOND"), its count ("5/5 WINS", "0/5
+        // MATCHES PLAYED") and its icon's cell in the ranks' atlas.
+        std::string season_name, season_count;
+        int season_cell = -1;
+    };
     // A card at the top of a page: a big picture, a small orange line, the
     // title, and lines under it (`look` one of them); with `won`/`lost` of
-    // `games` (best of) the series as pips. Not lit.
+    // `games` (best of) the series as pips; with `rank` the player's rank.
+    // Not lit.
     void Card(const Person* person, const char* kicker, const char* title, const std::vector<std::string>& lines,
               Tone tone = Tone::Neutral, int games = 0, int won = 0, int lost = 0,
-              const std::optional<LineLook>& look = std::nullopt);
+              const std::optional<LineLook>& look = std::nullopt, const CardRank* rank = nullptr);
+    // A plate whose label is a title in its look on mariostrikers.gg (its
+    // colour 0xRRGGBB, its glow), `value` at its right end: true when pressed.
+    bool TitlePlate(const char* label, std::uint32_t colour, std::optional<std::uint32_t> glow, bool enabled,
+                    const char* value);
     // A bracket (LayOutBracket): the winners' section under `winners`, the
     // losers' under `losers`, wider than the screen scrolled sideways by left
     // and right, its arrow buttons or the hand's drag; the player's set

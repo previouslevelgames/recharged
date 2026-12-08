@@ -1,6 +1,7 @@
 #include "launcher/competitive_service.h"
 
 #include "bootstrap/texts.h"
+#include "overlay/ranks.h"
 #include "platform/http_client.h"
 #include "platform/session_log.h"
 
@@ -770,6 +771,68 @@ void CompetitiveService::ChooseCountry(std::string choice)
             status.player.country = answer.country;
             status.player.country_detected = answer.country_detected;
             status.player.country_choice = answer.country_choice;
+        });
+    }, true);
+}
+
+void CompetitiveService::LoadTitles()
+{
+    Change([](Status& status) {
+        status.titles_loading = true;
+        status.title_error.clear();
+    });
+    Post([this](ProfileService& api) {
+        std::optional<platform::MarioStrikersTitles> titles;
+        std::string error;
+        try
+        {
+            titles = api.Titles();
+        }
+        catch (const std::exception& e)
+        {
+            error = overlay::TitleErrorText(platform::TitleErrorCode(e));
+        }
+        Change([&](Status& status) {
+            status.titles_loading = false;
+            if (titles) status.titles = std::move(titles);
+            status.title_error = error;
+            ++status.titles_serial;
+        });
+    }, false);
+}
+
+void CompetitiveService::PickTitle(std::string code)
+{
+    Change([](Status& status) {
+        status.title_picking = true;
+        status.title_error.clear();
+    });
+    Post([this, code](ProfileService& api) {
+        std::optional<platform::MarioStrikersStanding> standing;
+        std::string error;
+        try
+        {
+            // The pick acts for the Discord account of the token.
+            standing = platform::PickTitleLinked(api, discord_link_file_, code);
+        }
+        catch (const std::exception& e)
+        {
+            error = overlay::TitleErrorText(platform::TitleErrorCode(e));
+        }
+        if (error.empty()) platform::SessionLogLine("Online: the player picked a title on mariostrikers.gg");
+        else platform::SessionLogLine("Online: the title pick failed: " + error);
+        Change([&](Status& status) {
+            status.title_picking = false;
+            status.title_error = error;
+            if (error.empty())
+            {
+                // The new title shows at once; the rank stays as it was.
+                auto& shown = status.player.mariostrikers;
+                shown.title = standing ? standing->title : std::string();
+                shown.title_style = standing ? standing->title_style : std::string();
+                if (status.titles) status.titles->selected = code;
+            }
+            ++status.titles_serial;
         });
     }, true);
 }

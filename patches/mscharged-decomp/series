@@ -561,4 +561,5 @@
 0763-native-dwc-sb-command-identifier.patch
 0764-native-msl-varargs-cursor-aarch64.patch
 0765-original-trophy-room-tournament-trophy.patch
+0766-native-rfl-store-data-byte-order.patch
 0767-convert-native-timer-ticks-like-mwcc.patch

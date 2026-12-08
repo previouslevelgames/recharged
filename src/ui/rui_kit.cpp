@@ -1,6 +1,8 @@
 #include "ui/rui_kit.h"
 
 #include "bootstrap/texts.h"
+#include "overlay/ranks.h"
+#include "ui/text_glow.h"
 #include "imgui_internal.h"
 #include "overlay/flags.h"
 
@@ -136,18 +138,10 @@ float Painter::Wrapped(ImFont* font, float size, float x, float y, float width, 
     if (!font || !text || !*text) return 0.0f;
     const float pixels = size * s;
     const ImVec2 at = At(x, y);
-    if (const ImU32 alpha = glow >> IM_COL32_A_SHIFT; alpha != 0)
+    if (glow >> IM_COL32_A_SHIFT)
     {
-        // The glow: the text about itself in two rings, the outer one fainter
-        // (the site's blur of a few pixels).
-        const ImU32 colour = glow & ~IM_COL32_A_MASK;
-        for (const auto& [radius, part] : {std::pair{1.2f, 0.55f}, std::pair{2.6f, 0.22f}})
-            for (int n = 0; n < 8; ++n)
-            {
-                const float angle = float(n) * 0.7853982f, o = radius * s;
-                draw->AddText(font, pixels, {at.x + std::cos(angle) * o, at.y + std::sin(angle) * o},
-                              colour | (ImU32(float(alpha) * part) << IM_COL32_A_SHIFT), text, nullptr, width * s);
-            }
+        if (glows) glows->Draw(draw, font, pixels, at, width * s, text, glow);
+        else DrawRingGlow(draw, font, pixels, at, width * s, text, glow);
     }
     else
         draw->AddText(font, pixels, {at.x + 1.0f, at.y + 1.0f}, IM_COL32(0, 0, 0, (fill >> IM_COL32_A_SHIFT) * 2 / 3),
@@ -852,6 +846,28 @@ bool List::Plate(const char* label, const char* about, bool enabled, const char*
     return enabled && Pressed(slot, false);
 }
 
+bool List::TitlePlate(const char* label, std::uint32_t colour, std::optional<std::uint32_t> glow, bool enabled,
+                      const char* value)
+{
+    Slot slot = Place(64.0f, enabled);
+    if (enabled) LightUnderPointer(slot);
+    const bool lit = enabled && slot.lit;
+    const Painter& p = enabled ? p_ : p_.Faded(0.45f);
+    Bar(p, rows_.x0, slot.top, rows_.x1, slot.bottom, lit, lit);
+    const auto col = [&](std::uint32_t rgb) {
+        return p.Col(int(rgb >> 16 & 0xFF), int(rgb >> 8 & 0xFF), int(rgb & 0xFF));
+    };
+    // The title as the card shows it: its colour, its glow.
+    const float mid = (slot.top + slot.bottom) * 0.5f, size = kRowSize * 0.9f;
+    const float width = rows_.x1 - rows_.x0 - 260.0f;
+    const float height = p.WrappedHeight(fonts_.row, size, width, label);
+    p.Wrapped(fonts_.row, size, rows_.x0 + 32.0f, mid - height * 0.5f, width, label, col(colour), glow ? col(*glow) : 0);
+    if (value && *value)
+        p.Text(fonts_.small, kSmallSize * 0.92f, rows_.x1 - 30.0f, mid, value, Orange(p), p.Col(4, 12, 16, 220), 1.5f,
+               1.0f);
+    return enabled && Pressed(slot, false);
+}
+
 bool List::Row(const char* label, const char* value, const char* about)
 {
     const Slot slot = ValueRow(label, about);
@@ -1339,11 +1355,13 @@ void List::Gauges(const std::vector<Gauge>& gauges)
 }
 
 void List::Card(const Person* person, const char* kicker, const char* title, const std::vector<std::string>& lines,
-                Tone tone, int games, int won, int lost, const std::optional<LineLook>& look)
+                Tone tone, int games, int won, int lost, const std::optional<LineLook>& look, const CardRank* rank)
 {
-    // Its text beside the picture (and before the score), lines wrapped.
+    // Its text beside the picture (and before the score or the rank's box),
+    // lines wrapped.
+    constexpr float kRankBox = 250.0f, kStrip = 72.0f;
     const float textX = person ? rows_.x0 + 162.0f : rows_.x0 + 26.0f;
-    const float textRight = rows_.x1 - (games > 0 ? 200.0f : 26.0f);
+    const float textRight = rows_.x1 - (games > 0 ? 200.0f : rank ? kRankBox + 40.0f : 26.0f);
     const float wrap = std::max(120.0f, textRight - textX), lineSize = kSmallSize * 0.95f;
     std::vector<float> heights;
     float linesHeight = 0.0f;
@@ -1353,14 +1371,65 @@ void List::Card(const Person* person, const char* kicker, const char* title, con
         linesHeight += heights.back() + 4.0f;
     }
     const float heading = (kicker && *kicker ? 40.0f : 0.0f) + (title && *title ? 44.0f : 0.0f);
-    const float height = std::max(person ? 136.0f : 0.0f, 24.0f + heading + linesHeight + 12.0f);
-    const Slot slot = Place(height, false);
+    const float content = 24.0f + heading + linesHeight + 12.0f;
+    const float height = std::max(rank ? 176.0f : person ? 136.0f : 0.0f, content);
+    const bool strip = rank && !rank->season.empty();
+    const Slot slot = Place(height + (strip ? kStrip : 0.0f), false);
     const float x0 = rows_.x0, x1 = rows_.x1, top = slot.top;
     // As the rows' bars, a little lighter, the game's orange along its top.
     p_.Gradient(x0, top, x1, slot.bottom, p_.Col(30, 40, 46, 225), p_.Col(10, 14, 16, 225));
     p_.Rect(x0, top, x1, top + 4, Orange(p_, 200));
     if (person) DrawPerson(p_, fonts_.plate, x0 + 82.0f, top + height * 0.5f, 52.0f, *person);
-    float y = top + 30.0f;
+    if (rank)
+    {
+        const ImU32 season = p_.Col(249, 200, 160), edge = p_.Col(6, 6, 6), white = p_.Col(240, 242, 244);
+        // A cell of the ranks' atlas in a `side` square about (cx, cy).
+        const auto icon = [&](int cell, float cx, float cy, float side) {
+            if (!rank->icon || cell < 0) return;
+            const overlay::RankUv uv = overlay::RankCellUv(cell);
+            p_.draw->AddImage(rank->icon, p_.At(cx - side * 0.5f, cy - side * 0.5f),
+                              p_.At(cx + side * 0.5f, cy + side * 0.5f), {uv.u0, uv.v0}, {uv.u1, uv.v1},
+                              p_.Col(255, 255, 255));
+        };
+        // The box: 1V1 and the icon above, the rank and the ELO below.
+        // Its height is always the same (the shortest card's), in the
+        // middle of a taller one: the rank stays beside the icon.
+        const float boxHeight = 140.0f, by0 = top + 20.0f + (height - 36.0f - boxHeight) * 0.5f;
+        const float bx0 = x1 - 20.0f - kRankBox, bx1 = x1 - 20.0f, by1 = by0 + boxHeight;
+        p_.Rect(bx0, by0, bx1, by1, p_.Col(4, 8, 10, 170), 10.0f);
+        p_.Frame(bx0, by0, bx1, by1, p_.Col(60, 74, 82, 200), 10.0f, 2.0f);
+        p_.Text(fonts_.plate, kPlateSize * 0.6f, bx0 + 20.0f, by0 + 30.0f, rank->one_v_one.c_str(), season, edge, 2.0f,
+                0.0f);
+        icon(rank->cell, bx1 - 52.0f, by0 + 44.0f, 70.0f);
+        // The rank (or the placement matches) beside the icon, shrunk to fit
+        // there.
+        const float room = kRankBox - 20.0f - 87.0f - 12.0f;
+        const float full = p_.TextWidth(fonts_.small, kSmallSize * 0.9f, rank->rank.c_str());
+        const float size = full > room ? kSmallSize * 0.9f * room / full : kSmallSize * 0.9f;
+        p_.Text(fonts_.small, size, bx0 + 20.0f, by1 - 58.0f, rank->rank.c_str(), white, edge, 2.0f, 0.0f);
+        if (!rank->elo.empty())
+            p_.Text(fonts_.small, kSmallSize * 0.9f, bx0 + 20.0f, by1 - 24.0f, rank->elo.c_str(), white, edge, 2.0f,
+                    0.0f);
+        // The strip: the season reward level's label, then at the right
+        // the level's icon, its name and its count.
+        if (strip)
+        {
+            const float sy0 = top + height, sy1 = slot.bottom - 14.0f, mid = (sy0 + sy1) * 0.5f;
+            const float textSize = kSmallSize * 0.85f;
+            p_.Rect(x0 + 20.0f, sy0, x1 - 20.0f, sy1, p_.Col(4, 8, 10, 170), 8.0f);
+            p_.Text(fonts_.small, textSize, x0 + 40.0f, mid, rank->season.c_str(), season, edge, 2.0f, 0.0f);
+            float right = x1 - 40.0f;
+            p_.Text(fonts_.small, textSize, right, mid, rank->season_count.c_str(), white, edge, 2.0f, 1.0f);
+            right -= p_.TextWidth(fonts_.small, textSize, rank->season_count.c_str()) + 16.0f;
+            p_.Text(fonts_.small, textSize, right, mid, rank->season_name.c_str(), p_.Col(190, 198, 204), edge, 2.0f,
+                    1.0f);
+            right -= p_.TextWidth(fonts_.small, textSize, rank->season_name.c_str()) + 12.0f;
+            icon(rank->season_cell, right - 20.0f, mid, 40.0f);
+        }
+    }
+    // A card with the rank's box is taller than its text: the text in the
+    // middle of it, as a fuller card's.
+    float y = top + 30.0f + (rank ? (height - content) * 0.5f : 0.0f);
     if (kicker && *kicker)
     {
         p_.Text(fonts_.small, kSmallSize, textX, y, kicker, Orange(p_), p_.Col(4, 12, 16, 220), 2.0f, 0.0f);
