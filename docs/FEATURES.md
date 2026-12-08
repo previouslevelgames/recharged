@@ -41,7 +41,9 @@ come from the reconstructed source, unchanged.
   On the game's friend code screen the number keys type a code, Ctrl+V
   (Cmd+V on a Mac) pastes one, spaces and dashes included, Backspace removes
   the last digit and Delete clears the code.
-- **Gamepads**: Xbox, PlayStation, Switch Pro, GameCube (USB adapter) and
+- **Gamepads**: Xbox, PlayStation, Switch Pro, GameCube (USB adapter in PC
+  mode, or in Wii U mode on Linux and Windows:
+  [GameCube controller adapters](SETTINGS.md#gamecube-controller-adapters)) and
   other standard controllers stand in for the Wii Remote with Nunchuk the game
   is played with, with rumble (its strength can be set). A stick moves the
   pointer, or the gyro of a controller that has one (PlayStation,

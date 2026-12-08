@@ -57,6 +57,14 @@
       "no_remote": "No Wii Remote",
       "looking": "Looking for Wii Remotes...",
       "no_remote_hint": "Pair one over Bluetooth, or use a Mayflash DolphinBar in mode 4.",
+      "gamecube_adapter": "GameCube adapter",
+      "gamecube_adapter_tooltip": "A GameCube controller adapter in Wii U mode: each controller in it plays as a gamepad.",
+      "gamecube_no_access": "GameCube adapter without access",
+      "gamecube_no_access_tooltip": "A GameCube controller adapter in Wii U mode is plugged in, but this user can't open it.",
+      "gamecube_driver": "GameCube adapter needs WinUSB",
+      "gamecube_driver_tooltip": "A GameCube controller adapter in Wii U mode is plugged in, but Windows gave it a driver Recharged can't use.",
+      "gamecube_pc_mode": "GameCube adapter: use PC mode",
+      "gamecube_pc_mode_tooltip": "This build can't use adapters in Wii U mode. Switch the adapter to PC mode, if it has such a switch.",
       "player": "Player {{number}}",
       "keyboard": "Keyboard & mouse",
       "off": "Off",
@@ -74,6 +82,14 @@
         "copy_commands": "Copy commands",
         "copied": "Udev rule commands copied to the clipboard.",
         "in_use": "A Wii Remote is connected, but it could not be opened. Close other programs that use it (Dolphin, Steam), then turn the remote off and on."
+      },
+      "gamecube_access": {
+        "name": "GameCube adapter access",
+        "udev": "A GameCube controller adapter in Wii U mode is plugged in, but this user can't open it. Install the udev rule (copy the commands, run them in a terminal), then plug the adapter in again.",
+        "copied": "Udev rule commands copied to the clipboard.",
+        "driver_name": "GameCube adapter driver",
+        "driver": "Install the WinUSB driver for the adapter with Zadig: in its Options menu pick List All Devices, choose WUP-028, select WinUSB and press Replace Driver. Then plug the adapter in again. Dolphin uses the same driver.",
+        "open_zadig": "Open Zadig's website"
       }
     },
     "remote": {

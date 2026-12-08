@@ -3,6 +3,7 @@
 #include "platform/screenshot_hotkey.h"
 #endif
 #include "platform/alarms.h"
+#include "platform/gamecube_adapter.h"
 #include "platform/hotkey_filter.h"
 #include "platform/interrupts.h"
 #include "platform/stm_device.h"
@@ -402,6 +403,12 @@ void InitializeNativeHardwareInput(SDL_Window* window, WpadSDLSettings settings,
     // so one switched on later still plays.
     const bool remotes_play = !players.fixed || players.free_join || !hid.channels.empty();
     if (settings.physical_wii_remotes && remotes_play) InitializeWiimoteHid(hid);
+    // A GameCube adapter in Wii U mode plays only when SDL can open it through
+    // libusb: the log says whether it can (gamecube_adapter.h).
+    if (const auto adapters = mscharged::platform::DescribeGameCubeAdapters(
+                mscharged::platform::ProbeGameCubeAdapters());
+            !adapters.empty())
+        SDL_Log("%s", adapters.c_str());
     if (players.fixed) {
         // Controllers that are not connected keep the next players and join
         // when they connect (start_players.h); while none is there keyboard &

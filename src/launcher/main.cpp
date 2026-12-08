@@ -78,6 +78,7 @@
 #include "platform/key_bindings.h"
 #include "platform/launcher_reopen.h"
 #include "platform/live_watch.h"
+#include "platform/gamecube_adapter.h"
 #include "platform/wiimote_bluetooth.h"
 #include "platform/wiimote_hid.h"
 #ifdef MSCHARGED_HAS_GAME_STARTUP
@@ -4450,6 +4451,7 @@ private:
         // Which Wii Remotes answer: for the Players card, and for the Play
         // page when a player uses a remote.
         if (page_ == PageControls || (page_ == PagePlay && RemotePlayer())) PollWiimotes();
+        if (page_ == PageControls) PollGameCubeAdapters();
         // The Play page has the bottom bar only for unsaved changes or a problem.
         const bool bar_shown = page_ != PagePlay || dirty_ || !config_ok_ || notice_kind_ == NoticeKind::Warning
             || notice_kind_ == NoticeKind::Error;
@@ -10739,6 +10741,16 @@ private:
         }
     }
 
+    // GameCube adapters in Wii U mode, for the Players card: a look at the USB
+    // devices every 2 s (gamecube_adapter.h).
+    void PollGameCubeAdapters()
+    {
+        const Uint64 now = SDL_GetTicksNS();
+        if (now < gc_next_probe_ns_) return;
+        gc_next_probe_ns_ = now + 2000000000ull;
+        gc_adapters_ = platform::ProbeGameCubeAdapters();
+    }
+
     // A remote that is still listed but missed one status answer keeps its
     // last state, so a flaky Bluetooth link does not flip the Players card.
     // It is gone once its device disappears or it misses twice in a row.
@@ -10932,17 +10944,47 @@ private:
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", texts::T("settings.controls.players.no_access_tooltip"));
         }
+        const auto& adapters = gc_adapters_;
+        const bool adapter = !adapters.adapters.empty();
         if (!chip)
         {
             Chip(wii_known_ ? texts::T("settings.controls.players.no_remote")
                             : texts::T("settings.controls.players.looking"),
                  color::muted, wii_known_ ? Icon::Info : Icon::None);
-            if (wii_known_)
+            chip = true;
+            // With a GameCube adapter's chip on the line the hint stays out.
+            if (wii_known_ && !adapter)
             {
                 ImGui::SameLine(0, Dp(10));
                 ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Dp(5));
                 TextColored(CurrentFonts().caption, color::muted, texts::T("settings.controls.players.no_remote_hint"));
             }
+        }
+        // GameCube adapters in Wii U mode: fine, blocked (no access on Linux,
+        // a driver libusb cannot use on Windows) or not usable by this build.
+        if (adapter)
+        {
+            next_chip();
+            const bool fine = !adapters.library.empty() && !adapters.Blocked();
+            const char* label = texts::T("settings.controls.players.gamecube_adapter");
+            const char* tooltip = texts::T("settings.controls.players.gamecube_adapter_tooltip");
+            if (adapters.library.empty())
+            {
+                label = texts::T("settings.controls.players.gamecube_pc_mode");
+                tooltip = texts::T("settings.controls.players.gamecube_pc_mode_tooltip");
+            }
+            else if (!fine)
+            {
+#if defined(_WIN32)
+                label = texts::T("settings.controls.players.gamecube_driver");
+                tooltip = texts::T("settings.controls.players.gamecube_driver_tooltip");
+#else
+                label = texts::T("settings.controls.players.gamecube_no_access");
+                tooltip = texts::T("settings.controls.players.gamecube_no_access_tooltip");
+#endif
+            }
+            Chip(label, fine ? color::success : color::warning, fine ? Icon::Check : Icon::Warning);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tooltip);
         }
 
         const auto name = [&](const std::string& device) {
@@ -11091,6 +11133,26 @@ private:
 #else
             Row(texts::T("settings.controls.players.access.name"), texts::T("settings.controls.players.access.in_use"));
             ImGui::Dummy({0, 0});
+#endif
+            EndRows();
+        }
+        if (!gc_adapters_.library.empty() && gc_adapters_.Blocked() && BeginRows("##gamecube_access_rows"))
+        {
+#if defined(_WIN32)
+            Row(texts::T("settings.controls.players.gamecube_access.driver_name"),
+                texts::T("settings.controls.players.gamecube_access.driver"));
+            if (SecondaryButton("##open_zadig", texts::T("settings.controls.players.gamecube_access.open_zadig"),
+                                {ImGui::GetContentRegionAvail().x, Dp(36)}, true, Icon::Link))
+                SDL_OpenURL("https://zadig.akeo.ie/");
+#else
+            Row(texts::T("settings.controls.players.gamecube_access.name"),
+                texts::T("settings.controls.players.gamecube_access.udev"));
+            if (SecondaryButton("##copy_gamecube_udev", texts::T("settings.controls.players.access.copy_commands"),
+                                {ImGui::GetContentRegionAvail().x, Dp(36)}, true, Icon::Copy))
+            {
+                if (SDL_SetClipboardText(platform::kGameCubeAdapterUdevCommands))
+                    Notice(texts::T("settings.controls.players.gamecube_access.copied"), NoticeKind::Success);
+            }
 #endif
             EndRows();
         }
@@ -15185,6 +15247,8 @@ private:
     bool gyro_preview_recenter_held_ = false, gyro_preview_drawn_ = false;
     bool wii_known_ = false;
     Uint64 wii_next_probe_ns_ = 0;
+    platform::GameCubeAdapterState gc_adapters_; // GameCube adapters in Wii U mode
+    Uint64 gc_next_probe_ns_ = 0;
     float header_width_ = 1920;
     float header_height_ = 620;
     SDL_FRect hero_{};

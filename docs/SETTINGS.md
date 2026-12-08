@@ -482,6 +482,44 @@ For diagnosis, the game's **Settings → Advanced → Verbose console** (or `REC
 logs every step of the Remote setup, including the devices the launcher sees
 and how each Remote answers.
 
+## GameCube controller adapters
+
+GameCube controllers play through a USB adapter, as gamepads with the GameCube
+layout of the gamepad profiles.
+
+- **PC mode** (third-party adapters such as Mayflash's, with a mode switch):
+  the adapter is four ordinary gamepads, on every system. An empty port counts
+  as a gamepad once a button is pressed on it.
+- **Wii U mode** (Nintendo's Wii U GameCube Controller Adapter, or a
+  third-party adapter switched to Wii U): each controller plugged into it is a
+  gamepad of its own, with rumble while the adapter's second USB plug (the
+  black one) is connected too. On Linux and Windows; on macOS use PC mode.
+
+The launcher's **Controls** page shows a plugged-in adapter in Wii U mode, and
+the log (`logs/recharged.log`) says at each start whether the game could open
+it (`GameCube adapter (Wii U mode): ...`). Only one program can use the adapter
+at a time: close Dolphin while playing.
+
+**Linux.** Your user needs access to the adapter. Steam installs the right
+udev rule; without it the Controls page shows *GameCube adapter without
+access* and copies these commands. Run them once, then plug the adapter in
+again:
+
+```sh
+sudo tee /etc/udev/rules.d/60-recharged-gamecube-adapter.rules >/dev/null <<'EOF'
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTRS{idVendor}=="057e", ATTRS{idProduct}=="0337", TAG+="uaccess"
+EOF
+sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=usb
+```
+
+**Windows.** Windows gives the adapter a driver the game cannot use; the
+Controls page then shows *GameCube adapter needs WinUSB*. Install the WinUSB
+driver for it once with [Zadig](https://zadig.akeo.ie/): in its *Options* menu
+pick *List All Devices*, choose **WUP-028**, select **WinUSB** and press
+**Replace Driver**, then plug the adapter in again. Dolphin uses the same
+driver, so an adapter set up for Dolphin works as it is. The game ships
+`libusb-1.0.dll` for it.
+
 ## Saves
 
 The game keeps its Wii saves (`Strikers2` and `banner.bin`) in `data/nand` in
