@@ -1,0 +1,582 @@
+{
+  "update": {
+    "megabytes": "{{size}} MB",
+    "checked_at": "Geprüft um {{time}}.",
+    "installing": "Wird installiert...",
+    "restarting": "Wird neu gestartet...",
+    "pill": {
+      "check_again": "Klicken, um erneut zu prüfen.",
+      "check": "Nach Updates suchen",
+      "check_about": "Sucht auf GitHub nach einer neueren Version.",
+      "checking": "Suche nach Updates...",
+      "test_build_available": "Testversion verfügbar",
+      "choose_test_build": "Testversion auswählen",
+      "test_builds_published_one": "Eine Testversion ist veröffentlicht.",
+      "test_builds_published_other": "{{count}} Testversionen sind veröffentlicht, eine für jede Änderung, die getestet wird.",
+      "choose_which": "Klicken, um auszuwählen, welcher du folgen willst.",
+      "no_test_builds": "Keine Testversionen",
+      "no_test_builds_about": "Gerade ist keine Testversion veröffentlicht. Testversionen gibt es, solange Pull Requests offen sind.",
+      "up_to_date": "Aktuell",
+      "no_newer_release_or_test": "Es gibt kein neueres Release und keine neuere Testversion als diese Version.",
+      "no_newer_release": "Es gibt kein neueres Release als diese Version.",
+      "check_failed": "Suche nach Updates fehlgeschlagen",
+      "new_test_build": "Neue Testversion",
+      "version_available": "Version {{version}} verfügbar",
+      "update_about": "Neuerungen ansehen und aktualisieren.",
+      "test_build_about": "Ansehen, was sie ändert, und wechseln.",
+      "back_to_release": "Zurück zu Release {{version}}",
+      "back_to_release_about": "Ersetzt diese Testversion durch das offizielle Release.",
+      "downloading": "Download {{percent}} %",
+      "downloading_about": "Klicken, um den Fortschritt zu sehen.",
+      "failed": "Update fehlgeschlagen"
+    },
+    "channel": {
+      "release": "Release",
+      "test": "Test",
+      "hidden_shown": "Versteckte Testversionen werden angezeigt, bis der Launcher geschlossen wird.",
+      "hidden_hidden": "Versteckte Testversionen sind wieder ausgeblendet.",
+      "about_with_menu": "Release: offizielle Releases.\nTest: Testversionen von Änderungen, bevor sie veröffentlicht werden; klicke erneut auf Test, um eine auszuwählen.\nOhne Nachfrage wird nichts installiert.",
+      "about": "Release: offizielle Releases.\nTest: auch die Testversionen von Pull Requests, um Änderungen vor dem Release auszuprobieren.\nOhne Nachfrage wird nichts installiert.",
+      "no_test_build": "Gerade gibt es keine Testversion, zu der du wechseln kannst.",
+      "check_failed": "Suche nach Testversionen fehlgeschlagen: {{error}}"
+    },
+    "test_build_number": "Testversion #{{number}}",
+    "test_menu": {
+      "title": "TESTVERSIONEN",
+      "hidden": "versteckt",
+      "installed": "INSTALLIERT",
+      "update": "UPDATE",
+      "about": "Updates kommen von der Testversion, die du auswählst. Release bringt dich zurück zum offiziellen Release."
+    },
+    "summary": {
+      "not_checked": "Noch nicht geprüft.",
+      "checking": "Wird geprüft...",
+      "choose_test_build": "Testversionen sind verfügbar; wähle eine mit Test auf der Seite Spielen aus.",
+      "up_to_date": "Diese Version ist aktuell.",
+      "check_failed": "Prüfung fehlgeschlagen: {{error}}",
+      "new_test_build": "Eine neue Testversion ist verfügbar.",
+      "version_available": "Version {{version}} ist verfügbar.",
+      "test_build_available": "Eine Testversion ist verfügbar.",
+      "back_to_release": "Du kannst zu Release {{version}} zurückwechseln.",
+      "installing": "Ein Update wird installiert...",
+      "failed": "Das Update ist fehlgeschlagen: {{error}}"
+    },
+    "dialog": {
+      "pull_request": "Pull Request #{{number}}",
+      "version": "Version {{version}}",
+      "new_test_build": "NEUE TESTVERSION",
+      "update_available": "UPDATE VERFÜGBAR",
+      "install_test_build": "TESTVERSION INSTALLIEREN",
+      "install_release": "RELEASE INSTALLIEREN",
+      "release": "Release",
+      "local_build": "Lokale Version",
+      "replaces_test_build": "Damit wird Testversion #{{from}} durch Testversion #{{to}} ersetzt, deren Updates du dann bekommst. Test auf der Seite Spielen wechselt zwischen Testversionen, Release bringt dich zurück zum offiziellen Release.",
+      "about_test_builds": "Testversionen enthalten Änderungen, die noch nicht veröffentlicht sind, damit du sie früh ausprobieren kannst; sie können neue Probleme haben. Release auf der Seite Spielen bringt dich zurück.",
+      "replaces_with_release": "Damit wird deine Testversion durch das offizielle Release ersetzt: Noch nicht veröffentlichte Änderungen fallen weg. Deine Einstellungen und Spielstände bleiben erhalten.",
+      "cannot_update_itself": "Version {{version}} kann sich nicht selbst aktualisieren; neuere Versionen gibt es auf der Release-Seite zum Download.",
+      "pull_request_notes": "PULL REQUEST",
+      "release_notes": "RELEASE-NOTIZEN",
+      "no_notes": "Für diese Version wurden keine Notizen veröffentlicht.",
+      "downloading_of": "Download  ·  {{received}} von {{total}}",
+      "downloading": "Download  ·  {{received}}",
+      "percent": "{{percent}} %",
+      "download_instead": "{{reason}} Lade stattdessen das Paket herunter und entpacke es über diesen Ordner.",
+      "save_before_restart": "Deine geänderten Einstellungen speichern, bevor der Launcher neu startet?",
+      "discard_restart": "Verwerfen und neu starten",
+      "save_restart": "Speichern und neu starten",
+      "cancel_download": "Download abbrechen",
+      "view_on_github": "Auf GitHub ansehen",
+      "try_again": "Erneut versuchen",
+      "update_now": "Jetzt aktualisieren",
+      "switch_now": "Jetzt wechseln",
+      "download": "Herunterladen",
+      "later": "Später",
+      "update_now_about": "Lädt {{package}} herunter, ersetzt die Programmdateien und startet den Launcher neu.\nDeine Einstellungen, Spielstände und Logs bleiben erhalten.",
+      "the_package": "das Paket"
+    },
+    "replaced": {
+      "updated_to_release": "Von {{from}} auf Release {{to}} aktualisiert.",
+      "switched_to_release": "Von {{from}} zu Release {{to}} gewechselt.",
+      "updated_to_test_build": "Von {{from}} auf Testversion {{to}} aktualisiert.",
+      "switched_to_test_build": "Von {{from}} zu Testversion {{to}} gewechselt.",
+      "updated": "Von {{from}} auf {{to}} aktualisiert.",
+      "switched": "Von {{from}} zu {{to}} gewechselt."
+    },
+    "install": {
+      "not_from_package": "Diese Kopie wurde nicht aus einem Release-Paket entpackt und kann sich daher nicht selbst aktualisieren.",
+      "manifest_unreadable": "Die Dateiliste des Pakets kann nicht gelesen werden: {{error}}.",
+      "read_only": "Der Spielordner ist schreibgeschützt: {{path}}.",
+      "no_downloads": "Downloads sind hier nicht verfügbar: {{reason}}.",
+      "unsafe_path": "Unsicherer Pfad im Paket: {{path}}",
+      "cannot_move": "{{path}} kann nicht verschoben werden",
+      "cannot_move_exists": "{{path}} kann nicht verschoben werden: {{target}} existiert bereits",
+      "invalid_mode": "Ungültiger Dateimodus im Paketmanifest: {{mode}}",
+      "file_twice": "Das Paket enthält {{name}} doppelt",
+      "cannot_create": "{{path}} kann nicht erstellt werden",
+      "too_large": "Das Paket wird entpackt größer als 2 GB",
+      "cannot_write": "{{path}} kann nicht geschrieben werden",
+      "cannot_read": "{{path}} kann nicht gelesen werden",
+      "cannot_decompress": "Das Entpacken kann nicht gestartet werden",
+      "cannot_continue": "Das Entpacken kann nicht fortgesetzt werden",
+      "truncated": "Das Paket ist abgeschnitten",
+      "damaged_gzip": "Das Paket ist beschädigt (gzip)",
+      "damaged_tar": "Das Paket ist beschädigt (tar)",
+      "damaged_pax": "Das Paket ist beschädigt (pax)",
+      "damaged_zip": "Das Paket ist beschädigt (zip)",
+      "damaged_deflate": "Das Paket ist beschädigt (deflate): {{name}}",
+      "damaged_checksum": "Das Paket ist beschädigt (Prüfsumme): {{name}}",
+      "damaged_file": "Das Paket ist beschädigt: {{path}}",
+      "too_many_entries": "Das Paket hat zu viele Einträge",
+      "special_file": "Das Paket enthält eine Verknüpfung oder Spezialdatei: {{name}}",
+      "link": "Das Paket enthält eine Verknüpfung: {{name}}",
+      "zip64": "Nicht unterstütztes Zip-Paket (zip64 oder mehrteilig)",
+      "encrypted": "Das Paket ist verschlüsselt",
+      "compression": "Nicht unterstützte Komprimierung im Paket: {{name}}",
+      "layout": "Das Paket hat einen unerwarteten Aufbau",
+      "no_manifest": "Das Paket hat keine SOURCE-MANIFEST.json",
+      "incomplete": "Das Paket ist unvollständig: {{path}}",
+      "unlisted": "Das Paket enthält eine nicht aufgeführte Datei: {{path}}",
+      "other_package": "Der Download ist das Paket {{incoming}}; dieser Ordner enthält {{installed}}",
+      "folder_in_the_way": "Ein Ordner steht {{path}} im Weg",
+      "cannot_keep": "Die vorherige Datei {{path}} kann nicht behalten werden",
+      "unfinished": "Das Update wurde mittendrin abgebrochen ({{error}}). Starte Recharged erneut, um es abzuschließen.",
+      "no_package": "Dieses Release hat kein Paket für {{package}}.",
+      "no_checksum": "Das Release hat keine Prüfsumme für {{name}}.",
+      "download_failed": "Der Download ist mit Fehler {{status}} fehlgeschlagen.",
+      "download_incomplete": "Der Download ist unvollständig.",
+      "download_damaged": "Der Download ist beschädigt (die Prüfsumme stimmt nicht).",
+      "wrong_version": "Das Paket enthält Version {{version}}, nicht die angebotene.",
+      "finish_failed": "Das letzte Update konnte nicht abgeschlossen werden ({{error}}). Es wird beim nächsten Start erneut versucht; seine Dateien liegen in {{path}}.",
+      "manifest_format": "Unbekanntes Format des Paketmanifests in {{path}}",
+      "manifest_incomplete": "Unvollständiges Paketmanifest in {{path}}",
+      "manifest_file": "Ungültige Datei im Paketmanifest: {{path}}",
+      "manifest_entry": "Ungültiger Eintrag im Paketmanifest: {{path}}",
+      "unpack_folder_exists": "Der Entpack-Ordner existiert bereits: {{path}}",
+      "unknown_type": "Unbekannter Pakettyp: {{name}}"
+    },
+    "problem": {
+      "check_failed": "Suche nach Updates fehlgeschlagen",
+      "cancelled": "Das Update wurde abgebrochen",
+      "blocked": "Dieser Ordner kann sich nicht selbst aktualisieren",
+      "failed": "Das Update hat nicht funktioniert",
+      "online_off_check": "Online-Spiel ist aus, bis eine Prüfung gelingt.",
+      "online_off_update": "Online-Spiel ist aus, bis Recharged aktualisiert ist.",
+      "download_over": "Lade die neue Version herunter und entpacke sie über diesen Ordner; deine Einstellungen und Spielstände bleiben erhalten.",
+      "try_later": "Nutze Nach Updates suchen auf der Seite Spielen, um es erneut zu versuchen, oder starte den Launcher später neu: Er versucht es von selbst.",
+      "ok": "OK"
+    }
+  },
+  "notices": {
+    "settings_loaded": "Einstellungen geladen.",
+    "first_start": "Willkommen! Füge deinen Spielordner hinzu oder wähle dein Spielabbild aus, um loszulegen.",
+    "settings_saved": "Einstellungen gespeichert.",
+    "cannot_open_folder": "Der Ordner kann nicht geöffnet werden: {{error}}",
+    "set_mii_failed": "Dein Mii für Online-Sets konnte nicht erstellt werden: {{error}}"
+  },
+  "welcome": {
+    "overline": "WILLKOMMEN",
+    "title": "Willkommen bei Recharged",
+    "get_started": "Los geht's"
+  },
+  "image": {
+    "region_revision": "{{region}}, Revision {{revision}}",
+    "command_line": "Für diesen Start wird das Abbild aus der Befehlszeile (--disc) verwendet.",
+    "unplayable": "{{name}}: {{reason}}",
+    "unusable": "{{name}} kann nicht verwendet werden: {{error}}",
+    "folder_moved": "Sein Ordner ist jetzt dein Spielordner.",
+    "found_other": "Mario Strikers Charged gefunden unter {{path}}. {{reason}} Diese Version läuft mit {{releases}}.",
+    "found": "Dein Spiel wurde gefunden: {{name}}.",
+    "found_more": "Es gibt noch weitere; wähle auf der Seite Spiel ein anderes aus.",
+    "game_folder": "Dein Spielordner ist jetzt {{path}}.",
+    "chosen_from_folder": "Spielen startet {{name}} ({{release}}) aus deinem Spielordner.",
+    "none_in_folder": "In diesem Ordner ist kein spielbares Abbild von Mario Strikers Charged. Wähle einen anderen Ordner oder eine Datei aus.",
+    "filter_disc_images": "Wii-Disc-Abbilder (ISO / RVZ / WBFS)",
+    "filter_all_files": "Alle Dateien"
+  },
+  "devices": {
+    "unnamed_controller": "Controller",
+    "unnamed_display": "Bildschirm",
+    "primary_display": "Hauptbildschirm"
+  },
+  "graphics_card": {
+    "label": "Grafikkarte",
+    "about_windows": "Automatisch nimmt die schnellste. Eine abgeschaltete Karte (im Geräte-Manager oder durch den GPU-Modus eines Laptops) wird nicht aufgeführt. Gilt ab dem nächsten Spielstart.",
+    "about": "Automatisch nimmt die schnellste; aufgeführt werden Karten mit Vulkan-Treiber. Gilt ab dem nächsten Spielstart.",
+    "automatic": "Automatisch (schnellste)",
+    "not_found": "Nicht gefunden: {{card}}",
+    "looking": "Suche nach Grafikkarten..."
+  },
+  "play": {
+    "blocker": {
+      "no_game": "Diese Launcher-Version enthält das Spiel nicht. Baue das Release-Preset, um zu spielen.",
+      "updating": "Das Update wird abgeschlossen...",
+      "checking_updates": "Suche nach Updates...",
+      "installing_update": "Recharged wird aktualisiert...",
+      "settings_problem": "Behebe zuerst das unten angezeigte Problem mit der Einstellungsdatei.",
+      "searching": "Suche nach deinem Spielabbild...",
+      "checking": "Dein Spielabbild wird geprüft...",
+      "reading_folder": "Dein Spielordner wird gelesen...",
+      "choose_image": "Wähle dein Abbild von Mario Strikers Charged (ISO, RVZ oder WBFS) auf der Seite Spiel aus.",
+      "image_missing": "Dein Spielabbild fehlt. {{reason}}",
+      "check_image": "Prüfe dein Abbild auf der Seite Spiel.",
+      "aspect": "Setze [display] aspect in recharged.ini auf 16:9, 4:3 oder stretch.",
+      "game_running": "Recharged führt bereits ein Spiel aus diesem Ordner aus. Schließe es zuerst oder wechsle zu seinem Fenster."
+    },
+    "tagline": "{{game}}, neu gebaut, um nativ auf deinem PC zu laufen.",
+    "online": {
+      "count_one": "{{count}} online",
+      "count_other": "{{count}} online",
+      "about_one": "{{count}} Spieler online, {{playing}} in einem Spiel",
+      "about_other": "{{count}} Spieler online, {{playing}} in einem Spiel"
+    },
+    "button": "SPIELEN",
+    "status": {
+      "searching": "Suche nach deinem Spielabbild",
+      "checking": "Dein Spielabbild wird geprüft",
+      "searching_where": "Im Spielordner und an den üblichen Orten...",
+      "checking_what": "Die Spielpartition wird gelesen...",
+      "missing": "Dein Spielabbild fehlt",
+      "drive_missing": "Das Laufwerk oder der Ordner mit {{name}} ist nicht verfügbar.",
+      "file_missing": "{{name}} ist nicht mehr in seinem Ordner.",
+      "choose_image": "Wähle dein Spielabbild aus",
+      "not_ready": "Noch nicht bereit",
+      "signing_in": "Anmeldung für das Online-Spiel",
+      "signing_in_what": "Das Spiel startet gleich..."
+    },
+    "notes": {
+      "connect_controllers_one": "Verbinde ihn oder wähle auf der Seite Steuerung aus, wer spielt.",
+      "connect_controllers_other": "Verbinde sie oder wähle auf der Seite Steuerung aus, wer spielt.",
+      "tweaks_on_one": "{{count}} Gameplay-Tweak aktiv",
+      "tweaks_on_other": "{{count}} Gameplay-Tweaks aktiv",
+      "tweaks_on_list": "Aktive Gameplay-Tweaks (änderbar im Spiel unter OPTIONEN > GAMEPLAY):"
+    },
+    "missing": {
+      "locate": "Suchen...",
+      "locate_about": "Wähle die Abbilddatei dort aus, wo sie jetzt liegt.",
+      "use_copy": "Kopie verwenden",
+      "use_copy_about": "Dein Spielordner hat dieselbe Version ({{release}}):\n{{path}}",
+      "choose_another": "Anderes auswählen",
+      "choose_another_about": "Wähle auf der Seite Spiel ein anderes Abbild aus."
+    }
+  },
+  "online_blocker": {
+    "choose_image": "Wähle zuerst dein Spielabbild auf der Seite Spiel aus: Das Online-Spiel und dein Mii brauchen es.",
+    "unreadable": "Dein Spielabbild kann nicht gelesen werden: {{error}}"
+  },
+  "pages": {
+    "play": "Spielen",
+    "game": "Spiel",
+    "player_profile": "Online-Spielerprofil",
+    "match_rules": "Spielregeln",
+    "sidekicks": "Kameraden",
+    "live": "Live",
+    "replays": "Wiederholungen",
+    "graphics": "Grafik",
+    "controls": "Steuerung",
+    "extras": "Extras",
+    "advanced": "Erweitert",
+    "about": "Über",
+    "online": "Online",
+    "configuration": "Konfiguration"
+  },
+  "sidebar": {
+    "overline": "NATIVER PC-PORT",
+    "test_build": "TESTVERSION  -  PR #{{number}}",
+    "test_build_about": "Dies ist eine Testversion von Pull Request #{{number}}.\nKlicken, um den Pull Request zu öffnen."
+  },
+  "bottom_bar": {
+    "play": "Spielen",
+    "save": "Speichern",
+    "saved": "Gespeichert",
+    "save_about": "Speichert in {{path}} (Strg+S)",
+    "revert": "Zurücksetzen",
+    "revert_about": "Lädt die Einstellungsdatei neu und verwirft nicht gespeicherte Änderungen.",
+    "welcome_guide": "Willkommensanleitung: wofür jede Seite da ist.",
+    "unsaved": "Nicht gespeicherte Änderungen"
+  },
+  "region_prompt": {
+    "title": "Diese Version kann noch nicht gespielt werden",
+    "releases": "Diese Version läuft mit {{releases}}. Die anderen Versionen folgen, sobald Recharged sie unterstützt.",
+    "ok": "OK"
+  },
+  "play_prompt": {
+    "title": "Änderungen vor dem Spielen speichern?",
+    "unsaved": "Deine Einstellungen haben nicht gespeicherte Änderungen.",
+    "save_play": "Speichern und spielen",
+    "discard_play": "Verwerfen und spielen",
+    "cancel": "Abbrechen",
+    "not_started": "Das Spiel ist nicht gestartet: {{reason}}",
+    "settings_problem": "Die gespeicherten Einstellungen haben ein Problem."
+  },
+  "close_prompt": {
+    "title": "Änderungen speichern?",
+    "unsaved": "Deine Einstellungen haben nicht gespeicherte Änderungen.",
+    "save_close": "Speichern und schließen",
+    "discard": "Verwerfen",
+    "cancel": "Abbrechen"
+  },
+  "game": {
+    "title": "Spiel",
+    "about": "Deine Abbilder von Mario Strikers Charged, die Sprache des Spiels und deine Spielstände.",
+    "command_line": "Befehlszeilenoptionen gelten nur für diesen Start",
+    "language": {
+      "title": "Spielsprache",
+      "about": "Menüs und Bildschirmtexte folgen der Systemsprache der Wii.",
+      "text_language": "Textsprache",
+      "text_language_about": "Auto nimmt die Sprache deines Computers, wenn diese Version sie hat, sonst Englisch. Wird mit deinen Einstellungen gespeichert."
+    },
+    "saves": {
+      "title": "Spielstände",
+      "about": "Dein Fortschritt und deine Trophäen, in den Wii-Speicherdateien des Spiels.",
+      "default_hint": "Standard: {{folder}}",
+      "browse": "Durchsuchen...",
+      "default": "Standard",
+      "new_folder": "Das Spiel startet mit den Spielständen im neuen Ordner (keine, wenn er neu ist). Spielstände im alten Ordner bleiben dort.",
+      "folder_in_use": "Verwendeter Ordner",
+      "open_folder": "Ordner öffnen",
+      "created_later": "Wird beim ersten Spielen erstellt.",
+      "import": "Aus Dolphin importieren",
+      "import_about": "Kopiert einen Spielstand aus dem Dolphin-Emulator. Wähle Dolphins Benutzerordner oder den Speicherordner des Spiels darin aus.",
+      "import_found": "Kopiert den Spielstand, den Dolphin in {{path}} speichert.",
+      "import_dolphin": "Dolphin-Spielstand importieren",
+      "choose_folder": "Ordner auswählen...",
+      "choose_another_folder": "Anderen Ordner auswählen..."
+    }
+  },
+  "graphics": {
+    "title": "Grafik",
+    "about": "Das Spielfenster und was es darstellt.",
+    "screen": {
+      "title": "Bildschirm",
+      "about": "Wie das Spiel öffnet. Der Rest der Bildeinstellungen ist im Spiel unter OPTIONEN > EINSTELLUNGEN.",
+      "window_size": {
+        "name": "Fenstergröße",
+        "about": "Die Größe des Spielfensters, wenn es im Fenster öffnet.",
+        "about_remembered": "Die Größe des Spielfensters beim ersten Mal; danach behält es die Größe, die du einstellst."
+      },
+      "fullscreen_resolution": {
+        "name": "Vollbildauflösung",
+        "about": "Die Auflösung des Bildschirms im Vollbild. Alt+Enter wechselt während des Spielens."
+      },
+      "display": {
+        "name": "Bildschirm",
+        "about": "Der Bildschirm, auf dem das Spiel öffnet."
+      },
+      "antialiasing": {
+        "name": "Kantenglättung",
+        "about": "Glättet gezackte Kanten; die stärkeren Arten kosten mehr GPU-Leistung. Gilt ab dem nächsten Start."
+      }
+    },
+    "renderer": {
+      "title": "Rendering",
+      "about": "Für ein Spiel, das nicht startet oder Grafikfehler zeigt."
+    },
+    "api": {
+      "name": "Grafik-API",
+      "about": "Automatisch nimmt Vulkan, oder DirectX 12, wenn Vulkan nicht starten kann. Gilt ab dem nächsten Spielstart.",
+      "automatic": "Automatisch",
+      "choose": "Grafik-API auswählen"
+    },
+    "shader_cache": {
+      "name": "Shader-Cache",
+      "about": "Löscht die kompilierten Shader für alle Grafik-APIs. Der nächste Start bereitet sie neu vor.",
+      "clear": "Shader-Cache leeren",
+      "cleared": "Shader-Cache geleert. Die Grafik wird beim nächsten Start neu vorbereitet.",
+      "empty": "Der Shader-Cache ist bereits leer."
+    }
+  },
+  "challenge": {
+    "ended": {
+      "declined": "{{name}} hat deine Herausforderung abgelehnt.",
+      "no_answer": "{{name}} hat nicht rechtzeitig auf deine Herausforderung geantwortet.",
+      "ran_out": "Die Herausforderung von {{name}} ist abgelaufen.",
+      "closed": "Das Set gegen {{name}} ist beendet: Ein Spieler hat Recharged geschlossen.",
+      "withdrawn": "{{name}} hat die Herausforderung zurückgezogen.",
+      "cancelled": "Das Set gegen {{name}} wurde abgebrochen."
+    },
+    "presence": {
+      "set_against": "Set gegen {{name}}",
+      "waiting_accept": "Warte, bis {{name}} annimmt",
+      "starting": "Das Spiel startet",
+      "getting_ready": "Wird vorbereitet",
+      "waiting_ready": "Warte, bis {{name}} bereit ist"
+    },
+    "cannot_start": "Das Spiel des Sets kann nicht starten: {{reason}}",
+    "choose_mii": "Wähle dein Mii unter Spielerprofil aus: Das Spiel des Sets wird damit gespielt.",
+    "mii_failed": "Dein Mii für das Set konnte nicht erstellt werden: {{error}}",
+    "overline": {
+      "rematch": "RÜCKSPIEL",
+      "random": "FREUNDSCHAFTSSPIEL",
+      "challenge": "HERAUSFORDERUNG",
+      "set": "SET"
+    },
+    "your_set": "Dein Set gegen {{name}}",
+    "wants_rematch": "{{name}} will ein Rückspiel",
+    "challenges_you": "{{name}} fordert dich heraus",
+    "no_friend_code": "noch kein Freundescode",
+    "a_set": "Ein Set",
+    "blocked": "Das Spiel kann hier nicht starten. {{reason}}",
+    "update_outdated": "Online-Spiel ist aus, bis Recharged aktualisiert ist: Nutze Nach Updates suchen auf der Seite Spielen.",
+    "update_unchecked": "Online-Spiel ist aus, bis eine Suche nach Updates gelingt: Nutze Nach Updates suchen auf der Seite Spielen.",
+    "accept_about": "Annehmen startet das Spiel und geht direkt zum Set.",
+    "your_pick": "Du bist dran: Du wählst das Stadion und wählst zuerst.",
+    "their_pick": "{{name}} hat das Stadion gewählt und wählt zuerst.",
+    "start_failed": "Dein Spiel konnte nicht starten.",
+    "start_failed_why": "Dein Spiel konnte nicht starten. {{reason}}",
+    "opponent_closed": "{{name}} hat Recharged geschlossen. Kommt der Spieler nicht zurück, endet das Set in einer Minute.",
+    "decline": "Ablehnen",
+    "accept": "Annehmen",
+    "accepting": "Wird angenommen...",
+    "starting_in": "Das Spiel startet in {{seconds}}...",
+    "starting": "Das Spiel startet...",
+    "cancel_set": "Set abbrechen",
+    "try_again": "Erneut versuchen",
+    "waiting_ready": "Warte, bis {{name}} bereit ist..."
+  },
+  "mii_colors": {
+    "red": "Rot",
+    "orange": "Orange",
+    "yellow": "Gelb",
+    "light_green": "Hellgrün",
+    "green": "Grün",
+    "blue": "Blau",
+    "light_blue": "Hellblau",
+    "pink": "Rosa",
+    "purple": "Lila",
+    "brown": "Braun",
+    "white": "Weiß",
+    "black": "Schwarz"
+  },
+  "mii_parts": {
+    "sections": {
+      "face": "Gesicht",
+      "hair": "Frisur",
+      "eyebrows": "Augenbrauen",
+      "eyes": "Augen",
+      "nose": "Nase",
+      "mouth": "Mund",
+      "glasses": "Brille",
+      "facial_hair": "Bart",
+      "mole": "Leberfleck",
+      "name_colour": "Name & Farbe"
+    },
+    "rows": {
+      "shape": "Form",
+      "skin": "Hautfarbe",
+      "makeup": "Make-up und Merkmale",
+      "style": "Stil",
+      "parted": "Scheitel andersherum",
+      "type": "Typ",
+      "colour": "Farbe",
+      "size": "Größe",
+      "rotation": "Drehung",
+      "spacing": "Abstand",
+      "height": "Höhe",
+      "mustache": "Schnurrbart",
+      "beard": "Bart",
+      "mustache_size": "Größe des Schnurrbarts",
+      "mustache_height": "Höhe des Schnurrbarts",
+      "mole": "Leberfleck",
+      "across": "Seitlich",
+      "name": "Name",
+      "favourite_colour": "Lieblingsfarbe"
+    }
+  },
+  "names": {
+    "captains": {
+      "mario": "Mario",
+      "bowser": "Bowser",
+      "daisy": "Daisy",
+      "donkey_kong": "Donkey Kong",
+      "luigi": "Luigi",
+      "peach": "Peach",
+      "waluigi": "Waluigi",
+      "wario": "Wario",
+      "yoshi": "Yoshi",
+      "bowser_jr": "Bowser Jr.",
+      "diddy_kong": "Diddy Kong",
+      "petey_piranha": "Petey Piranha"
+    },
+    "sidekicks": {
+      "toad": "Toad",
+      "koopa": "Koopa",
+      "hammer_bro": "Hammer-Bruder",
+      "birdo": "Birdo",
+      "boo": "Buu Huu",
+      "dry_bones": "Knochentrocken",
+      "monty_mole": "Monty Maulwurf",
+      "shy_guy": "Shy Guy"
+    },
+    "items": {
+      "none": "Keins",
+      "green_shell": "Grüner Panzer",
+      "green_shell_3": "3 Grüne Panzer",
+      "green_shell_5": "5 Grüne Panzer",
+      "green_shell_giant": "Riesiger Grüner Panzer",
+      "red_shell": "Roter Panzer",
+      "red_shell_3": "3 Rote Panzer",
+      "red_shell_giant": "Riesiger Roter Panzer",
+      "spiny_shell": "Stachelpanzer",
+      "spiny_shell_3": "3 Stachelpanzer",
+      "spiny_shell_5": "5 Stachelpanzer",
+      "spiny_shell_giant": "Riesiger Stachelpanzer",
+      "freeze_shell": "Blauer Panzer",
+      "freeze_shell_3": "3 Blaue Panzer",
+      "freeze_shell_5": "5 Blaue Panzer",
+      "freeze_shell_giant": "Riesiger Blauer Panzer",
+      "banana": "Bananenschale",
+      "banana_3": "3 Bananenschalen",
+      "banana_5": "5 Bananenschalen",
+      "banana_giant": "Riesige Bananenschale",
+      "bob_omb": "Bob-omb",
+      "bob_omb_3": "3 Bob-ombs",
+      "bob_omb_5": "5 Bob-ombs",
+      "bob_omb_giant": "Riesiges Bob-omb",
+      "chain_chomp": "Kettenhund",
+      "mushroom": "Pilz",
+      "star": "Stern",
+      "captains_ability": "Spezialfähigkeit"
+    },
+    "stadiums": {
+      "battle_dome": "Schlachtfeld",
+      "bowser_stadium": "Bowser-Arena",
+      "crater_field": "Kraterarena",
+      "crystal_canyon": "Kristallcanyon",
+      "the_dump": "Das Schlammloch",
+      "galactic_stadium": "Das Asteroiden-Stadion",
+      "konga_coliseum": "Konga-Arena",
+      "the_lava_pit": "Die Lavagrube",
+      "pipeline_central": "Röhrenarena",
+      "stormship_stadium": "Sturmschiff-Stadion",
+      "the_palace": "Schlossgarten",
+      "thunder_island": "Gewitterinsel",
+      "the_underground": "Unterweltarena",
+      "the_vice": "Pilz-Stadion",
+      "the_wastelands": "Das Ödland",
+      "the_sand_tomb": "Die Wüstengruft",
+      "the_classroom": "Das Klassenzimmer"
+    },
+    "skills": {
+      "training": "Training",
+      "rookie": "Amateur",
+      "professional": "Profi",
+      "superstar": "Superstar",
+      "legend": "Legende",
+      "megastriker": "Megastriker"
+    },
+    "positions": {
+      "left_wing": "LINKER FLÜGEL",
+      "right_wing": "RECHTER FLÜGEL",
+      "defender": "VERTEIDIGER",
+      "captain": "KAPITÄN"
+    }
+  },
+  "window": {
+    "test_build_title": "Recharged {{version}} - Testversion von PR #{{number}}"
+  },
+  "replay": {
+    "starting": "Die Wiederholung {{name}} wird gestartet...",
+    "unreadable": "Diese Wiederholung kann nicht abgespielt werden: {{error}}",
+    "no_image": "Diese Wiederholung braucht das Spielabbild {{release}} ({{id}}). Füge es auf der Seite Spiel zu deinem Spielordner hinzu."
+  }
+}

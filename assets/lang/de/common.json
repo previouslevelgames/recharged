@@ -1,0 +1,294 @@
+{
+  "language": {
+    "name": "Deutsch"
+  },
+  "tweaks": {
+    "skip_intro": {
+      "name": "Intro überspringen",
+      "about": "Startet im Hauptmenü, ohne Einleitungsbildschirme und Intro-Film."
+    },
+    "fast_menus": {
+      "name": "Schnelle Menüs",
+      "about": "Überspringt die Übergänge zwischen den Menübildschirmen."
+    },
+    "stats_first": {
+      "name": "Statistik zuerst",
+      "about": "Nach VS- und Online-Spielen öffnen die Ergebnisse auf der Statistik. Nach oben scrollen für die Zeitung."
+    },
+    "no_mega_strikes": {
+      "name": "Keine Megaschüsse",
+      "about": "Megaschüsse sind für beide Teams aus."
+    },
+    "unlock_all": {
+      "name": "Alles freischalten",
+      "about": "Schaltet alle Charaktere, Stadien und Cheats frei, ohne deinen Spielstand zu ändern."
+    },
+    "cpu_vs_cpu": {
+      "name": "CPU gegen CPU",
+      "about": "Die CPU spielt beide Teams, wenn in Dominanz niemand eine Seite wählt."
+    },
+    "fast_terrain": {
+      "name": "Schnelles Gelände",
+      "about": "Jedes Stadion spielt sich wie das schnelle, trockene Feld der Bowser-Arena."
+    },
+    "mirror_match": {
+      "name": "Spiegelduell",
+      "about": "Beide Teams können denselben Kapitän wählen, das Auswärtsteam im Auswärtstrikot."
+    },
+    "thunder_island_walls": {
+      "name": "Wände auf der Gewitterinsel",
+      "about": "Die offenen Seiten der Gewitterinsel bekommen den Elektrozaun aller anderen Stadien."
+    },
+    "blue_peach": {
+      "name": "Blaue Peach",
+      "about": "Peachs Team trägt ihr unbenutztes blaues Trikot, in den Menüs und auf dem Feld."
+    },
+    "fair_ball_contests": {
+      "name": "Verteidigungsvorrang",
+      "about": "Erreichen beide Teams einen freien Ball gleichzeitig, bekommt ihn das verteidigende Team. Basiert auf Feders Gecko-Code für die Wii."
+    },
+    "robot_goalies": {
+      "name": "Roboter-Torwarte",
+      "about": "Beide Torwarte tragen den unbenutzten Roboter-Kritter-Skin von der Spiel-Disc."
+    },
+    "super_team": {
+      "name": "Super Team (in Arbeit)",
+      "about": "Die Spieler eines Teams werden zu Super-Team-Robotern aus einem Abbild von Super Mario Strikers (GameCube)."
+    },
+    "secure_stadiums": {
+      "name": "Sichere Stadien",
+      "about": "Keine Stadiongefahren wie Blitze, Wind oder Wummps in Offline-Spielen."
+    },
+    "match_point": {
+      "name": "Matchball",
+      "about": "Die Golden-Goal-Musik spielt, wenn beiden Teams nur noch ein Tor zum Sieg fehlt."
+    },
+    "override_retail_menus": {
+      "name": "Originalmenüs ersetzen (Dev)",
+      "about": "Die eigenen Menüs von Recharged ersetzen die des Spiels."
+    }
+  },
+  "sound_groups": {
+    "music_volume": {
+      "name": "Musik",
+      "about": "Menü- und Spielmusik."
+    },
+    "effects_volume": {
+      "name": "Soundeffekte",
+      "about": "Schüsse, Tacklings, Items, der Elektrozaun, Stadion- und Wettergeräusche."
+    },
+    "voice_volume": {
+      "name": "Stimmen",
+      "about": "Die Sprüche der Charaktere, auch in den Menüs."
+    },
+    "crowd_volume": {
+      "name": "Publikum",
+      "about": "Jubel und Gesänge des Stadionpublikums."
+    },
+    "menu_volume": {
+      "name": "Menüs & HUD",
+      "about": "Menüklicks, Hinweise und die Bildschirmanzeige im Spiel."
+    },
+    "cutscene_volume": {
+      "name": "Zwischensequenzen",
+      "about": "Kapitänsvorstellungen, Torjubel, Megaschüsse und Szenen nach dem Spiel."
+    },
+    "movie_volume": {
+      "name": "Filme",
+      "about": "Der Intro-Film, die Stadionvorschauen und der Abspann."
+    }
+  },
+  "key_actions": {
+    "a": {
+      "name": "A",
+      "about": "Passen / Spieler wechseln / Bestätigen"
+    },
+    "b": {
+      "name": "B",
+      "about": "Schießen / Klären / Zurück"
+    },
+    "one": {
+      "name": "1",
+      "about": "Pausenmenü"
+    },
+    "two": {
+      "name": "2",
+      "about": "Nicht belegt"
+    },
+    "plus": {
+      "name": "+ (Plus)",
+      "about": "Nach rechts umblättern"
+    },
+    "minus": {
+      "name": "− (Minus)",
+      "about": "Nach links umblättern"
+    },
+    "home": {
+      "name": "HOME",
+      "about": "Recharged-Spielmenü"
+    },
+    "up": {
+      "name": "Steuerkreuz oben",
+      "about": "Trick in Laufrichtung"
+    },
+    "down": {
+      "name": "Steuerkreuz unten",
+      "about": "Trick in Laufrichtung"
+    },
+    "left": {
+      "name": "Steuerkreuz links",
+      "about": "Trick in Laufrichtung"
+    },
+    "right": {
+      "name": "Steuerkreuz rechts",
+      "about": "Trick in Laufrichtung"
+    },
+    "stick_up": {
+      "name": "Nunchuk-Stick oben",
+      "about": "Spieler nach oben bewegen"
+    },
+    "stick_left": {
+      "name": "Nunchuk-Stick links",
+      "about": "Spieler nach links bewegen"
+    },
+    "stick_down": {
+      "name": "Nunchuk-Stick unten",
+      "about": "Spieler nach unten bewegen"
+    },
+    "stick_right": {
+      "name": "Nunchuk-Stick rechts",
+      "about": "Spieler nach rechts bewegen"
+    },
+    "c": {
+      "name": "C",
+      "about": "Items / Spezialfähigkeiten einsetzen"
+    },
+    "z": {
+      "name": "Z",
+      "about": "Nach vorne lupfen"
+    },
+    "shake_remote": {
+      "name": "Fernbedienung schütteln",
+      "about": "Blutgrätsche"
+    },
+    "shake_nunchuk": {
+      "name": "Nunchuk schütteln",
+      "about": "Items wechseln"
+    }
+  },
+  "pad_actions": {
+    "a": {
+      "name": "A",
+      "about": "Passen / Spieler wechseln / Bestätigen"
+    },
+    "b": {
+      "name": "B",
+      "about": "Schießen / Klären / Zurück"
+    },
+    "one": {
+      "name": "1",
+      "about": "Pausenmenü"
+    },
+    "two": {
+      "name": "2",
+      "about": "Nicht belegt"
+    },
+    "plus": {
+      "name": "+ (Plus)",
+      "about": "Nach rechts umblättern"
+    },
+    "minus": {
+      "name": "− (Minus)",
+      "about": "Nach links umblättern"
+    },
+    "home": {
+      "name": "HOME",
+      "about": "Recharged-Spielmenü"
+    },
+    "up": {
+      "name": "Steuerkreuz oben",
+      "about": "Trick / Grätsche"
+    },
+    "down": {
+      "name": "Steuerkreuz unten",
+      "about": "Trick / Grätsche"
+    },
+    "left": {
+      "name": "Steuerkreuz links",
+      "about": "Trick / Grätsche"
+    },
+    "right": {
+      "name": "Steuerkreuz rechts",
+      "about": "Trick / Grätsche"
+    },
+    "c": {
+      "name": "C",
+      "about": "Items / Spezialfähigkeiten einsetzen"
+    },
+    "z": {
+      "name": "Z",
+      "about": "Ball vorlupfen / Hoch passen / Hoher Schuss"
+    },
+    "shake_remote": {
+      "name": "Wii-Fernbedienung schütteln",
+      "about": "Blutgrätsche"
+    },
+    "shake_nunchuk": {
+      "name": "Nunchuk schütteln",
+      "about": "Items wechseln"
+    }
+  },
+  "hotkeys": {
+    "screenshot": {
+      "name": "Screenshot",
+      "about": "Wird im Ordner screenshots gespeichert."
+    },
+    "hud": {
+      "name": "HUD ein- oder ausblenden",
+      "about": "Blendet das Spiel-HUD ein und aus."
+    },
+    "stretch": {
+      "name": "Bild strecken",
+      "about": "Füllt das Fenster (gestreckt, oder die breitere Sicht im Spiel) oder behält das 16:9- bzw. 4:3-Format. Für diesen Start."
+    },
+    "resolution_up": {
+      "name": "Höhere 3D-Auflösung",
+      "about": "Erhöht die 3D-Auflösung."
+    },
+    "resolution_down": {
+      "name": "Niedrigere 3D-Auflösung",
+      "about": "Senkt die 3D-Auflösung."
+    },
+    "fullscreen": {
+      "name": "Vollbild oder Fenster",
+      "about": "Wechselt zwischen Vollbild und Fenstermodus."
+    },
+    "panel": {
+      "name": "Recharged-Spielmenü",
+      "about": "Öffnet das Spielmenü, wie HOME; Escape schließt es."
+    },
+    "game_options": {
+      "name": "Spieloptionen",
+      "about": "Öffnet das Recharged-Spielmenü auf dem Tab Spieloptionen."
+    }
+  },
+  "launcher_sizes": {
+    "auto": "Auto",
+    "75": "75 %",
+    "100": "100 %",
+    "125": "125 %",
+    "150": "150 %",
+    "175": "175 %",
+    "200": "200 %"
+  },
+  "log_levels": {
+    "error": "Fehler",
+    "warning": "Warnungen",
+    "info": "Info",
+    "debug": "Debug"
+  },
+  "window": {
+    "replay": "WIEDERHOLUNG",
+    "spectator": "ZUSCHAUER"
+  }
+}

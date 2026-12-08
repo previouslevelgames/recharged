@@ -1,0 +1,652 @@
+{
+  "display": {
+    "screen": {
+      "display": {
+        "default": "Standardbildschirm",
+        "not_connected": "Bildschirm {{number}} (nicht verbunden)"
+      }
+    },
+    "antialiasing": {
+      "off": {
+        "name": "Aus",
+        "about": "Keine Kantenglättung. Am schonendsten für die Grafikkarte."
+      },
+      "fxaa": {
+        "name": "FXAA",
+        "about": "Glättet Kanten im fertigen Bild. Kostet fast nichts, macht feine Details und Text aber etwas weicher."
+      },
+      "msaa": {
+        "name": "4x MSAA",
+        "about": "Glättet die Kanten von 3D-Formen (4-faches Multisampling). Kostet etwas GPU-Zeit."
+      },
+      "msaa_fxaa": {
+        "name": "4x MSAA + FXAA",
+        "about": "4x MSAA, danach FXAA für die Kanten, die übrig bleiben, etwa innerhalb von Texturen."
+      },
+      "ssaa": {
+        "name": "4x SSAA",
+        "about": "Berechnet alle 4 Samples jedes Pixels: Glättet auch Kanten innerhalb von Texturen, etwa Streifen auf Bannern. Kostet die meiste GPU-Zeit."
+      }
+    },
+    "window_size": {
+      "current": "{{size}}  (aktuell)",
+      "too_large": "Mehr, als ein Fenster auf diesem Bildschirm haben kann: Das Spiel öffnet es mit {{width}} x {{height}}, der größten Größe, die passt.",
+      "not_shape": "Nicht {{shape}}: Das Spiel öffnet es mit {{width}} x {{height}}, im Seitenverhältnis des Bildes."
+    },
+    "fullscreen_resolution": {
+      "desktop": "Desktop",
+      "desktop_size": "Desktop   ({{size}})",
+      "not_on_display": "{{size}}  (nicht auf diesem Bildschirm)",
+      "no_such_mode": "Dieser Bildschirm hat keinen solchen Modus, deshalb behält der Vollbildmodus die Auflösung des Bildschirms.",
+      "other_shape": "Ein anderes Seitenverhältnis als dieser {{size}}-Bildschirm: Manche Bildschirme strecken das Bild, andere zeigen Balken."
+    }
+  },
+  "controls": {
+    "title": "Steuerung",
+    "about": "Spiele mit Tastatur und Maus, einem Xbox-, PlayStation- oder anderen Gamepad oder einer Wii-Fernbedienung mit Nunchuk. Lass das Spielfenster im Vordergrund.",
+    "back_to_players": "Spieler",
+    "players": {
+      "title": "Spieler",
+      "about": "Die Spieler werden der Reihe nach belegt, und jeder Controller spielt einmal. Änderungen gelten, wenn das Spiel startet.",
+      "dolphinbar_mode": "DolphinBar: auf Modus 4 umschalten",
+      "dolphinbar_mode_tooltip": "Die DolphinBar ist in einem Maus- oder Gamepad-Modus. Drücke ihre MODE-Taste, bis Lämpchen 4 leuchtet.",
+      "bluetooth_remotes_one": "Bluetooth: {{count}} Wii-Fernbedienung",
+      "bluetooth_remotes_other": "Bluetooth: {{count}} Wii-Fernbedienungen",
+      "no_access": "Wii-Fernbedienung ohne Zugriff",
+      "no_access_tooltip": "Eine Wii-Fernbedienung ist verbunden, aber dieser Benutzer kann sie nicht öffnen.",
+      "no_remote": "Keine Wii-Fernbedienung",
+      "looking": "Suche nach Wii-Fernbedienungen...",
+      "no_remote_hint": "Kopple eine über Bluetooth oder verwende eine Mayflash DolphinBar in Modus 4.",
+      "player": "Spieler {{number}}",
+      "keyboard": "Tastatur & Maus",
+      "off": "Aus",
+      "gamepad_named": "Gamepad {{number}}: {{name}}",
+      "gamepad_missing": "Gamepad {{number}}  (nicht verbunden)",
+      "remote_missing": "{{remote}}  (nicht verbunden)",
+      "remote_nunchuk": "{{remote}} + Nunchuk",
+      "swap": "{{device}}  (mit Spieler {{player}} tauschen)",
+      "missing_tooltip": "Nicht verbunden. Sie steigt ein, sobald sie sich verbindet, auch während des Spiels.",
+      "keys_tooltip": "Tasten für Tastatur & Maus",
+      "drop_out_rule": "Ein Controller, der nicht verbunden ist, steigt als sein Spieler ein, sobald er sich verbindet, auch während des Spiels. Bis einer da ist, spielt Tastatur & Maus als Spieler 1. Controller, die hier nicht aufgeführt sind, nehmen den nächsten freien Spieler.",
+      "access": {
+        "name": "Zugriff auf die Wii-Fernbedienung",
+        "udev": "Eine Wii-Fernbedienung ist verbunden, aber dieser Benutzer kann sie nicht öffnen. Installiere die udev-Regel (kopiere die Befehle und führe sie in einem Terminal aus), dann schalte die Fernbedienung aus und wieder ein.",
+        "copy_commands": "Befehle kopieren",
+        "copied": "Die Befehle für die udev-Regel wurden in die Zwischenablage kopiert.",
+        "in_use": "Eine Wii-Fernbedienung ist verbunden, konnte aber nicht geöffnet werden. Schließe andere Programme, die sie verwenden (Dolphin, Steam), dann schalte die Fernbedienung aus und wieder ein."
+      }
+    },
+    "remote": {
+      "wii_remote": "Wii-Fernbedienung",
+      "wii_remote_plus": "Wii-Fernbedienung Plus",
+      "in_dolphinbar": "{{model}} (DolphinBar-Platz {{slot}})",
+      "over_bluetooth": "{{model}} (Bluetooth {{address}})"
+    },
+    "bluetooth": {
+      "scanning": {
+        "name": "Dauerhafte Suche",
+        "no_adapter": "Kein Bluetooth-Adapter gefunden.",
+        "on": "Drücke 1+2 auf einer Wii-Fernbedienung, um sie zu verbinden, bis sie sich ausschaltet, oder ihre rote SYNC-Taste, um sie dauerhaft zu koppeln. Das funktioniert auch, wenn die Fernbedienung eines Spielers während eines Spiels die Verbindung verliert.",
+        "off": "Aus: Drücke nach 1+2 auf Aktualisieren oder kopple die Fernbedienung mit Synchronisieren.",
+        "tooltip": "Die Suche kann andere Bluetooth-Geräte wie Kopfhörer kurz stören.\nIm Spiel sucht sie nur, solange die Wii-Fernbedienung eines Spielers fehlt."
+      },
+      "pairing": {
+        "name": "Bluetooth-Kopplung",
+        "about": "Synchronisieren koppelt eine Fernbedienung dauerhaft: Drücke Synchronisieren, dann die rote SYNC-Taste unter ihrem Batteriefachdeckel. Danach verbindet sie sich mit jeder Taste.",
+        "syncing": "Synchronisiere: Drücke jetzt die rote SYNC-Taste unter dem Batteriefachdeckel der Fernbedienung.",
+        "forgetting": "Die gekoppelten Wii-Fernbedienungen werden entfernt...",
+        "last": "Zuletzt: {{result}}."
+      },
+      "refresh": "Aktualisieren",
+      "refresh_tooltip": "Einmal suchen (4 s): Drücke vorher 1+2 oder die rote SYNC-Taste an der Fernbedienung.",
+      "sync": "Synchronisieren",
+      "syncing": "Synchronisiere...",
+      "sync_tooltip": "Eine Wii-Fernbedienung dauerhaft koppeln, wie an einer Wii (bis zu 12 s).\nEine gekoppelte Fernbedienung verbindet sich mit jeder Taste, auch im Spiel.",
+      "reset": "Zurücksetzen",
+      "reset_tooltip": "Alle Wii-Fernbedienungen vergessen, die Windows sich merkt, für eine, die sich nicht mehr verbindet\n(zum Beispiel, nachdem sie wieder mit einer Wii synchronisiert wurde). Synchronisiere sie danach erneut.",
+      "notices": {
+        "paired": "Wii-Fernbedienung {{remote}} gekoppelt: Ab jetzt verbindet sie jede Taste.",
+        "connected": "Wii-Fernbedienung {{remote}} verbunden, bis sie sich ausschaltet. Zum Behalten: Synchronisieren, dann ihre rote SYNC-Taste.",
+        "not_paired": "Wii-Fernbedienung {{remote}} ist nicht gekoppelt: Schalte sie aus, drücke Synchronisieren, dann ihre rote SYNC-Taste.",
+        "not_found": "Synchronisieren hat keine neue Wii-Fernbedienung gefunden: Drücke Synchronisieren, dann die rote SYNC-Taste unter dem Batteriefachdeckel."
+      }
+    },
+    "hotkeys": {
+      "title": "Hotkeys",
+      "about": "Tasten des Spielfensters, egal wer spielt. Klicke auf einen Hotkey und drücke dann die neue Taste, allein oder mit Strg, Umschalt oder Alt. Escape bricht ab; Rücktaste oder Entf lässt ihn unbelegt.",
+      "press_keys": "Tasten drücken...",
+      "not_set": "Nicht belegt",
+      "tooltip": "Klicken, dann die neuen Tasten drücken",
+      "reset": "Tasten zurücksetzen",
+      "no_hotkey_now": "{{hotkey}} hat jetzt keinen Hotkey.",
+      "system_keys": "Kombinationen mit der Windows- oder Befehlstaste bleiben beim System.",
+      "already": "{{key}} ist schon der Hotkey {{hotkey}}.",
+      "key_taken": "{{key}} drückt {{action}} für Tastatur & Maus. Gib dieser Aktion zuerst eine andere Taste oder halte Strg, Umschalt oder Alt dazu.",
+      "now_hotkey": "{{key}} ist jetzt der Hotkey {{hotkey}}."
+    },
+    "test": {
+      "title": "Controller-Test",
+      "about": "Prüfe die Tasten und Sticks eines Gamepads. Weise Gamepads oben den Spielern zu.",
+      "none": "Kein Controller erkannt.",
+      "connected": "Verbundener Controller",
+      "left_stick": "Linker Stick  X {{x}}%   Y {{y}}%",
+      "south": "Unten",
+      "east": "Rechts",
+      "west": "Links",
+      "north": "Oben"
+    },
+    "keyboard": {
+      "title": "Tastatur & Maus",
+      "about": "Klicke auf eine Taste und drücke dann die neue Taste oder eine Maustaste (klicke für die linke Maustaste nochmal auf die Taste). Jede Aktion nimmt bis zu zwei. Links- und Rechtsklick sind A und B, solange keine Aktion sie belegt. Änderungen werden gespeichert, wenn du zurückgehst.",
+      "press_key": "Taste drücken...",
+      "change_tooltip": "Klicken, dann die neue Taste oder Maustaste drücken",
+      "add_tooltip": "Eine zweite Taste oder Maustaste hinzufügen",
+      "waiting_tooltip": "Drücke eine Taste oder Maustaste; klicke hier für die linke Maustaste",
+      "remove_tooltip": "Die zweite Taste entfernen",
+      "remote": {
+        "title": "Wii-Fernbedienung",
+        "about": "Tasten der Wii-Fernbedienung auf der Tastatur."
+      },
+      "nunchuk": {
+        "title": "Nunchuk & Bewegung",
+        "about": "Der Stick und die Tasten des Nunchuk sowie das Schütteln."
+      },
+      "mouse": {
+        "title": "Maus",
+        "about": "Die Tasten für Screenshot, HUD und Vollbild findest du unter Hotkeys auf der Seite Steuerung.",
+        "mouse": "Maus",
+        "left_click": "Linksklick ist {{what}}",
+        "right_click": "Rechtsklick ist {{what}}",
+        "until_taken": "{{button}}, bis eine Aktion ihn belegt",
+        "point": "Auf Menüpunkte zeigen"
+      },
+      "reset": "Auf Standard zurücksetzen",
+      "is_hotkey": "{{key}} ist der Hotkey {{hotkey}} (Hotkeys auf der Seite Steuerung) und kann nicht belegt werden.",
+      "only_key": "{{key}} ist die einzige Taste von {{action}}. Gib dieser Aktion zuerst eine andere Taste.",
+      "now_presses": "{{key}} drückt jetzt {{action}}.",
+      "now_presses_moved": "{{key}} drückt jetzt {{action}} (verschoben von {{from}})."
+    },
+    "gamepad": {
+      "title": "Gamepad-Profile",
+      "about": "Mario Strikers Charged wird mit Wii-Fernbedienung und Nunchuk gespielt. Dein Controller ersetzt sie: Ein Profil legt fest, welche seiner Tasten welche Wii-Taste drückt. Wähle pro Gamepad ein Profil, hier oder in der Spielerliste. Um eine Taste zu ändern, wähle sie unten aus und drücke die neue auf dem Controller. Änderungen werden gespeichert, wenn du zurückgehst.",
+      "profile": {
+        "title": "Profil",
+        "about": "Gamepad {{number}} spielt mit dem hier gezeigten Profil, wenn du zurückgehst. Gamepads können sich ein Profil teilen; behalte eines pro Spieler.",
+        "edit": "Profil bearbeiten",
+        "invalid_name": "Ein Profilname hat 1 bis 32 Zeichen, ohne Anführungszeichen, Klammern, = oder |, und ist nicht der Name eines eingebauten Profils.",
+        "name_taken": "Ein anderes Profil heißt schon {{name}}.",
+        "connected": "{{controller}}: Profile für {{kind}}-Controller.",
+        "not_connected": "Gamepad {{number}} ist nicht verbunden: Alle Profile werden aufgeführt, die Tasten benannt wie bei {{kind}}-Controllern.",
+        "builtin_copy": "Eingebaut: Wenn du unten eine Taste änderst, entsteht deine eigene Kopie.",
+        "unused": "Kein Gamepad spielt mit diesem Profil.",
+        "used_by": "Verwendet von {{users}}.",
+        "new": "Neu",
+        "new_made": "{{name}} beginnt als Kopie des Profils, das du bearbeitet hast.",
+        "new_tooltip": "Ein neues Profil, kopiert von diesem",
+        "new_full_tooltip": "Bis zu 16 Profile",
+        "rename": "Umbenennen",
+        "delete": "Löschen",
+        "really_delete": "Wirklich löschen?",
+        "deleted": "{{name}} gelöscht. Seine Gamepads spielen jetzt mit {{default}}.",
+        "builtin_delete_tooltip": "Das eingebaute Profil kann nicht gelöscht werden",
+        "confirm_delete_tooltip": "Nochmal klicken zum Löschen; Gamepads, die es verwenden, wechseln zu {{default}}",
+        "delete_tooltip": "Dieses Profil löschen"
+      },
+      "gamepad_number": "Gamepad {{number}}",
+      "new_profile_name": "Profil {{number}}",
+      "built_in": "{{name}} (eingebaut)",
+      "for_kind": "{{profile}}  ({{kind}})",
+      "xbox_and_playstation": "Xbox und PlayStation",
+      "made_for": "{{name}} ist für {{kind}}-Controller gemacht; dieses Gamepad ist eine andere Art.",
+      "profile_tooltip": "Tastenprofil dieses Gamepads",
+      "now_presses": "{{button}} drückt jetzt {{action}}.",
+      "now_presses_shared": "{{button}} drückt jetzt {{action}} und weiterhin {{others}}: Ein Druck macht beides.",
+      "builtin_full": "{{name}} kann nicht geändert werden, und alle 16 Profile sind belegt. Lösche eines, um ein eigenes zu erstellen.",
+      "copy_made": "{{name}} kann nicht geändert werden, deshalb kommen deine Änderungen in {{copy}}, eine Kopie.",
+      "copy_unassigned": "Sie ist noch keinem Gamepad zugewiesen.",
+      "copy_assigned": "Gamepad {{number}} spielt damit.",
+      "press_button": "Taste drücken...",
+      "change_tooltip": "Auswählen, dann die neue Taste drücken oder einen Stick auf dem Controller bewegen",
+      "none_tooltip": "Keine Taste drückt das. Auswählen, dann eine drücken.",
+      "add_tooltip": "Eine weitere Taste hinzufügen",
+      "remove_last_tooltip": "Die letzte Taste entfernen",
+      "remove_only_tooltip": "Die Taste entfernen (keine drückt das dann)",
+      "also_presses": "{{button}} drückt auch {{others}}",
+      "both_tooltip": "Ein Druck macht beides. In Ordnung, wo das Spiel sie nie getrennt braucht.",
+      "remote": {
+        "title": "Tasten der Wii-Fernbedienung",
+        "about": "Drücke jede Eingabe der Wii-Fernbedienung und danach die Controller-Taste, die du ihr zuweisen willst."
+      },
+      "nunchuk": {
+        "title": "Nunchuk & Bewegung",
+        "about": "Der Nunchuk-Stick und der Zeiger auf den Sticks oder dem Gyro des Controllers, die Nunchuk-Tasten und das Schütteln.",
+        "stick": "Nunchuk-Stick",
+        "stick_note": "Bewegen",
+        "pointer_note": "Auf Menüpunkte und beim Megaschuss zielen"
+      },
+      "sticks": {
+        "name": "Sticks",
+        "about": "Welcher Stick den Nunchuk-Stick bewegt und welcher den Zeiger. Geteilt: Der linke Stick macht beides, wie der Classic-Controller-Mod auf der Wii, und der rechte Stick ist frei für das Steuerkreuz.",
+        "nunchuk_left": "Nunchuk links",
+        "nunchuk_right": "Nunchuk rechts",
+        "shared": "Geteilt"
+      },
+      "gyro_pointer": {
+        "name": "Gyro-Zeiger",
+        "about": "Zielen durch Drehen des Controllers, wie bei einer Wii-Fernbedienung, statt mit dem Stick. Für Controller mit Gyro, etwa PlayStation- und Switch-Pro-Controller."
+      },
+      "gyro_speed": {
+        "name": "Gyro-Geschwindigkeit",
+        "about": "Bei 100 % bewegt eine Drehung des Controllers um etwa 25 Grad den Zeiger einmal über das Bild."
+      },
+      "stick_dpad": {
+        "left": "Linker Stick als Steuerkreuz",
+        "right": "Rechter Stick als Steuerkreuz",
+        "about": "Bewegen drückt das Steuerkreuz: im Spiel ein Trick mit dem Ball und eine Grätsche ohne ihn."
+      },
+      "stick_bound": {
+        "left_nunchuk": "Der linke Stick bewegt den Nunchuk-Stick und drückt auch Tasten: Bewegen macht beides.",
+        "right_nunchuk": "Der rechte Stick bewegt den Nunchuk-Stick und drückt auch Tasten: Bewegen macht beides.",
+        "left_pointer": "Der linke Stick bewegt den Zeiger und drückt auch Tasten: Bewegen macht beides. Mit Gyro-Zeiger drückt er nur die Tasten.",
+        "right_pointer": "Der rechte Stick bewegt den Zeiger und drückt auch Tasten: Bewegen macht beides. Mit Gyro-Zeiger drückt er nur die Tasten."
+      },
+      "gyro_preview": {
+        "connect": "Verbinde Gamepad {{number}}, um den Gyro hier auszuprobieren.",
+        "this_controller": "Dieser Controller",
+        "no_gyro_left": "{{name}} hat keinen Gyro: Sein linker Stick bewegt stattdessen den Zeiger.",
+        "no_gyro_right": "{{name}} hat keinen Gyro: Sein rechter Stick bewegt stattdessen den Zeiger.",
+        "click_tooltip": "Klicken, um den Zeiger zu zentrieren",
+        "turn": "Drehe {{name}}, um den Zeiger zu bewegen.",
+        "button_centres": "{{button}} oder ein Klick zentriert ihn.",
+        "click_centres": "Ein Klick zentriert ihn."
+      },
+      "dead_zones": {
+        "title": "Totzonen & Trigger",
+        "about": "Wie weit ein Stick oder Trigger bewegt werden muss, bevor es zählt. Probiere es unten am Controller aus.",
+        "octagon": {
+          "name": "Echter Nunchuk-Stick",
+          "about": "Der Nunchuk-Stick spielt sich wie ein echter: mit seinem achteckigen Rand und der eigenen Totzone des Spiels, die fast gerade Bewegungen gerade macht. Die Totzonen unten formen dann nur den Zeiger-Stick."
+        },
+        "inner": {
+          "name": "Innere Totzone",
+          "about": "Der Stick bleibt in Ruhe, bis er so weit geneigt ist. Erhöhe sie, wenn ein abgenutzter Stick driftet."
+        },
+        "outer": {
+          "name": "Äußere Totzone",
+          "about": "Ab dieser Neigung gilt der Stick als ganz gedrückt. 71 % spielt sich wie ein Nunchuk auf der Wii; mehr lässt mehr Raum für feine Bewegungen und langsames Zielen."
+        },
+        "trigger": {
+          "name": "Druckpunkt der Trigger",
+          "about": "Ein Trigger drückt seine Taste ab diesem Anteil seines Wegs."
+        },
+        "connect": "Verbinde Gamepad {{number}}, um das hier auszuprobieren.",
+        "stick_real_nunchuk": "{{stick}}: echter Nunchuk",
+        "stick_nunchuk_pointer": "{{stick}}: Nunchuk, Zeiger",
+        "stick_nunchuk": "{{stick}}: Nunchuk",
+        "stick_pointer": "{{stick}}: Zeiger",
+        "stick_buttons": "{{stick}}: Tasten",
+        "stick_unused": "{{stick}}: nicht verwendet",
+        "pushed": "{{percent}} % gedrückt",
+        "trigger_on": "an",
+        "trigger_off": "aus"
+      },
+      "reset": "Auf Standard zurücksetzen",
+      "reset_tooltip": "Tasten, Sticks, Gyro, Totzonen und Trigger wie in {{default}}"
+    },
+    "pad": {
+      "left_stick": "Linker Stick",
+      "right_stick": "Rechter Stick",
+      "c_stick": "C-Stick",
+      "stick_up": "{{stick}} hoch",
+      "stick_down": "{{stick}} runter",
+      "stick_left": "{{stick}} links",
+      "stick_right": "{{stick}} rechts",
+      "not_set": "Nicht belegt",
+      "cross": "Kreuz",
+      "circle": "Kreis",
+      "square": "Quadrat",
+      "triangle": "Dreieck",
+      "back": "Back",
+      "share": "Share",
+      "minus": "Minus",
+      "guide": "Guide",
+      "home": "Home",
+      "start": "Start",
+      "options": "Options",
+      "plus": "Plus",
+      "left_stick_click": "Linker Stick drücken",
+      "right_stick_click": "Rechter Stick drücken",
+      "dpad_up": "Steuerkreuz hoch",
+      "dpad_down": "Steuerkreuz runter",
+      "dpad_left": "Steuerkreuz links",
+      "dpad_right": "Steuerkreuz rechts",
+      "mic": "Mikrofon",
+      "capture": "Aufnahme",
+      "r_click": "R drücken",
+      "l_click": "L drücken",
+      "misc3": "Misc 3",
+      "misc4": "Misc 4",
+      "paddle": "Paddle {{paddle}}",
+      "touchpad": "Touchpad",
+      "button": "Taste {{number}}",
+      "gyro": "Gyro",
+      "nunchuk_stick": "Nunchuk-Stick",
+      "pointer": "Zeiger",
+      "recenter_pointer": {
+        "name": "Zeiger zentrieren",
+        "about": "Zurück in die Mitte"
+      }
+    },
+    "pad_tooltip": {
+      "profile": "Profil: {{name}}",
+      "profile_family": "Profil: {{name}} ({{family}})",
+      "about": "Die Taste deines Controllers für jede Wii-Eingabe. Zum Ändern klicken.",
+      "buttons": "TASTEN",
+      "nunchuk_motion": "NUNCHUK & BEWEGUNG",
+      "feel": "Stick-Totzonen {{inner}}-{{outer}} %, Trigger drücken bei {{trigger}} %",
+      "feel_gyro": "Stick-Totzonen {{inner}}-{{outer}} %, Trigger drücken bei {{trigger}} %, Gyro-Geschwindigkeit {{gyro}} %"
+    }
+  },
+  "extras": {
+    "title": "Extras",
+    "about": "Was Dateien oder den Launcher braucht. Die anderen Gameplay-Optionen findest du im Spiel unter OPTIONEN > GAMEPLAY."
+  },
+  "live": {
+    "title": "Live",
+    "about": "PUNKTSPIELE und Turnier-Sets, die gerade gespielt werden. Wähle eines aus, um einzuschalten: Das Spiel öffnet sich, und du schaust live zu.",
+    "loading": "Suche nach Live-Spielen...",
+    "none": "Gerade spielt niemand ein PUNKTSPIEL oder ein Turnier-Set. Schau später wieder vorbei.",
+    "no_server": "Kein Recharged-Server eingestellt: Die Online-Seiten wählen einen aus.",
+    "unsupported": "Dieser Server überträgt keine Spiele.",
+    "failed": "Der Recharged-Server hat nicht geantwortet. Die Liste kommt von selbst zurück.",
+    "stale": "Der Server hat nicht geantwortet: Das ist seine letzte Liste",
+    "ranked": "PUNKTSPIEL",
+    "tournament": "Turnier",
+    "best_of": "Bester aus {{count}}",
+    "one_game": "Ein Spiel",
+    "game_series": "Spiel {{number}}  ·  Serie {{home}}:{{away}}",
+    "between_games": "Zwischen den Spielen",
+    "watching_one": "{{count}} schaut zu",
+    "watching_other": "{{count}} schauen zu",
+    "watching_seats": "{{count}} von {{seats}} schauen zu",
+    "full": "Voll",
+    "full_tooltip": "Alle Plätze dieses Spiels sind belegt: Versuche es erneut, wenn jemand geht.",
+    "tune_in": "Bei diesem Spiel einschalten",
+    "watching_all_one": "{{count}} Zuschauer auf diesem Server",
+    "watching_all_other": "{{count}} Zuschauer auf diesem Server",
+    "seats_all_one": "{{count}} Platz insgesamt",
+    "seats_all_other": "{{count}} Plätze insgesamt",
+    "server_full": "Alle Plätze des Servers sind belegt: Versuche es erneut, wenn jemand geht.",
+    "refresh": "Aktualisieren",
+    "prompt": {
+      "title": "Einschalten?",
+      "matchup": "{{home}} gegen {{away}}",
+      "about": "Das Spiel öffnet sich und zeigt dieses Spiel, während es gespielt wird, einen Moment hinter den Spielern. Schließe das Spiel, um hierher zurückzukommen.",
+      "watch": "Zuschauen"
+    }
+  },
+  "replays": {
+    "title": "Wiederholungen",
+    "about": "Schau dir ein Spiel noch einmal an oder sieh dir seine Statistik an.",
+    "record": {
+      "name": "Wiederholungen behalten",
+      "about": "Jedes Spiel wird am Ende als Wiederholung gespeichert."
+    },
+    "score": "{{home}} {{home_score}}:{{away_score}} {{away}}",
+    "training": "Training",
+    "unreadable": "Kann nicht gelesen werden",
+    "watch": "Diese Wiederholung ansehen",
+    "open_folder": "Ordner öffnen",
+    "count_one": "{{count}} Wiederholung",
+    "count_other": "{{count}} Wiederholungen",
+    "none": "Noch keine Wiederholungen: Nach jedem Spiel wird eine behalten.",
+    "stats": {
+      "open": "Spielstatistik",
+      "unavailable": "Diese Wiederholung ist älter als die Spielstatistik.",
+      "back": "Wiederholungen",
+      "watch": "Ansehen",
+      "loading": "Die Wiederholung wird gelesen...",
+      "unreadable": "Die Wiederholung kann nicht gelesen werden: {{error}}",
+      "older": "Diese Wiederholung wurde behalten, bevor Recharged Spielstatistiken erfasst hat: Nur ihr Ergebnis ist bekannt.",
+      "cpu": "CPU",
+      "player": "Spieler {{number}}",
+      "online": "Online",
+      "lan": "LAN",
+      "played": "{{time}} gespielt",
+      "time_limit": "{{time}} Spielzeit",
+      "goal_limit": "Erster mit {{goals}}",
+      "summary": "Spielübersicht",
+      "rows": {
+        "goals": "Tore",
+        "shots": "Schüsse",
+        "shots_on_goal": "Torschüsse",
+        "skillshots": "Trickschüsse",
+        "mega_strikes": "Megaschüsse",
+        "passes": "Pässe",
+        "perfect_passes": "Perfekte Pässe",
+        "interceptions": "Abgefangene Pässe",
+        "hits": "Blutgrätschen",
+        "steals": "Ballabnahmen",
+        "dekes": "Tricks",
+        "items": "Eingesetzte Items",
+        "fouls": "Fouls",
+        "possession": "Ballbesitz"
+      },
+      "goals": {
+        "title": "Tore",
+        "none": "Keine Tore.",
+        "assist": "Vorlage {{name}}",
+        "own_goal": "Eigentor",
+        "one_timer": "Direktschuss",
+        "skillshot": "Trickschuss",
+        "deflection": "Abgefälscht",
+        "mega_strike_one": "Megaschuss",
+        "mega_strike_other": "Megaschuss, {{count}} Tore"
+      },
+      "timeline": {
+        "title": "Zeitleiste",
+        "goal": "Tor",
+        "item": "Item",
+        "hit": "Blutgrätsche",
+        "steal": "Ballabnahme",
+        "foul": "Foul"
+      },
+      "shots": {
+        "title": "Schüsse",
+        "about": "Wo jeder Schuss abgegeben wurde. Ein gefüllter Punkt war ein Tor.",
+        "both": "Beide",
+        "none": "Keine Schüsse.",
+        "low": "Schuss",
+        "medium": "Aufgeladener Schuss",
+        "high": "Voll aufgeladener Schuss",
+        "skillshot": "Trickschuss",
+        "mega_strike": "Megaschuss",
+        "scored": "Tor"
+      },
+      "items": {
+        "title": "Items",
+        "none": "Keine Items eingesetzt.",
+        "most_used": "Am häufigsten eingesetzt",
+        "uses_one": "{{count}}-mal",
+        "uses_other": "{{count}}-mal",
+        "count": "{{item}} ×{{count}}",
+        "captains_ability": "Spezialfähigkeit von {{captain}}",
+        "unknown": "Item"
+      },
+      "players": {
+        "title": "Spieler",
+        "goals": "Tore",
+        "assists": "Vorlagen",
+        "shots": "Schüsse",
+        "passes": "Pässe",
+        "hits": "Blutgrätschen",
+        "steals": "Ballabnahmen",
+        "items": "Items",
+        "goalie": "Torwart"
+      }
+    }
+  },
+  "gameplay": {
+    "super_team": {
+      "uses_found": "Das Super Team verwendet {{file}} aus deinem Spielordner."
+    },
+    "mods": {
+      "title": "Mods",
+      "about": "Texture-Packs ersetzen die Texturen des Spiels durch schärfere. Sie ändern nur, wie das Spiel aussieht.",
+      "texture_packs": {
+        "name": "Texture-Packs",
+        "about": "Für Dolphin gemachte Texture-Packs aus dem Ordner unten. Zieh den Ordner oder die .zip-Datei eines Packs auf diese Seite, um es hinzuzufügen."
+      },
+      "folder": {
+        "change": "Ändern...",
+        "open": "Öffnen",
+        "looking": "Suche nach Texture-Packs...",
+        "missing": "Noch nicht da: Öffnen erstellt ihn, und ein hineingezogenes Pack kommt dort hinein",
+        "no_packs": "Keine Texture-Packs",
+        "packs_one": "{{count}} Pack, {{used}} aktiv ({{textures}})",
+        "packs_other": "{{count}} Packs, {{used}} aktiv ({{textures}})",
+        "click_tooltip": "Klicken, um einen anderen Ordner für Texture-Packs auszuwählen.",
+        "refresh_tooltip": "Erneut nach Texture-Packs suchen.",
+        "open_tooltip": "Den Ordner anzeigen (er wird erstellt, wenn er fehlt).",
+        "change_tooltip": "Einen anderen Ordner für Texture-Packs auswählen."
+      },
+      "textures_one": "{{count}} Textur",
+      "textures_other": "{{count}} Texturen",
+      "adding": "{{pack}} wird hinzugefügt ({{textures}})...",
+      "checking": "{{name}} wird geprüft...",
+      "drop": {
+        "title": "Texture-Pack hier ablegen",
+        "about": "Der Ordner eines Packs (etwa R4Q) oder seine .zip-Datei: Er wird in den Ordner oben kopiert."
+      },
+      "table": {
+        "order": "REIHENFOLGE",
+        "pack": "PACK",
+        "textures": "TEXTUREN",
+        "in_use": "AKTIV",
+        "drag_tooltip": "Ziehen, um die Reihenfolge zu ändern.",
+        "folder": "Ordner",
+        "folder_off": "Ordner, nicht aktiv",
+        "zip_file": "Zip-Datei",
+        "zip_file_off": "Zip-Datei, nicht aktiv",
+        "unreadable": "Kann nicht gelesen werden: {{error}}",
+        "more_tooltip": "Mehr",
+        "move_up": "Nach oben",
+        "move_down": "Nach unten",
+        "show_in_folder": "Im Ordner anzeigen"
+      },
+      "order_note": "Zieh ein Pack, um die Reihenfolge zu ändern: Wenn zwei Packs dieselbe Textur ersetzen, gewinnt das obere.",
+      "bug_report_note": "Für einen Fehlerbericht probiere es erneut ohne Texture-Packs, um zu prüfen, ob eines davon beteiligt ist.",
+      "pack_added": "{{pack}} wurde zu deinen Texture-Packs hinzugefügt.",
+      "already_in_folder": "{{pack}} ist schon in deinem Ordner für Texture-Packs.",
+      "wait_for_copy": "Warte, bis {{pack}} hinzugefügt ist.",
+      "folder_has_pack": "Dein Ordner für Texture-Packs hat schon ein {{pack}}.",
+      "cannot_create": "{{path}} kann nicht erstellt werden: {{error}}",
+      "cannot_add": "{{name}} kann nicht hinzugefügt werden: {{error}}"
+    }
+  },
+  "advanced": {
+    "title": "Erweitert",
+    "about": "Der Launcher, seine Updates und die Dateien von Recharged. Optionen für Tests und Entwicklung gibt es nur in der Einstellungsdatei.",
+    "interface": {
+      "title": "Oberfläche",
+      "menu_language": {
+        "name": "Menüsprache",
+        "about": "Die eigenen Menüs und Meldungen von Recharged; die Texte des Spiels folgen seiner Textsprache.",
+        "automatic": "Automatisch",
+        "automatic_is": "Automatisch: {{language}}.",
+        "missing": "Die gespeicherte Menüsprache ({{language}}) ist nicht in assets/lang; die Menüs sind auf Englisch. Wähle oben eine aus."
+      },
+      "launcher_size": {
+        "name": "Launcher-Größe",
+        "about": "Skaliert diesen Launcher. Auto folgt der Skalierung deines Bildschirms."
+      }
+    },
+    "updates": {
+      "title": "Updates",
+      "about": "Bei jedem Start installiert der Launcher eine neuere Version von selbst. Eine Release kann nur online spielen, solange sie die neueste ist.",
+      "status": "Status",
+      "check_now": "Jetzt prüfen"
+    },
+    "files": {
+      "title": "Dateien",
+      "settings_file": "Einstellungsdatei",
+      "logs": "Logs",
+      "open_folder": "Ordner öffnen"
+    },
+    "reset": {
+      "title": "Zurücksetzen",
+      "defaults": {
+        "name": "Standard wiederherstellen",
+        "about": "Setzt jede Einstellung zurück, außer deinem Spielabbild und deinem Spielordner. Speichere, um das Ergebnis zu behalten.",
+        "button": "Standard wiederherstellen",
+        "restored": "Standard wiederhergestellt. Speichere, um ihn zu behalten."
+      }
+    }
+  },
+  "about": {
+    "overline": "ÜBER",
+    "natively": ", nativ auf deinem PC",
+    "developers": {
+      "title": "Entwickler",
+      "about": "Die Leute, die Recharged bauen.",
+      "yannick": "Dekompilierung, nativer Port und Launcher",
+      "goldenpalazzo": "Netzwerk und Gameplay-Fixes"
+    },
+    "thanks": {
+      "title": "Danke",
+      "about": "Recharged wird von den Leuten geprägt, die es spielen.",
+      "special": {
+        "overline": "BESONDERER DANK",
+        "about": "Für intensives Testen, Version für Version.",
+        "tester": "Tester"
+      },
+      "reporters": {
+        "overline": "FEHLERMELDER",
+        "about": "Alle, die auf GitHub ein Problem gemeldet oder ein Feature gewünscht haben. Jedes Issue macht Recharged besser: So läuft das bei uns!",
+        "report": "Problem melden",
+        "suggest": "Feature vorschlagen"
+      },
+      "decompilation": {
+        "overline": "DEKOMPILIERUNG",
+        "about": "An die Mitwirkenden der Dekompilierung, die sie über die letzten Meter gebracht haben."
+      }
+    },
+    "community": {
+      "overline": "COMMUNITY",
+      "title": "Mario Strikers auf Discord",
+      "about": "Der zentrale Treffpunkt der Mario-Strikers-Spieler: Turniere, Matchmaking und Ligaspiele quer durch die Serie, mit Fans, Wettkämpfern und Creators aus aller Welt.",
+      "thanks": "Danke für die Spiele, das Feedback und die ganze Begeisterung!",
+      "join": "Auf Discord beitreten"
+    },
+    "foundations": {
+      "title": "Basiert auf",
+      "decompilation": "Die Dekompilierung",
+      "decompilation_about": "Recharged kompiliert den rekonstruierten C/C++-Quellcode von Mario Strikers Charged zu nativem Code. Die originale Spiellogik läuft unverändert; Recharged stellt die Plattform darunter bereit: Grafik, Audio, Eingabe, Dateien und Timing.",
+      "decompilation_link": "Dekompilierung auf GitHub",
+      "aurora_about": "Aurora von Luke Street stellt die GameCube/Wii-Plattformschicht bereit, auf der das Spiel läuft: GX-Grafik auf modernen GPUs, dazu Fenster, Eingabe und Systemdienste.",
+      "aurora_link": "Aurora auf GitHub",
+      "unofficial": "Inoffizielles Projekt, nicht verbunden mit Nintendo oder Next Level Games. Du brauchst deine eigene Kopie des Spiels."
+    },
+    "build": {
+      "title": "Diese Version",
+      "about": "Für einen Fehlerbericht: Kopiere diese Details und hänge das Log an.",
+      "version": "Version",
+      "origin": "Herkunft",
+      "built": "Erstellt",
+      "commit_time": "Commit-Zeit",
+      "commit": "Commit",
+      "platform": "Plattform",
+      "launcher_display": "Launcher-Anzeige",
+      "game_runtime": "Spiel-Laufzeit",
+      "included": "Enthalten",
+      "not_included": "Nicht enthalten (Version nur mit Launcher)",
+      "configuration": "Konfiguration",
+      "copy": "Versionsdetails kopieren",
+      "copied": "Versionsdetails in die Zwischenablage kopiert.",
+      "open_logs": "Log-Ordner öffnen",
+      "pull_request": "Pull-Request",
+      "release_notes": "Versionshinweise",
+      "all_releases": "Alle Releases"
+    }
+  }
+}

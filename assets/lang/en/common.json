@@ -101,62 +101,75 @@
   "key_actions": {
     "a": {
       "name": "A",
-      "about": "Confirm, select"
+      "about": "Pass / Switch player / Confirm"
     },
     "b": {
       "name": "B",
-      "about": "Back"
+      "about": "Shoot / Clear / Back"
     },
     "one": {
-      "name": "1"
+      "name": "1",
+      "about": "Pause menu"
     },
     "two": {
-      "name": "2"
+      "name": "2",
+      "about": "Not used"
     },
     "plus": {
-      "name": "+ (Plus)"
+      "name": "+ (Plus)",
+      "about": "Page right"
     },
     "minus": {
-      "name": "− (Minus)"
+      "name": "− (Minus)",
+      "about": "Page left"
     },
     "home": {
-      "name": "HOME"
+      "name": "HOME",
+      "about": "Recharged Game Menu"
     },
     "up": {
-      "name": "D-pad up"
+      "name": "D-pad up",
+      "about": "Deke in the running direction"
     },
     "down": {
-      "name": "D-pad down"
+      "name": "D-pad down",
+      "about": "Deke in the running direction"
     },
     "left": {
-      "name": "D-pad left"
+      "name": "D-pad left",
+      "about": "Deke in the running direction"
     },
     "right": {
-      "name": "D-pad right"
+      "name": "D-pad right",
+      "about": "Deke in the running direction"
     },
     "stick_up": {
-      "name": "Nunchuk stick up"
+      "name": "Nunchuk stick up",
+      "about": "Move the player up"
     },
     "stick_left": {
-      "name": "Nunchuk stick left"
+      "name": "Nunchuk stick left",
+      "about": "Move the player left"
     },
     "stick_down": {
-      "name": "Nunchuk stick down"
+      "name": "Nunchuk stick down",
+      "about": "Move the player down"
     },
     "stick_right": {
-      "name": "Nunchuk stick right"
+      "name": "Nunchuk stick right",
+      "about": "Move the player right"
     },
     "c": {
       "name": "C",
-      "about": "Nunchuk button"
+      "about": "Use item / Super Ability"
     },
     "z": {
       "name": "Z",
-      "about": "Nunchuk button"
+      "about": "Chip the ball ahead"
     },
     "shake_remote": {
       "name": "Shake Remote",
-      "about": "Hit an opponent"
+      "about": "Big Hit"
     },
     "shake_nunchuk": {
       "name": "Shake Nunchuk",
@@ -166,7 +179,7 @@
   "pad_actions": {
     "a": {
       "name": "A",
-      "about": "Pass / Confirm"
+      "about": "Pass / Switch player / Confirm"
     },
     "b": {
       "name": "B",
@@ -177,48 +190,52 @@
       "about": "Pause Menu"
     },
     "two": {
-      "name": "2"
+      "name": "2",
+      "about": "Not Used"
     },
     "plus": {
-      "name": "+ (Plus)"
+      "name": "+ (Plus)",
+      "about": "Page Right"
     },
     "minus": {
-      "name": "− (Minus)"
+      "name": "− (Minus)",
+      "about": "Page Left"
     },
     "home": {
-      "name": "HOME"
+      "name": "HOME",
+      "about": "Recharged Game Menu"
     },
     "up": {
       "name": "D-pad up",
-      "about": "Fake / Slide Tackle"
+      "about": "Deke / Slide Tackle"
     },
     "down": {
       "name": "D-pad down",
-      "about": "Fake / Slide Tackle"
+      "about": "Deke / Slide Tackle"
     },
     "left": {
       "name": "D-pad left",
-      "about": "Fake / Slide Tackle"
+      "about": "Deke / Slide Tackle"
     },
     "right": {
       "name": "D-pad right",
-      "about": "Fake / Slide Tackle"
+      "about": "Deke / Slide Tackle"
     },
     "c": {
       "name": "C",
-      "about": "Use Item"
+      "about": "Use Item / Super Ability"
     },
     "z": {
       "name": "Z",
-      "about": "Chip Ahead / Lob Pass"
+      "about": "Chip Ahead / Lob Pass / Lob Shot"
     },
     "shake_remote": {
       "name": "Shake Wii Remote",
-      "about": "Hit an Opponent"
+      "about": "Big Hit"
     },
     "shake_nunchuk": {
       "name": "Shake Nunchuk",
-      "about": "Swap Items"
+      "about": "Switch Items"
     }
   },
   "hotkeys": {
@@ -228,7 +245,7 @@
     },
     "hud": {
       "name": "Show or hide the HUD",
-      "about": "In a match."
+      "about": "Shows or hides the in-game HUD."
     },
     "stretch": {
       "name": "Stretch the picture",
@@ -236,19 +253,19 @@
     },
     "resolution_up": {
       "name": "Higher 3D resolution",
-      "about": "Sharper, for this run."
+      "about": "Raises the 3D resolution."
     },
     "resolution_down": {
       "name": "Lower 3D resolution",
-      "about": "Faster, for this run."
+      "about": "Lowers the 3D resolution."
     },
     "fullscreen": {
       "name": "Fullscreen or window",
-      "about": "For this run."
+      "about": "Switches between fullscreen and window mode."
     },
     "panel": {
       "name": "Recharged Game Menu",
-      "about": "Opens it over the game, as HOME does; Escape closes it."
+      "about": "Opens the game menu, as HOME does; Escape closes it."
     },
     "game_options": {
       "name": "Game options",
