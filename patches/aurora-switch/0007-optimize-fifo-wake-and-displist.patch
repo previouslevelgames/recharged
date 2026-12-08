@@ -1,0 +1,62 @@
+diff --git a/lib/dolphin/gx/GXDispList.cpp b/lib/dolphin/gx/GXDispList.cpp
+index 0702d68..2dd07fe 100644
+--- a/lib/dolphin/gx/GXDispList.cpp
++++ b/lib/dolphin/gx/GXDispList.cpp
+@@ -63,7 +63,9 @@ void GXCallDisplayList(const void* data, u32 nbytes) {
+ 
+   // Write display list contents to the FIFO
+   aurora::gx::fifo::write_data(data, nbytes);
+-  aurora::gx::fifo::publish();
++  if (nbytes >= 512) {
++    aurora::gx::fifo::publish();
++  }
+ }
+ 
+ }
+diff --git a/lib/gx/fifo.cpp b/lib/gx/fifo.cpp
+index e91a61b..1b1a8d1 100644
+--- a/lib/gx/fifo.cpp
++++ b/lib/gx/fifo.cpp
+@@ -42,7 +42,7 @@ const ProcessingMode kProcessingMode = [] {
+   const char* value = std::getenv("AURORA_DEBUG_FIFO_INLINE");
+   return value && *value && *value != '0' ? ProcessingMode::Inline : ProcessingMode::Thread;
+ }();
+-constexpr uint32_t kDrawBatchSize = 1;
++constexpr uint32_t kDrawBatchSize = 4;
+ 
+ bool sFrameActive = false;
+ std::atomic_bool sNativeRecording{false};
+@@ -57,6 +57,7 @@ std::condition_variable sProcessProgress;
+ uint64_t sStreamBase = 0;
+ std::mutex sBufferMutex;
+ std::atomic<uint32_t> sWorkerWake{0};
++std::atomic_bool sWorkerSleeping{false};
+ thread::Thread sWorkerThread;
+ std::atomic<DrawDoneCallback> sDrawDoneCallback{nullptr};
+ std::atomic_bool sGpuFinishPending{false};
+@@ -88,8 +89,10 @@ void latch_gpu_draw_done() {
+ }
+ 
+ void wake_worker() noexcept {
+-  sWorkerWake.fetch_add(1, std::memory_order_release);
+-  sWorkerWake.notify_all();
++  sWorkerWake.fetch_add(1, std::memory_order_acq_rel);
++  if (sWorkerSleeping.load(std::memory_order_acquire)) {
++    sWorkerWake.notify_one();
++  }
+ }
+ 
+ void process_to(uint64_t target, std::memory_order order) noexcept {
+@@ -147,7 +150,11 @@ void worker_main(std::stop_token token) noexcept {
+     if (token.stop_requested()) {
+       break;
+     }
+-    sWorkerWake.wait(event, std::memory_order_acquire);
++    sWorkerSleeping.store(true, std::memory_order_release);
++    if (sWorkerWake.load(std::memory_order_acquire) == event && !token.stop_requested()) {
++      sWorkerWake.wait(event, std::memory_order_acquire);
++    }
++    sWorkerSleeping.store(false, std::memory_order_relaxed);
+   }
+ }
+ 

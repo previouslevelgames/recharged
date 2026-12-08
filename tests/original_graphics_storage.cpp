@@ -518,6 +518,36 @@ int main() {
         RetireGameHeapMetadata(heapOwner);
         pool.Free(spare);pool.Free(host);
         Check(pool.TotalFreeMemory()==free,"MEM metadata checks changed the original free algorithm");
+
+        // Fast-path flat frame pool tracking (glplatFrameAlloc replacement):
+        auto* frameBlock=static_cast<unsigned char*>(pool.Allocate(4096,32,false));
+        RegisterGameGraphicsFramePool(0,frameBlock,frameBlock+2048,2048);
+        CommitGameGraphicsFrameAlloc(0,frameBlock+64,256);
+        CommitGameGraphicsFrameAlloc(0,frameBlock+320,128);
+        CommitGameGraphicsFrameAlloc(0,frameBlock+2048+64,512);
+        Reject<std::invalid_argument>([&]{ResolveGameGraphicsArray(frameBlock+64);});
+        PublishGameGraphicsNativeBytes(frameBlock+64,frameBlock+64+192);
+        PublishGameGraphicsNativeBytes(frameBlock+64,frameBlock+64+224); // continued cursor write
+        PublishGameGraphicsNativeBytes(frameBlock+2048+64,frameBlock+2048+64+384);
+        Reject<std::invalid_argument>([&]{PublishGameGraphicsNativeBytes(frameBlock+64,frameBlock+64+257);});
+        Check(FindGameGraphicsStorage(frameBlock+64,256,a) && a.bytes==256,"Frame pool FindGameGraphicsStorage mismatch");
+        Check(ResolveGameGraphicsArray(frameBlock+64).bytes==224,"Frame pool ResolveGameGraphicsArray base mismatch");
+        Check(ResolveGameGraphicsArray(frameBlock+80).bytes==208,"Frame pool ResolveGameGraphicsArray offset mismatch");
+        Check(ResolveGameGraphicsArray(frameBlock+2048+96).bytes==352,"Frame pool half 1 ResolveGameGraphicsArray mismatch");
+        Reject<std::invalid_argument>([&]{ResolveGameGraphicsArray(frameBlock+64+224);});
+        Reject<std::invalid_argument>([&]{ResolveGameGraphicsArray(frameBlock+320);});
+        RegisterGameGraphicsArray(frameBlock+64,128);
+        Check(ResolveGameGraphicsArray(frameBlock+64).bytes==128,"Frame pool RegisterGameGraphicsArray bound mismatch");
+        ResetGameGraphicsFramePool(0,0);
+        Reject<std::invalid_argument>([&]{ResolveGameGraphicsArray(frameBlock+64);});
+        Check(!FindGameGraphicsStorage(frameBlock+64,64,a),"Reset frame pool still found old storage");
+        Check(ResolveGameGraphicsArray(frameBlock+2048+64).bytes==384,"Resetting half 0 affected half 1");
+        CommitGameGraphicsFrameAlloc(0,frameBlock+64,128);
+        PublishGameGraphicsNativeBytes(frameBlock+64,frameBlock+64+128);
+        Check(ResolveGameGraphicsArray(frameBlock+64).bytes==128,"Re-alloc after reset failed");
+        UnregisterGameGraphicsFramePools();
+        pool.Free(frameBlock);
+        Check(pool.TotalFreeMemory()==free,"Frame pool test leaked allocator memory");
         // Local reservations own their pre-reserved scratch nodes until their
         // actual scope destruction. Selected LeakSanitizer checks that cleanup;
         // the separate unchanged197 primitive gate asserts registry emptiness.

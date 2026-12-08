@@ -9,7 +9,12 @@
 #endif
 #include "mscharged_tweaks.h"
 #include "NL/nlLocalization.h"
+#include "NL/nlTask.h"
+#include "platform/ai.h"
+#include "platform/alarms.h"
 #include "platform/game_tweak_state.h"
+#include "platform/interrupt_controller.h"
+#include "platform/interrupts.h"
 #include "platform/tweak_frame_state.h"
 
 #include <atomic>
@@ -589,7 +594,11 @@ void mscharged_tweak_view_middle_span(int horizontal, int move_position, int* po
 
 bool mscharged_tweak_performance_match(void)
 {
+#if defined(__SWITCH__)
+    return sPerformanceMode;
+#else
     return sPerformanceMode && g_pGame != nullptr;
+#endif
 }
 
 bool mscharged_tweak_take_title_press(void)

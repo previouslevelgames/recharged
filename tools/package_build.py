@@ -97,6 +97,7 @@ WINDOWS_DEPENDENCIES = DEPENDENCIES + ("libusb",)
 SWITCH_ROOT = Path("switch/recharged")
 SWITCH_DEPENDENCIES = ("mscharged-decomp", "aurora", "sdl3on2", "dawn", "imgui", "freetype", "libpng",
                        "zlib-ng", "zstd", "sqlite", "tracy", "fmt", "xxhash")
+SWITCH_DEKO3D_DEPENDENCIES = SWITCH_DEPENDENCIES + ("spirv-cross", "uam")
 SWITCH_PUBLIC_FILES = ("README.md", "LICENSE", "recharged.ini.example", "docs/SWITCH.md", "docs/FEATURES.md",
                        "docs/SETTINGS.md", "docs/TROUBLESHOOTING.md", "docs/AI.md", "LICENSES/README.md",
                        "LICENSES/Apache-2.0.txt", "LICENSES/switch/README.md", "LICENSES/switch/libnx.txt",
@@ -669,16 +670,20 @@ def package_switch(build, output, source):
         verify_database(regular_file(build, "assets/graphics/initial_pipeline_cache.db"), catalog_rows(catalog))
     except CatalogError as error:
         raise PackageError(str(error)) from error
-    if not cache.get("MSCHARGED_SWITCH_NVK_DIR"):
-        raise PackageError("A Switch build needs MSCHARGED_SWITCH_NVK_DIR for the Vulkan driver's notice.")
-    nvk = Path(cache["MSCHARGED_SWITCH_NVK_DIR"]).resolve()
+    deko3d = cache.get("MSCHARGED_SWITCH_DEKO3D") == "ON"
     revision = run(["git", "-C", str(source), "rev-parse", "HEAD"]).decode().strip()
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise PackageError("Invalid packaging source Git revision.")
-    rows = run(["git", "-C", str(source), "ls-files", "--stage", "--", "extern/mesa-switch"]).decode().split()
-    if len(rows) < 2 or not re.fullmatch(r"[0-9a-f]{40}", rows[1]):
-        raise PackageError("No recorded mesa-switch pin.")
-    mesa_pin = rows[1]
+    nvk = None
+    mesa_pin = None
+    if not deko3d:
+        if not cache.get("MSCHARGED_SWITCH_NVK_DIR"):
+            raise PackageError("A Switch build needs MSCHARGED_SWITCH_NVK_DIR for the Vulkan driver's notice.")
+        nvk = Path(cache["MSCHARGED_SWITCH_NVK_DIR"]).resolve()
+        rows = run(["git", "-C", str(source), "ls-files", "--stage", "--", "extern/mesa-switch"]).decode().split()
+        if len(rows) < 2 or not re.fullmatch(r"[0-9a-f]{40}", rows[1]):
+            raise PackageError("No recorded mesa-switch pin.")
+        mesa_pin = rows[1]
     package_name = f"recharged-{version}-switch-aarch64"
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".recharged-package-", dir=output) as temporary:
@@ -709,16 +714,25 @@ def package_switch(build, output, source):
         copy(build, "assets/launcher/LICENSE-APACHE")
         for public in SWITCH_PUBLIC_FILES:
             copy(source, public)
-        prepared = stage_prepared_notices(build, source, SWITCH_DEPENDENCIES, put, copy)
-        # The Vulkan driver: its own notice, and Mesa's from the pinned source.
-        copy(nvk, "NOTICE.md", "LICENSES/NOTICE-NVK.md")
-        git = ["git", "-C", str(source / "extern/mesa-switch")]
-        paths = run(git + ["ls-tree", "-r", "--name-only", "-z", mesa_pin, "--", "licenses", "docs/license.rst"])
-        notices = [Path(path.decode()) for path in paths.split(b"\0") if path]
-        if Path("docs/license.rst") not in notices:
-            raise PackageError("The pinned mesa-switch source has no license overview.")
-        for path in notices:
-            put(Path("LICENSES/dependencies/mesa-switch") / path, run(git + ["show", mesa_pin + ":" + path.as_posix()]))
+        deps = SWITCH_DEKO3D_DEPENDENCIES if deko3d else SWITCH_DEPENDENCIES
+        prepared = stage_prepared_notices(build, source, deps, put, copy)
+        if deko3d:
+            driver_desc = "Deko3D native GPU backend (devkitPro deko3d + Tint + SPIRV-Cross + uam)."
+            driver_manifest = {"backend": "deko3d"}
+        else:
+            # The Vulkan driver: its own notice, and Mesa's from the pinned source.
+            copy(nvk, "NOTICE.md", "LICENSES/NOTICE-NVK.md")
+            git = ["git", "-C", str(source / "extern/mesa-switch")]
+            paths = run(git + ["ls-tree", "-r", "--name-only", "-z", mesa_pin, "--", "licenses", "docs/license.rst"])
+            notices = [Path(path.decode()) for path in paths.split(b"\0") if path]
+            if Path("docs/license.rst") not in notices:
+                raise PackageError("The pinned mesa-switch source has no license overview.")
+            for path in notices:
+                put(Path("LICENSES/dependencies/mesa-switch") / path,
+                    run(git + ["show", mesa_pin + ":" + path.as_posix()]))
+            driver_desc = "LICENSES/NOTICE-NVK.md holds the notices of the Vulkan driver."
+            stamp = (nvk / ".stamp").read_text().strip() if (nvk / ".stamp").exists() else None
+            driver_manifest = {"mesa_switch": mesa_pin, "build_stamp": stamp}
         put("PACKAGE-README.md", f"""# Recharged for the Nintendo Switch
 
 Build: {version} (switch, aarch64).
@@ -733,15 +747,14 @@ R4QE01 revision 1 or Europe R4QP01 revision 1 or 2) to /switch/recharged/game/.
 docs/SWITCH.md explains the rest. No game data is included.
 
 SOURCE-MANIFEST.json records the embedded build version, packaging source HEAD,
-prepared pins and patches, the Vulkan driver's source and the payload hashes.
+prepared pins and patches, the graphics backend and the payload hashes.
 LICENSES/dependencies holds the prepared source notices, LICENSES/switch the
-notices of the devkitPro libraries linked into the program and
-LICENSES/NOTICE-NVK.md those of the Vulkan driver.
+notices of the devkitPro libraries linked into the program.
+{driver_desc}
 """.encode())
-        stamp = (nvk / ".stamp").read_text().strip() if (nvk / ".stamp").exists() else None
         manifest = {"format": 1, "version": version, "platform": "switch", "architecture": "aarch64",
                     "packaging_source_commit": revision, "prepared": prepared,
-                    "vulkan_driver": {"mesa_switch": mesa_pin, "build_stamp": stamp}, "files": files}
+                    "graphics_driver": driver_manifest, "files": files}
         put("SOURCE-MANIFEST.json", (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode())
         temporary_archive = Path(temporary) / "package.zip"
         with zipfile.ZipFile(temporary_archive, "w", zipfile.ZIP_DEFLATED) as archive:

@@ -38,6 +38,7 @@
 #include <fcntl.h>
 #if defined(__SWITCH__)
 #include <switch.h>
+#include <sys/iosupport.h>
 #else
 #include <sys/file.h>
 #include <sys/ioctl.h>
@@ -232,14 +233,122 @@ std::size_t Pending(const Stream& stream)
 #endif
 }
 
+#if defined(__SWITCH__)
+struct SwitchAsyncLog
+{
+    static constexpr std::size_t kRingSize = 512 * 1024;
+    std::mutex mutex;
+    std::condition_variable cv;
+    char ring[kRingSize]{};
+    std::size_t head = 0;
+    std::size_t tail = 0;
+    std::size_t used = 0;
+    bool started = false;
+    bool stop = false;
+    int fd = -1;
+    std::thread writer;
+};
+SwitchAsyncLog g_async_log;
+
+void AsyncLogEnqueue(const char* ptr, std::size_t len) noexcept
+{
+    if (!ptr || len == 0) return;
+    std::lock_guard<std::mutex> lock(g_async_log.mutex);
+    if (len >= SwitchAsyncLog::kRingSize)
+    {
+        const std::size_t keep = SwitchAsyncLog::kRingSize - 1;
+        ptr += len - keep;
+        len = keep;
+    }
+    if (g_async_log.used + len > SwitchAsyncLog::kRingSize)
+    {
+        const std::size_t drop = (g_async_log.used + len) - SwitchAsyncLog::kRingSize;
+        g_async_log.tail = (g_async_log.tail + drop) % SwitchAsyncLog::kRingSize;
+        g_async_log.used -= drop;
+    }
+    const std::size_t first = std::min(len, SwitchAsyncLog::kRingSize - g_async_log.head);
+    std::memcpy(g_async_log.ring + g_async_log.head, ptr, first);
+    if (len > first)
+        std::memcpy(g_async_log.ring, ptr + first, len - first);
+    g_async_log.head = (g_async_log.head + len) % SwitchAsyncLog::kRingSize;
+    g_async_log.used += len;
+    if (g_async_log.used >= 16384)
+        g_async_log.cv.notify_one();
+}
+
+void FlushSwitchAsyncLog() noexcept
+{
+    char tmp[16384];
+    for (;;)
+    {
+        std::size_t chunk = 0;
+        {
+            std::lock_guard<std::mutex> lock(g_async_log.mutex);
+            if (g_async_log.used == 0) break;
+            chunk = std::min({g_async_log.used, sizeof(tmp), SwitchAsyncLog::kRingSize - g_async_log.tail});
+            std::memcpy(tmp, g_async_log.ring + g_async_log.tail, chunk);
+            g_async_log.tail = (g_async_log.tail + chunk) % SwitchAsyncLog::kRingSize;
+            g_async_log.used -= chunk;
+        }
+        WriteLog(tmp, chunk);
+    }
+}
+
+void SwitchAsyncWriterLoop() noexcept
+{
+    svcSetThreadCoreMask(CUR_THREAD_HANDLE, 2, 0x4u);
+    svcSetThreadPriority(CUR_THREAD_HANDLE, 0x3Bu);
+    for (;;)
+    {
+        {
+            std::unique_lock<std::mutex> lock(g_async_log.mutex);
+            g_async_log.cv.wait_for(lock, std::chrono::milliseconds(250), [] {
+                return g_async_log.stop || g_async_log.used >= 16384;
+            });
+            if (g_async_log.stop && g_async_log.used == 0) break;
+        }
+        FlushSwitchAsyncLog();
+    }
+}
+
+int SwitchAsyncOpen(struct _reent*, void*, const char*, int, int) { return 0; }
+int SwitchAsyncClose(struct _reent*, void*) { return 0; }
+ssize_t SwitchAsyncWrite(struct _reent*, void*, const char* ptr, size_t len)
+{
+    AsyncLogEnqueue(ptr, len);
+    return static_cast<ssize_t>(len);
+}
+
+int EnsureSwitchAsyncFd() noexcept
+{
+    if (g_async_log.started) return g_async_log.fd;
+    g_async_log.started = true;
+    static devoptab_t dotab = {};
+    dotab.name = "asynclog";
+    dotab.open_r = SwitchAsyncOpen;
+    dotab.close_r = SwitchAsyncClose;
+    dotab.write_r = SwitchAsyncWrite;
+    if (AddDevice(&dotab) < 0) return -1;
+    g_async_log.fd = ::open("asynclog:/log", O_WRONLY);
+    if (g_async_log.fd < 0) return -1;
+    g_async_log.writer = std::thread(SwitchAsyncWriterLoop);
+    g_async_log.writer.detach();
+    return g_async_log.fd;
+}
+#endif
+
 // Waits (up to a second) until the readers have copied what was written.
 void Drain()
 {
+#if defined(__SWITCH__)
+    FlushSwitchAsyncLog();
+#else
     for (int n = 0; n < 1000; ++n)
     {
         if (!Pending(g_log.out) && !Pending(g_log.err) && !g_log.out.busy && !g_log.err.busy) return;
         usleep(1000);
     }
+#endif
 }
 #endif
 
@@ -262,10 +371,13 @@ bool Redirect(int fd, Stream& stream)
     SetStdHandle(fd == 1 ? STD_OUTPUT_HANDLE : STD_ERROR_HANDLE, HANDLE(_get_osfhandle(fd)));
     stream.wake = wake; // a Drain now waits for this stream's reader
 #elif defined(__SWITCH__)
-    // Horizon has no pipes: the output goes straight into the log file.
+    // Horizon has no pipes: route stdout/stderr through an in-RAM ring buffer
+    // flushed asynchronously by a low-priority background thread on Core 2.
     (void)ends;
     (void)stream;
-    return g_log.file >= 0 && dup2(g_log.file, fd) >= 0;
+    if (g_log.file < 0) return false;
+    const int asyncFd = EnsureSwitchAsyncFd();
+    return asyncFd >= 0 ? dup2(asyncFd, fd) >= 0 : dup2(g_log.file, fd) >= 0;
 #else
     if (pipe(ends) != 0) return false;
     stream.console = dup(fd);
@@ -904,6 +1016,7 @@ void StartSessionLog(const char* version, int argc, char** argv)
     std::setvbuf(stdout, nullptr, _IONBF, 0);
 #else
     std::setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);
+    std::setvbuf(stderr, nullptr, _IOLBF, BUFSIZ);
 #endif
     SDL_SetLogOutputFunction(SdlLog, nullptr);
     std::set_terminate(Terminate);

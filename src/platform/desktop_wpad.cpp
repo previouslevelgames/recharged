@@ -859,6 +859,36 @@ void ServiceDesktopWpad() {
                         return;
                     }
             };
+#if defined(__SWITCH__)
+            SDL_Gamepad* input = nullptr;
+            const bool used_port = port != nullptr;
+            if (used_port) {
+                input = port->input;
+                state.idle_ports.erase(state.idle_ports.begin() + (port - state.idle_ports.data()));
+            } else if (!(input = SDL_OpenGamepad(ids[n]))) continue;
+            const int playerIdx = SDL_GetGamepadPlayerIndex(input);
+            if (playerIdx >= 0 && playerIdx < int(state.pads.size()) &&
+                (!state.settings.gamepad_players || state.settings.gamepad_channels[playerIdx] >= 0)) {
+                if (state.pads[playerIdx]) {
+                    // Horizon OS exposes Handheld/morphing instances on the same player index;
+                    // never spill a duplicate instance into Player 2/3.
+                    SDL_CloseGamepad(input);
+                    continue;
+                }
+                index = playerIdx;
+                slot = &state.pads[index];
+            }
+            if (!slot) take(true);
+            if (!slot && state.settings.gamepad_players && state.settings.free_gamepads) {
+                if (free_players < 0) free_players = mscharged::platform::NativeWpadFreePlayers();
+                if (free_players > 0) take(false);
+                if (slot) --free_players;
+            }
+            if (!slot) {
+                SDL_CloseGamepad(input);
+                continue;
+            }
+#else
             take(true);
             if (!slot && state.settings.gamepad_players && state.settings.free_gamepads) {
                 // Only while a player is free: Wii Remotes and keyboard & mouse
@@ -886,6 +916,7 @@ void ServiceDesktopWpad() {
                 input = port->input;
                 state.idle_ports.erase(state.idle_ports.begin() + (port - state.idle_ports.data()));
             } else if (!(input = SDL_OpenGamepad(ids[n]))) continue;
+#endif
             const char* name = SDL_GetGamepadName(input);
             const int channel = state.settings.gamepad_players ? state.settings.gamepad_channels[index] : -1;
             if (state.settings.keyboard_stands_in && channel >= 0 && channel == state.settings.keyboard_channel)

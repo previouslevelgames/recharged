@@ -648,8 +648,8 @@ class SwitchPackageTests(unittest.TestCase):
             self.assertFalse(any(b"MUST NOT BE PACKAGED" in archive.read(name)
                                  for name in names if not name.endswith("/")))
         self.assertEqual((manifest["platform"], manifest["architecture"]), ("switch", "aarch64"))
-        self.assertEqual(manifest["vulkan_driver"], {"mesa_switch": self.mesa_pin,
-                                                     "build_stamp": f"{self.mesa_pin} {'8' * 64}"})
+        self.assertEqual(manifest["graphics_driver"], {"mesa_switch": self.mesa_pin,
+                                                       "build_stamp": f"{self.mesa_pin} {'8' * 64}"})
         self.assertEqual(len(manifest["prepared"]), len(PACKAGER.SWITCH_DEPENDENCIES))
         for name in ("recharged.nro", "assets/graphics/initial_pipeline_cache.db", "LICENSES/NOTICE-NVK.md",
                      "LICENSES/switch/nod.txt", "LICENSES/switch/bzip2.txt", "LICENSES/switch/liblzma.txt",

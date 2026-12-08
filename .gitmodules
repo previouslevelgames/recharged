@@ -74,3 +74,11 @@
 	path = extern/libusb
 	url = https://github.com/libusb/libusb.git
 	shallow = true
+[submodule "extern/spirv-cross"]
+	path = extern/spirv-cross
+	url = https://github.com/KhronosGroup/SPIRV-Cross.git
+	shallow = true
+[submodule "extern/uam"]
+	path = extern/uam
+	url = https://github.com/devkitPro/uam.git
+	shallow = true

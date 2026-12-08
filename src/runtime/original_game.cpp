@@ -10,6 +10,14 @@
 #include "platform/graphics_backend.h"
 #include "runtime/original_sh_menu_diagnostic.h"
 #include <charconv>
+#include <atomic>
+
+namespace mscharged {
+extern std::atomic<bool> g_dkPerfMode;
+#if defined(__SWITCH__)
+extern std::atomic<bool> g_switchFrameLogging;
+#endif
+}
 #include <aurora/aurora.h>
 #include <aurora/hardware.h>
 #include "bootstrap/antialiasing.h"
@@ -1351,7 +1359,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // (A set watched before its first game: each game's come with it.)
             const unsigned moduleTweaks=PlayableTweaks(!spectating ? launch.settings.ModuleTweakMask()
                 : (replaySetup.tweaks&~kReplayViewerTweaks)|(launch.settings.ModuleTweakMask()&kReplayViewerTweaks)
-                    |mscharged::GameTweakBit(mscharged::GameTweak::SkipIntro));
+                    |mscharged::GameTweakBit(mscharged::GameTweak::SkipIntro))
+#if !defined(MSCHARGED_HAS_GAME_OVERLAY)
+                &~mscharged::GameTweakBit(mscharged::GameTweak::OverrideRetailMenus)
+#endif
+                ;
             const unsigned tweaks=!spectating ? PlayableTweaks(launch.settings.GameTweakMask()) : moduleTweaks;
             auto* configureTweaks=reinterpret_cast<void(*)(unsigned)>(
                 mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_tweaks"));
@@ -1629,6 +1641,19 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // they help only replays, so only a program that plays one starts them.
         // RECHARGED_PARALLEL_POSE=0 turns them off.
         std::unique_ptr<mscharged::runtime::ParallelJobs> parallelJobs;
+#if defined(__SWITCH__)
+        {
+            const auto configureJobs=reinterpret_cast<ChargedConfigureParallelJobsFunction>(
+                mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_parallel_jobs"));
+            const char* setting=std::getenv("RECHARGED_PARALLEL_POSE");
+            const unsigned workers=2u;
+            if(configureJobs && workers && !(setting && std::strcmp(setting,"0")==0)) {
+                parallelJobs=std::make_unique<mscharged::runtime::ParallelJobs>(workers);
+                configureJobs(parallelJobs->Table());
+                std::fprintf(stderr,"Switch: parallel character posing enabled on %u worker threads\n",workers);
+            }
+        }
+#else
         if(spectating) {
             const auto configureJobs=reinterpret_cast<ChargedConfigureParallelJobsFunction>(
                 mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_parallel_jobs"));
@@ -1640,6 +1665,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 std::fprintf(stderr,"Replays: the characters are posed on %u more threads\n",workers);
             }
         }
+#endif
         // A finished recording to its file.
         auto keepReplay=[&,gameId=std::string(release->game_id),revision=int(release->revision)](
                             const std::vector<std::uint8_t>& stream) {
@@ -4873,6 +4899,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::FindNativeModuleSymbol(module,"charged_take_stadium"));
         // The frame log also times the GX pipeline's phases (off otherwise).
         aurora_set_gx_phase_timing(frameTiming!=nullptr);
+#if defined(__SWITCH__)
+        mscharged::g_switchFrameLogging.store(launch.settings.frame_logging,std::memory_order_relaxed);
+#endif
         if(frameTiming)
             frameTiming->SetContext(std::string("Session: version ")+mscharged::build::version+" ("
                 +mscharged::build::channel+")\nSettings: "+(shown.fullscreen?"fullscreen":"windowed")+" "
@@ -6138,6 +6167,36 @@ int mscharged::RunOriginalGame(int argc, char** argv,
 #endif
             }
             if(hostOverlay) {
+#if defined(__SWITCH__)
+                {
+                    mscharged::g_dkPerfMode.store(launch.settings.performance_mode,std::memory_order_relaxed);
+                    mscharged::g_switchFrameLogging.store(launch.settings.frame_logging,std::memory_order_relaxed);
+                    static bool s_fpsComboWasDown=false;
+                    bool comboDown=false;
+                    int padCount=0;
+                    if(SDL_JoystickID* ids=SDL_GetGamepads(&padCount)) {
+                        for(int i=0; i<padCount; ++i) {
+                            if(SDL_Gamepad* pad=SDL_GetGamepadFromID(ids[i])) {
+                                if(SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) &&
+                                   SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
+                                   SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_DPAD_DOWN)) {
+                                    comboDown=true;
+                                    break;
+                                }
+                            }
+                        }
+                        SDL_free(ids);
+                    }
+                    if(comboDown && !s_fpsComboWasDown) {
+                        const bool on=!launch.settings.fps_overlay;
+                        launch.settings.fps_overlay=on;
+                        hostOverlay->SetPerformance(on ? std::optional(mscharged::runtime::ParseOverlayCorner(
+                            launch.settings.fps_overlay_corner).value_or(mscharged::runtime::OverlayCorner::TopRight))
+                            : std::nullopt);
+                    }
+                    s_fpsComboWasDown=comboDown;
+                }
+#endif
                 if(const auto rate=frameRate.Sample(frames,now)) hostOverlay->SetRate(*rate);
                 const auto size=aurora_get_window_size();
                 // The status's button, in the window's coordinates (the mouse's):
@@ -6226,7 +6285,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // caught up, instead of growing it to the full-drain limit below.
                 aurora::gx::fifo::rebase_if_caught_up();
                 if(frameTiming)frameTiming->BeginFrame();
-                frame(delta); observeOptions(); observeBoot(); observePresence(); observeCompetitive(); observeRanked(); observeNetplay(); observeOnlineMatch(); observeReplays(); AuroraGXEndDrawReceipt(); ++frames;
+                frame(delta);
+                observeOptions(); observeBoot(); observePresence(); observeCompetitive(); observeRanked(); observeNetplay(); observeOnlineMatch(); observeReplays(); AuroraGXEndDrawReceipt(); ++frames;
                 mscharged::platform::FrameFinished(); // the freeze watch (#121)
                 if(frameTiming){ if(takeStadium)frameTiming->SetArena(takeStadium()); frameTiming->EndFrame(ReadFrameTimingCounters()); }
                 // Nothing else drains once no host observation is due: without
@@ -6235,14 +6295,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(aurora::gx::fifo::get_buffer_size()>=kFifoDrainBytes) AuroraGXSync();
                 // The original frame performs every GX/VI wait it needs. Join the
                 // FIFO/render workers only for a pending, usable host observation.
-                const bool logoDue=sourceBoot && lastBootPhase==3 && !bootLogoCaptured &&
+                const bool logoDue=(!interactive || resizeCheck) && sourceBoot && lastBootPhase==3 && !bootLogoCaptured &&
                     now-bootLogoStart>=std::chrono::milliseconds(600);
-                const bool stageDue=!stageAnnounced && now-stageStart>=std::chrono::milliseconds(500);
-                const bool captureDue=!snapshot &&
+                const bool stageDue=(!interactive || resizeCheck) && !stageAnnounced && now-stageStart>=std::chrono::milliseconds(500);
+                const bool captureDue=(!interactive || resizeCheck) && !snapshot &&
                     now-stageStart>=std::chrono::seconds(resizeStage?8:3) &&
                     (!optionsScene || optionsReady) && bootReady;
                 if(!logoDue && !stageDue && !captureDue) {
-                    std::this_thread::yield(); continue;
+#if !defined(__SWITCH__)
+                    std::this_thread::yield();
+#endif
+                    continue;
                 }
                 // This mutex-protected completion is only an eligibility probe.
                 // Keep both joins and the retained snapshot query below before
