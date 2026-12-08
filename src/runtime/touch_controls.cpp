@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <iterator>
 #include <string>
 
 namespace mscharged::runtime {
@@ -55,6 +56,22 @@ constexpr Input kInputs[TouchControls::ControlCount] = {
 };
 // A finger presses a button a little outside its drawn circle.
 constexpr float kHitSlop = 1.25f;
+// While Recharged's menus are open, the controls steer them as a gamepad
+// does (runtime/menu_input.cpp's keys): the menus leave keyboard & mouse's
+// Wii Remote buttons, which carry the controls, to the keyboard's own keys.
+// The 1 button reaches them through the Remote already (the game's pause).
+struct MenuKey {
+    int control;
+    ImGuiKey key;
+};
+constexpr MenuKey kMenuKeys[] = {
+    {TouchControls::A, ImGuiKey_GamepadFaceDown},    {TouchControls::B, ImGuiKey_GamepadFaceRight},
+    {TouchControls::Two, ImGuiKey_GamepadFaceUp},    {TouchControls::Minus, ImGuiKey_GamepadL1},
+    {TouchControls::Plus, ImGuiKey_GamepadR1},       {TouchControls::C, ImGuiKey_GamepadL2},
+    {TouchControls::Z, ImGuiKey_GamepadR2},          {TouchControls::Up, ImGuiKey_GamepadDpadUp},
+    {TouchControls::Down, ImGuiKey_GamepadDpadDown}, {TouchControls::Left, ImGuiKey_GamepadDpadLeft},
+    {TouchControls::Right, ImGuiKey_GamepadDpadRight},
+};
 // The pointing finger's mouse (not SDL_TOUCH_MOUSEID, which the game ignores).
 constexpr SDL_MouseID kPointerMouse = 0x54434850; // "TCHP"
 
@@ -260,7 +277,7 @@ int TouchControls::ButtonAt(float x, float y) const
     return best;
 }
 
-void TouchControls::Service(float width, float height, float left, float right, bool playing)
+void TouchControls::Service(float width, float height, float left, float right, bool playing, bool menus)
 {
     if (width <= 0 || height <= 0) return;
     if (width != width_ || height != height_ || left != left_ || right != right_) {
@@ -300,6 +317,7 @@ void TouchControls::Service(float width, float height, float left, float right, 
             TouchRumble(0);
         }
     }
+    if (!visible_ || !menus) LeaveMenus();
     if (!visible_) {
         {
             std::lock_guard lock(mutex_);
@@ -324,7 +342,10 @@ void TouchControls::Service(float width, float height, float left, float right, 
     bool stickActive = false;
     float stickX = stickX_, stickY = stickY_, knobX = knobX_, knobY = knobY_;
     bool pointing = false;
+    bool clicking = false; // the pointing finger landed in the menus
     float pointX = 0, pointY = 0; // window-normalized
+    // Menus: taps away from the controls between two frames, each a click.
+    std::vector<std::pair<float, float>> clicks;
     SDL_WindowID window = 0;
     {
         std::lock_guard lock(mutex_);
@@ -362,9 +383,11 @@ void TouchControls::Service(float width, float height, float left, float right, 
             }
         }
         else {
-            // Taps between frames press their button for a few frames.
+            // Taps between frames press their button for a few frames; in the
+            // menus a tap elsewhere clicks there.
             for (const auto& [tapX, tapY] : taps_)
                 if (const int control = ButtonAt(tapX * width, tapY * height); control != None) held_[control] = 3;
+                else if (menus) clicks.emplace_back(tapX, tapY);
             taps_.clear();
             bool pointerTaken = false;
             for (const auto& [id, finger] : fingers_) stickActive |= finger.stick, pointerTaken |= finger.pointer;
@@ -375,7 +398,11 @@ void TouchControls::Service(float width, float height, float left, float right, 
                     finger.control = ButtonAt(x, y);
                     // A finger landing in the stick's corner, away from the
                     // buttons, holds the stick: its centre is where it landed.
-                    if (finger.control == None && !stickActive && stickZone_.Contains(x, y)) {
+                    // In the menus only on the stick itself: the corner is
+                    // the menus' too, where a finger points and clicks.
+                    const bool onStick = menus ? std::hypot(x - stickBase_.x, y - stickBase_.y) <= stickRadius_
+                                               : stickZone_.Contains(x, y);
+                    if (finger.control == None && !stickActive && onStick) {
                         finger.stick = true;
                         stickActive = true;
                         stickX = x;
@@ -383,11 +410,13 @@ void TouchControls::Service(float width, float height, float left, float right, 
                     }
                     else if (finger.control == None && !pointerTaken) {
                         finger.pointer = true;
+                        finger.menu = menus;
                         pointerTaken = true;
                     }
                 }
                 if (finger.pointer) {
                     pointing = true;
+                    clicking = menus && finger.menu;
                     pointX = finger.x;
                     pointY = finger.y;
                     continue; // it presses nothing, even over a button
@@ -428,14 +457,16 @@ void TouchControls::Service(float width, float height, float left, float right, 
         stickActive = false;
         stickX = knobX = stickBase_.x;
         stickY = knobY = stickBase_.y;
-        pointing = false;
+        pointing = clicking = false;
     }
     if (pressed[Home] && !pressed_[Home]) Log("HOME: the Recharged Game Menu");
+    if (confirming_) clicks.clear();
     if (pointing) {
         pointed_ = true;
         lastPointX_ = pointX;
         lastPointY_ = pointY;
     }
+    if (!clicks.empty()) pointed_ = true;
 
     if (pressed != pressed_ || stickActive != stickActive_ || knobX != knobX_ || knobY != knobY_
         || stickX != stickX_ || stickY != stickY_)
@@ -467,8 +498,39 @@ void TouchControls::Service(float width, float height, float left, float right, 
             motion.motion.x = pointX * float(w);
             motion.motion.y = pointY * float(h);
             SDL_PushEvent(&motion);
+            // In the menus the pointing finger is the mouse's left button too:
+            // down while it touches, so a touch clicks where it lands (one
+            // already pointing when they opened does not).
+            if (menus) {
+                const auto button = [&](float x, float y, bool down) {
+                    SDL_Event event{};
+                    event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+                    event.button.timestamp = SDL_GetTicksNS();
+                    event.button.windowID = window;
+                    event.button.which = kPointerMouse;
+                    event.button.button = SDL_BUTTON_LEFT;
+                    event.button.down = down;
+                    event.button.clicks = 1;
+                    event.button.x = x * float(w);
+                    event.button.y = y * float(h);
+                    SDL_PushEvent(&event);
+                };
+                if (clicking != menuButton_) button(pointX, pointY, clicking);
+                menuButton_ = clicking;
+                for (const auto& [x, y] : clicks) {
+                    SDL_Event at = motion;
+                    at.motion.x = x * float(w);
+                    at.motion.y = y * float(h);
+                    SDL_PushEvent(&at);
+                    button(x, y, true);
+                    button(x, y, false);
+                    lastPointX_ = x;
+                    lastPointY_ = y;
+                }
+            }
         }
     }
+    if (menus) SteerMenus();
 
     if (!joystick_) return;
     for (int n = 0; n < ControlCount; ++n) {
@@ -484,6 +546,47 @@ void TouchControls::Service(float width, float height, float left, float right, 
     };
     SDL_SetJoystickVirtualAxis(joystick_, SDL_GAMEPAD_AXIS_LEFTX, axis(knobX_ - stickX_));
     SDL_SetJoystickVirtualAxis(joystick_, SDL_GAMEPAD_AXIS_LEFTY, axis(knobY_ - stickY_));
+}
+
+void TouchControls::SteerMenus()
+{
+    if (!ImGui::GetCurrentContext()) return;
+    ImGuiIO& io = ImGui::GetIO();
+    for (std::size_t k = 0; k < std::size(kMenuKeys); ++k) {
+        const bool down = pressed_[kMenuKeys[k].control], was = menuKeys_ & (1u << k);
+        if (down == was) continue;
+        io.AddKeyEvent(kMenuKeys[k].key, down);
+        menuKeys_ ^= 1u << k;
+    }
+    // The stick, as a gamepad's left stick (past a tenth it moves the lit item).
+    const float x = stickRadius_ > 0 ? std::clamp((knobX_ - stickX_) / stickRadius_, -1.0f, 1.0f) : 0.0f;
+    const float y = stickRadius_ > 0 ? std::clamp((knobY_ - stickY_) / stickRadius_, -1.0f, 1.0f) : 0.0f;
+    const auto axis = [&](ImGuiKey key, float amount) {
+        amount = std::max(amount, 0.0f);
+        io.AddKeyAnalogEvent(key, amount > 0.1f, amount);
+    };
+    axis(ImGuiKey_GamepadLStickRight, x);
+    axis(ImGuiKey_GamepadLStickLeft, -x);
+    axis(ImGuiKey_GamepadLStickDown, y);
+    axis(ImGuiKey_GamepadLStickUp, -y);
+    menuStick_ = x != 0 || y != 0;
+}
+
+void TouchControls::LeaveMenus()
+{
+    if (!menuKeys_ && !menuStick_ && !menuButton_) return;
+    if (ImGui::GetCurrentContext()) {
+        ImGuiIO& io = ImGui::GetIO();
+        for (std::size_t k = 0; k < std::size(kMenuKeys); ++k)
+            if (menuKeys_ & (1u << k)) io.AddKeyEvent(kMenuKeys[k].key, false);
+        if (menuStick_)
+            for (const ImGuiKey key : {ImGuiKey_GamepadLStickRight, ImGuiKey_GamepadLStickLeft, ImGuiKey_GamepadLStickDown,
+                                       ImGuiKey_GamepadLStickUp})
+                io.AddKeyAnalogEvent(key, false, 0.0f);
+        if (menuButton_) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    }
+    menuKeys_ = 0;
+    menuStick_ = menuButton_ = false;
 }
 
 void TouchControls::Draw(ImDrawList* draw, ImFont* font) const

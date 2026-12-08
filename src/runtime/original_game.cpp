@@ -6159,7 +6159,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         right=float(windowWidth-safe.x-safe.w)*scale;
                     }
                     touchControls->Service(float(size.native_fb_width),float(size.native_fb_height),left,right,
-                                           mscharged::platform::DesktopKeyboardPlays());
+                                           mscharged::platform::DesktopKeyboardPlays(),
+                                           menuInput && menuInput->PagesOpen());
                 }
 #endif
                 // The status's button, in the window's coordinates (the mouse's):

@@ -60,8 +60,11 @@ public:
     // `left` and `right`: the screen's safe area margins on the surface (a
     // notch or a Dynamic Island in landscape), which the controls keep clear of.
     // `playing`: keyboard & mouse play (platform::DesktopKeyboardPlays); the
-    // controls show only then.
-    void Service(float width, float height, float left, float right, bool playing);
+    // controls show only then. `menus`: Recharged's menus are open
+    // (MenuInput::PagesOpen): a touch away from the controls clicks where it
+    // lands, the stick takes only a finger on it, and the buttons, the D-pad
+    // and the stick steer the menus as a gamepad's do.
+    void Service(float width, float height, float left, float right, bool playing, bool menus);
     bool Visible() const { return visible_; }
     // The virtual gamepad's SDL joystick id (0 when SDL refused it), which
     // keyboard & mouse read (DesktopWpadSettings::touch_id).
@@ -82,12 +85,17 @@ private:
         int control = None;  // the button it presses, or None
         bool stick = false;  // it moves the stick
         bool pointer = false; // it points the Wii Remote
+        bool menu = false;    // it landed while the menus were open: it clicks
     };
     static bool SDLCALL Watch(void* self, SDL_Event* event);
     void Layout(float width, float height, float left, float right);
     int ButtonAt(float x, float y) const; // pixels; None outside every button
     void Attach();
     void Detach();
+    // The menus' keys from the controls this frame (ImGui's gamepad keys),
+    // and their release when the menus close or the controls hide.
+    void SteerMenus();
+    void LeaveMenus();
 
     mutable std::mutex mutex_;
     std::unordered_map<SDL_FingerID, Finger> fingers_; // guarded by mutex_
@@ -140,6 +148,11 @@ private:
     // for 3 s after its last motion, then the touch gamepad's centred pointer.
     bool pointed_ = false;
     float lastPointX_ = 0, lastPointY_ = 0; // window-normalized
+    // What the menus were given: kMenuKeys held (bits), the stick off centre,
+    // the pointing finger's left button down.
+    std::uint32_t menuKeys_ = 0;
+    bool menuStick_ = false;
+    bool menuButton_ = false;
     std::chrono::steady_clock::time_point lastResizeLog_{};
 };
 
