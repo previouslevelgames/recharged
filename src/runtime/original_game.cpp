@@ -2290,7 +2290,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // And their Discord pictures in place of their Miis, unless the player
         // switched them off (discord.pictures): downloaded on a thread, fitted
         // into the Mii icon's square on this one as the rows ask for them,
-        // and kept for the run (a few players' at most).
+        // and kept for the run (a few players' at most). Not on the Switch: it
+        // has no game overlay, whose image cache loads them; the Miis stay.
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
         auto configurePictures=reinterpret_cast<ChargedConfigureDisplayPicturesFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_pictures"));
         std::deque<std::vector<std::uint8_t>> rowPictures;
@@ -2302,6 +2304,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             return ImTextureID(rowPictures.size());
         },rowPictureLimits);
         std::pair<const std::uint8_t*,const std::uint8_t*> picturesGiven{};
+#endif
         // A tournament's last game ends with its trophy's ceremony (tweak
         // patch 0076), given for each game of a set that may end it.
         auto configureTrophy=reinterpret_cast<ChargedConfigureTournamentTrophyFunction>(
@@ -2502,6 +2505,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     flagsGiven=std::move(countries);
                 }
             }
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
             if(configurePictures) {
                 const auto picture=[&](const std::string& url) -> const std::uint8_t* {
                     const ImTextureID id=url.empty() ? ImTextureID(0) : rowPictureCache.Get(url);
@@ -2519,6 +2523,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     picturesGiven=pictures;
                 }
             }
+#endif
             // A set that went while this game is in its menus: it goes on into
             // RANKED from the main menu or the online menu, without closing.
             if(const auto start=competitive->TakeSetStart()) {
@@ -2547,7 +2552,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 namesGiven.reset();
                 standingsGiven.reset();
                 flagsGiven.reset();
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
                 picturesGiven={};
+#endif
                 setStartedHere=false;
                 using How=mscharged::platform::CompetitiveHost::SetEnd::How;
                 const std::string opponent=end->opponent.empty()
