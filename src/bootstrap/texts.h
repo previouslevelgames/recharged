@@ -41,6 +41,10 @@ std::string T(std::string_view id, std::initializer_list<Arg> args);
 // language's plural rules (`id`_zero, _one, _two, _few, _many, else _other), its
 // {{count}} and `args` filled in.
 std::string Count(std::string_view id, long long count, std::initializer_list<Arg> args = {});
+// A text that ranks something (1st, 2nd): `id`_ordinal_ with the number's
+// ordinal form for the loaded language (one, two, few, many, else other),
+// its {{count}} and `args` filled in.
+std::string Ordinal(std::string_view id, long long number, std::initializer_list<Arg> args = {});
 
 // The loaded language ("en" before any Load).
 std::string Language();
@@ -72,6 +76,10 @@ std::string AllTexts();
 // `count` in `language` (CLDR's cardinal rules; languages without rules
 // here: "one" for 1, else "other").
 std::string_view PluralForm(std::string_view language, long long count);
+// The ordinal form ("one", "two", "few" or "other") of a whole `number` in
+// `language` (CLDR's ordinal rules: English's 1st, 2nd, 3rd, 4th, French's
+// 1er; other languages here: "other").
+std::string_view OrdinalForm(std::string_view language, long long number);
 
 // `utf8` in capitals: Latin (ß as SS), Greek and Cyrillic letters; anything
 // else as it is.

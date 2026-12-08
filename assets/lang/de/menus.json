@@ -51,7 +51,7 @@
   "quit": {
     "title": "BEENDEN",
     "note": "Recharged beenden? Das Spiel wird geschlossen.",
-    "note_match": "Recharged beenden? Das Spiel wird geschlossen, und das Spiel ist nicht zu Ende gespielt.",
+    "note_match": "Recharged beenden? Das Spiel wird geschlossen, und die Partie wird nicht zu Ende gespielt.",
     "quit": "RECHARGED BEENDEN"
   },
   "options": {
@@ -102,6 +102,8 @@
     "rendering": "RENDERING",
     "resolution": "3D-Auflösung",
     "resolution_about": "Voll zeichnet das 3D in {{full}}, Nativ in der Wii-Auflösung {{native}}.",
+    "resolution_full": "Voll",
+    "resolution_native": "Nativ",
     "performance_numbers": "Leistungswerte",
     "performance_numbers_about": "Zeigt die Bildrate und die Auslastung des Computers in einer Ecke des Bildes.",
     "style": "Bildstil",
@@ -232,8 +234,7 @@
     "ir_sensitivity_about": "Wie leicht die Fernbedienung die Sensorleiste erkennt (3 ist die der Wii), ab dem nächsten Start.",
     "speaker": "Lautsprecher-Lautstärke",
     "speaker_about": "Die Lautsprecher der Fernbedienungen. Aus- oder Einschalten gilt ab dem nächsten Start.",
-    "speaker_off": "AUS",
-    "launcher_note": "Die Zeigerkalibrierung der Wii-Fernbedienungen wird im Launcher eingerichtet."
+    "speaker_off": "AUS"
   },
   "bluetooth": {
     "title": "BLUETOOTH",
@@ -295,8 +296,12 @@
     "builtin_note": "Eingebaut: Eine Änderung unten erstellt deine eigene Kopie, mit der dieses Gamepad dann spielt.",
     "sticks_caption": "STICKS & TRIGGER",
     "gyro_caption": "GYRO",
-    "no_gyro": "Dieser Controller hat keinen Gyro: Sein Stick zielt.",
-    "launcher_note": "Profile werden im Launcher umbenannt oder gelöscht."
+    "no_gyro": "Dieser Controller hat keinen Gyro: Sein Stick zielt."
+  },
+  "pad_profile": {
+    "invalid_name": "Ein Profilname hat 1 bis 32 Zeichen, ohne Anführungszeichen, Klammern, = oder |, und ist nicht der Name eines eingebauten Profils.",
+    "name_taken": "Ein anderes Profil heißt schon {{name}}.",
+    "deleted": "{{name}} gelöscht. Seine Gamepads spielen jetzt mit {{default}}."
   },
   "pad_buttons": {
     "row": "Tasten",
@@ -591,8 +596,8 @@
     "yours_registration": "DU BIST DABEI",
     "yours_running": "DEIN TURNIER",
     "format": "{{format}}  ·  {{rule_set}}",
-    "best_of": "Sets Bester aus {{best_of}}, Finale Bester aus {{finals}}",
-    "best_of_semifinals": "Sets Bester aus {{best_of}} (Halbfinale Bester aus {{semifinals}}), Finale Bester aus {{finals}}",
+    "best_of": "Sets Best of {{best_of}}, Finale Best of {{finals}}",
+    "best_of_semifinals": "Sets Best of {{best_of}} (Halbfinale Best of {{semifinals}}), Finale Best of {{finals}}",
     "entrants_one": "{{count}} Spieler",
     "entrants_other": "{{count}} Spieler",
     "entrants_max": "{{count}}/{{max}} Spieler",
@@ -601,6 +606,7 @@
     "games_from": "Spiele ab {{when}}",
     "place": "Du bist {{place}} geworden",
     "place_short": "{{place}}",
+    "rank_ordinal_other": "{{count}}.",
     "none": "Gerade keine Turniere: Ein Veranstalter eröffnet sie auf dem Recharged-Server."
   },
   "bracket": {
@@ -687,8 +693,8 @@
     "cancel": "Abbrechen",
     "waiting_result": "Warte auf das Ergebnis von {{name}}",
     "game": "Spiel {{game}}",
-    "game_best_of_one": "Spiel {{game}} · Bester aus {{count}}",
-    "game_best_of_other": "Spiel {{game}} · Bester aus {{count}}",
+    "game_best_of_one": "Spiel {{game}} · Best of {{count}}",
+    "game_best_of_other": "Spiel {{game}} · Best of {{count}}",
     "results_differ": "Die Ergebnisse weichen ab",
     "results_differ_about": "Die beiden Spiele haben verschiedene Ergebnisse gesehen; nichts wurde gezählt.",
     "won": "Du hast das Set gewonnen",

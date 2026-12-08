@@ -102,6 +102,8 @@
     "rendering": "RENDERING",
     "resolution": "3D resolution",
     "resolution_about": "Full draws the 3D at {{full}}, Native at the Wii's {{native}}.",
+    "resolution_full": "Full",
+    "resolution_native": "Native",
     "performance_numbers": "Performance numbers",
     "performance_numbers_about": "Shows the frame rate and the computer's load in a corner of the picture.",
     "style": "Picture style",
@@ -615,6 +617,10 @@
     "games_from": "Games from {{when}}",
     "place": "You finished {{place}}",
     "place_short": "{{place}}",
+    "rank_ordinal_one": "{{count}}st",
+    "rank_ordinal_two": "{{count}}nd",
+    "rank_ordinal_few": "{{count}}rd",
+    "rank_ordinal_other": "{{count}}th",
     "none": "No tournaments right now: an organizer opens them on the Recharged server."
   },
   "bracket": {

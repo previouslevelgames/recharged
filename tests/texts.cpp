@@ -41,12 +41,15 @@ int main()
         "pause": {"resume": "RESUME", "quit": "QUIT"},
         "set": {"against": "Set against {{name}}: game {{game}}"},
         "players": {"online_one": "{{count}} player online", "online_other": "{{count}} players online"},
-        "minutes_one": "{{count}} minute", "minutes_other": "{{count}} minutes"
+        "minutes_one": "{{count}} minute", "minutes_other": "{{count}} minutes",
+        "place_ordinal_one": "{{count}}st", "place_ordinal_two": "{{count}}nd",
+        "place_ordinal_few": "{{count}}rd", "place_ordinal_other": "{{count}}th"
     })");
     Write(folder / "de/common.json", R"({"language": {"name": "Deutsch"}})");
     Write(folder / "de/menus.json", R"({
         "pause": {"resume": "WEITER", "quit": ""},
-        "players": {"online_one": "{{count}} Spieler online", "online_other": "{{count}} Spieler online"}
+        "players": {"online_one": "{{count}} Spieler online", "online_other": "{{count}} Spieler online"},
+        "place_ordinal_other": "{{count}}."
     })");
     Write(folder / "ru/common.json", R"({"language": {"name": "Русский"}})");
     Write(folder / "ru/menus.json", R"({
@@ -91,6 +94,11 @@ int main()
     CHECK(texts::Count("menus.players.online", 1) == "1 player online");
     CHECK(texts::Count("menus.players.online", 3) == "3 players online");
     CHECK(texts::Count("menus.players.online", 0) == "0 players online");
+    CHECK(texts::Ordinal("menus.place", 1) == "1st" && texts::Ordinal("menus.place", 2) == "2nd");
+    CHECK(texts::Ordinal("menus.place", 3) == "3rd" && texts::Ordinal("menus.place", 4) == "4th");
+    CHECK(texts::Ordinal("menus.place", 11) == "11th" && texts::Ordinal("menus.place", 12) == "12th");
+    CHECK(texts::Ordinal("menus.place", 13) == "13th" && texts::Ordinal("menus.place", 21) == "21st");
+    CHECK(texts::Ordinal("menus.place", 112) == "112th" && texts::Ordinal("menus.place", 123) == "123rd");
 
     // German over English: an empty text is English's; what German lacks too.
     const char* before = texts::T("menus.pause.resume");
@@ -99,6 +107,7 @@ int main()
     CHECK(std::string(texts::T("menus.pause.quit")) == "QUIT");
     CHECK(texts::Count("menus.minutes", 2) == "2 minutes");
     CHECK(texts::Count("menus.players.online", 1) == "1 Spieler online");
+    CHECK(texts::Ordinal("menus.place", 2) == "2." && texts::Ordinal("menus.place", 11) == "11.");
     CHECK(std::string(before) == "RESUME"); // a text handed out before stays
     CHECK(texts::Language() == "de");
     {
@@ -140,6 +149,11 @@ int main()
     CHECK(texts::PluralForm("cs", 3) == "few" && texts::PluralForm("cs", 5) == "other");
     CHECK(texts::PluralForm("ja", 1) == "other");
     CHECK(texts::PluralForm("ar", 2) == "two" && texts::PluralForm("ar", 100) == "other");
+    CHECK(texts::OrdinalForm("en", 1) == "one" && texts::OrdinalForm("en", 22) == "two");
+    CHECK(texts::OrdinalForm("en", 43) == "few" && texts::OrdinalForm("en", 111) == "other");
+    CHECK(texts::OrdinalForm("en-GB", 3) == "few" && texts::OrdinalForm("en", 0) == "other");
+    CHECK(texts::OrdinalForm("fr", 1) == "one" && texts::OrdinalForm("fr", 2) == "other");
+    CHECK(texts::OrdinalForm("de", 1) == "other");
 
     // Capitals.
     CHECK(texts::Upper("resume") == "RESUME");

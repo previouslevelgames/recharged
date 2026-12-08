@@ -129,19 +129,19 @@
     },
     "up": {
       "name": "Steuerkreuz oben",
-      "about": "Trick in Laufrichtung"
+      "about": "Trick / Grätsche"
     },
     "down": {
       "name": "Steuerkreuz unten",
-      "about": "Trick in Laufrichtung"
+      "about": "Trick / Grätsche"
     },
     "left": {
       "name": "Steuerkreuz links",
-      "about": "Trick in Laufrichtung"
+      "about": "Trick / Grätsche"
     },
     "right": {
       "name": "Steuerkreuz rechts",
-      "about": "Trick in Laufrichtung"
+      "about": "Trick / Grätsche"
     },
     "stick_up": {
       "name": "Nunchuk-Stick oben",
@@ -165,7 +165,7 @@
     },
     "z": {
       "name": "Z",
-      "about": "Nach vorne lupfen"
+      "about": "Ball vorlupfen / Hoch passen / Hoher Schuss"
     },
     "shake_remote": {
       "name": "Fernbedienung schütteln",
@@ -245,7 +245,7 @@
     },
     "hud": {
       "name": "HUD ein- oder ausblenden",
-      "about": "Blendet das Spiel-HUD ein und aus."
+      "about": "Blendet das HUD in einer Partie ein und aus."
     },
     "stretch": {
       "name": "Bild strecken",
@@ -253,15 +253,15 @@
     },
     "resolution_up": {
       "name": "Höhere 3D-Auflösung",
-      "about": "Erhöht die 3D-Auflösung."
+      "about": "Erhöht die 3D-Auflösung, für diesen Start."
     },
     "resolution_down": {
       "name": "Niedrigere 3D-Auflösung",
-      "about": "Senkt die 3D-Auflösung."
+      "about": "Senkt die 3D-Auflösung, für diesen Start."
     },
     "fullscreen": {
       "name": "Vollbild oder Fenster",
-      "about": "Wechselt zwischen Vollbild und Fenstermodus."
+      "about": "Wechselt zwischen Vollbild und Fenstermodus, für diesen Start."
     },
     "panel": {
       "name": "Recharged-Spielmenü",
@@ -290,5 +290,24 @@
   "window": {
     "replay": "WIEDERHOLUNG",
     "spectator": "ZUSCHAUER"
+  },
+  "dates": {
+    "yesterday": "Gestern {{time}}",
+    "day": "{{day}}. {{month}}, {{time}}",
+    "day_year": "{{day}}. {{month}} {{year}}, {{time}}",
+    "months": {
+      "january": "Januar",
+      "february": "Februar",
+      "march": "März",
+      "april": "April",
+      "may": "Mai",
+      "june": "Juni",
+      "july": "Juli",
+      "august": "August",
+      "september": "September",
+      "october": "Oktober",
+      "november": "November",
+      "december": "Dezember"
+    }
   }
 }

@@ -101,7 +101,7 @@
   "key_actions": {
     "a": {
       "name": "A",
-      "about": "Pass / Switch player / Confirm"
+      "about": "Pass / Switch Player / Confirm"
     },
     "b": {
       "name": "B",
@@ -109,19 +109,19 @@
     },
     "one": {
       "name": "1",
-      "about": "Pause menu"
+      "about": "Pause Menu"
     },
     "two": {
       "name": "2",
-      "about": "Not used"
+      "about": "Not Used"
     },
     "plus": {
       "name": "+ (Plus)",
-      "about": "Page right"
+      "about": "Page Right"
     },
     "minus": {
       "name": "− (Minus)",
-      "about": "Page left"
+      "about": "Page Left"
     },
     "home": {
       "name": "HOME",
@@ -129,43 +129,43 @@
     },
     "up": {
       "name": "D-pad up",
-      "about": "Deke in the running direction"
+      "about": "Deke / Slide Tackle"
     },
     "down": {
       "name": "D-pad down",
-      "about": "Deke in the running direction"
+      "about": "Deke / Slide Tackle"
     },
     "left": {
       "name": "D-pad left",
-      "about": "Deke in the running direction"
+      "about": "Deke / Slide Tackle"
     },
     "right": {
       "name": "D-pad right",
-      "about": "Deke in the running direction"
+      "about": "Deke / Slide Tackle"
     },
     "stick_up": {
       "name": "Nunchuk stick up",
-      "about": "Move the player up"
+      "about": "Move Player Up"
     },
     "stick_left": {
       "name": "Nunchuk stick left",
-      "about": "Move the player left"
+      "about": "Move Player Left"
     },
     "stick_down": {
       "name": "Nunchuk stick down",
-      "about": "Move the player down"
+      "about": "Move Player Down"
     },
     "stick_right": {
       "name": "Nunchuk stick right",
-      "about": "Move the player right"
+      "about": "Move Player Right"
     },
     "c": {
       "name": "C",
-      "about": "Use item / Super Ability"
+      "about": "Use Item / Super Ability"
     },
     "z": {
       "name": "Z",
-      "about": "Chip the ball ahead"
+      "about": "Chip Ahead / Lob Pass / Lob Shot"
     },
     "shake_remote": {
       "name": "Shake Remote",
@@ -173,13 +173,13 @@
     },
     "shake_nunchuk": {
       "name": "Shake Nunchuk",
-      "about": "Switch items"
+      "about": "Switch Items"
     }
   },
   "pad_actions": {
     "a": {
       "name": "A",
-      "about": "Pass / Switch player / Confirm"
+      "about": "Pass / Switch Player / Confirm"
     },
     "b": {
       "name": "B",
@@ -245,7 +245,7 @@
     },
     "hud": {
       "name": "Show or hide the HUD",
-      "about": "Shows or hides the in-game HUD."
+      "about": "Shows or hides the HUD in a match."
     },
     "stretch": {
       "name": "Stretch the picture",
@@ -253,15 +253,15 @@
     },
     "resolution_up": {
       "name": "Higher 3D resolution",
-      "about": "Raises the 3D resolution."
+      "about": "Raises the 3D resolution, for this run."
     },
     "resolution_down": {
       "name": "Lower 3D resolution",
-      "about": "Lowers the 3D resolution."
+      "about": "Lowers the 3D resolution, for this run."
     },
     "fullscreen": {
       "name": "Fullscreen or window",
-      "about": "Switches between fullscreen and window mode."
+      "about": "Switches between fullscreen and window mode, for this run."
     },
     "panel": {
       "name": "Recharged Game Menu",
@@ -290,5 +290,24 @@
   "window": {
     "replay": "REPLAY",
     "spectator": "SPECTATOR"
+  },
+  "dates": {
+    "yesterday": "Yesterday {{time}}",
+    "day": "{{day}} {{month}}, {{time}}",
+    "day_year": "{{day}} {{month}} {{year}}, {{time}}",
+    "months": {
+      "january": "January",
+      "february": "February",
+      "march": "March",
+      "april": "April",
+      "may": "May",
+      "june": "June",
+      "july": "July",
+      "august": "August",
+      "september": "September",
+      "october": "October",
+      "november": "November",
+      "december": "December"
+    }
   }
 }

@@ -171,6 +171,14 @@ extern "C" bool __OSInitSTM();
 extern "C" void __OSInitSram();
 extern "C" BOOL __OSSyncSram();
 namespace {
+// A display.resolution value in the player's language (RenderResolutionLabel
+// keeps the English, for the log).
+std::string ResolutionName(std::string_view resolution)
+{
+    if(resolution=="window") return mscharged::texts::T("menus.display.resolution_full");
+    if(resolution=="native") return mscharged::texts::T("menus.display.resolution_native");
+    return std::string(resolution);
+}
 // Aurora's FIFO retains every recorded command until a drain; publishing only
 // hands bytes to the worker. Bound that backlog between source frames.
 constexpr std::uint32_t kFifoDrainBytes=64u<<20;
@@ -3526,7 +3534,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     if(value!="window") displayResolutions.emplace_back(value);
                 for(std::size_t n=0;n<displayResolutions.size();++n) {
                     const auto& value=displayResolutions[n];
-                    settings.resolutions.emplace_back(mscharged::RenderResolutionLabel(value));
+                    settings.resolutions.emplace_back(ResolutionName(value));
                     if(value==renderResolution) settings.resolution=int(n);
                 }
                 const auto drawn=[&](std::string_view value) {
@@ -5682,12 +5690,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         picture.height));
                     // For the log, and in the player's language.
                     std::string text, message;
-                    const std::string label(mscharged::RenderResolutionLabel(next));
+                    const std::string label(mscharged::RenderResolutionLabel(next)),name=ResolutionName(next);
                     if(next==renderResolution) {
                         text="3D resolution: "+label+(presses.resolution_steps>0?" (the highest)":" (the lowest)");
                         message=presses.resolution_steps>0
-                            ? texts::T("menus.messages.resolution_highest",{{"resolution",label}})
-                            : texts::T("menus.messages.resolution_lowest",{{"resolution",label}});
+                            ? texts::T("menus.messages.resolution_highest",{{"resolution",name}})
+                            : texts::T("menus.messages.resolution_lowest",{{"resolution",name}});
                     } else {
                         renderResolution=next;
                         VISetFrameBufferScale(mscharged::RenderScale(renderResolution));
@@ -5697,7 +5705,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             picture.height));
                         text="3D resolution: "+label+" ("+width+" \xC3\x97 "+height+")";
                         message=texts::T("menus.messages.resolution_size",
-                            {{"resolution",label},{"width",width},{"height",height}});
+                            {{"resolution",name},{"width",width},{"height",height}});
                     }
                     mscharged::platform::SessionLogLine("Display: "+text+" (3D resolution hotkeys)");
                     if(hostOverlay) hostOverlay->ShowMessage(message,clock);

@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -344,6 +345,18 @@ void LastOnline()
     const auto earlier = DescribeChatTime(now, now - 40 * 86400);
     CHECK(earlier.find(", ") != std::string::npos && earlier.find("202") == std::string::npos);
     CHECK(DescribeChatTime(now, now - 400 * 86400).find("202") != std::string::npos);
+    // The day's words are texts: 9 December at 18:05 local time.
+    std::tm day{};
+    day.tm_year = 2026 - 1900;
+    day.tm_mon = 11;
+    day.tm_mday = 9;
+    day.tm_hour = 18;
+    day.tm_min = 5;
+    day.tm_isdst = -1;
+    const std::int64_t evening = std::int64_t(std::mktime(&day));
+    CHECK(DescribeChatTime(evening + 20 * 86400, evening) == "9 December, 18:05");
+    CHECK(DescribeChatTime(evening + 40 * 86400, evening) == "9 December 2026, 18:05");
+    CHECK(DescribeChatTime(evening + 86400, evening) == "Yesterday 18:05");
 }
 
 void Requests()

@@ -270,6 +270,17 @@ std::string Count(std::string_view id, long long count, std::initializer_list<Ar
     return Fill(std::move(out), args);
 }
 
+std::string Ordinal(std::string_view id, long long number, std::initializer_list<Arg> args)
+{
+    const Table* table = Current();
+    const std::string base = std::string(id) + "_ordinal_";
+    const std::string* text = Find(table, base + std::string(OrdinalForm(Language(), number)));
+    if (!text) text = Find(table, base + "other");
+    std::string out = text ? *text : std::string(id);
+    out = Fill(std::move(out), {{"count", std::to_string(number)}});
+    return Fill(std::move(out), args);
+}
+
 std::string Language() { return Current()->language; }
 
 EnglishScope::EnglishScope() { ++sEnglish; }
@@ -359,6 +370,21 @@ std::string_view PluralForm(std::string_view language, long long count)
         return n == 2 ? "two" : "other";
     }
     return n == 1 ? "one" : "other";
+}
+
+std::string_view OrdinalForm(std::string_view language, long long number)
+{
+    const std::string_view code = language.substr(0, language.find('-'));
+    const long long n = number < 0 ? -number : number;
+    const long long tens = n % 10, hundreds = n % 100;
+    if (code == "en") {
+        if (tens == 1 && hundreds != 11) return "one";
+        if (tens == 2 && hundreds != 12) return "two";
+        if (tens == 3 && hundreds != 13) return "few";
+        return "other";
+    }
+    if (code == "fr") return n == 1 ? "one" : "other";
+    return "other";
 }
 
 std::string Upper(std::string_view utf8)
