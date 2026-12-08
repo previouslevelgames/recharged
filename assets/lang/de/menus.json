@@ -4,8 +4,8 @@
     "off": "AUS",
     "cancel": "ABBRECHEN",
     "loading": "Wird geladen...",
-    "best_of_one": "BESTER AUS {{count}}",
-    "best_of_other": "BESTER AUS {{count}}"
+    "best_of_one": "BEST OF {{count}}",
+    "best_of_other": "BEST OF {{count}}"
   },
   "footer": {
     "back": "ZURÜCK",
