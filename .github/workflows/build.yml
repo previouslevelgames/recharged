@@ -103,7 +103,7 @@ jobs:
             libasound2-dev libpulse-dev libx11-dev libxext-dev libxrandr-dev \
             libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev libx11-xcb-dev libegl-dev \
             libwayland-dev libxkbcommon-dev wayland-protocols libdecor-0-dev \
-            libudev-dev libdbus-1-dev libvulkan-dev
+            libudev-dev libdbus-1-dev libvulkan-dev libusb-1.0-0-dev
           echo "CC=clang-$LLVM_VERSION" >> "$GITHUB_ENV"
           echo "CXX=clang++-$LLVM_VERSION" >> "$GITHUB_ENV"
           # Plain x86-64, like the Windows and macOS builds: ubuntu-26.04's GCC
@@ -246,8 +246,10 @@ jobs:
             fi
           fi
           # The game modules stay plain x86-64 (see Install Linux tools): online
-          # play needs the same game code on every machine.
+          # play needs the same game code on every machine. SDL loads libusb for
+          # GameCube adapters in Wii U mode (cmake/LibUSB.cmake).
           if [ "$RUNNER_OS" = Linux ]; then
+            grep -qaF libusb-1.0.so.0 build/release/recharged
             for module in build/release/recharged_game_{us,eu,jp,kr}.so; do
               avx=$(objdump -d --no-show-raw-insn "$module" | awk -F '\t' 'NF >= 2 && $2 ~ /^v/' | wc -l)
               echo "$module: $avx AVX instructions"
@@ -400,6 +402,9 @@ jobs:
         run: |
           test -f build/windows/recharged.exe
           "build/toolchain/$LLVM_MINGW/bin/llvm-objdump" -p build/windows/recharged.exe | grep -F 'DLL Name'
+          # SDL loads it for GameCube adapters in Wii U mode (cmake/LibUSB.cmake).
+          test -f build/windows/libusb-1.0.dll
+          grep -qaF libusb-1.0.dll build/windows/recharged.exe
       - name: Package binaries and notices
         run: python tools/package_build.py --build-dir build/windows --output-dir build/artifacts
       # Uploaded as the package file itself (no zip around it); the artifact

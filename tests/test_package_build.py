@@ -63,7 +63,7 @@ class PackageFixture(unittest.TestCase):
                    b"Rust_CARGO_TARGET_CACHED:INTERNAL=x86_64-unknown-linux-gnu\n")
         self.write(self.build, "CMakeFiles/4.4.4/CMakeSystem.cmake",
                    b'set(CMAKE_SYSTEM_NAME "Linux")\nset(CMAKE_SYSTEM_PROCESSOR "x86_64")\n')
-        for dependency in PACKAGER.DEPENDENCIES:
+        for dependency in PACKAGER.WINDOWS_DEPENDENCIES:
             content = {}
             if dependency != "mscharged-decomp":
                 self.dependency_notice(dependency, "LICENSE", b"root license", content)
@@ -440,6 +440,7 @@ class PackageBuildTests(PackageFixture):
             if record["path"].endswith(".dll"):
                 self.write(self.build, record["path"], data)
         self.write(graphics, "windows-graphics.json", json.dumps(pin).encode())
+        self.write(self.build, PACKAGER.WINDOWS_LIBUSB, b"synthetic libusb")
         pin_path = self.root / "graphics pin.json"
         pin_path.write_text(json.dumps(pin))
         patch = mock.patch.object(PACKAGER, "WINDOWS_GRAPHICS_PIN", pin_path)
@@ -469,6 +470,21 @@ class PackageBuildTests(PackageFixture):
         for record in PACKAGER.graphics_file_records(pin):
             self.assertIn(record["path"], names)
             self.assertEqual(manifest["files"][record["path"]]["sha256"], record["sha256"])
+        # GameCube adapters in Wii U mode: SDL loads libusb, shipped with its notice.
+        self.assertIn(PACKAGER.WINDOWS_LIBUSB, names)
+        self.assertIn("LICENSES/dependencies/libusb/LICENSE", names)
+        self.assertIn("libusb", [item["dependency"] for item in manifest["prepared"]])
+
+    def test_windows_rejects_missing_libusb(self):
+        self.windows_build()
+        (self.build / PACKAGER.WINDOWS_LIBUSB).unlink()
+        with self.assertRaisesRegex(PACKAGER.PackageError, "libusb-1.0.dll"):
+            self.package()
+
+    def test_linux_leaves_libusb_to_the_system(self):
+        with tarfile.open(self.package()) as archive:
+            names = archive.getnames()
+        self.assertFalse([name for name in names if "libusb" in name])
 
     def test_windows_rejects_missing_shader_compiler(self):
         self.windows_build()
