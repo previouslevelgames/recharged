@@ -311,6 +311,7 @@ void MenuInput::Service(Clock::time_point now)
         // Without pages the overlay's frames read no input: what Aurora's
         // ImGui layer queued meanwhile would only pile up.
         ImGui::GetIO().ClearEventsQueue();
+        channelsDown_ = {};
         return;
     }
     // The pages' input: the players' buttons as keys, the pause pressed
@@ -320,6 +321,7 @@ void MenuInput::Service(Clock::time_point now)
     // pages are open: the pages follow each frame.
     PlayersChanged();
     const auto buttons = platform::TakeNativeWpadPanelButtons();
+    channelsDown_ = buttons.down;
     PointHands(buttons);
     FeedControllers(buttons);
     RetryPause(now);
@@ -393,6 +395,8 @@ void MenuInput::FeedControllers(const platform::NativeWpadPanelButtons& buttons)
             if (n == keyboardChannel_ && !keyboardToo) continue;
             // A pressing where the player's hand is (PointHands).
             if (entry.bit == WPAD_BUTTON_A && pointing_[std::size_t(n)].a) continue;
+            // The party bar's + and - (a second player joins or leaves).
+            if (partyButtons_ && n > 0 && (entry.bit == WPAD_BUTTON_PLUS || entry.bit == WPAD_BUTTON_MINUS)) continue;
             down |= (buttons.down[n] & entry.bit) != 0;
             pressed |= (buttons.pressed[n] & entry.bit) != 0;
         }

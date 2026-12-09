@@ -368,7 +368,8 @@
     "profile": "MEIN SPIELERPROFIL",
     "leaderboard": "RANGLISTE",
     "tournament": "TURNIER",
-    "tournament_main_menu": "Aus dem Hauptmenü"
+    "tournament_main_menu": "Aus dem Hauptmenü",
+    "friends": "FREUNDE"
   },
   "play": {
     "title": "SCHNELLES SPIEL",
@@ -533,7 +534,8 @@
     "place_other": "Platz {{place}}  ·  {{record}}  ·  {{count}} Punkte",
     "not_placed": "Noch nicht in der Rangliste",
     "ladder_place": "Platz {{place}}  ·  {{rank}}  ·  {{elo}} ELO  ·  {{record}}",
-    "ladder_not_placed": "Noch nicht in der Rangliste von mariostrikers.gg"
+    "ladder_not_placed": "Noch nicht in der Rangliste von mariostrikers.gg",
+    "blocked_party": "Nicht mit einer Gruppe: RANKED ist einer gegen einen"
   },
   "leaderboard": {
     "title": "RANGLISTE",
@@ -784,7 +786,8 @@
       "playing": "Set gegen {{name}} · spielt",
       "choosing_teams": "Set gegen {{name}} · wählt Teams",
       "between_games": "Set gegen {{name}} · zwischen den Spielen"
-    }
+    },
+    "in_party": "In einer Gruppe"
   },
   "blocked": {
     "offline": "Offline",
@@ -926,5 +929,63 @@
     "text": "Tritt dem Mario Strikers Discord bei",
     "opening": "Der Mario Strikers Discord wird in deinem Browser geöffnet",
     "failed": "Dein Browser hat sich nicht geöffnet · die Einladung: {{link}}"
+  },
+  "party": {
+    "title": "GRUPPE",
+    "leader": "GRUPPENLEITUNG",
+    "member": "IN DEINER GRUPPE",
+    "two_vs_two": "2V2",
+    "invite": "IN DIE GRUPPE EINLADEN",
+    "invited": "Einladung gesendet",
+    "withdraw": "EINLADUNG ZURÜCKZIEHEN",
+    "accept": "GRUPPENEINLADUNG ANNEHMEN",
+    "decline": "ABLEHNEN",
+    "make_leader": "ZUR GRUPPENLEITUNG MACHEN",
+    "kick": "SPIELER ENTFERNEN",
+    "leave": "GRUPPE VERLASSEN",
+    "add_friend": "FREUND HINZUFÜGEN",
+    "invites": "GRUPPENEINLADUNGEN",
+    "invites_you": "Lädt dich in die Gruppe ein",
+    "invites_waiting_one": "{{count}} Gruppeneinladung",
+    "invites_waiting_other": "{{count}} Gruppeneinladungen",
+    "gone": "Nicht mehr in deiner Gruppe.",
+    "how_to": "Lade einen Freund unter FREUNDE ein, oder halte + auf einem zweiten Controller, um an diesem Computer zusammen zu spielen.",
+    "you_lead": "Du leitest die Gruppe: Du startest ihre Spiele.",
+    "they_lead": "Dein Partner leitet die Gruppe und startet ihre Spiele.",
+    "guest_name": "Spieler 2",
+    "guest_initials": "P2",
+    "guest_status": "An diesem Computer",
+    "guest_about": "Spielt an diesem Computer in deinem Team. − auf seinem Controller gehalten nimmt ihn auch heraus.",
+    "hold_to_join": "+ HALTEN ZUM MITSPIELEN",
+    "only_leader": "Nur die Gruppenleitung kann ein Spiel starten",
+    "online_2v2_later": "2v2 mit einem Online-Partner kommt bald: Spiele 2v2 vorerst mit einem zweiten Spieler an diesem Computer",
+    "blocked": {
+      "not_friend": "Nur Freunde",
+      "offline": "Offline",
+      "local_player": "Nicht mit einem lokalen Spieler in deiner Gruppe",
+      "full": "Deine Gruppe ist voll",
+      "in_party": "In einer anderen Gruppe",
+      "busy": "In einem Spiel",
+      "guest_partner": "Ein zweiter Spieler hier kann nicht mitmachen, solange ein Freund in deiner Gruppe ist."
+    },
+    "prompt": {
+      "kicker": "GRUPPENEINLADUNG",
+      "title": "{{name}} lädt dich in die Gruppe ein",
+      "detail": "Spielt 2v2 in einem Team. {{name}} leitet die Gruppe und startet ihre Spiele.",
+      "accept": "ANNEHMEN",
+      "decline": "ABLEHNEN"
+    },
+    "messages": {
+      "joined": "{{name}} ist deiner Gruppe beigetreten",
+      "you_joined": "Du bist der Gruppe von {{name}} beigetreten",
+      "left": "{{name}} hat die Gruppe verlassen",
+      "kicked": "{{name}} hat dich aus der Gruppe genommen",
+      "offline": "{{name}} ist offline: Die Gruppe ist aufgelöst",
+      "leader": "{{name}} leitet jetzt die Gruppe",
+      "you_leader": "Du leitest jetzt die Gruppe",
+      "guest_joined": "Spieler 2 spielt mit: Controller {{number}}",
+      "guest_left": "Spieler 2 spielt nicht mehr mit",
+      "invite_sent": "Gruppeneinladung an {{name}} gesendet"
+    }
   }
 }

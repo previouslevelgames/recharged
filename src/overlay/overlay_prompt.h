@@ -20,6 +20,7 @@ struct OverlayPrompt
         SetStopped, // the set ended without a result: play it again
         Challenge,  // someone challenges the player
         Rematch,    // the last opponent asks for a rematch
+        PartyInvite, // a friend invites the player to their party (2v2)
     };
     Kind kind = Kind::SetOver;
     std::string kicker, title, detail; // "SET OVER", "You won the set", the rules or why it stopped

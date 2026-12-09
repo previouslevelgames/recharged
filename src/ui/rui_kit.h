@@ -183,7 +183,8 @@ struct FooterButton
 // Draws `count` of them; the one under the hand (`pointer`, if shown) is lit
 // and its index returned (-1 for none), for a click to press it.
 int DrawFooter(const Painter& set, const Fonts& fonts, float half_width, const FooterButton* buttons, int count,
-               ImVec2 pointer, bool pointer_shown);
+               ImVec2 pointer, bool pointer_shown,
+               float* right_x0 = nullptr);
 
 // A page's categories in a column at its left (retail plates): `selected` is
 // the one shown, with a gold edge; the hand lights the one it is over (- and
@@ -210,6 +211,7 @@ enum class Tone
     Busy,    // the game's orange: in a set, waiting
     Away,    // dim: offline
     Bad,     // red: lost, failed
+    Party,   // blue: in a party
 };
 // A person's picture: their image (a circle), else their initials on a
 // colour picked by `tint`; the dot of their presence; their country.
@@ -245,6 +247,18 @@ void DrawPerson(const Painter& content, ImFont* initials_font, float cx, float c
 // box, `height` design pixels tall, its left edge at x, centred on y; its
 // width (0 without one).
 float DrawCountry(const Painter& content, ImFont* font, float x, float y, float height, const Person& person);
+// The party bar (2v2) in the footer, its right edge at `right`: each member's
+// picture (the leader's with a crown), then a free place with `free_text`
+// ("HOLD + TO JOIN") when there is one; `hold` (0-1) fills a ring around the
+// place being joined (or the member `hold_member` leaving). The member under
+// the pointer (an index of `members`), -1 for none.
+struct PartyBarMember
+{
+    Person person;
+    bool leader = false;
+};
+int DrawPartyBar(const Painter& set, const Fonts& fonts, float right, const std::vector<PartyBarMember>& members,
+                 const char* free_text, float hold, int hold_member, ImVec2 pointer, bool pointer_shown);
 
 // What a list remembers between frames (the page keeps it).
 struct ListState

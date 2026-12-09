@@ -56,6 +56,7 @@ enum class PageId
     PadButtons,  // a gamepad's buttons (key: the gamepad), by Wii action, each to its own page
     PadAction,   // an action's gamepad inputs (key: gamepad * kPadActionGroup + action): each waits for a press
     Titles,      // the player's title on mariostrikers.gg: those they can pick
+    Party,       // one of the player's party (key: "me", "guest" or a player's row): from the party bar
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual
@@ -70,6 +71,9 @@ enum SettingsCategory
 
 // The search setup's key (PageId::Setup).
 inline constexpr const char* kSearchKey = overlay::kOnlinePanelSearchKey;
+// FRIENDS from the ONLINE hub (PageId::Friends): every friend to their page,
+// with the party invites first; PRIVATE MATCH's key is empty.
+inline constexpr const char* kFriendsKey = "friends";
 
 // The tournament over the trophy room: its name and event, and the
 // player's next set in it.

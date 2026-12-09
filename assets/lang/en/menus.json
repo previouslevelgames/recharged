@@ -379,7 +379,8 @@
     "profile": "MY PLAYER PROFILE",
     "leaderboard": "LEADERBOARD",
     "tournament": "TOURNAMENT",
-    "tournament_main_menu": "From the main menu"
+    "tournament_main_menu": "From the main menu",
+    "friends": "FRIENDS"
   },
   "play": {
     "title": "QUICK PLAY",
@@ -544,7 +545,8 @@
     "place_other": "Place {{place}}  ·  {{record}}  ·  {{count}} points",
     "not_placed": "Not on the board yet",
     "ladder_place": "Place {{place}}  ·  {{rank}}  ·  {{elo}} ELO  ·  {{record}}",
-    "ladder_not_placed": "Not on the mariostrikers.gg ladder yet"
+    "ladder_not_placed": "Not on the mariostrikers.gg ladder yet",
+    "blocked_party": "Not with a party: RANKED is one against one"
   },
   "leaderboard": {
     "title": "LEADERBOARD",
@@ -798,7 +800,8 @@
       "playing": "Set vs {{name}} · playing",
       "choosing_teams": "Set vs {{name}} · choosing teams",
       "between_games": "Set vs {{name}} · between games"
-    }
+    },
+    "in_party": "In a party"
   },
   "blocked": {
     "offline": "Offline",
@@ -940,5 +943,63 @@
     "text": "Join the Mario Strikers Discord",
     "opening": "Opening the Mario Strikers Discord in your browser",
     "failed": "Your browser didn't open · the invite: {{link}}"
+  },
+  "party": {
+    "title": "PARTY",
+    "leader": "PARTY LEADER",
+    "member": "IN YOUR PARTY",
+    "two_vs_two": "2V2",
+    "invite": "INVITE TO PARTY",
+    "invited": "Invite sent",
+    "withdraw": "WITHDRAW INVITE",
+    "accept": "ACCEPT PARTY INVITE",
+    "decline": "DECLINE",
+    "make_leader": "MAKE PARTY LEADER",
+    "kick": "KICK PLAYER",
+    "leave": "LEAVE PARTY",
+    "add_friend": "ADD FRIEND",
+    "invites": "PARTY INVITES",
+    "invites_you": "Invites you to their party",
+    "invites_waiting_one": "{{count}} party invite",
+    "invites_waiting_other": "{{count}} party invites",
+    "gone": "Not in your party any more.",
+    "how_to": "Invite a friend from FRIENDS, or hold + on a second controller to play together at this computer.",
+    "you_lead": "You lead the party: you start its matches.",
+    "they_lead": "Your partner leads the party: they start its matches.",
+    "guest_name": "Player 2",
+    "guest_initials": "P2",
+    "guest_status": "At this computer",
+    "guest_about": "Plays at this computer, on your team. Holding − on their controller takes them out too.",
+    "hold_to_join": "HOLD + TO JOIN",
+    "only_leader": "Only the party leader can start a match",
+    "online_2v2_later": "2v2 with an online partner comes soon: for now play 2v2 with a second player at this computer",
+    "blocked": {
+      "not_friend": "Only friends",
+      "offline": "Offline",
+      "local_player": "Not with a local player in your party",
+      "full": "Your party is full",
+      "in_party": "In another party",
+      "busy": "In a match",
+      "guest_partner": "A second player here can't join while a friend is in your party."
+    },
+    "prompt": {
+      "kicker": "PARTY INVITE",
+      "title": "{{name}} invites you to their party",
+      "detail": "Play 2v2 on one team. {{name}} leads the party and starts its matches.",
+      "accept": "ACCEPT",
+      "decline": "DECLINE"
+    },
+    "messages": {
+      "joined": "{{name}} joined your party",
+      "you_joined": "You joined {{name}}'s party",
+      "left": "{{name}} left the party",
+      "kicked": "{{name}} took you out of the party",
+      "offline": "{{name}} went offline: the party ended",
+      "leader": "{{name}} leads the party now",
+      "you_leader": "You lead the party now",
+      "guest_joined": "Player 2 joined: controller {{number}}",
+      "guest_left": "Player 2 left",
+      "invite_sent": "Party invite sent to {{name}}"
+    }
   }
 }

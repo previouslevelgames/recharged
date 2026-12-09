@@ -2974,6 +2974,18 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(auto configureOwnMii=reinterpret_cast<ChargedConfigureOwnMiiFunction>(
                    mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_own_mii")))
                 configureOwnMii(launch.competitive_mii.data(),unsigned(launch.competitive_mii.size()));
+        // The party (2v2): its second player at this computer (P2), by their
+        // controller's channel; the module plays them beside player 1 in the
+        // sets' games. When the server was last told, the party as the feed
+        // last had it, the invites answered here (until the server's list
+        // drops them) and the last party news said.
+        const auto configureCompetitiveGuest=reinterpret_cast<ChargedConfigureCompetitiveGuestFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_competitive_guest"));
+        int partyGuestPad=-1;
+        std::chrono::steady_clock::time_point partyGuestSentAt{};
+        std::optional<mscharged::platform::ProfileParty> partyNow;
+        std::vector<std::int64_t> partyInvitesAnswered;
+        std::int64_t partyPromptFrom=0;
         if(ownMii)
             ownMiiFace=std::async(std::launch::async,
                 [disc=launch.disc_path,id=launch.competitive_mii,
@@ -4467,6 +4479,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         +std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now()
                             -snapshot.fetched).count());
                 context.loading=panelFeed && !snapshot.loaded;
+                if(!snapshot.party_missing) context.party=snapshot.party;
+                context.guest_here=partyGuestPad>=0;
                 // FIND A PLAYER's players, once the answer is for its name.
                 context.find_name=find;
                 context.found_missing=snapshot.found_missing;
@@ -4552,6 +4566,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     else if(competitive && competitive->CurrentSet())
                         ranked.blocked=texts::T("menus.ranked.blocked_set");
                     else if(snapshot.search) ranked.blocked=texts::T("menus.ranked.blocked_search");
+                    // RANKED is one against one: not with a party (2v2 sets are).
+                    else if(model.online.party.full()) ranked.blocked=texts::T("menus.ranked.blocked_party");
                     // A RANKED draft goes by the server's tickets, which only
                     // competitive play asks for (the launcher signed in as the
                     // game started): without it every draft would end at once.
@@ -4599,6 +4615,25 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // Settings: the display and sound as they are now.
             if(settings) buildSettings(model.settings);
             else pollGraphicsCards();
+        };
+        // P2 joins (their controller's channel) or leaves (-1): the module
+        // plays them beside player 1, the server pairs the sets by it (a pair
+        // at one computer meets another pair); `tell`: the server hears it
+        // (not when it refused P2 itself).
+        auto setPartyGuest=[&](int pad,std::chrono::steady_clock::time_point now,bool tell=true) {
+            if(pad==partyGuestPad)return;
+            partyGuestPad=pad;
+            if(configureCompetitiveGuest) configureCompetitiveGuest(pad);
+            if(tell && panelFeed) {
+                panelFeed->SetPartyGuest(pad>=0);
+                partyGuestSentAt=now;
+            }
+            mscharged::platform::SessionLogLine(pad>=0 ? "Party: player 2 joined on controller "+std::to_string(pad+1)
+                                                       : std::string("Party: player 2 left"));
+            if(hostOverlay)
+                hostOverlay->ShowMessage(pad>=0 ? texts::T("menus.party.messages.guest_joined",
+                                                           {{"number",std::to_string(pad+1)}})
+                                                : texts::T("menus.party.messages.guest_left"),now);
         };
         auto applyOnline=[&](const mscharged::overlay::OnlinePanelActions& online,
                              const mscharged::overlay::RankedActions& ranked,
@@ -4669,6 +4704,18 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         overlayNotice=texts::T("menus.notices.searching");
                     }
                 }
+                // The party (2v2).
+                if(online.party_invite && !locked) {
+                    panelFeed->InviteToParty(*online.party_invite);
+                    if(const auto* row=mscharged::overlay::FindRow(model.online,"p"+std::to_string(*online.party_invite)))
+                        overlayNotice=texts::T("menus.party.messages.invite_sent",{{"name",row->name}});
+                }
+                if(online.party_accept && !locked) panelFeed->AnswerPartyInvite(*online.party_accept,true);
+                if(online.party_decline) panelFeed->AnswerPartyInvite(*online.party_decline,false);
+                if(online.party_withdraw) panelFeed->WithdrawPartyInvite(*online.party_withdraw);
+                if(online.party_leader) panelFeed->MakePartyLeader(*online.party_leader);
+                if(online.party_kick) panelFeed->KickFromParty(*online.party_kick);
+                if(online.party_leave) panelFeed->LeaveParty();
                 if(online.add_friend) panelFeed->AddFriend(*online.add_friend);
                 if(online.remove_friend) panelFeed->RemoveFriend(*online.remove_friend);
                 if(online.add_mii_friend) panelFeed->AddMiiFriend(*online.add_mii_friend);
@@ -4685,6 +4732,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     else panelFeed->Cancel(set);
                 }
             }
+            if(online.party_guest_out) setPartyGuest(-1,std::chrono::steady_clock::now());
             if(competitive) {
                 // An accept starts the set in this game; a rematch (QUICK
                 // PLAY's, of the last set played here) asks the opponent.
@@ -6112,17 +6160,63 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     hostOverlay->ShowMessage(mscharged::texts::T("menus.messages.opponent_forfeited",
                         {{"name",by->empty() ? std::string(mscharged::texts::T("menus.messages.your_opponent")) : *by}}),now);
 #endif
+            // The party (2v2): P2's hold of + or - on the party bar, what the
+            // server answered about P2, and P2 the server still has after this
+            // game lost them (a restart, a refusal): out there too.
+            if(hostMenus) {
+                if(const auto taken=hostMenus->TakePartyGuest()) setPartyGuest(*taken,now);
+                hostMenus->SetPartyGuest(partyGuestPad);
+            }
+            if(panelFeed) {
+                if(const auto answer=panelFeed->TakeGuestAnswer(); answer && !*answer && partyGuestPad>=0)
+                    setPartyGuest(-1,now,false);
+                if(partyNow && partyNow->guest && partyGuestPad<0 && now-partyGuestSentAt>std::chrono::seconds(5)) {
+                    panelFeed->SetPartyGuest(false);
+                    partyGuestSentAt=now;
+                }
+            }
+            // A party invite to answer (when no challenge asks): the newest not
+            // answered here yet.
+            std::optional<mscharged::platform::PartyInvite> partyInvite;
+            if(partyNow)
+                for(const auto& invite:partyNow->invites)
+                    if(std::find(partyInvitesAnswered.begin(),partyInvitesAnswered.end(),invite.player.id)
+                       ==partyInvitesAnswered.end()) {
+                        partyInvite=invite;
+                        break;
+                    }
             // A challenge or the last set again: the menus' prompt page, over
             // whatever shows; B or BACK is its second answer.
             if(hostMenus) {
                 const bool want=cardPrompt.shown;
+                const bool partyAsk=!want && partyInvite && !inMatch();
                 // The prompt as it is now: built again only when it changes
                 // (or the update lock does).
-                const int promptKey=want ? cardPromptVersion*2+int(onlineLocked()) : menuSamples.prompt ? -1 : 0;
+                const int promptKey=want ? cardPromptVersion*2+int(onlineLocked())
+                    : partyAsk ? -2-int(partyInvite->player.id%1000000000)
+                    : menuSamples.prompt ? -1 : 0;
                 if(promptKey!=shownPromptKey) {
+                    partyPromptFrom=partyAsk ? partyInvite->player.id : 0;
                     if(want) {
                         mscharged::overlay::OverlayPrompt prompt;
                         buildPrompt(prompt);
+                        hostMenus->SetPrompt(std::move(prompt));
+                    } else if(partyAsk) {
+                        namespace ov=mscharged::overlay;
+                        const auto& from=partyInvite->player;
+                        const std::string name=from.name.empty() ? from.discord : from.name;
+                        ov::OverlayPrompt prompt;
+                        prompt.kind=ov::OverlayPrompt::Kind::PartyInvite;
+                        prompt.kicker=texts::T("menus.party.prompt.kicker");
+                        prompt.title=texts::T("menus.party.prompt.title",{{"name",name}});
+                        prompt.detail=texts::T("menus.party.prompt.detail",{{"name",name}});
+                        prompt.opponent.name=name;
+                        prompt.opponent.image=ov::PictureKey(from.avatar_url,from.mii_data);
+                        prompt.opponent.initials=ov::Initials(name);
+                        prompt.opponent.tint_seed=from.id;
+                        prompt.opponent.country=from.country;
+                        prompt.primary=texts::T("menus.party.prompt.accept");
+                        prompt.secondary=texts::T("menus.party.prompt.decline");
                         hostMenus->SetPrompt(std::move(prompt));
                     } else if(menuSamples.prompt) {
                         mscharged::overlay::OverlayPrompt prompt;
@@ -6144,7 +6238,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     cardPrompt.stadium=*stadium;
                 if(const auto answer=hostMenus->TakePromptAnswer()) {
                     if(want && !cardPrompt.answer) cardPrompt.answer=*answer;
-                    else if(!want) menuSamples.prompt=false;
+                    else if(!want && partyPromptFrom) {
+                        // The party invite: joined (its leader starts the
+                        // matches) or declined; not asked again.
+                        partyInvitesAnswered.push_back(partyPromptFrom);
+                        if(panelFeed) panelFeed->AnswerPartyInvite(partyPromptFrom,*answer==1 && !onlineLocked());
+                        mscharged::platform::SessionLogLine(std::string("Party: the invite ")
+                            +(*answer==1 ? "accepted" : "declined"));
+                        partyPromptFrom=0;
+                    } else if(!want) menuSamples.prompt=false;
                 }
             }
             // The online pages' data comes while the menus show.
@@ -6183,6 +6285,43 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     friendNewsVersion=version;
                     const auto snapshot=panelFeed->Latest();
                     if(snapshot.loaded) friendNews.Update(snapshot.lists);
+                    // The party's news: a partner in or out, a new leader.
+                    const auto& party=snapshot.party;
+                    const auto partnerOf=[&](const std::optional<mscharged::platform::ProfileParty>& of)
+                        -> const mscharged::platform::ProfilePlayer* {
+                        if(of) for(const auto& member:of->members) if(member.id!=snapshot.me.id) return &member;
+                        return nullptr;
+                    };
+                    const auto nameOf=[](const mscharged::platform::ProfilePlayer& player) {
+                        return player.name.empty() ? player.discord : player.name;
+                    };
+                    const auto* before=partnerOf(partyNow);
+                    const auto* after=partnerOf(party);
+                    std::string news;
+                    if(after && (!before || before->id!=after->id))
+                        news=party->leader==snapshot.me.id
+                            ? texts::T("menus.party.messages.joined",{{"name",nameOf(*after)}})
+                            : texts::T("menus.party.messages.you_joined",{{"name",nameOf(*after)}});
+                    else if(before && !after && party && party->ended) {
+                        const auto& ended=*party->ended;
+                        const std::string by=nameOf(ended.by);
+                        if(ended.by.id!=snapshot.me.id)
+                            news=ended.why=="kicked" ? texts::T("menus.party.messages.kicked",{{"name",by}})
+                                : ended.why=="offline" ? texts::T("menus.party.messages.offline",{{"name",by}})
+                                : texts::T("menus.party.messages.left",{{"name",by}});
+                    } else if(before && after && partyNow->leader!=party->leader)
+                        news=party->leader==snapshot.me.id ? texts::T("menus.party.messages.you_leader")
+                            : texts::T("menus.party.messages.leader",{{"name",nameOf(*after)}});
+                    if(!news.empty()) {
+                        mscharged::platform::SessionLogLine("Party: "+news);
+                        if(hostOverlay) hostOverlay->ShowMessage(news,now);
+                    }
+                    partyNow=party;
+                    // Answered invites the server no longer lists are forgotten.
+                    std::erase_if(partyInvitesAnswered,[&](std::int64_t id) {
+                        return !party || std::none_of(party->invites.begin(),party->invites.end(),
+                            [&](const auto& invite) { return invite.player.id==id; });
+                    });
                 }
                 if(hostMenus && hostMenus->HasPage(mscharged::ui::PageId::Friends)) friendNews.Seen();
                 const auto news=friendNews.Shown();

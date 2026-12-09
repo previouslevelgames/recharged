@@ -112,6 +112,9 @@ typedef void (*ChargedStopRankedFunction)(void);
 // computer, their profile's (its 8-byte create ID), which TOURNAMENT's way
 // from the main menu logs in with. False for another `size`.
 typedef bool (*ChargedConfigureOwnMiiFunction)(const unsigned char* mii, unsigned size);
+// The party's second player at this computer (2v2): the WPAD channel of
+// their controller, -1 for none (competitive_match.cpp).
+typedef void (*ChargedConfigureCompetitiveGuestFunction)(int pad);
 // Game module entry, between frames: the set's players' profile names
 // (UTF-16, ScreenName) for its RANKED screens, this player's and the
 // opponent's (null or empty: the Mii name stays); both null: none.
