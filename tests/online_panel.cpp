@@ -1250,15 +1250,15 @@ void TestParty()
     CHECK(model.party.members.size() == 2 && model.party.members[1].row.name == "Mario");
     CHECK(model.party.members[0].leader && !model.party.members[1].leader && model.party.you_lead);
     CHECK(!model.party.can_guest && !model.party.guest_blocked.empty());
-    CHECK(model.party.start_blocked.rfind("2v2 with an online partner", 0) == 0 && !model.can_search);
+    CHECK(model.party.start_blocked == "Online 2v2 comes soon" && !model.can_search);
 
     // Mario leads: only he starts its matches.
     context.party->leader = 10;
     model = MakeOnlinePanelModel(lists, std::nullopt, context);
     CHECK(!model.party.you_lead && !model.party.members[0].leader && model.party.members[1].leader);
-    CHECK(model.party.start_blocked == "Only the party leader can start a match");
+    CHECK(model.party.start_blocked == "The leader starts matches");
     luigi = Row(Section(model, OnlinePanelSection::Id::Online), "Luigi");
-    CHECK(luigi && !luigi->can_challenge && luigi->blocked == "Only the party leader can start a match");
+    CHECK(luigi && !luigi->can_challenge && luigi->blocked == "The leader starts matches");
 
     // Invites either way: Luigi's to the player, the player's to Mario.
     context.party = platform::ProfileParty{};

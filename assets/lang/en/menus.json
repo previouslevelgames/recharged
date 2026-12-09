@@ -938,8 +938,8 @@
     "guest_status": "At this computer",
     "guest_about": "Plays at this computer, on your team. Holding − on their controller takes them out too.",
     "hold_to_join": "HOLD + TO JOIN",
-    "only_leader": "Only the party leader can start a match",
-    "online_2v2_later": "2v2 with an online partner comes soon: for now play 2v2 with a second player at this computer",
+    "only_leader": "The leader starts matches",
+    "online_2v2_later": "Online 2v2 comes soon",
     "blocked": {
       "not_friend": "Only friends",
       "offline": "Offline",
