@@ -287,7 +287,7 @@ struct OnlinePanelParty
     std::vector<OnlinePanelRow> invites;
     std::vector<OnlinePanelRow> invites_sent;
     // A match starts from here: by the leader, as a 2v2 when the party has
-    // two; else why not ("Only the party leader can start a match").
+    // two; else why not ("The leader starts matches").
     bool two_vs_two = false;
     std::string start_blocked;
 };

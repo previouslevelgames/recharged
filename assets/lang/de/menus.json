@@ -957,8 +957,8 @@
     "guest_status": "An diesem Computer",
     "guest_about": "Spielt an diesem Computer in deinem Team. − auf seinem Controller gehalten nimmt ihn auch heraus.",
     "hold_to_join": "+ HALTEN ZUM MITSPIELEN",
-    "only_leader": "Nur die Gruppenleitung kann ein Spiel starten",
-    "online_2v2_later": "2v2 mit einem Online-Partner kommt bald: Spiele 2v2 vorerst mit einem zweiten Spieler an diesem Computer",
+    "only_leader": "Nur die Leitung startet",
+    "online_2v2_later": "Online-2v2 kommt bald",
     "blocked": {
       "not_friend": "Nur Freunde",
       "offline": "Offline",
