@@ -1,0 +1,49 @@
+From: mscharged-port
+Subject: Competitive play: RANKED's rows show the players' Discord pictures
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+The rows of the RANKED search and draft (UpdateOnlinePlayerRow) draw each
+player's Mii from one of MiiManager's icons, made again every frame. A
+row now first asks mscharged_competitive_row_picture: for a set's or
+RANKED's player with a Discord picture, the module fills the icon with
+it (its memory, then the texture made anew) and the row skips the Mii.
+Guests and everybody else keep their Mii.
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+index e9afacf..6cb4d00 100644
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -244,6 +244,14 @@ void mscharged_competitive_connection_ping(void* instance, void* matrix, const v
+                                            void* view);
+ #endif
+ 
++#if defined(MSCHARGED_TWEAKS)
++// A row of the RANKED search or draft about to make its Mii's icon `slot`
++// (MiiManager's, 0 to 3) from the row's Mii name `mii_name` and RFLStoreData
++// `mii_data`: true when the icon shows that player's Discord picture instead
++// (a set's or RANKED's player with one, tweak patch 0127); false: the Mii.
++bool mscharged_competitive_row_picture(const unsigned short* mii_name, const unsigned char* mii_data, int slot);
++#endif
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/Game/FE/feOnlinePlayerRow.cpp b/src/Game/FE/feOnlinePlayerRow.cpp
+index 489c9d8..ba1d763 100644
+--- a/src/Game/FE/feOnlinePlayerRow.cpp
++++ b/src/Game/FE/feOnlinePlayerRow.cpp
+@@ -144,7 +144,14 @@ void UpdateOnlinePlayerRow(FEOnlinePlayerRow* row, TLComponentInstance* instance
+     background->SetAssetVisible(show);
+     background = FEFinder<TLImageInstance, 2>::FindOrDefault(over, "Mii_btn", "Online_Mii_select_background");
+     background->SetAssetVisible(show);
++#if defined(MSCHARGED_TWEAKS)
++    // Competitive play: a set's or RANKED's player shows their Discord
++    // picture in the Mii's place (tweak patch 0127).
++    bool valid = (!row->mGuest && mscharged_competitive_row_picture(row->mName, row->mMiiData, index))
++        || MiiManager::Instance()->CreateIcon((const RFLStoreData*)row->mMiiData, index, (RFLExpression)0);
++#else
+     bool valid = MiiManager::Instance()->CreateIcon((const RFLStoreData*)row->mMiiData, index, (RFLExpression)0);
++#endif
+     unsigned long texture = MiiManager::Instance()->GetIconTextureId(index);
+     nlColour colour = { 0, 0, 0, 255 };
+     TLImageInstance* image = FEFinder<TLImageInstance, 2>::Find(off, "Mii_btn", "Mii");

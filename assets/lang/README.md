@@ -33,6 +33,9 @@ The files are JSON in i18next's v4 layout, which translation tools read
 4. Texts that count something come in forms: `_one` and `_other` in English.
    Give your language's forms (`_one`, `_few`, `_many`, `_other` and so on,
    by the [CLDR plural rules](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html)).
+   Places (1st, 2nd) come as `_ordinal_one`, `_ordinal_two`, `_ordinal_few`
+   and `_ordinal_other` in English; most languages need only
+   `_ordinal_other` (German `{{count}}.`).
 5. Texts in capitals in English (titles, buttons) are capitals in the game's
    look: write them in capitals too.
 

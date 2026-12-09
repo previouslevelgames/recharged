@@ -12,8 +12,7 @@
 // The menus' SETTINGS page (src/ui/rui_pages.cpp): the display, sound,
 // controller and advanced settings that change while the game runs. The host
 // applies each change and saves it (recharged.ini). Files and folders, the
-// window's size, antialiasing and the key and button editors stay in the
-// launcher.
+// window's size, antialiasing and the hotkeys stay in the launcher.
 namespace mscharged::overlay
 {
 struct GameSettingsModel
@@ -151,6 +150,7 @@ struct GameSettingsModel
     // Discord: the game shown on the player's profile (builds with a Discord application).
     bool discord_available = false;
     bool discord_status = true;
+    bool discord_pictures = true; // RANKED's rows show Discord pictures in place of Miis
     bool reopen_launcher = false; // the launcher opens again when the game closes
     bool reopen_known = true;     // the game was started from the launcher: it can open again
     // The launcher's Advanced settings (not its files and folders): the
@@ -234,10 +234,13 @@ enum class GameSetting
     PadTriggerPress,   // value: percent
     PadGyro,
     PadGyroSpeed,      // value: percent
+    PadProfileRename,  // the gamepad's own profile gets the name in `text`
+    PadProfileDelete,  // the gamepad's own profile goes; its gamepads play with Default
     // The BUTTONS pages; group: gamepad * kPadActionGroup + action.
     PadButtonWait,     // value: the input (0-2) that waits for a press (-1: no more)
     PadButtonRemove,   // the action's last input goes
     DiscordStatus,
+    DiscordPictures,
     TrainingItem,      // value: the kTrainingItems index
     TrainingFielders,  // value: 0-4
     TrainingGoalie,
@@ -255,12 +258,14 @@ inline constexpr int kPadActionGroup = 32;
 
 // A setting changed on the page; switches carry their new state in `value` (0 or 1).
 // `live`: a slider being dragged: applied now, saved once it is let go.
+// `text`: a name typed (PadProfileRename).
 struct GameSettingChange
 {
     GameSetting setting;
     int value = 0;
     int group = 0;
     bool live = false;
+    std::string text;
 };
 
 } // namespace mscharged::overlay

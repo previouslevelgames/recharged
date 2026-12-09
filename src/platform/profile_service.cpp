@@ -1,5 +1,6 @@
 #include "platform/profile_service.h"
 
+#include "bootstrap/texts.h"
 #include "platform/name_glyphs.h"
 
 #include "platform/base64.h"
@@ -128,6 +129,11 @@ MarioStrikersStanding ParseMarioStrikers(const JsonValue& value)
     standing.elo = value["elo"].Integer();
     standing.placement_played = value["placement"]["played"].Integer().value_or(0);
     standing.placement_required = value["placement"]["required"].Integer().value_or(0);
+    if (const JsonValue& reward = value["season_reward"]; reward.IsObject())
+        standing.season_reward = MarioStrikersSeasonReward{reward["number"].Integer().value_or(0),
+                                                           reward["name"].Text(),
+                                                           reward["wins"].Integer().value_or(0),
+                                                           reward["required"].Integer().value_or(0)};
     standing.title = value["title"].Text();
     standing.title_style = value["title_style"].Text();
     return standing;
@@ -638,7 +644,7 @@ ProfileService::Answer ProfileService::Call(const char* method, const std::strin
         std::string message = answer.body["error"].Text();
         if (message.empty()) message = "The server answered " + std::to_string(response.status);
         else message[0] = char(std::toupper(static_cast<unsigned char>(message[0])));
-        throw ProfileError(message, response.status);
+        throw ProfileError(message, response.status, false, answer.body["code"].Text());
     }
     return answer;
 }
@@ -1119,13 +1125,16 @@ std::vector<ProfilePlayer> ProfileService::FindPlayers(const std::string& name)
     return ParsePlayers(Call("GET", "/api/v1/players/search?q=" + QueryValue(name), nullptr).body["players"]);
 }
 
-std::optional<MarioStrikersStanding> ProfileService::WfcStanding(unsigned profile_id, std::string* country)
+WfcPlayer ProfileService::WfcStanding(unsigned profile_id)
 {
     const auto answer = Call("GET", "/api/v1/wfc/" + std::to_string(profile_id) + "/mariostrikers", nullptr);
-    if (country) *country = answer.body["country"].Text();
-    const auto standing = ParseMarioStrikers(answer.body["mariostrikers"]);
-    if (standing.Empty()) return std::nullopt;
-    return standing;
+    WfcPlayer player;
+    if (auto standing = ParseMarioStrikers(answer.body["mariostrikers"]); !standing.Empty())
+        player.standing = std::move(standing);
+    player.country = answer.body["country"].Text();
+    player.avatar_url = answer.body["avatar_url"].Text();
+    player.name = answer.body["name"].Text();
+    return player;
 }
 
 OwnStanding ProfileService::WfcOwnStanding(unsigned profile_id)
@@ -1139,7 +1148,38 @@ OwnStanding ProfileService::WfcOwnStanding(unsigned profile_id)
     if (ticket && key && ticket->size() == kRankedTicketBytes && key->size() == kRankedTicketKeyBytes)
         own.ticket = SignedRankedTicket{*ticket, *key};
     own.needs_site_profile = answer.body["ranked_blocked"].Text() == "mariostrikers_profile";
+    own.avatar_url = answer.body["avatar_url"].Text();
     return own;
+}
+
+MarioStrikersTitles ProfileService::Titles()
+{
+    const auto answer = Call("GET", "/api/v1/me/mariostrikers/titles", nullptr);
+    MarioStrikersTitles titles;
+    titles.selected = answer.body["selected"].Text();
+    titles.locked_until = answer.body["locked_until"].Text();
+    for (const auto& entry : answer.body["titles"].Items())
+    {
+        MarioStrikersTitle title;
+        title.code = entry["code"].Text();
+        title.title = entry["title"].Text();
+        title.title_style = entry["title_style"].Text();
+        if (!title.code.empty() && !title.title.empty()) titles.titles.push_back(std::move(title));
+    }
+    return titles;
+}
+
+std::optional<MarioStrikersStanding> ProfileService::PickTitle(const std::string& discord_access_token,
+                                                               const std::string& code)
+{
+    std::string body = "{\"discord_access_token\":";
+    AppendJsonString(body, discord_access_token);
+    body += ",\"title\":";
+    AppendJsonString(body, code);
+    body += '}';
+    auto standing = ParseMarioStrikers(Call("PUT", "/api/v1/me/mariostrikers/title", &body).body["mariostrikers"]);
+    if (standing.Empty()) return std::nullopt;
+    return standing;
 }
 
 std::vector<ProfilePlayer> FindDiscordPlayers(ProfileService& api, const std::vector<std::string>& discord_ids)
@@ -1233,13 +1273,20 @@ std::string DescribeChatTime(std::int64_t now, std::int64_t when)
         return value;
     };
     const std::tm then = local(when), today = local(now), yesterday = local(now - 86400);
-    char clock[16], day[40];
+    char clock[16];
     std::strftime(clock, sizeof clock, "%H:%M", &then);
     const auto same_day = [&](const std::tm& a) { return a.tm_year == then.tm_year && a.tm_yday == then.tm_yday; };
     if (same_day(today)) return clock;
-    if (same_day(yesterday)) return std::string("Yesterday ") + clock;
-    std::strftime(day, sizeof day, then.tm_year == today.tm_year ? "%d %B" : "%d %B %Y", &then);
-    return std::string(day[0] == '0' ? day + 1 : day) + ", " + clock;
+    if (same_day(yesterday)) return texts::T("common.dates.yesterday", {{"time", clock}});
+    static constexpr std::array<const char*, 12> kMonths{"january", "february", "march",     "april",
+                                                         "may",     "june",     "july",      "august",
+                                                         "september", "october", "november", "december"};
+    const std::string month = texts::T(std::string("common.dates.months.") + kMonths[std::size_t(then.tm_mon) % 12]);
+    const std::string day = std::to_string(then.tm_mday);
+    if (then.tm_year == today.tm_year)
+        return texts::T("common.dates.day", {{"day", day}, {"month", month}, {"time", clock}});
+    return texts::T("common.dates.day_year",
+                    {{"day", day}, {"month", month}, {"year", std::to_string(1900 + then.tm_year)}, {"time", clock}});
 }
 
 std::vector<ProfileTournament> ProfileService::Tournaments()
@@ -1546,6 +1593,31 @@ void SaveDiscordLink(const std::filesystem::path& file, const SavedDiscordLink& 
     AppendJsonString(text, link.refresh_token);
     text += "}\n";
     WritePrivateFile(file, text);
+}
+
+std::string FreshDiscordAccessToken(ProfileService& api, const std::filesystem::path& file)
+{
+    const auto link = LoadDiscordLink(file);
+    if (!link || link->server != api.Server()) return {};
+    const DiscordTokens tokens = api.RefreshDiscordToken(link->refresh_token);
+    SaveDiscordLink(file, {link->server, tokens.refresh_token});
+    return tokens.access_token;
+}
+
+std::optional<MarioStrikersStanding> PickTitleLinked(ProfileService& api, const std::filesystem::path& discord_link,
+                                                     const std::string& code)
+{
+    const std::string token = FreshDiscordAccessToken(api, discord_link);
+    if (token.empty()) throw ProfileError("no Discord link", 0, false, "discord_token");
+    return api.PickTitle(token, code);
+}
+
+std::string TitleErrorCode(const std::exception& error)
+{
+    const auto* profile = dynamic_cast<const ProfileError*>(&error);
+    if (!profile) return "unavailable";
+    if (!profile->Code().empty()) return profile->Code();
+    return profile->Status() == 404 ? "no_site" : "unavailable";
 }
 
 void ForgetProfileSession(const std::filesystem::path& file)

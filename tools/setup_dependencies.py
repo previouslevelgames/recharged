@@ -11,9 +11,11 @@ import sys
 import time
 
 
+# libusb: built only for Windows (cmake/LibUSB.cmake); small enough to take
+# everywhere, so a Windows cross build from Linux finds it too.
 LAUNCHER = (
     "extern/mscharged-decomp", "extern/nod", "extern/corrosion",
-    "extern/sdl", "extern/imgui",
+    "extern/sdl", "extern/imgui", "extern/libusb",
 )
 RUNTIME = LAUNCHER + (
     "extern/aurora", "extern/dawn", "extern/fmt", "extern/xxhash",

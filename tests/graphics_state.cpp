@@ -280,7 +280,15 @@ void CheckMath()
         Near(vector.x * vector.x + vector.z * vector.z, 1, 0.0005);
     }
     Require(mscharged::NativeFixedAngle16(7) > 0, "Wrapped angle lost its fractional turn");
-    Reject<std::invalid_argument>([] { nlMatrix4 m; nlMakeRotationMatrixY(m, std::numeric_limits<float>::infinity()); });
+    // Non-finite and huge angles convert like the Wii's fctiwz instead of stopping the game.
+    Require(mscharged::NativeFixedAngle16(std::numeric_limits<float>::quiet_NaN()) == 0, "NaN angle is not 0");
+    Require(mscharged::NativeFixedAngle16(std::numeric_limits<float>::infinity()) == 0xFFFF, "+inf angle does not saturate");
+    Require(mscharged::NativeFixedAngle16(-std::numeric_limits<float>::infinity()) == 0, "-inf angle does not saturate");
+    Require(mscharged::NativeFixedAngle16(1e9f) == 0xFFFF && mscharged::NativeFixedAngle16(-1e9f) == 0,
+        "Huge angles do not saturate");
+    Require(mscharged::NativeFixedAngle16(-1.0f) == static_cast<std::uint16_t>(static_cast<std::int32_t>(-10430.378f)),
+        "Negative angle does not truncate toward zero");
+    nlMakeRotationMatrixY(result, std::numeric_limits<float>::quiet_NaN()); Identity(result);
     nlQuaternion q; nlQuatIdentity(q); nlQuatScale(q, q, 2);
     Near(nlQuatDot(q, q), 4); nlQuatNormalize(q, q); Near(q.w, 1);
     nlQuatToMatrix(result, q, true); Identity(result);

@@ -1,0 +1,73 @@
+From: mscharged-port
+Subject: Keep and read RFL store data in Wii byte order natively
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+Classification: native byte-order compatibility; depends on 0737 and 0757.
+
+RFLStoreData is a Mii's record and its checksum as the Wii keeps them: the
+record's big-endian bit fields (patch 0737 keeps RFL_DB.dat's records so),
+then a big-endian CRC that makes the CRC over all 76 bytes 0. The online
+scenes pass it around as bytes: the network draft sends each player's
+(NetworkDraftMachineInfo::mMiiData), the online save keeps the player's,
+the Striker of the Day comes from the stats server.
+
+Natively, RFLGetStoreData stored the checksum as a little-endian u16, so
+RFLAddMiddleDBStoreData's CRC check refused the player's own store data,
+and a Wii's (or any other) store data that passed it reached
+RFLiAddMiddleDBUserData with its big-endian bit fields read as native ones,
+which RFLiCheckValidInfo refused. MiiManager::CreateIcon then gave no icon,
+and the online rows (the RANKED and friend drafts, the invitations) and
+the hub's Striker of the Day showed no Mii.
+
+RFLGetStoreData now stores the checksum big-endian, and
+RFLAddMiddleDBStoreData decodes the record into native bit fields
+(ChargedDecodeRFLCharRecordBE) after the CRC check, before the middle
+database takes it.
+
+diff --git a/src/RVL_SDK/rfl/RFL_Database.c b/src/RVL_SDK/rfl/RFL_Database.c
+index adda381..28e1310 100644
+--- a/src/RVL_SDK/rfl/RFL_Database.c
++++ b/src/RVL_SDK/rfl/RFL_Database.c
+@@ -903,6 +903,15 @@ RFLErrcode RFLGetStoreData(RFLStoreData* data, RFLDataSource source,
+     memcpy(&storedata, rawdata, sizeof(RFLiCharData));
+     storedata.checksum = 0;
+     storedata.checksum = RFLiCalculateCRC(&storedata, sizeof(RFLiStoreData));
++#if defined(MSCHARGED_NATIVE)
++    {
++        // The checksum big-endian, as the Wii stores it: the CRC over the
++        // whole store data is then 0 (RFLAddMiddleDBStoreData's check).
++        const u16 crc = storedata.checksum;
++        ((u8*)&storedata.checksum)[0] = (u8)(crc >> 8);
++        ((u8*)&storedata.checksum)[1] = (u8)crc;
++    }
++#endif
+ 
+     memcpy(data, &storedata, sizeof(RFLStoreData));
+ 
+diff --git a/src/RVL_SDK/rfl/RFL_MiddleDatabase.c b/src/RVL_SDK/rfl/RFL_MiddleDatabase.c
+index 66910fc..98dfc53 100644
+--- a/src/RVL_SDK/rfl/RFL_MiddleDatabase.c
++++ b/src/RVL_SDK/rfl/RFL_MiddleDatabase.c
+@@ -1,4 +1,7 @@
+ #include <RVLFaceLib/RVLFaceLibInternal.h>
++#if defined(MSCHARGED_NATIVE)
++#include <platform/rfl_character_transport.h>
++#endif
+ 
+ typedef struct RandomParam {
+     u8 sex;     // at 0x0
+@@ -689,5 +692,15 @@ RFLErrcode RFLAddMiddleDBStoreData(RFLMiddleDB* db, const RFLStoreData* data) {
+         return RFLErrcode_Broken;
+     }
+ 
++#if defined(MSCHARGED_NATIVE)
++    {
++        // Store data is the Wii's record (big-endian bit fields), as the
++        // database and the network hold it: the native bit fields first.
++        RFLiCharData native;
++        ChargedDecodeRFLCharRecordBE(&idata->data, &native);
++        return RFLiAddMiddleDBUserData(db, (RFLCharData*)&native);
++    }
++#else
+     return RFLiAddMiddleDBUserData(db, (RFLCharData*)&idata->data);
++#endif
+ }

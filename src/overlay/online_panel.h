@@ -47,12 +47,14 @@ struct OnlinePanelActions
     std::string stadium;
     // What the player waits for (OnlinePanelRequest) is called off.
     bool cancel_request = false;
+    // The player's title on mariostrikers.gg: a title's code, empty for none.
+    std::optional<std::string> pick_title;
 
     bool Any() const
     {
         return challenge || search || stop_search || add_friend || remove_friend || add_mii_friend
             || remove_mii_friend || set_available || set_challenge_rules || accept || decline || ready || cancel
-            || rematch || cancel_request;
+            || rematch || cancel_request || pick_title;
     }
 };
 

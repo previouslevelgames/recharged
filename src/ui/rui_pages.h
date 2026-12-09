@@ -33,7 +33,7 @@ enum class PageId
     Rematch,     // the last set this game played, asked for again
     Friends,     // PRIVATE MATCH: all of the friends, FIND A PLAYER, the last opponents of a set
     Random,      // the search for an opponent, Do not disturb
-    Profile,     // the player, their records and all their friends
+    Profile,     // the player, their title, their records and all their friends
     Player,      // one player (the page's key): challenge, friend
     Setup,       // a challenge's rules (key: the player's), or a search's ("search")
     Ranked,      // Play RANKED, the player's place this season and today
@@ -51,8 +51,10 @@ enum class PageId
     Keys,        // the keyboard & mouse keys, by action, each to its own page
     Key,         // an action's keys (key: its kKeyActions index): each waits for a new one
     Gamepad,     // a gamepad's profile (key: the gamepad, "0"-"3"): sticks, dead zones, gyro
+    PadProfile,  // its own profile (key: the gamepad): rename, delete
     PadButtons,  // a gamepad's buttons (key: the gamepad), by Wii action, each to its own page
     PadAction,   // an action's gamepad inputs (key: gamepad * kPadActionGroup + action): each waits for a press
+    Titles,      // the player's title on mariostrikers.gg: those they can pick
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual
@@ -172,6 +174,15 @@ struct PageState
         std::string typed, looked_for;
         double changed = 0.0;
     } find;
+    // A gamepad's PROFILE page: the name as typed (the profile's when the
+    // page opens), the frame it was last drawn in (ImGui's count) and
+    // whether DELETE was pressed once.
+    struct PadProfile
+    {
+        std::string typed;
+        int drawn = -1;
+        bool confirm = false;
+    } pad_profile;
 };
 
 // What the player did on a page this frame.
@@ -210,7 +221,8 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
 std::vector<std::string> PageCategories(PageId id, const PageModel& model);
 // Whether it is shown in the wide TV (those with categories, and the long ones).
 bool PageWide(PageId id);
-// Whether it takes text from the keyboard (FIND A PLAYER's name): Input::typed
+// Whether it takes text from the keyboard (FIND A PLAYER's name, a gamepad
+// profile's): Input::typed
 // and erase, and its keys don't go back or switch categories.
 bool PageTakesText(PageId id);
 // Whether its TV is as short as its items (a question, the match menu), with

@@ -223,6 +223,12 @@ add_custom_command(TARGET mscharged POST_BUILD
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/flags/README.md"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/flags/LICENSE-flag-icons"
             "$<TARGET_FILE_DIR:mscharged>/assets/flags"
+    # The rank icons of mariostrikers.gg's ladder, in the launcher.
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:mscharged>/assets/ranks"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/ranks/ranks.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/ranks/README.md"
+            "$<TARGET_FILE_DIR:mscharged>/assets/ranks"
     VERBATIM)
 # Resource edits must refresh the copied files even without a C++ source edit.
 set_property(TARGET mscharged APPEND PROPERTY LINK_DEPENDS
@@ -240,6 +246,8 @@ set_property(TARGET mscharged APPEND PROPERTY LINK_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/flags/flags.png"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/flags/README.md"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/flags/LICENSE-flag-icons"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/ranks/ranks.png"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/ranks/README.md"
     "${MSCHARGED_IMGUI_PREPARED}/misc/fonts/Roboto-Medium.ttf"
     "${MSCHARGED_AURORA_PREPARED}/assets/aurora.png")
 
@@ -250,10 +258,12 @@ if(BUILD_TESTING)
         ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" TIMEOUT 30)
     # The Online player profile page with made-up states: signed out (with
     # Welcome back), Create, Import, Finish, a profile (renaming it, Switch
-    # profile asked, Discord's own profile found), the Mii editor (a Mii's
+    # profile asked, a Discord player's with their mariostrikers.gg rank and
+    # title, Discord's own profile found), the Mii editor (a Mii's
     # face, its hair, Create's new Mii's), a Discord player's.
     foreach(preview IN ITEMS preview-welcome preview-profile-create preview-profile-import preview-profile-finish
-            preview-mii-profile-rename preview-mii-profile-signout preview-discord-choice preview-mii-editor
+            preview-mii-profile-rename preview-mii-profile-signout preview-mii-profile-discord
+            preview-mii-profile-discord-unranked preview-discord-choice preview-mii-editor
             preview-mii-editor-hair preview-mii-new-editor preview)
         add_test(NAME launcher_smoke_${preview}
             COMMAND mscharged --smoke-test --config "${CMAKE_CURRENT_BINARY_DIR}/launcher-test-missing.ini")

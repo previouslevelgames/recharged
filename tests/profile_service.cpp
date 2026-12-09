@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -344,6 +345,18 @@ void LastOnline()
     const auto earlier = DescribeChatTime(now, now - 40 * 86400);
     CHECK(earlier.find(", ") != std::string::npos && earlier.find("202") == std::string::npos);
     CHECK(DescribeChatTime(now, now - 400 * 86400).find("202") != std::string::npos);
+    // The day's words are texts: 9 December at 18:05 local time.
+    std::tm day{};
+    day.tm_year = 2026 - 1900;
+    day.tm_mon = 11;
+    day.tm_mday = 9;
+    day.tm_hour = 18;
+    day.tm_min = 5;
+    day.tm_isdst = -1;
+    const std::int64_t evening = std::int64_t(std::mktime(&day));
+    CHECK(DescribeChatTime(evening + 20 * 86400, evening) == "9 December, 18:05");
+    CHECK(DescribeChatTime(evening + 40 * 86400, evening) == "9 December 2026, 18:05");
+    CHECK(DescribeChatTime(evening + 86400, evening) == "Yesterday 18:05");
 }
 
 void Requests()
@@ -415,14 +428,17 @@ void Requests()
         {"DELETE /api/v1/friends/miis/1000000004", 200, R"({"mii_friends":[]})"},
         {"GET /api/v1/wfc/1000000005/mariostrikers", 200,
          R"({"mariostrikers":{"rank":"Unranked","tier":"Unranked","elo":500,"placement":{"played":1,"required":5},)"
-         R"("title":"MSL WORLD","title_style":"msl-world"},"country":"IT"})"},
-        {"GET /api/v1/wfc/1000000006/mariostrikers", 200, R"({"mariostrikers":null,"country":null})"},
+         R"("season_reward":{"number":0,"name":"Unranked","wins":0,"required":5},)"
+         R"("title":"MSL WORLD","title_style":"msl-world"},"country":"IT",)"
+         R"("avatar_url":"https://cdn.discordapp.com/avatars/1/a.png","name":"Kiki"})"},
+        {"GET /api/v1/wfc/1000000006/mariostrikers", 200,
+         R"({"mariostrikers":null,"country":null,"avatar_url":null,"name":null})"},
         // The player's own profile: with its RANKED ticket (1.3.17); none
         // while the site has not answered, and none of a broken one.
         {"GET /api/v1/wfc/1000000007/mariostrikers", 200,
          R"({"mariostrikers":null,"ranked_ticket":{"ticket":")"
              + Base64Encode(std::string(76, 'T')) + R"(","key":")" + Base64Encode(std::string(32, 'K'))
-             + R"("}})"},
+             + R"("},"avatar_url":"https://cdn.discordapp.com/avatars/7/b.png"})"},
         {"GET /api/v1/wfc/1000000007/mariostrikers", 200, R"({"mariostrikers":null})"},
         {"GET /api/v1/wfc/1000000007/mariostrikers", 200,
          R"({"mariostrikers":null,"ranked_ticket":{"ticket":"VFRU","key":")" + Base64Encode(std::string(32, 'K'))
@@ -430,6 +446,19 @@ void Requests()
         // None either without a mariostrikers.gg profile (1.3.20).
         {"GET /api/v1/wfc/1000000007/mariostrikers", 200,
          R"({"mariostrikers":null,"ranked_blocked":"mariostrikers_profile"})"},
+        // The titles to pick (1.3.28), a pick, and one a title of shame
+        // keeps from going.
+        {"GET /api/v1/me/mariostrikers/titles", 200,
+         R"({"selected":"recharged-dev","locked_until":null,"titles":[)"
+         R"({"code":"recharged-dev","title":"RECHARGED DEV","title_style":"developer"},)"
+         R"({"code":"three-ghosts","title":"3 GHOSTS","title_style":"free"},{"code":"","title":"NONE"}]})"},
+        {"PUT /api/v1/me/mariostrikers/title", 200,
+         R"({"mariostrikers":{"rank":"Silver II","tier":"Silver","elo":812,"title":"3 GHOSTS","title_style":"free"}})"},
+        {"PUT /api/v1/me/mariostrikers/title", 409,
+         R"({"error":"a moderator's title of shame keeps the player's title for now","code":"locked",)"
+         R"("locked_until":"2026-12-20T00:00:00.000Z"})"},
+        // The Discord link kept on this computer, traded for a pick's token.
+        {"POST /api/v1/discord/token", 200, R"({"access_token":"fresh","refresh_token":"next","expires_in":604800})"},
     };
     std::vector<Sent> sent;
     {
@@ -557,22 +586,53 @@ void Requests()
               && miis[0].friend_code == "3789-5712-2052"
               && miis[0].status == "matchmaking" && miis[0].last_online == 1793000000 && miis[0].is_friend);
         CHECK(api.RemoveMiiFriend(1000000004).empty());
-        // A RANKED opponent's standing by their WFC profile, with their flag;
-        // none for nobody.
-        std::string country;
-        const auto standing = api.WfcStanding(1000000005, &country);
+        // A RANKED opponent by their WFC profile: their standing, flag,
+        // Discord picture and name; none for nobody.
+        const auto kiki = api.WfcStanding(1000000005);
+        const auto& standing = kiki.standing;
         CHECK(standing && standing->rank == "Unranked" && standing->elo == 500 && standing->title == "MSL WORLD"
               && standing->title_style == "msl-world" && standing->RankShown() == "Unranked (1/5)"
-              && country == "IT");
-        CHECK(!api.WfcStanding(1000000006, &country) && country.empty());
+              && kiki.country == "IT" && kiki.avatar_url == "https://cdn.discordapp.com/avatars/1/a.png"
+              && kiki.name == "Kiki");
+        CHECK((standing->season_reward == MarioStrikersSeasonReward{0, "Unranked", 0, 5}));
+        const auto nobody = api.WfcStanding(1000000006);
+        CHECK(!nobody.standing && nobody.country.empty() && nobody.avatar_url.empty() && nobody.name.empty());
         auto own = api.WfcOwnStanding(1000000007);
         CHECK(!own.standing && own.ticket && own.ticket->ticket == std::string(76, 'T')
-              && own.ticket->key == std::string(32, 'K') && !own.needs_site_profile);
+              && own.ticket->key == std::string(32, 'K') && !own.needs_site_profile
+              && own.avatar_url == "https://cdn.discordapp.com/avatars/7/b.png");
         own = api.WfcOwnStanding(1000000007);
-        CHECK(!own.ticket && !own.needs_site_profile);
+        CHECK(!own.ticket && !own.needs_site_profile && own.avatar_url.empty());
         CHECK(!api.WfcOwnStanding(1000000007).ticket);
         own = api.WfcOwnStanding(1000000007);
         CHECK(!own.ticket && own.needs_site_profile);
+        // The titles, without the one that has no code.
+        const auto titles = api.Titles();
+        CHECK(titles.selected == "recharged-dev" && titles.locked_until.empty() && titles.titles.size() == 2
+              && titles.titles[1].code == "three-ghosts" && titles.titles[1].title == "3 GHOSTS"
+              && titles.titles[1].title_style == "free");
+        const auto picked = api.PickTitle("a\"ccess", "three-ghosts");
+        CHECK(picked && picked->title == "3 GHOSTS" && picked->title_style == "free" && picked->rank == "Silver II");
+        try
+        {
+            api.PickTitle("access", "");
+            CHECK(false);
+        }
+        catch (const ProfileError& e)
+        {
+            CHECK(e.Status() == 409 && e.Code() == "locked" && !e.SignedOut());
+        }
+        // A pick's token from the kept link, whose refresh token the trade
+        // replaces; none from another server's link.
+        const auto link = std::filesystem::temp_directory_path()
+            / ("recharged-link-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        SaveDiscordLink(link, {"https://elsewhere.example.com", "kept"});
+        CHECK(FreshDiscordAccessToken(api, link).empty());
+        SaveDiscordLink(link, {api.Server(), "kept"});
+        CHECK(FreshDiscordAccessToken(api, link) == "fresh");
+        const auto kept = LoadDiscordLink(link);
+        CHECK(kept && kept->refresh_token == "next");
+        std::filesystem::remove(link);
     }
     CHECK(sent.size() == exchanges.size());
     for (const auto& request : sent) CHECK(request.expected);
@@ -609,6 +669,11 @@ void Requests()
         CHECK(sent[22].body.empty() && sent[22].authorization == "Bearer t0k3n");
         CHECK(sent[25].body == R"({"available":true})" && sent[25].content_type == "application/json");
         CHECK(sent[26].body == R"({"profile_id":1000000004})" && sent[27].body.empty());
+        const std::size_t picks = sent.size() - 3;
+        CHECK(sent[picks - 1].body.empty());
+        CHECK(sent[picks].body == R"({"discord_access_token":"a\"ccess","title":"three-ghosts"})");
+        CHECK(sent[picks + 1].body == R"({"discord_access_token":"access","title":""})");
+        CHECK(sent[picks + 2].body == R"({"refresh_token":"kept"})");
     }
 
     // Unencrypted only for addresses ProfileServerAddress lets through.

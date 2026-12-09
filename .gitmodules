@@ -70,3 +70,7 @@
 	path = extern/sdl3on2
 	url = https://github.com/new-coke/sdl3on2.git
 	shallow = true
+[submodule "extern/libusb"]
+	path = extern/libusb
+	url = https://github.com/libusb/libusb.git
+	shallow = true

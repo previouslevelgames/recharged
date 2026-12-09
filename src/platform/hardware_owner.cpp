@@ -3,6 +3,7 @@
 #include "platform/screenshot_hotkey.h"
 #endif
 #include "platform/alarms.h"
+#include "platform/gamecube_adapter.h"
 #include "platform/hotkey_filter.h"
 #include "platform/interrupts.h"
 #include "platform/stm_device.h"
@@ -24,6 +25,13 @@
 #include <stdexcept>
 #include <thread>
 #include <vector>
+
+namespace mscharged::platform {
+namespace {
+// The device's name for the log (defined below).
+std::string PlayerText(const std::string& device);
+}
+}
 
 namespace {
 struct Owner {
@@ -284,6 +292,22 @@ void Service() {
                             "player 1 connects");
             }
         }
+        // Keyboard & mouse alone (the default lineup): a controller that
+        // joined freely becomes player 1, keyboard & mouse player 2
+        // (start_players.h); for this run, and not in a match, where it would
+        // swap the sides.
+        if (state.live_players && !state.match_running && mscharged::platform::KeyboardAlone(state.players.lineup)
+                && mscharged::platform::WpadSDLConnectedChannels() > 1) {
+            const auto now = mscharged::platform::GetNativePlayers();
+            for (std::size_t channel = 1; channel < 4; ++channel) {
+                const auto& device = now.players[channel];
+                if (device == "off" || device == "keyboard" || now.waiting[channel]) continue;
+                if (mscharged::platform::SetNativePlayers({device, "keyboard", "off", "off"}))
+                    SDL_Log("Keyboard & mouse played alone: %s plays as player 1, keyboard & mouse as player 2",
+                        mscharged::platform::PlayerText(device).c_str());
+                break;
+            }
+        }
     }
     {
         std::lock_guard lock(state.latch);
@@ -402,6 +426,12 @@ void InitializeNativeHardwareInput(SDL_Window* window, WpadSDLSettings settings,
     // so one switched on later still plays.
     const bool remotes_play = !players.fixed || players.free_join || !hid.channels.empty();
     if (settings.physical_wii_remotes && remotes_play) InitializeWiimoteHid(hid);
+    // A GameCube adapter in Wii U mode plays only when SDL can open it through
+    // libusb: the log says whether it can (gamecube_adapter.h).
+    if (const auto adapters = mscharged::platform::DescribeGameCubeAdapters(
+                mscharged::platform::ProbeGameCubeAdapters());
+            !adapters.empty())
+        SDL_Log("%s", adapters.c_str());
     if (players.fixed) {
         // Controllers that are not connected keep the next players and join
         // when they connect (start_players.h); while none is there keyboard &

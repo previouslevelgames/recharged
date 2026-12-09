@@ -187,25 +187,30 @@ public:
     // Discord status: the opponent, the games won and lost so far and how
     // many the series has, and both players' standings on mariostrikers.gg
     // and flags (two capital letters, empty for none; for its RANKED
-    // screens); none outside a set's game.
+    // screens) and Discord pictures (URLs, empty for none; for its RANKED
+    // rows); none outside a set's game.
     struct SetStatus
     {
         std::string opponent;
         int won = 0, lost = 0, games = 0;
         MarioStrikersStanding own_standing, opponent_standing;
         std::string own_country, opponent_country;
+        std::string own_avatar, opponent_avatar;
     };
     std::optional<SetStatus> CurrentSet();
 
     // On the game's thread after Observe: outside a set while the game is in
     // RANKED, the opponent (their WFC profile in the draft, 0 before it) and
-    // the players' standings on mariostrikers.gg and flags (as SetStatus's),
-    // once the server answered; none before or without.
+    // the players' standings on mariostrikers.gg, flags and Discord pictures
+    // (as SetStatus's) and Discord usernames, once the server answered; none
+    // before or without.
     struct RankedStandings
     {
         unsigned opponent = 0;
         MarioStrikersStanding own, theirs;
         std::string own_country, their_country;
+        std::string own_avatar, their_avatar;
+        std::string own_name, their_name;
         bool operator==(const RankedStandings&) const = default;
     };
     std::optional<RankedStandings> CurrentRanked();
@@ -281,6 +286,11 @@ private:
     void AskRankedStandings(ProfileService& api, std::chrono::steady_clock::time_point now);
     void AskRankedRules(ProfileService& api, std::chrono::steady_clock::time_point now);
     void AskOwnElo(ProfileService& api, std::chrono::steady_clock::time_point now);
+    // When the next ask after a rated RANKED series is due (none: max).
+    std::chrono::steady_clock::time_point RatedDue() const;
+    // That ask came: the player's ELO, and in RANKED the standings, are
+    // asked now.
+    void TakeRatedAsk(std::chrono::steady_clock::time_point now);
     void Said(const std::string& line);
     // Wakes the worker for new work (no wake-up gets lost while it works).
     void Kick();
@@ -380,9 +390,18 @@ private:
     // login), its version and the one the game took; when to ask again
     // (never, on a server before 1.3.9).
     std::optional<std::int64_t> own_elo_;
+    // And the player's Discord picture (URL, empty for none) with it, for a
+    // set's RANKED rows.
+    std::string own_avatar_;
     unsigned own_elo_profile_ = 0, own_elo_version_ = 0, own_elo_taken_ = 0;
     std::chrono::steady_clock::time_point next_own_elo_{};
     bool own_elo_unasked_ = false;
+    // A RANKED series this game saw end outside a set (its module's count,
+    // game thread only), when, and how many of the asks after it
+    // (kRatedAfter) went: the site rates it within seconds.
+    unsigned rated_series_ = 0;
+    std::chrono::steady_clock::time_point rated_from_{};
+    std::size_t rated_asks_ = 0;
     // The player's latest RANKED ticket (asked with their ELO), its version
     // and the one the game took; whether the log said there is none.
     std::optional<SignedRankedTicket> own_ticket_;

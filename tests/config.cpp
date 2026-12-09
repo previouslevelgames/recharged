@@ -565,20 +565,25 @@ int main()
             std::ofstream(path) << "[display]\nposition =\n";
             Require(LoadConfig(path).settings.position.empty(), "An empty position does not centre the window");
         }
-        // [discord]: the status is on by default and round trips; an
-        // application ID in the INI (testing) is read but never written.
-        Require(defaults.discord_status && defaults.discord_application_id.empty(), "Discord defaults");
-        std::ofstream(path) << "[discord]\nrich_presence = false\napplication_id = 123456789012345678\n";
+        // [discord]: the status and the pictures are on by default and round
+        // trip; an application ID in the INI (testing) is read but never
+        // written.
+        Require(defaults.discord_status && defaults.discord_pictures && defaults.discord_application_id.empty(),
+                "Discord defaults");
+        std::ofstream(path)
+            << "[discord]\nrich_presence = false\npictures = false\napplication_id = 123456789012345678\n";
         auto discordFile = LoadConfig(path);
-        Require(!discordFile.settings.discord_status
+        Require(!discordFile.settings.discord_status && !discordFile.settings.discord_pictures
                 && discordFile.settings.discord_application_id == "123456789012345678", "Discord settings read");
         auto discordSettings = discordFile.settings;
         discordSettings.discord_status = true;
+        discordSettings.discord_pictures = true;
         discordSettings.discord_application_id.clear();
         SaveConfig(discordFile, discordSettings);
         const auto discordReloaded = LoadConfig(path);
-        Require(discordReloaded.settings.discord_status
+        Require(discordReloaded.settings.discord_status && discordReloaded.settings.discord_pictures
                 && discordReloaded.contents.find("rich_presence = true") != std::string::npos
+                && discordReloaded.contents.find("pictures = true") != std::string::npos
                 && discordReloaded.settings.discord_application_id == "123456789012345678",
                 "Saving changed or dropped the Discord application ID");
         hostFile = LoadConfig(host);

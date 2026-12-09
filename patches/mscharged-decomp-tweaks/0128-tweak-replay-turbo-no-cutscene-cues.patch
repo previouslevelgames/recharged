@@ -1,0 +1,49 @@
+From: mscharged-port
+Subject: Tweak: a replay catching up prepares no cutscene cues
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A live replay that catches up (tweak patch 0086) plays a match many times
+faster than its sounds end. It already starts no one-shot sound meanwhile,
+but each cutscene's cue (NisPlayer::PrepareNisCue, a tracked sound) still
+opened a stereo stream that kept its audio memory until it had played out in
+real time, about 3.4 s, while the replay reached the next goal within half a
+second. A spectator who tuned in late to a match with many goals (8-10, live
+match 6120) had a dozen of them at once, the audio memory ran out and the
+game stopped (std::bad_alloc in AudioBackend::AllocateAudioMemory).
+
+While it catches up (its sound is off then), PrepareNisCue now prepares
+nothing, as for a cue the audio does not have: the cutscene neither waits for
+one nor starts one. The steps, and every other match, are unchanged.
+
+diff --git a/src/Game/NisPlayer.cpp b/src/Game/NisPlayer.cpp
+--- a/src/Game/NisPlayer.cpp
++++ b/src/Game/NisPlayer.cpp
+@@ -60,6 +60,9 @@
+ #include "Game/SharedStaticStorage.h"
+ 
+ #include <revolution/os/OS_fwd.h>
++#if defined(MSCHARGED_TWEAKS)
++#include "mscharged_replay.h"
++#endif
+ 
+ void OnNisTriggersLoaded(void*, unsigned long, void*);
+ void OnNisAnimProxyLoaded(void*, unsigned long, void*);
+@@ -1165,6 +1168,18 @@ void NisPlayer::ReleaseNisCue()
+ void NisPlayer::PrepareNisCue(unsigned long cue)
+ {
+     StopSound(cue, (void*)-1);
++#if defined(MSCHARGED_TWEAKS)
++    // A live replay catching up (tweak patch 0086) reaches a goal every
++    // fraction of a second, but a cutscene's cue keeps its stream's audio
++    // memory until it has played out in real time: with many goals they
++    // filled it. Its sound is off meanwhile: it prepares none, as for a cue
++    // the audio does not have (the cutscene neither waits for one nor starts
++    // one).
++    if (mscharged_tweak_replay_turbo())
++    {
++        return;
++    }
++#endif
+     if (PrepareTrackedSound(19, cue, 0, "Nis Cue", (void*)-1, true))
+     {
+         mPreparedNisCue = cue;

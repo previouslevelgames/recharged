@@ -19,6 +19,7 @@ namespace
 {
 float g_ui = 1.0f;
 Fonts g_fonts;
+ui::TextGlows* g_text_glows = nullptr; // SetTextGlows'
 
 ImVec2 Add(ImVec2 a, ImVec2 b) { return {a.x + b.x, a.y + b.y}; }
 ImVec2 Sub(ImVec2 a, ImVec2 b) { return {a.x - b.x, a.y - b.y}; }
@@ -731,22 +732,16 @@ void TextColored(ImFont* font, const ImVec4& color, const char* text)
     ImGui::PopFont();
 }
 
-void TextGlowing(ImFont* font, const ImVec4& color, const ImVec4& glow, const char* text)
+void SetTextGlows(ui::TextGlows* glows) { g_text_glows = glows; }
+
+void DrawLabelGlowing(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, ImU32 glow, const char* text)
 {
-    // The glow: the text about itself in two rings, the outer one fainter.
-    ImGui::PushFont(font);
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    for (const auto& [radius, part] : {std::pair{1.0f, 0.55f}, std::pair{2.2f, 0.22f}})
-        for (int n = 0; n < 8; ++n)
-        {
-            const float angle = float(n) * 0.7853982f;
-            draw->AddText({at.x + std::cos(angle) * radius, at.y + std::sin(angle) * radius},
-                          ImGui::GetColorU32(ImVec4(glow.x, glow.y, glow.z, glow.w * part)), text);
-        }
-    ImGui::PopFont();
-    TextColored(font, color, text);
+    const float pixels = FontSize(font);
+    if (g_text_glows) g_text_glows->Draw(draw, font, pixels, position, 0.0f, text, glow);
+    else ui::DrawRingGlow(draw, font, pixels, position, 0.0f, text, glow);
+    DrawLabel(draw, font, position, color, text);
 }
+
 
 void TextWrappedColored(ImFont* font, const ImVec4& color, const char* text)
 {

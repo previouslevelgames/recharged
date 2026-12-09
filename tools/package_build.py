@@ -87,6 +87,11 @@ LINUX_SYSTEM_LIBRARIES = frozenset((
 DEPENDENCIES = ("mscharged-decomp", "aurora", "sdl", "nod", "corrosion", "dawn",
                 "imgui", "freetype", "libpng", "zlib-ng", "zstd", "sqlite",
                 "tracy", "fmt", "xxhash")
+# Windows: libusb-1.0.dll, built from extern/libusb (LGPL 2.1, a DLL of its own
+# beside the program). SDL loads it for GameCube controller adapters in Wii U
+# mode (cmake/LibUSB.cmake); Linux uses the system's libusb.
+WINDOWS_LIBUSB = "libusb-1.0.dll"
+WINDOWS_DEPENDENCIES = DEPENDENCIES + ("libusb",)
 # Nintendo Switch: the .nro (the game modules are linked into it) and the files
 # it reads beside it, under switch/recharged/ for the SD card's root.
 SWITCH_ROOT = Path("switch/recharged")
@@ -382,7 +387,10 @@ C/C++ runtimes and Metal, Cocoa, QuartzCore and CoreAudio frameworks; on
 Windows 10/11, the Universal C Runtime and a Vulkan or DirectX 12 driver. Select
 the Windows graphics API in the launcher's Advanced page. The LLVM-MinGW C++
 runtime and DirectX shader compiler DLLs are included on Windows (notices in
-LICENSES/toolchain, LICENSES/dxc and LICENSES/windows-sdk). This
+LICENSES/toolchain, LICENSES/dxc and LICENSES/windows-sdk), and libusb-1.0.dll
+for GameCube controller adapters in Wii U mode (LGPL 2.1, notices in
+LICENSES/dependencies/libusb; replace it with another libusb-1.0.dll build if
+you like). This
 archive does not bundle system libraries{"" if signed else " and is not signed"}.
 
 SOURCE-MANIFEST.json records the embedded build version, packaging source HEAD,
@@ -558,6 +566,7 @@ def package_build(build, output, source, cargo_loader=cargo_packages, steamdeck=
                 else:
                     copy(graphics_root, relative, expected=record["sha256"])
             copy(graphics_root, "windows-graphics.json", "LICENSES/windows-graphics.json")
+            copy(build, WINDOWS_LIBUSB)
         for asset in ASSETS:
             copy(build, Path("assets/launcher") / asset)
         copy(build, "assets/graphics/initial_pipeline_cache.db")
@@ -568,6 +577,9 @@ def package_build(build, output, source, cargo_loader=cargo_packages, steamdeck=
         # The flags beside players' names (flag-icons, MIT).
         for flags in ("flags.png", "README.md", "LICENSE-flag-icons"):
             copy(source, Path("assets/flags") / flags)
+        # The rank icons of mariostrikers.gg's ladder (the site's, for Recharged).
+        for ranks in ("ranks.png", "README.md"):
+            copy(source, Path("assets/ranks") / ranks)
         # Recharged's texts in every language (assets/lang/<language>/*.json).
         copy(source, "assets/lang/README.md")
         for text in sorted((source / "assets" / "lang").glob("*/*.json")):
@@ -575,7 +587,8 @@ def package_build(build, output, source, cargo_loader=cargo_packages, steamdeck=
         for public in PUBLIC_FILES:
             copy(source, public)
 
-        prepared = stage_prepared_notices(build, source, DEPENDENCIES, put, copy)
+        prepared = stage_prepared_notices(build, source, WINDOWS_DEPENDENCIES if windows else DEPENDENCIES,
+                                          put, copy)
 
         nod = build / "prepared/nod/source"
         lock_bytes = regular_file(nod, "Cargo.lock").read_bytes()

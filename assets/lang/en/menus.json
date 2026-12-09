@@ -102,6 +102,8 @@
     "rendering": "RENDERING",
     "resolution": "3D resolution",
     "resolution_about": "Full draws the 3D at {{full}}, Native at the Wii's {{native}}.",
+    "resolution_full": "Full",
+    "resolution_native": "Native",
     "performance_numbers": "Performance numbers",
     "performance_numbers_about": "Shows the frame rate and the computer's load in a corner of the picture.",
     "style": "Picture style",
@@ -167,7 +169,9 @@
     "launcher_note": "The game images, the save folder and a full reset are in the launcher.",
     "discord": "DISCORD",
     "discord_status": "Discord status",
-    "discord_status_about": "Your Discord profile shows the menu or match you are in."
+    "discord_status_about": "Your Discord profile shows the menu or match you are in.",
+    "discord_pictures": "Discord pictures",
+    "discord_pictures_about": "RANKED shows players' Discord pictures in place of their Miis, on your screen."
   },
   "sound": {
     "percent": "{{value}} %",
@@ -230,8 +234,7 @@
     "ir_sensitivity_about": "How readily the Remote sees the sensor bar (3 is the Wii's), from the next start.",
     "speaker": "Speaker volume",
     "speaker_about": "The Remotes' speakers. Turning them off or on counts from the next start.",
-    "speaker_off": "OFF",
-    "launcher_note": "The Wii Remotes' pointer calibration is set up in the launcher."
+    "speaker_off": "OFF"
   },
   "bluetooth": {
     "title": "BLUETOOTH",
@@ -291,10 +294,25 @@
     "profile": "Profile",
     "profile_about": "The buttons and sticks this gamepad plays with. Gamepads can share a profile.",
     "builtin_note": "Built in: a change below makes your own copy, which this gamepad then plays with.",
+    "manage": "Name",
+    "manage_value": "Rename or delete",
+    "manage_about": "Rename this profile, or delete it: its gamepads then play with Default.",
     "sticks_caption": "STICKS & TRIGGERS",
     "gyro_caption": "GYRO",
-    "no_gyro": "This controller has no gyro: its stick points.",
-    "launcher_note": "Renaming or deleting profiles is done in the launcher."
+    "no_gyro": "This controller has no gyro: its stick points."
+  },
+  "pad_profile": {
+    "title": "PROFILE",
+    "note": "Type a new name and press Return, or delete the profile.",
+    "name": "Name",
+    "rename": "RENAME",
+    "delete": "DELETE",
+    "really_delete": "DELETE: ARE YOU SURE?",
+    "delete_note": "Gamepads that play with it switch to {{default}}.",
+    "invalid_name": "A profile name has 1 to 32 characters, without quotes, brackets, = or |, and is not the name of a built-in profile.",
+    "name_taken": "Another profile is already named {{name}}.",
+    "renamed": "{{old}} is now {{name}}.",
+    "deleted": "Deleted {{name}}. Its gamepads now play with {{default}}."
   },
   "pad_buttons": {
     "row": "Buttons",
@@ -386,7 +404,27 @@
     "unranked": "Unranked",
     "friends": "FRIENDS",
     "no_friends": "No friends yet: send a friend request from a player's page.",
-    "ranked": "Ranked"
+    "ranked": "Ranked",
+    "title_row": "Title",
+    "one_v_one": "1V1",
+    "elo": "{{elo}} ELO",
+    "placement": "{{played}}/{{required}} MATCHES PLAYED",
+    "season_reward_level": "SEASON REWARD LEVEL",
+    "season_wins": "{{wins}}/{{required}} WINS",
+    "title_about": "Your title on mariostrikers.gg: it shows in Recharged, on the site and on Discord."
+  },
+  "titles": {
+    "title": "TITLE",
+    "none": "No title",
+    "current": "CURRENT",
+    "picking": "Changing your title...",
+    "locked_until": "A moderator's title keeps yours until {{date}}.",
+    "discord_again": "Sign in with Discord again in the launcher to change your title.",
+    "locked": "A moderator's title keeps yours for now.",
+    "no_profile": "mariostrikers.gg has no profile for your Discord yet.",
+    "not_available": "You can't pick that title.",
+    "no_site": "This server can't change titles.",
+    "unavailable": "mariostrikers.gg doesn't answer now. Try again shortly."
   },
   "players": {
     "no_profile": "Online needs a player profile: the launcher's Player profile page makes one.",
@@ -448,7 +486,7 @@
     "cheats": "CHEATS",
     "stadium_cheat": "Stadium cheat",
     "player_cheat": "Player cheat",
-    "powerup_cheat": "Power-up cheat",
+    "powerup_cheat": "Power-Up cheat",
     "gameplay": "GAMEPLAY",
     "changed_rules": "{{rules}} (changed)"
   },
@@ -579,6 +617,10 @@
     "games_from": "Games from {{when}}",
     "place": "You finished {{place}}",
     "place_short": "{{place}}",
+    "rank_ordinal_one": "{{count}}st",
+    "rank_ordinal_two": "{{count}}nd",
+    "rank_ordinal_few": "{{count}}rd",
+    "rank_ordinal_other": "{{count}}th",
     "none": "No tournaments right now: an organizer opens them on the Recharged server."
   },
   "bracket": {

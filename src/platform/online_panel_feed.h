@@ -54,6 +54,9 @@ public:
     // The player's profile is shown: their records come with the lists (at
     // once when it opens).
     void WantStats(bool want);
+    // The TITLE page is shown: the titles the player can pick on
+    // mariostrikers.gg come with the lists (once each time it opens).
+    void WantTitles(bool want);
     // The FIND A PLAYER page's search, a name as typed: its players come
     // with the lists, asked again with each (at once when it changes);
     // empty: none.
@@ -105,6 +108,12 @@ public:
         std::string found_name;
         std::vector<ProfilePlayer> found;
         bool found_missing = false;
+        // The titles the player can pick (WantTitles), and why the last ask
+        // or pick (PickTitle) failed: the server's code (ProfileService::
+        // PickTitle; "discord_token" too without a Discord link here).
+        std::optional<MarioStrikersTitles> titles;
+        std::string titles_error;
+        bool title_picking = false;
     };
     Snapshot Latest();
     // The last answers' version alone (Snapshot::version).
@@ -133,6 +142,10 @@ public:
     // the first four characters of the game's id), and stop searching.
     void StartSearch(std::int64_t rule_set, MatchRules rules, std::string name, std::string game);
     void StopSearch();
+    // The player's title on mariostrikers.gg (`code`, empty: none), with a
+    // Discord token from the link kept in `discord_link` (platform::
+    // FreshDiscordAccessToken; the launcher is closed meanwhile).
+    void PickTitle(std::string code, std::filesystem::path discord_link);
     // A short message for the player about an action the server did not
     // take, once.
     std::optional<std::string> TakeNotice();
@@ -154,6 +167,7 @@ private:
     std::mutex mutex_;
     std::condition_variable wake_;
     bool stop_ = false, open_ = false, due_ = false, want_leaderboard_ = false, want_stats_ = false;
+    bool want_titles_ = false, titles_due_ = false;
     // The player's Miis to send, until sent (or the server has no Miis).
     std::vector<UploadedMii> own_miis_;
     std::string activity_ = "game", match_kind_;

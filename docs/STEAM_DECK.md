@@ -12,8 +12,8 @@ library in Gaming Mode.
 2. *Games → Add a Non-Steam Game to My Library*, add `recharged`, leave
    *Compatibility* off.
 3. Controller layout: the **Gamepad** template.
-4. Start it, choose your disc image on the launcher's **Game** page, set player
-   1 to `gamepad1` on **Controls**, press **Play**.
+4. Start it, choose your disc image on the launcher's **Game** page, press
+   **Play**: the Deck's gamepad plays as player 1.
 
 The steps in detail:
 
@@ -108,16 +108,15 @@ Start the game from your library. The launcher appears first.
 1. On the **Game** page, the image in the `game` folder is already chosen
    (its row is marked). Otherwise pick its folder with **Change...**, for
    example on the microSD card, and click the image.
-2. On the **Controls** page set player 1 to **`gamepad1`** (the first listed
-   gamepad) and leave players 2-4 off for one player. Keep the *Default*
-   gamepad profile at first.
+2. Leave the controls as they are: the Deck's gamepad plays as player 1 by
+   itself. Keep the *Default* gamepad profile at first.
 3. Press **Play**. The first start shows *Preparing graphics* while the
    shaders are compiled; let it finish. Later starts reuse them.
 
 In Gaming Mode the game runs fullscreen. Use the right stick as the Wii
-pointer and A to select. Two settings work together here: Steam's layout makes
-the Deck a gamepad, and the launcher's player 1 setting hands that gamepad to
-the player.
+pointer and A to select. Steam's layout makes the Deck a gamepad, and while
+keyboard & mouse play alone (the default) a gamepad that connects plays as
+player 1. Who plays is set in the game's **Settings → Controls**.
 
 The default mapping (the Classic Controller mod's, Xbox-style as on the Deck):
 
@@ -137,7 +136,8 @@ The default mapping (the Classic Controller mod's, Xbox-style as on the Deck):
 The built-in *Classic 1.1* profile keeps the mapping of versions up to 1.1.5.
 
 Nothing has to be shaken physically: the shake actions are buttons. To change
-the mapping, create a named gamepad profile on the **Controls** page.
+the mapping, open the game's **Settings → Controls → Gamepad 1** (a change to a
+built-in profile makes your own copy).
 
 From now on, start the game from your library and press **Play**.
 
@@ -160,8 +160,8 @@ chosen on the **Game** page. Clear it again to change settings or to update.
 
 | Problem | Check |
 | --- | --- |
-| Buttons do nothing | Steam layout is *Gamepad* and the launcher's player 1 is `gamepad1` |
-| No gamepad in the launcher | Quit, start the game through Steam in Gaming Mode, reopen *Controls* |
+| Buttons do nothing | Steam layout is *Gamepad*, and the game's Settings → Controls has the gamepad as player 1 |
+| The game ignores the gamepad | Quit and start the game through Steam in Gaming Mode |
 | The launcher ignores the buttons | Steam layout is *Gamepad* (step 7); holding STEAM, the right trackpad is a mouse and R2 clicks |
 | Disc is rejected | It must be the USA version (R4QE01, revision 1) or the European one (R4QP01, revision 1 or 2) |
 | Steam returns straight to Play | *Is executable*, *Target* and *Start In* (step 5) |
