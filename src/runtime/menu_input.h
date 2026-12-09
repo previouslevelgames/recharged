@@ -89,6 +89,13 @@ public:
         bool held = false;  // and still down
     };
     const std::array<Hand, 4>& Hands() const { return hands_; }
+    // Each channel's WPAD buttons held, as the pages last read them (none
+    // while no page shows): the party bar's holds of + and -.
+    const std::array<std::uint16_t, 4>& ChannelsDown() const { return channelsDown_; }
+    // While the party bar shows: + and - of the channels after the first
+    // (player 1's) are its own (a second player joins or leaves with them)
+    // and do not switch the pages' categories.
+    void SetPartyButtons(bool on) { partyButtons_ = on; }
 
     // Each host frame, before HostOverlay::Update: the keys, and the players'
     // buttons for ImGui while the pages are open.
@@ -122,6 +129,8 @@ private:
     Clock::time_point nextPause_{};
     // The controller keys ImGui has down (bit n: kControllerKeys[n]).
     std::uint32_t controllerDown_ = 0;
+    std::array<std::uint16_t, 4> channelsDown_{};
+    bool partyButtons_ = false;
     // Each player's hand: its camera's pointer, where it rests (it shows once
     // moved away from there), and whether its A is the hand's (pressed where
     // the hand is, until released) rather than the lit item's.

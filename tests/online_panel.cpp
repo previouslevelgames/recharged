@@ -1186,6 +1186,95 @@ void TestFriendNews()
     CHECK(box && !box->accepted && box->text == "Boo wants to be your friend");
 }
 
+// The party (2v2): who can be invited and why not, the party as the bar shows
+// it with a partner or a second player at this computer, and who starts its
+// matches.
+void TestParty()
+{
+    platform::PlayerLists lists;
+    lists.friends = {Online(10, "Mario", "launcher"), Online(11, "Luigi", "game"), Online(12, "Peach", "game", true),
+                     Online(13, "Daisy", "game"), Player(14, "Wario")};
+    for (auto& player : lists.friends) player.is_friend = true;
+    lists.friends[3].party = true;
+    lists.recent = {Online(40, "Boo", "game")};
+    auto context = Context();
+
+    // A server without parties: no bar, no party buttons.
+    auto model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    const auto* online = Section(model, OnlinePanelSection::Id::Online);
+    const auto* mario = Row(online, "Mario");
+    CHECK(!model.party.known && mario && !mario->can_party_invite && mario->party_blocked.empty());
+
+    // No party yet: free friends can be invited, the others say why not.
+    context.party = platform::ProfileParty{};
+    context.party->leader = context.me.id;
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    online = Section(model, OnlinePanelSection::Id::Online);
+    mario = Row(online, "Mario");
+    CHECK(model.party.known && model.party.members.size() == 1 && model.party.members[0].you);
+    CHECK(!model.party.members[0].leader && model.party.can_guest && !model.party.two_vs_two);
+    CHECK(model.party.start_blocked.empty() && model.party.you_lead);
+    CHECK(mario && mario->can_party_invite && mario->party_blocked.empty());
+    const auto* peach = Row(online, "Peach");
+    CHECK(peach && !peach->can_party_invite && peach->party_blocked == "In a match");
+    const auto* daisy = Row(online, "Daisy");
+    CHECK(daisy && daisy->in_party && daisy->party_blocked == "In another party");
+    CHECK(daisy && daisy->status == "In a party" && daisy->tone == Tone::Party);
+    const auto* wario = FindRow(model, "p14");
+    CHECK(wario && wario->party_blocked == "Offline");
+    const auto* boo = FindRow(model, "p40");
+    CHECK(boo && boo->party_blocked == "Only friends");
+
+    // P2 at this computer: a party of two, no online invites.
+    context.guest_here = true;
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    CHECK(model.party.members.size() == 2 && model.party.members[1].guest && model.party.full());
+    CHECK(model.party.members[0].leader && model.party.two_vs_two && !model.party.can_guest);
+    CHECK(model.party.start_blocked.empty());
+    mario = Row(Section(model, OnlinePanelSection::Id::Online), "Mario");
+    CHECK(mario && !mario->can_party_invite && mario->party_blocked == "Not with a local player in your party");
+    CHECK(mario && mario->can_challenge);
+    context.guest_here = false;
+
+    // An online partner the player leads: Mario in the party, the party full,
+    // no P2, and no match yet (2v2 against two pairs online comes later).
+    context.party->id = 5;
+    context.party->members = {context.me, lists.friends[0]};
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    online = Section(model, OnlinePanelSection::Id::Online);
+    mario = Row(online, "Mario");
+    CHECK(mario && mario->party_member && !mario->can_party_invite && mario->party_blocked.empty());
+    CHECK(mario && !mario->can_challenge);
+    const auto* luigi = Row(online, "Luigi");
+    CHECK(luigi && luigi->party_blocked == "Your party is full");
+    CHECK(model.party.members.size() == 2 && model.party.members[1].row.name == "Mario");
+    CHECK(model.party.members[0].leader && !model.party.members[1].leader && model.party.you_lead);
+    CHECK(!model.party.can_guest && !model.party.guest_blocked.empty());
+    CHECK(model.party.start_blocked.rfind("2v2 with an online partner", 0) == 0 && !model.can_search);
+
+    // Mario leads: only he starts its matches.
+    context.party->leader = 10;
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    CHECK(!model.party.you_lead && !model.party.members[0].leader && model.party.members[1].leader);
+    CHECK(model.party.start_blocked == "Only the party leader can start a match");
+    luigi = Row(Section(model, OnlinePanelSection::Id::Online), "Luigi");
+    CHECK(luigi && !luigi->can_challenge && luigi->blocked == "Only the party leader can start a match");
+
+    // Invites either way: Luigi's to the player, the player's to Mario.
+    context.party = platform::ProfileParty{};
+    context.party->leader = context.me.id;
+    context.party->invites = {{lists.friends[1], 50}};
+    context.party->invites_sent = {{lists.friends[0], 40}};
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    online = Section(model, OnlinePanelSection::Id::Online);
+    luigi = Row(online, "Luigi");
+    mario = Row(online, "Mario");
+    CHECK(luigi && luigi->party_invites_you && !luigi->can_party_invite && luigi->party_blocked.empty());
+    CHECK(mario && mario->party_invited && !mario->can_party_invite);
+    CHECK(model.party.invites.size() == 1 && model.party.invites[0].name == "Luigi");
+    CHECK(model.party.invites_sent.size() == 1 && model.party.invites_sent[0].name == "Mario");
+}
+
 int main()
 {
     TestPlayer();
@@ -1205,6 +1294,7 @@ int main()
     TestFound();
     TestFriendRequests();
     TestFriendNews();
+    TestParty();
     if (failures)
     {
         std::fprintf(stderr, "%d online panel checks failed\n", failures);

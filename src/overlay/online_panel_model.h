@@ -25,6 +25,7 @@ enum class Tone
     Busy,    // amber: in a set or a match, waiting
     Away,    // dim: offline
     Bad,     // red: a set lost or failed
+    Party,   // blue: in a party
 };
 
 // A player's standing on mariostrikers.gg as their screen shows it: the line
@@ -102,6 +103,15 @@ struct OnlinePanelRow
     std::string country;
     // Their standing on mariostrikers.gg, for their screen.
     OnlinePanelStanding standing;
+    // The player's party (2v2) and them: in a party of two already (with
+    // someone else), in the player's own party, an invite of theirs to answer
+    // or one of the player's to them waiting. Their screen's INVITE TO PARTY,
+    // greyed with why not (`party_blocked`) when it can't go now.
+    bool in_party = false;
+    bool party_member = false;
+    bool party_invites_you = false, party_invited = false;
+    bool can_party_invite = false;
+    std::string party_blocked;
 };
 
 struct OnlinePanelSection
@@ -248,6 +258,40 @@ struct OnlinePanelRematch
     std::string blocked; // else why not
 };
 
+// The player's party for 2v2: two players who play on one team, an online
+// friend or a second player at this computer (a local "P2", who needs no
+// profile). The one who made it leads (a crown): only they start matches.
+struct OnlinePanelParty
+{
+    // The server knows parties (the 2v2 servers); else nothing of this shows.
+    bool known = false;
+    struct Member
+    {
+        OnlinePanelRow row; // the member as a row ("me" for the player, "guest" for P2)
+        bool you = false;
+        bool guest = false;
+        bool leader = false;
+    };
+    // The player first, then their partner or P2; only the player without a party.
+    std::vector<Member> members;
+    bool full() const { return members.size() >= 2; }
+    bool you_lead = true; // the player leads (or has no party)
+    bool guest = false;   // P2 plays at this computer
+    // Holding + on a second controller makes P2 join now; else why not
+    // ("Not with an online friend in your party"), empty when the bar shows
+    // no free slot at all.
+    bool can_guest = false;
+    std::string guest_blocked;
+    // Party invites to the player, waiting for ACCEPT or DECLINE (the
+    // latest first), and the player's own still waiting.
+    std::vector<OnlinePanelRow> invites;
+    std::vector<OnlinePanelRow> invites_sent;
+    // A match starts from here: by the leader, as a 2v2 when the party has
+    // two; else why not ("Only the party leader can start a match").
+    bool two_vs_two = false;
+    std::string start_blocked;
+};
+
 struct OnlinePanelModel
 {
     OnlinePanelPlayer me;
@@ -293,6 +337,8 @@ struct OnlinePanelModel
     // The host's: what the player waits for, and the set to play again.
     OnlinePanelRequest request;
     OnlinePanelRematch rematch;
+    // The player's party (2v2).
+    OnlinePanelParty party;
 };
 
 // What the game knows besides the server's lists and set.
@@ -354,6 +400,11 @@ struct OnlinePanelContext
     // No player profile on this computer (the launcher's Player profile
     // page makes one): nothing but what one brings.
     bool signed_out = false;
+    // The player's party as the server has it (none: a server without
+    // parties), and P2 at this computer as the host has them (its hold of +
+    // may run ahead of the server's answer).
+    std::optional<platform::ProfileParty> party;
+    bool guest_here = false;
 };
 
 // The panel's data from the lobby's lists (ProfileService::Players()) and the

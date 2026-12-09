@@ -480,10 +480,11 @@ void DrawPlate(const Painter& c, ImFont* font, float half, float mid, const char
 }
 
 int DrawFooter(const Painter& p, const Fonts& fonts, float half_width, const FooterButton* buttons, int count,
-               ImVec2 pointer, bool pointer_shown)
+               ImVec2 pointer, bool pointer_shown, float* right_x0)
 {
     const ImVec2 at = p.ToDesign(pointer);
     int under = -1;
+    if (right_x0) *right_x0 = half_width - 40.0f;
     for (int n = 0; n < count; ++n)
     {
         // The game's BACK: a white arrow and the word, big; the way on alike
@@ -493,6 +494,7 @@ int DrawFooter(const Painter& p, const Fonts& fonts, float half_width, const Foo
         const float text = p.TextWidth(fonts.plate, size, button.label);
         const float width = 38.0f + text;
         const float x0 = button.right ? half_width - 40.0f - width : -half_width + 40.0f;
+        if (button.right && right_x0) *right_x0 = x0;
         const bool over = pointer_shown && Inside(at, x0 - 16, kFooterY - 44, x0 + width + 16, kFooterY + 44);
         if (over) under = n;
         const ImU32 fill = over ? p.Col(255, 214, 80) : p.Col(250, 250, 250);
@@ -505,6 +507,59 @@ int DrawFooter(const Painter& p, const Fonts& fonts, float half_width, const Foo
                                   p.At(ax - dir, kFooterY), fill);
         p.Text(fonts.plate, size, button.right ? x0 : x0 + 38.0f, kFooterY, button.label, fill, p.Col(6, 6, 6), 3.0f,
                0.0f);
+    }
+    return under;
+}
+
+int DrawPartyBar(const Painter& p, const Fonts& fonts, float right, const std::vector<PartyBarMember>& members,
+                 const char* free_text, float hold, int hold_member, ImVec2 pointer, bool pointer_shown)
+{
+    // Pictures as the rows' (a little smaller), from the left: the members,
+    // then the free place; its words before them all.
+    constexpr float kRadius = 25.0f, kStep = 64.0f;
+    const ImVec2 at = p.ToDesign(pointer);
+    const int places = int(members.size()) + (free_text ? 1 : 0);
+    float x = right - kRadius - float(places - 1) * kStep;
+    const ImU32 gold = p.Col(255, 200, 60);
+    const auto ring = [&](float cx, float amount) {
+        if (amount <= 0.0f) return;
+        const float a0 = -IM_PI * 0.5f;
+        p.draw->PathArcTo(p.At(cx, kFooterY), (kRadius + 6.0f) * p.s, a0, a0 + IM_PI * 2.0f * std::min(amount, 1.0f), 40);
+        p.draw->PathStroke(gold, ImDrawFlags_None, 4.0f * p.s);
+    };
+    if (free_text)
+    {
+        const float size = kSmallSize * 0.86f;
+        p.Text(fonts.small, size, x - kRadius - 16.0f, kFooterY, free_text, p.Col(226, 232, 236), p.Col(6, 6, 6), 2.0f,
+               1.0f);
+    }
+    int under = -1;
+    for (std::size_t n = 0; n < members.size(); ++n, x += kStep)
+    {
+        const bool over = pointer_shown && Inside(at, x - kRadius - 6, kFooterY - kRadius - 6, x + kRadius + 6,
+                                                  kFooterY + kRadius + 6);
+        if (over) under = int(n);
+        DrawPerson(p, fonts.small, x, kFooterY, kRadius, members[n].person);
+        if (over) p.draw->AddCircle(p.At(x, kFooterY), (kRadius + 3.0f) * p.s, p.Col(255, 214, 80), 40, 2.5f * p.s);
+        if (int(n) == hold_member) ring(x, hold);
+        if (members[n].leader)
+        {
+            // A crown over the picture: three points on a band.
+            const float cy = kFooterY - kRadius - 2.0f, w = 15.0f, h = 12.0f;
+            const ImVec2 crown[] = {p.At(x - w, cy), p.At(x - w, cy - h), p.At(x - w * 0.5f, cy - h * 0.45f),
+                                    p.At(x, cy - h * 1.15f), p.At(x + w * 0.5f, cy - h * 0.45f), p.At(x + w, cy - h),
+                                    p.At(x + w, cy)};
+            p.draw->AddConcavePolyFilled(crown, IM_ARRAYSIZE(crown), gold);
+            p.draw->AddPolyline(crown, IM_ARRAYSIZE(crown), p.Col(40, 26, 0), ImDrawFlags_Closed, 1.5f * p.s);
+        }
+    }
+    if (free_text)
+    {
+        // The free place: a ring and a +.
+        p.draw->AddCircleFilled(p.At(x, kFooterY), kRadius * p.s, p.Col(10, 12, 14, 150), 40);
+        p.draw->AddCircle(p.At(x, kFooterY), kRadius * p.s, p.Col(226, 232, 236, 150), 40, 2.0f * p.s);
+        p.Text(fonts.plate, kRadius * 1.4f, x, kFooterY, "+", p.Col(226, 232, 236), p.Col(6, 6, 6), 2.0f);
+        if (hold_member < 0) ring(x, hold);
     }
     return under;
 }
@@ -1094,6 +1149,7 @@ ImU32 ToneColour(const Painter& p, Tone tone)
     case Tone::Busy: return Orange(p);
     case Tone::Away: return p.Col(150, 160, 166);
     case Tone::Bad: return p.Col(255, 110, 92);
+    case Tone::Party: return p.Col(96, 176, 255);
     default: return p.Col(226, 232, 236);
     }
 }

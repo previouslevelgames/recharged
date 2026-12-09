@@ -56,6 +56,8 @@
 
 #include "Game/FE/FrontendSceneCatalog.h"
 #include "Game/FE/feText.h"
+#include "Game/FE/feCupFlow.h"
+#include "Game/FE/feManager.h"
 #include "Game/FE/fePopupMenu.h"
 #include "Game/FE/tlTextInstance.h"
 #include "Game/GameInfo.h"
@@ -68,6 +70,8 @@
 #include "Game/NetworkPeer.h"
 #include "Game/NetworkSession.h"
 #include "Game/SH/SHNavigation.h"
+#include "Game/SH/SHOnlineMatchmakingDraft.h"
+#include "Game/SH/SHOnlinePlayerCount.h"
 #include "NL/gl/glDraw2.h"
 #include "NL/gl/glMatrix.h"
 #include "NL/gl/glMemory.h"
@@ -149,6 +153,9 @@ bool sRoomWalk = false;
 // (charged_configure_own_mii): TOURNAMENT's walk logs in with it.
 RFLCreateID sOwnMii{};
 bool sHasOwnMii = false;
+// The party's local player 2: their WPAD channel, -1 for none
+// (charged_configure_competitive_guest).
+int sGuestPad = -1;
 
 // The official RANKED rules the host gave (sOfficial, with their matchmaking
 // key), the ones the RANKED search under way took at its start (sSearch), and
@@ -987,6 +994,33 @@ extern "C" __attribute__((visibility("default"))) bool charged_configure_own_mii
     std::memcpy(&sOwnMii, mii, sizeof sOwnMii);
     sHasOwnMii = true;
     return true;
+}
+
+// Host entry, between frames: the player's party has a local player 2 (who
+// held + on a second controller), on WPAD channel `pad`; -1 for none.
+extern "C" __attribute__((visibility("default"))) void charged_configure_competitive_guest(int pad)
+{
+    sGuestPad = pad >= 0 && pad < 4 ? pad : -1;
+}
+
+// The walk's RANKED search starts here (tweak patches 0056, 0109), as the
+// player count screen's ONE PLAYER would; a set's with the party's local
+// player 2 as its TWO PLAYERS and the guest's controller screen would: the
+// guest on their controller, the player on the one the menus follow (the
+// lowest other one if that is the guest's). RANKED then meets only Wiis with
+// two players (NetworkLobby's match flags), each machine one team. Play
+// RANKED stays one against one (the host offers it only without P2).
+extern "C" void mscharged_competitive_initialize_online_match(void)
+{
+    const int guest = NoSetWalk() ? -1 : sGuestPad;
+    InitializeOnlineMatch(guest >= 0, false, true);
+    if (guest < 0) return;
+    int player = int(gFEControllerIndex);
+    if (player == guest || player < 0 || player > 3) player = guest == 0 ? 1 : 0;
+    gOnlineLocalControllerIndices[0] = player;
+    gOnlineLocalControllerIndices[1] = guest;
+    FrontEnd::SetControllerState();
+    std::fprintf(stderr, "Competitive: two players on this Wii, controllers %d and %d\n", player + 1, guest + 1);
 }
 
 bool ChargedCompetitiveRoomWalk()

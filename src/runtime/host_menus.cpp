@@ -8,6 +8,7 @@
 #include <aurora/video.h>
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <revolution/wpad/WPAD.h>
 
 #include <algorithm>
 #include <string_view>
@@ -115,6 +116,7 @@ bool OnlinePage(ui::PageId id)
     case ui::PageId::FindPlayer:
     case ui::PageId::Profile:
     case ui::PageId::Titles:
+    case ui::PageId::Party:
     case ui::PageId::Player:
     case ui::PageId::Setup:
     case ui::PageId::Ranked:
@@ -1100,6 +1102,53 @@ ui::Input HostMenus::ReadInput()
     return in;
 }
 
+bool HostMenus::PartyBarShown(const ui::PageModel& model) const
+{
+    const auto& online = model.overlay.online;
+    if (!online.party.known || online.signed_out || pages_.empty() || ui::PageCompact(pages_.back().id)) return false;
+    for (const Page& page : pages_)
+        if (OnlinePage(page.id)) return true;
+    return false;
+}
+
+float HostMenus::ServicePartyHolds(const ui::PageModel& model, Clock::time_point now, int* member)
+{
+    // A second's hold: + on a channel after player 1's joins it as P2 (while
+    // the party has room for them), - on P2's takes them out.
+    constexpr auto kHold = std::chrono::milliseconds(1000);
+    const auto& party = model.overlay.online.party;
+    const auto& down = input_.ChannelsDown();
+    *member = -1;
+    if (partyHold_ >= 0) {
+        const std::uint16_t button = partyHoldLeave_ ? WPAD_BUTTON_MINUS : WPAD_BUTTON_PLUS;
+        if (!(down[std::size_t(partyHold_)] & button)) partyHold_ = -1;
+    }
+    if (partyHold_ < 0) {
+        partyHoldDone_ = false;
+        for (int channel = 1; channel < 4; ++channel) {
+            const bool leave = channel == partyGuest_ && (down[std::size_t(channel)] & WPAD_BUTTON_MINUS);
+            const bool join = partyGuest_ < 0 && party.can_guest && (down[std::size_t(channel)] & WPAD_BUTTON_PLUS);
+            if (!leave && !join) continue;
+            partyHold_ = channel;
+            partyHoldLeave_ = leave;
+            partyHoldSince_ = now;
+            break;
+        }
+    }
+    if (partyHold_ < 0) return 0.0f;
+    const float held = std::chrono::duration<float>(now - partyHoldSince_) / kHold;
+    if (held >= 1.0f && !partyHoldDone_) {
+        partyHoldDone_ = true;
+        partyGuestTaken_ = partyHoldLeave_ ? -1 : partyHold_;
+        Play(partyHoldLeave_ ? ui::Sound::Back : ui::Sound::Select);
+    }
+    if (partyHoldDone_) return 0.0f;
+    if (partyHoldLeave_)
+        for (std::size_t n = 0; n < party.members.size(); ++n)
+            if (party.members[n].guest) *member = int(n);
+    return held;
+}
+
 bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Input& in, const ui::PageModel& model,
                             Clock::time_point now)
 {
@@ -1135,13 +1184,39 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
     // the pause menu, CLOSE for the Recharged menu) at the right. A question
     // has none: its answers are on its screen.
     int under = -1;
+    float footerRight = tv.half - 40.0f;
     if (!tv.compact) {
         ui::FooterButton buttons[2] = {{texts::T("menus.footer.back"), false}};
         int count = 1;
         if (pauseUnder) buttons[count++] = {texts::T("menus.footer.resume"), true};
         else if (RechargedOpen()) buttons[count++] = {texts::T("menus.footer.close"), true};
-        under = ui::DrawFooter(tv.screen, fonts, tv.half, buttons, count, in.pointer, in.pointer_shown);
+        under = ui::DrawFooter(tv.screen, fonts, tv.half, buttons, count, in.pointer, in.pointer_shown, &footerRight);
     }
+    // The party bar (2v2) before the way on: the members (a click: their
+    // page), the free place for a second player here, and the holds of + and -.
+    const bool partyBar = PartyBarShown(model);
+    input_.SetPartyButtons(partyBar);
+    if (partyBar) {
+        const auto& party = model.overlay.online.party;
+        int holdMember = -1;
+        const float hold = ServicePartyHolds(model, now, &holdMember);
+        std::vector<ui::PartyBarMember> members;
+        for (const auto& member : party.members) {
+            ui::PartyBarMember shown;
+            if (model.image && !member.row.image.empty()) shown.person.image = (*model.image)(member.row.image);
+            shown.person.initials = member.row.initials;
+            shown.person.tint = member.row.tint_seed;
+            shown.leader = member.leader;
+            members.push_back(std::move(shown));
+        }
+        const char* free = !party.full() && party.can_guest ? texts::T("menus.party.hold_to_join") : nullptr;
+        const int overMember = ui::DrawPartyBar(tv.screen, fonts, footerRight - 40.0f, members, free, hold,
+                                                holdMember, in.pointer, in.pointer_shown);
+        if (in.click && overMember >= 0 && page.id != ui::PageId::Party) {
+            actions.open = ui::PageId::Party;
+            actions.open_key = party.members[std::size_t(overMember)].row.key;
+        }
+    } else partyHold_ = -1;
     const bool backPressed = in.back || (in.click && under == 0);
     const bool resumePressed = pauseUnder && (in.resume || (in.click && under == 1));
     // An online match's MATCH menu (nothing paused under it): the pause

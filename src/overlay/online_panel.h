@@ -49,12 +49,19 @@ struct OnlinePanelActions
     bool cancel_request = false;
     // The player's title on mariostrikers.gg: a title's code, empty for none.
     std::optional<std::string> pick_title;
+    // The party (2v2), by a player's id: invite a friend, answer their invite
+    // or withdraw the player's, hand the lead over, kick the partner; leave
+    // it; P2 (the second player at this computer) out.
+    std::optional<std::int64_t> party_invite, party_accept, party_decline, party_withdraw, party_leader, party_kick;
+    bool party_leave = false;
+    bool party_guest_out = false;
 
     bool Any() const
     {
         return challenge || search || stop_search || add_friend || remove_friend || add_mii_friend
             || remove_mii_friend || set_available || set_challenge_rules || accept || decline || ready || cancel
-            || rematch || cancel_request || pick_title;
+            || rematch || cancel_request || pick_title || party_invite || party_accept || party_decline
+            || party_withdraw || party_leader || party_kick || party_leave || party_guest_out;
     }
 };
 
