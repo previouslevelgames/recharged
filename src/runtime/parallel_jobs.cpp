@@ -12,6 +12,10 @@
 #include <immintrin.h>
 #endif
 
+#if defined(__SWITCH__)
+#include <switch.h>
+#endif
+
 namespace mscharged::runtime {
 namespace {
 
@@ -104,7 +108,22 @@ ParallelJobs::ParallelJobs(unsigned workers) : state_(std::make_unique<State>())
     state_->table.finish = [] {
         if (sPool) sPool->Finish();
     };
-    for (unsigned n = 0; n < workers; ++n) state_->threads.emplace_back([state = state_.get()] { state->Work(); });
+    for (unsigned n = 0; n < workers; ++n) {
+        state_->threads.emplace_back([state = state_.get(), n] {
+#if defined(__SWITCH__)
+            u64 cores = 0;
+            const s32 targetCore = static_cast<s32>(1u + (n % 2u));
+            if (R_SUCCEEDED(svcGetInfo(&cores, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0)) &&
+                ((cores & 0x7u) & (1u << targetCore))) {
+                svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2D);
+                svcSetThreadCoreMask(CUR_THREAD_HANDLE, targetCore, 1u << targetCore);
+            }
+#else
+            (void)n;
+#endif
+            state->Work();
+        });
+    }
     sPool = this;
 }
 

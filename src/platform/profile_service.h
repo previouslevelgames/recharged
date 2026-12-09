@@ -366,8 +366,9 @@ struct PlayerLists
 // seconds.
 std::string DescribeLastOnline(std::int64_t now, std::optional<std::int64_t> when);
 
-// When a chat message was sent, in local time: "14:05" today, "Yesterday
-// 14:05", "3 October, 14:05", or with the year when it was another.
+// When a chat message was sent, in local time and the player's language:
+// "14:05" today, "Yesterday 14:05", "3 October, 14:05", or with the year when
+// it was another.
 std::string DescribeChatTime(std::int64_t now, std::int64_t when);
 
 // The rules a match is played by (docs/profiles.md, "Rules").

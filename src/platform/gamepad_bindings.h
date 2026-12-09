@@ -83,6 +83,8 @@ const char* GamepadKindName(std::string_view kind);
 // is its right face button; GameCube lacks buttons for 1, - and HOME.
 std::array<std::string, GamepadActionCount> DefaultGamepadInputs(GamepadFamily family,
                                                                  GamepadLayout layout = GamepadLayout::Default);
+std::array<std::string, GamepadActionCount> DefaultGamepadInputs(SDL_GamepadType type,
+                                                                 GamepadLayout layout = GamepadLayout::Default);
 
 // SDL names ("a", "leftshoulder", "righttrigger") and stick directions
 // ("rightstick_up"); unknown names, analog stick axes ("leftx") and
@@ -97,8 +99,10 @@ std::string FormatGamepadBinding(const GamepadBinding& binding);
 GamepadBindings ParseGamepadBindings(const std::array<std::string, GamepadActionCount>& texts);
 GamepadBindings DefaultGamepadBindings();
 GamepadBindings DefaultGamepadBindings(GamepadFamily family, GamepadLayout layout = GamepadLayout::Default);
-// The profile a built-in layout plays with on a controller of `family`.
+GamepadBindings DefaultGamepadBindings(SDL_GamepadType type, GamepadLayout layout = GamepadLayout::Default);
+// The profile a built-in layout plays with on a controller of `family` or `type`.
 GamepadProfile GamepadLayoutProfile(GamepadFamily family, GamepadLayout layout);
+GamepadProfile GamepadLayoutProfile(SDL_GamepadType type, GamepadLayout layout);
 // Half a trigger's travel: the launcher takes a trigger press there.
 inline constexpr Sint16 kGamepadTriggerPressed = 16384;
 // A trigger counts as pressed past `press` percent of its travel.

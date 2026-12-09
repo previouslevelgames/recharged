@@ -101,72 +101,7 @@
   "key_actions": {
     "a": {
       "name": "A",
-      "about": "Confirm, select"
-    },
-    "b": {
-      "name": "B",
-      "about": "Back"
-    },
-    "one": {
-      "name": "1"
-    },
-    "two": {
-      "name": "2"
-    },
-    "plus": {
-      "name": "+ (Plus)"
-    },
-    "minus": {
-      "name": "− (Minus)"
-    },
-    "home": {
-      "name": "HOME"
-    },
-    "up": {
-      "name": "D-pad up"
-    },
-    "down": {
-      "name": "D-pad down"
-    },
-    "left": {
-      "name": "D-pad left"
-    },
-    "right": {
-      "name": "D-pad right"
-    },
-    "stick_up": {
-      "name": "Nunchuk stick up"
-    },
-    "stick_left": {
-      "name": "Nunchuk stick left"
-    },
-    "stick_down": {
-      "name": "Nunchuk stick down"
-    },
-    "stick_right": {
-      "name": "Nunchuk stick right"
-    },
-    "c": {
-      "name": "C",
-      "about": "Nunchuk button"
-    },
-    "z": {
-      "name": "Z",
-      "about": "Nunchuk button"
-    },
-    "shake_remote": {
-      "name": "Shake Remote",
-      "about": "Hit an opponent"
-    },
-    "shake_nunchuk": {
-      "name": "Shake Nunchuk",
-      "about": "Switch items"
-    }
-  },
-  "pad_actions": {
-    "a": {
-      "name": "A",
-      "about": "Pass / Confirm"
+      "about": "Pass / Switch Player / Confirm"
     },
     "b": {
       "name": "B",
@@ -177,48 +112,130 @@
       "about": "Pause Menu"
     },
     "two": {
-      "name": "2"
+      "name": "2",
+      "about": "Not Used"
     },
     "plus": {
-      "name": "+ (Plus)"
+      "name": "+ (Plus)",
+      "about": "Page Right"
     },
     "minus": {
-      "name": "− (Minus)"
+      "name": "− (Minus)",
+      "about": "Page Left"
     },
     "home": {
-      "name": "HOME"
+      "name": "HOME",
+      "about": "Recharged Game Menu"
     },
     "up": {
       "name": "D-pad up",
-      "about": "Fake / Slide Tackle"
+      "about": "Deke / Slide Tackle"
     },
     "down": {
       "name": "D-pad down",
-      "about": "Fake / Slide Tackle"
+      "about": "Deke / Slide Tackle"
     },
     "left": {
       "name": "D-pad left",
-      "about": "Fake / Slide Tackle"
+      "about": "Deke / Slide Tackle"
     },
     "right": {
       "name": "D-pad right",
-      "about": "Fake / Slide Tackle"
+      "about": "Deke / Slide Tackle"
+    },
+    "stick_up": {
+      "name": "Nunchuk stick up",
+      "about": "Move Player Up"
+    },
+    "stick_left": {
+      "name": "Nunchuk stick left",
+      "about": "Move Player Left"
+    },
+    "stick_down": {
+      "name": "Nunchuk stick down",
+      "about": "Move Player Down"
+    },
+    "stick_right": {
+      "name": "Nunchuk stick right",
+      "about": "Move Player Right"
     },
     "c": {
       "name": "C",
-      "about": "Use Item"
+      "about": "Use Item / Super Ability"
     },
     "z": {
       "name": "Z",
-      "about": "Chip Ahead / Lob Pass"
+      "about": "Chip Ahead / Lob Pass / Lob Shot"
     },
     "shake_remote": {
-      "name": "Shake Wii Remote",
-      "about": "Hit an Opponent"
+      "name": "Shake Remote",
+      "about": "Big Hit"
     },
     "shake_nunchuk": {
       "name": "Shake Nunchuk",
-      "about": "Swap Items"
+      "about": "Switch Items"
+    }
+  },
+  "pad_actions": {
+    "a": {
+      "name": "A",
+      "about": "Pass / Switch Player / Confirm"
+    },
+    "b": {
+      "name": "B",
+      "about": "Shoot / Clear / Back"
+    },
+    "one": {
+      "name": "1",
+      "about": "Pause Menu"
+    },
+    "two": {
+      "name": "2",
+      "about": "Not Used"
+    },
+    "plus": {
+      "name": "+ (Plus)",
+      "about": "Page Right"
+    },
+    "minus": {
+      "name": "− (Minus)",
+      "about": "Page Left"
+    },
+    "home": {
+      "name": "HOME",
+      "about": "Recharged Game Menu"
+    },
+    "up": {
+      "name": "D-pad up",
+      "about": "Deke / Slide Tackle"
+    },
+    "down": {
+      "name": "D-pad down",
+      "about": "Deke / Slide Tackle"
+    },
+    "left": {
+      "name": "D-pad left",
+      "about": "Deke / Slide Tackle"
+    },
+    "right": {
+      "name": "D-pad right",
+      "about": "Deke / Slide Tackle"
+    },
+    "c": {
+      "name": "C",
+      "about": "Use Item / Super Ability"
+    },
+    "z": {
+      "name": "Z",
+      "about": "Chip Ahead / Lob Pass / Lob Shot"
+    },
+    "shake_remote": {
+      "name": "Shake Wii Remote",
+      "about": "Big Hit"
+    },
+    "shake_nunchuk": {
+      "name": "Shake Nunchuk",
+      "about": "Switch Items"
     }
   },
   "hotkeys": {
@@ -228,7 +245,7 @@
     },
     "hud": {
       "name": "Show or hide the HUD",
-      "about": "In a match."
+      "about": "Shows or hides the HUD in a match."
     },
     "stretch": {
       "name": "Stretch the picture",
@@ -236,19 +253,19 @@
     },
     "resolution_up": {
       "name": "Higher 3D resolution",
-      "about": "Sharper, for this run."
+      "about": "Raises the 3D resolution, for this run."
     },
     "resolution_down": {
       "name": "Lower 3D resolution",
-      "about": "Faster, for this run."
+      "about": "Lowers the 3D resolution, for this run."
     },
     "fullscreen": {
       "name": "Fullscreen or window",
-      "about": "For this run."
+      "about": "Switches between fullscreen and window mode, for this run."
     },
     "panel": {
       "name": "Recharged Game Menu",
-      "about": "Opens it over the game, as HOME does; Escape closes it."
+      "about": "Opens the game menu, as HOME does; Escape closes it."
     },
     "game_options": {
       "name": "Game options",
@@ -273,5 +290,24 @@
   "window": {
     "replay": "REPLAY",
     "spectator": "SPECTATOR"
+  },
+  "dates": {
+    "yesterday": "Yesterday {{time}}",
+    "day": "{{day}} {{month}}, {{time}}",
+    "day_year": "{{day}} {{month}} {{year}}, {{time}}",
+    "months": {
+      "january": "January",
+      "february": "February",
+      "march": "March",
+      "april": "April",
+      "may": "May",
+      "june": "June",
+      "july": "July",
+      "august": "August",
+      "september": "September",
+      "october": "October",
+      "november": "November",
+      "december": "December"
+    }
   }
 }

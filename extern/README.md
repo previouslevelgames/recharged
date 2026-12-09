@@ -17,6 +17,7 @@ launcher-only build). The build then prepares patched copies of them under
 | [Aurora](https://github.com/encounter/aurora) | development snapshot | GameCube/Wii platform layer: GX graphics, video, DVD | MIT |
 | [Dawn](https://github.com/encounter/dawn) | Aurora's pin | WebGPU on Vulkan, DirectX 12 and Metal | BSD |
 | [SDL](https://github.com/libsdl-org/SDL) | 3.4.10 | Window, audio output, gamepads, launcher rendering | zlib |
+| [libusb](https://github.com/libusb/libusb) | 1.0.30 | GameCube controller adapters in Wii U mode (Windows; Linux uses the system's libusb) | LGPL 2.1 |
 | [Dear ImGui](https://github.com/ocornut/imgui) | 1.91.9b docking | Launcher interface (its Roboto font is Apache 2.0) | MIT |
 | [nod](https://github.com/encounter/nod) | 2.0.0-alpha.12 | Reading ISO and RVZ disc images | MIT or Apache 2.0 |
 | [Corrosion](https://github.com/corrosion-rs/corrosion) | 0.6.1 | Building nod's Rust code from CMake | MIT |
@@ -40,6 +41,9 @@ launcher-only build). The build then prepares patched copies of them under
   `spirv-tools` (shader tooling), and on Linux and Windows `vulkan-headers` and
   `vulkan-utility-libraries`.
 - **FreeType** also needs its recorded `subprojects/dlg` checkout.
+- **libusb** is built only for Windows, as `libusb-1.0.dll` beside the program
+  (`cmake/LibUSB.cmake`). SDL loads it at run time, so the DLL can be replaced
+  with another build of the same library.
 - **SQLite** is generated from its Git source by `tools/prepare_sqlite.py`
   (with Make, Tcl and a C compiler); the result is verified before building.
 - **nod**'s Rust dependencies are pinned by its `Cargo.lock`; the first build

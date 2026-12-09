@@ -10,6 +10,14 @@
 #include "platform/graphics_backend.h"
 #include "runtime/original_sh_menu_diagnostic.h"
 #include <charconv>
+#include <atomic>
+
+namespace mscharged {
+extern std::atomic<bool> g_dkPerfMode;
+#if defined(__SWITCH__)
+extern std::atomic<bool> g_switchFrameLogging;
+#endif
+}
 #include <aurora/aurora.h>
 #include <aurora/hardware.h>
 #include "bootstrap/antialiasing.h"
@@ -183,6 +191,14 @@ std::string PanelKeyLabel([[maybe_unused]] const mscharged::platform::Hotkeys& h
 #else
     return mscharged::platform::HotkeyLabel(hotkeys[mscharged::HotkeyPanel]);
 #endif
+}
+// A display.resolution value in the player's language (RenderResolutionLabel
+// keeps the English, for the log).
+std::string ResolutionName(std::string_view resolution)
+{
+    if(resolution=="window") return mscharged::texts::T("menus.display.resolution_full");
+    if(resolution=="native") return mscharged::texts::T("menus.display.resolution_native");
+    return std::string(resolution);
 }
 // Aurora's FIFO retains every recorded command until a drain; publishing only
 // hands bytes to the worker. Bound that backlog between source frames.
@@ -1391,7 +1407,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // (A set watched before its first game: each game's come with it.)
             const unsigned moduleTweaks=PlayableTweaks(!spectating ? launch.settings.ModuleTweakMask()
                 : (replaySetup.tweaks&~kReplayViewerTweaks)|(launch.settings.ModuleTweakMask()&kReplayViewerTweaks)
-                    |mscharged::GameTweakBit(mscharged::GameTweak::SkipIntro));
+                    |mscharged::GameTweakBit(mscharged::GameTweak::SkipIntro))
+#if !defined(MSCHARGED_HAS_GAME_OVERLAY)
+                &~mscharged::GameTweakBit(mscharged::GameTweak::OverrideRetailMenus)
+#endif
+                ;
             const unsigned tweaks=!spectating ? PlayableTweaks(launch.settings.GameTweakMask()) : moduleTweaks;
             auto* configureTweaks=reinterpret_cast<void(*)(unsigned)>(
                 mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_tweaks"));
@@ -1669,6 +1689,19 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // they help only replays, so only a program that plays one starts them.
         // RECHARGED_PARALLEL_POSE=0 turns them off.
         std::unique_ptr<mscharged::runtime::ParallelJobs> parallelJobs;
+#if defined(__SWITCH__)
+        {
+            const auto configureJobs=reinterpret_cast<ChargedConfigureParallelJobsFunction>(
+                mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_parallel_jobs"));
+            const char* setting=std::getenv("RECHARGED_PARALLEL_POSE");
+            const unsigned workers=2u;
+            if(configureJobs && workers && !(setting && std::strcmp(setting,"0")==0)) {
+                parallelJobs=std::make_unique<mscharged::runtime::ParallelJobs>(workers);
+                configureJobs(parallelJobs->Table());
+                std::fprintf(stderr,"Switch: parallel character posing enabled on %u worker threads\n",workers);
+            }
+        }
+#else
         if(spectating) {
             const auto configureJobs=reinterpret_cast<ChargedConfigureParallelJobsFunction>(
                 mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_parallel_jobs"));
@@ -1680,6 +1713,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 std::fprintf(stderr,"Replays: the characters are posed on %u more threads\n",workers);
             }
         }
+#endif
         // A finished recording to its file.
         auto keepReplay=[&,gameId=std::string(release->game_id),revision=int(release->revision)](
                             const std::vector<std::uint8_t>& stream) {
@@ -3578,7 +3612,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     if(value!="window") displayResolutions.emplace_back(value);
                 for(std::size_t n=0;n<displayResolutions.size();++n) {
                     const auto& value=displayResolutions[n];
-                    settings.resolutions.emplace_back(mscharged::RenderResolutionLabel(value));
+                    settings.resolutions.emplace_back(ResolutionName(value));
                     if(value==renderResolution) settings.resolution=int(n);
                 }
                 const auto drawn=[&](std::string_view value) {
@@ -4054,6 +4088,51 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                          mscharged::Settings& s) {
                     s.pad_profiles=profiles;
                     s.pad_profile_names=names;
+                };
+                break;
+            }
+            // The PROFILE page: the gamepad's own profile renamed (every
+            // gamepad playing with it follows) or deleted (they play with
+            // Default); at once, and saved.
+            case GameSetting::PadProfileRename:
+            case GameSetting::PadProfileDelete: {
+                if(change.group<0 || change.group>3) break;
+                const std::size_t slot=std::size_t(change.group);
+                auto& s=launch.settings;
+                const int index=s.PadProfileIndex(slot);
+                if(index<0) break;
+                const std::string old=s.pad_profiles[std::size_t(index)].name;
+                if(change.setting==GameSetting::PadProfileRename) {
+                    const std::string& name=change.text;
+                    const bool taken=std::any_of(s.pad_profiles.begin(),s.pad_profiles.end(),[&](const auto& other) {
+                        return &other!=&s.pad_profiles[std::size_t(index)]
+                            && mscharged::SamePadProfileName(other.name,name); });
+                    if(!mscharged::ValidPadProfileName(name)) {
+                        padsResult=texts::T("menus.pad_profile.invalid_name");
+                        break;
+                    }
+                    if(taken) {
+                        padsResult=texts::T("menus.pad_profile.name_taken",{{"name",name}});
+                        break;
+                    }
+                    if(name==old) break;
+                    for(auto& assigned:s.pad_profile_names)
+                        if(mscharged::SamePadProfileName(assigned,old)) assigned=name;
+                    s.pad_profiles[std::size_t(index)].name=name;
+                    padsResult=texts::T("menus.pad_profile.renamed",{{"old",old},{"name",name}});
+                    mscharged::platform::SessionLogLine("Gamepad profile "+old+" renamed "+name+" (PROFILE page)");
+                } else {
+                    s.pad_profiles.erase(s.pad_profiles.begin()+index);
+                    for(auto& assigned:s.pad_profile_names)
+                        if(mscharged::SamePadProfileName(assigned,old)) assigned=mscharged::kDefaultGamepadProfile;
+                    padsResult=texts::T("menus.pad_profile.deleted",
+                        {{"name",old},{"default",mscharged::kDefaultGamepadProfile}});
+                    mscharged::platform::SessionLogLine("Gamepad profile "+old+" deleted (PROFILE page)");
+                    padProfilesChanged();
+                }
+                save=[profiles=s.pad_profiles,names=s.pad_profile_names](mscharged::Settings& saved) {
+                    saved.pad_profiles=profiles;
+                    saved.pad_profile_names=names;
                 };
                 break;
             }
@@ -4879,6 +4958,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::FindNativeModuleSymbol(module,"charged_take_stadium"));
         // The frame log also times the GX pipeline's phases (off otherwise).
         aurora_set_gx_phase_timing(frameTiming!=nullptr);
+#if defined(__SWITCH__)
+        mscharged::g_switchFrameLogging.store(launch.settings.frame_logging,std::memory_order_relaxed);
+#endif
         if(frameTiming)
             frameTiming->SetContext(std::string("Session: version ")+mscharged::build::version+" ("
                 +mscharged::build::channel+")\nSettings: "+(shown.fullscreen?"fullscreen":"windowed")+" "
@@ -5696,12 +5778,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         picture.height));
                     // For the log, and in the player's language.
                     std::string text, message;
-                    const std::string label(mscharged::RenderResolutionLabel(next));
+                    const std::string label(mscharged::RenderResolutionLabel(next)),name=ResolutionName(next);
                     if(next==renderResolution) {
                         text="3D resolution: "+label+(presses.resolution_steps>0?" (the highest)":" (the lowest)");
                         message=presses.resolution_steps>0
-                            ? texts::T("menus.messages.resolution_highest",{{"resolution",label}})
-                            : texts::T("menus.messages.resolution_lowest",{{"resolution",label}});
+                            ? texts::T("menus.messages.resolution_highest",{{"resolution",name}})
+                            : texts::T("menus.messages.resolution_lowest",{{"resolution",name}});
                     } else {
                         renderResolution=next;
                         VISetFrameBufferScale(mscharged::RenderScale(renderResolution));
@@ -5711,7 +5793,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             picture.height));
                         text="3D resolution: "+label+" ("+width+" \xC3\x97 "+height+")";
                         message=texts::T("menus.messages.resolution_size",
-                            {{"resolution",label},{"width",width},{"height",height}});
+                            {{"resolution",name},{"width",width},{"height",height}});
                     }
                     mscharged::platform::SessionLogLine("Display: "+text+" (3D resolution hotkeys)");
                     if(hostOverlay) hostOverlay->ShowMessage(message,clock);
@@ -6144,6 +6226,36 @@ int mscharged::RunOriginalGame(int argc, char** argv,
 #endif
             }
             if(hostOverlay) {
+#if defined(__SWITCH__)
+                {
+                    mscharged::g_dkPerfMode.store(launch.settings.performance_mode,std::memory_order_relaxed);
+                    mscharged::g_switchFrameLogging.store(launch.settings.frame_logging,std::memory_order_relaxed);
+                    static bool s_fpsComboWasDown=false;
+                    bool comboDown=false;
+                    int padCount=0;
+                    if(SDL_JoystickID* ids=SDL_GetGamepads(&padCount)) {
+                        for(int i=0; i<padCount; ++i) {
+                            if(SDL_Gamepad* pad=SDL_GetGamepadFromID(ids[i])) {
+                                if(SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) &&
+                                   SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
+                                   SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_DPAD_DOWN)) {
+                                    comboDown=true;
+                                    break;
+                                }
+                            }
+                        }
+                        SDL_free(ids);
+                    }
+                    if(comboDown && !s_fpsComboWasDown) {
+                        const bool on=!launch.settings.fps_overlay;
+                        launch.settings.fps_overlay=on;
+                        hostOverlay->SetPerformance(on ? std::optional(mscharged::runtime::ParseOverlayCorner(
+                            launch.settings.fps_overlay_corner).value_or(mscharged::runtime::OverlayCorner::TopRight))
+                            : std::nullopt);
+                    }
+                    s_fpsComboWasDown=comboDown;
+                }
+#endif
                 if(const auto rate=frameRate.Sample(frames,now)) hostOverlay->SetRate(*rate);
                 const auto size=aurora_get_window_size();
 #if defined(MSCHARGED_PLATFORM_IOS)
@@ -6249,7 +6361,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // caught up, instead of growing it to the full-drain limit below.
                 aurora::gx::fifo::rebase_if_caught_up();
                 if(frameTiming)frameTiming->BeginFrame();
-                frame(delta); observeOptions(); observeBoot(); observePresence(); observeCompetitive(); observeRanked(); observeNetplay(); observeOnlineMatch(); observeReplays(); AuroraGXEndDrawReceipt(); ++frames;
+                frame(delta);
+                observeOptions(); observeBoot(); observePresence(); observeCompetitive(); observeRanked(); observeNetplay(); observeOnlineMatch(); observeReplays(); AuroraGXEndDrawReceipt(); ++frames;
                 mscharged::platform::FrameFinished(); // the freeze watch (#121)
                 if(frameTiming){ if(takeStadium)frameTiming->SetArena(takeStadium()); frameTiming->EndFrame(ReadFrameTimingCounters()); }
                 // Nothing else drains once no host observation is due: without
@@ -6258,14 +6371,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(aurora::gx::fifo::get_buffer_size()>=kFifoDrainBytes) AuroraGXSync();
                 // The original frame performs every GX/VI wait it needs. Join the
                 // FIFO/render workers only for a pending, usable host observation.
-                const bool logoDue=sourceBoot && lastBootPhase==3 && !bootLogoCaptured &&
+                const bool logoDue=(!interactive || resizeCheck) && sourceBoot && lastBootPhase==3 && !bootLogoCaptured &&
                     now-bootLogoStart>=std::chrono::milliseconds(600);
-                const bool stageDue=!stageAnnounced && now-stageStart>=std::chrono::milliseconds(500);
-                const bool captureDue=!snapshot &&
+                const bool stageDue=(!interactive || resizeCheck) && !stageAnnounced && now-stageStart>=std::chrono::milliseconds(500);
+                const bool captureDue=(!interactive || resizeCheck) && !snapshot &&
                     now-stageStart>=std::chrono::seconds(resizeStage?8:3) &&
                     (!optionsScene || optionsReady) && bootReady;
                 if(!logoDue && !stageDue && !captureDue) {
-                    std::this_thread::yield(); continue;
+#if !defined(__SWITCH__)
+                    std::this_thread::yield();
+#endif
+                    continue;
                 }
                 // This mutex-protected completion is only an eligibility probe.
                 // Keep both joins and the retained snapshot query below before

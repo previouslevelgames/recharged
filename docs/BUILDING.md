@@ -16,7 +16,10 @@ revision 1 or 2): no game files are included. How the build turns the decomp int
   reading. The program is the same without it; CMake prints a warning.
 - Linux: a Vulkan driver and loader, `pkg-config`, and the X11/Wayland
   development packages listed in
-  [SDL's Linux notes](https://github.com/libsdl-org/SDL/blob/main/docs/README-linux.md).
+  [SDL's Linux notes](https://github.com/libsdl-org/SDL/blob/main/docs/README-linux.md),
+  and libusb's (`libusb-1.0-0-dev`, `libusb1-devel` or `libusb`) for GameCube
+  controller adapters in Wii U mode. Without them the build works but cannot
+  use such adapters; CMake prints a warning.
 
 The first build downloads the locked Rust dependencies. Every other dependency
 is built from its pinned submodule.

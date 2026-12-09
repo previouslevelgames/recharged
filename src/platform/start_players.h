@@ -35,6 +35,18 @@ inline int LineupGamepad(const std::string& device) {
         : -1;
 }
 
+// Keyboard & mouse alone (the default lineup): a Wii Remote or gamepad that
+// joins then plays as player 1 and keyboard & mouse as player 2, so a Steam
+// Deck or a PC played with a controller gets past the title screen. A lineup
+// chosen in the game's PLAYERS rows (keyboard & mouse and a controller) stays
+// as it is.
+inline bool KeyboardAlone(const std::array<std::string, 4>& lineup) {
+    if (lineup[0] != "keyboard") return false;
+    for (std::size_t n = 1; n < 4; ++n)
+        if (!lineup[n].empty() && lineup[n] != "off") return false;
+    return true;
+}
+
 // The PLAYERS page: player `player` (0-3) of `lineup` plays with `device`.
 // A device that already plays as another player swaps places with this
 // player's; "off" takes the player out. The players then close up from

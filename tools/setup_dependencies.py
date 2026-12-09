@@ -11,9 +11,11 @@ import sys
 import time
 
 
+# libusb: built only for Windows (cmake/LibUSB.cmake); small enough to take
+# everywhere, so a Windows cross build from Linux finds it too.
 LAUNCHER = (
     "extern/mscharged-decomp", "extern/nod", "extern/corrosion",
-    "extern/sdl", "extern/imgui",
+    "extern/sdl", "extern/imgui", "extern/libusb",
 )
 RUNTIME = LAUNCHER + (
     "extern/aurora", "extern/dawn", "extern/fmt", "extern/xxhash",
@@ -21,11 +23,11 @@ RUNTIME = LAUNCHER + (
     "extern/sqlite", "extern/zstd",
 )
 # The Nintendo Switch build: the game runtime without nod and SDL3, with
-# sdl3on2 for SDL and mesa-switch for the NVK driver (tools/switch/build-nvk.sh).
+# sdl3on2 for SDL and spirv-cross for the native Deko3D backend.
 SWITCH = (
     "extern/mscharged-decomp", "extern/aurora", "extern/dawn", "extern/fmt", "extern/xxhash",
     "extern/tracy", "extern/zlib-ng", "extern/libpng", "extern/freetype", "extern/sqlite",
-    "extern/zstd", "extern/imgui", "extern/sdl3on2", "extern/mesa-switch",
+    "extern/zstd", "extern/imgui", "extern/sdl3on2", "extern/spirv-cross", "extern/uam",
 )
 DAWN_COMMON = (
     "third_party/abseil-cpp", "third_party/jinja2", "third_party/markupsafe",
@@ -58,7 +60,7 @@ def git(repo: Path, *args: str) -> str:
 
 def plan(launcher: bool, system: str, switch: bool = False):
     if switch:
-        return SWITCH, (("extern/dawn", DAWN_COMMON + DAWN_VULKAN), ("extern/freetype", ("subprojects/dlg",)))
+        return SWITCH, (("extern/dawn", DAWN_COMMON), ("extern/freetype", ("subprojects/dlg",)))
     if launcher:
         return LAUNCHER, ()
     if system not in ("Linux", "Darwin"):

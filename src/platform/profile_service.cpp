@@ -1,5 +1,6 @@
 #include "platform/profile_service.h"
 
+#include "bootstrap/texts.h"
 #include "platform/name_glyphs.h"
 
 #include "platform/base64.h"
@@ -1272,13 +1273,20 @@ std::string DescribeChatTime(std::int64_t now, std::int64_t when)
         return value;
     };
     const std::tm then = local(when), today = local(now), yesterday = local(now - 86400);
-    char clock[16], day[40];
+    char clock[16];
     std::strftime(clock, sizeof clock, "%H:%M", &then);
     const auto same_day = [&](const std::tm& a) { return a.tm_year == then.tm_year && a.tm_yday == then.tm_yday; };
     if (same_day(today)) return clock;
-    if (same_day(yesterday)) return std::string("Yesterday ") + clock;
-    std::strftime(day, sizeof day, then.tm_year == today.tm_year ? "%d %B" : "%d %B %Y", &then);
-    return std::string(day[0] == '0' ? day + 1 : day) + ", " + clock;
+    if (same_day(yesterday)) return texts::T("common.dates.yesterday", {{"time", clock}});
+    static constexpr std::array<const char*, 12> kMonths{"january", "february", "march",     "april",
+                                                         "may",     "june",     "july",      "august",
+                                                         "september", "october", "november", "december"};
+    const std::string month = texts::T(std::string("common.dates.months.") + kMonths[std::size_t(then.tm_mon) % 12]);
+    const std::string day = std::to_string(then.tm_mday);
+    if (then.tm_year == today.tm_year)
+        return texts::T("common.dates.day", {{"day", day}, {"month", month}, {"time", clock}});
+    return texts::T("common.dates.day_year",
+                    {{"day", day}, {"month", month}, {"year", std::to_string(1900 + then.tm_year)}, {"time", clock}});
 }
 
 std::vector<ProfileTournament> ProfileService::Tournaments()

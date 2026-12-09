@@ -46,6 +46,22 @@ ImVec2 TitleShake(float seconds)
         }
     return {kKeys[std::size(kKeys) - 1].x, kKeys[std::size(kKeys) - 1].y};
 }
+
+// `text` as it fits `width` design pixels at `size`: whole, or its start
+// (whole UTF-8 characters) and "...".
+std::string FitWidth(const Painter& p, ImFont* font, float size, const char* text, float width)
+{
+    std::string fitted = text ? text : "";
+    if (p.TextWidth(font, size, fitted.c_str()) <= width) return fitted;
+    while (!fitted.empty())
+    {
+        while (!fitted.empty() && (static_cast<unsigned char>(fitted.back()) & 0xC0) == 0x80) fitted.pop_back();
+        if (!fitted.empty()) fitted.pop_back();
+        while (!fitted.empty() && fitted.back() == ' ') fitted.pop_back();
+        if (p.TextWidth(font, size, (fitted + "...").c_str()) <= width) return fitted + "...";
+    }
+    return "...";
+}
 } // namespace
 
 std::string Upper(const char* text) { return texts::Upper(text ? text : ""); }
@@ -1647,15 +1663,16 @@ std::optional<int> List::Cycle(const char* label, const char* value, const char*
     const float centre = (leftArrow + kArrowSize + rightArrow) * 0.5f, middle = (slot.top + slot.bottom) * 0.5f;
     const float badge = ticked ? kBadgeRoom : 0.0f;
     // A long value shrinks to fit between the arrows (to 70 % at most); one
-    // longer still is cut off at them.
+    // longer still keeps its start and ends in "...".
     const float room = rightArrow - (leftArrow + kArrowSize) - 16.0f;
     const float full = p_.TextWidth(fonts_.small, kSmallSize, value) + badge;
     const float size = full > room ? kSmallSize * std::max(0.7f, room / full) : kSmallSize;
+    const std::string shown = FitWidth(p_, fonts_.small, size, value, room - badge);
     p_.draw->PushClipRect(p_.At(leftArrow + kArrowSize + 4.0f, slot.top), p_.At(rightArrow - 4.0f, slot.bottom), true);
-    p_.Text(fonts_.small, size, centre - badge * 0.5f, middle, value, Orange(p_), p_.Col(6, 6, 6), 2.0f);
+    p_.Text(fonts_.small, size, centre - badge * 0.5f, middle, shown.c_str(), Orange(p_), p_.Col(6, 6, 6), 2.0f);
     p_.draw->PopClipRect();
     if (ticked)
-        VerifiedBadge(p_, centre + p_.TextWidth(fonts_.small, size, value) * 0.5f + badge * 0.5f - kBadgeRadius,
+        VerifiedBadge(p_, centre + p_.TextWidth(fonts_.small, size, shown.c_str()) * 0.5f + badge * 0.5f - kBadgeRadius,
                       middle);
     if (lit && in_.left) step = -1;
     if (lit && (in_.right || in_.accept)) step = 1;

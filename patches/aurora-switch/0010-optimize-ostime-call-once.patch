@@ -1,0 +1,41 @@
+diff --git a/lib/dolphin/os/OSTime.cpp b/lib/dolphin/os/OSTime.cpp
+index daebe0b..25e4b6b 100644
+--- a/lib/dolphin/os/OSTime.cpp
++++ b/lib/dolphin/os/OSTime.cpp
+@@ -30,6 +30,7 @@ namespace {
+ // GCN epoch: 2000-01-01 00:00:00 UTC = 946684800 seconds after Unix epoch
+ constexpr SystemTime kGcnEpochUnix{946684800s};
+ std::once_flag s_gameEpochOnce;
++std::atomic_bool s_gameEpochReady{false};
+ OSTime s_gameEpochOffset;
+ std::atomic<AuroraHardwareService> s_hardwareService{nullptr};
+ 
+@@ -101,6 +102,7 @@ OSTime duration_to_ticks(const Duration duration) {
+ 
+ void initialize_game_epoch() {
+   s_gameEpochOffset = OSGetSystemTime() - duration_to_ticks(OSTimeClock::now().time_since_epoch());
++  s_gameEpochReady.store(true, std::memory_order_release);
+ }
+ } // namespace
+ 
+@@ -144,14 +146,18 @@ OSTime OSGetTime() {
+   // The owner update/actual VI wait boundary services pending scanout; VI/AI
+   // causes and GX completion still progress here without blocking on a surface.
+   aurora_service_hardware_interrupts();
+-  std::call_once(s_gameEpochOnce, initialize_game_epoch);
++  if (!s_gameEpochReady.load(std::memory_order_acquire)) {
++    std::call_once(s_gameEpochOnce, initialize_game_epoch);
++  }
+   return s_gameEpochOffset + duration_to_ticks(OSTimeClock::now().time_since_epoch());
+ }
+ 
+ OSTime OSGetNativeTime() { return duration_to_ticks(aurora::time::native_clock::now().time_since_epoch()); }
+ 
+ void AuroraInitClock() {
+-  std::call_once(s_gameEpochOnce, initialize_game_epoch);
++  if (!s_gameEpochReady.load(std::memory_order_acquire)) {
++    std::call_once(s_gameEpochOnce, initialize_game_epoch);
++  }
+   if (OSBaseAddress == 0) {
+     return;
+   }

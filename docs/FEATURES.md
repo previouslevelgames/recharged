@@ -33,7 +33,7 @@ come from the reconstructed source, unchanged.
 
 - **Keyboard & mouse** play as a Wii Remote with Nunchuk; the mouse is the
   pointer, shown by the game's own hand (the system cursor stays hidden over
-  the game). Every key can be changed in the launcher or in the game's
+  the game). Every key can be changed in the game's
   **SETTINGS → Controls**, up to two per action,
   and every mouse button (left, right, middle, Mouse 4, Mouse 5) can take a
   key's place ([#62](https://github.com/previouslevelgames/recharged/issues/62));
@@ -41,7 +41,9 @@ come from the reconstructed source, unchanged.
   On the game's friend code screen the number keys type a code, Ctrl+V
   (Cmd+V on a Mac) pastes one, spaces and dashes included, Backspace removes
   the last digit and Delete clears the code.
-- **Gamepads**: Xbox, PlayStation, Switch Pro, GameCube (USB adapter) and
+- **Gamepads**: Xbox, PlayStation, Switch Pro, GameCube (USB adapter in PC
+  mode, or in Wii U mode on Linux and Windows:
+  [GameCube controller adapters](SETTINGS.md#gamecube-controller-adapters)) and
   other standard controllers stand in for the Wii Remote with Nunchuk the game
   is played with, with rumble (its strength can be set). A stick moves the
   pointer, or the gyro of a controller that has one (PlayStation,
@@ -57,8 +59,8 @@ come from the reconstructed source, unchanged.
   pushed one way can press a button, such as the right stick as the D-pad for
   dekes). A profile also sets the sticks'
   inner and outer dead zones and the triggers' press point, tried live on the
-  controller in the launcher and in the game (the game's **SETTINGS → Controls**
-  picks a gamepad's profile and changes its buttons and these too); the defaults play like a Nunchuk on the Wii
+  controller in the game's **SETTINGS → Controls**, which also picks a gamepad's
+  profile, changes its buttons, and renames or deletes it; the defaults play like a Nunchuk on the Wii
   ([#62](https://github.com/previouslevelgames/recharged/issues/62)). A
   profile belongs to one kind of controller (Xbox and PlayStation share
   profiles), so each gamepad is offered the profiles that fit it; they are
@@ -71,8 +73,9 @@ come from the reconstructed source, unchanged.
 - **Mouse beside a controller**: a single player on a Wii Remote or gamepad
   can also point and press A/B with the mouse.
 - **Controllers join while the game runs**, as on a Wii: one switched on
-  later takes its player or the next free one, and **SETTINGS → Controls** in
-  the game changes who plays as which player at once.
+  later takes its player or the next free one (player 1 while keyboard &
+  mouse play alone, so a Steam Deck needs no setup), and **SETTINGS →
+  Controls** in the game changes who plays as which player at once.
 - **Touch screen** (iPhone and iPad): on-screen controls with a stick, the
   Wii Remote's and Nunchuk's buttons and the D-pad; a finger points the
   Remote. Their place, size and opacity are set in the launcher, and on an

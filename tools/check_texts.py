@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Checks Recharged's texts (assets/lang, src/bootstrap/texts.h).
 
-- Every ID the code names (a string literal as the first argument of T or
-  Count) has its English text in assets/lang/en; Count's IDs have plural
-  forms there (ID_one, ID_other).
+- Every ID the code names (a string literal as the first argument of T,
+  Count or Ordinal) has its English text in assets/lang/en; Count's IDs have
+  plural forms there (ID_one, ID_other), Ordinal's ordinal forms
+  (ID_ordinal_one, ..., ID_ordinal_other).
 - Every translation's file parses, holds only texts (strings in nested
   objects) and only IDs English has, and each text has the placeholders
   ({{name}}) of its English text.
@@ -24,8 +25,9 @@ from pathlib import Path
 PLURAL = ("zero", "one", "two", "few", "many", "other")
 DEVICE = "_ios"
 PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
-# T("id"...) or Count("id"...), also texts::T, not part of a longer name.
-CALL = re.compile(r'(?<![A-Za-z0-9_])(T|Count)\(\s*"([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)"')
+# T("id"...), Count("id"...) or Ordinal("id"...), also texts::T, not part of
+# a longer name.
+CALL = re.compile(r'(?<![A-Za-z0-9_])(T|Count|Ordinal)\(\s*"([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)"')
 
 
 def flatten(value, prefix, out, problems, where):
@@ -58,7 +60,15 @@ def read_language(folder, problems):
 
 def base(id_):
     head, _, tail = id_.rpartition("_")
-    return head if head and tail in PLURAL else id_
+    if not head or tail not in PLURAL:
+        return id_
+    return head[: -len("_ordinal")] if head.endswith("_ordinal") else head
+
+
+def other(id_):
+    """The English form a plural or ordinal form's placeholders follow."""
+    head, _, tail = id_.rpartition("_")
+    return f"{head}_other" if head and tail in PLURAL else id_
 
 
 def placeholders(text):
@@ -98,6 +108,9 @@ def main():
             if kind == "Count":
                 if f"{id_}_other" not in english:
                     problems.append(f"{where}: {id_} has no plural forms in English ({id_}_one, {id_}_other)")
+            elif kind == "Ordinal":
+                if f"{id_}_ordinal_other" not in english:
+                    problems.append(f"{where}: {id_} has no ordinal forms in English ({id_}_ordinal_other)")
             elif id_ not in english:
                 problems.append(f"{where}: {id_} has no English text")
 
@@ -110,7 +123,7 @@ def main():
                 continue
             if not text:
                 continue
-            reference = english.get(id_) or english.get(f"{base(id_)}_other", "")
+            reference = english.get(id_) or english.get(other(id_), "")
             missing = placeholders(reference) - placeholders(text)
             extra = placeholders(text) - placeholders(reference)
             if base(id_) != id_:

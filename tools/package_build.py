@@ -87,15 +87,20 @@ LINUX_SYSTEM_LIBRARIES = frozenset((
 DEPENDENCIES = ("mscharged-decomp", "aurora", "sdl", "nod", "corrosion", "dawn",
                 "imgui", "freetype", "libpng", "zlib-ng", "zstd", "sqlite",
                 "tracy", "fmt", "xxhash")
+# Windows: libusb-1.0.dll, built from extern/libusb (LGPL 2.1, a DLL of its own
+# beside the program). SDL loads it for GameCube controller adapters in Wii U
+# mode (cmake/LibUSB.cmake); Linux uses the system's libusb.
+WINDOWS_LIBUSB = "libusb-1.0.dll"
+WINDOWS_DEPENDENCIES = DEPENDENCIES + ("libusb",)
 # Nintendo Switch: the .nro (the game modules are linked into it) and the files
 # it reads beside it, under switch/recharged/ for the SD card's root.
 SWITCH_ROOT = Path("switch/recharged")
 SWITCH_DEPENDENCIES = ("mscharged-decomp", "aurora", "sdl3on2", "dawn", "imgui", "freetype", "libpng",
-                       "zlib-ng", "zstd", "sqlite", "tracy", "fmt", "xxhash")
+                       "zlib-ng", "zstd", "sqlite", "tracy", "fmt", "xxhash", "spirv-cross", "uam")
 SWITCH_PUBLIC_FILES = ("README.md", "LICENSE", "recharged.ini.example", "docs/SWITCH.md", "docs/FEATURES.md",
                        "docs/SETTINGS.md", "docs/TROUBLESHOOTING.md", "docs/AI.md", "LICENSES/README.md",
                        "LICENSES/Apache-2.0.txt", "LICENSES/switch/README.md", "LICENSES/switch/libnx.txt",
-                       "LICENSES/switch/SDL2.txt", "LICENSES/switch/libdrm_nouveau.txt", "LICENSES/switch/nod.txt",
+                       "LICENSES/switch/SDL2.txt", "LICENSES/switch/deko3d.txt", "LICENSES/switch/nod.txt",
                        "LICENSES/switch/bzip2.txt", "LICENSES/switch/liblzma.txt", "extern/README.md",
                        "src/third_party/monocypher/LICENCE.md")
 
@@ -404,7 +409,10 @@ C/C++ runtimes and Metal, Cocoa, QuartzCore and CoreAudio frameworks; on
 Windows 10/11, the Universal C Runtime and a Vulkan or DirectX 12 driver. Select
 the Windows graphics API in the launcher's Advanced page. The LLVM-MinGW C++
 runtime and DirectX shader compiler DLLs are included on Windows (notices in
-LICENSES/toolchain, LICENSES/dxc and LICENSES/windows-sdk). This
+LICENSES/toolchain, LICENSES/dxc and LICENSES/windows-sdk), and libusb-1.0.dll
+for GameCube controller adapters in Wii U mode (LGPL 2.1, notices in
+LICENSES/dependencies/libusb; replace it with another libusb-1.0.dll build if
+you like). This
 archive does not bundle system libraries{"" if signed else " and is not signed"}.
 
 SOURCE-MANIFEST.json records the embedded build version, packaging source HEAD,
@@ -580,10 +588,12 @@ def package_build(build, output, source, cargo_loader=cargo_packages, steamdeck=
                 else:
                     copy(graphics_root, relative, expected=record["sha256"])
             copy(graphics_root, "windows-graphics.json", "LICENSES/windows-graphics.json")
+            copy(build, WINDOWS_LIBUSB)
         for root, relative in common_files(build, source):
             copy(root, relative)
 
-        prepared = stage_prepared_notices(build, source, DEPENDENCIES, put, copy)
+        prepared = stage_prepared_notices(build, source, WINDOWS_DEPENDENCIES if windows else DEPENDENCIES,
+                                          put, copy)
 
         nod = build / "prepared/nod/source"
         lock_bytes = regular_file(nod, "Cargo.lock").read_bytes()
@@ -649,7 +659,6 @@ def package_build(build, output, source, cargo_loader=cargo_packages, steamdeck=
 
 def package_switch(build, output, source):
     build, output, source = build.resolve(), output.resolve(), source.resolve()
-    cache = cache_values(build)
     if configured_target(build) != ("NintendoSwitch", "aarch64"):
         raise PackageError("A Switch package needs a Switch build (the switch preset).")
     version_body = regular_file(build, "generated/mscharged/build_version.h").read_text()
@@ -664,16 +673,9 @@ def package_switch(build, output, source):
         verify_database(regular_file(build, "assets/graphics/initial_pipeline_cache.db"), catalog_rows(catalog))
     except CatalogError as error:
         raise PackageError(str(error)) from error
-    if not cache.get("MSCHARGED_SWITCH_NVK_DIR"):
-        raise PackageError("A Switch build needs MSCHARGED_SWITCH_NVK_DIR for the Vulkan driver's notice.")
-    nvk = Path(cache["MSCHARGED_SWITCH_NVK_DIR"]).resolve()
     revision = run(["git", "-C", str(source), "rev-parse", "HEAD"]).decode().strip()
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise PackageError("Invalid packaging source Git revision.")
-    rows = run(["git", "-C", str(source), "ls-files", "--stage", "--", "extern/mesa-switch"]).decode().split()
-    if len(rows) < 2 or not re.fullmatch(r"[0-9a-f]{40}", rows[1]):
-        raise PackageError("No recorded mesa-switch pin.")
-    mesa_pin = rows[1]
     package_name = f"recharged-{version}-switch-aarch64"
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".recharged-package-", dir=output) as temporary:
@@ -705,15 +707,6 @@ def package_switch(build, output, source):
         for public in SWITCH_PUBLIC_FILES:
             copy(source, public)
         prepared = stage_prepared_notices(build, source, SWITCH_DEPENDENCIES, put, copy)
-        # The Vulkan driver: its own notice, and Mesa's from the pinned source.
-        copy(nvk, "NOTICE.md", "LICENSES/NOTICE-NVK.md")
-        git = ["git", "-C", str(source / "extern/mesa-switch")]
-        paths = run(git + ["ls-tree", "-r", "--name-only", "-z", mesa_pin, "--", "licenses", "docs/license.rst"])
-        notices = [Path(path.decode()) for path in paths.split(b"\0") if path]
-        if Path("docs/license.rst") not in notices:
-            raise PackageError("The pinned mesa-switch source has no license overview.")
-        for path in notices:
-            put(Path("LICENSES/dependencies/mesa-switch") / path, run(git + ["show", mesa_pin + ":" + path.as_posix()]))
         put("PACKAGE-README.md", f"""# Recharged for the Nintendo Switch
 
 Build: {version} (switch, aarch64).
@@ -728,15 +721,14 @@ R4QE01 revision 1 or Europe R4QP01 revision 1 or 2) to /switch/recharged/game/.
 docs/SWITCH.md explains the rest. No game data is included.
 
 SOURCE-MANIFEST.json records the embedded build version, packaging source HEAD,
-prepared pins and patches, the Vulkan driver's source and the payload hashes.
+prepared pins and patches, the graphics backend and the payload hashes.
 LICENSES/dependencies holds the prepared source notices, LICENSES/switch the
-notices of the devkitPro libraries linked into the program and
-LICENSES/NOTICE-NVK.md those of the Vulkan driver.
+notices of the devkitPro libraries linked into the program. It draws with the
+native deko3d backend (devkitPro's deko3d, with Tint, SPIRV-Cross and uam).
 """.encode())
-        stamp = (nvk / ".stamp").read_text().strip() if (nvk / ".stamp").exists() else None
         manifest = {"format": 1, "version": version, "platform": "switch", "architecture": "aarch64",
                     "packaging_source_commit": revision, "prepared": prepared,
-                    "vulkan_driver": {"mesa_switch": mesa_pin, "build_stamp": stamp}, "files": files}
+                    "graphics_driver": {"backend": "deko3d"}, "files": files}
         put("SOURCE-MANIFEST.json", (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode())
         temporary_archive = Path(temporary) / "package.zip"
         with zipfile.ZipFile(temporary_archive, "w", zipfile.ZIP_DEFLATED) as archive:

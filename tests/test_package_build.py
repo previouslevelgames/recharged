@@ -63,7 +63,7 @@ class PackageFixture(unittest.TestCase):
                    b"Rust_CARGO_TARGET_CACHED:INTERNAL=x86_64-unknown-linux-gnu\n")
         self.write(self.build, "CMakeFiles/4.4.4/CMakeSystem.cmake",
                    b'set(CMAKE_SYSTEM_NAME "Linux")\nset(CMAKE_SYSTEM_PROCESSOR "x86_64")\n')
-        for dependency in PACKAGER.DEPENDENCIES:
+        for dependency in PACKAGER.WINDOWS_DEPENDENCIES:
             content = {}
             if dependency != "mscharged-decomp":
                 self.dependency_notice(dependency, "LICENSE", b"root license", content)
@@ -440,6 +440,7 @@ class PackageBuildTests(PackageFixture):
             if record["path"].endswith(".dll"):
                 self.write(self.build, record["path"], data)
         self.write(graphics, "windows-graphics.json", json.dumps(pin).encode())
+        self.write(self.build, PACKAGER.WINDOWS_LIBUSB, b"synthetic libusb")
         pin_path = self.root / "graphics pin.json"
         pin_path.write_text(json.dumps(pin))
         patch = mock.patch.object(PACKAGER, "WINDOWS_GRAPHICS_PIN", pin_path)
@@ -469,6 +470,21 @@ class PackageBuildTests(PackageFixture):
         for record in PACKAGER.graphics_file_records(pin):
             self.assertIn(record["path"], names)
             self.assertEqual(manifest["files"][record["path"]]["sha256"], record["sha256"])
+        # GameCube adapters in Wii U mode: SDL loads libusb, shipped with its notice.
+        self.assertIn(PACKAGER.WINDOWS_LIBUSB, names)
+        self.assertIn("LICENSES/dependencies/libusb/LICENSE", names)
+        self.assertIn("libusb", [item["dependency"] for item in manifest["prepared"]])
+
+    def test_windows_rejects_missing_libusb(self):
+        self.windows_build()
+        (self.build / PACKAGER.WINDOWS_LIBUSB).unlink()
+        with self.assertRaisesRegex(PACKAGER.PackageError, "libusb-1.0.dll"):
+            self.package()
+
+    def test_linux_leaves_libusb_to_the_system(self):
+        with tarfile.open(self.package()) as archive:
+            names = archive.getnames()
+        self.assertFalse([name for name in names if "libusb" in name])
 
     def test_windows_rejects_missing_shader_compiler(self):
         self.windows_build()
@@ -553,8 +569,7 @@ class SwitchPackageTests(unittest.TestCase):
         self.source = self.root / "source checkout with spaces"
         self.build = self.root / "switch build with spaces"
         self.output = self.root / "package artifacts"
-        self.nvk = self.root / "nvk switch"
-        self.decomp_pin, self.mesa_pin = "1" * 40, "7" * 40
+        self.decomp_pin = "1" * 40
         self.write(self.build, "recharged.nro", b"\0" * 16 + b"NRO0" + b"synthetic program")
         self.write(self.build, "assets/launcher/Roboto-Medium.ttf", b"synthetic font")
         self.write(self.build, "assets/launcher/LICENSE-APACHE", b"font license")
@@ -572,13 +587,9 @@ class SwitchPackageTests(unittest.TestCase):
             self.write(self.source, public, b"public text")
         self.write(self.build, "generated/mscharged/build_version.h",
                    b'inline constexpr const char* version = "1.0.0+g123456789abc";\n')
-        self.write(self.build, "CMakeCache.txt",
-                   b"MSCHARGED_BUILD_ORIGINAL_FRONTEND_DIAGNOSTIC:BOOL=ON\n"
-                   + f"MSCHARGED_SWITCH_NVK_DIR:PATH={self.nvk}\n".encode())
+        self.write(self.build, "CMakeCache.txt", b"MSCHARGED_BUILD_ORIGINAL_FRONTEND_DIAGNOSTIC:BOOL=ON\n")
         self.write(self.build, "CMakeFiles/3.31.6/CMakeSystem.cmake",
                    b'set(CMAKE_SYSTEM_NAME "NintendoSwitch")\nset(CMAKE_SYSTEM_PROCESSOR "aarch64")\n')
-        self.write(self.nvk, "NOTICE.md", b"NVK notices")
-        self.write(self.nvk, ".stamp", f"{self.mesa_pin} {'8' * 64}\n".encode())
         for dependency in PACKAGER.SWITCH_DEPENDENCIES:
             content = {}
             if dependency != "mscharged-decomp":
@@ -602,11 +613,7 @@ class SwitchPackageTests(unittest.TestCase):
         self.assertEqual(command[0], "git")
         if "rev-parse" in command:
             return ("6" * 40 + "\n").encode()
-        if "ls-files" in command:
-            return f"160000 {self.mesa_pin} 0\textern/mesa-switch\n".encode()
         if "ls-tree" in command:
-            if self.mesa_pin in command:
-                return b"docs/license.rst\0licenses/MIT\0"
             self.assertIn(self.decomp_pin, command)
             return b"LICENSE\0"
         self.assertEqual(command[-2], "show")
@@ -632,14 +639,14 @@ class SwitchPackageTests(unittest.TestCase):
             self.assertFalse(any(b"MUST NOT BE PACKAGED" in archive.read(name)
                                  for name in names if not name.endswith("/")))
         self.assertEqual((manifest["platform"], manifest["architecture"]), ("switch", "aarch64"))
-        self.assertEqual(manifest["vulkan_driver"], {"mesa_switch": self.mesa_pin,
-                                                     "build_stamp": f"{self.mesa_pin} {'8' * 64}"})
+        self.assertEqual(manifest["graphics_driver"], {"backend": "deko3d"})
         self.assertEqual(len(manifest["prepared"]), len(PACKAGER.SWITCH_DEPENDENCIES))
-        for name in ("recharged.nro", "assets/graphics/initial_pipeline_cache.db", "LICENSES/NOTICE-NVK.md",
+        for name in ("recharged.nro", "assets/graphics/initial_pipeline_cache.db", "LICENSES/switch/deko3d.txt",
                      "LICENSES/switch/nod.txt", "LICENSES/switch/bzip2.txt", "LICENSES/switch/liblzma.txt",
-                     "LICENSES/dependencies/mesa-switch/docs/license.rst",
+                     "LICENSES/dependencies/uam/LICENSE", "LICENSES/dependencies/spirv-cross/LICENSE",
                      "LICENSES/dependencies/mscharged-decomp/LICENSE", "LICENSES/dependencies/freetype/docs/FTL.TXT"):
             self.assertIn(name, manifest["files"])
+        self.assertFalse(any("mesa" in name.lower() or "nvk" in name.lower() for name in manifest["files"]))
 
     def test_desktop_build_is_refused(self):
         self.write(self.build, "CMakeFiles/3.31.6/CMakeSystem.cmake",
@@ -652,12 +659,9 @@ class SwitchPackageTests(unittest.TestCase):
         with self.assertRaisesRegex(PACKAGER.PackageError, "not a Switch homebrew program"):
             self.package()
 
-    def test_driver_notice_is_required(self):
-        (self.nvk / "NOTICE.md").unlink()
-        with self.assertRaisesRegex(PACKAGER.PackageError, "NOTICE.md"):
-            self.package()
-        self.write(self.build, "CMakeCache.txt", b"MSCHARGED_BUILD_ORIGINAL_FRONTEND_DIAGNOSTIC:BOOL=ON\n")
-        with self.assertRaisesRegex(PACKAGER.PackageError, "MSCHARGED_SWITCH_NVK_DIR"):
+    def test_deko3d_notice_is_required(self):
+        (self.source / "LICENSES/switch/deko3d.txt").unlink()
+        with self.assertRaisesRegex(PACKAGER.PackageError, "deko3d.txt"):
             self.package()
 
 

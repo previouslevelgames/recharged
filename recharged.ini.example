@@ -115,12 +115,13 @@ mute = false
 [controls]
 # Who plays: keyboard (keyboard & mouse), remote1-remote4 (the Wii Remote in
 # that DolphinBar slot), remote-<Bluetooth address> (a Wii Remote paired over
-# Bluetooth, e.g. remote-9ce635c69076; the launcher lists connected ones),
+# Bluetooth, e.g. remote-9ce635c69076; the game lists connected ones),
 # gamepad1-gamepad4 (the n-th connected Xbox, PlayStation or other standard
 # gamepad, played as Wii Remote + Nunchuk) or off. Players fill in order and
 # each device plays once. Controllers missing when the game starts join when
 # they connect; the connected ones close up from player 1. A Wii Remote or
-# gamepad that is not listed takes the next free player when it connects. On
+# gamepad that is not listed takes the next free player when it connects; while
+# keyboard plays alone (as below) it takes player 1 and keyboard player 2. On
 # iPhone and iPad keyboard is the touch screen (the on-screen controls), and
 # player 1 is gamepad1 by default: until a gamepad connects, the touch
 # controls play as player 1.
@@ -138,9 +139,9 @@ touch_haptics = true
 # points for it (left click A, right click B); the controller keeps working.
 mouse_pointer = true
 # Windows, continuous scanning: connect a Wii Remote over Bluetooth when you
-# press 1+2 on it, while the launcher's Controls page is open and during a game
+# press 1+2 on it, while the game's Bluetooth page is open and during a game
 # while a player's Remote has dropped out; its red SYNC button pairs it for
-# good, as Sync on the Controls page does: it then connects with any button.
+# good, as Sync on that page does: it then connects with any button.
 bluetooth_search = true
 # Rumble on Wii Remotes and gamepads; how strongly gamepads rumble (0-100).
 rumble = true
@@ -162,9 +163,9 @@ gamepad4_profile = Default
 [keyboard]
 # Keys of the keyboard & mouse Wii Remote: one or two SDL key names per
 # action, separated by |; Mouse Middle, Mouse 4 and Mouse 5 (the side
-# buttons) can take a key's place. Change them on the launcher's Controls page.
+# buttons) can take a key's place. Change them in the game: Settings > Controls.
 # The names are the key positions on a US keyboard, so the file works with
-# every layout; the launcher and the game show your layout's names (on a
+# every layout; the game shows your layout's names (on a
 # German keyboard, Z is the key labeled Y).
 a = Return | Space
 b = Escape | Backspace
@@ -216,8 +217,8 @@ game_options = F2
 show_hud = true
 panel_hint = true
 
-# Gamepad profiles ([gamepad_profile1] to [gamepad_profile16]), made on the
-# launcher's Controls page: a unique name (not that of a built-in profile,
+# Gamepad profiles ([gamepad_profile1] to [gamepad_profile16]), made in the
+# game's Settings > Controls: a unique name (not that of a built-in profile,
 # such as Default or Classic 1.1) and one to three SDL
 # gamepad inputs per action, separated by |: a, b, x, y (bottom, right, left,
 # top face button), start, back, guide, leftshoulder, rightshoulder,
@@ -240,7 +241,7 @@ panel_hint = true
 # the picture). recenter_pointer: the input that centres the gyro pointer.
 # controller: the controllers the profile is made for, xbox (Xbox and
 # PlayStation, whose buttons sit in the same places), nintendo or gamecube;
-# the launcher offers a gamepad the profiles of its kind.
+# the game offers a gamepad the profiles of its kind.
 # [gamepad_profile1]
 # name = Southpaw
 # a = a

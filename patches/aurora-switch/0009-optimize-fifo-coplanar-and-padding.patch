@@ -1,0 +1,177 @@
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+index 45efd9c..2e9f9cc 100644
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -280,74 +280,6 @@ u8 line_mode_for_prim(GXPrimitive prim) noexcept {
+ // Set up the last selected polygon's depth plane before CULL_ALL rejects rasterization.
+ // Finite positive-W side-offscreen vertices define the same window-depth plane.
+ // Unsupported setup remains invalid rather than supplying a default depth.
+-bool co_planar_position(GXVtxFmt fmt, std::span<const u8> vertex, Vec4<float>& clip) noexcept {
+-  u32 offset = 0;
+-  for (int attr = GX_VA_PNMTXIDX; attr <= GX_VA_TEX7MTXIDX; ++attr) {
+-    if (g_gxState.vtxDesc[attr] == GX_DIRECT) ++offset;
+-  }
+-  const auto& format = g_gxState.vtxFmts[fmt].attrs[GX_VA_POS];
+-  const u32 componentBytes = comp_type_size(GX_VA_POS, format.type);
+-  const u32 components = comp_cnt_count(GX_VA_POS, format.cnt);
+-  if (components < 2 || components > 3 || componentBytes == 0) return false;
+-  const u32 bytes = componentBytes * components;
+-  const u8* data = nullptr;
+-  bool littleEndian = false;
+-  const auto descriptor = g_gxState.vtxDesc[GX_VA_POS];
+-  if (descriptor == GX_DIRECT) {
+-    if (offset > vertex.size() || bytes > vertex.size() - offset) return false;
+-    data = vertex.data() + offset;
+-  } else if (descriptor == GX_INDEX8 || descriptor == GX_INDEX16) {
+-    const u32 indexBytes = descriptor == GX_INDEX8 ? 1 : 2;
+-    if (offset > vertex.size() || indexBytes > vertex.size() - offset) return false;
+-    const u32 index = indexBytes == 1 ? vertex[offset] : (u32(vertex[offset]) << 8) | vertex[offset + 1];
+-    const auto& array = g_gxState.arrays[GX_VA_POS];
+-    const u64 start = u64(index) * array.stride;
+-    if (!array.data || start > array.size || bytes > array.size - start) return false;
+-    data = static_cast<const u8*>(array.data) + start;
+-    littleEndian = array.le;
+-  } else {
+-    return false;
+-  }
+-  const auto word = [littleEndian](const u8* p, u32 count) {
+-    u32 value = 0;
+-    for (u32 i = 0; i < count; ++i) {
+-      const u32 shift = littleEndian ? i * 8 : (count - 1 - i) * 8;
+-      value |= u32(p[i]) << shift;
+-    }
+-    return value;
+-  };
+-  const float scale = format.type == GX_F32 ? 1.f : std::ldexp(1.f, -int(format.frac));
+-  float position[3]{};
+-  for (u32 i = 0; i < components; ++i) {
+-    const u32 value = word(data + i * componentBytes, componentBytes);
+-    switch (format.type) {
+-    case GX_U8: case GX_U16: position[i] = float(value) * scale; break;
+-    case GX_S8: position[i] = float(std::bit_cast<s8>(u8(value))) * scale; break;
+-    case GX_S16: position[i] = float(std::bit_cast<s16>(u16(value))) * scale; break;
+-    case GX_F32: position[i] = std::bit_cast<float>(value); break;
+-    default: return false;
+-    }
+-    if (!std::isfinite(position[i])) return false;
+-  }
+-  u32 matrix = g_gxState.currentPnMtx;
+-  if (g_gxState.vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT) {
+-    if (vertex.empty()) return false;
+-    matrix = vertex.front() / 3;
+-  }
+-  if (matrix >= MaxPnMtx + MaxTexMtx) return false;
+-  const auto& model = matrix < MaxPnMtx ? g_gxState.pnMtx[matrix].pos : g_gxState.texMtxs[matrix - MaxPnMtx];
+-  const auto row = [&](const Vec4<float>& r) {
+-    return r[0] * position[0] + r[1] * position[1] + r[2] * position[2] + r[3];
+-  };
+-  const Vec4<float> eye{row(model.m0), row(model.m1), row(model.m2), 1.f};
+-  const auto projection = effective_projection();
+-  const auto project = [&](const Vec4<float>& r) {
+-    return r[0] * eye[0] + r[1] * eye[1] + r[2] * eye[2] + r[3] * eye[3];
+-  };
+-  clip = {project(projection.m0), project(projection.m1), project(projection.m2), project(projection.m3)};
+-  return std::isfinite(clip[0]) && std::isfinite(clip[1]) && std::isfinite(clip[2]) && std::isfinite(clip[3]);
+-}
+-
+ void capture_co_planar_reference(GXPrimitive primitive, GXVtxFmt fmt, std::span<const u8> vertices,
+                                  u16 vertexCount, u32 vertexStride, std::span<const u8> indices = {},
+                                  bool indexed = false) noexcept {
+@@ -378,14 +310,81 @@ void capture_co_planar_reference(GXPrimitive primitive, GXVtxFmt fmt, std::span<
+   }
+   const auto& viewport = g_gxState.renderViewport;
+   if (!(viewport.width > 0.f && viewport.height > 0.f)) return;
++
++  const auto descriptor = g_gxState.vtxDesc[GX_VA_POS];
++  if (descriptor != GX_DIRECT && descriptor != GX_INDEX8 && descriptor != GX_INDEX16) return;
++  const auto& format = g_gxState.vtxFmts[fmt].attrs[GX_VA_POS];
++  const u32 componentBytes = comp_type_size(GX_VA_POS, format.type);
++  const u32 components = comp_cnt_count(GX_VA_POS, format.cnt);
++  if (components < 2 || components > 3 || componentBytes == 0) return;
++  const u32 bytes = componentBytes * components;
++  u32 offset = 0;
++  for (int attr = GX_VA_PNMTXIDX; attr <= GX_VA_TEX7MTXIDX; ++attr) {
++    if (g_gxState.vtxDesc[attr] == GX_DIRECT) ++offset;
++  }
++  const bool hasPnMtxIdx = g_gxState.vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT;
++  const auto& posArray = g_gxState.arrays[GX_VA_POS];
++  if (descriptor != GX_DIRECT && !posArray.data) return;
++  const float posScale = format.type == GX_F32 ? 1.f : std::ldexp(1.f, -int(format.frac));
++  const auto projection = effective_projection();
++
++  const auto word = [](const u8* p, u32 count, bool littleEndian) noexcept {
++    u32 value = 0;
++    for (u32 i = 0; i < count; ++i) {
++      const u32 shift = littleEndian ? i * 8 : (count - 1 - i) * 8;
++      value |= u32(p[i]) << shift;
++    }
++    return value;
++  };
++
+   const double nearDepth = UseReversedZ ? 1.0 - viewport.zfar : viewport.znear;
+   const double farDepth = UseReversedZ ? 1.0 - viewport.znear : viewport.zfar;
+   double m[3][4];
+   for (u32 i = 0; i < 3; ++i) {
+     const size_t start = size_t(last[i]) * vertexStride;
+     if (start > vertices.size() || vertexStride > vertices.size() - start) return;
+-    Vec4<float> clip;
+-    if (!co_planar_position(fmt, vertices.subspan(start, vertexStride), clip)) return;
++    const u8* vtxPtr = vertices.data() + start;
++    const u8* data = nullptr;
++    bool littleEndian = false;
++    if (descriptor == GX_DIRECT) {
++      if (offset > vertexStride || bytes > vertexStride - offset) return;
++      data = vtxPtr + offset;
++    } else {
++      const u32 indexBytes = descriptor == GX_INDEX8 ? 1 : 2;
++      if (offset > vertexStride || indexBytes > vertexStride - offset) return;
++      const u32 index = indexBytes == 1 ? vtxPtr[offset] : (u32(vtxPtr[offset]) << 8) | vtxPtr[offset + 1];
++      const u64 arrStart = u64(index) * posArray.stride;
++      if (arrStart > posArray.size || bytes > posArray.size - arrStart) return;
++      data = static_cast<const u8*>(posArray.data) + arrStart;
++      littleEndian = posArray.le;
++    }
++    float position[3]{};
++    for (u32 c = 0; c < components; ++c) {
++      const u32 value = word(data + c * componentBytes, componentBytes, littleEndian);
++      switch (format.type) {
++      case GX_U8: case GX_U16: position[c] = float(value) * posScale; break;
++      case GX_S8: position[c] = float(std::bit_cast<s8>(u8(value))) * posScale; break;
++      case GX_S16: position[c] = float(std::bit_cast<s16>(u16(value))) * posScale; break;
++      case GX_F32: position[c] = std::bit_cast<float>(value); break;
++      default: return;
++      }
++      if (!std::isfinite(position[c])) return;
++    }
++    u32 matrix = g_gxState.currentPnMtx;
++    if (hasPnMtxIdx) {
++      matrix = vtxPtr[0] / 3;
++    }
++    if (matrix >= MaxPnMtx + MaxTexMtx) return;
++    const auto& model = matrix < MaxPnMtx ? g_gxState.pnMtx[matrix].pos : g_gxState.texMtxs[matrix - MaxPnMtx];
++    const auto row = [&](const Vec4<float>& r) noexcept {
++      return r[0] * position[0] + r[1] * position[1] + r[2] * position[2] + r[3];
++    };
++    const Vec4<float> eye{row(model.m0), row(model.m1), row(model.m2), 1.f};
++    const auto project = [&](const Vec4<float>& r) noexcept {
++      return r[0] * eye[0] + r[1] * eye[1] + r[2] * eye[2] + r[3] * eye[3];
++    };
++    const Vec4<float> clip{project(projection.m0), project(projection.m1), project(projection.m2), project(projection.m3)};
++    if (!std::isfinite(clip[0]) || !std::isfinite(clip[1]) || !std::isfinite(clip[2]) || !std::isfinite(clip[3])) return;
+     for (u32 j = 0; j < 4; ++j) m[i][j] = clip[j];
+   }
+   // The setup depth plane is the triangle's plane in window space, which clipping
+diff --git a/lib/internal.hpp b/lib/internal.hpp
+index 179d187..44e37a8 100644
+--- a/lib/internal.hpp
++++ b/lib/internal.hpp
+@@ -309,9 +309,6 @@ public:
+     const size_t alignedBegin = alignment != 0 ? ((begin + alignment - 1) & ~(alignment - 1)) : begin;
+     const size_t end = alignedBegin + size;
+     resize(end, false);
+-    if (alignedBegin > begin) {
+-      memset(m_data + begin, 0, alignedBegin - begin);
+-    }
+     m_length = end;
+     return m_data + alignedBegin;
+   }

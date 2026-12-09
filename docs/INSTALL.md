@@ -87,8 +87,10 @@ The first start shows **Preparing graphics** while the shaders for your
 graphics card are compiled. This takes a little while once; later starts reuse
 them.
 
-On the **Controls** page assign keyboard & mouse, gamepads or Wii Remotes to
-players 1-4 ([default controls](FEATURES.md#default-bindings),
+Keyboard & mouse play as player 1; a gamepad or Wii Remote that connects
+takes player 1 over. The game's **Settings → Controls** (F1 or HOME →
+OPTIONS) assigns keyboard & mouse, gamepads or Wii Remotes to players 1-4
+([default controls](FEATURES.md#default-bindings),
 [Wii Remotes](SETTINGS.md#wii-remotes)). To quit, close the window (Alt+F4,
 Cmd+Q on a Mac): the game shuts down like a Wii does.
 

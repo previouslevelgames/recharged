@@ -43,12 +43,11 @@
   },
   "controls": {
     "title": "Controls",
-    "about": "Play with keyboard and mouse, an Xbox, PlayStation or other gamepad, or a Wii Remote with Nunchuk. Keep the game window focused.",
-    "about_ios": "Play with the touch screen, or an Xbox, PlayStation or other Bluetooth gamepad.",
-    "back_to_players": "Players",
-    "players": {
-      "title": "Players",
-      "about": "Players fill in order and each controller plays once. Changes apply when the game starts.",
+    "about": "Who plays, the keys and the gamepads' buttons are set in the game: OPTIONS > SETTINGS > CONTROLS.",
+    "about_ios": "Who plays and the gamepads' buttons are set in the game: HOME, then OPTIONS > SETTINGS > CONTROLS. Here: the touch controls' layout.",
+    "devices": {
+      "title": "Wii Remotes and adapters",
+      "about": "What this PC finds: Wii Remotes in a DolphinBar or over Bluetooth, GameCube adapters in Wii U mode.",
       "dolphinbar_mode": "DolphinBar: switch to mode 4",
       "dolphinbar_mode_tooltip": "The DolphinBar is in a mouse or gamepad mode. Press its MODE button until light 4 is on.",
       "bluetooth_remotes_one": "Bluetooth: {{count}} Wii Remote",
@@ -58,26 +57,28 @@
       "no_remote": "No Wii Remote",
       "looking": "Looking for Wii Remotes...",
       "no_remote_hint": "Pair one over Bluetooth, or use a Mayflash DolphinBar in mode 4.",
-      "player": "Player {{number}}",
-      "keyboard": "Keyboard & mouse",
-      "touch": "Touch screen",
-      "off": "Off",
-      "gamepad_named": "Gamepad {{number}}: {{name}}",
-      "gamepad_missing": "Gamepad {{number}}  (not connected)",
-      "remote_missing": "{{remote}}  (not connected)",
-      "remote_nunchuk": "{{remote}} + Nunchuk",
-      "swap": "{{device}}  (swap with player {{player}})",
-      "missing_tooltip": "Not connected. It joins when it connects, also during the game.",
-      "keys_tooltip": "Keyboard & mouse keys",
-      "touch_tooltip": "Place the on-screen controls",
-      "drop_out_rule": "A controller that is not connected joins as its player when it connects, also during the game. Until one is there, keyboard & mouse plays as player 1. Controllers not listed here take the next free player.",
-      "drop_out_rule_ios": "A controller that is not connected joins as its player when it connects, also during the game. Until one is there, the touch controls play as player 1. Controllers not listed here take the next free player.",
+      "gamecube_adapter": "GameCube adapter",
+      "gamecube_adapter_tooltip": "A GameCube controller adapter in Wii U mode: each controller in it plays as a gamepad.",
+      "gamecube_no_access": "GameCube adapter without access",
+      "gamecube_no_access_tooltip": "A GameCube controller adapter in Wii U mode is plugged in, but this user can't open it.",
+      "gamecube_driver": "GameCube adapter needs WinUSB",
+      "gamecube_driver_tooltip": "A GameCube controller adapter in Wii U mode is plugged in, but Windows gave it a driver Recharged can't use.",
+      "gamecube_pc_mode": "GameCube adapter: use PC mode",
+      "gamecube_pc_mode_tooltip": "This build can't use adapters in Wii U mode. Switch the adapter to PC mode, if it has such a switch.",
       "access": {
         "name": "Wii Remote access",
         "udev": "A Wii Remote is connected, but this user can't open it. Install the udev rule (copy the commands, run them in a terminal), then turn the remote off and on.",
         "copy_commands": "Copy commands",
         "copied": "Udev rule commands copied to the clipboard.",
         "in_use": "A Wii Remote is connected, but it could not be opened. Close other programs that use it (Dolphin, Steam), then turn the remote off and on."
+      },
+      "gamecube_access": {
+        "name": "GameCube adapter access",
+        "udev": "A GameCube controller adapter in Wii U mode is plugged in, but this user can't open it. Install the udev rule (copy the commands, run them in a terminal), then plug the adapter in again.",
+        "copied": "Udev rule commands copied to the clipboard.",
+        "driver_name": "GameCube adapter driver",
+        "driver": "Install the WinUSB driver for the adapter with Zadig: in its Options menu pick List All Devices, choose WUP-028, select WinUSB and press Replace Driver. Then plug the adapter in again. Dolphin uses the same driver.",
+        "open_zadig": "Open Zadig's website"
       }
     },
     "touch": {
@@ -89,6 +90,10 @@
         "edit": "Edit layout"
       }
     },
+    "players": {
+      "gamepad_named": "Gamepad {{number}}: {{name}}",
+      "remote_nunchuk": "{{remote}} + Nunchuk"
+    },
     "remote": {
       "wii_remote": "Wii Remote",
       "wii_remote_plus": "Wii Remote Plus",
@@ -96,27 +101,6 @@
       "over_bluetooth": "{{model}} (Bluetooth {{address}})"
     },
     "bluetooth": {
-      "scanning": {
-        "name": "Continuous scanning",
-        "no_adapter": "No Bluetooth adapter found.",
-        "on": "Press 1+2 on a Wii Remote to connect it until it turns off, or its red SYNC button to pair it for good. This also works when a player's Remote drops out of a game.",
-        "off": "Off: after 1+2 press Refresh, or pair the Remote with Sync.",
-        "tooltip": "Searching can briefly disturb other Bluetooth devices, such as headphones.\nIn a game it searches only while a player's Wii Remote is missing."
-      },
-      "pairing": {
-        "name": "Bluetooth pairing",
-        "about": "Sync pairs a Remote for good: press Sync, then the red SYNC button under its battery cover. It then connects with any button.",
-        "syncing": "Syncing: press the red SYNC button under the Remote's battery cover now.",
-        "forgetting": "Forgetting the paired Wii Remotes...",
-        "last": "Last: {{result}}."
-      },
-      "refresh": "Refresh",
-      "refresh_tooltip": "Search once (4 s): press 1+2 or the red SYNC button on the Remote first.",
-      "sync": "Sync",
-      "syncing": "Syncing...",
-      "sync_tooltip": "Pair a Wii Remote for good, as on a Wii (up to 12 s).\nA paired Remote connects with any button, also in a game.",
-      "reset": "Reset",
-      "reset_tooltip": "Forget every Wii Remote Windows remembers, for one that no longer connects\n(for example after it was synced with a Wii again). Sync it again afterwards.",
       "notices": {
         "paired": "Wii Remote {{remote}} paired: any button connects it from now on.",
         "connected": "Wii Remote {{remote}} connected until it turns off. To keep it: Sync, then its red SYNC button.",
@@ -137,106 +121,22 @@
       "key_taken": "{{key}} presses {{action}} for keyboard & mouse. Give that action another key first, or hold Ctrl, Shift or Alt with it.",
       "now_hotkey": "{{key}} is now the hotkey {{hotkey}}."
     },
-    "test": {
-      "title": "Controller test",
-      "about": "Check a gamepad's buttons and sticks. Assign gamepads to players above.",
-      "none": "No controller detected.",
-      "connected": "Connected controller",
-      "left_stick": "Left stick  X {{x}}%   Y {{y}}%",
-      "south": "South",
-      "east": "East",
-      "west": "West",
-      "north": "North"
-    },
     "keyboard": {
-      "title": "Keyboard & mouse",
-      "about": "Click a key, then press the new key or a mouse button (click the key again for the left button). Each action takes up to two. Left and right click are A and B while no action takes them. Changes are saved when you go back.",
-      "press_key": "Press a key...",
-      "change_tooltip": "Click, then press the new key or mouse button",
-      "add_tooltip": "Add a second key or mouse button",
-      "waiting_tooltip": "Press a key or mouse button; click here for the left button",
-      "remove_tooltip": "Remove the second key",
-      "remote": {
-        "title": "Wii Remote",
-        "about": "Buttons of the keyboard's Wii Remote."
-      },
-      "nunchuk": {
-        "title": "Nunchuk & motion",
-        "about": "The Nunchuk stick and buttons, and the shakes."
-      },
-      "mouse": {
-        "title": "Mouse",
-        "about": "The screenshot, HUD and fullscreen keys are under Hotkeys on the Controls page.",
-        "mouse": "Mouse",
-        "left_click": "left click is {{what}}",
-        "right_click": "right click is {{what}}",
-        "until_taken": "{{button}} until an action takes it",
-        "point": "Point at menu items"
-      },
-      "reset": "Reset to defaults",
-      "is_hotkey": "{{key}} is the hotkey {{hotkey}} (Hotkeys on the Controls page) and cannot be assigned.",
       "only_key": "{{key}} is the only key of {{action}}. Give that action another key first.",
       "now_presses": "{{key}} now presses {{action}}.",
       "now_presses_moved": "{{key}} now presses {{action}} (moved from {{from}})."
     },
     "gamepad": {
-      "title": "Gamepad profiles",
-      "about": "Mario Strikers Charged is played with a Wii Remote and Nunchuk. Your controller stands in for them: a profile says which of its buttons presses each Wii button. Pick a profile per gamepad, here or on the Players list. To change a button, select it below and press the new one on the controller. Changes are saved when you go back.",
-      "profile": {
-        "title": "Profile",
-        "about": "Gamepad {{number}} plays with the profile shown here when you go back. Gamepads can share a profile; keep one per player.",
-        "edit": "Edit profile",
-        "invalid_name": "A profile name has 1 to 32 characters, without quotes, brackets, = or |, and is not the name of a built-in profile.",
-        "name_taken": "Another profile is already named {{name}}.",
-        "connected": "{{controller}}: profiles for {{kind}} controllers.",
-        "not_connected": "Gamepad {{number}} is not connected: all profiles are listed, buttons named for {{kind}} controllers.",
-        "builtin_copy": "Built-in: changing a button below makes your own copy.",
-        "unused": "No gamepad plays with this profile.",
-        "used_by": "Used by {{users}}.",
-        "new": "New",
-        "new_made": "{{name}} starts as a copy of the profile you were editing.",
-        "new_tooltip": "A new profile, copied from this one",
-        "new_full_tooltip": "Up to 16 profiles",
-        "rename": "Rename",
-        "delete": "Delete",
-        "really_delete": "Really delete?",
-        "deleted": "Deleted {{name}}. Its gamepads now play with {{default}}.",
-        "builtin_delete_tooltip": "The built-in profile cannot be deleted",
-        "confirm_delete_tooltip": "Click again to delete; gamepads using it switch to {{default}}",
-        "delete_tooltip": "Delete this profile"
-      },
-      "gamepad_number": "Gamepad {{number}}",
       "new_profile_name": "Profile {{number}}",
       "built_in": "{{name}} (built-in)",
       "for_kind": "{{profile}}  ({{kind}})",
       "xbox_and_playstation": "Xbox and PlayStation",
-      "made_for": "{{name}} is made for {{kind}} controllers; this gamepad is another kind.",
-      "profile_tooltip": "Button profile of this gamepad",
       "now_presses": "{{button}} now presses {{action}}.",
       "now_presses_shared": "{{button}} now presses {{action}} and still presses {{others}}: one press does both.",
       "builtin_full": "{{name}} cannot change and all 16 profiles are in use. Delete one to make your own.",
       "copy_made": "{{name}} cannot change, so your changes go into {{copy}}, a copy.",
-      "copy_unassigned": "It is not assigned to a gamepad yet.",
       "copy_assigned": "Gamepad {{number}} plays with it.",
-      "press_button": "Press a button...",
-      "change_tooltip": "Select, then press the new button or push a stick on the controller",
-      "none_tooltip": "No button presses this. Select, then press one.",
-      "add_tooltip": "Add another button",
-      "remove_last_tooltip": "Remove the last button",
-      "remove_only_tooltip": "Remove the button (none presses this)",
       "also_presses": "{{button}} also presses {{others}}",
-      "both_tooltip": "One press does both. Fine where the game never needs them apart.",
-      "remote": {
-        "title": "Wii Remote Buttons",
-        "about": "Press each Wii Remote input, followed by the controller button you want to map to it."
-      },
-      "nunchuk": {
-        "title": "Nunchuk & Motion",
-        "about": "The Nunchuk stick and pointer on the controller's sticks or gyro, the Nunchuk buttons and the shakes.",
-        "stick": "Nunchuk Stick",
-        "stick_note": "Move",
-        "pointer_note": "Point at menu items and Mega Strike shots"
-      },
       "sticks": {
         "name": "Sticks",
         "about": "Which stick moves the Nunchuk stick and which the pointer. Shared: the left stick does both, as the Classic Controller mod on the Wii, and the right stick is free for the D-pad.",
@@ -252,32 +152,7 @@
         "name": "Gyro speed",
         "about": "At 100%, turning the controller about 25 degrees moves the pointer across the picture."
       },
-      "stick_dpad": {
-        "left": "Left stick as D-pad",
-        "right": "Right stick as D-pad",
-        "about": "Push it to press the D-pad: in a match, a deke with the ball and a slide tackle without it."
-      },
-      "stick_bound": {
-        "left_nunchuk": "The left stick moves the Nunchuk stick and presses buttons too: pushing it does both.",
-        "right_nunchuk": "The right stick moves the Nunchuk stick and presses buttons too: pushing it does both.",
-        "left_pointer": "The left stick moves the pointer and presses buttons too: pushing it does both. With the gyro pointer on, it only presses the buttons.",
-        "right_pointer": "The right stick moves the pointer and presses buttons too: pushing it does both. With the gyro pointer on, it only presses the buttons."
-      },
-      "gyro_preview": {
-        "connect": "Connect gamepad {{number}} to try the gyro here.",
-        "this_controller": "This controller",
-        "no_gyro_left": "{{name}} has no gyro: its left stick moves the pointer instead.",
-        "no_gyro_right": "{{name}} has no gyro: its right stick moves the pointer instead.",
-        "click_tooltip": "Click to centre the pointer",
-        "turn": "Turn {{name}} to move the pointer.",
-        "button_centres": "{{button}} or a click centres it.",
-        "button_centres_ios": "{{button}} or a tap centres it.",
-        "click_centres": "A click centres it.",
-        "click_centres_ios": "A tap centres it."
-      },
       "dead_zones": {
-        "title": "Dead zones & triggers",
-        "about": "How far a stick or trigger must move before it counts. Try it on the controller below.",
         "octagon": {
           "name": "Real Nunchuk stick",
           "about": "The Nunchuk stick plays like a real one: its octagonal edge and the game's own dead zone, which snaps nearly straight pushes straight. The dead zones below then shape the pointer stick only."
@@ -294,7 +169,6 @@
           "name": "Trigger press point",
           "about": "A trigger presses its button past this much of its travel."
         },
-        "connect": "Connect gamepad {{number}} to try these here.",
         "stick_real_nunchuk": "{{stick}}: real Nunchuk",
         "stick_nunchuk_pointer": "{{stick}}: Nunchuk, pointer",
         "stick_nunchuk": "{{stick}}: Nunchuk",
@@ -304,9 +178,7 @@
         "pushed": "{{percent}}% pushed",
         "trigger_on": "on",
         "trigger_off": "off"
-      },
-      "reset": "Reset to defaults",
-      "reset_tooltip": "Buttons, sticks, gyro, dead zones and triggers as in {{default}}"
+      }
     },
     "pad": {
       "left_stick": "Left stick",
@@ -344,22 +216,10 @@
       "paddle": "Paddle {{paddle}}",
       "touchpad": "Touchpad",
       "button": "Button {{number}}",
-      "gyro": "Gyro",
-      "nunchuk_stick": "Nunchuk stick",
-      "pointer": "Pointer",
       "recenter_pointer": {
         "name": "Recenter pointer",
         "about": "Back to the middle"
       }
-    },
-    "pad_tooltip": {
-      "profile": "Profile: {{name}}",
-      "profile_family": "Profile: {{name}} ({{family}})",
-      "about": "Your controller's button for each Wii input. Click to change.",
-      "buttons": "BUTTONS",
-      "nunchuk_motion": "NUNCHUK & MOTION",
-      "feel": "Stick dead zones {{inner}}-{{outer}}%, triggers press at {{trigger}}%",
-      "feel_gyro": "Stick dead zones {{inner}}-{{outer}}%, triggers press at {{trigger}}%, gyro speed {{gyro}}%"
     }
   },
   "extras": {

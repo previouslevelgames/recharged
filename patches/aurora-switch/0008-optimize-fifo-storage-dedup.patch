@@ -1,0 +1,67 @@
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+index 45efd9c..922234f 100644
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -212,6 +212,20 @@ std::array<IndexList, kIndexListCacheSize> sIndexLists{};
+ uint32_t sIndexListsFrame = UINT32_MAX;
+ uint64_t sIndexListEpoch = 1;
+ 
++// Deduplicate repeated GXSetArray storage uploads within the same frame when
++// no CP_CMD_INVAL_VTX occurred in between.
++struct FrameStorageEntry {
++  const void* data = nullptr;
++  u32 size = 0;
++  bool le = false;
++  u64 epoch = 0;
++  gfx::Range range{};
++};
++constexpr size_t kFrameStorageSets = 512;
++std::array<std::array<FrameStorageEntry, 2>, kFrameStorageSets> sFrameStorageCache{};
++std::array<u8, kFrameStorageSets> sFrameStorageNextWay{};
++u64 sFrameStorageEpoch = 1;
++
+ FogRangeLutKey fog_range_lut_key() noexcept {
+   const auto& state = g_gxState.fog;
+   const f32 logicalWidth = std::max(g_gxState.logicalViewport.width, 1.f);
+@@ -523,6 +537,7 @@ ProcessResult process(const u8* data, u32 size) noexcept {
+       for (auto& array : g_gxState.arrays) {
+         array.cachedRange = {};
+       }
++      ++sFrameStorageEpoch;
+       g_gxState.dirty |= DirtyImmediates;
+       break;
+     }
+@@ -629,7 +644,24 @@ static void push_gx_draw(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Rang
+     }
+     auto& array = state.arrays[i];
+     if (array.cachedRange.size == 0) {
+-      array.cachedRange = gfx::push_storage(static_cast<const uint8_t*>(array.data), array.size);
++      const uintptr_t p = reinterpret_cast<uintptr_t>(array.data);
++      const size_t setIdx = ((p >> 4) ^ (p >> 13) ^ array.size) & (kFrameStorageSets - 1u);
++      gfx::Range hit{};
++      for (size_t w = 0; w < 2; ++w) {
++        const auto& e = sFrameStorageCache[setIdx][w];
++        if (e.epoch == sFrameStorageEpoch && e.data == array.data && e.size == array.size && e.le == array.le) {
++          hit = e.range;
++          break;
++        }
++      }
++      if (hit.size != 0) {
++        array.cachedRange = hit;
++      } else {
++        array.cachedRange = gfx::push_storage(static_cast<const uint8_t*>(array.data), array.size);
++        const size_t way = sFrameStorageNextWay[setIdx] & 1u;
++        sFrameStorageNextWay[setIdx] ^= 1u;
++        sFrameStorageCache[setIdx][way] = {array.data, array.size, array.le, sFrameStorageEpoch, array.cachedRange};
++      }
+     }
+     immediates.arrayStart[i - GX_VA_POS] = array.cachedRange.offset;
+   }
+@@ -1055,6 +1087,7 @@ void handle_aurora(ByteReader& reader) noexcept {
+ void clear_draw_cache(bool resetReceipt) noexcept {
+   if (resetReceipt) currentDrawReceipt = 0;
+   ++sIndexListEpoch;
++  ++sFrameStorageEpoch;
+   sDrawCache.bindGeneration = 0;
+   sDrawCache.uniformRange = {};
+   sDrawCache.fogRange = {};

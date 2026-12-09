@@ -152,16 +152,8 @@ std::vector<ui::BracketSet> Bracket(const platform::TournamentPage& page, std::i
     return bracket;
 }
 
-std::string Place(int place)
-{
-    const int last = place % 10, tens = place % 100;
-    const char* suffix = (tens >= 11 && tens <= 13) ? "th"
-                         : last == 1               ? "st"
-                         : last == 2               ? "nd"
-                         : last == 3               ? "rd"
-                                                   : "th";
-    return std::to_string(place) + suffix;
-}
+// A tournament place as the player's language writes it: 2nd, 2.
+std::string Place(int place) { return texts::Ordinal("menus.tournaments.rank", place); }
 
 // A tournament's schedule while it matters, by this computer's clock (`now`,
 // Unix seconds): when its entries close (or that they did) while it is open
