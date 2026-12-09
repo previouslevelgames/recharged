@@ -164,6 +164,7 @@ ProfilePlayer ParsePlayer(const JsonValue& value)
     player.screen = value["screen"].Text();
     player.searching = value["searching"].Bool();
     player.do_not_disturb = value["do_not_disturb"].Bool();
+    player.party = value["party"].Bool();
     if (const auto& set = value["set"]; !set["stage"].Text().empty())
     {
         ListedSet listed;
@@ -221,6 +222,39 @@ std::vector<ProfilePlayer> ParsePlayers(const JsonValue& value)
     std::vector<ProfilePlayer> players;
     for (const auto& player : value.Items()) players.push_back(ParsePlayer(player));
     return players;
+}
+
+std::vector<PartyInvite> ParsePartyInvites(const JsonValue& value, const char* who)
+{
+    std::vector<PartyInvite> invites;
+    for (const auto& item : value.Items())
+    {
+        PartyInvite invite;
+        invite.player = ParsePlayer(item[who]);
+        invite.expires_in = int(item["expires_in"].Integer().value_or(0));
+        if (invite.player.id) invites.push_back(std::move(invite));
+    }
+    return invites;
+}
+
+ProfileParty ParseParty(const JsonValue& value)
+{
+    ProfileParty party;
+    party.id = value["id"].Integer().value_or(0);
+    party.leader = value["leader"].Integer().value_or(0);
+    party.members = ParsePlayers(value["members"]);
+    party.guest = value["guest"].Bool();
+    party.invites = ParsePartyInvites(value["invites"], "from");
+    party.invites_sent = ParsePartyInvites(value["invites_sent"], "to");
+    if (const auto& ended = value["ended"]; !ended["why"].Text().empty())
+    {
+        ProfileParty::Ended end;
+        end.by = ParsePlayer(ended["by"]);
+        end.why = ended["why"].Text();
+        end.at = ended["at"].Integer().value_or(0);
+        party.ended = std::move(end);
+    }
+    return party;
 }
 
 MatchRules ParseRules(const JsonValue& value)
@@ -1038,6 +1072,57 @@ std::vector<MiiProfile> ProfileService::AddMiiFriend(std::int32_t profile_id)
 std::vector<MiiProfile> ProfileService::RemoveMiiFriend(std::int32_t profile_id)
 {
     return ParseMiis(Call("DELETE", "/api/v1/friends/miis/" + Integer(profile_id), nullptr).body["mii_friends"]);
+}
+
+std::optional<ProfileParty> ProfileService::Party()
+{
+    try
+    {
+        return ParseParty(Call("GET", "/api/v1/party", nullptr).body);
+    }
+    catch (const ProfileError& e)
+    {
+        if (e.Status() == 404 || e.Status() == 405) return std::nullopt;
+        throw;
+    }
+}
+
+ProfileParty ProfileService::InviteToParty(std::int64_t player)
+{
+    const std::string body = "{\"player_id\":" + Integer(player) + "}";
+    return ParseParty(Call("POST", "/api/v1/party/invites", &body).body);
+}
+
+ProfileParty ProfileService::AcceptPartyInvite(std::int64_t player)
+{
+    return ParseParty(Call("POST", "/api/v1/party/invites/" + Integer(player) + "/accept", nullptr).body);
+}
+
+ProfileParty ProfileService::EndPartyInvite(std::int64_t player)
+{
+    return ParseParty(Call("DELETE", "/api/v1/party/invites/" + Integer(player), nullptr).body);
+}
+
+ProfileParty ProfileService::MakePartyLeader(std::int64_t player)
+{
+    const std::string body = "{\"player_id\":" + Integer(player) + "}";
+    return ParseParty(Call("PUT", "/api/v1/party/leader", &body).body);
+}
+
+ProfileParty ProfileService::KickFromParty(std::int64_t player)
+{
+    return ParseParty(Call("DELETE", "/api/v1/party/members/" + Integer(player), nullptr).body);
+}
+
+ProfileParty ProfileService::LeaveParty()
+{
+    return ParseParty(Call("DELETE", "/api/v1/party", nullptr).body);
+}
+
+ProfileParty ProfileService::SetPartyGuest(bool guest)
+{
+    const std::string body = std::string("{\"guest\":") + (guest ? "true" : "false") + "}";
+    return ParseParty(Call("PUT", "/api/v1/party/guest", &body).body);
 }
 
 bool ProfileService::SetAvailable(bool available)
