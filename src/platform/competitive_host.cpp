@@ -1491,7 +1491,7 @@ void CompetitiveHost::Work(ProfileService& api)
         }
         // A challenge to this player: the card's, while the game is not a set's.
         std::optional<Invitation> invitation;
-        if (current && current->state == "challenged" && current->side == "challenged")
+        if (current && current->state == "challenged" && current->side == "challenged" && !current->Partner())
             invitation = Invitation{current->id,
                                     current->opponent.name,
                                     current->opponent.avatar_url,
@@ -1523,7 +1523,23 @@ void CompetitiveHost::Work(ProfileService& api)
         {
             std::string error;
             rules = ModuleRules(current->rules, current->opponent, &error);
-            if (rules) rules->first_pick = FirstPickOf(*current);
+            if (rules)
+            {
+                rules->first_pick = FirstPickOf(*current);
+                if (AddTeam(*rules, *current))
+                {
+                    bool said;
+                    {
+                        std::lock_guard<std::mutex> lock(mutex_);
+                        said = team_said_ == current->id;
+                        team_said_ = current->id;
+                    }
+                    if (!said)
+                        Said("set " + std::to_string(current->id) + " of two parties on "
+                             + std::to_string(current->team.games) + " computers, this player its "
+                             + current->team.you);
+                }
+            }
             else Said(error);
         }
         std::unique_lock<std::mutex> lock(mutex_);
@@ -1540,6 +1556,7 @@ void CompetitiveHost::Work(ProfileService& api)
         invitation_ = set_ ? std::nullopt : invitation;
         const bool news = (current ? current->id : 0) != (match_ ? match_->id : 0);
         match_ = current;
+        if (current && current->Partner()) partner_set_ = current->id;
         // The opponent gave up the set this game plays.
         const bool opponent_forfeit = set_ && current && current->id == set_ && current->forfeited_by == "opponent"
                                    && opponent_forfeited_ != set_;
@@ -1612,7 +1629,8 @@ void CompetitiveHost::Work(ProfileService& api)
         if (set_ && !set_unready_
             && (set_stage_ == CHARGED_SET_FAILED || set_stage_ == CHARGED_SET_LEFT || set_called_off_) && unsent_ == 0)
             unready = set_;
-        left = set_stage_ == CHARGED_SET_LEFT;
+        // Only a leader calls the set off.
+        left = set_stage_ == CHARGED_SET_LEFT && set_ != partner_set_;
     }
     if (unready)
     {
@@ -1715,6 +1733,18 @@ void CompetitiveHost::Work(ProfileService& api)
     }
     for (std::size_t n = 0; n < reports.size(); ++n)
     {
+        std::int64_t partner_set;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            partner_set = partner_set_;
+        }
+        if (reports[n].match == partner_set)
+        {
+            Said("series of match " + std::to_string(reports[n].match) + " played: the party's leader reports it");
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (unsent_ > 0) --unsent_;
+            continue;
+        }
         try
         {
             const auto settled = api.Report(reports[n].match, reports[n].games);

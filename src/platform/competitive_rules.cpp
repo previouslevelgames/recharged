@@ -207,6 +207,24 @@ int RankedRulesKey(std::string_view hash)
     return std::max(1, int(first >> 1));
 }
 
+bool AddTeam(ChargedCompetitiveRules& module, const ProfileMatch& match)
+{
+    if ((match.team.you != "leader" && match.team.you != "partner") || match.team.games < 3
+        || match.team.games > 4)
+        return false;
+    module.team_games = match.team.games;
+    module.leader = match.team.you == "leader" ? 1 : 0;
+    module.partner_count = module.opponent_partner_count = 0;
+    const auto add = [](unsigned* list, int& count, const ProfilePlayer& player) {
+        for (const auto& profile : player.wfc)
+            if (count < 8 && profile.profile_id > 0 && profile.profile_id <= 0xFFFFFFFFll)
+                list[count++] = unsigned(profile.profile_id);
+    };
+    add(module.partners, module.partner_count, match.team.partner);
+    add(module.opponent_partners, module.opponent_partner_count, match.team.opponent_partner);
+    return true;
+}
+
 int FirstPickOf(const ProfileMatch& match)
 {
     if (match.tournament.id != 0) return -1;

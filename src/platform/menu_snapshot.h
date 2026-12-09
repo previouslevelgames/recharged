@@ -330,6 +330,10 @@ bool ChargedCompetitiveSearchBackToOnlineMenu();
 bool ChargedCompetitiveRoomWalk();
 // That walk stops where it is (the screens are the player's again).
 void ChargedCompetitiveRoomWalkStop();
+// Game module (competitive_match.cpp): the game's draft is a set's between
+// two parties on three or four computers, which drafts on the friends' draft
+// screen (tweak patch 0131).
+bool ChargedCompetitiveTeamDraft();
 // The game's online menu, at rest, leaves for the main menu as its Back
 // does (`why`, a static text for the log). Nothing while a walk is on.
 void ChargedCompetitiveLeaveOnline(const char* why);

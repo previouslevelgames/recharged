@@ -1585,6 +1585,47 @@ void Turns()
 #endif
 }
 
+// A set of two parties on three or four computers (servers from 1.3.30): the
+// partners' WFC profiles and the set's games go to the module's rules; a set
+// without them, or a team of two computers, adds none.
+void TeamSets()
+{
+    ProfileMatch plain;
+    ChargedCompetitiveRules module{};
+    CHECK(!AddTeam(module, plain) && module.team_games == 0 && module.partner_count == 0);
+    plain.team.you = "leader";
+    plain.team.games = 2;
+    CHECK(!AddTeam(module, plain) && module.team_games == 0);
+#ifndef _WIN32
+    if (!HttpUnavailable().empty()) return;
+    const std::string set =
+        R"({"id":21,"state":"accepted","side":"challenged","opponent":{"id":8,"name":"Bowser",)"
+        R"("wfc":[{"profile_id":1000000008,"game":"R4QE"}]},"rule_set":"Competitive","rules":{"tweaks":[],)"
+        R"("skill":"rookie","limit":"time","time":180,"goals":5,"games":3,"stadium":"random"},)"
+        R"("rules_hash":"h","stage":"go","first_pick":"opponent","team":{"you":"partner",)"
+        R"("partner":{"id":3,"name":"Peach","wfc":[{"profile_id":1000000003,"game":"R4QE"},)"
+        R"({"profile_id":1000000013,"game":"R4QP"}]},"opponent_partner":{"id":9,"name":"Wario",)"
+        R"("wfc":[{"profile_id":1000000009,"game":"R4QE"}]},"games":4}})";
+    const std::vector<Exchange> exchanges{
+        {"GET /api/v1/matches/current", 200, R"({"match":)" + set + "}"},
+    };
+    std::vector<Sent> sent;
+    Server server(exchanges, sent);
+    ProfileService api(server.Url());
+    const auto current = api.CurrentMatch();
+    CHECK(current && current->Partner() && current->team.games == 4);
+    CHECK(current && current->team.partner.name == "Peach" && current->team.opponent_partner.name == "Wario");
+    if (!current) return;
+    auto rules = ModuleRules(current->rules, current->opponent);
+    CHECK(rules && AddTeam(*rules, *current));
+    if (!rules) return;
+    CHECK(rules->team_games == 4 && rules->leader == 0);
+    CHECK(rules->opponent_count == 1 && rules->opponents[0] == 1000000008u);
+    CHECK(rules->partner_count == 2 && rules->partners[0] == 1000000003u && rules->partners[1] == 1000000013u);
+    CHECK(rules->opponent_partner_count == 1 && rules->opponent_partners[0] == 1000000009u);
+#endif
+}
+
 // The tournament the page shows, and the feed asking for it and acting on it.
 void TournamentFeedRounds()
 {
@@ -1724,6 +1765,7 @@ int main()
     Tournaments();
 #endif
     Turns();
+    TeamSets();
     TournamentFeedRounds();
     if (failures)
     {

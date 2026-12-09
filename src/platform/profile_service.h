@@ -546,6 +546,21 @@ struct ProfileMatch
     // forfeit (and from servers before forfeits).
     std::string forfeited_by;
     MatchTournament tournament;
+    // A set between parties (2v2) whose players need three or four computers
+    // (servers from 1.3.30; absent for sets on two computers): `you` "leader"
+    // or "partner" (empty: no such set); this player's online partner and the
+    // opponent's (no id: none, or a local player 2 at the computer), and the
+    // set's games, one a computer. `opponent` is the other party's leader.
+    // Only the leaders challenge, report and forfeit.
+    struct Team
+    {
+        std::string you;
+        ProfilePlayer partner, opponent_partner;
+        int games = 0;
+    } team;
+
+    // A partner's view of their party's set: the leaders' business.
+    bool Partner() const { return team.you == "partner"; }
 
     // Still to be played: challenged or accepted.
     bool Open() const { return state == "challenged" || state == "accepted"; }
