@@ -19,12 +19,7 @@ set_target_properties(mscharged PROPERTIES OUTPUT_NAME recharged)
 target_compile_features(mscharged PRIVATE cxx_std_20)
 target_compile_options(mscharged PRIVATE -O3 -fomit-frame-pointer)
 target_include_directories(mscharged PRIVATE src)
-if(MSCHARGED_SWITCH_DEKO3D)
-    target_compile_definitions(mscharged PRIVATE MSCHARGED_SWITCH_DEKO3D=1)
-    target_link_libraries(mscharged PRIVATE mscharged_build_info charged_host sqlite3 charged_switch_deko3d)
-else()
-    target_link_libraries(mscharged PRIVATE mscharged_build_info charged_host sqlite3 charged_switch_vulkan)
-endif()
+target_link_libraries(mscharged PRIVATE mscharged_build_info charged_host sqlite3 charged_switch_deko3d)
 # 8 MiB stacks for threads that ask for none, renames that replace a file as on
 # PC, a working folder without the device name and SDL2's audio thread above the
 # game's pipeline threads (src/platform/switch/nx_init.cpp).

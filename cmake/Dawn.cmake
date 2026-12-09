@@ -8,13 +8,13 @@ set(MSCHARGED_DAWN_NESTED
     # The shared patch series also patches this generator on Metal builds.
     # Its source must be exported even when the SPIR-V backend is disabled.
     third_party/spirv-tools/src)
-if(NOT APPLE AND NOT (NINTENDO_SWITCH AND MSCHARGED_SWITCH_DEKO3D))
+if(NOT APPLE AND NOT NINTENDO_SWITCH)
     list(APPEND MSCHARGED_DAWN_NESTED
         third_party/vulkan-headers/src
         third_party/vulkan-utility-libraries/src)
 endif()
 mscharged_prepare_dependency(dawn MSCHARGED_DAWN_PREPARED ${MSCHARGED_DAWN_NESTED})
-if(NINTENDO_SWITCH AND MSCHARGED_SWITCH_DEKO3D)
+if(NINTENDO_SWITCH)
     mscharged_prepare_dependency(spirv-cross MSCHARGED_SPIRV_CROSS_PREPARED)
     mscharged_prepare_dependency(uam MSCHARGED_UAM_PREPARED)
 endif()
@@ -40,7 +40,7 @@ function(mscharged_add_dawn)
     set(DAWN_BUILD_FUZZERS OFF)
     set(DAWN_USE_GLFW OFF)
     set(DAWN_ENABLE_D3D12 OFF)
-    if(NINTENDO_SWITCH AND MSCHARGED_SWITCH_DEKO3D)
+    if(NINTENDO_SWITCH)
         # Native Deko3D backend: build Tint (WGSL->SPIR-V) + dawncpp_headers from Dawn
         # (with DAWN_ENABLE_NULL ON so generator and src/dawn are configured, and
         # DAWN_BUILD_MONOLITHIC_LIBRARY OFF), SPIRV-Cross (SPIR-V->GLSL 460) and
@@ -53,16 +53,6 @@ function(mscharged_add_dawn)
         set(DAWN_ENABLE_NULL ON)
         set(DAWN_ENABLE_SPIRV_VALIDATION OFF)
         set(DAWN_BUILD_MONOLITHIC_LIBRARY OFF)
-    elseif(NINTENDO_SWITCH)
-        # Vulkan through NVK, linked in (tools/switch/build-nvk.sh), rendering
-        # to the console's window (patches/dawn 0007).
-        set(DAWN_PLATFORM_SWITCH ON)
-        set(DAWN_USE_WAYLAND OFF)
-        set(DAWN_USE_X11 OFF)
-        set(DAWN_ENABLE_VULKAN ON)
-        set(DAWN_ENABLE_METAL OFF)
-        set(DAWN_ENABLE_NULL OFF)
-        set(DAWN_BUILD_MONOLITHIC_LIBRARY STATIC)
     elseif(APPLE)
         set(CMAKE_OBJCXX_STANDARD 20)
         set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
@@ -109,7 +99,7 @@ function(mscharged_add_dawn)
     set(TINT_BUILD_HLSL_WRITER ${DAWN_ENABLE_D3D12})
     set(TINT_BUILD_MSL_WRITER ${DAWN_ENABLE_METAL})
     set(TINT_BUILD_SPV_READER OFF)
-    if(NINTENDO_SWITCH AND MSCHARGED_SWITCH_DEKO3D)
+    if(NINTENDO_SWITCH)
         set(TINT_BUILD_SPV_WRITER ON)
         set(TINT_BUILD_WGSL_WRITER OFF)
     else()
@@ -125,7 +115,7 @@ function(mscharged_add_dawn)
         # runtime-copy dependency. Normal game builds need the same DLLs.
         add_dependencies(webgpu_dawn copy_d3dcompiler_dll)
     endif()
-    if(NINTENDO_SWITCH AND MSCHARGED_SWITCH_DEKO3D)
+    if(NINTENDO_SWITCH)
         set(SPIRV_CROSS_CLI OFF)
         set(SPIRV_CROSS_ENABLE_TESTS OFF)
         set(SPIRV_CROSS_ENABLE_HLSL OFF)
@@ -180,9 +170,6 @@ function(mscharged_add_dawn)
         # Expose Vulkan-like WebGPU backend enabled to Aurora without Dawn's Vulkan driver.
         set(DAWN_ENABLE_VULKAN ON)
         set(DAWN_ENABLE_NULL OFF)
-    elseif(NINTENDO_SWITCH)
-        # Dawn calls the driver's entry point directly: the driver follows it.
-        target_link_libraries(webgpu_dawn PUBLIC charged_switch_vulkan)
     endif()
     if(WIN32 AND MINGW)
         # SharedFence uses CompareObjectHandles, available on our Windows 10+

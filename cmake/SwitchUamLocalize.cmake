@@ -1,6 +1,6 @@
 # banjo-nx (2026-10-17): uam linked into one object (plume's deko3d back end, CMakeLists.txt) with its strong symbols made
-# local, except its API (uam::*). uam's Mesa (19) and the static NVK's newer Mesa define C functions of the same names
-# with other signatures (ralloc, the linear allocator, hash tables); local, uam's calls stay in uam. Weak symbols (C++
+# local, except its API (uam::*). uam's Mesa (19) defines C functions (ralloc, the linear allocator, hash tables) whose
+# names other libraries may share with other signatures; local, uam's calls stay in uam. Weak symbols (C++
 # template and inline code in COMDAT groups) stay global: made local, the final link keeps another object's copy of the
 # group and uam's references point into a discarded section.
 #   cmake -DLD=... -DNM=... -DOBJCOPY=... -DARCHIVE=libuamlib.a -DOUT=uam_local.o -P plume_uam_localize.cmake

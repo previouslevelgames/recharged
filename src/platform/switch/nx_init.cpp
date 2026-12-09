@@ -218,11 +218,6 @@ extern "C" void userAppInit(void)
                  g_process_mask.load(std::memory_order_relaxed),
                  g_system_core.load(std::memory_order_relaxed), g_npdm_status.c_str());
     ConfigureHandheldGpu384();
-#if !defined(MSCHARGED_SWITCH_DEKO3D)
-    // NVK lists only the GPUs it calls conformant without this; the Tegra X1
-    // is not one of them.
-    setenv("NVK_I_WANT_A_BROKEN_VULKAN_DRIVER", "1", 0);
-#endif
     if (charged_switch_sqlite_vfs_register() != 0)
         std::fprintf(stderr, "SQLite file layer: registration failed; the shader cache will not be kept\n");
 }

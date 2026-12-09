@@ -464,7 +464,6 @@ jobs:
       - name: Configure the Switch build (Deko3D)
         run: >-
           tools/switch/devkitpro.sh env CCACHE_DIR="$PWD/build/.ccache" cmake --preset switch
-          -DMSCHARGED_SWITCH_DEKO3D=ON
           -DMSCHARGED_BUILD_CHANNEL=${{ github.event_name == 'pull_request' && 'test' || github.event_name == 'push' && 'release' || 'dev' }}
           -DMSCHARGED_BUILD_REPOSITORY=${{ github.repository }}
           -DMSCHARGED_BUILD_PULL_REQUEST=${{ github.event.pull_request.number || 0 }}
