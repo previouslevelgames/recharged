@@ -315,6 +315,8 @@ struct OnlinePanelModel
     // Searching for a random opponent, or whether the player can start.
     OnlinePanelSearch search;
     bool can_search = false;
+    // Why not, where the reason is not the party's or a set's.
+    std::string search_blocked;
     // How many others are open to challenges or search; none while the lists
     // load or from a server that doesn't say.
     std::optional<int> available_count;
