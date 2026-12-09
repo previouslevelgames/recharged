@@ -5,9 +5,16 @@ if(NINTENDO_SWITCH)
     function(mscharged_add_sdl)
         set(NX ON)
         set(portlibs "$ENV{DEVKITPRO}/portlibs/switch/lib")
-        # SDL2's own link order.
-        set(SDL2_LIBRARIES "${portlibs}/libSDL2.a" "${portlibs}/libEGL.a" "${portlibs}/libglapi.a"
-            "${portlibs}/libdrm_nouveau.a" "${portlibs}/libGLESv2.a" nx stdc++ m)
+        if(MSCHARGED_SWITCH_DEKO3D)
+            # Stub out libSDL2's unused EGL video driver so switch-mesa (libEGL,
+            # libGLESv2, libglapi) is never linked alongside vendored uam.
+            add_library(charged_switch_egl_stub STATIC "${CMAKE_SOURCE_DIR}/src/platform/switch/egl_stub.c")
+            set(SDL2_LIBRARIES "${portlibs}/libSDL2.a" charged_switch_egl_stub nx stdc++ m)
+        else()
+            # SDL2's own link order.
+            set(SDL2_LIBRARIES "${portlibs}/libSDL2.a" "${portlibs}/libEGL.a" "${portlibs}/libglapi.a"
+                "${portlibs}/libdrm_nouveau.a" "${portlibs}/libGLESv2.a" nx stdc++ m)
+        endif()
         add_subdirectory("${MSCHARGED_SDL3ON2_PREPARED}" "${CMAKE_CURRENT_BINARY_DIR}/extern/sdl3on2" EXCLUDE_FROM_ALL)
     endfunction()
     mscharged_add_sdl()

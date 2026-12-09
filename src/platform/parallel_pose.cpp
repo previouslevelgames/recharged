@@ -335,7 +335,11 @@ __attribute__((visibility("default"))) void charged_configure_parallel_jobs(cons
 void mscharged_tweak_pose_begin(void)
 {
     sJobCount = sAllCount = 0;
+#if defined(__SWITCH__)
+    if (!sConfigured || Mode() == 0) return;
+#else
     if (!sConfigured || !mscharged_tweak_replay_playing() || Mode() == 0) return;
+#endif
     std::fegetenv(&sEnvironment);
     // The trees and accumulators copied as they are now, with what their
     // evaluation reads; a character the evaluation here does not take on is

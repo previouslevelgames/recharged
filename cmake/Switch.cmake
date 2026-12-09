@@ -25,14 +25,28 @@ set(CMAKE_DL_LIBS "")
 # libraries; the game modules must stay linked targets to become images.
 set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS TRUE)
 
-set(MSCHARGED_SWITCH_NVK_DIR "${CMAKE_SOURCE_DIR}/build/nvk-switch" CACHE PATH
-    "The NVK Vulkan driver for the Switch, from tools/switch/build-nvk.sh")
-if(NOT EXISTS "${MSCHARGED_SWITCH_NVK_DIR}/lib/libvulkan.a")
-    message(FATAL_ERROR "No NVK driver in ${MSCHARGED_SWITCH_NVK_DIR}: run tools/switch/build-nvk.sh")
+option(MSCHARGED_SWITCH_DEKO3D
+    "Build Nintendo Switch with the native Deko3D backend instead of Mesa NVK Vulkan" ON)
+
+if(MSCHARGED_SWITCH_DEKO3D)
+    set(_dk_libnx "$ENV{DEVKITPRO}/libnx")
+    if(NOT EXISTS "${_dk_libnx}/lib/libdeko3d.a")
+        message(FATAL_ERROR "No libdeko3d.a in ${_dk_libnx}/lib")
+    endif()
+    add_library(charged_switch_deko3d STATIC IMPORTED GLOBAL)
+    set_target_properties(charged_switch_deko3d PROPERTIES
+        IMPORTED_LOCATION "${_dk_libnx}/lib/libdeko3d.a"
+        INTERFACE_INCLUDE_DIRECTORIES "${_dk_libnx}/include")
+else()
+    set(MSCHARGED_SWITCH_NVK_DIR "${CMAKE_SOURCE_DIR}/build/nvk-switch" CACHE PATH
+        "The NVK Vulkan driver for the Switch, from tools/switch/build-nvk.sh")
+    if(NOT EXISTS "${MSCHARGED_SWITCH_NVK_DIR}/lib/libvulkan.a")
+        message(FATAL_ERROR "No NVK driver in ${MSCHARGED_SWITCH_NVK_DIR}: run tools/switch/build-nvk.sh")
+    endif()
+    add_library(charged_switch_vulkan STATIC IMPORTED GLOBAL)
+    set_target_properties(charged_switch_vulkan PROPERTIES
+        IMPORTED_LOCATION "${MSCHARGED_SWITCH_NVK_DIR}/lib/libvulkan.a")
 endif()
-add_library(charged_switch_vulkan STATIC IMPORTED GLOBAL)
-set_target_properties(charged_switch_vulkan PROPERTIES
-    IMPORTED_LOCATION "${MSCHARGED_SWITCH_NVK_DIR}/lib/libvulkan.a")
 
 # The Wii disc reader in place of nod, whose Rust has no standard library here.
 include(cmake/WiiDisc.cmake)
