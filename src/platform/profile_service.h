@@ -212,6 +212,9 @@ struct ProfilePlayer
     // player on Do not disturb took challenges from their friends only. A
     // Discord friend's goes through anyway (ChallengePlayer).
     bool do_not_disturb = false;
+    // In the lists: they have a full party (a partner, or a local player 2):
+    // nobody can join it (servers with parties).
+    bool party = false;
     int unread = 0;
     MarioStrikersStanding mariostrikers;
 
@@ -359,6 +362,38 @@ struct PlayerLists
     // How many others are open to challenges or search (servers from 1.3.3;
     // from older ones, the size of the list of them they sent).
     std::optional<int> available_count;
+};
+
+// A party of two (GET /api/v1/party, servers with parties): the player and a
+// friend, or the player with a local player 2 (who held + on a second
+// controller: `guest`), one team in 2v2. Its leader (the one who invited)
+// starts its matches; a kick or a leave ends it for both, and so does a
+// member who goes offline.
+struct PartyInvite
+{
+    ProfilePlayer player; // who invites the player, or whom they invited
+    int expires_in = 0;   // seconds until it ends unanswered
+};
+struct ProfileParty
+{
+    std::int64_t id = 0;     // 0: no party of two
+    std::int64_t leader = 0; // the leader's player id (the player's own without a party)
+    // The party's two members, the leader first; empty without a party of two.
+    std::vector<ProfilePlayer> members;
+    bool guest = false; // the player has a local player 2
+    // Invites to the player and those the player sent, the latest first.
+    std::vector<PartyInvite> invites, invites_sent;
+    // The player's party ended since: by whom and why ("left", "kicked",
+    // "offline"), when (Unix seconds); the server says so for two minutes.
+    struct Ended
+    {
+        ProfilePlayer by;
+        std::string why;
+        std::int64_t at = 0;
+    };
+    std::optional<Ended> ended;
+
+    bool InParty() const { return id != 0 || guest; }
 };
 
 // When a player last had Recharged open, for the friends list: "Last online 5
@@ -840,6 +875,21 @@ public:
     // Available for random games, or not: the answer's value. 404 from a
     // server before 1.2.1.
     bool SetAvailable(bool available);
+    // The player's party (ProfileParty); none from a server without parties
+    // (404 or 405). The actions answer the party as it is then; a refusal is a
+    // ProfileError with the server's code ("not_friends", "offline", "busy",
+    // "in_party", "party_full", "too_many_invites", "invite_gone",
+    // "not_leader", "not_member").
+    std::optional<ProfileParty> Party();
+    ProfileParty InviteToParty(std::int64_t player);
+    ProfileParty AcceptPartyInvite(std::int64_t player);
+    // Declines the player's invite, or withdraws the one sent to them.
+    ProfileParty EndPartyInvite(std::int64_t player);
+    ProfileParty MakePartyLeader(std::int64_t player);
+    ProfileParty KickFromParty(std::int64_t player);
+    ProfileParty LeaveParty();
+    // The local player 2 joins (true) or leaves the party.
+    ProfileParty SetPartyGuest(bool guest);
     // The flag beside the player's name: "auto" (the country they connect
     // from), "none" or a country's two capital letters. Answers the flag
     // shown (country), the country found and the choice. 404 from a server
