@@ -313,6 +313,13 @@ ProfileMatch ParseMatch(const JsonValue& value)
     match.first_pick = value["first_pick"].Text();
     match.random = value["random"].Bool();
     match.forfeited_by = value["forfeited_by"].Text();
+    if (const auto& team = value["team"]; team.IsObject())
+    {
+        match.team.you = team["you"].Text();
+        if (team["partner"].IsObject()) match.team.partner = ParsePlayer(team["partner"]);
+        if (team["opponent_partner"].IsObject()) match.team.opponent_partner = ParsePlayer(team["opponent_partner"]);
+        match.team.games = int(team["games"].Integer().value_or(0));
+    }
     if (const auto& tournament = value["tournament"]; tournament.IsObject())
     {
         match.tournament.id = tournament["id"].Integer().value_or(0);

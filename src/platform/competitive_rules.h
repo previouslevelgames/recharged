@@ -26,8 +26,21 @@ struct ChargedCompetitiveRules
     // The set's turn (ProfileMatch::first_pick): 1 this player drafts first,
     // 0 the opponent, -1 the game's own. The player with the first pick is on
     // the side that drafts first: at home with Defence priority, away without
-    // it (tweak patches 0079, 0081, 0084).
+    // it (tweak patches 0079, 0081, 0084). In a set of two parties, their
+    // parties.
     int first_pick;
+    // A set of two parties (2v2) on three or four computers (ProfileMatch::
+    // team; tweak patch 0131): its games, one a computer (0: a set on two
+    // computers); the WFC profiles of this player's partner and of the
+    // opponent's, where they play at their own computer (`opponents` are the
+    // other party's leader's); whether this player leads their party. The
+    // leaders draft.
+    int team_games;
+    unsigned partners[8];
+    int partner_count;
+    unsigned opponent_partners[8];
+    int opponent_partner_count;
+    int leader;
 };
 
 // The game's WFC login and competitive state, read by the host after a game
@@ -236,6 +249,10 @@ int RankedRulesKey(std::string_view hash);
 // the opponent's, -1 none (a tournament's set, whose bracket gives the side,
 // or a server before turns).
 int FirstPickOf(const ProfileMatch& match);
+// A set of two parties on three or four computers (`match.team`): its games
+// and the partners' WFC profiles into `module`; false for a set that has no
+// such team (`module` unchanged).
+bool AddTeam(ChargedCompetitiveRules& module, const ProfileMatch& match);
 // "3 minutes, best of 3, random stadium, No Mega Strikes, Field Tilt" (the
 // skill only matters against the CPU, so it isn't said).
 std::string DescribeRules(const MatchRules& rules);

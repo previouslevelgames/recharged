@@ -69,6 +69,7 @@
 #include "Game/NetworkMessages.h"
 #include "Game/NetworkPeer.h"
 #include "Game/NetworkSession.h"
+#include "Game/OnlineMatchmaking.h"
 #include "Game/SH/SHNavigation.h"
 #include "Game/SH/SHOnlineMatchmakingDraft.h"
 #include "Game/SH/SHOnlinePlayerCount.h"
@@ -256,6 +257,10 @@ bool IsOpponent(unsigned profile_id)
     return false;
 }
 
+// The draft `message` is a set's between two parties on three or four
+// machines (tweak patch 0131; below).
+bool TeamDraft(const NetMessageDraft& message);
+
 // An online RANKED match of two machines, not the in-session tournament.
 bool RankedOnline()
 {
@@ -272,6 +277,8 @@ bool AgainstOpponent()
     const NetworkDraft* draft = NetworkDraft::Instance();
     if (!draft) return false;
     const NetMessageDraft& message = const_cast<NetworkDraft*>(draft)->GetDraftMessage();
+    // Tweak patch 0131: a set of two parties, each machine one of its players.
+    if (TeamDraft(message)) return true;
     if (message.mMachineCount != 2) return false;
     for (int machine = 0; machine < 2; ++machine)
         if (IsOpponent(message.mEntries[machine].mProfileId)) return true;
@@ -1010,10 +1017,22 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_competi
 // lowest other one if that is the guest's). RANKED then meets only Wiis with
 // two players (NetworkLobby's match flags), each machine one team. Play
 // RANKED stays one against one (the host offers it only without P2).
+namespace
+{
+int TeamGames();
+}
+
 extern "C" void mscharged_competitive_initialize_online_match(void)
 {
     const int guest = NoSetWalk() ? -1 : sGuestPad;
     InitializeOnlineMatch(guest >= 0, false, true);
+    // Tweak patch 0131: a set of two parties on three or four computers
+    // searches until all of its games are there.
+    if (!NoSetWalk() && TeamGames())
+    {
+        gOnlineMaxMatchmakingEntries = TeamGames();
+        std::fprintf(stderr, "Competitive: the set's search waits for its %d games\n", TeamGames());
+    }
     if (guest < 0) return;
     int player = int(gFEControllerIndex);
     if (player == guest || player < 0 || player > 3) player = guest == 0 ? 1 : 0;
@@ -1568,11 +1587,203 @@ extern "C" void mscharged_competitive_drop_flag_textures(void)
     sFlagTexturesMade = false;
 }
 
+// A set of two parties (2v2) on three or four computers (tweak patch 0131):
+// a team of two at each of two computers, or one with a local player 2 at a
+// third. It meets in RANKED as a set of one against one does, with one game a
+// computer, and drafts as friends' 2v2: each party's players on its side
+// (the draft host decides it), its leader drafting.
+namespace
+{
+bool Listed(const unsigned* list, int count, unsigned profile)
+{
+    for (int n = 0; n < count && n < 8; ++n)
+        if (list[n] == profile) return true;
+    return false;
+}
+
+// The set's games (3 or 4); 0 without such a set.
+int TeamGames() { return sPending && sRules.team_games >= 3 && sRules.team_games <= 4 ? sRules.team_games : 0; }
+
+// The set's party WFC profile `profile` plays for: 0 this player's (the
+// player and their partner), 1 the opponent's, -1 neither (or no such set).
+int PartyOf(unsigned profile)
+{
+    if (!profile || !TeamGames()) return -1;
+    if (profile == LoginProfile() || Listed(sRules.partners, sRules.partner_count, profile)) return 0;
+    if (IsOpponent(profile) || Listed(sRules.opponent_partners, sRules.opponent_partner_count, profile)) return 1;
+    return -1;
+}
+
+// `profile` leads its party: this player when they lead, else their partner;
+// the opponent (the server names the other party's leader).
+bool Leads(unsigned profile)
+{
+    if (!profile || !TeamGames()) return false;
+    if (IsOpponent(profile)) return true;
+    return sRules.leader ? profile == LoginProfile() : Listed(sRules.partners, sRules.partner_count, profile);
+}
+
+// Every machine of `message` one of the set's players, one for each of its
+// games, both parties there.
+bool TeamDraft(const NetMessageDraft& message)
+{
+    const int games = TeamGames();
+    if (!games || message.mMachineCount != games) return false;
+    bool parties[2] = {false, false};
+    for (int machine = 0; machine < games; ++machine)
+    {
+        const int party = PartyOf(unsigned(message.mEntries[machine].mProfileId));
+        if (party < 0) return false;
+        parties[party] = true;
+    }
+    return parties[0] && parties[1];
+}
+
+// The connection check (0 accept, 1 reject): the host has every machine's
+// profile (the lobby's machine info), any other machine the host's and
+// machine 1's (the check's message, `first` and `second`).
+int TeamConnection(unsigned first, unsigned second)
+{
+    NetworkMachineRoster* roster = g_pNetworkSession ? g_pNetworkSession->GetMachineRoster() : nullptr;
+    const int games = TeamGames();
+    if (!roster || roster->GetMachineCount() != games)
+    {
+        std::fprintf(stderr, "Competitive: the set's search met %d games, not its %d; rejected\n",
+                     roster ? roster->GetMachineCount() : 0, games);
+        return 1;
+    }
+    if (roster->GetLocalMachineIndex() != 0)
+    {
+        const bool members = PartyOf(first) >= 0 && PartyOf(second) >= 0;
+        if (!members) std::fputs("Competitive: the set's search met a game that is not the set's; rejected\n", stderr);
+        return members ? 0 : 1;
+    }
+    NetworkLobby* lobby = g_pNetworkSession->GetOnlineLobby();
+    bool parties[2] = {false, false};
+    for (int machine = 0; machine < games; ++machine)
+    {
+        const NetworkDraftMachineInfo* info = lobby ? lobby->GetMachineInfo(machine) : nullptr;
+        const int party = info ? PartyOf(unsigned(info->mProfileId)) : -1;
+        if (party < 0)
+        {
+            std::fprintf(stderr, "Competitive: the set's search met a game that is not the set's (machine %d); "
+                                 "rejected\n",
+                         machine);
+            return 1;
+        }
+        parties[party] = true;
+    }
+    if (!parties[0] || !parties[1])
+    {
+        std::fputs("Competitive: the set's search met only one party; rejected\n", stderr);
+        return 1;
+    }
+    std::fprintf(stderr, "Competitive: the set's %d games met\n", games);
+    return 0;
+}
+} // namespace
+
+extern "C" bool mscharged_competitive_team_draft(const NetMessageDraft* message)
+{
+    return message && RankedOnline() && TeamDraft(*message);
+}
+
+bool ChargedCompetitiveTeamDraft()
+{
+    NetworkDraft* draft = NetworkDraft::Instance();
+    return draft && draft->mState != NET_DRAFT_IDLE && mscharged_competitive_team_draft(&draft->GetDraftMessage());
+}
+
+// The draft host's: each machine's players on their party's side. The party
+// with the set's first pick is side 0, the draft's first team (the game start
+// puts it at home or away).
+extern "C" void mscharged_competitive_team_sides(NetMessageDraft* message)
+{
+    if (!mscharged_competitive_team_draft(message)) return;
+    const int own = sRules.first_pick == 0 ? 1 : 0;
+    for (int machine = 0; machine < message->mMachineCount && machine < 4; ++machine)
+    {
+        const NetworkDraftMachineInfo& entry = message->mEntries[machine];
+        const s8 side = s8(PartyOf(unsigned(entry.mProfileId)) == 0 ? own : 1 - own);
+        message->mPlayerSides.mData[machine][0] = side;
+        message->mPlayerSides.mData[machine][1] = entry.mGuestEnabled ? side : s8(-1);
+    }
+    std::fprintf(stderr, "Competitive: the set's team draft: this party drafts %s\n", own == 0 ? "first" : "second");
+}
+
+// Every machine's: each side's leader drafts (the game's own choice where a
+// side has none).
+extern "C" void mscharged_competitive_team_drafters(const NetMessageDraft* message, int* machines, bool* guests)
+{
+    if (!machines || !guests || !mscharged_competitive_team_draft(message)) return;
+    for (int side = 0; side < 2; ++side)
+        for (int machine = 0; machine < message->mMachineCount && machine < 4; ++machine)
+            if (message->mPlayerSides.mData[machine][0] == side
+                && Leads(unsigned(message->mEntries[machine].mProfileId)))
+            {
+                machines[side] = machine;
+                guests[side] = false;
+                break;
+            }
+}
+
+// The draft host's game start: each machine's players by its draft entry
+// (RANKED gives every machine the host's count), and the sides by the set's
+// rules: the party that drafted first plays at home with Defence priority,
+// away without it (SetAwayFirst), when every machine swaps them.
+extern "C" void mscharged_competitive_team_game_start(NetMessageGameStart* message)
+{
+    NetworkDraft* draft = NetworkDraft::Instance();
+    if (!message || !draft || draft->mTeamCount != 2 || !mscharged_competitive_team_draft(&draft->GetDraftMessage()))
+        return;
+    const NetMessageDraft& sent = draft->GetDraftMessage();
+    for (int machine = 0; machine < 4; ++machine)
+        message->mMachinePlayerCounts[machine] =
+            machine < sent.mMachineCount ? (sent.mEntries[machine].mGuestEnabled ? 2 : 1) : 0;
+    message->mSwapSides = SetAwayFirst() ? 1 : 0;
+    message->mResume = 0;
+    message->mStartScores[0] = message->mStartScores[1] = 0;
+    message->mStartSeconds = 0;
+}
+
+// Every machine's, as the game starts: the swap the draft host decided (the
+// draft's teams, their players' sides and the lineups trade places).
+extern "C" void mscharged_competitive_team_game_started(NetMessageGameStart* message)
+{
+    NetworkDraft* draft = NetworkDraft::Instance();
+    if (!message || !draft || message->mTournamentGame != 0 || draft->mTeamCount != 2) return;
+    NetMessageDraft& sides = draft->GetDraftMessage();
+    if (!mscharged_competitive_team_draft(&sides)) return;
+    if (message->mSwapSides)
+    {
+        std::swap(draft->mTeams[0], draft->mTeams[1]);
+        for (int machine = 0; machine < sides.mMachineCount && machine < 4; ++machine)
+            for (s8& side : sides.mPlayerSides.mData[machine])
+                if (side == 0 || side == 1) side = s8(1 - side);
+        for (int character = 0; character < 4; ++character)
+            std::swap(message->mHomeCharacters[character], message->mAwayCharacters[character]);
+    }
+    int own = -1;
+    for (int machine = 0; machine < sides.mMachineCount && machine < 4; ++machine)
+        if (PartyOf(unsigned(sides.mEntries[machine].mProfileId)) == 0) own = sides.mPlayerSides.mData[machine][0];
+    std::fprintf(stderr, "Competitive: the set's game of %d computers starts: this party %s\n",
+                 int(sides.mMachineCount), own == 0 ? "home" : own == 1 ? "away" : "unknown");
+}
+
+// The search's match flags: such a set's games meet whatever each one's
+// player count (the game's flag 2, two players on this Wii); the server
+// steers each to the others.
+extern "C" unsigned mscharged_competitive_match_flags(unsigned flags)
+{
+    return OnSet() && !NoSetWalk() && TeamGames() ? flags & ~2u : flags;
+}
+
 // The draft's choice of the match's simulation profile (tweak patch 0067):
 // a set's game meets in RANKED, but puts no points (the WFC server keeps them
 // off the boards), so it plays by the rules of a friend match.
 extern "C" int mscharged_competitive_set_draft(const NetMessageDraft* message)
 {
+    if (message && TeamDraft(*message)) return 1;
     if (!message || message->mMachineCount != 2) return 0;
     for (int machine = 0; machine < 2; ++machine)
         if (IsOpponent(message->mEntries[machine].mProfileId)) return 1;
@@ -1790,6 +2001,7 @@ extern "C" int mscharged_competitive_connection(unsigned first, unsigned second)
     if (sLeaveSearch) return 1;
     if (sSetStage != CHARGED_SET_SEARCH) return -1;
     if (!sPending) return 1;
+    if (TeamGames()) return TeamConnection(first, second);
     return IsOpponent(first) || IsOpponent(second) ? 0 : 1;
 }
 

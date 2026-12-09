@@ -418,6 +418,11 @@ private:
     int set_stage_ = 0;
     int set_popup_ = -1;
     int unsent_ = 0;
+    // The set this player plays as their party's partner (2v2): its
+    // leader reports it and calls it off.
+    std::int64_t partner_set_ = 0;
+    // The set of two parties the log named last.
+    std::int64_t team_said_ = 0;
     bool set_called_off_ = false, set_unready_ = false;
     // Why it was called off, as the server showed the opponent then.
     SetEnd::How called_off_how_ = SetEnd::How::CalledOff;

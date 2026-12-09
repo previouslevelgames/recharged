@@ -852,9 +852,11 @@ bool mscharged_tweak_legacy_online_scene(int scene)
     case SCENE_ONLINE_INVITE_PLAYERS:
     case SCENE_ONLINE_INVITE_PREVIEW:
     case SCENE_ONLINE_RANKING:
+    case SCENE_ONLINE_FRIENDS_DRAFT:
+        // Where a set of two parties on three or four computers drafts.
+        return !ChargedCompetitiveTeamDraft();
     case SCENE_ONLINE_FRIENDS:
     case SCENE_ONLINE_FRIEND_CODE_ENTRY:
-    case SCENE_ONLINE_FRIENDS_DRAFT:
     case SCENE_ONLINE_INVITE_RESPONSE:
     case SCENE_ONLINE_INVITE_STATUS:
     case SCENE_ONLINE_FRIENDS_CHOOSE_SIDES:
