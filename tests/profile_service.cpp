@@ -934,6 +934,8 @@ void FeedDiscordFriends()
          R"({"players":[{"id":8,"name":"Sam","online":true,"busy":false,"activity":"game",)"
          R"("discord_id":"900000000000000210"}]})"},
         {"GET /api/v1/matches/current", 200, none},
+        // A server without parties: not asked again.
+        {"GET /api/v1/party", 404, R"({"error":"not found"})"},
         {"GET /api/v1/rules", 200,
          R"({"rule_sets":[{"id":2,"name":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time",)"
          R"("time":180,"goals":5,"games":3,"stadium":"random"},"hash":"abc","official":true}]})"},
@@ -1031,6 +1033,8 @@ void FeedChallengeRules()
         {"GET /api/v1/me", 200, me},
         {"GET /api/v1/players", 200, lists},
         {"GET /api/v1/matches/current", 200, none},
+        // A server without parties: not asked again.
+        {"GET /api/v1/party", 404, R"({"error":"not found"})"},
         {"GET /api/v1/rules", 200,
          R"({"rule_sets":[{"id":2,"name":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time",)"
          R"("time":180,"goals":5,"games":3,"stadium":"random"},"hash":"abc"},)"
@@ -1083,8 +1087,8 @@ void FeedChallengeRules()
     for (const auto& request : sent) CHECK(request.expected);
     if (sent.size() == exchanges.size())
     {
-        CHECK(sent[5].body == R"({"opponent_id":8,"rule_set":5})");
-        CHECK(sent[9].body
+        CHECK(sent[6].body == R"({"opponent_id":8,"rule_set":5})");
+        CHECK(sent[10].body
               == R"({"opponent_id":9,"rules":{"tweaks":[],"skill":"rookie","limit":"time","time":180,"goals":5,)"
                  R"("games":3,"stadium":"random","stadium_cheat":"field_tilt","player_cheat":"none",)"
                  R"x("powerup_cheat":"none"},"name":"Competitive (changed)","discord_friend":true})x");
@@ -1120,6 +1124,8 @@ void FeedFriendRequests()
         {"GET /api/v1/me", 200, me},
         {"GET /api/v1/players", 200, first},
         {"GET /api/v1/matches/current", 200, none},
+        // A server without parties: not asked again.
+        {"GET /api/v1/party", 404, R"({"error":"not found"})"},
         {"GET /api/v1/rules", 200,
          R"({"rule_sets":[{"id":2,"name":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time",)"
          R"("time":180,"goals":5,"games":3,"stadium":"random"},"hash":"abc"}]})"},
@@ -1204,9 +1210,9 @@ void FeedFriendRequests()
     for (const auto& request : sent) CHECK(request.expected);
     if (sent.size() == exchanges.size())
     {
-        CHECK(sent[9].body == R"({"player_id":12})");
-        CHECK(sent[14].body == R"({"player_id":13})");
-        CHECK(sent[18].body == R"({"player_id":99})");
+        CHECK(sent[10].body == R"({"player_id":12})");
+        CHECK(sent[15].body == R"({"player_id":13})");
+        CHECK(sent[19].body == R"({"player_id":99})");
     }
 }
 
