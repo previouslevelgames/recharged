@@ -995,6 +995,18 @@ extern "C" int mscharged_rollback_extra_captures(void)
     return steps;
 }
 
+// A machine's own pair's frame word (tweak patch 0130): over more than two
+// machines each hears how far ahead of need its inputs reach this one, not the
+// average over all, so each slows down to the pair it runs furthest ahead of.
+extern "C" unsigned mscharged_rollback_sync_word(int machine)
+{
+    std::lock_guard lock(sMutex);
+    const State& s = *sState;
+    const float ahead = machine >= 0 && machine < kMachines ? s.net.queuedAhead[machine] : 0.0f;
+    const auto measure = static_cast<std::int32_t>(std::lround(ahead * 256.0f));
+    return (static_cast<unsigned>(s.net.delay) << 24) | (static_cast<unsigned>(measure) & 0xFFFFFFu);
+}
+
 extern "C" int mscharged_rollback_sync_data(unsigned* checksum, unsigned* frame, unsigned* seed)
 {
     std::lock_guard lock(sMutex);

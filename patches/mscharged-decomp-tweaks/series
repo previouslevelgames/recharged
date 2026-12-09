@@ -129,3 +129,4 @@
 0119-switch-optimized-crowd.patch
 0121-switch-crowd-capture-opt.patch
 0129-competitive-party-local-player-2.patch
+0130-rollback-sync-per-pair.patch
