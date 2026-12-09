@@ -501,9 +501,7 @@ OnlinePanelParty MakeParty(const OnlinePanelContext& context, const OnlinePanelP
         shown.invites_sent.push_back(std::move(row));
     }
     shown.two_vs_two = shown.full();
-    // A 2v2 with an online partner needs four games at once: not yet.
-    if (partner)
-        shown.start_blocked = shown.you_lead ? T("menus.party.online_2v2_later") : T("menus.party.only_leader");
+    if (partner && !shown.you_lead) shown.start_blocked = T("menus.party.only_leader");
     return shown;
 }
 // Whether the player can challenge anyone from this game now, and if not why.
@@ -513,9 +511,7 @@ std::string ChallengeBlocker(const std::optional<ProfileMatch>& match, const Onl
     if (context.update_lock != UpdateLock::None) return UpdateLockReason(context.update_lock);
     if (match && match->Busy()) return T("menus.blocked.finish_set");
     if (!context.can_challenge) return T("menus.blocked.no_rules");
-    if (HasPartner(context))
-        return context.party->leader == context.me.id ? T("menus.party.online_2v2_later")
-                                                       : T("menus.party.only_leader");
+    if (HasPartner(context) && context.party->leader != context.me.id) return T("menus.party.only_leader");
     return {};
 }
 
@@ -571,7 +567,8 @@ void Challengeable(OnlinePanelRow& row, const ProfilePlayer& player, const std::
         row.tone = Tone::Good;
     }
     PartyFields(row, player, context);
-    if (row.presence != Presence::Free) return;
+    // The player's own partner plays on their side.
+    if (row.presence != Presence::Free || row.party_member) return;
     if (!blocker.empty()) row.blocked = blocker;
     else if (row.stranger) row.blocked = T("menus.blocked.not_friend");
     else row.can_challenge = true;
@@ -665,6 +662,13 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
     model.can_search = context.searches && !context.search && !context.in_match
         && context.update_lock == UpdateLock::None && !model.presets.empty()
         && !(match && match->Busy()) && model.party.start_blocked.empty();
+    // A party with a partner online plays sets it challenges: the server
+    // searches for one player or a pair at one computer.
+    if (HasPartner(context))
+    {
+        model.can_search = false;
+        model.search_blocked = T("menus.party.search_later");
+    }
 
     if (match) model.set = MakeSet(*match, context);
     const std::string blocker = ChallengeBlocker(match, context);

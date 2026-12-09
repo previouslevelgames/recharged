@@ -1237,7 +1237,7 @@ void TestParty()
     context.guest_here = false;
 
     // An online partner the player leads: Mario in the party, the party full,
-    // no P2, and no match yet (2v2 against two pairs online comes later).
+    // no P2; the player challenges others, not Mario.
     context.party->id = 5;
     context.party->members = {context.me, lists.friends[0]};
     model = MakeOnlinePanelModel(lists, std::nullopt, context);
@@ -1247,10 +1247,14 @@ void TestParty()
     CHECK(mario && !mario->can_challenge);
     const auto* luigi = Row(online, "Luigi");
     CHECK(luigi && luigi->party_blocked == "Your party is full");
+    CHECK(luigi && luigi->can_challenge);
     CHECK(model.party.members.size() == 2 && model.party.members[1].row.name == "Mario");
     CHECK(model.party.members[0].leader && !model.party.members[1].leader && model.party.you_lead);
     CHECK(!model.party.can_guest && !model.party.guest_blocked.empty());
-    CHECK(model.party.start_blocked == "Online 2v2 comes soon" && !model.can_search);
+    // The player leads: they challenge; the search is for one player or a pair
+    // at one computer.
+    CHECK(model.party.start_blocked.empty() && !model.can_search);
+    CHECK(model.search_blocked == "Not with a partner online yet");
 
     // Mario leads: only he starts its matches.
     context.party->leader = 10;

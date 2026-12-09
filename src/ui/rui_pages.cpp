@@ -1447,8 +1447,10 @@ void DrawRandom(const PageModel& model, PageState& state, List& list, PageAction
     {
         const auto* preset = ChosenPreset(online);
         const bool can = online.can_search && preset;
-        if (list.Plate(T("menus.random.find"), nullptr, can, preset ? preset->name.c_str() : nullptr,
-                       preset && preset->official))
+        const char* about = !online.search_blocked.empty() ? online.search_blocked.c_str()
+                          : preset                         ? preset->name.c_str()
+                                                           : nullptr;
+        if (list.Plate(T("menus.random.find"), nullptr, can, about, preset && preset->official))
             OpenSetup(model, state, actions, kSearchKey);
     }
     if (!online.note.empty()) list.Note(online.note.c_str());
