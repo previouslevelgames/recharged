@@ -6107,7 +6107,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         // The party invite: joined (its leader starts the
                         // matches) or declined; not asked again.
                         partyInvitesAnswered.push_back(partyPromptFrom);
-                        if(panelFeed) panelFeed->AnswerPartyInvite(partyPromptFrom,*answer==1 && !onlineLocked());
+                        const bool join=*answer==1 && !onlineLocked();
+                        if(panelFeed) panelFeed->AnswerPartyInvite(partyPromptFrom,join);
+                        // Joined: ONLINE shows, the party in its bar.
+                        if(join) hostMenus->ShowParty();
                         mscharged::platform::SessionLogLine(std::string("Party: the invite ")
                             +(*answer==1 ? "accepted" : "declined"));
                         partyPromptFrom=0;

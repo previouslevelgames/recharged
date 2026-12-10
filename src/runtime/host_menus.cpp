@@ -143,6 +143,10 @@ constexpr auto kTournamentSettle = std::chrono::milliseconds(500);
 // it: a RANKED, a challenge or a BACK sent from the hub's pages takes the game
 // away from the menu in its next frame or two.
 constexpr auto kOnlineMenuSettle = std::chrono::milliseconds(400);
+// A party joined (ShowParty): ONLINE within this long, else never mind; the
+// game's screen settles this long before ONLINE comes over another one.
+constexpr auto kPartyShowWait = std::chrono::seconds(8);
+constexpr auto kPartyShowSettle = std::chrono::milliseconds(600);
 
 const char* TournamentWayName(int way)
 {
@@ -280,6 +284,64 @@ void HostMenus::OpenFriends()
     // Over a match in play the game pauses (not a network match: it can't).
     pausePress_ = !menu_.network_match;
     Play(ui::Sound::Select);
+}
+
+void HostMenus::ShowParty()
+{
+    partyShow_ = Clock::now();
+    partyShowLeftOptions_ = false;
+}
+
+void HostMenus::ServicePartyShow(Clock::time_point now)
+{
+    if (!partyShow_ || prompt_) return;
+    // The game's menus give no way there (a match, the switch off, TOURNAMENT
+    // on its way), or the game never came to one: never mind.
+    const bool late = now - *partyShow_ > kPartyShowWait;
+    if (!known_ || !menu_.front_end || menu_.network_match || tournament_ != TournamentWay::None || late) {
+        if (late) platform::SessionLogLine("Menus: the party joined; ONLINE never came");
+        partyShow_.reset();
+        return;
+    }
+    auto shown = [&](const char* how) {
+        platform::SessionLogLine(std::string("Menus: the party joined; ONLINE ") + how);
+        partyShow_.reset();
+    };
+    // ONLINE under the pages: back to it.
+    if (HasPage(ui::PageId::Online)) {
+        if (pages_.back().id != ui::PageId::Online) BackTo(ui::PageId::Online);
+        shown("(back to it)");
+        return;
+    }
+    // The front end's Options: out to the main menu first, as their BACK.
+    if (menu_.menu == CHARGED_MENU_OPTIONS) {
+        if (menu_.ready && !menu_.leaving && !partyShowLeftOptions_) {
+            partyShowLeftOptions_ = true;
+            anchorDone_ = true;
+            ClearPages();
+            Command(CHARGED_MENU_BACK);
+        }
+        return;
+    }
+    // The game's online menu: its ONLINE comes by itself (ServiceOnlineMenu).
+    if (menu_.online_stand_in) return;
+    if (menu_.main_menu) {
+        channel_ = -1;
+        Push(ui::PageId::Online, 0, {}, Origin::Wheel);
+        Play(ui::Sound::Select);
+        shown("over the main menu");
+        return;
+    }
+    // On the way somewhere (out of the Options, into the main menu): a moment.
+    if (partyShowLeftOptions_ || now - *partyShow_ < kPartyShowSettle) return;
+    // Over pages of ours, or another screen of the front end: the Recharged
+    // menu's ONLINE (B goes back to what was there).
+    const bool over = !pages_.empty();
+    channel_ = -1;
+    if (!RechargedOpen()) Push(ui::PageId::Menu, 0, {}, Origin::Recharged);
+    Push(ui::PageId::Online);
+    Play(ui::Sound::Select);
+    shown(over ? "over the pages" : "over the game's screen");
 }
 
 bool HostMenus::HasPage(ui::PageId id) const
@@ -789,6 +851,7 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
     // Made up without a tournament feed (built once).
     else if (!tournamentModel_.sample) tournamentModel_ = SampleTournament();
     ShowPrompt(now);
+    ServicePartyShow(now);
 
     // The game's results screen over the trophy room: the pages wait under
     // it, the TV and the input go to the game until its DONE.
