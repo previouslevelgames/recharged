@@ -15,11 +15,14 @@ its games. The connection check's scene keeps four machines' decisions
 host checks every machine against the set's players. The draft host sends
 the parties' sides, and a set's draft of three or four machines is a team
 draft (BeginTeamDraft, the friends' draft screen) where each party's leader
-drafts. The game start gives each machine its players by its draft entry
-and the sides by the set's rules: the party that drafted first plays at home
-with Defence priority, away without it, when every machine swaps the draft's
-teams, their players' sides and the lineups (as tweak patch 0079 does for
-one against one). Outside such a set nothing changes.
+drafts. Four machines' draft message leaves out each player's ranking date
+and region, which no draft reads: whole, it would write past the 0x200
+bytes it is sent in and a transport packet's payload. The game start gives
+each machine its players by its draft entry and the sides by the set's
+rules: the party that drafted first plays at home with Defence priority,
+away without it, when every machine swaps the draft's teams, their players'
+sides and the lineups (as tweak patch 0079 does for one against one).
+Outside such a set nothing changes.
 
 diff --git a/include/Game/SH/SHOnlineConnectionQuality.h b/include/Game/SH/SHOnlineConnectionQuality.h
 --- a/include/Game/SH/SHOnlineConnectionQuality.h
@@ -106,6 +109,33 @@ diff --git a/src/Game/NetworkDraft.cpp b/src/Game/NetworkDraft.cpp
      {
          GameSceneManager::Instance()->Push(
              SCENE_ONLINE_MATCHMAKING_DRAFT, SCREEN_NOTHING, true);
+diff --git a/src/Game/NetworkDraftMessages.cpp b/src/Game/NetworkDraftMessages.cpp
+--- a/src/Game/NetworkDraftMessages.cpp
++++ b/src/Game/NetworkDraftMessages.cpp
+@@ -16,7 +16,23 @@ void NetMessageDraft::Serialize(NetworkMessageSerializer* serializer)
+     NetworkDraftMachineInfo* entry = mEntries;
+     for (int i = 0; i < mMachineCount; ++entry, ++i)
+     {
++#if defined(MSCHARGED_TWEAKS)
++        // Tweak patch 0131: four machines' entries fit the original 0x200
++        // bytes (and a transport packet's 0x202) only without each player's
++        // ranking date and region, which no draft reads (a set's games are
++        // unranked); the other machines keep their defaults.
++        if (mMachineCount > 3)
++        {
++            serializer->Transfer(&entry->mStats.mScore, sizeof(entry->mStats.mScore));
++            serializer->Transfer(&entry->mStats.mDisplayRank, sizeof(entry->mStats.mDisplayRank));
++            serializer->Transfer(&entry->mStats.mWins, sizeof(entry->mStats.mWins));
++            serializer->Transfer(&entry->mStats.mLosses, sizeof(entry->mStats.mLosses));
++        }
++        else
++            serializer->Transfer(&entry->mStats, sizeof(entry->mStats));
++#else
+         serializer->Transfer(&entry->mStats, sizeof(entry->mStats));
++#endif
+         serializer->Transfer(&entry->mProfileId, sizeof(entry->mProfileId));
+         serializer->Transfer(entry->mName, sizeof(entry->mName));
+         serializer->Transfer(entry->mMiiData, sizeof(entry->mMiiData));
 diff --git a/src/Game/NetworkLobby.cpp b/src/Game/NetworkLobby.cpp
 --- a/src/Game/NetworkLobby.cpp
 +++ b/src/Game/NetworkLobby.cpp
