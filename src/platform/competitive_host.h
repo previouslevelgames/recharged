@@ -96,6 +96,10 @@ public:
         How how = How::Over;
         int popup = -1;
         bool can_play_again = false; // the server keeps it open for Ready to play!
+        // A partner's set (2v2): their leader's name, who answers for both
+        // (no rematch, Ready to play! or call-off from this game); empty: the
+        // player's own set.
+        std::string leader;
         // A rematch's turn (servers from 1.3.3): 1 the player's, who picks
         // its stadium (from `stadium`, the set's) and drafts first; 0 the
         // opponent's; -1 without turns.
@@ -430,6 +434,7 @@ private:
     // on from the set (for the Discord status of its last screens).
     std::string set_opponent_;
     std::string set_opponent_avatar_, set_opponent_mii_;
+    std::string set_leader_; // a partner's set: their leader's name
     MarioStrikersStanding set_own_standing_, set_opponent_standing_;
     std::string set_own_country_, set_opponent_country_;
     int set_games_ = 0;

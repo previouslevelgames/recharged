@@ -699,6 +699,8 @@
     "rematch_your_pick": "Rematch: your turn to pick the stadium and draft first.",
     "rematch_their_pick": "Rematch: {{name}}'s turn to pick the stadium and draft first.",
     "not_now": "Not now",
+    "close": "Close",
+    "leader_decides": "{{name}} leads your party and decides what comes next.",
     "stopped_kicker": "SET STOPPED",
     "stopped": "The set stopped",
     "play_again": "Play it again",

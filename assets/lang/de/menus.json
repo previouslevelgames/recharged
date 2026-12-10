@@ -685,6 +685,8 @@
     "rematch_your_pick": "Rückspiel: Du bist dran, wählst das Stadion und wählst zuerst.",
     "rematch_their_pick": "Rückspiel: {{name}} ist dran, wählt das Stadion und wählt zuerst.",
     "not_now": "Nicht jetzt",
+    "close": "Schließen",
+    "leader_decides": "{{name}} leitet eure Gruppe und entscheidet, wie es weitergeht.",
     "stopped_kicker": "SET GESTOPPT",
     "stopped": "Das Set wurde gestoppt",
     "play_again": "Nochmal spielen",
