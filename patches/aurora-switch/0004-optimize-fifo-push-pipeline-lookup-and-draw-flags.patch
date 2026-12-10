@@ -1,0 +1,391 @@
+diff --git a/lib/gfx/pipeline_cache.cpp b/lib/gfx/pipeline_cache.cpp
+index 89360a6..93e20a3 100644
+--- a/lib/gfx/pipeline_cache.cpp
++++ b/lib/gfx/pipeline_cache.cpp
+@@ -125,10 +125,11 @@ static uint64_t g_activePipelineCompilations = 0;
+ static uint32_t g_asyncPipelineLimit = 0;
+ static uint32_t g_asyncPipelinesInFlight = 0;
+ static uint64_t g_failedPipelines = 0;
+-static uint64_t g_demandHits = 0;
++static std::atomic<uint64_t> g_demandHits{0};
+ static uint64_t g_demandMisses = 0;
+ static uint64_t g_demandWaitNanoseconds = 0;
+ static uint64_t g_pipelineGeneration = 0; // protected by g_pipelineMutex
++static std::atomic<uint64_t> g_readyCacheEpoch{1};
+ // Reports run under this lock (never g_pipelineMutex), so clearing the callback
+ // waits for a running report.
+ static std::mutex g_demandMissCallbackMutex;
+@@ -620,8 +621,8 @@ static void notify_pipeline_ready(bool queued, uint32_t pipelineCount) {
+ 
+ // Returns true for a configuration this computer had neither prepared nor recorded.
+ template <typename Config>
+-static bool remember_pipeline_config(ShaderType type, const Config& config, uint32_t firstFrameUsed, bool persist) {
+-  const auto cacheKey = xxh3_hash(config, static_cast<HashType>(type));
++static bool remember_pipeline_config_with_key(ShaderType type, HashType cacheKey, const Config& config,
++                                              uint32_t firstFrameUsed, bool persist) {
+   bool learned = false;
+   bool changed = false;
+   {
+@@ -641,6 +642,12 @@ static bool remember_pipeline_config(ShaderType type, const Config& config, uint
+   return learned;
+ }
+ 
++template <typename Config>
++static bool remember_pipeline_config(ShaderType type, const Config& config, uint32_t firstFrameUsed, bool persist) {
++  const auto cacheKey = xxh3_hash(config, static_cast<HashType>(type));
++  return remember_pipeline_config_with_key(type, cacheKey, config, firstFrameUsed, persist);
++}
++
+ static PipelineCacheWrite make_scope_write(const PipelineScope& scope, HashType hash,
+                                            const KnownPipeline& pipeline) {
+   return {.type = pipeline.type, .hash = hash,
+@@ -662,6 +669,34 @@ static void observe_pipeline_config(ShaderType type, HashType hash) {
+   if (write && g_scopePersistenceAvailable) enqueue_pipeline_cache_write(std::move(*write));
+ }
+ 
++struct ReadyPipelineCache {
++  uint64_t epoch = 0;
++  std::array<PipelineRef, 1024> keys{};
++  std::array<uint8_t, 1024> valid{};
++};
++thread_local ReadyPipelineCache g_readyPipelineCache;
++
++static bool ready_pipeline_cache_hit(PipelineRef runtimeKey) noexcept {
++  if (g_pipelineTraceEnabled.load(std::memory_order_relaxed)) {
++    return false;
++  }
++  const uint64_t epoch = g_readyCacheEpoch.load(std::memory_order_acquire);
++  const size_t slot = static_cast<size_t>(runtimeKey) & 1023u;
++  return g_readyPipelineCache.epoch == epoch && g_readyPipelineCache.valid[slot] &&
++         g_readyPipelineCache.keys[slot] == runtimeKey;
++}
++
++static void ready_pipeline_cache_store(PipelineRef runtimeKey) noexcept {
++  const uint64_t epoch = g_readyCacheEpoch.load(std::memory_order_acquire);
++  if (g_readyPipelineCache.epoch != epoch) {
++    g_readyPipelineCache.valid.fill(0);
++    g_readyPipelineCache.epoch = epoch;
++  }
++  const size_t slot = static_cast<size_t>(runtimeKey) & 1023u;
++  g_readyPipelineCache.keys[slot] = runtimeKey;
++  g_readyPipelineCache.valid[slot] = 1;
++}
++
+ static PipelineRef find_pipeline_impl(PipelineRef runtimeKey, NewPipelineCallback&& cb,
+                                       const PipelineTraceIdentity& identity,
+                                       PipelinePriority priority = PipelinePriority::Normal,
+@@ -671,6 +706,10 @@ static PipelineRef find_pipeline_impl(PipelineRef runtimeKey, NewPipelineCallbac
+ 
+   const bool blocking = priority == PipelinePriority::Blocking;
+   const bool drawn = blocking || priority == PipelinePriority::Demand;
++  if (drawn && ready_pipeline_cache_hit(runtimeKey)) {
++    g_demandHits.fetch_add(1, std::memory_order_relaxed);
++    return runtimeKey;
++  }
+   bool notifyWorker = false;
+   bool pipelineReady = false;
+   bool createdPipeline = false;
+@@ -687,7 +726,7 @@ static PipelineRef find_pipeline_impl(PipelineRef runtimeKey, NewPipelineCallbac
+     previouslyPending = g_pendingPipelines.contains(runtimeKey);
+     if (drawn) {
+       if (pipelineIt != g_pipelines.end()) {
+-        ++g_demandHits;
++        g_demandHits.fetch_add(1, std::memory_order_relaxed);
+       } else {
+         ++g_demandMisses;
+         // One report per compile, whichever draw asked first.
+@@ -784,18 +823,36 @@ static PipelineRef find_pipeline_impl(PipelineRef runtimeKey, NewPipelineCallbac
+   if (blocking && !pipelineReady) {
+     std::unique_lock lock{g_pipelineMutex};
+     g_pipelineReadyCv.wait(lock, [=] { return g_pipelines.contains(runtimeKey) || g_pipelineThreadEnd; });
++    pipelineReady = g_pipelines.contains(runtimeKey);
++  }
++  if (pipelineReady && drawn) {
++    ready_pipeline_cache_store(runtimeKey);
+   }
+   return runtimeKey;
+ }
+ 
++static PipelineRef resolve_pipeline_with_keys(ShaderType type, HashType configKey, PipelineRef runtimeKey,
++                                              const gx::PipelineConfig& config, const RenderTargetLayout& layout,
++                                              PipelinePriority priority, const DemandRequest* demand = nullptr) {
++  return find_pipeline_impl(
++      runtimeKey, [config, layout] { return create_pipeline(config, layout); },
++      {type, configKey, config.version, layout.key}, priority,
++      [config, layout](auto done) { create_pipeline_async(config, layout, std::move(done)); }, demand);
++}
++
+ static PipelineRef resolve_pipeline(ShaderType type, const gx::PipelineConfig& config, const RenderTargetLayout& layout,
+                                     PipelinePriority priority, const DemandRequest* demand = nullptr) {
+   const auto configKey = xxh3_hash(config, static_cast<HashType>(type));
+   const auto runtimeKey = xxh3_hash(layout.key, configKey);
++  return resolve_pipeline_with_keys(type, configKey, runtimeKey, config, layout, priority, demand);
++}
++
++static PipelineRef resolve_pipeline_with_keys(ShaderType type, HashType configKey, PipelineRef runtimeKey,
++                                              const clear::PipelineConfig& config, const RenderTargetLayout& layout,
++                                              PipelinePriority priority, const DemandRequest* demand = nullptr) {
+   return find_pipeline_impl(
+-      runtimeKey, [config, layout] { return create_pipeline(config, layout); },
+-      {type, configKey, config.version, layout.key}, priority,
+-      [config, layout](auto done) { create_pipeline_async(config, layout, std::move(done)); }, demand);
++      runtimeKey, [config, layout] { return CompiledPipeline{.main = create_pipeline(config, layout)}; },
++      {type, configKey, config.version, layout.key}, priority, {}, demand);
+ }
+ 
+ static PipelineRef resolve_pipeline(ShaderType type, const clear::PipelineConfig& config,
+@@ -803,9 +860,7 @@ static PipelineRef resolve_pipeline(ShaderType type, const clear::PipelineConfig
+                                     const DemandRequest* demand = nullptr) {
+   const auto configKey = xxh3_hash(config, static_cast<HashType>(type));
+   const auto runtimeKey = xxh3_hash(layout.key, configKey);
+-  return find_pipeline_impl(
+-      runtimeKey, [config, layout] { return CompiledPipeline{.main = create_pipeline(config, layout)}; },
+-      {type, configKey, config.version, layout.key}, priority, {}, demand);
++  return resolve_pipeline_with_keys(type, configKey, runtimeKey, config, layout, priority, demand);
+ }
+ 
+ #ifdef AURORA_ENABLE_RMLUI
+@@ -1444,28 +1499,40 @@ void set_pipeline_demand_miss_callback(AuroraPipelineDemandMissCallback callback
+ }
+ 
+ PipelineRef find_pipeline(const clear::PipelineConfig& config, const RenderTargetLayout& layout) {
+-  const auto frame = current_frame();
+   const auto configKey = xxh3_hash(config, static_cast<HashType>(ShaderType::Clear));
+-  const bool learned = remember_pipeline_config(ShaderType::Clear, config, frame, true);
++  const auto runtimeKey = xxh3_hash(layout.key, configKey);
++  if (ready_pipeline_cache_hit(runtimeKey)) {
++    g_demandHits.fetch_add(1, std::memory_order_relaxed);
++    return runtimeKey;
++  }
++  const auto frame = current_frame();
++  const bool learned = remember_pipeline_config_with_key(ShaderType::Clear, configKey, config, frame, true);
+   observe_pipeline_config(ShaderType::Clear, configKey);
+   // A hardware draw/clear must execute at this FIFO position. An unfinished
+   // native pipeline is a compilation wait, never permission to drop the draw:
+   // the compile starts now and the encoder waits for it (get_pipeline).
+   const DemandRequest request{ShaderType::Clear, config.version, configKey, &config, sizeof(config), frame, learned};
+-  return resolve_pipeline(ShaderType::Clear, config, layout, PipelinePriority::Demand, &request);
++  return resolve_pipeline_with_keys(ShaderType::Clear, configKey, runtimeKey, config, layout, PipelinePriority::Demand,
++                                    &request);
+ }
+ 
+ PipelineRef find_pipeline(const gx::PipelineConfig& config, const RenderTargetLayout& layout) {
+-  const auto frame = current_frame();
+   const auto configKey = xxh3_hash(config, static_cast<HashType>(ShaderType::GX));
+-  const bool learned = remember_pipeline_config(ShaderType::GX, config, frame, true);
++  const auto runtimeKey = xxh3_hash(layout.key, configKey);
++  if (ready_pipeline_cache_hit(runtimeKey)) {
++    g_demandHits.fetch_add(1, std::memory_order_relaxed);
++    return runtimeKey;
++  }
++  const auto frame = current_frame();
++  const bool learned = remember_pipeline_config_with_key(ShaderType::GX, configKey, config, frame, true);
+   observe_pipeline_config(ShaderType::GX, configKey);
+   // A hardware draw/clear must execute at this FIFO position. An unfinished
+   // native pipeline is a compilation wait, never permission to drop the draw:
+   // the compile starts now and the encoder waits for it (get_pipeline), so
+   // pipelines several draws miss in one frame compile in parallel.
+   const DemandRequest request{ShaderType::GX, config.version, configKey, &config, sizeof(config), frame, learned};
+-  return resolve_pipeline(ShaderType::GX, config, layout, PipelinePriority::Demand, &request);
++  return resolve_pipeline_with_keys(ShaderType::GX, configKey, runtimeKey, config, layout, PipelinePriority::Demand,
++                                    &request);
+ }
+ 
+ #ifdef AURORA_ENABLE_RMLUI
+@@ -1585,6 +1652,7 @@ bool begin_pipeline_generation() {
+     g_pipelineGenerationOpen = true;
+     g_scopeCensusOpen = false;
+     generation = ++g_pipelineGeneration;
++    g_readyCacheEpoch.fetch_add(1, std::memory_order_release);
+   }
+   pipeline_trace("event=generation-reset generation={} frame={} previous_configs={}",
+                  generation, current_frame(), previousConfigs);
+@@ -1711,6 +1779,7 @@ static bool seal_pipeline_generation_impl(std::optional<uint64_t> resourceScope)
+       g_scopeCensusOpen = false;
+       g_pipelineGenerationOpen = false;
+       g_pipelineCacheScheduling = false;
++      g_readyCacheEpoch.fetch_add(1, std::memory_order_release);
+     }
+     try { if (g_pipelineTraceEnabled) {
+       std::string scopeText;
+@@ -1756,7 +1825,7 @@ AuroraPipelineWarmupStatus pipeline_warmup_status() {
+       .pendingPipelines = g_pendingPipelines.size(),
+       .compilingPipelines = g_activePipelineCompilations + static_cast<uint64_t>(g_gpuCachePruning),
+       .failedPipelines = g_failedPipelines,
+-      .demandHits = g_demandHits,
++      .demandHits = g_demandHits.load(std::memory_order_relaxed),
+       .demandMisses = g_demandMisses,
+       .demandWaitNanoseconds = g_demandWaitNanoseconds,
+       .ready = g_pipelineCacheInitialized && !g_scopeCensusOpen && !g_pipelineDiscoveryOpen && !g_pipelineCacheScheduling && g_pendingPipelines.empty() &&
+@@ -1777,6 +1846,7 @@ void initialize_pipeline_cache() {
+     g_pipelineGeneration = 0;
+     // Startup is generation zero: initial resource hooks have no reset call.
+     g_pipelineGenerationOpen = g_config.automaticPipelinePreparation;
++    g_readyCacheEpoch.fetch_add(1, std::memory_order_release);
+     g_scopeCensusOpen = false;
+     g_pipelineScope.reset();
+     g_pipelineResourceScope.reset();
+@@ -1787,7 +1857,8 @@ void initialize_pipeline_cache() {
+     g_gpuCachePruning = false;
+     g_activePipelineCompilations = 0;
+     g_failedPipelines = 0;
+-    g_demandHits = g_demandMisses = g_demandWaitNanoseconds = 0;
++    g_demandHits.store(0, std::memory_order_relaxed);
++    g_demandMisses = g_demandWaitNanoseconds = 0;
+     g_demandReports.clear();
+   }
+ 
+@@ -1849,9 +1920,11 @@ void shutdown_pipeline_cache() {
+     g_gpuCachePruning = false;
+     g_activePipelineCompilations = 0;
+     g_failedPipelines = 0;
+-    g_demandHits = g_demandMisses = g_demandWaitNanoseconds = 0;
++    g_demandHits.store(0, std::memory_order_relaxed);
++    g_demandMisses = g_demandWaitNanoseconds = 0;
+     g_demandReports.clear();
+     g_pipelines.clear();
++    g_readyCacheEpoch.fetch_add(1, std::memory_order_release);
+     g_knownPipelines.clear();
+     g_activePipelineConfigs.clear();
+     g_scopeGeneratedConfigs.clear();
+diff --git a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
+index 3fa6676..d46ae5a 100644
+--- a/lib/gfx/recording.cpp
++++ b/lib/gfx/recording.cpp
+@@ -279,18 +279,13 @@ void seal_pass(FramePacket& frame, uint32_t passIndex) {
+ }
+ 
+ Range push(ByteBuffer& target, const uint8_t* data, size_t length, size_t alignment) {
+-  if (alignment != 0) {
+-    const size_t begin = target.size();
+-    const size_t alignedBegin = AURORA_ALIGN(begin, alignment);
+-    if (alignedBegin > begin) {
+-      target.append_zeroes(alignedBegin - begin);
+-    }
+-  }
+-  const auto begin = target.size();
++  const size_t begin = target.size();
++  const size_t alignedBegin = alignment != 0 ? AURORA_ALIGN(begin, alignment) : begin;
++  uint8_t* dst = target.append_aligned_raw(alignment, length);
+   if (length > 0) {
+-    target.append(data, length);
++    memcpy(dst, data, length);
+   }
+-  return {static_cast<uint32_t>(begin), static_cast<uint32_t>(length)};
++  return {static_cast<uint32_t>(alignedBegin), static_cast<uint32_t>(length)};
+ }
+ 
+ Range map(ByteBuffer& target, size_t length, size_t alignment) {
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+index af96f3f..604e42a 100644
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -871,6 +871,14 @@ void handle_aurora(ByteReader& reader) noexcept {
+       array.size = arraySize;
+       array.le = le;
+       array.cachedRange = {};
++      const u32 maskIdx = subCmd - GX_AURORA_LOAD_ARRAYBASE;
++      if (maskIdx < MaxIndexAttr) {
++        if (le) {
++          g_gxState.arrayLeMask |= 1u << maskIdx;
++        } else {
++          g_gxState.arrayLeMask &= ~(1u << maskIdx);
++        }
++      }
+       g_gxState.dirty |= DirtyImmediates;
+     }
+   } else if (subCmd == GX_AURORA_LOAD_TEXOBJ) {
+diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
+index 1a07adf..d488eff 100644
+--- a/lib/gx/gx.cpp
++++ b/lib/gx/gx.cpp
+@@ -597,18 +597,19 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+ }
+ 
+ u32 draw_flags(const GXState& state) noexcept {
+-  u32 flags = 0;
+-  for (u32 i = 0; i < MaxIndexAttr; ++i) {
+-    if (state.arrays[GX_VA_POS + i].le) {
+-      flags |= 1u << i;
+-    }
++  u32 flags = state.arrayLeMask;
++  const u32 fogType = state.fog.type;
++  if (fogType == GX_FOG_NONE) {
++    return flags;
+   }
+   // AURORA_DEBUG_NO_FOG=1 renders without fog (platform comparison only).
+   static const bool noFog = [] {
+     const char* value = std::getenv("AURORA_DEBUG_NO_FOG");
+     return value && *value && *value != '0';
+   }();
+-  const u32 fogType = noFog ? GX_FOG_NONE : state.fog.type;
++  if (noFog) {
++    return flags;
++  }
+   switch (fogType) {
+     DEFAULT_FATAL("invalid fog type {}", fogType);
+   case GX_FOG_NONE:
+diff --git a/lib/gx/gx.hpp b/lib/gx/gx.hpp
+index 833058a..b2a8a5e 100644
+--- a/lib/gx/gx.hpp
++++ b/lib/gx/gx.hpp
+@@ -384,6 +384,7 @@ struct GXState {
+   std::array<IndStage, MaxIndStages> indStages;
+   std::array<IndTexMtxInfo, MaxIndTexMtxs> indTexMtxs;
+   std::array<AttrArray, MaxVtxAttr> arrays;
++  u32 arrayLeMask = 0;
+   bool depthCompare = true;
+   bool depthUpdate = true;
+   bool colorUpdate = true;
+diff --git a/lib/gx/pipeline_collection.cpp b/lib/gx/pipeline_collection.cpp
+index 5a7e908..a1ef828 100644
+--- a/lib/gx/pipeline_collection.cpp
++++ b/lib/gx/pipeline_collection.cpp
+@@ -74,11 +74,16 @@ public:
+ void decode_extension(Reader& reader) {
+   const auto command = reader.read<u16>();
+   if (command >= GX_AURORA_LOAD_ARRAYBASE && command <= (GX_AURORA_LOAD_ARRAYBASE | 15)) {
+-    auto& array = g_gxState.arrays[command - GX_AURORA_LOAD_ARRAYBASE + GX_VA_POS];
++    const u32 maskIdx = command - GX_AURORA_LOAD_ARRAYBASE;
++    auto& array = g_gxState.arrays[maskIdx + GX_VA_POS];
+     array.data = reinterpret_cast<void*>(reader.read<u64>());
+     array.size = reader.read<u32>();
+     array.le = reader.read<u8>() == 1;
+     array.cachedRange = {};
++    if (maskIdx < MaxIndexAttr) {
++      if (array.le) g_gxState.arrayLeMask |= 1u << maskIdx;
++      else g_gxState.arrayLeMask &= ~(1u << maskIdx);
++    }
+   } else if (command == GX2_SET_POLYGON_OFFSET) {
+     g_gxState.frontOffset = reader.read<f32>();
+     g_gxState.frontScale = reader.read<f32>();
+diff --git a/lib/internal.hpp b/lib/internal.hpp
+index d1adb6c..179d187 100644
+--- a/lib/internal.hpp
++++ b/lib/internal.hpp
+@@ -297,8 +297,23 @@ public:
+   }
+ 
+   void append_zeroes(size_t size) {
+-    resize(m_length + size, true);
+-    m_length += size;
++    resize(m_length + size, false);
++    if (size > 0) {
++      memset(m_data + m_length, 0, size);
++      m_length += size;
++    }
++  }
++
++  uint8_t* append_aligned_raw(size_t alignment, size_t size) {
++    const size_t begin = m_length;
++    const size_t alignedBegin = alignment != 0 ? ((begin + alignment - 1) & ~(alignment - 1)) : begin;
++    const size_t end = alignedBegin + size;
++    resize(end, false);
++    if (alignedBegin > begin) {
++      memset(m_data + begin, 0, alignedBegin - begin);
++    }
++    m_length = end;
++    return m_data + alignedBegin;
+   }
+ 
+   void release() {

@@ -1,3 +1,10 @@
 0001-draw-to-the-switch-window.patch
 0002-run-imgui-without-sdl-on-the-switch.patch
 0003-give-the-pipeline-threads-their-own-cores.patch
+0004-optimize-fifo-push-pipeline-lookup-and-draw-flags.patch
+0005-optimize-fifo-index-gen-and-bp-fastpath.patch
+0006-optimize-scanout-signal-and-scaled-sampler.patch
+0007-optimize-fifo-wake-and-displist.patch
+0008-optimize-fifo-storage-dedup.patch
+0009-optimize-fifo-coplanar-and-padding.patch
+0010-optimize-ostime-call-once.patch

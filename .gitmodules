@@ -62,10 +62,6 @@
 	path = extern/corrosion
 	url = https://github.com/corrosion-rs/corrosion.git
 	shallow = true
-[submodule "extern/mesa-switch"]
-	path = extern/mesa-switch
-	url = https://github.com/danfromtico/mesa-switch.git
-	shallow = true
 [submodule "extern/sdl3on2"]
 	path = extern/sdl3on2
 	url = https://github.com/new-coke/sdl3on2.git
@@ -73,4 +69,12 @@
 [submodule "extern/libusb"]
 	path = extern/libusb
 	url = https://github.com/libusb/libusb.git
+	shallow = true
+[submodule "extern/spirv-cross"]
+	path = extern/spirv-cross
+	url = https://github.com/KhronosGroup/SPIRV-Cross.git
+	shallow = true
+[submodule "extern/uam"]
+	path = extern/uam
+	url = https://github.com/devkitPro/uam.git
 	shallow = true

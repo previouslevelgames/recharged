@@ -1,0 +1,90 @@
+From: mscharged-port
+Subject: Switch: throttle impostor crowd updates in performance mode
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+diff --git a/src/Game/Camera/CameraMan.cpp b/src/Game/Camera/CameraMan.cpp
+index c054003..190cd9e 100644
+--- a/src/Game/Camera/CameraMan.cpp
++++ b/src/Game/Camera/CameraMan.cpp
+@@ -23,6 +23,11 @@
+ #include "NL/nlFile.h"
+ #include "NL/nlMemory.h"
+ #include "NL/nlSlotPool.h"
++#if defined(MSCHARGED_TWEAKS)
++#include "mscharged_tweaks.h"
++class cGame;
++extern cGame* g_pGame;
++#endif
+ 
+ #include <string.h>
+ #include "NL/nlPrint.h"
+@@ -433,6 +438,10 @@ void cCameraManager::Update(float fDeltaT)
+         ImpostorManager* impostorManager = ImpostorManager::GetInstance();
+         impostorManager->mUpdateClusters = cameraType != eCameraType_Gameplay;
+         int updatePeriod = cameraType == eCameraType_Gameplay ? 2 : 1;
++#if defined(MSCHARGED_TWEAKS)
++        if (mscharged_tweak_performance_mode() && g_pGame != nullptr)
++            updatePeriod = 4;
++#endif
+         ImpostorManager::GetInstance()->SetUpdatePeriod(updatePeriod);
+     }
+     g_LastCameraType = cameraType;
+diff --git a/src/Game/Render/CrowdImpostorManager.cpp b/src/Game/Render/CrowdImpostorManager.cpp
+index c7f958c..4b72392 100644
+--- a/src/Game/Render/CrowdImpostorManager.cpp
++++ b/src/Game/Render/CrowdImpostorManager.cpp
+@@ -14,6 +14,9 @@
+ #include "NL/nlDLListContainer.h"
+ #include "NL/nlMemory.h"
+ #include "NL/platvmath.h"
++#if defined(MSCHARGED_TWEAKS)
++#include "mscharged_tweaks.h"
++#endif
+ 
+ static TweakValueFloat sfDistanceBetweenCrowdRows(
+     "sfDistanceBetweenCrowdRows", "/Render/Crowd/Layout", 0.75f);
+@@ -142,9 +145,22 @@ void CrowdImpostorManager::GenerateCrowd(int reload)
+         CrowdPointCallback callback(object);
+         callback.mLayout = GetCrowdImpostorManager()->AllocateLayout();
+         callback.mLayout->mObject = object;
++#if defined(MSCHARGED_TWEAKS)
++        float rowSpacing = sfDistanceBetweenCrowdRows;
++        float memberSpacing = sfDistanceBetweenCrowdMembers;
++        if (mscharged_tweak_performance_mode())
++        {
++            rowSpacing *= 1.42f;
++            memberSpacing *= 1.48f;
++        }
++        sNumGeneratedCrowdPoints += object->PlacePoints(&callback,
++            rowSpacing,
++            memberSpacing);
++#else
+         sNumGeneratedCrowdPoints += object->PlacePoints(&callback,
+             sfDistanceBetweenCrowdRows,
+             sfDistanceBetweenCrowdMembers);
++#endif
+         objectIt.Step();
+     }
+ }
+diff --git a/src/Game/Render/CrowdImpostors.cpp b/src/Game/Render/CrowdImpostors.cpp
+index 50cf6da..f07369e 100644
+--- a/src/Game/Render/CrowdImpostors.cpp
++++ b/src/Game/Render/CrowdImpostors.cpp
+@@ -400,13 +400,11 @@ void InitializeCrowdImpostors(bool alternateView)
+     UpdateImpostorLighting();
+     ImpostorManager::GetInstance()->StaggerAnimations();
+ #if defined(MSCHARGED_TWEAKS)
+-    // Performance mode: no crowd. GenerateCrowd switched the impostors on; off,
+-    // the render task skips the whole crowd pass (positions, visibility, sprite
+-    // and cluster captures, billboards). Its animations still update, so the
+-    // pose blenders of each excitement change are freed as in the original.
+-    // The front end switches the impostors on again for its characters.
++    // Optimized crowd in Performance Mode: keep impostors enabled with slightly
++    // larger billboards to compensate for sparser seating (~47% density) and
++    // reduced sprite capture rate.
+     if (mscharged_tweak_performance_mode())
+-        ImpostorManager::GetInstance()->SetEnabled(false);
++        ImpostorManager::GetInstance()->SetImpostorSizeScale(1.15f);
+ #endif
+ }
+ 

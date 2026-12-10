@@ -1,0 +1,39 @@
+Subject: Switch: skip empty crowd sprite captures in ImpostorCharacter::UpdateSprites
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+Only resume capture on an impostor sprite when it actually has visible
+render slots (or belongs to a cluster); otherwise suspend capture so
+GLView does not trigger an empty EFB copy_tex pass split.
+
+diff --git a/src/Game/Render/ImpostorCharacter.cpp b/src/Game/Render/ImpostorCharacter.cpp
+index 7629a79..7e95b25 100644
+--- a/src/Game/Render/ImpostorCharacter.cpp
++++ b/src/Game/Render/ImpostorCharacter.cpp
+@@ -244,6 +244,19 @@ void ImpostorCharacter::UpdateSprites(int period, int slot)
+     while (entry != 0)
+     {
+         ImpostorSprite* sprite = entry->entry;
++#if defined(MSCHARGED_TWEAKS)
++        if (sprite->mID % period == slot && (sprite->mNumRenderSlots > 0 || mIsCluster != 0))
++        {
++            sprite->ResumeCapture();
++            if (lastTexture != sprite->mTextureIndex)
++            {
++                EvaluatePose(sprite->mTextureIndex);
++                lastTexture = sprite->mTextureIndex;
++            }
++            Render(sprite->mView,
++                sprite->mTextureIndex);
++        }
++#else
+         if (sprite->mID % period == slot)
+         {
+             sprite->ResumeCapture();
+@@ -258,6 +271,7 @@ void ImpostorCharacter::UpdateSprites(int period, int slot)
+                     sprite->mTextureIndex);
+             }
+         }
++#endif
+         else
+         {
+             sprite->SuspendCapture();

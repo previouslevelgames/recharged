@@ -589,7 +589,11 @@ void mscharged_tweak_view_middle_span(int horizontal, int move_position, int* po
 
 bool mscharged_tweak_performance_match(void)
 {
+#if defined(__SWITCH__)
+    return sPerformanceMode;
+#else
     return sPerformanceMode && g_pGame != nullptr;
+#endif
 }
 
 bool mscharged_tweak_take_title_press(void)
