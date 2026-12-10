@@ -512,7 +512,11 @@ std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
         set_opponent_ = match_->opponent.name;
         set_opponent_avatar_ = match_->opponent.avatar_url;
         set_opponent_mii_ = match_->opponent.mii_data;
-        set_leader_ = match_->Partner() ? match_->team.partner.name : std::string();
+        set_leader_ = match_->Partner()       ? match_->team.partner.name
+                    : match_->CoopPartner() ? match_->opponent.name
+                                            : std::string();
+        set_coop_ = !match_->coop ? 0 : match_->CoopPartner() ? 2 : 1;
+        set_cpu_skill_ = match_->rules.skill;
         set_own_standing_ = match_->you_mariostrikers;
         set_opponent_standing_ = match_->opponent.mariostrikers;
         set_own_country_ = match_->you_country;
@@ -562,7 +566,11 @@ std::optional<CompetitiveHost::SetEnd> CompetitiveHost::TakeSetEnd()
             set_opponent_ = match_->opponent.name;
             set_opponent_avatar_ = match_->opponent.avatar_url;
             set_opponent_mii_ = match_->opponent.mii_data;
-            set_leader_ = match_->Partner() ? match_->team.partner.name : std::string();
+            set_leader_ = match_->Partner()       ? match_->team.partner.name
+                        : match_->CoopPartner() ? match_->opponent.name
+                                                : std::string();
+            set_coop_ = !match_->coop ? 0 : match_->CoopPartner() ? 2 : 1;
+            set_cpu_skill_ = match_->rules.skill;
             set_games_ = match_->rules.games;
             set_first_pick_ = match_->tournament.id ? std::string() : match_->first_pick;
             set_stadium_ = match_->rules.stadium;
@@ -570,8 +578,13 @@ std::optional<CompetitiveHost::SetEnd> CompetitiveHost::TakeSetEnd()
         }
         end.match = set_;
         end.rules = set_rules_;
-        // The rematch is the other player's turn.
-        end.rematch_turn = set_first_pick_ == "opponent" ? 1 : set_first_pick_ == "you" ? 0 : -1;
+        // The rematch is the other player's turn; a co-op set's its leader's.
+        end.rematch_turn = set_coop_ == 1           ? 1
+                         : set_first_pick_ == "opponent" ? 1
+                         : set_first_pick_ == "you"      ? 0
+                                                         : -1;
+        end.coop = set_coop_ != 0;
+        end.cpu_skill = set_coop_ ? set_cpu_skill_ : std::string();
         end.stadium = set_stadium_;
         end.opponent = set_opponent_;
         end.opponent_avatar = set_opponent_avatar_;
@@ -593,7 +606,11 @@ std::optional<CompetitiveHost::SetEnd> CompetitiveHost::TakeSetEnd()
                                                    : called_off_how_;
         end.popup = set_popup_;
         // Ready to play! again only for a set the server keeps open.
-        end.leader = set_ == partner_set_ ? set_leader_ : std::string();
+        // A co-op set's partner: its leader asks for the rematch of a set
+        // with a result; a stopped one waits for each player's Ready to play!.
+        const bool result = end.how == SetEnd::How::Over || end.how == SetEnd::How::Forfeited
+                         || end.how == SetEnd::How::OpponentForfeited;
+        end.leader = set_ == partner_set_ || (set_coop_ == 2 && result) ? set_leader_ : std::string();
         end.can_play_again = match_ && match_->id == set_ && match_->stage == "open" && end.leader.empty();
         why = end.how == SetEnd::How::Over         ? "the series is over"
             : end.how == SetEnd::How::NoResult     ? "the match ended without a game played"
@@ -607,6 +624,7 @@ std::optional<CompetitiveHost::SetEnd> CompetitiveHost::TakeSetEnd()
                                                    : "the set was called off";
         // No set's game any more: challenges reach the card again.
         set_ = 0;
+        set_coop_ = 0;
         set_stage_ = CHARGED_SET_NONE;
         set_popup_ = -1;
         set_called_off_ = set_unready_ = false;
@@ -625,6 +643,8 @@ bool CompetitiveHost::Forfeit()
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!set_ || series_done_ || series_match_ != set_ || forfeit_ == set_) return false;
+        // A co-op set has nobody to give it to: leaving breaks the match off.
+        if (match_ && match_->id == set_ && match_->coop) return false;
         forfeit_ = set_;
         forfeit_games_ = series_;
         forfeit_answered_ = false;
@@ -1298,16 +1318,28 @@ void CompetitiveHost::Work(ProfileService& api)
         std::optional<std::string> notice;
         try
         {
-            sent = challenge->rule_set > 0
-                ? api.ChallengePlayer(challenge->player, challenge->rule_set, challenge->discord_friend)
-                : api.ChallengePlayer(challenge->player, challenge->rules, challenge->name, challenge->discord_friend);
-            Said("challenged " + challenge->opponent + " in the game (match " + std::to_string(sent->id) + ")");
+            if (challenge->coop)
+            {
+                sent = api.Coop(challenge->rule_set, challenge->rules, challenge->name);
+                Said("co-op with " + challenge->opponent + " against the CPU in the game (match "
+                     + std::to_string(sent->id) + ")");
+            }
+            else
+            {
+                sent = challenge->rule_set > 0
+                    ? api.ChallengePlayer(challenge->player, challenge->rule_set, challenge->discord_friend)
+                    : api.ChallengePlayer(challenge->player, challenge->rules, challenge->name,
+                                          challenge->discord_friend);
+                Said("challenged " + challenge->opponent + " in the game (match " + std::to_string(sent->id) + ")");
+            }
         }
         catch (const ProfileError& e)
         {
             if (e.Cancelled()) throw;
-            Said("the challenge to " + challenge->opponent + " was not taken: " + e.what());
+            Said(std::string(challenge->coop ? "the co-op set with " : "the challenge to ") + challenge->opponent
+                 + " was not taken: " + e.what());
             notice = e.Status() == 0 ? texts::T("menus.messages.server_no_answer")
+                   : challenge->coop ? texts::T("menus.messages.coop_not_started", {{"error", e.what()}})
                                      : texts::T("menus.messages.your_challenge_not_sent",
                                                 {{"name", challenge->opponent}, {"error", e.what()}});
         }
@@ -1541,6 +1573,19 @@ void CompetitiveHost::Work(ProfileService& api)
                         Said("set " + std::to_string(current->id) + " of two parties on "
                              + std::to_string(current->team.games) + " computers, this player its "
                              + current->team.you);
+                }
+                else if (AddCoop(*rules, *current))
+                {
+                    bool said;
+                    {
+                        std::lock_guard<std::mutex> lock(mutex_);
+                        said = team_said_ == current->id;
+                        team_said_ = current->id;
+                    }
+                    if (!said)
+                        Said("set " + std::to_string(current->id) + " co-op with " + current->opponent.name
+                             + " against the CPU (" + current->rules.skill + "), this player "
+                             + (rules->leader ? "leading" : "the partner"));
                 }
             }
             else Said(error);

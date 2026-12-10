@@ -100,6 +100,10 @@ public:
         // (no rematch, Ready to play! or call-off from this game); empty: the
         // player's own set.
         std::string leader;
+        // A co-op set against the CPU (`opponent` the party's partner) and
+        // the CPU's skill (MatchRules::skill).
+        bool coop = false;
+        std::string cpu_skill;
         // A rematch's turn (servers from 1.3.3): 1 the player's, who picks
         // its stadium (from `stadium`, the set's) and drafts first; 0 the
         // opponent's; -1 without turns.
@@ -127,6 +131,9 @@ public:
         std::string name;
         bool discord_friend = false;
         std::string opponent;
+        // A co-op set against the CPU with the party's partner (`opponent`
+        // their name; `player` unused): it goes at once.
+        bool coop = false;
     };
     void Challenge(ChallengeRequest request);
     // The player's search for a random opponent (UNRANKED MATCH): it
@@ -435,6 +442,10 @@ private:
     std::string set_opponent_;
     std::string set_opponent_avatar_, set_opponent_mii_;
     std::string set_leader_; // a partner's set: their leader's name
+    // A co-op set against the CPU: 1 this player leads it, 2 they are its
+    // partner (whose leader asks for the rematch), 0 none; the CPU's skill.
+    int set_coop_ = 0;
+    std::string set_cpu_skill_;
     MarioStrikersStanding set_own_standing_, set_opponent_standing_;
     std::string set_own_country_, set_opponent_country_;
     int set_games_ = 0;

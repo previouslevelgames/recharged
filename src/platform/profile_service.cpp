@@ -313,6 +313,8 @@ ProfileMatch ParseMatch(const JsonValue& value)
     match.first_pick = value["first_pick"].Text();
     match.random = value["random"].Bool();
     match.forfeited_by = value["forfeited_by"].Text();
+    match.coop = value["coop"].Bool();
+    match.coop_result = value["coop_result"].Text();
     if (const auto& team = value["team"]; team.IsObject())
     {
         match.team.you = team["you"].Text();
@@ -911,6 +913,23 @@ ProfileMatch ProfileService::ChallengePlayer(std::int64_t opponent_id, std::int6
 {
     std::string body = "{\"opponent_id\":" + Integer(opponent_id) + ",\"rule_set\":" + Integer(rule_set);
     if (discord_friend) body += ",\"discord_friend\":true";
+    body += "}";
+    return ParseMatch(Call("POST", "/api/v1/matches", &body).body);
+}
+
+ProfileMatch ProfileService::Coop(std::int64_t rule_set, const MatchRules& rules, const std::string& name)
+{
+    std::string body = "{\"coop\":true";
+    if (rule_set > 0) body += ",\"rule_set\":" + Integer(rule_set);
+    else
+    {
+        body += ",\"rules\":" + RulesJson(rules);
+        if (!name.empty())
+        {
+            body += ",\"name\":";
+            AppendJsonString(body, name);
+        }
+    }
     body += "}";
     return ParseMatch(Call("POST", "/api/v1/matches", &body).body);
 }

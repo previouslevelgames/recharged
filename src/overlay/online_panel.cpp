@@ -1,5 +1,7 @@
 #include "overlay/online_panel.h"
 
+#include "platform/competitive_rules.h"
+
 #include <algorithm>
 
 namespace mscharged::overlay
@@ -14,6 +16,13 @@ void StartOnlinePanelSetup(OnlinePanelState& state, const OnlinePanelModel& mode
     state.setup_for = key;
     state.preset = ChosenOnlinePanelPreset(model);
     state.rules = model.presets.empty() ? platform::MatchRules{} : model.presets[std::size_t(state.preset)].rules;
+    // A co-op set's CPU plays Rookie to Legend: the rules' own skill when one.
+    if (key == kOnlinePanelCoopKey)
+    {
+        bool known = false;
+        for (const auto& choice : platform::CpuSkillChoices()) known = known || state.rules.skill == choice.key;
+        if (!known) state.rules.skill = "professional";
+    }
 }
 
 bool OnlinePanelSearchRunning(const OnlinePanelModel& model, OnlinePanelState& state, double now)

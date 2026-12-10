@@ -1626,6 +1626,65 @@ void TeamSets()
 #endif
 }
 
+// A co-op set against the CPU (servers from 1.3.31): the two players of a
+// party on one team; its leader drafts. Asked by a rule set or by rules.
+void CoopSets()
+{
+    ProfileMatch plain;
+    ChargedCompetitiveRules module{};
+    CHECK(!AddCoop(module, plain) && module.coop == 0);
+#ifndef _WIN32
+    if (!HttpUnavailable().empty()) return;
+    const std::string set =
+        R"({"id":31,"state":"accepted","side":"challenged","coop":true,"opponent":{"id":3,"name":"Peach",)"
+        R"("wfc":[{"profile_id":1000000003,"game":"R4QE"}]},"rule_set":"Competitive","rules":{"tweaks":[],)"
+        R"("skill":"legend","limit":"time","time":180,"goals":5,"games":3,"stadium":"random"},)"
+        R"("rules_hash":"h","stage":"go"})";
+    const std::string ended =
+        R"({"id":31,"state":"finished","side":"challenger","coop":true,"coop_result":"cpu","winner":"opponent",)"
+        R"("opponent":{"id":3,"name":"Peach"},"rules":{"tweaks":[],"skill":"legend","limit":"time","time":180,)"
+        R"("goals":5,"games":3,"stadium":"random"},"rules_hash":"h","stage":"over"})";
+    MatchRules rules;
+    rules.skill = "superstar";
+    rules.limit = "goals";
+    rules.time = 180;
+    rules.goals = 5;
+    rules.games = 1;
+    rules.stadium = "the_palace";
+    const std::vector<Exchange> exchanges{
+        {"GET /api/v1/matches/current", 200, R"({"match":)" + set + "}"},
+        {"POST /api/v1/matches", 200, ended},
+        {"POST /api/v1/matches", 200, ended},
+    };
+    std::vector<Sent> sent;
+    {
+        Server server(exchanges, sent);
+        ProfileService api(server.Url());
+        const auto current = api.CurrentMatch();
+        CHECK(current && current->coop && current->CoopPartner() && current->coop_result.empty());
+        if (current)
+        {
+            auto module_rules = ModuleRules(current->rules, current->opponent);
+            CHECK(module_rules && AddCoop(*module_rules, *current));
+            if (module_rules)
+                CHECK(module_rules->coop == 1 && module_rules->leader == 0 && module_rules->team_games == 0
+                      && module_rules->skill == 4);
+        }
+        const auto asked = api.Coop(7, rules, "Mine");
+        CHECK(asked.coop && !asked.CoopPartner() && asked.coop_result == "cpu");
+        api.Coop(0, rules, "Mine (changed)");
+    }
+    CHECK(sent.size() == 3);
+    if (sent.size() == 3)
+    {
+        CHECK(sent[1].body == R"({"coop":true,"rule_set":7})");
+        CHECK(sent[2].body.rfind(R"({"coop":true,"rules":{)", 0) == 0
+              && sent[2].body.find(R"("skill":"superstar")") != std::string::npos
+              && sent[2].body.find(R"x("name":"Mine (changed)")x") != std::string::npos);
+    }
+#endif
+}
+
 // The tournament the page shows, and the feed asking for it and acting on it.
 void TournamentFeedRounds()
 {
@@ -1766,6 +1825,7 @@ int main()
 #endif
     Turns();
     TeamSets();
+    CoopSets();
     TournamentFeedRounds();
     if (failures)
     {

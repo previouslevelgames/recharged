@@ -1214,6 +1214,7 @@ void TestParty()
     CHECK(model.party.known && model.party.members.size() == 1 && model.party.members[0].you);
     CHECK(!model.party.members[0].leader && model.party.can_guest && !model.party.two_vs_two);
     CHECK(model.party.start_blocked.empty() && model.party.you_lead);
+    CHECK(!model.party.coop && !model.party.can_coop);
     CHECK(mario && mario->can_party_invite && mario->party_blocked.empty());
     const auto* peach = Row(online, "Peach");
     CHECK(peach && !peach->can_party_invite && peach->party_blocked == "In a match");
@@ -1230,7 +1231,7 @@ void TestParty()
     model = MakeOnlinePanelModel(lists, std::nullopt, context);
     CHECK(model.party.members.size() == 2 && model.party.members[1].guest && model.party.full());
     CHECK(model.party.members[0].leader && model.party.two_vs_two && !model.party.can_guest);
-    CHECK(model.party.start_blocked.empty());
+    CHECK(model.party.start_blocked.empty() && !model.party.coop);
     mario = Row(Section(model, OnlinePanelSection::Id::Online), "Mario");
     CHECK(mario && !mario->can_party_invite && mario->party_blocked == "Not with a local player in your party");
     CHECK(mario && mario->can_challenge);
@@ -1239,6 +1240,7 @@ void TestParty()
     // An online partner the player leads: Mario in the party, the party full,
     // no P2; the player challenges others, not Mario.
     context.party->id = 5;
+    context.rule_sets = {platform::RuleSet{1, "Competitive", {}, "h", false}};
     context.party->members = {context.me, lists.friends[0]};
     model = MakeOnlinePanelModel(lists, std::nullopt, context);
     online = Section(model, OnlinePanelSection::Id::Online);
@@ -1255,12 +1257,21 @@ void TestParty()
     // at one computer.
     CHECK(model.party.start_blocked.empty() && !model.can_search);
     CHECK(model.search_blocked == "Not with a partner online yet");
+    // CO-OP VS CPU with Mario, the player's to start.
+    CHECK(model.party.coop && model.party.can_coop && model.party.coop_partner == "Mario");
+    CHECK(model.party.coop_blocked.empty());
+    // Mario offline: no co-op set until he is back.
+    context.party->members[1].online = false;
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    CHECK(model.party.coop && !model.party.can_coop && model.party.coop_blocked == "Mario is offline");
+    context.party->members[1] = lists.friends[0];
 
     // Mario leads: only he starts its matches.
     context.party->leader = 10;
     model = MakeOnlinePanelModel(lists, std::nullopt, context);
     CHECK(!model.party.you_lead && !model.party.members[0].leader && model.party.members[1].leader);
     CHECK(model.party.start_blocked == "The leader starts matches");
+    CHECK(model.party.coop && !model.party.can_coop && model.party.coop_blocked == "The leader starts matches");
     luigi = Row(Section(model, OnlinePanelSection::Id::Online), "Luigi");
     CHECK(luigi && !luigi->can_challenge && luigi->blocked == "The leader starts matches");
 

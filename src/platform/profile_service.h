@@ -559,8 +559,18 @@ struct ProfileMatch
         int games = 0;
     } team;
 
+    // A co-op set (servers from 1.3.31): the player and their party's partner
+    // on one team against the CPU at the rules' skill. `opponent` is the
+    // other player of the party, `side` "challenger" for its leader, who
+    // drafts and asks for the rematch.
+    bool coop = false;
+
     // A partner's view of their party's set: the leaders' business.
     bool Partner() const { return team.you == "partner"; }
+    // The partner's view of a co-op set: its leader asks for the rematch.
+    // How a co-op set ended: "players", "cpu" or "draw" (empty before).
+    std::string coop_result;
+    bool CoopPartner() const { return coop && side == "challenged"; }
 
     // Still to be played: challenged or accepted.
     bool Open() const { return state == "challenged" || state == "accepted"; }
@@ -872,6 +882,11 @@ public:
                                  bool discord_friend = false);
     // The same by the player's id, from the lobby's lists.
     ProfileMatch ChallengePlayer(std::int64_t opponent_id, std::int64_t rule_set, bool discord_friend = false);
+    // A co-op set against the CPU (servers from 1.3.31): the party's leader
+    // and its online partner on one team, by the server's rule set or by
+    // `rules` named `name` (rule_set 0); the rules' skill is the CPU's. It
+    // goes at once.
+    ProfileMatch Coop(std::int64_t rule_set, const MatchRules& rules, const std::string& name);
     // Tournaments (servers with them; 404 before): open for entries or
     // running, then the last that ended; one with its bracket; joining and
     // leaving (the page after); READY for the player's set, or taken back:

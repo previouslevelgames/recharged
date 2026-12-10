@@ -851,6 +851,7 @@
     "your_challenge_called_off": "Your challenge to {{name}} is called off",
     "your_challenge_match_started": "Your challenge to {{name}} is withdrawn: you started another match",
     "your_challenge_cancelled": "You withdrew your challenge to {{name}}",
+    "coop_not_started": "The co-op set didn't start: {{error}}",
     "your_challenge_not_sent": "Your challenge to {{name}} didn't go out: {{error}}",
     "search_cancelled": "You stopped the search for an opponent",
     "search_ended": "The search for an opponent stopped",
@@ -945,6 +946,24 @@
     "text": "Join the Mario Strikers Discord",
     "opening": "Opening the Mario Strikers Discord in your browser",
     "failed": "Your browser didn't open · the invite: {{link}}"
+  },
+  "coop": {
+    "plate": "CO-OP VS CPU",
+    "about": "Play a set together with your party partner against the CPU. You pick both teams and the CPU's skill.",
+    "title": "CO-OP VS CPU",
+    "kicker": "CO-OP VS CPU",
+    "with": "With {{name}}",
+    "card": "You and your partner on one team. You draft your team, then the CPU's.",
+    "start": "START CO-OP",
+    "cpu": "CPU",
+    "cpu_skill": "CPU skill",
+    "cpu_at": "CPU: {{skill}}",
+    "rules": "{{rules}}, CPU: {{skill}}",
+    "partner_offline": "{{name}} is offline",
+    "gone": "Your party has no partner any more.",
+    "set_title": "Co-op with {{name}}",
+    "against_cpu": "With {{name}} against the CPU",
+    "rematch_note": "A rematch starts the same set again at once, with {{name}}."
   },
   "party": {
     "title": "PARTY",

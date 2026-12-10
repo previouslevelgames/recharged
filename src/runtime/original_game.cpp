@@ -2691,6 +2691,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             std::string avatar; // the opponent's Discord picture (URL), or empty
             std::string mii;    // their Mii's record (base64), or empty
             bool random=false;  // a search for a random opponent asks the player
+            bool coop=false;    // a co-op set against the CPU (`opponent` the partner)
             bool hasScore=false;
             int won=0, lost=0, games=0;
             // Whose turn the set is, or its rematch would be: 1 the player's,
@@ -2838,6 +2839,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     cardPrompt.lost=end.lost;
                     cardPrompt.games=end.games;
                     cardPrompt.leader=end.leader;
+                    cardPrompt.coop=end.coop;
                 }
             }
             if(kind==CardKind::None)return;
@@ -4686,6 +4688,19 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         overlayNotice=texts::T("menus.notices.challenge_sent");
                     }
                 }
+                // A co-op set against the CPU with the party's partner: it
+                // goes at once (the game moves on to it like any set).
+                if(online.coop && !locked && competitive) {
+                    const auto& coop=*online.coop;
+                    mscharged::platform::CompetitiveHost::ChallengeRequest request;
+                    request.rule_set=coop.rule_set;
+                    request.rules=coop.rules;
+                    request.name=coop.name;
+                    request.opponent=coop.opponent;
+                    request.coop=true;
+                    competitive->Challenge(std::move(request));
+                    sent=true;
+                }
                 // Do not disturb stops a search first; a search makes the
                 // player available first (give and take).
                 if(online.stop_search) {
@@ -4801,6 +4816,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 prompt.primary=texts::T("menus.set_end.rematch");
                 prompt.secondary=texts::T("menus.set_end.not_now");
                 prompt.note=texts::T("menus.set_end.rematch_asks_note",{{"name",who}});
+                // Together against the CPU: the rematch goes at once.
+                if(cardPrompt.coop) {
+                    prompt.kicker=texts::T("menus.coop.kicker");
+                    prompt.note=texts::T("menus.coop.rematch_note",{{"name",who}});
+                }
                 break;
             case Kind::SetStopped:
                 prompt.kind=ov::OverlayPrompt::Kind::SetStopped;
