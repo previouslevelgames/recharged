@@ -130,9 +130,9 @@ class DependencySetupTests(unittest.TestCase):
     def test_switch_takes_its_own_sdl_and_no_nod(self):
         self.run_setup(switch=True, system="Linux", shallow=True)
         self.assertTrue(all(self.initialized(path) for path in SWITCH))
-        for path in ("extern/sdl3on2", "extern/mesa-switch", "extern/aurora"):
+        for path in ("extern/sdl3on2", "extern/spirv-cross", "extern/uam", "extern/aurora"):
             self.assert_leaf_pin(path)
-        for path in (*DAWN_COMMON, *DAWN_VULKAN):
+        for path in DAWN_COMMON:
             self.assert_leaf_pin("extern/dawn/" + path)
         self.assert_leaf_pin("extern/freetype/subprojects/dlg")
         for path in ("extern/nod", "extern/corrosion", "extern/sdl", "extern/qtbase"):

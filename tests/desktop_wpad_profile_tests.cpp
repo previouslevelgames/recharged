@@ -774,6 +774,20 @@ void ControllerFamilyCycle() {
               && GamepadFamilyOf(SDL_GAMEPAD_TYPE_GAMECUBE) == GamepadFamily::GameCube
               && GamepadFamilyOf(SDL_GAMEPAD_TYPE_UNKNOWN) == GamepadFamily::Xbox,
           "Controller families");
+    {
+        const auto joyL = GamepadLayoutProfile(SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT, mscharged::GamepadLayout::Default);
+        const auto joyR = GamepadLayoutProfile(SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT, mscharged::GamepadLayout::Default);
+        const auto pair = GamepadLayoutProfile(SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR, mscharged::GamepadLayout::Default);
+        Check(joyL.bindings == joyR.bindings
+                  && joyL.bindings[GamepadActionA][0] == SDL_GAMEPAD_BUTTON_EAST
+                  && joyL.bindings[GamepadActionB][0] == SDL_GAMEPAD_BUTTON_SOUTH
+                  && joyL.bindings[GamepadActionZ][0] == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER
+                  && joyL.bindings[GamepadActionRight][0] == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER
+                  && joyL.bindings[GamepadActionShakeNunchuk][0] == SDL_GAMEPAD_BUTTON_LEFT_STICK
+                  && joyL.bindings[GamepadActionOne][0] == SDL_GAMEPAD_BUTTON_START
+                  && pair.bindings[GamepadActionZ][0] == kGamepadTriggerBase + SDL_GAMEPAD_AXIS_LEFT_TRIGGER,
+              "Horizontal single Joy-Con layout");
+    }
     std::array<std::string, mscharged::GamepadActionCount> texts{};
     texts[GamepadActionOne] = "none";
     Check(ParseGamepadBindings(texts)[GamepadActionOne][0] == kGamepadNone

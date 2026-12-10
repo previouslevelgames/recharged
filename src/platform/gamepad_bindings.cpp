@@ -107,8 +107,18 @@ GamepadBindings DefaultGamepadBindings(GamepadFamily family, GamepadLayout layou
     return ParseGamepadBindings(DefaultGamepadInputs(family, layout));
 }
 
+GamepadBindings DefaultGamepadBindings(SDL_GamepadType type, GamepadLayout layout) {
+    return ParseGamepadBindings(DefaultGamepadInputs(type, layout));
+}
+
 GamepadProfile GamepadLayoutProfile(GamepadFamily family, GamepadLayout layout) {
     GamepadProfile profile{DefaultGamepadBindings(family, layout), GamepadLayoutSticks(layout), true};
+    profile.layout = layout;
+    return profile;
+}
+
+GamepadProfile GamepadLayoutProfile(SDL_GamepadType type, GamepadLayout layout) {
+    GamepadProfile profile{DefaultGamepadBindings(type, layout), GamepadLayoutSticks(layout), true};
     profile.layout = layout;
     return profile;
 }
@@ -216,6 +226,42 @@ std::array<std::string, GamepadActionCount> DefaultGamepadInputs(GamepadFamily f
         inputs[GamepadActionShakeRemote] = "righttrigger";
         inputs[GamepadActionShakeNunchuk] = "b";
         inputs[GamepadActionRecenterPointer] = "none";
+    }
+    return inputs;
+}
+
+std::array<std::string, GamepadActionCount> DefaultGamepadInputs(SDL_GamepadType type, GamepadLayout layout) {
+    auto inputs = DefaultGamepadInputs(GamepadFamilyOf(type), layout);
+    if (type != SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT &&
+        type != SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT) {
+        return inputs;
+    }
+    // Single horizontal Joy-Con: one stick (shared for move + aim), four face
+    // buttons, SL/SR shoulders, stick click, and +/- Start. No triggers,
+    // right stick, or D-pad exist in sideways mode.
+    inputs[GamepadActionA] = "b";
+    inputs[GamepadActionB] = "a";
+    inputs[GamepadActionPlus] = "start";
+    inputs[GamepadActionMinus] = "none";
+    inputs[GamepadActionUp] = "none";
+    inputs[GamepadActionDown] = "none";
+    inputs[GamepadActionLeft] = "none";
+    inputs[GamepadActionRecenterPointer] = "none";
+    if (layout == GamepadLayout::Default) {
+        inputs[GamepadActionOne] = "start";
+        inputs[GamepadActionRight] = "rightshoulder"; // SR: deke
+        inputs[GamepadActionC] = "y";
+        inputs[GamepadActionZ] = "leftshoulder"; // SL: lob pass / chip ahead
+        inputs[GamepadActionShakeRemote] = "x";
+        inputs[GamepadActionShakeNunchuk] = "leftstick"; // stick click: swap items
+    } else {
+        inputs[GamepadActionOne] = "x";
+        inputs[GamepadActionTwo] = "y";
+        inputs[GamepadActionRight] = "none";
+        inputs[GamepadActionC] = "leftshoulder";
+        inputs[GamepadActionZ] = "leftstick";
+        inputs[GamepadActionShakeRemote] = "rightshoulder";
+        inputs[GamepadActionShakeNunchuk] = "none";
     }
     return inputs;
 }

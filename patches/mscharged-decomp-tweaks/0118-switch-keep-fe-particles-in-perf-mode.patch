@@ -1,0 +1,28 @@
+From: mscharged-port
+Subject: Switch: keep frontend particles visible in performance mode
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+diff --git a/src/Game/Effects/EmissionManager.cpp b/src/Game/Effects/EmissionManager.cpp
+index 8856169..59c7cd6 100644
+--- a/src/Game/Effects/EmissionManager.cpp
++++ b/src/Game/Effects/EmissionManager.cpp
+@@ -29,6 +29,10 @@
+ #include "NL/nlChunk.h"
+ #include "NL/nlCompressedFile.h"
+ #include "mscharged_tweaks.h"
++#if defined(MSCHARGED_TWEAKS)
++class cGame;
++extern cGame* g_pGame;
++#endif
+ #include "NL/nlMemory.h"
+ #include "NL/MemAlloc.h"
+ #include "NL/nlAVLTree.h"
+@@ -772,7 +774,7 @@ void EmissionManager::Render()
+             // only by WorldEffect::Emit) keep simulating, with their own random
+             // numbers, but are not drawn. Hazard, weather and character effects
+             // use other views and stay.
+-            if (current->m_View != 1 || !mscharged_tweak_performance_match())
++            if (current->m_View != 1 || !mscharged_tweak_performance_match() || g_pGame == nullptr)
+ #endif
+         {
+             renderedParticles += current->Render();

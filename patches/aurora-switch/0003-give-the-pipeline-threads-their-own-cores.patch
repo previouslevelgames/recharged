@@ -48,7 +48,7 @@ diff --git a/lib/thread.cpp b/lib/thread.cpp
 +      return false;
 +    }
 +    svcSetThreadPriority(CUR_THREAD_HANDLE, kSwitchPipelinePriority);
-+    svcSetThreadCoreMask(CUR_THREAD_HANDLE, place.core, static_cast<u32>(cores));
++    svcSetThreadCoreMask(CUR_THREAD_HANDLE, place.core, 1u << place.core);
 +    return true;
 +  }
 +  return false;
