@@ -68,7 +68,12 @@ template <typename T> void ExcludePool(nlArrayAllocator<T>& pool, const char* na
 void Keep(const void* base, std::size_t bytes)
 {
     State& s = *sState;
-    if (!base || !bytes || s.memory.keptCount == kMaxKept) return;
+    if (!base || !bytes) return;
+    if (s.memory.keptCount == kMaxKept)
+    {
+        Log("rollback: too many ranges to restore inside left-out ones; %zu bytes not restored\n", bytes);
+        return;
+    }
     const auto start = reinterpret_cast<std::uintptr_t>(base);
     s.memory.kept[s.memory.keptCount++] = {start, start + bytes, "kept"};
 }
@@ -124,12 +129,15 @@ void FindRanges(FixedUpdateTask* task, unsigned long taskBytes)
     if (NetworkSession* session = g_pNetworkSession)
     {
         ExcludeAllocation(session, sizeof(NetworkSession), "NetworkSession");
+        // A channel's previous and current inputs are neighbours: one range
+        // each, so all four machines' channels fit.
+        static_assert(kMaxKept >= 4 * 4, "every network player's inputs are restored");
         for (int machine = 0; machine < 4; ++machine)
             for (int channel = 0; channel < 4; ++channel)
             {
                 NetworkPeerChannel* peerChannel = session->GetPeer(machine)->GetNetworkPeerChannel(channel);
-                Keep(&peerChannel->mPrevInput, sizeof(DetInput));
-                Keep(&peerChannel->mInput, sizeof(DetInput));
+                Keep(&peerChannel->mPrevInput, static_cast<std::size_t>(reinterpret_cast<const char*>(&peerChannel->mInput + 1)
+                                                                        - reinterpret_cast<const char*>(&peerChannel->mPrevInput)));
             }
         ExcludeAllocation(session->mDirectSocket, 0, "NetworkSocket");
         ExcludeAllocation(session->mTransport, 0, "LANLobby");
