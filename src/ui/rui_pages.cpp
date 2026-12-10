@@ -286,6 +286,44 @@ DeviceIcon DeviceIconOf(Controller::Kind kind)
     return DeviceIcon::None;
 }
 
+// What keeps a controller from playing, each with the way out: the udev
+// rule's commands (Linux), Zadig's website (Windows), what to do on the
+// device; nothing when all is fine.
+void DrawDeviceProblems(const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    using Adapter = overlay::GameSettingsModel::Adapter;
+    const auto& settings = model.overlay.settings;
+    if (settings.dolphinbar_mode) list.Note(T("menus.devices.dolphinbar_mode"));
+    if (settings.remotes_blocked > 0)
+    {
+        if (!settings.udev) list.Note(T("menus.devices.remote_in_use"));
+        else
+        {
+            list.Note(T("menus.devices.remote_no_access"));
+            if (list.Plate(T("menus.devices.copy_commands"), T("menus.devices.remote_copy_about")))
+                actions.setting = GameSettingChange{GameSetting::CopyUdevRule, 0};
+        }
+    }
+    switch (settings.adapter)
+    {
+    case Adapter::NoAccess:
+        list.Note(T("menus.devices.adapter_no_access"));
+        if (list.Plate(T("menus.devices.copy_commands"), T("menus.devices.adapter_copy_about")))
+            actions.setting = GameSettingChange{GameSetting::CopyUdevRule, 1};
+        break;
+    case Adapter::Driver:
+        list.Note(T("menus.devices.adapter_driver"));
+        if (list.Plate(T("menus.devices.open_zadig"), T("menus.devices.open_zadig_about")))
+            actions.setting = GameSettingChange{GameSetting::OpenZadig};
+        break;
+    case Adapter::PcMode: list.Note(T("menus.devices.adapter_pc_mode")); break;
+    case Adapter::Fine: break;
+    }
+    if (!settings.devices_result.empty()) list.Note(settings.devices_result.c_str());
+}
+
 void DrawControls(const PageModel& model, List& list, PageActions& actions)
 {
     using overlay::GameSetting;
@@ -323,13 +361,18 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
             actions.open = PageId::Bluetooth;
     }
     else if (settings.bluetooth_system) list.Note(T("menus.bluetooth.system_note"));
+    DrawDeviceProblems(model, list, actions);
 
-    // What each controller's buttons press.
+    // What each controller's buttons press, and the window's own keys.
     list.Caption(T("menus.keys.caption"));
     if (list.Row(T("menus.controls.keyboard"),
                  settings.keys_default ? T("menus.keys.default_value") : T("menus.keys.changed_value"),
                  T("menus.keys.row_about")))
         actions.open = PageId::Keys;
+    if (list.Row(T("menus.hotkeys.row"),
+                 settings.hotkeys_default ? T("menus.keys.default_value") : T("menus.keys.changed_value"),
+                 T("menus.hotkeys.row_about")))
+        actions.open = PageId::Hotkeys;
     for (std::size_t n = 0; n < settings.gamepads.size(); ++n)
     {
         const auto& pad = settings.gamepads[n];
@@ -564,6 +607,45 @@ void DrawKey(const std::string& key, const PageModel& model, List& list, PageAct
     {
         list.Caption(T("menus.keys.result"));
         list.Note(settings.keys_result.c_str());
+    }
+}
+
+// The hotkeys of the game window, whoever plays: each with its keys, waiting
+// for new ones when chosen (pressed alone or with Ctrl, Shift or Alt; Escape
+// keeps the old ones, Backspace or Delete leaves it unused).
+void DrawHotkeys(const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    const int waits = settings.hotkey_waiting;
+    list.Note(waits >= 0 && waits < int(HotkeyCount)
+                  ? T("menus.hotkeys.waiting_note", {{"hotkey", texts::HotkeyActionName(kHotkeys[std::size_t(waits)])}})
+                        .c_str()
+                  : T("menus.hotkeys.about"));
+    // In the launcher's order: the picture first, the menus after.
+    static constexpr HotkeyIndex kShown[] = {HotkeyScreenshot, HotkeyFullscreen,   HotkeyStretch,
+                                             HotkeyResolutionUp, HotkeyResolutionDown, HotkeyPanel,
+                                             HotkeyOptions,    HotkeyHud};
+    static_assert(std::size(kShown) == HotkeyCount);
+    for (const HotkeyIndex which : kShown)
+    {
+        const bool waiting = waits == int(which);
+        std::string value;
+        if (waiting)
+            value = settings.hotkey_held.empty() ? std::string(T("menus.hotkeys.waiting"))
+                                                 : settings.hotkey_held + "+...";
+        else if (settings.hotkeys[which].empty()) value = T("menus.hotkeys.not_set");
+        else value = settings.hotkeys[which];
+        if (list.Row(texts::HotkeyActionName(kHotkeys[which]), value.c_str(), texts::HotkeyActionAbout(kHotkeys[which])))
+            actions.setting = GameSettingChange{GameSetting::HotkeyWait, waiting ? -1 : 0, int(which)};
+    }
+    if (list.Plate(T("menus.hotkeys.reset"), T("menus.hotkeys.reset_about"), !settings.hotkeys_default))
+        actions.setting = GameSettingChange{GameSetting::ResetHotkeys};
+    if (!settings.hotkeys_result.empty())
+    {
+        list.Caption(T("menus.keys.result"));
+        list.Note(settings.hotkeys_result.c_str());
     }
 }
 
@@ -1967,6 +2049,7 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Training: return T("menus.training.title");
     case PageId::Bluetooth: return T("menus.bluetooth.title");
     case PageId::Keys: return T("menus.keys.title");
+    case PageId::Hotkeys: return T("menus.hotkeys.title");
     case PageId::Gamepad:
         return T("menus.gamepad.title",
                  {{"number", std::to_string(key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' + 1 : 1)}});
@@ -2071,6 +2154,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::Bluetooth: DrawBluetooth(model, list, actions); break;
     case PageId::Keys: DrawKeys(model, list, actions); break;
     case PageId::Key: DrawKey(key, model, list, actions); break;
+    case PageId::Hotkeys: DrawHotkeys(model, list, actions); break;
     case PageId::Gamepad: DrawGamepad(key, model, list, actions); break;
     case PageId::PadProfile: DrawPadProfile(key, model, state, list, actions); break;
     case PageId::PadButtons: DrawPadButtons(key, model, list, actions); break;

@@ -42,26 +42,6 @@
     }
   },
   "controls": {
-    "title": "Steuerung",
-    "about": "Spiele mit Tastatur und Maus, einem Xbox-, PlayStation- oder anderen Gamepad oder einer Wii-Fernbedienung mit Nunchuk. Lass das Spielfenster im Vordergrund.",
-    "devices": {
-      "dolphinbar_mode": "DolphinBar: auf Modus 4 umschalten",
-      "dolphinbar_mode_tooltip": "Die DolphinBar ist in einem Maus- oder Gamepad-Modus. Drücke ihre MODE-Taste, bis Lämpchen 4 leuchtet.",
-      "bluetooth_remotes_one": "Bluetooth: {{count}} Wii-Fernbedienung",
-      "bluetooth_remotes_other": "Bluetooth: {{count}} Wii-Fernbedienungen",
-      "no_access": "Wii-Fernbedienung ohne Zugriff",
-      "no_access_tooltip": "Eine Wii-Fernbedienung ist verbunden, aber dieser Benutzer kann sie nicht öffnen.",
-      "no_remote": "Keine Wii-Fernbedienung",
-      "looking": "Suche nach Wii-Fernbedienungen...",
-      "no_remote_hint": "Kopple eine über Bluetooth oder verwende eine Mayflash DolphinBar in Modus 4.",
-      "access": {
-        "name": "Zugriff auf die Wii-Fernbedienung",
-        "udev": "Eine Wii-Fernbedienung ist verbunden, aber dieser Benutzer kann sie nicht öffnen. Installiere die udev-Regel (kopiere die Befehle und führe sie in einem Terminal aus), dann schalte die Fernbedienung aus und wieder ein.",
-        "copy_commands": "Befehle kopieren",
-        "copied": "Die Befehle für die udev-Regel wurden in die Zwischenablage kopiert.",
-        "in_use": "Eine Wii-Fernbedienung ist verbunden, konnte aber nicht geöffnet werden. Schließe andere Programme, die sie verwenden (Dolphin, Steam), dann schalte die Fernbedienung aus und wieder ein."
-      }
-    },
     "players": {
       "gamepad_named": "Gamepad {{number}}: {{name}}",
       "remote_nunchuk": "{{remote}} + Nunchuk"
@@ -79,19 +59,6 @@
         "not_paired": "Wii-Fernbedienung {{remote}} ist nicht gekoppelt: Schalte sie aus, drücke Synchronisieren, dann ihre rote SYNC-Taste.",
         "not_found": "Synchronisieren hat keine neue Wii-Fernbedienung gefunden: Drücke Synchronisieren, dann die rote SYNC-Taste unter dem Batteriefachdeckel."
       }
-    },
-    "hotkeys": {
-      "title": "Hotkeys",
-      "about": "Tasten des Spielfensters, egal wer spielt. Klicke auf einen Hotkey und drücke dann die neue Taste, allein oder mit Strg, Umschalt oder Alt. Escape bricht ab; Rücktaste oder Entf lässt ihn unbelegt.",
-      "press_keys": "Tasten drücken...",
-      "not_set": "Nicht belegt",
-      "tooltip": "Klicken, dann die neuen Tasten drücken",
-      "reset": "Tasten zurücksetzen",
-      "no_hotkey_now": "{{hotkey}} hat jetzt keinen Hotkey.",
-      "system_keys": "Kombinationen mit der Windows- oder Befehlstaste bleiben beim System.",
-      "already": "{{key}} ist schon der Hotkey {{hotkey}}.",
-      "key_taken": "{{key}} drückt {{action}} für Tastatur & Maus. Gib dieser Aktion zuerst eine andere Taste oder halte Strg, Umschalt oder Alt dazu.",
-      "now_hotkey": "{{key}} ist jetzt der Hotkey {{hotkey}}."
     },
     "keyboard": {
       "only_key": "{{key}} ist die einzige Taste von {{action}}. Gib dieser Aktion zuerst eine andere Taste.",

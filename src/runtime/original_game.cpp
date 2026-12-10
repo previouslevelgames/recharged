@@ -111,6 +111,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "platform/video_output_device.h"
 #include "platform/desktop_wpad.h"
 #include "platform/gamepad_labels.h"
+#include "platform/gamecube_adapter.h"
 #include "platform/wiimote_hid.h"
 #include "platform/interrupt_controller.h"
 #include "platform/filesystem_boot.h"
@@ -1269,7 +1270,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         const char* netPair = std::getenv("RECHARGED_NET_PAIR");
         players.free_join = !watcher && !(netPair && std::string(netPair) == "1");
         // [hotkeys]: the host's hotkeys, which the keyboard player never presses.
-        const auto hotkeys=mscharged::platform::ParseHotkeys(launch.settings.hotkeys);
+        // The HOTKEYS page changes them while the game runs (hotkeysChanged).
+        auto hotkeys=mscharged::platform::ParseHotkeys(launch.settings.hotkeys);
         mscharged::platform::SetHotkeys(hotkeys);
         mscharged::platform::DesktopWpadSettings desktop{true,false,true,mscharged::platform::QueryPresentedDesktopDpd,
             nullptr,true,true,-1,mscharged::platform::ParseKeyBindings(launch.settings.keys,hotkeys)};
@@ -3470,6 +3472,112 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 +keys[action]+(moved ? std::string(", ")+mscharged::kKeyActions[assignment.other].key+" = "
                                        +keys[assignment.other] : std::string())+" (KEYS page)");
         };
+        // The HOTKEYS page: the hotkey that waits for its new keys (-1: none;
+        // the hotkey filter keeps them for TakeKeyCapture), and what the
+        // latest keys pressed there did.
+        int hotkeyWait=-1;
+        std::string hotkeysResult;
+        // The hotkeys changed there: they count at once (a hotkey's key
+        // alone presses no keyboard & mouse action, so the keys follow) and
+        // are saved.
+        auto hotkeysChanged=[&](const std::array<std::string,mscharged::HotkeyCount>& names) {
+            namespace mp=mscharged::platform;
+            launch.settings.hotkeys=names;
+            hotkeys=mp::ParseHotkeys(names);
+            mp::SetHotkeys(hotkeys);
+            mp::SetNativeKeys(mp::ParseKeyBindings(launch.settings.keys,hotkeys));
+            const auto save=[names](mscharged::Settings& s) { s.hotkeys=names; };
+            save(advanced);
+            try {
+                mscharged::SaveSettings(launch.config.path,save);
+            } catch(const std::exception& error) {
+                overlayNotice=texts::T("menus.notices.setting_not_saved",{{"error",error.what()}});
+            }
+        };
+        auto stopHotkeyWait=[&] {
+            if(hotkeyWait<0) return;
+            hotkeyWait=-1;
+            mscharged::platform::SetKeyCapture(false);
+        };
+        // The keys pressed while a hotkey waited, with their Ctrl, Shift and
+        // Alt: they become the hotkey (AssignHotkey). A click stopped the
+        // wait.
+        auto hotkeyPressed=[&](const mscharged::platform::CapturedKey& pressed) {
+            namespace mp=mscharged::platform;
+            const int which=hotkeyWait;
+            stopHotkeyWait();
+            if(which<0 || which>=int(mscharged::HotkeyCount) || pressed.input<=mp::kKeyNone
+               || pressed.input>=mp::kMouseKeyBase)
+                return;
+            const auto index=mscharged::HotkeyIndex(which);
+            const char* hotkeyName=texts::HotkeyActionName(mscharged::kHotkeys[index]);
+            const auto assignment=mp::AssignHotkey(hotkeys,mp::ParseKeyBindings(launch.settings.keys,hotkeys),index,
+                SDL_Scancode(pressed.input),SDL_Keymod(pressed.mod));
+            const std::string keys=mp::HotkeyLabel(assignment.hotkey);
+            using Result=mp::HotkeyAssignment;
+            switch(assignment.result) {
+            case Result::SystemKeys:
+                hotkeysResult=texts::T("menus.hotkeys.system_keys");
+                return;
+            case Result::HotkeyTaken:
+                hotkeysResult=texts::T("menus.hotkeys.already",{{"key",keys},
+                    {"hotkey",texts::HotkeyActionName(mscharged::kHotkeys[assignment.other])}});
+                return;
+            case Result::ActionTaken:
+                hotkeysResult=texts::T("menus.hotkeys.key_taken",{{"key",keys},
+                    {"action",texts::KeyActionName(mscharged::kKeyActions[assignment.action])}});
+                return;
+            case Result::Set:
+            case Result::Cleared:
+                break;
+            default: return; // Escape, an unused hotkey cleared again, a key no hotkey can be
+            }
+            auto names=launch.settings.hotkeys;
+            names[index]=mp::HotkeyName(assignment.hotkeys[index]);
+            hotkeysChanged(names);
+            hotkeysResult=assignment.result==Result::Cleared
+                ? texts::T("menus.hotkeys.cleared",{{"hotkey",hotkeyName}})
+                : texts::T("menus.hotkeys.now_hotkey",{{"key",keys},{"hotkey",hotkeyName}});
+            mscharged::platform::SessionLogLine("Hotkeys: "+std::string(mscharged::kHotkeys[index].key)+" = "
+                +names[index]+" (HOTKEYS page)");
+        };
+        // CONTROLS' help for a controller that can't play: the GameCube
+        // adapters, looked at in the background every 2 s while SETTINGS shows
+        // (gamecube_adapter.h), and what the latest help did.
+        std::future<mscharged::platform::GameCubeAdapterState> adapterScan;
+        mscharged::platform::GameCubeAdapterState adapters;
+        std::chrono::steady_clock::time_point nextAdapterScan{};
+        std::string devicesResult;
+        auto pollAdapters=[&](bool shown,std::chrono::steady_clock::time_point now) {
+            if(adapterScan.valid() && adapterScan.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+                try { adapters=adapterScan.get(); } catch(const std::exception&) { adapters={}; }
+            }
+            if(!shown || adapterScan.valid() || now<nextAdapterScan) return;
+            nextAdapterScan=now+std::chrono::seconds(2);
+            adapterScan=std::async(std::launch::async,mscharged::platform::ProbeGameCubeAdapters);
+        };
+        // What keeps a controller from playing: Wii Remotes the driver can't
+        // open, a DolphinBar in another mode, a GameCube adapter in Wii U mode
+        // the game can't use.
+        auto buildDevices=[&](mscharged::overlay::GameSettingsModel& settings) {
+            using Adapter=mscharged::overlay::GameSettingsModel::Adapter;
+#if defined(__linux__)
+            settings.udev=true;
+#endif
+            const auto status=mscharged::platform::GetWiimoteHidStatus();
+            settings.remotes_blocked=status.no_permission;
+            settings.dolphinbar_mode=status.dolphinbar_other_mode;
+            settings.adapter=Adapter::Fine;
+            if(!adapters.adapters.empty()) {
+                if(adapters.library.empty()) settings.adapter=Adapter::PcMode;
+#if defined(_WIN32)
+                else if(adapters.Blocked()) settings.adapter=Adapter::Driver;
+#else
+                else if(adapters.Blocked()) settings.adapter=Adapter::NoAccess;
+#endif
+            }
+            settings.devices_result=devicesResult;
+        };
         auto buildPlayers=[&](mscharged::overlay::GameSettingsModel& settings) {
             namespace mp=mscharged::platform;
             const auto now=mp::GetNativePlayers();
@@ -3612,7 +3720,20 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 settings.key_waiting_slot=keyWaitSlot;
                 settings.keys_default=launch.settings.keys==mscharged::Settings::DefaultKeys();
                 settings.keys_result=keysResult;
+                // The HOTKEYS page: each hotkey's keys as the keyboard names
+                // them; while one waits, the Ctrl, Shift and Alt held so far.
+                for(std::size_t n=0;n<mscharged::HotkeyCount;++n) settings.hotkeys[n]=mp::HotkeyLabel(hotkeys.keys[n]);
+                settings.hotkey_waiting=hotkeyWait;
+                settings.hotkey_held.clear();
+                if(hotkeyWait>=0) {
+                    auto held=mp::HotkeyKeys({SDL_SCANCODE_A,mp::HotkeyModifiers(SDL_GetModState())});
+                    held.pop_back();
+                    for(const auto& key:held) settings.hotkey_held+=(settings.hotkey_held.empty() ? "" : "+")+key;
+                }
+                settings.hotkeys_default=launch.settings.hotkeys==mp::DefaultHotkeyNames(launch.settings.keys);
+                settings.hotkeys_result=hotkeysResult;
             }
+            buildDevices(settings);
             buildPads(settings);
             // Windows: the BLUETOOTH page, as the launcher's pairing rows.
             {
@@ -3946,6 +4067,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // host frame, keyPressed), the second key goes, all reset.
             case GameSetting::KeyWait:
                 stopKeyWait();
+                stopHotkeyWait();
                 if(change.value<0 || change.value>1 || change.group<0
                    || std::size_t(change.group)>=mscharged::KeyActionCount)
                     break;
@@ -3975,6 +4097,37 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 keysChanged(mscharged::Settings::DefaultKeys());
                 keysResult=texts::T("menus.keys.reset_done");
                 mscharged::platform::SessionLogLine("Keys: the defaults (KEYS page)");
+                break;
+            // The HOTKEYS page: a hotkey waits for its new keys (taken in
+            // the host frame, hotkeyPressed), or all go back to the defaults.
+            case GameSetting::HotkeyWait:
+                stopKeyWait();
+                stopHotkeyWait();
+                if(change.value<0 || change.group<0 || std::size_t(change.group)>=mscharged::HotkeyCount) break;
+                hotkeyWait=change.group;
+                hotkeysResult.clear();
+                mscharged::platform::SetKeyCapture(true,true);
+                break;
+            case GameSetting::ResetHotkeys:
+                stopHotkeyWait();
+                hotkeysChanged(mscharged::platform::DefaultHotkeyNames(launch.settings.keys));
+                hotkeysResult=texts::T("menus.hotkeys.reset_done");
+                mscharged::platform::SessionLogLine("Hotkeys: the defaults (HOTKEYS page)");
+                break;
+            // CONTROLS' help for a controller that can't play: the udev
+            // rule's commands to the clipboard (Linux), Zadig's website for
+            // the GameCube adapter's driver (Windows).
+            case GameSetting::CopyUdevRule:
+#if defined(__linux__)
+                if(SDL_SetClipboardText(change.value==1 ? mscharged::platform::kGameCubeAdapterUdevCommands
+                                                        : mscharged::platform::kWiimoteUdevCommands))
+                    devicesResult=texts::T("menus.devices.copied");
+                else devicesResult=texts::T("menus.devices.not_copied",{{"error",SDL_GetError()}});
+#endif
+                break;
+            case GameSetting::OpenZadig:
+                if(!SDL_OpenURL("https://zadig.akeo.ie/"))
+                    devicesResult=texts::T("menus.devices.not_opened",{{"error",SDL_GetError()}});
                 break;
             // The GAMEPAD pages: the profile a gamepad plays with, and that
             // profile's sticks, dead zones and gyro (a built-in one's change
@@ -5792,12 +5945,26 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // pressed takes its place.
                 if(keyWaitAction>=0) {
                     if(!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Key)) stopKeyWait();
-                    else if(const auto pressed=mscharged::platform::TakeKeyCapture()) keyPressed(*pressed);
+                    else if(const auto pressed=mscharged::platform::TakeKeyCapture()) keyPressed(pressed->input);
+                }
+                // A hotkey of the HOTKEYS page waits while it shows; the keys
+                // pressed become it.
+                if(hotkeyWait>=0) {
+                    if(!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Hotkeys)) stopHotkeyWait();
+                    else if(const auto pressed=mscharged::platform::TakeKeyCapture()) hotkeyPressed(*pressed);
                 }
                 // Their LAST CHANGE goes with them, as a GAMEPAD page's note.
                 if(!keysResult.empty()
                    && (!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Keys)))
                     keysResult.clear();
+                if(!hotkeysResult.empty()
+                   && (!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Hotkeys)))
+                    hotkeysResult.clear();
+                // CONTROLS' help: the GameCube adapters looked at while
+                // SETTINGS shows, its note forgotten once it closes.
+                const bool settingsShown=hostMenus->IsShown() && hostMenus->HasPage(mscharged::ui::PageId::Settings);
+                pollAdapters(settingsShown,now);
+                if(!settingsShown) devicesResult.clear();
                 if(!padsResult.empty()
                    && (!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Gamepad)))
                     padsResult.clear();

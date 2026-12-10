@@ -2,6 +2,7 @@
 
 #include "bootstrap/key_actions.h"
 
+#include <cstdint>
 #include <optional>
 
 struct SDL_Window;
@@ -37,11 +38,20 @@ void SetHotkeysInMenu(bool in_menu);
 // of the event stream with its release, so neither the game nor the pages see
 // it; a left or right click stops the wait (also taken out). Hotkeys don't act
 // while it waits: their keys are kept like any other. False forgets the wait.
-void SetKeyCapture(bool waiting);
-// What the wait got, once: nothing while it still waits or nothing waits;
-// kKeyNone for a click that stopped it, else the key or mouse button (a
-// KeyInput, platform/key_bindings.h).
-std::optional<int> TakeKeyCapture();
+// For the HOTKEYS page (`hotkey`) the Ctrl, Shift, Alt, Windows and Command
+// keys are taken out without ending the wait: the key pressed with them is
+// kept, they come in its modifiers; any mouse button stops it.
+void SetKeyCapture(bool waiting, bool hotkey = false);
+// A key the wait got: the key or mouse button (a KeyInput,
+// platform/key_bindings.h), kKeyNone for a click that stopped it; and the
+// modifiers held with it (SDL_Keymod).
+struct CapturedKey
+{
+    int input = 0;
+    std::uint16_t mod = 0;
+};
+// What the wait got, once: nothing while it still waits or nothing waits.
+std::optional<CapturedKey> TakeKeyCapture();
 // The host's buttons over the game that the mouse clicks: the status box's
 // (CANCEL, SHOW). (On the main menu its player's hand and A press it too, and
 // the community's badge there takes only them, as the game's buttons do.)
