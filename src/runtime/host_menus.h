@@ -145,6 +145,12 @@ public:
     // on PRIVATE MATCH, with ONLINE and QUICK PLAY under it (B goes back
     // through them). Nothing while a page or a question shows.
     void OpenFriends();
+    // A party invite was accepted here: ONLINE shows, with the party bar
+    // (the player sees the party they joined). Over the main menu as its
+    // globe opens it; out of the Options to the main menu first; back to
+    // ONLINE when it is under the pages; over any other screen of the front
+    // end as the Recharged menu's ONLINE. Nothing in a match.
+    void ShowParty();
     // A page of `id` is in the stack.
     bool HasPage(ui::PageId id) const;
     // The page on top is of `id`: its key ("" for one without); none otherwise.
@@ -348,6 +354,12 @@ private:
     // rest with nothing of ours over it, a moment (an action that closed these
     // pages takes the game away from it first); gone with the menu.
     void ServiceOnlineMenu(Clock::time_point now);
+    // ShowParty's way to ONLINE, once the prompt has gone.
+    void ServicePartyShow(Clock::time_point now);
+    // ShowParty asked since then (to give up after a while), the Options
+    // left for it.
+    std::optional<Clock::time_point> partyShow_;
+    bool partyShowLeftOptions_ = false;
     std::optional<Clock::time_point> onlineRestSince_;
     ui::PageId onlineLanding_ = ui::PageId::Online; // SetOnlineLanding
     // The game hands its players' cursors over while a page shows, and for
