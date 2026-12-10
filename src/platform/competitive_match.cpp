@@ -2158,6 +2158,11 @@ extern "C" unsigned int mscharged_competitive_match_tweaks(void)
 // through the screens after it).
 extern "C" bool mscharged_competitive_set_game(void) { return sActive && RankedOnline(); }
 
+// A partner in a set of two parties (2v2): the server takes one WFC match
+// report a side, so their leader's game reports the series for both
+// (online_match_snapshot.cpp).
+extern "C" bool mscharged_competitive_team_partner(void) { return TeamGames() && !sRules.leader; }
+
 // Tweak patch 0104: this online match plays by the server's rules, a set's
 // or the official RANKED ones: they say its tweaks, not the players.
 extern "C" bool mscharged_competitive_ruled_game(void) { return PlayedRules() && RankedOnline(); }
