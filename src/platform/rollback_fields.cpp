@@ -435,7 +435,9 @@ void KeepDossier(const SyncPoint& ours, const SyncPoint& remote)
         DesyncDossierInputStep step{};
         step.frame = frame;
         std::memset(step.pads, -1, sizeof step.pads);
-        if (inputs.frame == frame)
+        // A desync in a game's first steps: the list starts before them, at
+        // frames that wrapped round (one of them the ring's ~0u, "none").
+        if (frame <= remote.frame && inputs.frame == frame)
         {
             step.kept = 1;
             step.machines = static_cast<std::uint8_t>(std::clamp(inputs.machineCount, 0, kMachines));
