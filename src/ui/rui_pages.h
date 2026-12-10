@@ -70,6 +70,7 @@ enum SettingsCategory
 
 // The search setup's key (PageId::Setup).
 inline constexpr const char* kSearchKey = overlay::kOnlinePanelSearchKey;
+inline constexpr const char* kCoopKey = overlay::kOnlinePanelCoopKey;
 // FRIENDS from the ONLINE hub (PageId::Friends): every friend to their page,
 // with the party invites first; PRIVATE MATCH's key is empty.
 inline constexpr const char* kFriendsKey = "friends";

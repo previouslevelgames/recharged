@@ -290,6 +290,13 @@ struct OnlinePanelParty
     // two; else why not ("The leader starts matches").
     bool two_vs_two = false;
     std::string start_blocked;
+    // CO-OP VS CPU (servers from 1.3.31): the party with an online partner
+    // plays a set together against the CPU. `coop` shows it, its leader
+    // starts it (`can_coop`), else why not (`coop_blocked`).
+    bool coop = false;
+    bool can_coop = false;
+    std::string coop_blocked;
+    std::string coop_partner; // their name
 };
 
 struct OnlinePanelModel

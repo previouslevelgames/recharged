@@ -1123,7 +1123,7 @@ bool RankedPlate(List& list, const char* label, const overlay::RankedModel& rank
 // set played in this game, REMATCH <name> under the two. Only friends
 // challenge each other, so there is nothing to switch off: PRIVATE MATCH
 // says how many friend requests wait for an answer.
-void DrawPlay(const PageModel& model, List& list, PageActions& actions)
+void DrawPlay(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
     if (const auto& request = online.request; request.waiting)
@@ -1155,6 +1155,14 @@ void DrawPlay(const PageModel& model, List& list, PageActions& actions)
     if (online.party.two_vs_two) friends = T("menus.party.two_vs_two");
     if (list.Plate(T("menus.play.friends"), T("menus.play.friends_about"), true, friends.c_str()))
         actions.open = PageId::Friends;
+    // CO-OP VS CPU: the party's two against the CPU; its leader sets it up.
+    if (const auto& party = online.party; party.coop && !online.signed_out)
+    {
+        const std::string with = party.can_coop ? T("menus.coop.with", {{"name", party.coop_partner}})
+                                                : party.coop_blocked;
+        if (list.Plate(T("menus.coop.plate"), T("menus.coop.about"), party.can_coop, with.c_str()))
+            OpenSetup(model, state, actions, kCoopKey);
+    }
     if (const auto& rematch = online.rematch; rematch.shown && !online.signed_out)
     {
         const std::string label = Upper(T("menus.play.rematch", {{"name", rematch.opponent.name}}).c_str());
@@ -1709,19 +1717,53 @@ void Choices(List& list, const char* label, const std::vector<platform::RuleChoi
 void DrawSetup(const std::string& key, const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
+    const bool coop = key == kCoopKey;
     const bool search = key == kSearchKey;
-    const auto* row = search ? nullptr : overlay::FindRow(online, key);
+    const auto* row = search || coop ? nullptr : overlay::FindRow(online, key);
     auto& setup = state.online;
-    if ((!search && !row) || online.presets.empty() || setup.setup_for != key)
+    if ((!search && !coop && !row) || (coop && !online.party.coop) || online.presets.empty()
+        || setup.setup_for != key)
     {
-        list.Note(!search && !row ? T("menus.player.gone") : T("menus.players.no_rules"));
+        list.Note(coop ? T("menus.coop.gone") : !search && !row ? T("menus.player.gone") : T("menus.players.no_rules"));
         return;
     }
     const int count = int(online.presets.size());
     setup.preset = std::clamp(setup.preset, 0, count - 1);
     const auto& preset = online.presets[std::size_t(setup.preset)];
     auto& rules = setup.rules;
-    const bool changed = !(rules == preset.rules);
+    // (The CPU's skill of a co-op set is its own row: no change of the rules.)
+    platform::MatchRules compared = rules;
+    if (coop) compared.skill = preset.rules.skill;
+    const bool changed = !(compared == preset.rules);
+    if (coop)
+    {
+        const auto& party = online.party;
+        std::optional<Person> partner;
+        for (const auto& member : party.members)
+            if (!member.you && !member.guest) partner = PersonOf(model, member.row);
+        const std::string with = T("menus.coop.with", {{"name", party.coop_partner}});
+        list.Card(partner ? &*partner : nullptr, T("menus.coop.kicker"), with.c_str(), {T("menus.coop.card")},
+                  Tone::Party);
+        const std::string going = !party.can_coop ? party.coop_blocked
+            : changed ? T("menus.setup.changed_rules", {{"rules", preset.name}})
+                      : preset.name;
+        if (list.Plate(T("menus.coop.start"), nullptr, party.can_coop, going.c_str(),
+                       preset.official && !changed && party.can_coop))
+        {
+            auto challenge = overlay::MakeOnlinePanelChallenge(preset, compared, 0);
+            if (rules.skill != preset.rules.skill)
+            {
+                challenge.rule_set = 0;
+                challenge.rules = rules;
+            }
+            challenge.opponent = party.coop_partner;
+            actions.online.coop = challenge;
+            actions.online.set_challenge_rules = preset.name;
+            actions.back = true;
+        }
+        list.Caption(T("menus.coop.cpu"));
+        Choices(list, T("menus.coop.cpu_skill"), platform::CpuSkillChoices(), rules.skill);
+    }
     // A search runs from its request until the server has it, or says why not.
     const double now = ImGui::GetTime();
     const bool searching = overlay::OnlinePanelSearchRunning(online, setup, now) && search;
@@ -1732,7 +1774,7 @@ void DrawSetup(const std::string& key, const PageModel& model, PageState& state,
     }
     // The way on first (the rules it goes out with on it, or why it can't go
     // now), the rules under it.
-    const bool can = search ? online.can_search || searching : row->can_challenge;
+    const bool can = coop ? false : search ? online.can_search || searching : row->can_challenge;
     const char* label = !search ? T("menus.setup.send_challenge")
         : searching             ? T("menus.setup.stop_searching")
                                 : T("menus.setup.find_now");
@@ -1741,7 +1783,7 @@ void DrawSetup(const std::string& key, const PageModel& model, PageState& state,
                   : preset.name;
     // The official rules, as they are: with their badge.
     const bool official = preset.official && !changed && (can || !row || row->blocked.empty());
-    if (list.Plate(label, nullptr, can, searching ? nullptr : going.c_str(), official))
+    if (!coop && list.Plate(label, nullptr, can, searching ? nullptr : going.c_str(), official))
     {
         if (searching)
         {
@@ -1773,7 +1815,9 @@ void DrawSetup(const std::string& key, const PageModel& model, PageState& state,
     if (const auto step = list.Cycle(T("menus.setup.start_from"), preset.name.c_str(), nullptr, preset.official))
     {
         setup.preset = (setup.preset + *step + count) % count;
+        const std::string skill = rules.skill;
         rules = online.presets[std::size_t(setup.preset)].rules;
+        if (coop) rules.skill = skill;
     }
     list.Caption(T("menus.setup.match"));
     Values(list, T("menus.setup.series"), {1, 3, 5, 7}, rules.games, [](int n) { return std::to_string(n); });
@@ -2107,7 +2151,10 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Player:
         if (const auto* row = overlay::FindRow(model.overlay.online, key)) return row->name;
         return T("menus.player.title");
-    case PageId::Setup: return key == kSearchKey ? T("menus.setup.title_random") : T("menus.setup.title_challenge");
+    case PageId::Setup:
+        return key == kSearchKey ? T("menus.setup.title_random")
+             : key == kCoopKey   ? T("menus.coop.title")
+                                 : T("menus.setup.title_challenge");
     case PageId::Ranked: return T("menus.ranked.title");
     case PageId::Leaderboard: return T("menus.leaderboard.title");
     case PageId::Prompt:
@@ -2204,7 +2251,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
         else DrawDisplay(model, list, actions);
         break;
     case PageId::Online: DrawOnline(model, state, list, actions); break;
-    case PageId::Play: DrawPlay(model, list, actions); break;
+    case PageId::Play: DrawPlay(model, state, list, actions); break;
     case PageId::Rematch: DrawRematch(model, state, list, actions); break;
     case PageId::Friends: DrawFriends(key, model, state, list, actions); break;
     case PageId::Party: DrawParty(key, model, state, list, actions); break;

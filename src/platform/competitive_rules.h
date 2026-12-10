@@ -41,6 +41,11 @@ struct ChargedCompetitiveRules
     unsigned opponent_partners[8];
     int opponent_partner_count;
     int leader;
+    // A co-op set (ProfileMatch::coop; tweak patch 0132): this player and
+    // their party's partner, each at their own computer, on one team against
+    // the CPU at `skill`. `opponents` are the other player's WFC profiles,
+    // `leader` whether this player leads (and drafts both teams).
+    int coop;
 };
 
 // The game's WFC login and competitive state, read by the host after a game
@@ -253,6 +258,9 @@ int FirstPickOf(const ProfileMatch& match);
 // and the partners' WFC profiles into `module`; false for a set that has no
 // such team (`module` unchanged).
 bool AddTeam(ChargedCompetitiveRules& module, const ProfileMatch& match);
+// A co-op set against the CPU (`match.coop`): marks `module` so, with whether
+// this player leads; false for any other set (`module` unchanged).
+bool AddCoop(ChargedCompetitiveRules& module, const ProfileMatch& match);
 // "3 minutes, best of 3, random stadium, No Mega Strikes, Field Tilt" (the
 // skill only matters against the CPU, so it isn't said).
 std::string DescribeRules(const MatchRules& rules);
@@ -267,6 +275,8 @@ const std::vector<RuleChoice>& StadiumChoices(); // "random" first
 const std::vector<RuleChoice>& StadiumCheatChoices();
 const std::vector<RuleChoice>& PlayerCheatChoices();
 const std::vector<RuleChoice>& PowerupCheatChoices();
+// The CPU's skill in a co-op set: rookie, professional, superstar, legend.
+const std::vector<RuleChoice>& CpuSkillChoices();
 // The name players see for `key` among `choices` (the key itself for one not
 // there).
 std::string RuleChoiceLabel(const std::vector<RuleChoice>& choices, const std::string& key);

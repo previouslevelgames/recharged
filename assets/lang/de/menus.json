@@ -804,6 +804,7 @@
     "your_challenge_called_off": "Deine Herausforderung an {{name}} ist abgesagt",
     "your_challenge_match_started": "Deine Herausforderung an {{name}} ist zurückgezogen: Du hast ein anderes Spiel gestartet",
     "your_challenge_cancelled": "Du hast deine Herausforderung an {{name}} zurückgezogen",
+    "coop_not_started": "Das Koop-Set wurde nicht gestartet: {{error}}",
     "your_challenge_not_sent": "Deine Herausforderung an {{name}} wurde nicht gesendet: {{error}}",
     "search_cancelled": "Du hast die Gegnersuche beendet",
     "search_ended": "Die Gegnersuche wurde beendet",
@@ -898,6 +899,24 @@
     "text": "Tritt dem Mario Strikers Discord bei",
     "opening": "Der Mario Strikers Discord wird in deinem Browser geöffnet",
     "failed": "Dein Browser hat sich nicht geöffnet · die Einladung: {{link}}"
+  },
+  "coop": {
+    "plate": "KOOP GEGEN CPU",
+    "about": "Spielt zu zweit aus eurer Gruppe ein Set gegen die CPU. Du wählst beide Teams und die Stärke der CPU.",
+    "title": "KOOP GEGEN CPU",
+    "kicker": "KOOP GEGEN CPU",
+    "with": "Mit {{name}}",
+    "card": "Du und dein Partner in einem Team. Du wählst euer Team, dann das der CPU.",
+    "start": "KOOP STARTEN",
+    "cpu": "CPU",
+    "cpu_skill": "Stärke der CPU",
+    "cpu_at": "CPU: {{skill}}",
+    "rules": "{{rules}}, CPU: {{skill}}",
+    "partner_offline": "{{name}} ist offline",
+    "gone": "Deine Gruppe hat keinen Partner mehr.",
+    "set_title": "Koop mit {{name}}",
+    "against_cpu": "Mit {{name}} gegen die CPU",
+    "rematch_note": "Ein Rückspiel startet dasselbe Set sofort wieder, mit {{name}}."
   },
   "party": {
     "title": "GRUPPE",

@@ -1,0 +1,154 @@
+From: mscharged-port
+Subject: Competitive play: a co-op set against the CPU
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A party's two players, each at their own computer, play a set together on
+one team against the CPU (src/platform/competitive_match.cpp). Its two
+games meet in RANKED and draft as the team sets of tweak patch 0131 do,
+with both machines' players on the first side and none on the second, so
+the CPU plays it. The party's leader drafts both teams: its own captain and
+sidekicks, then the CPU's; the CPU team's turn comes once its captain is in,
+and waits until the leader has sent its sidekicks. An online match gives
+both teams the human level (difficulty 7); the CPU's team of a co-op set
+gets the set's skill instead (DifficultyMap's CPU column, as offline), also
+for the skill tweaks loaded before the game sets its difficulties. Outside
+a co-op set nothing changes.
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -262,6 +262,13 @@ bool mscharged_competitive_row_picture(const unsigned short* mii_name, const uns
+ unsigned mscharged_competitive_match_flags(unsigned flags);
+ #endif
+ 
++#if defined(MSCHARGED_TWEAKS)
++// A co-op set against the CPU (tweak patch 0132): the side of the CPU's
++// team, the one without the set's players (0 home, 1 away), and its skill
++// (eSkillLevel) in `skill`; -1 in any other match.
++int mscharged_competitive_cpu_side(int* skill);
++#endif
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/Game/GameInfo.cpp b/src/Game/GameInfo.cpp
+--- a/src/Game/GameInfo.cpp
++++ b/src/Game/GameInfo.cpp
+@@ -528,6 +528,15 @@ void GameInfoManager::ApplyDifficultySettings()
+     if (g_pNetworkSessionBase->GetNumMachines() > 1) {
+         mCurrentDifficulty[0] = 7;
+         mCurrentDifficulty[1] = 7;
++#if defined(MSCHARGED_TWEAKS)
++        // Tweak patch 0132: a co-op set's CPU team (the side without the
++        // set's players) plays at the set's skill, as a CPU team offline.
++        int cpuSkill = 0;
++        const int cpuSide = mscharged_competitive_cpu_side(&cpuSkill);
++        if (cpuSide >= 0) {
++            mCurrentDifficulty[cpuSide] = DifficultyMap[cpuSkill][1];
++        }
++#endif
+         return;
+     }
+ 
+diff --git a/src/Game/GameTweaksManager.cpp b/src/Game/GameTweaksManager.cpp
+--- a/src/Game/GameTweaksManager.cpp
++++ b/src/Game/GameTweaksManager.cpp
+@@ -73,6 +73,18 @@ void InitializeGameTweaks(GameTweaksManager* state)
+             SkillTweaks(sSkillTweakCategories[1]);
+ 
+     GameInfoManager::Instance()->GetGameplaySkillLevel();
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0132: a co-op set's CPU team loads its skill's tweaks. An
++    // online match sets the difficulties only later (ApplyDifficultySettings
++    // in InitializeGameState1), to the same.
++    {
++        int cpuSkill = 0;
++        const int cpuSide = mscharged_competitive_cpu_side(&cpuSkill);
++        if (cpuSide >= 0) {
++            GameInfoManager::Instance()->mCurrentDifficulty[cpuSide] = cpuSkill;
++        }
++    }
++#endif
+     int difficulties[2] = {
+         GameInfoManager::Instance()->mCurrentDifficulty[0],
+         GameInfoManager::Instance()->mCurrentDifficulty[1],
+diff --git a/src/Game/NetworkDraft.cpp b/src/Game/NetworkDraft.cpp
+--- a/src/Game/NetworkDraft.cpp
++++ b/src/Game/NetworkDraft.cpp
+@@ -36,6 +36,13 @@ extern "C" int mscharged_competitive_draft_tickets(const NetMessageDraft* messag
+ // set's draft; and the machine of each side that drafts, its party leader.
+ extern "C" bool mscharged_competitive_team_draft(const NetMessageDraft* message);
+ extern "C" void mscharged_competitive_team_drafters(const NetMessageDraft* message, int* machines, bool* guests);
++// Tweak patch 0132: a co-op set's draft, where the leader drafts the
++// players' team and then the CPU's. That machine chooses its team's
++// sidekicks (after its captain) while the CPU team's turn comes, whose
++// captain then waits for them.
++extern "C" bool mscharged_competitive_coop_draft(const NetMessageDraft* message);
++static bool sCoopChoosingSidekicks = false;
++static bool sCoopCaptainWaits = false;
+ #endif
+ 
+ static NetworkDraft* sNetworkDraft;
+@@ -219,6 +226,10 @@ void NetworkDraft::BeginTeamDraft(NetMessageDraft* message)
+     mCurrentDrafterIsGuest = false;
+     mTeams[0].Reset();
+     mTeams[1].Reset();
++#if defined(MSCHARGED_TWEAKS)
++    sCoopChoosingSidekicks = false;
++    sCoopCaptainWaits = false;
++#endif
+ 
+     DraftMachineCursor cursor = { message->mEntries };
+     for (int entryIndex = 0; entryIndex < message->mMachineCount; ++entryIndex)
+@@ -601,6 +612,15 @@ void NetworkDraft::AdvanceDraftTeam()
+             return;
+         if (mLocalMachineIndex != mDraftingMachines[mNextDraftingTeam])
+             return;
++#if defined(MSCHARGED_TWEAKS)
++        // Tweak patch 0132: the CPU team's captain waits for the sidekicks
++        // the co-op set's leader still chooses (SendSidekickChoice).
++        if (sCoopChoosingSidekicks && mscharged_competitive_coop_draft(&mDraftMessage))
++        {
++            sCoopCaptainWaits = true;
++            return;
++        }
++#endif
+ 
+         mCurrentDraftingTeam = mNextDraftingTeam;
+         mCurrentDraftingPeer = mDraftingMachines[mNextDraftingTeam];
+@@ -650,6 +670,10 @@ void NetworkDraft::SendCaptainChoice()
+         "Sending NetworkDraftPickedCaptain team %d captain %d\n",
+         message.mTeamIndex, message.mCaptain);
+     SendToAllDraftPlayers(buffer, size);
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0132: the team's sidekicks come next on this machine.
++    sCoopChoosingSidekicks = true;
++#endif
+ }
+ 
+ void NetworkDraft::SendSidekickChoice()
+@@ -665,6 +689,24 @@ void NetworkDraft::SendSidekickChoice()
+     SendToAllDraftPlayers(buffer, size);
+     gOnlineStartMatchmaking = 0;
+     gOnlineSidekickChoiceSent = 1;
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0132: the co-op set's leader drafts the CPU's team now,
++    // whose turn came while they chose these sidekicks.
++    sCoopChoosingSidekicks = false;
++    if (sCoopCaptainWaits)
++    {
++        sCoopCaptainWaits = false;
++        if (mNextDraftingTeam >= 0 && mNextDraftingTeam < mTeamCount
++            && mLocalMachineIndex == mDraftingMachines[mNextDraftingTeam])
++        {
++            mCurrentDraftingTeam = mNextDraftingTeam;
++            mCurrentDraftingPeer = mDraftingMachines[mNextDraftingTeam];
++            mCurrentDrafterIsGuest = mDraftingGuests[mNextDraftingTeam];
++            StartCaptainChoice(this);
++            return;
++        }
++    }
++#endif
+ #if defined(MSCHARGED_TWEAKS)
+     // Tweak patch 0131: a set's team draft goes back to its own screen.
+     if (IsOnlineRankedMatch() && !mscharged_competitive_team_draft(&mDraftMessage))

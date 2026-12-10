@@ -1020,6 +1020,7 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_competi
 namespace
 {
 int TeamGames();
+bool Coop();
 }
 
 extern "C" void mscharged_competitive_initialize_online_match(void)
@@ -1343,6 +1344,8 @@ extern "C" int mscharged_competitive_set_side(void)
 {
     if (sSetStage == CHARGED_SET_NONE || NoSetWalk()) return -1;
     if (sSetSide >= 0) return sSetSide;
+    // A co-op set: the players at home, the CPU away.
+    if (Coop()) return 0;
     if (!sPending || (sRules.first_pick != 0 && sRules.first_pick != 1)) return -1;
     return (sRules.first_pick == 1) != SetAwayFirst() ? 0 : 1;
 }
@@ -1601,30 +1604,42 @@ bool Listed(const unsigned* list, int count, unsigned profile)
     return false;
 }
 
-// The set's games (3 or 4); 0 without such a set.
-int TeamGames() { return sPending && sRules.team_games >= 3 && sRules.team_games <= 4 ? sRules.team_games : 0; }
+// A co-op set against the CPU (tweak patch 0132): the party's two players,
+// each at their own computer, on one team; the other team is the CPU's.
+bool Coop() { return sPending && sRules.coop; }
+
+// The set's games (3 or 4; a co-op set's 2); 0 without such a set.
+int TeamGames()
+{
+    if (Coop()) return 2;
+    return sPending && sRules.team_games >= 3 && sRules.team_games <= 4 ? sRules.team_games : 0;
+}
 
 // The set's party WFC profile `profile` plays for: 0 this player's (the
-// player and their partner), 1 the opponent's, -1 neither (or no such set).
+// player and their partner; in a co-op set the opponent is the partner), 1
+// the opponent's, -1 neither (or no such set).
 int PartyOf(unsigned profile)
 {
     if (!profile || !TeamGames()) return -1;
     if (profile == LoginProfile() || Listed(sRules.partners, sRules.partner_count, profile)) return 0;
+    if (Coop()) return IsOpponent(profile) ? 0 : -1;
     if (IsOpponent(profile) || Listed(sRules.opponent_partners, sRules.opponent_partner_count, profile)) return 1;
     return -1;
 }
 
 // `profile` leads its party: this player when they lead, else their partner;
-// the opponent (the server names the other party's leader).
+// the opponent (the server names the other party's leader). In a co-op set
+// this player or the other one, whoever leads.
 bool Leads(unsigned profile)
 {
     if (!profile || !TeamGames()) return false;
+    if (Coop()) return sRules.leader ? profile == LoginProfile() : IsOpponent(profile);
     if (IsOpponent(profile)) return true;
     return sRules.leader ? profile == LoginProfile() : Listed(sRules.partners, sRules.partner_count, profile);
 }
 
 // Every machine of `message` one of the set's players, one for each of its
-// games, both parties there.
+// games, both parties there (a co-op set's one party).
 bool TeamDraft(const NetMessageDraft& message)
 {
     const int games = TeamGames();
@@ -1636,7 +1651,7 @@ bool TeamDraft(const NetMessageDraft& message)
         if (party < 0) return false;
         parties[party] = true;
     }
-    return parties[0] && parties[1];
+    return parties[0] && (parties[1] || Coop());
 }
 
 // The connection check (0 accept, 1 reject): the host has every machine's
@@ -1673,7 +1688,7 @@ int TeamConnection(unsigned first, unsigned second)
         }
         parties[party] = true;
     }
-    if (!parties[0] || !parties[1])
+    if (!parties[0] || (!parties[1] && !Coop()))
     {
         std::fputs("Competitive: the set's search met only one party; rejected\n", stderr);
         return 1;
@@ -1700,7 +1715,8 @@ bool ChargedCompetitiveTeamDraft()
 extern "C" void mscharged_competitive_team_sides(NetMessageDraft* message)
 {
     if (!mscharged_competitive_team_draft(message)) return;
-    const int own = sRules.first_pick == 0 ? 1 : 0;
+    // A co-op set's players are the team that drafts first, at home.
+    const int own = Coop() || sRules.first_pick != 0 ? 0 : 1;
     for (int machine = 0; machine < message->mMachineCount && machine < 4; ++machine)
     {
         const NetworkDraftMachineInfo& entry = message->mEntries[machine];
@@ -1708,7 +1724,9 @@ extern "C" void mscharged_competitive_team_sides(NetMessageDraft* message)
         message->mPlayerSides.mData[machine][0] = side;
         message->mPlayerSides.mData[machine][1] = entry.mGuestEnabled ? side : s8(-1);
     }
-    std::fprintf(stderr, "Competitive: the set's team draft: this party drafts %s\n", own == 0 ? "first" : "second");
+    if (Coop()) std::fputs("Competitive: the co-op set's draft: the players' team first, then the CPU's\n", stderr);
+    else
+        std::fprintf(stderr, "Competitive: the set's team draft: this party drafts %s\n", own == 0 ? "first" : "second");
 }
 
 // Every machine's: each side's leader drafts (the game's own choice where a
@@ -1725,6 +1743,13 @@ extern "C" void mscharged_competitive_team_drafters(const NetMessageDraft* messa
                 guests[side] = false;
                 break;
             }
+    // A co-op set: the CPU's team has no machine; the leader drafts it too,
+    // after their own team (tweak patch 0132).
+    if (Coop())
+    {
+        machines[1] = machines[0];
+        guests[1] = false;
+    }
 }
 
 // The draft host's game start: each machine's players by its draft entry
@@ -1740,7 +1765,8 @@ extern "C" void mscharged_competitive_team_game_start(NetMessageGameStart* messa
     for (int machine = 0; machine < 4; ++machine)
         message->mMachinePlayerCounts[machine] =
             machine < sent.mMachineCount ? (sent.mEntries[machine].mGuestEnabled ? 2 : 1) : 0;
-    message->mSwapSides = SetAwayFirst() ? 1 : 0;
+    // A co-op set's players stay at home.
+    message->mSwapSides = !Coop() && SetAwayFirst() ? 1 : 0;
     message->mResume = 0;
     message->mStartScores[0] = message->mStartScores[1] = 0;
     message->mStartSeconds = 0;
@@ -1766,8 +1792,34 @@ extern "C" void mscharged_competitive_team_game_started(NetMessageGameStart* mes
     int own = -1;
     for (int machine = 0; machine < sides.mMachineCount && machine < 4; ++machine)
         if (PartyOf(unsigned(sides.mEntries[machine].mProfileId)) == 0) own = sides.mPlayerSides.mData[machine][0];
-    std::fprintf(stderr, "Competitive: the set's game of %d computers starts: this party %s\n",
-                 int(sides.mMachineCount), own == 0 ? "home" : own == 1 ? "away" : "unknown");
+    if (Coop())
+        std::fprintf(stderr, "Competitive: the co-op set's game starts: the players %s, the CPU %s at skill %d\n",
+                     own == 0 ? "home" : own == 1 ? "away" : "unknown", own == 1 ? "home" : "away", sRules.skill);
+    else
+        std::fprintf(stderr, "Competitive: the set's game of %d computers starts: this party %s\n",
+                     int(sides.mMachineCount), own == 0 ? "home" : own == 1 ? "away" : "unknown");
+}
+
+// Tweak patch 0132: a co-op set's draft (`message`): the leader drafts the
+// players' team, then the CPU's (each captain, then its sidekicks).
+extern "C" bool mscharged_competitive_coop_draft(const NetMessageDraft* message)
+{
+    return Coop() && mscharged_competitive_team_draft(message);
+}
+
+// Tweak patch 0132: a co-op set's match about to load or playing: the CPU
+// team's side, the one without this machine's players (both machines' are on
+// one side), and the set's skill for it (eSkillLevel); -1 in any other match,
+// which gives both teams the human level. The skill tweaks load before the
+// match's setup (mscharged_competitive_begin), so this goes by the set's
+// draft, as DraftRules does.
+extern "C" int mscharged_competitive_cpu_side(int* skill)
+{
+    if (!Applies() || !sRules.coop || sRules.skill < 0 || sRules.skill > 5) return -1;
+    const short side = LocalSide();
+    if (side != 0 && side != 1) return -1;
+    if (skill) *skill = sRules.skill;
+    return 1 - side;
 }
 
 // The search's match flags: such a set's games meet whatever each one's

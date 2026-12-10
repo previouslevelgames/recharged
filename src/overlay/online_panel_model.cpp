@@ -236,6 +236,13 @@ OnlinePanelSet MakeSet(const ProfileMatch& match, const OnlinePanelContext& cont
         : rules.empty()                ? match.rule_set
                                        : T("menus.sets.rules", {{"rule_set", match.rule_set}, {"rules", rules}});
     set.games = match.rules.games;
+    // A co-op set: the player and their partner against the CPU at its skill.
+    if (match.coop)
+    {
+        const std::string skill = platform::RuleChoiceLabel(platform::CpuSkillChoices(), match.rules.skill);
+        set.rules = set.rules.empty() ? T("menus.coop.cpu_at", {{"skill", skill}})
+                                      : T("menus.coop.rules", {{"rules", set.rules}, {"skill", skill}});
+    }
     const OnlinePanelContext::Score reported = Reported(match);
     set.won = reported.won;
     set.lost = reported.lost;
@@ -269,7 +276,7 @@ OnlinePanelSet MakeSet(const ProfileMatch& match, const OnlinePanelContext& cont
     }
     if (match.state == "accepted")
     {
-        set.title = T("menus.sets.your_set", {opponent});
+        set.title = match.coop ? T("menus.coop.set_title", {opponent}) : T("menus.sets.your_set", {opponent});
         set.can_cancel = true;
         set.cancel_label = T("menus.sets.cancel_set");
         if (match.stage == "open")
@@ -389,6 +396,15 @@ OnlinePanelSet MakeSet(const ProfileMatch& match, const OnlinePanelContext& cont
             set.tone = match.winner == "you" ? Tone::Good : match.winner == "opponent" ? Tone::Bad : Tone::Neutral;
             return set;
         }
+        else if (match.coop)
+        {
+            // Won or lost together against the CPU.
+            const bool won = match.coop_result.empty() ? match.winner == "you" : match.coop_result == "players";
+            const bool lost = match.coop_result.empty() ? match.winner == "opponent" : match.coop_result == "cpu";
+            set.title = won ? T("menus.sets.won") : lost ? T("menus.sets.lost") : T("menus.sets.draw");
+            set.status = T("menus.coop.against_cpu", {opponent});
+            set.tone = won ? Tone::Good : lost ? Tone::Bad : Tone::Neutral;
+        }
         else
         {
             set.title = match.winner == "you" ? T("menus.sets.won")
@@ -398,6 +414,13 @@ OnlinePanelSet MakeSet(const ProfileMatch& match, const OnlinePanelContext& cont
             set.tone = match.winner == "you" ? Tone::Good : match.winner == "opponent" ? Tone::Bad : Tone::Neutral;
         }
         set.can_rematch = sets && match.opponent_online && !context.in_match && !locked;
+        // A co-op set's rematch is its leader's, who picks the stadium.
+        if (match.coop)
+        {
+            set.can_rematch = set.can_rematch && !match.CoopPartner();
+            set.stadium = match.rules.stadium;
+            return set;
+        }
         // The rematch is the other player's turn.
         set.you_pick = set.can_rematch && match.first_pick == "opponent";
         set.stadium = match.rules.stadium;
@@ -672,6 +695,21 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
 
     if (match) model.set = MakeSet(*match, context);
     const std::string blocker = ChallengeBlocker(match, context);
+    // CO-OP VS CPU: the party's partner online, the rules a match plays by.
+    if (HasPartner(context) && !model.presets.empty())
+    {
+        auto& party = model.party;
+        party.coop = true;
+        const OnlinePanelParty::Member* partner = nullptr;
+        for (const auto& member : party.members)
+            if (!member.you && !member.guest) partner = &member;
+        if (partner) party.coop_partner = partner->row.name;
+        if (!blocker.empty()) party.coop_blocked = blocker;
+        else if (!partner || partner->row.presence == Presence::Offline)
+            party.coop_blocked = T("menus.coop.partner_offline",
+                                   {{"name", partner ? partner->row.name : std::string()}});
+        party.can_coop = party.coop_blocked.empty();
+    }
     if (context.in_match) model.note = T("menus.players.in_match");
     else if (context.update_lock != UpdateLock::None)
         model.note = UpdateLockNote(context.update_lock);
