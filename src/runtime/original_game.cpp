@@ -4840,6 +4840,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(cardPrompt.kind==Kind::SetOver || cardPrompt.kind==Kind::SetStopped)
                 prompt.turn=cardPrompt.turn==1 ? std::string(texts::T("menus.set_end.rematch_your_pick"))
                     : cardPrompt.turn==0 ? texts::T("menus.set_end.rematch_their_pick",{{"name",who}}) : std::string();
+            // Together against the CPU: no turns, the leader always picks.
+            if(cardPrompt.coop && cardPrompt.kind==Kind::SetOver) prompt.turn=prompt.note;
             if(cardPrompt.pick) prompt.stadium=cardPrompt.stadium.empty() ? std::string("random") : cardPrompt.stadium;
             prompt.has_score=cardPrompt.hasScore;
             prompt.won=cardPrompt.won;
