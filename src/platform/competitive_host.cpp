@@ -512,6 +512,7 @@ std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
         set_opponent_ = match_->opponent.name;
         set_opponent_avatar_ = match_->opponent.avatar_url;
         set_opponent_mii_ = match_->opponent.mii_data;
+        set_leader_ = match_->Partner() ? match_->team.partner.name : std::string();
         set_own_standing_ = match_->you_mariostrikers;
         set_opponent_standing_ = match_->opponent.mariostrikers;
         set_own_country_ = match_->you_country;
@@ -560,7 +561,8 @@ std::optional<CompetitiveHost::SetEnd> CompetitiveHost::TakeSetEnd()
         {
             set_opponent_ = match_->opponent.name;
             set_opponent_avatar_ = match_->opponent.avatar_url;
-        set_opponent_mii_ = match_->opponent.mii_data;
+            set_opponent_mii_ = match_->opponent.mii_data;
+            set_leader_ = match_->Partner() ? match_->team.partner.name : std::string();
             set_games_ = match_->rules.games;
             set_first_pick_ = match_->tournament.id ? std::string() : match_->first_pick;
             set_stadium_ = match_->rules.stadium;
@@ -591,7 +593,8 @@ std::optional<CompetitiveHost::SetEnd> CompetitiveHost::TakeSetEnd()
                                                    : called_off_how_;
         end.popup = set_popup_;
         // Ready to play! again only for a set the server keeps open.
-        end.can_play_again = match_ && match_->id == set_ && match_->stage == "open";
+        end.leader = set_ == partner_set_ ? set_leader_ : std::string();
+        end.can_play_again = match_ && match_->id == set_ && match_->stage == "open" && end.leader.empty();
         why = end.how == SetEnd::How::Over         ? "the series is over"
             : end.how == SetEnd::How::NoResult     ? "the match ended without a game played"
             : end.how == SetEnd::How::Failed       ? "it stopped at popup " + std::to_string(set_popup_)

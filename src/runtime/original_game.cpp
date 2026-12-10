@@ -2671,6 +2671,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             int turn=-1;
             bool pick=false;
             std::string stadium;
+            // A partner's set (2v2): their leader's name, who answers for
+            // both; the card then has one button and says so.
+            std::string leader;
         } cardPrompt;
         // Counts the prompts asked: the menus get a new one only when it changes.
         int cardPromptVersion=0;
@@ -2806,13 +2809,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     cardPrompt.won=end.won;
                     cardPrompt.lost=end.lost;
                     cardPrompt.games=end.games;
+                    cardPrompt.leader=end.leader;
                 }
             }
             if(kind==CardKind::None)return;
             // The prompt's buttons (B or BACK: the second).
             if(!cardPrompt.answer)return;
             // Locked, the prompt's one button is its second answer (buildPrompt).
-            const bool accept=cardPrompt.answer==1 && !onlineLocked();
+            const bool accept=cardPrompt.answer==1 && !onlineLocked() && cardPrompt.leader.empty();
             cardPrompt.answer=0;
             if(kind==CardKind::Challenge) {
                 competitive->Answer(cardMatch,accept,cardPrompt.pick ? cardPrompt.stadium : std::string());
@@ -2831,7 +2835,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             else if(accept) {
                 competitive->PlayAgain(cardMatch,false);
                 hostOverlay->ShowMessage(texts::T("menus.messages.ready_again",{{"name",opponent}}),now);
-            } else if(how==How::CalledOff || how==How::Failed) {
+            } else if((how==How::CalledOff || how==How::Failed) && cardPrompt.leader.empty()) {
                 // Not now: the stopped set is called off, so neither player
                 // keeps it and both can take another challenge at once.
                 competitive->CallOff(cardMatch);
@@ -4642,6 +4646,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             prompt.won=cardPrompt.won;
             prompt.lost=cardPrompt.lost;
             prompt.games=cardPrompt.games;
+            // A partner's set: their leader answers for both.
+            if(!cardPrompt.leader.empty() && (cardPrompt.kind==Kind::SetOver || cardPrompt.kind==Kind::SetStopped)) {
+                prompt.primary=texts::T("menus.set_end.close");
+                prompt.secondary.clear();
+                prompt.stadium.clear();
+                prompt.turn.clear();
+                prompt.note=texts::T("menus.set_end.leader_decides",{{"name",cardPrompt.leader}});
+            }
             // Online play waits for an update: every first answer here would
             // start a set, so only the second one is offered, and why.
             if(onlineLocked()) {
