@@ -775,6 +775,7 @@ void ControllerFamilyCycle() {
               && GamepadFamilyOf(SDL_GAMEPAD_TYPE_UNKNOWN) == GamepadFamily::Xbox,
           "Controller families");
     {
+        using mscharged::GamepadActionRight, mscharged::GamepadActionShakeNunchuk, mscharged::GamepadActionZ;
         const auto joyL = GamepadLayoutProfile(SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT, mscharged::GamepadLayout::Default);
         const auto joyR = GamepadLayoutProfile(SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT, mscharged::GamepadLayout::Default);
         const auto pair = GamepadLayoutProfile(SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR, mscharged::GamepadLayout::Default);
