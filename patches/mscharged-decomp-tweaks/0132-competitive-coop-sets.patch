@@ -116,18 +116,19 @@ diff --git a/src/Game/NetworkDraft.cpp b/src/Game/NetworkDraft.cpp
  
          mCurrentDraftingTeam = mNextDraftingTeam;
          mCurrentDraftingPeer = mDraftingMachines[mNextDraftingTeam];
-@@ -650,6 +670,10 @@ void NetworkDraft::SendCaptainChoice()
+@@ -650,6 +670,11 @@ void NetworkDraft::SendCaptainChoice()
          "Sending NetworkDraftPickedCaptain team %d captain %d\n",
          message.mTeamIndex, message.mCaptain);
-     SendToAllDraftPlayers(buffer, size);
 +#if defined(MSCHARGED_TWEAKS)
-+    // Tweak patch 0132: the team's sidekicks come next on this machine.
++    // Tweak patch 0132: the team's sidekicks come next on this machine (set
++    // first: this machine takes its own pick at once, AdvanceDraftTeam).
 +    sCoopChoosingSidekicks = true;
 +#endif
+     SendToAllDraftPlayers(buffer, size);
  }
  
  void NetworkDraft::SendSidekickChoice()
-@@ -665,6 +689,24 @@ void NetworkDraft::SendSidekickChoice()
+@@ -665,6 +690,24 @@ void NetworkDraft::SendSidekickChoice()
      SendToAllDraftPlayers(buffer, size);
      gOnlineStartMatchmaking = 0;
      gOnlineSidekickChoiceSent = 1;
