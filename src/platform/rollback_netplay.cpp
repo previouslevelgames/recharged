@@ -461,6 +461,8 @@ void UpdateConfirmed()
         {
             s.net.history[f % kConfirmedRing] = {f, step.checksum ^ (s.options.fakeDesyncFrom && f >= s.options.fakeDesyncFrom), step.seed, -1};
             ConfirmFields(f);
+            if (f >= s.options.logFieldsFrom && f <= s.options.logFieldsTo && (!s.net.haveConfirmed || f > s.net.confirmed))
+                LogConfirmedStep(f, step.checksum, step.seed);
         }
     }
     if (!s.net.haveConfirmed || through > s.net.confirmed)

@@ -49,6 +49,7 @@
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdint>
 #include <cstring>
 #include <iterator>
 
@@ -470,6 +471,33 @@ void KeepDossier(const SyncPoint& ours, const SyncPoint& remote)
     put(&s.net.fp, sizeof s.net.fp);
     sDossierSize = size;
     sDossierReady.store(true, std::memory_order_release);
+}
+
+void LogConfirmedStep(unsigned frame, unsigned checksum, unsigned seed)
+{
+    const StepInputs& inputs = sConfirmedInputs[frame % kConfirmedRing];
+    char line[256];
+    int length = std::snprintf(line, sizeof line, "confirmed step %u: checksum %08x seed %08x; inputs by machine:", frame,
+                               checksum, seed);
+    for (int m = 0; inputs.frame == frame && m < std::min(inputs.machineCount, kMachines); ++m)
+    {
+        const MachineInput& input = inputs.machines[m];
+        std::uint32_t hash = 2166136261u;
+        const auto mix = [&](const void* data, std::size_t size) {
+            for (std::size_t i = 0; i < size; ++i) hash = (hash ^ static_cast<const unsigned char*>(data)[i]) * 16777619u;
+        };
+        const int players = std::min<int>(input.players, 4);
+        mix(&input.players, sizeof input.players);
+        mix(input.records, sizeof input.records[0] * players);
+        mix(input.states, players);
+        const int events = std::clamp(input.eventCount, 0, kMachineEvents);
+        mix(input.events, sizeof input.events[0] * events);
+        length += std::snprintf(line + length, sizeof line - std::min<std::size_t>(length, sizeof line), " %d:%08x(%d,%d)", m,
+                                hash, players, events);
+        if (length >= int(sizeof line)) break;
+    }
+    Log("%s\n", line);
+    LogFields(frame);
 }
 
 void LogFields(unsigned frame)

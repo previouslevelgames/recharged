@@ -269,6 +269,10 @@ struct Options
     bool netplay;            // RECHARGED_ROLLBACK: network matches predict
     int inputDelay;          // kStartingDelay: the starting and shortest input delay
     unsigned fakeDesyncFrom; // RECHARGED_ROLLBACK_TEST_DESYNC
+    // RECHARGED_ROLLBACK_LOG_FIELDS=FROM-TO: each confirmed step of these, its
+    // inputs by machine and its checksum fields in the log (every machine logs
+    // the same steps, to find where they diverged); 0: none.
+    unsigned logFieldsFrom, logFieldsTo;
     bool poses;              // RECHARGED_ROLLBACK_POSES: the players' poses join the checksum
     bool bodies;             // RECHARGED_ROLLBACK_BODIES: the physics world's bodies join it
     bool contacts;           // RECHARGED_ROLLBACK_CONTACTS: the step's collisions join it
@@ -552,6 +556,7 @@ void ConfirmFields(unsigned frame);
 // At a new game: no step's fields or inputs kept (its frames start again).
 void ForgetConfirmed();
 void LogFields(unsigned frame);
+void LogConfirmedStep(unsigned frame, unsigned checksum, unsigned seed);
 // At a match's first desync: its dossier for the WFC server, from the fields
 // ConfirmFields kept (desync_dossier.h), until the host takes it.
 void KeepDossier(const SyncPoint& ours, const SyncPoint& remote);
