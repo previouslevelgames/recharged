@@ -417,6 +417,22 @@ void TestSet()
     CHECK(OnlinePanelWaiting(model) == 0);
     CHECK(model.set.can_cancel && model.set.cancel_label == "Withdraw" && !model.set.can_accept);
 
+    // A partner's view of their party's set: its leaders answer (or its ready
+    // check asks every computer, on its card), so no buttons here.
+    auto partner = Set("challenged", "challenged", "invited");
+    partner.team.you = "partner";
+    model = MakeOnlinePanelModel({}, partner, context);
+    CHECK(model.set.stage == Stage::Waiting && !model.set.can_accept && !model.set.can_decline);
+    CHECK(!model.set.can_cancel && model.set.status == "Your party's leader answers");
+    partner.side = "challenger";
+    partner.ready_check.shown = true;
+    model = MakeOnlinePanelModel({}, partner, context);
+    CHECK(!model.set.can_cancel && model.set.status == "Answer the ready check");
+    auto coop = Set("challenged", "challenged", "invited");
+    coop.coop = true;
+    model = MakeOnlinePanelModel({}, coop, context);
+    CHECK(!model.set.can_accept && !model.set.can_decline && model.set.title == "Co-op with Mario");
+
     // Accepted: Ready to play!, then waiting for the opponent.
     auto set = Set("accepted", "challenger", "open");
     model = MakeOnlinePanelModel({}, set, context);

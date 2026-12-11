@@ -401,6 +401,25 @@ public:
     // the points; the player's own in gold.
     void BoardRow(int rank, const char* name, const char* record, const char* points, bool you,
                   const Person* person = nullptr);
+    // A ready check's head: `kicker` (the kind of set), `title` and `line`
+    // beside the person's picture; at the right the time left (`clock`,
+    // `clock_label` above it, none once it ended) and along its bottom a bar
+    // of the part of its time left (`left`, 0-1). Not lit.
+    void ReadyHead(const Person* person, const char* kicker, const char* title, const char* line,
+                   const char* clock_label, const char* clock, float left);
+    // A computer's player in a ready check: picture (none: none), name, a
+    // small `note` after it, at the right a slanted tag in `tone` ("READY");
+    // `you` framed; `top`: the starter's side (a blue edge at its left, the
+    // other side's red). Not lit.
+    void ReadyRow(const Person* person, const char* name, const char* note, const char* tag, Tone tone, bool you,
+                  bool top);
+    // The VS between two sides. Not lit.
+    void Versus(const char* text);
+    // Two plates side by side (no `second`: one, as Plate): 1 or 2 when
+    // pressed, else 0. Left and right go between them.
+    int PlatePair(const char* first, const char* second);
+    // A slanted banner across the list in `tone` (how something ended). Not lit.
+    void Banner(const char* text, Tone tone);
     // Whether the hand is over an item that can be pressed (for its A).
     bool PointerOverItem() const { return pointerOver_; }
 

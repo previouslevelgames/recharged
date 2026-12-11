@@ -250,6 +250,19 @@ OnlinePanelSet MakeSet(const ProfileMatch& match, const OnlinePanelContext& cont
     if (match.state == "challenged")
     {
         set.games = 0; // no score before it starts
+        if (match.Partner() || match.CoopPartner())
+        {
+            // A partner's view: their leader answers for the party (the
+            // server takes no answer of theirs), or its ready check, on its
+            // card, asks every computer.
+            set.stage = OnlinePanelSet::Stage::Waiting;
+            set.title = match.coop                ? T("menus.coop.set_title", {opponent})
+                      : match.side == "challenged" ? T("menus.sets.challenges_you", {opponent})
+                                                   : T("menus.sets.your_challenge", {opponent});
+            set.status = match.ready_check.shown ? T("menus.sets.ready_check_asks") : T("menus.sets.leader_answers");
+            set.tone = Tone::Busy;
+            return set;
+        }
         if (match.side == "challenged")
         {
             set.stage = OnlinePanelSet::Stage::Challenged;

@@ -59,6 +59,8 @@ constexpr auto kEndWait = 20s;
 // opponent's answer; then the game calls it off (the server would keep a
 // rematch for 10 minutes, a challenge for 2 hours).
 constexpr auto kRematchWait = 60s;
+// How a ready check ended stays on its card this long.
+constexpr auto kReadyCheckEndShown = 3s;
 
 // How a rematch or challenge the player asked for ended, as its notice.
 enum class AskEnd
@@ -109,6 +111,79 @@ const char* AskEndWhy(AskEnd end)
     return end == AskEnd::Cancelled ? "the player cancelled it"
          : end == AskEnd::MatchStarted ? "the player started another match"
                                        : "no answer in time";
+}
+
+// A set's ready check as the host's card shows it: each computer's player
+// by name (the player's own is the one the set names nobody else for), the
+// starter's side on top.
+CompetitiveHost::ReadyCheck MakeReadyCheck(const ProfileMatch& match, const std::string& own_name,
+                                           std::chrono::steady_clock::time_point now)
+{
+    using Check = CompetitiveHost::ReadyCheck;
+    const auto& ready = match.ready_check;
+    Check check;
+    check.match = match.id;
+    check.coop = match.coop;
+    check.rematch = match.rematch_of != 0;
+    check.random = match.random;
+    check.rules = texts::T("menus.sets.rules", {{"rule_set", match.rule_set}, {"rules", DescribeRules(match.rules)}});
+    check.cpu_skill = match.rules.skill;
+    const ProfilePlayer* others[] = {&match.opponent, &match.team.partner, &match.team.opponent_partner};
+    const auto seat = [&](const ProfileMatch::ReadyCheck::Computer& computer) {
+        Check::Computer made;
+        made.player = computer.player_id;
+        made.players = std::max(1, computer.players);
+        made.answer = computer.answer;
+        const ProfilePlayer* who = nullptr;
+        for (const ProfilePlayer* other : others)
+            if (other->id != 0 && other->id == computer.player_id) who = other;
+        if (who)
+        {
+            made.name = who->name.empty() ? who->discord : who->name;
+            made.avatar = who->avatar_url;
+            made.mii = who->mii_data;
+            made.country = who->country;
+        }
+        else
+        {
+            made.you = true;
+            made.name = own_name;
+            made.country = match.you_country;
+        }
+        return made;
+    };
+    std::string starter_team = "yours";
+    for (const auto& computer : ready.computers)
+        if (computer.player_id == ready.started_by) starter_team = computer.team;
+    check.top_yours = starter_team == "yours";
+    for (const auto& computer : ready.computers)
+    {
+        Check::Computer made = seat(computer);
+        if (computer.player_id == ready.started_by)
+        {
+            check.starter = made.name;
+            check.you_started = made.you;
+        }
+        if (computer.player_id == ready.ended_by)
+        {
+            check.ended_by = made.name;
+            check.ended_by_id = computer.player_id;
+            check.ended_by_you = made.you;
+        }
+        if (made.you && made.answer == "waiting" && match.state == "challenged" && computer.player_id != ready.started_by)
+            check.you_answer = true;
+        (computer.team == starter_team ? check.top : check.bottom).push_back(std::move(made));
+    }
+    check.pick = match.state == "challenged" && match.side == "challenged" && !match.Partner() && !match.coop
+              && match.rematch_of != 0 && match.first_pick == "you" && match.tournament.id == 0;
+    check.stadium = match.rules.stadium;
+    check.deadline = now + std::chrono::seconds(ready.expires_in);
+    check.ended = match.state == "challenged" ? std::string()
+                : match.state == "accepted"   ? std::string("go")
+                : match.state == "declined"   ? std::string("declined")
+                : match.state == "expired"    ? std::string("expired")
+                                              : std::string("cancelled");
+    return check;
 }
 
 // The launcher's GoKey: each go of a set (it can go again after a Ready to
@@ -765,12 +840,13 @@ void CompetitiveHost::CallOff(std::int64_t match)
 }
 
 void CompetitiveHost::PlayAgain(std::int64_t match, bool rematch, const std::string& stadium,
-                                const std::string& opponent)
+                                const std::string& opponent, bool ready_check)
 {
     {
         std::lock_guard<std::mutex> lock(mutex_);
         again_match_ = match;
         again_rematch_ = rematch;
+        again_ready_check_ = rematch && ready_check;
         again_stadium_ = rematch ? stadium : std::string();
         // The ask waits from now; the worker learns its set from the answer.
         if (rematch)
@@ -1155,17 +1231,19 @@ void CompetitiveHost::Work(ProfileService& api)
     // The card's answer. An accept goes on with the set in this game (the
     // match check below sees it go).
     std::int64_t answer = 0, again = 0;
-    bool accept = false, rematch = false;
+    bool accept = false, rematch = false, answer_ready_check = false, again_ready_check = false;
     std::string answer_stadium, again_stadium;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         api.SetActivity(activity_, match_kind_, screen_, set_game_);
         answer = answer_match_;
         accept = answer_accept_;
+        answer_ready_check = answer_ready_check_;
         answer_stadium = answer_stadium_;
         answer_match_ = 0;
         again = again_match_;
         rematch = again_rematch_;
+        again_ready_check = again_ready_check_;
         again_stadium = again_stadium_;
         again_match_ = 0;
     }
@@ -1247,17 +1325,23 @@ void CompetitiveHost::Work(ProfileService& api)
         std::optional<std::string> notice;
         try
         {
-            const auto answered = accept ? api.Accept(answer, answer_stadium) : api.Decline(answer);
-            Said(std::string(accept ? "accepted" : "declined") + " the challenge of match " + std::to_string(answer)
-                 + " in the game (" + answered.stage
+            const auto answered = answer_ready_check ? api.AnswerReadyCheck(answer, accept, answer_stadium)
+                                : accept             ? api.Accept(answer, answer_stadium)
+                                                     : api.Decline(answer);
+            Said(std::string(answer_ready_check ? (accept ? "READY to" : "NOT NOW to")
+                             : accept           ? "accepted"
+                                                : "declined")
+                 + (answer_ready_check ? " the ready check of match " : " the challenge of match ")
+                 + std::to_string(answer) + " in the game (" + answered.stage
                  + (answer_stadium.empty() ? std::string() : ", stadium " + answered.rules.stadium) + ")");
         }
         catch (const ProfileError& e)
         {
             if (e.Cancelled()) throw;
             Said(std::string("the answer to match ") + std::to_string(answer) + " was not taken: " + e.what());
-            notice = e.Status() == 0 ? texts::T("menus.messages.server_no_answer")
-                                     : texts::T("menus.messages.challenge_gone");
+            notice = e.Status() == 0  ? texts::T("menus.messages.server_no_answer")
+                   : answer_ready_check ? texts::T("menus.messages.ready_check_gone")
+                                        : texts::T("menus.messages.challenge_gone");
         }
         std::lock_guard<std::mutex> lock(mutex_);
         invitation_.reset();
@@ -1272,7 +1356,7 @@ void CompetitiveHost::Work(ProfileService& api)
         std::optional<ProfileMatch> asked;
         try
         {
-            asked = rematch ? api.Rematch(again, again_stadium) : api.ReadyToPlay(again, true);
+            asked = rematch ? api.Rematch(again, again_stadium, again_ready_check) : api.ReadyToPlay(again, true);
             Said((rematch ? "asked for a rematch of match " : "ready again for match ") + std::to_string(again)
                  + " in the game (match " + std::to_string(asked->id) + ", " + asked->stage
                  + (again_stadium.empty() ? std::string() : ", stadium " + asked->rules.stadium) + ")");
@@ -1320,16 +1404,17 @@ void CompetitiveHost::Work(ProfileService& api)
         {
             if (challenge->coop)
             {
-                sent = api.Coop(challenge->rule_set, challenge->rules, challenge->name);
+                sent = api.Coop(challenge->rule_set, challenge->rules, challenge->name, challenge->ready_check);
                 Said("co-op with " + challenge->opponent + " against the CPU in the game (match "
                      + std::to_string(sent->id) + ")");
             }
             else
             {
                 sent = challenge->rule_set > 0
-                    ? api.ChallengePlayer(challenge->player, challenge->rule_set, challenge->discord_friend)
+                    ? api.ChallengePlayer(challenge->player, challenge->rule_set, challenge->discord_friend,
+                                          challenge->ready_check)
                     : api.ChallengePlayer(challenge->player, challenge->rules, challenge->name,
-                                          challenge->discord_friend);
+                                          challenge->discord_friend, challenge->ready_check);
                 Said("challenged " + challenge->opponent + " in the game (match " + std::to_string(sent->id) + ")");
             }
         }
@@ -1450,7 +1535,10 @@ void CompetitiveHost::Work(ProfileService& api)
                 challenge_kind = ask_->kind == RequestKind::Challenge;
                 if (state == "challenged")
                 {
-                    if (ask_->cancelled || ask_->match_started || Clock::now() >= ask_->deadline)
+                    // A ready check runs out on the server (its card says so,
+                    // not as a call-off of the player's).
+                    const bool checked = current->ready_check.shown;
+                    if (ask_->cancelled || ask_->match_started || (!checked && Clock::now() >= ask_->deadline))
                     {
                         withdraw = ask_->match;
                         why = asked_why;
@@ -1460,7 +1548,9 @@ void CompetitiveHost::Work(ProfileService& api)
                 {
                     const std::string name = current && !current->opponent.name.empty() ? current->opponent.name
                                                                                        : ask_->opponent;
-                    if (state != "accepted")
+                    // A ready check's end: its card says how it ended.
+                    const bool checked = current && current->id == ask_->match && current->ready_check.shown;
+                    if (state != "accepted" && !checked)
                         notice_ = AskNotice(challenge_kind,
                                             state == "declined"    ? AskEnd::Declined
                                             : state == "expired"   ? AskEnd::NoAnswer
@@ -1519,14 +1609,16 @@ void CompetitiveHost::Work(ProfileService& api)
             std::lock_guard<std::mutex> lock(mutex_);
             if (ask_ && ask_->match == withdraw)
             {
-                if (withdrawn) notice_ = AskNotice(challenge_kind, why, asked_opponent);
+                // (A ready check's card says it.)
+                if (withdrawn && !withdrawn->ready_check.shown) notice_ = AskNotice(challenge_kind, why, asked_opponent);
                 ask_.reset();
             }
             if (withdrawn && current && current->id == withdraw) current = withdrawn;
         }
         // A challenge to this player: the card's, while the game is not a set's.
         std::optional<Invitation> invitation;
-        if (current && current->state == "challenged" && current->side == "challenged" && !current->Partner())
+        if (current && current->state == "challenged" && current->side == "challenged" && !current->Partner()
+            && !current->ready_check.shown)
             invitation = Invitation{current->id,
                                     current->opponent.name,
                                     current->opponent.avatar_url,
@@ -1552,6 +1644,9 @@ void CompetitiveHost::Work(ProfileService& api)
                                      ? current->id
                                      : 0;
         const bool ended_gone = current && current->state == "dissolved";
+        // The player's set's ready check, as the card shows it.
+        std::optional<ReadyCheck> check;
+        if (current && current->ready_check.shown) check = MakeReadyCheck(*current, player_, Clock::now());
         if (current && current->state != "accepted") current.reset();
         std::optional<ChargedCompetitiveRules> rules;
         if (current)
@@ -1602,6 +1697,33 @@ void CompetitiveHost::Work(ProfileService& api)
                                             : texts::T("menus.messages.rematch_withdrawn", {{"name", from}});
         }
         invitation_ = set_ ? std::nullopt : invitation;
+        // A ready check that waits shows as it is; the one this game showed
+        // shows how it ended for a few seconds (one that went: the set's
+        // start says so).
+        std::string check_line;
+        if (check && check->ended.empty())
+        {
+            if (!ready_check_ || ready_check_->match != check->match)
+                check_line = "ready check of match " + std::to_string(check->match) + " (started by "
+                           + check->starter + ")";
+            ready_check_ = check;
+        }
+        else if (ready_check_ && ready_check_->ended.empty())
+        {
+            const std::int64_t shown = ready_check_->match;
+            if (check && check->match == shown) ready_check_ = check;
+            else
+            {
+                // Gone from the server's answer: its parties changed.
+                ready_check_->ended = "cancelled";
+                ready_check_->ended_by.clear();
+                ready_check_->ended_by_you = false;
+            }
+            ready_check_until_ = Clock::now() + kReadyCheckEndShown;
+            check_line = "ready check of match " + std::to_string(shown) + ": " + ready_check_->ended
+                       + (ready_check_->ended_by.empty() ? std::string() : " by " + ready_check_->ended_by);
+        }
+        else if (ready_check_ && Clock::now() >= ready_check_until_) ready_check_.reset();
         const bool news = (current ? current->id : 0) != (match_ ? match_->id : 0);
         match_ = current;
         if (current && current->Partner()) partner_set_ = current->id;
@@ -1617,7 +1739,9 @@ void CompetitiveHost::Work(ProfileService& api)
         // A set on its way, or a rematch waiting for its answer (it goes at
         // once when accepted), is checked often.
         next_match_ = Clock::now()
-                    + ((set_ && set_stage_ <= CHARGED_SET_SEARCH) || ask_ ? kSetWaitEvery
+                    + ((set_ && set_stage_ <= CHARGED_SET_SEARCH) || ask_
+                               || (ready_check_ && ready_check_->ended.empty())
+                           ? kSetWaitEvery
                        : activity_ == "game" && !set_          ? kMenuMatchEvery
                                                                : kMatchEvery);
         if (news)
@@ -1626,6 +1750,7 @@ void CompetitiveHost::Work(ProfileService& api)
             paired_ = false;
         }
         lock.unlock();
+        if (!check_line.empty()) Said(check_line);
         if (opponent_forfeit) Said("set " + std::to_string(current->id) + ": the opponent forfeited it");
         if (news && current)
         {
@@ -1850,7 +1975,38 @@ void CompetitiveHost::Answer(std::int64_t match, bool accept, const std::string&
         std::lock_guard<std::mutex> lock(mutex_);
         answer_match_ = answered_match_ = match;
         answer_accept_ = accept;
+        answer_ready_check_ = false;
         answer_stadium_ = accept ? stadium : std::string();
+    }
+    Kick();
+}
+
+std::optional<CompetitiveHost::ReadyCheck> CompetitiveHost::CurrentReadyCheck()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    // In the menus only; a set that went goes on as any set.
+    if (!ready_check_ || set_ || activity_ != "game" || ready_check_->ended == "go") return std::nullopt;
+    ReadyCheck check = *ready_check_;
+    // Answered here, before the server's next word: as answered.
+    if (check.ended.empty() && ready_check_answered_ == check.match)
+        for (auto* side : {&check.top, &check.bottom})
+            for (auto& computer : *side)
+                if (computer.you && computer.answer == "waiting")
+                {
+                    computer.answer = ready_check_ready_ ? "ready" : "not_now";
+                    check.you_answer = false;
+                }
+    return check;
+}
+
+void CompetitiveHost::AnswerReadyCheck(std::int64_t match, bool ready, const std::string& stadium)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        answer_match_ = answered_match_ = ready_check_answered_ = match;
+        answer_accept_ = ready_check_ready_ = ready;
+        answer_ready_check_ = true;
+        answer_stadium_ = ready ? stadium : std::string();
     }
     Kick();
 }

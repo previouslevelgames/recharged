@@ -2183,10 +2183,58 @@ void DrawBracket(const PageModel& model, List& list, PageActions& actions)
         list.Note(T("menus.bracket.pick"));
 }
 
+// A ready check: who started it and the time left, each side's computers and
+// their answers (the starter's on top), READY and NOT NOW (CANCEL for the
+// starter); once it ended, how.
+void DrawReadyCheck(const PageModel& model, List& list, PageActions& actions)
+{
+    const auto& prompt = *model.prompt;
+    const auto& card = prompt.ready;
+    const auto pictured = [](const overlay::OnlinePanelRow& row) {
+        return !row.image.empty() || !row.initials.empty();
+    };
+    const Person head = PersonOf(model, prompt.opponent, false);
+    list.ReadyHead(pictured(prompt.opponent) ? &head : nullptr, card.mode.c_str(), prompt.title.c_str(),
+                   prompt.detail.c_str(), card.clock_label.c_str(), card.clock.c_str(), card.left);
+    const auto side = [&](const overlay::OverlayPrompt::ReadySide& side, bool top) {
+        const std::string caption = side.aside.empty() ? side.label : side.label + " \xC2\xB7 " + side.aside;
+        list.Caption(caption.c_str());
+        if (!side.cpu.empty()) list.ReadyRow(nullptr, side.cpu.c_str(), nullptr, nullptr, Tone::Neutral, false, top);
+        for (const auto& player : side.players)
+        {
+            const Person person = PersonOf(model, player.person, false);
+            list.ReadyRow(pictured(player.person) ? &person : nullptr, player.name.c_str(), player.note.c_str(),
+                          player.tag.c_str(), ToneOf(player.tone), player.you, top);
+        }
+    };
+    side(card.top, true);
+    list.Versus(card.versus.c_str());
+    side(card.bottom, false);
+    if (!card.banner.empty()) list.Banner(card.banner.c_str(), ToneOf(card.banner_tone));
+    else if (!prompt.primary.empty())
+    {
+        const std::string primary = Upper(prompt.primary.c_str()), secondary = Upper(prompt.secondary.c_str());
+        if (const int pressed = list.PlatePair(primary.c_str(), secondary.c_str())) actions.answer = pressed;
+        // The player's pick of the stadium goes with READY.
+        if (!prompt.stadium.empty())
+        {
+            std::string key = prompt.stadium;
+            Choices(list, T("menus.setup.stadium"), platform::StadiumChoices(), key);
+            if (key != prompt.stadium) actions.prompt_stadium = key;
+        }
+    }
+    if (!prompt.note.empty()) list.Note(prompt.note.c_str());
+}
+
 void DrawPrompt(const PageModel& model, List& list, PageActions& actions)
 {
     if (!model.prompt) return;
     const auto& prompt = *model.prompt;
+    if (prompt.kind == overlay::OverlayPrompt::Kind::ReadyCheck)
+    {
+        DrawReadyCheck(model, list, actions);
+        return;
+    }
     const Person person = PersonOf(model, prompt.opponent, false);
     std::vector<std::string> lines;
     if (!prompt.detail.empty()) lines.push_back(prompt.detail);

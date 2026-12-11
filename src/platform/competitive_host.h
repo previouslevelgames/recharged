@@ -117,8 +117,10 @@ public:
     // the player's turn (empty: the set's), against `opponent` (their name,
     // for PendingRematch until the server answers); otherwise the player's
     // Ready to play! again for a set that stopped.
+    // `ready_check`: a party's rematch, which every computer of it says
+    // READY to before it goes (CurrentReadyCheck).
     void PlayAgain(std::int64_t match, bool rematch, const std::string& stadium = {},
-                   const std::string& opponent = {});
+                   const std::string& opponent = {}, bool ready_check = false);
     // A challenge the player sends from the Recharged Game Menu (a friend or
     // a recent opponent), with its rules as OnlinePanelFeed's: it waits for
     // the opponent's answer as a rematch does (PendingRequest). `opponent`:
@@ -134,6 +136,9 @@ public:
         // A co-op set against the CPU with the party's partner (`opponent`
         // their name; `player` unused): it goes at once.
         bool coop = false;
+        // A party's set: every computer of it says READY before it goes
+        // (CurrentReadyCheck); a co-op set then waits for the partner's.
+        bool ready_check = false;
     };
     void Challenge(ChallengeRequest request);
     // The player's search for a random opponent (UNRANKED MATCH): it
@@ -284,6 +289,54 @@ public:
     // set then goes, and TakeSetStart() starts it in this game. `stadium`:
     // the one picked for a rematch that is the player's turn (empty: none).
     void Answer(std::int64_t match, bool accept, const std::string& stadium = {});
+
+    // A party's set that waits for every computer's READY (its ready check,
+    // ProfileMatch::ReadyCheck) while this game is in its menus: who is in
+    // it and how each answered, for the host's card; and, for a few seconds
+    // after, how it ended. None outside one.
+    struct ReadyCheck
+    {
+        std::int64_t match = 0;
+        bool coop = false, rematch = false, random = false;
+        std::string rules;     // as Invitation::rules
+        std::string cpu_skill; // a co-op set's CPU (MatchRules::skill)
+        // A computer of the set: its player (a leader or an online partner)
+        // and, with `players` 2, their local player 2, who has no answer of
+        // their own.
+        struct Computer
+        {
+            std::int64_t player = 0;
+            std::string name, avatar, mii, country;
+            bool you = false;
+            int players = 1;
+            std::string answer; // "ready", "waiting" or "not_now"
+        };
+        // The side that started it, on top, and the other one (none in a
+        // co-op set: the CPU); `top_yours`: the top side is the player's.
+        std::vector<Computer> top, bottom;
+        bool top_yours = false;
+        std::string starter; // who started it
+        bool you_started = false;
+        // The player's computer still owes its answer (READY or NOT NOW).
+        bool you_answer = false;
+        // The challenged leader of a rematch that is their turn: their READY
+        // picks its stadium (from `stadium`, the set's).
+        bool pick = false;
+        std::string stadium;
+        // When it stops waiting.
+        std::chrono::steady_clock::time_point deadline{};
+        // How it ended, empty while it waits: "go", "declined", "expired" or
+        // "cancelled"; by whom (a NOT NOW or a call-off; empty: nobody's, its
+        // parties changed or it ran out).
+        std::string ended;
+        std::string ended_by;
+        std::int64_t ended_by_id = 0;
+        bool ended_by_you = false;
+    };
+    std::optional<ReadyCheck> CurrentReadyCheck();
+    // The player's computer's answer to the ready check: READY (`stadium`
+    // as Answer's) or NOT NOW. The starter calls it off with CancelRequest.
+    void AnswerReadyCheck(std::int64_t match, bool ready, const std::string& stadium = {});
     // On the game's thread: the game plays a match (no cards or reminders).
     bool InMatch();
     // What the host shows in a message (an answer the server did not take),
@@ -345,13 +398,21 @@ private:
     std::optional<Invitation> invitation_;
     std::int64_t answer_match_ = 0, answered_match_ = 0;
     bool answer_accept_ = false;
+    bool answer_ready_check_ = false; // the answer is to a ready check
+    // The ready check the server shows for the player's set, the end of the
+    // last one this game showed (until ready_check_until_) and the set whose
+    // ready check this computer answered.
+    std::optional<ReadyCheck> ready_check_;
+    std::chrono::steady_clock::time_point ready_check_until_{};
+    std::int64_t ready_check_answered_ = 0;
+    bool ready_check_ready_ = false; // that answer: READY (else NOT NOW)
     std::string answer_stadium_;
     // A set that went for this game to start (TakeSetStart), the last go
     // started (go_at, or the set's id), and a PlayAgain still to send.
     std::optional<SetStart> set_start_;
     std::int64_t started_go_ = 0;
     std::int64_t again_match_ = 0;
-    bool again_rematch_ = false;
+    bool again_rematch_ = false, again_ready_check_ = false;
     std::string again_stadium_;
     std::int64_t call_off_match_ = 0; // CallOff still to send
     // What the player asked for in this game and waits for (PendingRequest):

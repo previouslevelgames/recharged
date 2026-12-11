@@ -322,6 +322,18 @@ ProfileMatch ParseMatch(const JsonValue& value)
         if (team["opponent_partner"].IsObject()) match.team.opponent_partner = ParsePlayer(team["opponent_partner"]);
         match.team.games = int(team["games"].Integer().value_or(0));
     }
+    if (const auto& check = value["ready_check"]; check.IsObject())
+    {
+        auto& ready = match.ready_check;
+        ready.shown = true;
+        ready.started_by = check["started_by"].Integer().value_or(0);
+        ready.ended_by = check["ended_by"].Integer().value_or(0);
+        ready.expires_at = check["expires_at"].Integer().value_or(0);
+        ready.expires_in = int(std::max<std::int64_t>(0, check["expires_in"].Integer().value_or(0)));
+        for (const auto& item : check["computers"].Items())
+            ready.computers.push_back({item["player_id"].Integer().value_or(0), item["team"].Text(),
+                                       item["answer"].Text(), int(item["players"].Integer().value_or(1))});
+    }
     if (const auto& tournament = value["tournament"]; tournament.IsObject())
     {
         match.tournament.id = tournament["id"].Integer().value_or(0);
@@ -896,7 +908,7 @@ ProfileMatch ProfileService::Challenge(const std::string& opponent, std::int64_t
 }
 
 ProfileMatch ProfileService::ChallengePlayer(std::int64_t opponent_id, const MatchRules& rules, const std::string& name,
-                                             bool discord_friend)
+                                             bool discord_friend, bool ready_check)
 {
     std::string body = "{\"opponent_id\":" + Integer(opponent_id) + ",\"rules\":" + RulesJson(rules);
     if (!name.empty())
@@ -905,21 +917,26 @@ ProfileMatch ProfileService::ChallengePlayer(std::int64_t opponent_id, const Mat
         AppendJsonString(body, name);
     }
     if (discord_friend) body += ",\"discord_friend\":true";
+    if (ready_check) body += ",\"ready_check\":true";
     body += "}";
     return ParseMatch(Call("POST", "/api/v1/matches", &body).body);
 }
 
-ProfileMatch ProfileService::ChallengePlayer(std::int64_t opponent_id, std::int64_t rule_set, bool discord_friend)
+ProfileMatch ProfileService::ChallengePlayer(std::int64_t opponent_id, std::int64_t rule_set, bool discord_friend,
+                                             bool ready_check)
 {
     std::string body = "{\"opponent_id\":" + Integer(opponent_id) + ",\"rule_set\":" + Integer(rule_set);
     if (discord_friend) body += ",\"discord_friend\":true";
+    if (ready_check) body += ",\"ready_check\":true";
     body += "}";
     return ParseMatch(Call("POST", "/api/v1/matches", &body).body);
 }
 
-ProfileMatch ProfileService::Coop(std::int64_t rule_set, const MatchRules& rules, const std::string& name)
+ProfileMatch ProfileService::Coop(std::int64_t rule_set, const MatchRules& rules, const std::string& name,
+                                  bool ready_check)
 {
     std::string body = "{\"coop\":true";
+    if (ready_check) body += ",\"ready_check\":true";
     if (rule_set > 0) body += ",\"rule_set\":" + Integer(rule_set);
     else
     {
@@ -1442,19 +1459,20 @@ ProfileMatch ProfileService::ReadyToPlay(std::int64_t match, bool ready)
 
 namespace
 {
-// A rematch's body, or its accept's: the stadium the player picked, if any.
-std::string StadiumPick(const std::string& stadium)
+// A rematch's body, or its accept's: the stadium the player picked, if any;
+// `extra` (its own fields, each with its comma first) after it.
+std::string StadiumPick(const std::string& stadium, const std::string& extra = {})
 {
-    if (stadium.empty()) return "{}";
+    if (stadium.empty()) return extra.empty() ? "{}" : "{" + extra.substr(1) + "}";
     std::string body = "{\"stadium\":";
     AppendJsonString(body, stadium);
-    return body + "}";
+    return body + extra + "}";
 }
 } // namespace
 
-ProfileMatch ProfileService::Rematch(std::int64_t match, const std::string& stadium)
+ProfileMatch ProfileService::Rematch(std::int64_t match, const std::string& stadium, bool ready_check)
 {
-    const std::string body = StadiumPick(stadium);
+    const std::string body = StadiumPick(stadium, ready_check ? ",\"ready_check\":true" : "");
     return ParseMatch(Call("POST", "/api/v1/matches/" + Integer(match) + "/rematch", &body).body);
 }
 
@@ -1462,6 +1480,12 @@ ProfileMatch ProfileService::Accept(std::int64_t match, const std::string& stadi
 {
     const std::string body = StadiumPick(stadium);
     return ParseMatch(Call("POST", "/api/v1/matches/" + Integer(match) + "/accept", &body).body);
+}
+
+ProfileMatch ProfileService::AnswerReadyCheck(std::int64_t match, bool ready, const std::string& stadium)
+{
+    const std::string body = StadiumPick(ready ? stadium : std::string(), ready ? ",\"ready\":true" : ",\"ready\":false");
+    return ParseMatch(Call("POST", "/api/v1/matches/" + Integer(match) + "/ready-check", &body).body);
 }
 
 ProfileMatch ProfileService::Decline(std::int64_t match)

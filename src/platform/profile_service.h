@@ -572,6 +572,27 @@ struct ProfileMatch
     std::string coop_result;
     bool CoopPartner() const { return coop && side == "challenged"; }
 
+    // A ready check (servers from 1.3.33; `shown` false for a set without
+    // one): every computer of the set says READY before it goes. `computers`
+    // are the leaders' first, the starter's first, then the partners';
+    // `team` "yours" or "theirs", `players` 2 with a local player 2, `answer`
+    // "ready", "waiting" or "not_now". `ended_by`: whose NOT NOW or call-off
+    // ended it (0: none).
+    struct ReadyCheck
+    {
+        bool shown = false;
+        std::int64_t started_by = 0, ended_by = 0;
+        std::int64_t expires_at = 0;
+        int expires_in = 0; // seconds it still waits (0 once it doesn't)
+        struct Computer
+        {
+            std::int64_t player_id = 0;
+            std::string team, answer;
+            int players = 1;
+        };
+        std::vector<Computer> computers;
+    } ready_check;
+
     // Still to be played: challenged or accepted.
     bool Open() const { return state == "challenged" || state == "accepted"; }
     // Keeps the player from another set: a challenge waiting for its answer,
@@ -878,15 +899,19 @@ public:
     // the preset they come from, empty for none (the server calls it Custom).
     // `discord_friend`: the two are Discord friends, which takes the challenge
     // past their Do not disturb (servers from 1.3.3; older ones ignore it).
+    // `ready_check`: every computer of the set says READY before it goes
+    // (servers from 1.3.33; ProfileMatch::ReadyCheck).
     ProfileMatch ChallengePlayer(std::int64_t opponent_id, const MatchRules& rules, const std::string& name,
-                                 bool discord_friend = false);
+                                 bool discord_friend = false, bool ready_check = false);
     // The same by the player's id, from the lobby's lists.
-    ProfileMatch ChallengePlayer(std::int64_t opponent_id, std::int64_t rule_set, bool discord_friend = false);
+    ProfileMatch ChallengePlayer(std::int64_t opponent_id, std::int64_t rule_set, bool discord_friend = false,
+                                 bool ready_check = false);
     // A co-op set against the CPU (servers from 1.3.31): the party's leader
     // and its online partner on one team, by the server's rule set or by
     // `rules` named `name` (rule_set 0); the rules' skill is the CPU's. It
     // goes at once.
-    ProfileMatch Coop(std::int64_t rule_set, const MatchRules& rules, const std::string& name);
+    ProfileMatch Coop(std::int64_t rule_set, const MatchRules& rules, const std::string& name,
+                      bool ready_check = false);
     // Tournaments (servers with them; 404 before): open for entries or
     // running, then the last that ended; one with its bracket; joining and
     // leaving (the page after); READY for the player's set, or taken back:
@@ -963,8 +988,12 @@ public:
     // the player picked, when the rematch is their turn (servers from 1.3.3;
     // empty: the ended set's). The accept of a rematch that is the player's
     // turn picks it the same way.
-    ProfileMatch Rematch(std::int64_t match, const std::string& stadium = {});
+    ProfileMatch Rematch(std::int64_t match, const std::string& stadium = {}, bool ready_check = false);
     ProfileMatch Accept(std::int64_t match, const std::string& stadium = {});
+    // The answer of the player's computer to a set's ready check: READY
+    // (`stadium` as Accept's, for the challenged leader whose turn the
+    // rematch is) or NOT NOW.
+    ProfileMatch AnswerReadyCheck(std::int64_t match, bool ready, const std::string& stadium = {});
     ProfileMatch Decline(std::int64_t match);
     ProfileMatch Cancel(std::int64_t match);
     // The game's proof that it is logged in to WFC as `profile_id`.
