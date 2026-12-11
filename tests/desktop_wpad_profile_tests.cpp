@@ -19,6 +19,7 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -348,6 +349,62 @@ void CustomKeysCycle() {
                   && AssignKey(defaultKeys, standard, mscharged::KeyActionA, 2, SDL_SCANCODE_G).result
                          == Assigned::Unknown,
               "An unknown key, action or slot was assigned");
+        // New keys for a hotkey (the game's HOTKEYS page).
+        using mscharged::platform::AssignHotkey;
+        using Hotkeyed = mscharged::platform::HotkeyAssignment;
+        using mscharged::platform::Hotkey;
+        auto hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_F12,
+                                     SDL_KMOD_NONE);
+        Check(hotkeyed.result == Hotkeyed::Set
+                  && hotkeyed.hotkeys[mscharged::HotkeyScreenshot] == Hotkey{SDL_SCANCODE_F12, SDL_KMOD_NONE},
+              "A free key did not become a hotkey");
+        hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_P, SDL_KMOD_RCTRL);
+        Check(hotkeyed.result == Hotkeyed::Set
+                  && hotkeyed.hotkeys[mscharged::HotkeyScreenshot] == Hotkey{SDL_SCANCODE_P, SDL_KMOD_CTRL},
+              "A key with Ctrl did not become a hotkey");
+        hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_RETURN,
+                                SDL_KMOD_NONE);
+        Check(hotkeyed.result == Hotkeyed::ActionTaken && hotkeyed.action == mscharged::KeyActionA
+                  && hotkeyed.hotkeys.keys == standard.keys,
+              "An action's key alone became a hotkey");
+        hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_RETURN,
+                                SDL_KMOD_LALT);
+        Check(hotkeyed.result == Hotkeyed::HotkeyTaken && hotkeyed.other == mscharged::HotkeyFullscreen,
+              "Another hotkey's keys were taken");
+        hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_P, SDL_KMOD_NONE);
+        Check(hotkeyed.result == Hotkeyed::HotkeyTaken && hotkeyed.other == mscharged::HotkeyScreenshot,
+              "A hotkey's own keys changed it");
+        hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_S, SDL_KMOD_LGUI);
+        Check(hotkeyed.result == Hotkeyed::SystemKeys, "A combination with the Windows key became a hotkey");
+        hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_ESCAPE, SDL_KMOD_NONE);
+        Check(hotkeyed.result == Hotkeyed::Kept && hotkeyed.hotkeys.keys == standard.keys, "Escape changed a hotkey");
+        hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_BACKSPACE,
+                                SDL_KMOD_NONE);
+        Check(hotkeyed.result == Hotkeyed::Cleared
+                  && hotkeyed.hotkeys[mscharged::HotkeyScreenshot].key == SDL_SCANCODE_UNKNOWN,
+              "Backspace did not leave a hotkey unused");
+        Check(AssignHotkey(hotkeyed.hotkeys, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_DELETE,
+                           SDL_KMOD_NONE)
+                      .result
+                  == Hotkeyed::Unchanged,
+              "Delete changed an unused hotkey");
+        Check(AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_LCTRL, SDL_KMOD_LCTRL).result
+                      == Hotkeyed::Unknown
+                  && AssignHotkey(standard, defaultKeys, mscharged::HotkeyCount, SDL_SCANCODE_F12, SDL_KMOD_NONE).result
+                         == Hotkeyed::Unknown,
+              "A modifier alone or an unknown hotkey was assigned");
+        // The defaults leave a hotkey unused whose key an action has.
+        std::array<std::string, mscharged::KeyActionCount> ownKeys;
+        for (std::size_t n = 0; n < ownKeys.size(); ++n) ownKeys[n] = mscharged::kKeyActions[n].defaults;
+        std::array<std::string, mscharged::HotkeyCount> defaultNames;
+        for (std::size_t n = 0; n < defaultNames.size(); ++n) defaultNames[n] = mscharged::kHotkeys[n].defaults;
+        Check(mscharged::platform::DefaultHotkeyNames(ownKeys) == defaultNames,
+              "The default keys changed the default hotkeys");
+        ownKeys[mscharged::KeyActionC] = "P";
+        const auto names = mscharged::platform::DefaultHotkeyNames(ownKeys);
+        Check(names[mscharged::HotkeyScreenshot] == mscharged::kNoHotkey
+                  && names[mscharged::HotkeyFullscreen] == "Alt+Return",
+              "A hotkey whose key an action has kept it by default");
     }
     settings.keys[mscharged::KeyActionA] = mscharged::platform::ParseKeyBinding("F1");
     settings.keys[mscharged::KeyActionB] = mscharged::platform::ParseKeyBinding("Return");
@@ -2080,7 +2137,7 @@ void KeyCaptureCycle() {
     Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_G, SDL_KMOD_NONE, true), "Its repeat reached the game");
     Check(!Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_G, SDL_KMOD_NONE), "Its release reached the game");
     auto kept = TakeKeyCapture();
-    Check(kept && *kept == SDL_SCANCODE_G, "The key pressed while waiting was not kept");
+    Check(kept && kept->input == SDL_SCANCODE_G, "The key pressed while waiting was not kept");
     Check(!TakeKeyCapture(), "A kept key was taken twice");
     Check(Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_G, SDL_KMOD_NONE), "A key after the wait was taken out");
     Check(Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_G, SDL_KMOD_NONE), "Its release was taken out");
@@ -2089,26 +2146,55 @@ void KeyCaptureCycle() {
     Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_P, SDL_KMOD_NONE), "The screenshot key reached the game");
     Check(!Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_P, SDL_KMOD_NONE), "The screenshot key's release reached the game");
     kept = TakeKeyCapture();
-    Check(kept && *kept == SDL_SCANCODE_P && screenshots == 0, "A hotkey acted while a key waited");
+    Check(kept && kept->input == SDL_SCANCODE_P && screenshots == 0, "A hotkey acted while a key waited");
     // The middle mouse button is a key; a left click stops the wait.
     SetKeyCapture(true);
     Check(!MouseButtonAt(SDL_BUTTON_MIDDLE, true, 320, 224), "The middle button reached the game while waiting");
     Check(!MouseButtonAt(SDL_BUTTON_MIDDLE, false, 320, 224), "Its release reached the game");
     kept = TakeKeyCapture();
-    Check(kept && *kept == MouseKeyInput(SDL_BUTTON_MIDDLE), "The middle button was not kept");
+    Check(kept && kept->input == MouseKeyInput(SDL_BUTTON_MIDDLE), "The middle button was not kept");
     SetKeyCapture(true);
     Check(!MouseButtonAt(SDL_BUTTON_LEFT, true, 320, 224), "A left click reached the game while waiting");
     quiet();
     Check(Report().button == 0, "A left click that stopped the wait pressed A");
     Check(!MouseButtonAt(SDL_BUTTON_LEFT, false, 320, 224), "Its release reached the game");
     kept = TakeKeyCapture();
-    Check(kept && *kept == kKeyNone, "A left click did not stop the wait");
+    Check(kept && kept->input == kKeyNone, "A left click did not stop the wait");
     // A wait given up keeps nothing.
     SetKeyCapture(true);
     SetKeyCapture(false);
     Check(Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_G, SDL_KMOD_NONE), "A key was taken out after the wait was given up");
     Check(Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_G, SDL_KMOD_NONE), "Its release was taken out");
     Check(!TakeKeyCapture(), "A wait given up kept a key");
+    // The HOTKEYS page's wait: Ctrl and Shift stay out of the game and keep it
+    // waiting, the key pressed with them is kept with them; a mouse button
+    // stops it.
+    SetKeyCapture(true, true);
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_LCTRL, SDL_KMOD_LCTRL), "Ctrl reached the game while a hotkey waited");
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_LCTRL, SDL_KMOD_LCTRL, true), "Ctrl's repeat reached the game");
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_RSHIFT, SDL_KMOD_LCTRL | SDL_KMOD_RSHIFT),
+          "Shift reached the game while a hotkey waited");
+    Check(!TakeKeyCapture(), "A modifier ended a hotkey's wait");
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_P, SDL_KMOD_LCTRL | SDL_KMOD_RSHIFT),
+          "The hotkey's key reached the game");
+    Check(!Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_P, SDL_KMOD_LCTRL | SDL_KMOD_RSHIFT), "Its release reached the game");
+    Check(!Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_RSHIFT, SDL_KMOD_LCTRL), "Shift's release reached the game");
+    Check(!Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_LCTRL, SDL_KMOD_NONE), "Ctrl's release reached the game");
+    kept = TakeKeyCapture();
+    Check(kept && kept->input == SDL_SCANCODE_P && (kept->mod & SDL_KMOD_LCTRL) && (kept->mod & SDL_KMOD_RSHIFT)
+              && screenshots == 0,
+          "A hotkey's keys were not kept with their modifiers");
+    SetKeyCapture(true, true);
+    Check(!MouseButtonAt(SDL_BUTTON_MIDDLE, true, 320, 224), "The middle button reached the game");
+    Check(!MouseButtonAt(SDL_BUTTON_MIDDLE, false, 320, 224), "Its release reached the game");
+    kept = TakeKeyCapture();
+    Check(kept && kept->input == kKeyNone, "A mouse button did not stop a hotkey's wait");
+    // A key wait after a hotkey's keeps Shift as its key.
+    SetKeyCapture(true);
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_LSHIFT, SDL_KMOD_LSHIFT), "Shift reached the game while a key waited");
+    Check(!Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_LSHIFT, SDL_KMOD_NONE), "Shift's release reached the game");
+    kept = TakeKeyCapture();
+    Check(kept && kept->input == SDL_SCANCODE_LSHIFT, "Shift was not kept as a key");
     // The new keys count at once: A is now G alone, Return presses nothing.
     auto keys = DefaultKeyBindings();
     keys[mscharged::KeyActionA] = {SDL_SCANCODE_G, kKeyNone};

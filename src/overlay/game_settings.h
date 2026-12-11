@@ -10,9 +10,9 @@
 #include <vector>
 
 // The menus' SETTINGS page (src/ui/rui_pages.cpp): the display, sound,
-// controller and advanced settings that change while the game runs. The host
-// applies each change and saves it (recharged.ini). Files and folders, the
-// window's size, antialiasing and the hotkeys stay in the launcher.
+// controller (hotkeys included) and advanced settings that change while the
+// game runs. The host applies each change and saves it (recharged.ini). Files
+// and folders, the window's size and antialiasing stay in the launcher.
 namespace mscharged::overlay
 {
 struct GameSettingsModel
@@ -96,6 +96,33 @@ struct GameSettingsModel
     int key_waiting_slot = -1;
     bool keys_default = true;
     std::string keys_result;
+    // The hotkeys ([hotkeys], kHotkeys' order): each one's keys as the
+    // keyboard names them ("Alt+Enter", "" when unused); the one waiting for
+    // new keys (-1: none) and the Ctrl, Shift and Alt held for it so far
+    // ("Ctrl+Shift", ""); whether they are the defaults; what the latest keys
+    // pressed there did.
+    std::array<std::string, HotkeyCount> hotkeys{};
+    int hotkey_waiting = -1;
+    std::string hotkey_held;
+    bool hotkeys_default = true;
+    std::string hotkeys_result;
+    // What keeps a controller from playing, with the way out: Wii Remotes the
+    // system lists but the game cannot open (`udev`, Linux: the user may not
+    // open them, the udev rule helps; elsewhere another program has them), a
+    // DolphinBar in a mouse or gamepad mode, a GameCube adapter in Wii U mode
+    // the game cannot use; what the latest help did (commands copied).
+    bool udev = false;
+    int remotes_blocked = 0;
+    bool dolphinbar_mode = false;
+    enum class Adapter
+    {
+        Fine,     // none, or one that plays
+        NoAccess, // Linux: the user may not open it (the udev rule)
+        Driver,   // Windows: a driver libusb cannot use (Zadig's WinUSB)
+        PcMode,   // this build cannot use one in Wii U mode
+    };
+    Adapter adapter = Adapter::Fine;
+    std::string devices_result;
     // The gamepads' profiles (controls.gamepad1_profile-gamepad4_profile and
     // [gamepad_profileN]), by gamepad number: shown when it is connected or
     // a player of the lineup; its controller; the profiles to choose from
@@ -225,6 +252,10 @@ enum class GameSetting
     KeyWait,           // group: the action (kKeyActions); value: its key, 0 or 1, waits for a new one (-1: no more)
     KeyRemove,         // group: the action; its second key goes
     ResetKeys,
+    HotkeyWait,        // group: the hotkey (kHotkeys); value: 0 waits for its new keys, -1 no more
+    ResetHotkeys,
+    CopyUdevRule,      // value: 0 the Wii Remotes' rule, 1 the GameCube adapter's (to the clipboard)
+    OpenZadig,         // Zadig's website, for the GameCube adapter's WinUSB driver
     // The GAMEPAD pages; group: the gamepad (0-3).
     PadProfile,        // value: the index in Gamepad::profiles
     PadSticks,         // value: GamepadSticks (0 split, 1 swapped, 2 shared)

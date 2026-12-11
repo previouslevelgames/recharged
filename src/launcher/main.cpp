@@ -82,7 +82,6 @@
 #include "platform/key_bindings.h"
 #include "platform/launcher_reopen.h"
 #include "platform/live_watch.h"
-#include "platform/gamecube_adapter.h"
 #include "platform/wiimote_hid.h"
 #ifdef MSCHARGED_HAS_GAME_STARTUP
 #include "runtime/startup.h"
@@ -453,15 +452,16 @@ bool ValidProfileName(const std::string& name)
 constexpr ImVec4 kSeasonColour{0.976f, 0.784f, 0.627f, 1.0f}; // #F9C8A0
 
 enum Page { PagePlay, PageOnlineSettings, PageRules, PageSidekicks, PageGame, PageGraphics,
-            PageControls, PageExtras, PageAdvanced, PageLive, PageReplays, PageAbout, PageCount };
-constexpr const char* page_ids[] = {"play",     "online-settings", "rules",    "sidekicks", "game",    "graphics",
-                                    "controls", "extras",          "advanced", "live",      "replays", "about"};
-constexpr Icon page_icons[] = {Icon::Play,     Icon::Person, Icon::Clipboard, Icon::Pitch, Icon::Disc,    Icon::Display,
-                               Icon::Keyboard, Icon::Target, Icon::Sliders,   Icon::Live,  Icon::Archive, Icon::Info};
+            PageExtras, PageAdvanced, PageLive, PageReplays, PageAbout, PageCount };
+constexpr const char* page_ids[] = {"play",   "online-settings", "rules", "sidekicks", "game",   "graphics",
+                                    "extras", "advanced",        "live",  "replays",   "about"};
+constexpr Icon page_icons[] = {Icon::Play,   Icon::Person,  Icon::Clipboard, Icon::Pitch,   Icon::Disc, Icon::Display,
+                               Icon::Target, Icon::Sliders, Icon::Live,      Icon::Archive, Icon::Info};
 static_assert(std::size(page_ids) == PageCount && std::size(page_icons) == PageCount);
-// --page's names of the pages that were merged into others.
+// --page's names of the pages that were merged into others or went into the
+// game (controls: OPTIONS > SETTINGS > CONTROLS).
 constexpr std::pair<const char*, int> kOldPageIds[] = {{"display", PageGraphics}, {"audio", PageGame},
-                                                       {"gameplay", PageExtras}};
+                                                       {"gameplay", PageExtras}, {"controls", PageGame}};
 
 // A page's name in the sidebar.
 const char* PageName(int page)
@@ -476,7 +476,6 @@ const char* PageName(int page)
     case PageSidekicks: return texts::T("launcher.pages.sidekicks");
     case PageLive: return texts::T("launcher.pages.live");
     case PageReplays: return texts::T("launcher.pages.replays");
-    case PageControls: return texts::T("launcher.pages.controls");
     case PageExtras: return texts::T("launcher.pages.extras");
     case PageAdvanced: return texts::T("launcher.pages.advanced");
     case PageAbout: return texts::T("launcher.pages.about");
@@ -492,7 +491,7 @@ struct NavGroupInfo
     int first;
     int count;
 };
-constexpr NavGroupInfo kNavGroups[] = {{Icon::Chat, PageOnlineSettings, 3}, {Icon::Gear, PageGraphics, 4}};
+constexpr NavGroupInfo kNavGroups[] = {{Icon::Chat, PageOnlineSettings, 3}, {Icon::Gear, PageGraphics, 3}};
 // A group's name in the sidebar (kNavGroups order).
 const char* NavGroupName(int group)
 {
@@ -519,7 +518,7 @@ constexpr int NavGroupMostPages()
 }
 static_assert(NavGroupOf(PageOnlineSettings) == 0 && NavGroupOf(PageRules) == 0 && NavGroupOf(PageSidekicks) == 0
               && NavGroupOf(PageLive) == -1 && NavGroupOf(PageReplays) == -1 && NavGroupOf(PageGame) == -1 && NavGroupOf(PageGraphics) == 1
-              && NavGroupOf(PageControls) == 1 && NavGroupOf(PageExtras) == 1 && NavGroupOf(PageAdvanced) == 1);
+              && NavGroupOf(PageExtras) == 1 && NavGroupOf(PageAdvanced) == 1);
 constexpr bool OnlinePage(int page) { return NavGroupOf(page) == 0; }
 
 // The captains (eTeamID order) and the sidekicks (eSidekickID order), as the
@@ -623,17 +622,6 @@ void LoadTableTexts()
 // The sparks that crackle over the Recharged logo now and then are off for
 // now: the logo stays still. Set to true to bring them back.
 constexpr bool kLogoSparks = false;
-
-#if defined(__linux__)
-// The udev rule from docs/SETTINGS.md (Wii Remotes): lets the logged-in user
-// open Wii Remotes, paired over Bluetooth or behind a DolphinBar.
-constexpr const char* kWiimoteUdevCommands =
-    "sudo tee /etc/udev/rules.d/60-recharged-wiimote.rules >/dev/null <<'EOF'\n"
-    "KERNEL==\"hidraw*\", SUBSYSTEM==\"hidraw\", KERNELS==\"*057E:0306*\", TAG+=\"uaccess\"\n"
-    "KERNEL==\"hidraw*\", SUBSYSTEM==\"hidraw\", KERNELS==\"*057E:0330*\", TAG+=\"uaccess\"\n"
-    "EOF\n"
-    "sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw\n";
-#endif
 
 struct Options
 {
@@ -761,28 +749,6 @@ bool SafeGameId(const std::string& id)
 enum class NoticeKind { Info, Success, Warning, Error };
 enum class FolderPurpose { SaveFolder, DolphinSave, DolphinMiis, GameFolder, TextureFolder, ProfileImport };
 
-// The hotkey waiting for its new keys (the Controls page's Hotkeys card).
-// Leaving the page, Revert, Escape and a click elsewhere stop the wait.
-struct InputCapture
-{
-    enum class Kind { None, Hotkey };
-    Kind kind = Kind::None;
-    int action = -1; // the HotkeyIndex
-    int slot = -1;
-
-    bool Waits(Kind wanted) const { return kind == wanted; }
-    bool WaitsFor(Kind wanted, int wanted_action, int wanted_slot = -1) const
-    {
-        return kind == wanted && action == wanted_action && slot == wanted_slot;
-    }
-    void Wait(Kind wanted, int wanted_action, int wanted_slot = -1)
-    {
-        kind = wanted;
-        action = wanted_action;
-        slot = wanted_slot;
-    }
-    void Cancel() { *this = InputCapture{}; }
-};
 // What the import prompt copies from Dolphin.
 enum class ImportKind { Save, Miis };
 
@@ -1121,9 +1087,7 @@ public:
             while (SDL_PollEvent(&event))
             {
                 if (touch_scroll_.Filter(event)) continue;
-                const bool capturing = input_capture_.Waits(InputCapture::Kind::Hotkey);
-                if (!capturing || (event.type != SDL_EVENT_KEY_DOWN && event.type != SDL_EVENT_TEXT_INPUT))
-                    ImGui_ImplSDL3_ProcessEvent(&event);
+                ImGui_ImplSDL3_ProcessEvent(&event);
                 if (event.type == SDL_EVENT_QUIT || (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED
                     && event.window.windowID == SDL_GetWindowID(window_)))
                     close_requested_ = true;
@@ -1163,8 +1127,6 @@ public:
                 else if (event.type == SDL_EVENT_DROP_FILE && event.drop.data
                     && !(page_ == PageExtras && config_ok_ && pack_library_.Add(PathFromUtf8(event.drop.data), TextureFolder())))
                     SelectDisc(event.drop.data);
-                if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && input_capture_.Waits(InputCapture::Kind::Hotkey))
-                    CaptureHotkey(event.key.scancode, event.key.mod);
             }
             auto& io = ImGui::GetIO();
             PollResults();
@@ -1500,7 +1462,6 @@ private:
         {
             file_ = LoadConfig(file_.path, true);
             draft_ = file_.settings;
-            input_capture_.Cancel();
             LoadTexts();
             mscharged::platform::SetVerboseConsole(file_.settings.verbose_console);
             mscharged::platform::SetLogWindow(file_.settings.log_window);
@@ -4564,14 +4525,10 @@ private:
 
     void DrawMain(ImVec2 origin, ImVec2 size, bool& quit)
     {
-        // A hotkey still waiting for its key would take the next key pressed
-        // on another page, a text box's included.
-        if (page_ != PageControls) input_capture_.Cancel();
         if (page_ != PageRules) preset_delete_ = -1;
-        // Which Wii Remotes answer: for the Controls page, and for the Play
-        // page when a player uses a remote (their lights show who they play).
-        if (page_ == PageControls || (page_ == PagePlay && RemotePlayer())) PollWiimotes();
-        if (page_ == PageControls) PollGameCubeAdapters();
+        // Which Wii Remotes answer: for the Play page when a player uses a
+        // remote (their lights show who they play).
+        if (page_ == PagePlay && RemotePlayer()) PollWiimotes();
         // The Play page has the bottom bar only for unsaved changes or a problem.
         const bool bar_shown = page_ != PagePlay || dirty_ || !config_ok_ || notice_kind_ == NoticeKind::Warning
             || notice_kind_ == NoticeKind::Error;
@@ -4612,7 +4569,6 @@ private:
             case PageSidekicks: SidekicksPage(); break;
             case PageRules: MatchRulesPage(); break;
             case PageOnlineSettings: OnlineSettingsPage(); break;
-            case PageControls: ControlsPage(); break;
             case PageExtras: ExtrasPage(); break;
             case PageLive: LivePage(); break;
             case PageReplays: ReplaysPage(); break;
@@ -5287,7 +5243,8 @@ private:
     }
 
     // -------------------------------------------------------------- pages
-    // The game itself: its images, its language and its saves.
+    // The game itself: its images, its language and its saves (on iOS also
+    // the touch controls' layout).
     void GamePage()
     {
         PageHeader(texts::T("launcher.game.title"), texts::T("launcher.game.about"));
@@ -5298,6 +5255,9 @@ private:
         }
 
         GameImagesCard();
+#if defined(MSCHARGED_PLATFORM_IOS)
+        TouchControlsCard();
+#endif
 
         BeginCard("##language", texts::T("launcher.game.language.title"), texts::T("launcher.game.language.about"),
                   Icon::Info);
@@ -10753,7 +10713,6 @@ private:
         ImGui::EndDisabled();
     }
 
-
     void PollWiimotes()
     {
         const Uint64 now = SDL_GetTicksNS();
@@ -10771,7 +10730,7 @@ private:
             wii_next_probe_ns_ = now + 2000000000ull;
             wii_probe_.Start(250);
             // HID unavailable (the probe did not start): no remotes, and the
-            // Controls page stops looking instead of trying every frame.
+            // Play page stops looking instead of trying every frame.
             if (!wii_probe_.Active())
             {
                 AcceptWiimoteProbe({});
@@ -10780,18 +10739,8 @@ private:
         }
     }
 
-    // GameCube adapters in Wii U mode, for the Controls page: a look at the
-    // USB devices every 2 s (gamecube_adapter.h).
-    void PollGameCubeAdapters()
-    {
-        const Uint64 now = SDL_GetTicksNS();
-        if (now < gc_next_probe_ns_) return;
-        gc_next_probe_ns_ = now + 2000000000ull;
-        gc_adapters_ = platform::ProbeGameCubeAdapters();
-    }
-
     // A remote that is still listed but missed one status answer keeps its
-    // last state, so a flaky Bluetooth link does not flip the Controls page.
+    // last state, so a flaky Bluetooth link does not flip the Play page.
     // It is gone once its device disappears or it misses twice in a row.
     void AcceptWiimoteProbe(platform::WiimoteHidStatus status)
     {
@@ -10852,143 +10801,6 @@ private:
         for (const auto& remote : wii_status_.remotes)
             if (remote.id == id) return &remote;
         return nullptr;
-    }
-
-    // The controllers the launcher finds that need more than a plug: Wii
-    // Remotes (in a DolphinBar, over Bluetooth) and GameCube adapters in Wii U
-    // mode; and what keeps one from playing: a DolphinBar in another mode, a
-    // device this user may not open (Linux: the commands that allow it), an
-    // adapter without the WinUSB driver (Windows).
-    void DevicesCard()
-    {
-        const auto& status = wii_status_;
-        int bluetooth = 0;
-        for (const auto& remote : status.remotes) bluetooth += remote.slot < 0;
-        BeginCard("##devices", texts::T("settings.controls.devices.title"), texts::T("settings.controls.devices.about"),
-                  Icon::Gamepad);
-        bool chip = false;
-        const auto next_chip = [&] { if (chip) ImGui::SameLine(0, Dp(8)); chip = true; };
-        if (status.dolphinbar)
-        {
-            next_chip();
-            Chip("DolphinBar", color::success, Icon::Check);
-        }
-        else if (status.dolphinbar_other_mode)
-        {
-            next_chip();
-            Chip(texts::T("settings.controls.devices.dolphinbar_mode"), color::warning, Icon::Warning);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", texts::T("settings.controls.devices.dolphinbar_mode_tooltip"));
-        }
-        if (bluetooth)
-        {
-            next_chip();
-            const auto text = texts::Count("settings.controls.devices.bluetooth_remotes", bluetooth);
-            Chip(text.c_str(), color::success, Icon::Check);
-        }
-        if (status.no_permission)
-        {
-            next_chip();
-            Chip(texts::T("settings.controls.devices.no_access"), color::warning, Icon::Warning);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", texts::T("settings.controls.devices.no_access_tooltip"));
-        }
-        const auto& adapters = gc_adapters_;
-        const bool adapter = !adapters.adapters.empty();
-        if (!chip)
-        {
-            Chip(wii_known_ ? texts::T("settings.controls.devices.no_remote")
-                            : texts::T("settings.controls.devices.looking"),
-                 color::muted, wii_known_ ? Icon::Info : Icon::None);
-            chip = true;
-            // With a GameCube adapter's chip on the line the hint stays out.
-            if (wii_known_ && !adapter)
-            {
-                ImGui::SameLine(0, Dp(10));
-                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Dp(5));
-                TextColored(CurrentFonts().caption, color::muted, texts::T("settings.controls.devices.no_remote_hint"));
-            }
-        }
-        // GameCube adapters in Wii U mode: fine, blocked (no access on Linux,
-        // a driver libusb cannot use on Windows) or not usable by this build.
-        if (adapter)
-        {
-            next_chip();
-            const bool fine = !adapters.library.empty() && !adapters.Blocked();
-            const char* label = texts::T("settings.controls.devices.gamecube_adapter");
-            const char* tooltip = texts::T("settings.controls.devices.gamecube_adapter_tooltip");
-            if (adapters.library.empty())
-            {
-                label = texts::T("settings.controls.devices.gamecube_pc_mode");
-                tooltip = texts::T("settings.controls.devices.gamecube_pc_mode_tooltip");
-            }
-            else if (!fine)
-            {
-#if defined(_WIN32)
-                label = texts::T("settings.controls.devices.gamecube_driver");
-                tooltip = texts::T("settings.controls.devices.gamecube_driver_tooltip");
-#else
-                label = texts::T("settings.controls.devices.gamecube_no_access");
-                tooltip = texts::T("settings.controls.devices.gamecube_no_access_tooltip");
-#endif
-            }
-            Chip(label, fine ? color::success : color::warning, fine ? Icon::Check : Icon::Warning);
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tooltip);
-        }
-        if (status.no_permission && BeginRows("##wiimote_access_rows"))
-        {
-#if defined(__linux__)
-            Row(texts::T("settings.controls.devices.access.name"), texts::T("settings.controls.devices.access.udev"));
-            if (SecondaryButton("##copy_udev", texts::T("settings.controls.devices.access.copy_commands"),
-                                {ImGui::GetContentRegionAvail().x, Dp(36)}, true, Icon::Copy))
-            {
-                if (SDL_SetClipboardText(kWiimoteUdevCommands))
-                    Notice(texts::T("settings.controls.devices.access.copied"), NoticeKind::Success);
-            }
-#else
-            Row(texts::T("settings.controls.devices.access.name"), texts::T("settings.controls.devices.access.in_use"));
-            ImGui::Dummy({0, 0});
-#endif
-            EndRows();
-        }
-        if (!adapters.library.empty() && adapters.Blocked() && BeginRows("##gamecube_access_rows"))
-        {
-#if defined(_WIN32)
-            Row(texts::T("settings.controls.devices.gamecube_access.driver_name"),
-                texts::T("settings.controls.devices.gamecube_access.driver"));
-            if (SecondaryButton("##open_zadig", texts::T("settings.controls.devices.gamecube_access.open_zadig"),
-                                {ImGui::GetContentRegionAvail().x, Dp(36)}, true, Icon::Link))
-                SDL_OpenURL("https://zadig.akeo.ie/");
-#else
-            Row(texts::T("settings.controls.devices.gamecube_access.name"),
-                texts::T("settings.controls.devices.gamecube_access.udev"));
-            if (SecondaryButton("##copy_gamecube_udev", texts::T("settings.controls.devices.access.copy_commands"),
-                                {ImGui::GetContentRegionAvail().x, Dp(36)}, true, Icon::Copy))
-            {
-                if (SDL_SetClipboardText(platform::kGameCubeAdapterUdevCommands))
-                    Notice(texts::T("settings.controls.devices.gamecube_access.copied"), NoticeKind::Success);
-            }
-#endif
-            EndRows();
-        }
-        EndCard();
-    }
-
-    // Controls: the Wii Remotes and GameCube adapters the launcher finds,
-    // and the hotkeys. Who plays, the keys and the gamepads' buttons are the
-    // game's OPTIONS > SETTINGS > CONTROLS.
-    void ControlsPage()
-    {
-        PageHeader(texts::T("settings.controls.title"), texts::T("settings.controls.about"));
-#if defined(MSCHARGED_PLATFORM_IOS)
-        // No Wii Remotes nor GameCube adapters on iOS (Bluetooth Classic and
-        // USB are out of an app's reach), nor hotkeys (no F keys; HOME opens
-        // the game menu): the touch controls' layout.
-        TouchControlsCard();
-#else
-        DevicesCard();
-        HotkeysCard();
-#endif
     }
 
 #if defined(MSCHARGED_PLATFORM_IOS)
@@ -11235,98 +11047,18 @@ private:
     }
 #endif
 
-
-    platform::Hotkeys DraftHotkeys() const { return platform::ParseHotkeys(draft_.hotkeys); }
-    // The hotkeys' default keys; one stays unused while a keyboard & mouse
-    // action has its default key, as in a settings file from before it.
-    std::array<std::string, HotkeyCount> DefaultHotkeyNames() const
-    {
-        auto names = Settings::DefaultHotkeys();
-        for (std::size_t n = 0; n < HotkeyCount; ++n)
-        {
-            const auto hotkey = platform::ParseHotkey(kHotkeys[n].defaults);
-            if (hotkey.modifiers != SDL_KMOD_NONE) continue;
-            for (const auto& text : draft_.keys)
-            {
-                const auto binding = platform::ParseKeyBinding(text);
-                if (binding[0] == hotkey.key || binding[1] == hotkey.key) names[n] = kNoHotkey;
-            }
-        }
-        return names;
-    }
-    platform::KeyBindings DraftBindings() const { return platform::ParseKeyBindings(draft_.keys, DraftHotkeys()); }
-
-    // A key pressed while a hotkey's keycaps wait (input_capture_: its
-    // HotkeyIndex), with the Ctrl, Shift and Alt held (`mod`): Escape stops
-    // waiting, Backspace or Delete leaves the hotkey unused, a modifier waits
-    // for the key it goes with. The same keys as another hotkey, the Windows
-    // or Command key, or a keyboard & mouse key pressed alone are refused.
-    void CaptureHotkey(SDL_Scancode code, SDL_Keymod mod)
-    {
-        const int which = input_capture_.Waits(InputCapture::Kind::Hotkey) ? input_capture_.action : -1;
-        if (which < 0 || which >= int(HotkeyCount)) return;
-        if (code >= SDL_SCANCODE_LCTRL && code <= SDL_SCANCODE_RGUI) return;
-        input_capture_.Cancel();
-        const char* label = texts::HotkeyActionName(kHotkeys[std::size_t(which)]);
-        const platform::Hotkey hotkey{code, platform::HotkeyModifiers(mod)};
-        if (hotkey.modifiers == SDL_KMOD_NONE && !(mod & SDL_KMOD_GUI))
-        {
-            if (code == SDL_SCANCODE_ESCAPE) return;
-            if (code == SDL_SCANCODE_BACKSPACE || code == SDL_SCANCODE_DELETE)
-            {
-                if (draft_.hotkeys[std::size_t(which)] == kNoHotkey) return;
-                draft_.hotkeys[std::size_t(which)] = kNoHotkey;
-                dirty_ = true;
-                Notice(texts::T("settings.controls.hotkeys.no_hotkey_now", {{"hotkey", label}}), NoticeKind::Info);
-                return;
-            }
-        }
-        if (mod & SDL_KMOD_GUI)
-        {
-            Notice(texts::T("settings.controls.hotkeys.system_keys"), NoticeKind::Warning);
-            return;
-        }
-        const std::string name = platform::HotkeyLabel(hotkey);
-        if (!platform::HotkeyAllowed(hotkey) || name.empty()) return;
-        const auto hotkeys = DraftHotkeys();
-        for (std::size_t other = 0; other < HotkeyCount; ++other)
-            if (hotkeys.keys[other] == hotkey)
-            {
-                if (int(other) != which)
-                    Notice(texts::T("settings.controls.hotkeys.already",
-                                    {{"key", name}, {"hotkey", texts::HotkeyActionName(kHotkeys[other])}}),
-                           NoticeKind::Warning);
-                return;
-            }
-        // A key pressed alone would also press its keyboard & mouse action.
-        if (hotkey.modifiers == SDL_KMOD_NONE)
-        {
-            const auto bindings = DraftBindings();
-            for (std::size_t action = 0; action < KeyActionCount; ++action)
-                if (bindings[action][0] == code || bindings[action][1] == code)
-                {
-                    Notice(texts::T("settings.controls.hotkeys.key_taken",
-                                    {{"key", name}, {"action", texts::KeyActionName(kKeyActions[action])}}),
-                           NoticeKind::Warning);
-                    return;
-                }
-        }
-        draft_.hotkeys[std::size_t(which)] = platform::HotkeyName(hotkey);
-        dirty_ = true;
-        Notice(texts::T("settings.controls.hotkeys.now_hotkey", {{"key", name}, {"hotkey", label}}), NoticeKind::Info);
-    }
-
 #if defined(MSCHARGED_PLATFORM_IOS)
     // iOS: the touch controls, which play as keyboard & mouse, and their
-    // layout editor.
+    // layout editor, on the Game page (the launcher has no Controls page:
+    // the rest of the controls are the game's OPTIONS > SETTINGS > CONTROLS).
     void TouchControlsCard()
     {
-        BeginCard("##touch_controls", texts::T("settings.controls.touch.title"),
-                  texts::T("settings.controls.touch.about"), Icon::Gamepad);
+        BeginCard("##touch_controls", texts::T("launcher.game.touch.title"),
+                  texts::T("launcher.game.touch.about"), Icon::Gamepad);
         if (BeginRows("##touch_rows"))
         {
-            Row(texts::T("settings.controls.touch.layout.name"), texts::T("settings.controls.touch.layout.about"));
-            if (SecondaryButton("edit_touch_layout", texts::T("settings.controls.touch.layout.edit"),
+            Row(texts::T("launcher.game.touch.layout.name"), texts::T("launcher.game.touch.layout.about"));
+            if (SecondaryButton("edit_touch_layout", texts::T("launcher.game.touch.layout.edit"),
                                 {ImGui::GetContentRegionAvail().x, Dp(40)}, true, Icon::Sliders))
                 OpenTouchLayout();
             EndRows();
@@ -11334,63 +11066,6 @@ private:
         EndCard();
     }
 #endif
-
-    // [hotkeys]: keys of the game window, whoever plays, each a key alone or
-    // with Ctrl, Shift or Alt. Whether matches start with the HUD is the
-    // game's CONTROLS setting.
-    void HotkeysCard()
-    {
-        BeginCard("##hotkeys", texts::T("settings.controls.hotkeys.title"), texts::T("settings.controls.hotkeys.about"),
-                  Icon::Keyboard);
-        const auto hotkeys = DraftHotkeys();
-        bool clicked = false;
-        const auto hotkey = [&](HotkeyIndex which) {
-            Row(texts::HotkeyActionName(kHotkeys[which]), texts::HotkeyActionAbout(kHotkeys[which]));
-            const bool waiting = input_capture_.WaitsFor(InputCapture::Kind::Hotkey, int(which));
-            std::vector<std::string> keys;
-            if (waiting)
-            {
-                // The modifiers held so far, then the key still to come.
-                const SDL_Keymod held = platform::HotkeyModifiers(SDL_GetModState());
-                keys = platform::HotkeyKeys({SDL_SCANCODE_A, held});
-                keys.back() = keys.size() > 1 ? "..." : texts::T("settings.controls.hotkeys.press_keys");
-            }
-            else if (hotkeys[which].key) keys = platform::HotkeyKeys(hotkeys[which]);
-            else keys = {texts::T("settings.controls.hotkeys.not_set")};
-            ImGui::PushID(int(which));
-            if (KeyComboButton("##hotkey", keys, waiting))
-            {
-                clicked = true;
-                if (waiting) input_capture_.Cancel();
-                else input_capture_.Wait(InputCapture::Kind::Hotkey, int(which));
-            }
-            if (ImGui::IsItemHovered() && !waiting)
-                ImGui::SetTooltip("%s", texts::T("settings.controls.hotkeys.tooltip"));
-            ImGui::PopID();
-        };
-        if (BeginRows("##hotkey_rows"))
-        {
-            hotkey(HotkeyScreenshot);
-            hotkey(HotkeyFullscreen);
-            hotkey(HotkeyStretch);
-            hotkey(HotkeyResolutionUp);
-            hotkey(HotkeyResolutionDown);
-            hotkey(HotkeyPanel);
-            hotkey(HotkeyOptions);
-            hotkey(HotkeyHud);
-            EndRows();
-        }
-        if (SecondaryButton("##reset_hotkeys", texts::T("settings.controls.hotkeys.reset"), Dp(140, 36),
-                            draft_.hotkeys != DefaultHotkeyNames(), Icon::Refresh))
-        {
-            draft_.hotkeys = DefaultHotkeyNames();
-            input_capture_.Cancel();
-            dirty_ = true;
-        }
-        EndCard();
-        // A click anywhere else stops waiting for keys.
-        if (input_capture_.Waits(InputCapture::Kind::Hotkey) && !clicked && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) input_capture_.Cancel();
-    }
 
     // The Super Team ([gameplay] super_team, only in the settings file) needs a
     // Super Mario Strikers (GameCube) image ([game] gamecube_disc): one of the
@@ -14144,7 +13819,7 @@ private:
     bool nav_dialog_ = false;
     ImGuiID nav_home_ = 0;
     bool nav_started_ = false;
-    // Wii Remote / DolphinBar detection for the Controls and Play pages (non-blocking).
+    // Wii Remote / DolphinBar detection for the Play page (non-blocking).
     platform::WiimoteHidProbe wii_probe_;
     platform::WiimoteHidStatus wii_status_{};
     // The player each connected remote shows on its lights (-1: none).
@@ -14166,12 +13841,8 @@ private:
     // home indicator) in window units, which the launcher's contents keep out
     // of; 0 outside iOS.
     float inset_left_ = 0, inset_top_ = 0, inset_right_ = 0, inset_bottom_ = 0;
-    // Controls: the hotkey waiting for its keys.
-    InputCapture input_capture_;
     bool wii_known_ = false;
     Uint64 wii_next_probe_ns_ = 0;
-    platform::GameCubeAdapterState gc_adapters_; // GameCube adapters in Wii U mode
-    Uint64 gc_next_probe_ns_ = 0;
     float header_width_ = 1920;
     float header_height_ = 620;
     SDL_FRect hero_{};

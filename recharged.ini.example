@@ -200,7 +200,7 @@ shake_nunchuk = Q
 # resolution; fullscreen: fullscreen or a window (Alt+Return; Option+Return on
 # a Mac). These four last for the run. panel: opens or closes the game's
 # overlay over the game, as the Wii Remote's HOME does; game_options: the same
-# overlay on its Game options tab.
+# overlay on OPTIONS > GAMEPLAY.
 # show_hud = false: matches start with them hidden, for clean recordings; the
 # Mega Strike meter and its defence stay.
 # panel_hint: once the game's menus show, the top-left corner shows panel's

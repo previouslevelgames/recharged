@@ -268,8 +268,8 @@
       "about": "Opens the game menu, as HOME does; Escape closes it."
     },
     "game_options": {
-      "name": "Game options",
-      "about": "Opens the Recharged Game Menu on its Game options tab."
+      "name": "Gameplay options",
+      "about": "Opens the Recharged Game Menu on OPTIONS > GAMEPLAY."
     }
   },
   "launcher_sizes": {
