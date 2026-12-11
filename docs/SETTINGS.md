@@ -384,7 +384,7 @@ Default of versions up to 1.1.5, both laid out for the connected controller,
 plus any that come with the game; changing one makes your own copy. Their
 names are taken: an own profile that already had one gets a number added.
 
-**Hotkeys** (the launcher's Controls → Hotkeys, `[hotkeys]`) work in the game window whoever
+**Hotkeys** (the game's Settings → Controls → Hotkeys, `[hotkeys]`) work in the game window whoever
 plays: **P** saves a screenshot (`screenshot`), **H** shows or hides the HUD in
 a match (`hud`), **F** stretches the picture over the window or gives it back
 its shape (`stretch`), **Page Up** and **Page Down** raise and lower the 3D
@@ -456,9 +456,9 @@ presses the game's pause. In an online match the game's pause button (1 on a
 Wii Remote) opens a small menu instead, **CONTINUE** or **FORFEIT**: the match
 goes on meanwhile, and a forfeit ends it for both players as a loss for you (a
 set's opponent wins the set; their game tells them).
-Click a hotkey, then press the
+Choose a hotkey, then press the
 new key, alone or with Ctrl, Shift or Alt (Control or Option on a Mac); Escape
-cancels and Backspace or Delete leaves it unused. In the file a hotkey is a key
+keeps the old one and Backspace or Delete leaves it unused. In the file a hotkey is a key
 name after the `Ctrl+`, `Shift+` and `Alt+` it needs (`Ctrl+Shift+F12`), or
 `none`. A hotkey's key does not reach the game, so a key pressed alone cannot
 be a key of keyboard & mouse too; with Ctrl, Shift or Alt it can. The Windows
@@ -469,7 +469,7 @@ starts without the scoreboard, player markers and captions, for clean
 recordings; the HUD key shows them, and the Mega Strike meter stays.
 
 **Linux permissions.** If a Remote is connected but cannot be opened, the
-launcher's Controls page says so and copies these commands. Run them once, then
+game's Settings → Controls says so and copies these commands. Run them once, then
 reconnect the bar or Remote:
 
 ```sh
@@ -497,14 +497,14 @@ layout of the gamepad profiles.
   gamepad of its own, with rumble while the adapter's second USB plug (the
   black one) is connected too. On Linux and Windows; on macOS use PC mode.
 
-The launcher's **Controls** page shows a plugged-in adapter in Wii U mode, and
-the log (`logs/recharged.log`) says at each start whether the game could open
+Each controller in the adapter shows as a gamepad on the game's Settings →
+Controls, and the log (`logs/recharged.log`) says at each start whether the game could open
 it (`GameCube adapter (Wii U mode): ...`). Only one program can use the adapter
 at a time: close Dolphin while playing.
 
 **Linux.** Your user needs access to the adapter. Steam installs the right
-udev rule; without it the Controls page shows *GameCube adapter without
-access* and copies these commands. Run them once, then plug the adapter in
+udev rule; without it the game's Settings → Controls says this user can't
+open the adapter and copies these commands. Run them once, then plug the adapter in
 again:
 
 ```sh
@@ -515,7 +515,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=us
 ```
 
 **Windows.** Windows gives the adapter a driver the game cannot use; the
-Controls page then shows *GameCube adapter needs WinUSB*. Install the WinUSB
+game's Settings → Controls then says so and opens Zadig's website. Install the WinUSB
 driver for it once with [Zadig](https://zadig.akeo.ie/): in its *Options* menu
 pick *List All Devices*, choose **WUP-028**, select **WinUSB** and press
 **Replace Driver**, then plug the adapter in again. Dolphin uses the same

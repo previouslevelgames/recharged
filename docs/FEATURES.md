@@ -106,7 +106,7 @@ blurred game, in the game's own look (point at it with a Wii Remote, as at the g
 a private match against a friend or anyone found by name, and the leaderboards; on **OPTIONS** the gameplay options (**F2** opens them there) and
 the display, sound, controller and advanced settings, which change while the
 game runs (the launcher keeps only what the game needs before it starts). In an online match
-the game's pause button opens a menu to continue or forfeit. Each can be changed under Controls → Hotkeys, to a key alone or with
+the game's pause button opens a menu to continue or forfeit. Each can be changed under the game's Settings → Controls → Hotkeys, to a key alone or with
 Ctrl, Shift or Alt.
 
 **No HUD** (the game's Settings → Controls → *HUD at kickoff* off):
@@ -153,7 +153,7 @@ play.
 - Master volume, mute and **sound levels** (the game's Settings → Sound): music, sound effects,
   voices, the crowd, menus and HUD, cutscenes and movies each from 0 to 100 %,
   on top of the game's own music, effect and voice options.
-- **Screenshots** with the P key, or the one chosen under Controls → Hotkeys.
+- **Screenshots** with the P key, or the one chosen under Settings → Controls → Hotkeys.
 
 ## Optional tweaks
 

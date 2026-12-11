@@ -276,7 +276,6 @@
     "live": "Live",
     "replays": "Replays",
     "graphics": "Graphics",
-    "controls": "Controls",
     "extras": "Extras",
     "advanced": "Advanced",
     "about": "About",
@@ -323,6 +322,15 @@
   "game": {
     "title": "Game",
     "about": "Your Mario Strikers Charged images, the game's language and your saves.",
+    "touch": {
+      "title": "Touch controls",
+      "about": "The stick and buttons on the screen. They play as player 1 while none of the players' controllers is connected, and hide while one plays instead.",
+      "layout": {
+        "name": "Layout",
+        "about": "Where the controls sit, how big and how visible they are, and the vibration on each press.",
+        "edit": "Edit layout"
+      }
+    },
     "command_line": "Command-line options apply to this run only",
     "language": {
       "title": "Game language",

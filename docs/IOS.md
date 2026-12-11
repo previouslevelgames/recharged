@@ -69,7 +69,7 @@ Then press **Play**.
 - **Recharged Game Menu**: **HOME**, at the top left beside the cross (on a
   controller, its Guide button), opens the menu over the game: online play
   and the options, which change while you play.
-- **Your own layout**: on the **Controls** page, **Edit layout** under
+- **Your own layout**: on the launcher's **Game** page, **Edit layout** under
   *Touch controls* opens the controls over the whole screen. Drag a control to
   move it, tap it and use **−** and **+** to size it, and set the opacity and
   *Vibrate on press*. **Save** keeps the layout.
@@ -77,7 +77,8 @@ Then press **Play**.
   player 1 as soon as they are connected, and the touch controls hide; they
   come back about 3 seconds after the controller disconnects. To keep the
   touch controls as player 1 with a controller as player 2, choose *Touch
-  screen* for player 1 on the **Controls** page.
+  screen* for player 1 in the game: **HOME**, then **OPTIONS → SETTINGS →
+  CONTROLS**.
 - **Rumble**: on an iPhone, the game's rumble and a light tap on each press
   are felt in the phone (iPads have no Taptic Engine). **OPTIONS** in the
   Recharged Game Menu sets the rumble and its strength.
