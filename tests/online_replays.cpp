@@ -814,6 +814,21 @@ void Watching()
         Require(!ReadWatchedMatch("{\"home\": 1}", match, error) && !error.empty()
                     && !ReadWatchedMatch("not json", match, error),
                 "an answer that is not one is refused");
+        Require(match.home.partner.empty() && match.away.partner.empty(), "a side of one has no partner");
+
+        // A set between parties: a side's online partner, with a flag as the side's.
+        const std::string party =
+            "{\"match\": 13, \"best_of\": 1,"
+            " \"home\": {\"name\": \"Birnen\", \"country\": \"CH\","
+            " \"partner\": {\"name\": \"Kiki\", \"country\": \"AT\"}},"
+            " \"away\": {\"name\": \"Sam\", \"partner\": {\"name\": \"Toad\", \"country\": \"it\"}},"
+            " \"games\": []}";
+        Require(ReadWatchedMatch(party, match, error) && match.home.partner == "Kiki"
+                    && match.home.partner_country == "AT" && match.away.partner == "Toad"
+                    && match.away.partner_country.empty(),
+                "each side's partner comes: " + error);
+        const WatchedMatch turned = match.Turned();
+        Require(turned.home.partner == "Toad" && turned.away.partner == "Kiki", "a partner turns with their side");
     }
 
     // A tournament set: its ticket names the set; its stream gives each game

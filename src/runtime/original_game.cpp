@@ -5226,7 +5226,21 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // asked every few seconds for a while (its reports come after it).
             int want=0;
             std::chrono::steady_clock::time_point wantSince{};
+            // Each side (home, away) of the game playing: a player and their
+            // guest at one computer.
+            std::array<bool,2> guests{};
         } players;
+        // A side's second player for the overlay: the server's online
+        // partner, else a guest the game shows at the first's computer.
+        auto addPartner=[&](auto& side,const mscharged::platform::WatchedMatch::Side* of,int gameSide) {
+            if(of && !of->partner.empty()) {
+                side.partner=of->partner;
+                side.partner_country=of->partner_country;
+            } else if(players.guests[std::size_t(gameSide)]) {
+                side.partner=std::string(texts::T("menus.messages.watch_guest"));
+                side.partner_guest=true;
+            }
+        };
         // A watched match between its games and after its last (the module
         // plays a set's next game in this window, charged_next_live_replay):
         // the results screen over the finished game, until the next one's
@@ -5275,11 +5289,19 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     const auto& match=*answer.match;
                     mscharged::platform::NoteNameGlyphs(match.home.name);
                     mscharged::platform::NoteNameGlyphs(match.away.name);
+                    mscharged::platform::NoteNameGlyphs(match.home.partner);
+                    mscharged::platform::NoteNameGlyphs(match.away.partner);
+                    const auto named=[](const mscharged::platform::WatchedMatch::Side& side) {
+                        std::string text=side.name+" ("+(side.country.empty() ? "no flag" : side.country)+")";
+                        if(!side.partner.empty())
+                            text+=" & "+side.partner+" ("
+                                +(side.partner_country.empty() ? "no flag" : side.partner_country)+")";
+                        return text;
+                    };
                     if(!players.known)
-                        mscharged::platform::SessionLogLine("Watching: "+match.home.name+" ("
-                            +(match.home.country.empty() ? "no flag" : match.home.country)+") against "
-                            +match.away.name+" ("+(match.away.country.empty() ? "no flag" : match.away.country)
-                            +"), game "+std::to_string(playersGame)+" of a best of "+std::to_string(match.best_of));
+                        mscharged::platform::SessionLogLine("Watching: "+named(match.home)+" against "
+                            +named(match.away)+", game "+std::to_string(playersGame)+" of a best of "
+                            +std::to_string(match.best_of));
                     players.known=std::move(answer.match);
                 } else {
                     players.absent=answer.absent;
@@ -5332,6 +5354,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::runtime::HostOverlay::Scorebug scorebug;
             scorebug.home={match.home.name,match.home.country,homeWins};
             scorebug.away={match.away.name,match.away.country,awayWins};
+            addPartner(scorebug.home,&match.home,0);
+            addPartner(scorebug.away,&match.away,1);
             scorebug.set=match.best_of>1;
             if(scorebug.set)
                 scorebug.caption=texts::T("menus.messages.watch_set_game",
@@ -5402,6 +5426,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             results.score=false;
             results.home={match ? match->home.name : "",match ? match->home.country : "","",0,wins.first};
             results.away={match ? match->away.name : "",match ? match->away.country : "","",0,wins.second};
+            addPartner(results.home,match ? &match->home : nullptr,0);
+            addPartner(results.away,match ? &match->away : nullptr,1);
             // The tournament and the set's round ("Grand Final").
             std::string round;
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
@@ -5504,6 +5530,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                           match ? captainName(captains[0]) : "",goals[0],wins.first};
             results.away={match ? match->away.name : captainName(captains[1]),match ? match->away.country : "",
                           match ? captainName(captains[1]) : "",goals[1],wins.second};
+            if(match) {
+                addPartner(results.home,&match->home,0);
+                addPartner(results.away,&match->away,1);
+            }
             const std::string game=std::to_string(between.game);
             const std::string bestOf=match ? std::to_string(match->best_of) : "1";
             results.title=decided ? (set ? texts::T("menus.messages.watch_results_final_set",{{"best_of",bestOf}})
@@ -5513,10 +5543,18 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(decided && match && wins.first!=wins.second) {
                 const bool home=wins.first>wins.second;
                 const std::string& name=home ? match->home.name : match->away.name;
-                results.headline=set ? texts::T("menus.messages.watch_results_set_won",{{"name",name},
-                        {"wins",std::to_string(std::max(wins.first,wins.second))},
-                        {"other",std::to_string(std::min(wins.first,wins.second))}})
-                    : texts::T("menus.messages.watch_results_won",{{"name",name}});
+                // A party's: both its players.
+                const std::string& partner=home ? match->home.partner : match->away.partner;
+                const std::string wonWins=std::to_string(std::max(wins.first,wins.second));
+                const std::string wonOther=std::to_string(std::min(wins.first,wins.second));
+                if(!partner.empty())
+                    results.headline=set ? texts::T("menus.messages.watch_results_set_won_team",{{"name",name},
+                            {"partner",partner},{"wins",wonWins},{"other",wonOther}})
+                        : texts::T("menus.messages.watch_results_won_team",{{"name",name},{"partner",partner}});
+                else
+                    results.headline=set ? texts::T("menus.messages.watch_results_set_won",{{"name",name},
+                            {"wins",wonWins},{"other",wonOther}})
+                        : texts::T("menus.messages.watch_results_won",{{"name",name}});
             }
             results.status=between.failed || (liveWatch->Failed() && !between.handed)
                 ? std::string(texts::T("menus.messages.watch_broke_off"))
@@ -5570,6 +5608,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             ChargedReplayStatus status{};
             if(!replayStatus(&status,sizeof status))return;
             const auto now=std::chrono::steady_clock::now();
+            // The game playing's (between games and after the last, the last's).
+            if(status.side_players[0]+status.side_players[1]>0)
+                for(std::size_t side=0;side<2;++side)
+                    players.guests[side]=status.side_players[side]==2 && status.side_computers[side]==1;
             // M: the sound off, or on again; a message says which.
             if(const int toggles=sSoundToggles.load(); toggles!=replaySoundToggles) {
                 const bool flip=((toggles-replaySoundToggles)&1)!=0;

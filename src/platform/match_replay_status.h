@@ -23,6 +23,10 @@ struct ChargedReplayStatus
     int turbo;              // live: catching up as fast as this computer can, its sound off
     int catch_up;           // live: the match hides behind the catch-up screen (it draws nothing)
     float rate;             // live: how fast its steps run now (1 the match's own pace)
+    // The match's players on each side (home, away) and the computers they
+    // play from: two players at one computer are a player and their guest.
+    int side_players[2];
+    int side_computers[2];
 };
 
 // [replays] record: whether matches are recorded (before original main).

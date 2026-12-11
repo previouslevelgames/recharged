@@ -116,14 +116,20 @@ public:
     };
     void SetCatchUp(std::optional<CatchUp> catchUp);
     // A watched match's players and how far its set is: a bar at the bottom,
-    // each side's flag and name in the middle of its half, the games each
-    // side won between them and above them which game of how many it is.
-    // Hidden while the menus or the catch-up screen show. None hides it.
+    // each side's flag and name in the middle of its half (a team's two
+    // players one above the other), the games each side won between them
+    // and above them which game of how many it is. Hidden while the menus or
+    // the catch-up screen show. None hides it.
     struct Scorebug {
         struct Side {
             std::string name;
             std::string country; // two capital letters, or empty
             int wins = 0;
+            // A team's second player, under the first: an online partner,
+            // or a guest at the first's computer (no flag, a lighter grey).
+            std::string partner;
+            std::string partner_country;
+            bool partner_guest = false;
             bool operator==(const Side&) const = default;
         };
         Side home, away;
@@ -146,6 +152,10 @@ public:
             std::string captain; // the last game's captain, or empty
             int goals = 0;       // in the last game
             int wins = 0;        // games won in the set
+            // A team's second player, as the scorebug's.
+            std::string partner;
+            std::string partner_country;
+            bool partner_guest = false;
             bool operator==(const Side&) const = default;
         };
         Side home, away;

@@ -1688,6 +1688,23 @@ __attribute__((visibility("default"))) int charged_replay_status(ChargedReplaySt
     sStatus.finished = sFinishedPlaying ? 1 : 0;
     sStatus.speed = sSpeed.load(std::memory_order_relaxed);
     sStatus.rate = sLiveRate;
+    for (int side = 0; side < 2; ++side) sStatus.side_players[side] = sStatus.side_computers[side] = 0;
+    if (mscharged_tweak_replay_playing())
+    {
+        const Setup& setup = sReader.GetSetup();
+        for (int machine = 0; machine < setup.machine_count && machine < kMaxMachines; ++machine)
+        {
+            bool on[2] = {};
+            for (int channel = 0; channel < setup.player_counts[machine] && channel < kMaxPlayers; ++channel)
+            {
+                const int side = setup.playing_sides[machine * kMaxPlayers + channel];
+                if (side != 0 && side != 1) continue;
+                ++sStatus.side_players[side];
+                on[side] = true;
+            }
+            for (int side = 0; side < 2; ++side) sStatus.side_computers[side] += on[side] ? 1 : 0;
+        }
+    }
     *status = sStatus;
     return 1;
 }
