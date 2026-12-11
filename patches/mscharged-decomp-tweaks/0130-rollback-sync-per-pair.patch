@@ -1,0 +1,47 @@
+From: mscharged-port
+Subject: Rollback: each machine hears its own pair's time sync
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+The rollback's time sync (tweak patch 0030) sends one measure in the input
+messages' frame word: how far ahead of need the other machines' inputs reach
+this one, averaged over them. Each machine reads it as its own pair's (how far
+ahead its inputs reach the sender), which holds for two machines only. With
+more (a 2v2 of three or four computers) the router now serializes a message
+that carries the word alone once per machine, with that machine's own measure
+(mscharged_rollback_sync_word in src/platform/rollback_netplay.cpp): each
+machine then slows down to the pair it runs furthest ahead of, as GGPO's
+peers do. Two machines send what they sent before.
+
+diff --git a/include/mscharged_rollback_netplay.h b/include/mscharged_rollback_netplay.h
+--- a/include/mscharged_rollback_netplay.h
++++ b/include/mscharged_rollback_netplay.h
+@@ -33,6 +33,10 @@
+ // seed); 2, a frame word only (`frame`: how far ahead of this machine the
+ // others' inputs come, for the time sync); 0, neither.
+ int mscharged_rollback_sync_data(unsigned* checksum, unsigned* frame, unsigned* seed);
++// The frame word for the time sync sent to `machine` alone: how far ahead of
++// this machine that machine's inputs come (in a match of more than two
++// machines each pair has its own, where the word above is their average).
++unsigned mscharged_rollback_sync_word(int machine);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/src/Game/InputRouter.cpp b/src/Game/InputRouter.cpp
+--- a/src/Game/InputRouter.cpp
++++ b/src/Game/InputRouter.cpp
+@@ -657,6 +657,15 @@
+         int machines = mSession->GetNumMachines();
+         for (s8 machine = 0; machine < machines; ++machine)
+         {
++#if defined(MSCHARGED_TWEAKS)
++            // Rollback over more than two machines: a message with the time
++            // sync's word alone tells each machine its own pair's measure.
++            if (machines > 2 && mscharged_rollback_predicting() && (mCurrentMessage.mFlags & 6) == 2)
++            {
++                mCurrentMessage.mFrame = mscharged_rollback_sync_word(machine);
++                size = gNetworkMessageRegistry->Serialize(&mCurrentMessage, buffer, sizeof(buffer));
++            }
++#endif
+             g_pNetworkSessionBase->Send(machine, buffer, size, true);
+         }
+         break;

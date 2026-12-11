@@ -212,6 +212,9 @@ struct ProfilePlayer
     // player on Do not disturb took challenges from their friends only. A
     // Discord friend's goes through anyway (ChallengePlayer).
     bool do_not_disturb = false;
+    // In the lists: they have a full party (a partner, or a local player 2):
+    // nobody can join it (servers with parties).
+    bool party = false;
     int unread = 0;
     MarioStrikersStanding mariostrikers;
 
@@ -359,6 +362,38 @@ struct PlayerLists
     // How many others are open to challenges or search (servers from 1.3.3;
     // from older ones, the size of the list of them they sent).
     std::optional<int> available_count;
+};
+
+// A party of two (GET /api/v1/party, servers with parties): the player and a
+// friend, or the player with a local player 2 (who held + on a second
+// controller: `guest`), one team in 2v2. Its leader (the one who invited)
+// starts its matches; a kick or a leave ends it for both, and so does a
+// member who goes offline.
+struct PartyInvite
+{
+    ProfilePlayer player; // who invites the player, or whom they invited
+    int expires_in = 0;   // seconds until it ends unanswered
+};
+struct ProfileParty
+{
+    std::int64_t id = 0;     // 0: no party of two
+    std::int64_t leader = 0; // the leader's player id (the player's own without a party)
+    // The party's two members, the leader first; empty without a party of two.
+    std::vector<ProfilePlayer> members;
+    bool guest = false; // the player has a local player 2
+    // Invites to the player and those the player sent, the latest first.
+    std::vector<PartyInvite> invites, invites_sent;
+    // The player's party ended since: by whom and why ("left", "kicked",
+    // "offline"), when (Unix seconds); the server says so for two minutes.
+    struct Ended
+    {
+        ProfilePlayer by;
+        std::string why;
+        std::int64_t at = 0;
+    };
+    std::optional<Ended> ended;
+
+    bool InParty() const { return id != 0 || guest; }
 };
 
 // When a player last had Recharged open, for the friends list: "Last online 5
@@ -511,6 +546,52 @@ struct ProfileMatch
     // forfeit (and from servers before forfeits).
     std::string forfeited_by;
     MatchTournament tournament;
+    // A set between parties (2v2) whose players need three or four computers
+    // (servers from 1.3.30; absent for sets on two computers): `you` "leader"
+    // or "partner" (empty: no such set); this player's online partner and the
+    // opponent's (no id: none, or a local player 2 at the computer), and the
+    // set's games, one a computer. `opponent` is the other party's leader.
+    // Only the leaders challenge, report and forfeit.
+    struct Team
+    {
+        std::string you;
+        ProfilePlayer partner, opponent_partner;
+        int games = 0;
+    } team;
+
+    // A co-op set (servers from 1.3.31): the player and their party's partner
+    // on one team against the CPU at the rules' skill. `opponent` is the
+    // other player of the party, `side` "challenger" for its leader, who
+    // drafts and asks for the rematch.
+    bool coop = false;
+
+    // A partner's view of their party's set: the leaders' business.
+    bool Partner() const { return team.you == "partner"; }
+    // The partner's view of a co-op set: its leader asks for the rematch.
+    // How a co-op set ended: "players", "cpu" or "draw" (empty before).
+    std::string coop_result;
+    bool CoopPartner() const { return coop && side == "challenged"; }
+
+    // A ready check (servers from 1.3.33; `shown` false for a set without
+    // one): every computer of the set says READY before it goes. `computers`
+    // are the leaders' first, the starter's first, then the partners';
+    // `team` "yours" or "theirs", `players` 2 with a local player 2, `answer`
+    // "ready", "waiting" or "not_now". `ended_by`: whose NOT NOW or call-off
+    // ended it (0: none).
+    struct ReadyCheck
+    {
+        bool shown = false;
+        std::int64_t started_by = 0, ended_by = 0;
+        std::int64_t expires_at = 0;
+        int expires_in = 0; // seconds it still waits (0 once it doesn't)
+        struct Computer
+        {
+            std::int64_t player_id = 0;
+            std::string team, answer;
+            int players = 1;
+        };
+        std::vector<Computer> computers;
+    } ready_check;
 
     // Still to be played: challenged or accepted.
     bool Open() const { return state == "challenged" || state == "accepted"; }
@@ -818,10 +899,19 @@ public:
     // the preset they come from, empty for none (the server calls it Custom).
     // `discord_friend`: the two are Discord friends, which takes the challenge
     // past their Do not disturb (servers from 1.3.3; older ones ignore it).
+    // `ready_check`: every computer of the set says READY before it goes
+    // (servers from 1.3.33; ProfileMatch::ReadyCheck).
     ProfileMatch ChallengePlayer(std::int64_t opponent_id, const MatchRules& rules, const std::string& name,
-                                 bool discord_friend = false);
+                                 bool discord_friend = false, bool ready_check = false);
     // The same by the player's id, from the lobby's lists.
-    ProfileMatch ChallengePlayer(std::int64_t opponent_id, std::int64_t rule_set, bool discord_friend = false);
+    ProfileMatch ChallengePlayer(std::int64_t opponent_id, std::int64_t rule_set, bool discord_friend = false,
+                                 bool ready_check = false);
+    // A co-op set against the CPU (servers from 1.3.31): the party's leader
+    // and its online partner on one team, by the server's rule set or by
+    // `rules` named `name` (rule_set 0); the rules' skill is the CPU's. It
+    // goes at once.
+    ProfileMatch Coop(std::int64_t rule_set, const MatchRules& rules, const std::string& name,
+                      bool ready_check = false);
     // Tournaments (servers with them; 404 before): open for entries or
     // running, then the last that ended; one with its bracket; joining and
     // leaving (the page after); READY for the player's set, or taken back:
@@ -840,6 +930,21 @@ public:
     // Available for random games, or not: the answer's value. 404 from a
     // server before 1.2.1.
     bool SetAvailable(bool available);
+    // The player's party (ProfileParty); none from a server without parties
+    // (404 or 405). The actions answer the party as it is then; a refusal is a
+    // ProfileError with the server's code ("not_friends", "offline", "busy",
+    // "in_party", "party_full", "too_many_invites", "invite_gone",
+    // "not_leader", "not_member").
+    std::optional<ProfileParty> Party();
+    ProfileParty InviteToParty(std::int64_t player);
+    ProfileParty AcceptPartyInvite(std::int64_t player);
+    // Declines the player's invite, or withdraws the one sent to them.
+    ProfileParty EndPartyInvite(std::int64_t player);
+    ProfileParty MakePartyLeader(std::int64_t player);
+    ProfileParty KickFromParty(std::int64_t player);
+    ProfileParty LeaveParty();
+    // The local player 2 joins (true) or leaves the party.
+    ProfileParty SetPartyGuest(bool guest);
     // The flag beside the player's name: "auto" (the country they connect
     // from), "none" or a country's two capital letters. Answers the flag
     // shown (country), the country found and the choice. 404 from a server
@@ -883,8 +988,12 @@ public:
     // the player picked, when the rematch is their turn (servers from 1.3.3;
     // empty: the ended set's). The accept of a rematch that is the player's
     // turn picks it the same way.
-    ProfileMatch Rematch(std::int64_t match, const std::string& stadium = {});
+    ProfileMatch Rematch(std::int64_t match, const std::string& stadium = {}, bool ready_check = false);
     ProfileMatch Accept(std::int64_t match, const std::string& stadium = {});
+    // The answer of the player's computer to a set's ready check: READY
+    // (`stadium` as Accept's, for the challenged leader whose turn the
+    // rematch is) or NOT NOW.
+    ProfileMatch AnswerReadyCheck(std::int64_t match, bool ready, const std::string& stadium = {});
     ProfileMatch Decline(std::int64_t match);
     ProfileMatch Cancel(std::int64_t match);
     // The game's proof that it is logged in to WFC as `profile_id`.

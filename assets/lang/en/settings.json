@@ -42,44 +42,6 @@
     }
   },
   "controls": {
-    "title": "Controls",
-    "about": "Who plays, the keys and the gamepads' buttons are set in the game: OPTIONS > SETTINGS > CONTROLS.",
-    "devices": {
-      "title": "Wii Remotes and adapters",
-      "about": "What this PC finds: Wii Remotes in a DolphinBar or over Bluetooth, GameCube adapters in Wii U mode.",
-      "dolphinbar_mode": "DolphinBar: switch to mode 4",
-      "dolphinbar_mode_tooltip": "The DolphinBar is in a mouse or gamepad mode. Press its MODE button until light 4 is on.",
-      "bluetooth_remotes_one": "Bluetooth: {{count}} Wii Remote",
-      "bluetooth_remotes_other": "Bluetooth: {{count}} Wii Remotes",
-      "no_access": "Wii Remote without access",
-      "no_access_tooltip": "A Wii Remote is connected, but this user can't open it.",
-      "no_remote": "No Wii Remote",
-      "looking": "Looking for Wii Remotes...",
-      "no_remote_hint": "Pair one over Bluetooth, or use a Mayflash DolphinBar in mode 4.",
-      "gamecube_adapter": "GameCube adapter",
-      "gamecube_adapter_tooltip": "A GameCube controller adapter in Wii U mode: each controller in it plays as a gamepad.",
-      "gamecube_no_access": "GameCube adapter without access",
-      "gamecube_no_access_tooltip": "A GameCube controller adapter in Wii U mode is plugged in, but this user can't open it.",
-      "gamecube_driver": "GameCube adapter needs WinUSB",
-      "gamecube_driver_tooltip": "A GameCube controller adapter in Wii U mode is plugged in, but Windows gave it a driver Recharged can't use.",
-      "gamecube_pc_mode": "GameCube adapter: use PC mode",
-      "gamecube_pc_mode_tooltip": "This build can't use adapters in Wii U mode. Switch the adapter to PC mode, if it has such a switch.",
-      "access": {
-        "name": "Wii Remote access",
-        "udev": "A Wii Remote is connected, but this user can't open it. Install the udev rule (copy the commands, run them in a terminal), then turn the remote off and on.",
-        "copy_commands": "Copy commands",
-        "copied": "Udev rule commands copied to the clipboard.",
-        "in_use": "A Wii Remote is connected, but it could not be opened. Close other programs that use it (Dolphin, Steam), then turn the remote off and on."
-      },
-      "gamecube_access": {
-        "name": "GameCube adapter access",
-        "udev": "A GameCube controller adapter in Wii U mode is plugged in, but this user can't open it. Install the udev rule (copy the commands, run them in a terminal), then plug the adapter in again.",
-        "copied": "Udev rule commands copied to the clipboard.",
-        "driver_name": "GameCube adapter driver",
-        "driver": "Install the WinUSB driver for the adapter with Zadig: in its Options menu pick List All Devices, choose WUP-028, select WinUSB and press Replace Driver. Then plug the adapter in again. Dolphin uses the same driver.",
-        "open_zadig": "Open Zadig's website"
-      }
-    },
     "players": {
       "gamepad_named": "Gamepad {{number}}: {{name}}",
       "remote_nunchuk": "{{remote}} + Nunchuk"
@@ -97,19 +59,6 @@
         "not_paired": "Wii Remote {{remote}} is not paired: turn it off, press Sync, then its red SYNC button.",
         "not_found": "Sync found no new Wii Remote: press Sync, then the red SYNC button under the battery cover."
       }
-    },
-    "hotkeys": {
-      "title": "Hotkeys",
-      "about": "Keys of the game window, whoever plays. Click a hotkey, then press the new key, alone or with Ctrl, Shift or Alt. Escape cancels; Backspace or Delete leaves it unused.",
-      "press_keys": "Press keys...",
-      "not_set": "Not set",
-      "tooltip": "Click, then press the new keys",
-      "reset": "Reset keys",
-      "no_hotkey_now": "{{hotkey}} has no hotkey now.",
-      "system_keys": "Combinations with the Windows or Command key stay with the system.",
-      "already": "{{key}} is already the hotkey {{hotkey}}.",
-      "key_taken": "{{key}} presses {{action}} for keyboard & mouse. Give that action another key first, or hold Ctrl, Shift or Alt with it.",
-      "now_hotkey": "{{key}} is now the hotkey {{hotkey}}."
     },
     "keyboard": {
       "only_key": "{{key}} is the only key of {{action}}. Give that action another key first.",

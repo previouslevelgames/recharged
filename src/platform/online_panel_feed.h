@@ -114,6 +114,11 @@ public:
         std::optional<MarioStrikersTitles> titles;
         std::string titles_error;
         bool title_picking = false;
+        // The player's party (asked every two seconds outside a match, the
+        // invites to the player too); `party_missing` for a server without
+        // parties.
+        std::optional<ProfileParty> party;
+        bool party_missing = false;
     };
     Snapshot Latest();
     // The last answers' version alone (Snapshot::version).
@@ -142,6 +147,19 @@ public:
     // the first four characters of the game's id), and stop searching.
     void StartSearch(std::int64_t rule_set, MatchRules rules, std::string name, std::string game);
     void StopSearch();
+    // The party (ProfileService's party calls): invite a friend, answer an
+    // invite (accept, or decline it), withdraw one sent, hand the lead over,
+    // kick the partner, leave, and the local player 2 in or out.
+    void InviteToParty(std::int64_t player);
+    void AnswerPartyInvite(std::int64_t player, bool accept);
+    void WithdrawPartyInvite(std::int64_t player);
+    void MakePartyLeader(std::int64_t player);
+    void KickFromParty(std::int64_t player);
+    void LeaveParty();
+    void SetPartyGuest(bool guest);
+    // What the server answered to the last SetPartyGuest: whether P2 is in its
+    // party now (false: refused or not through), once.
+    std::optional<bool> TakeGuestAnswer();
     // The player's title on mariostrikers.gg (`code`, empty: none), with a
     // Discord token from the link kept in `discord_link` (platform::
     // FreshDiscordAccessToken; the launcher is closed meanwhile).
@@ -158,6 +176,11 @@ private:
     // The lists alone, into the last answers (the panel closed).
     void FetchLists(ProfileService& api);
     void FetchDiscordFriends(ProfileService& api, std::vector<ProfilePlayer>& players);
+    // The party alone, into the last answers; and into a fresh snapshot.
+    void FetchParty(ProfileService& api);
+    static void AskParty(ProfileService& api, Snapshot& snapshot);
+    // A party action: the answer is the party as it is then.
+    void SendParty(std::function<ProfileParty(ProfileService&)> action, std::string what);
     void Send(std::function<void(ProfileService&)> action, std::string what);
 
     const std::string server_, token_;
@@ -165,6 +188,7 @@ private:
     const Log log_;
     bool discord_failed_ = false; // the feed's thread only
     std::mutex mutex_;
+    std::optional<bool> guest_answer_;
     std::condition_variable wake_;
     bool stop_ = false, open_ = false, due_ = false, want_leaderboard_ = false, want_stats_ = false;
     bool want_titles_ = false, titles_due_ = false;

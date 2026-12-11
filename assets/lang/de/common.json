@@ -268,8 +268,8 @@
       "about": "Öffnet das Spielmenü, wie HOME; Escape schließt es."
     },
     "game_options": {
-      "name": "Spieloptionen",
-      "about": "Öffnet das Recharged-Spielmenü auf dem Tab Spieloptionen."
+      "name": "Gameplay-Optionen",
+      "about": "Öffnet das Recharged-Spielmenü auf OPTIONEN > GAMEPLAY."
     }
   },
   "launcher_sizes": {

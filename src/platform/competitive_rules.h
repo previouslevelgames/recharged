@@ -26,8 +26,26 @@ struct ChargedCompetitiveRules
     // The set's turn (ProfileMatch::first_pick): 1 this player drafts first,
     // 0 the opponent, -1 the game's own. The player with the first pick is on
     // the side that drafts first: at home with Defence priority, away without
-    // it (tweak patches 0079, 0081, 0084).
+    // it (tweak patches 0079, 0081, 0084). In a set of two parties, their
+    // parties.
     int first_pick;
+    // A set of two parties (2v2) on three or four computers (ProfileMatch::
+    // team; tweak patch 0131): its games, one a computer (0: a set on two
+    // computers); the WFC profiles of this player's partner and of the
+    // opponent's, where they play at their own computer (`opponents` are the
+    // other party's leader's); whether this player leads their party. The
+    // leaders draft.
+    int team_games;
+    unsigned partners[8];
+    int partner_count;
+    unsigned opponent_partners[8];
+    int opponent_partner_count;
+    int leader;
+    // A co-op set (ProfileMatch::coop; tweak patch 0132): this player and
+    // their party's partner, each at their own computer, on one team against
+    // the CPU at `skill`. `opponents` are the other player's WFC profiles,
+    // `leader` whether this player leads (and drafts both teams).
+    int coop;
 };
 
 // The game's WFC login and competitive state, read by the host after a game
@@ -112,6 +130,9 @@ typedef void (*ChargedStopRankedFunction)(void);
 // computer, their profile's (its 8-byte create ID), which TOURNAMENT's way
 // from the main menu logs in with. False for another `size`.
 typedef bool (*ChargedConfigureOwnMiiFunction)(const unsigned char* mii, unsigned size);
+// The party's second player at this computer (2v2): the WPAD channel of
+// their controller, -1 for none (competitive_match.cpp).
+typedef void (*ChargedConfigureCompetitiveGuestFunction)(int pad);
 // Game module entry, between frames: the set's players' profile names
 // (UTF-16, ScreenName) for its RANKED screens, this player's and the
 // opponent's (null or empty: the Mii name stays); both null: none.
@@ -233,6 +254,13 @@ int RankedRulesKey(std::string_view hash);
 // the opponent's, -1 none (a tournament's set, whose bracket gives the side,
 // or a server before turns).
 int FirstPickOf(const ProfileMatch& match);
+// A set of two parties on three or four computers (`match.team`): its games
+// and the partners' WFC profiles into `module`; false for a set that has no
+// such team (`module` unchanged).
+bool AddTeam(ChargedCompetitiveRules& module, const ProfileMatch& match);
+// A co-op set against the CPU (`match.coop`): marks `module` so, with whether
+// this player leads; false for any other set (`module` unchanged).
+bool AddCoop(ChargedCompetitiveRules& module, const ProfileMatch& match);
 // "3 minutes, best of 3, random stadium, No Mega Strikes, Field Tilt" (the
 // skill only matters against the CPU, so it isn't said).
 std::string DescribeRules(const MatchRules& rules);
@@ -247,6 +275,8 @@ const std::vector<RuleChoice>& StadiumChoices(); // "random" first
 const std::vector<RuleChoice>& StadiumCheatChoices();
 const std::vector<RuleChoice>& PlayerCheatChoices();
 const std::vector<RuleChoice>& PowerupCheatChoices();
+// The CPU's skill in a co-op set: rookie, professional, superstar, legend.
+const std::vector<RuleChoice>& CpuSkillChoices();
 // The name players see for `key` among `choices` (the key itself for one not
 // there).
 std::string RuleChoiceLabel(const std::vector<RuleChoice>& choices, const std::string& key);

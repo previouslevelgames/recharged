@@ -67,12 +67,22 @@ struct WiimoteHidStatus {
     int adapter_slots = 0;
     std::vector<WiimoteHidRemote> remotes;
     // Wii Remotes the system lists but this user may not open (Linux: no
-    // udev rule for the hidraw device).
+    // udev rule for the hidraw device; elsewhere another program has them).
     int no_permission = 0;
     // Launcher probe: ids of remotes that are listed and open but did not
     // answer this time (a flaky link, or just switched off).
     std::vector<std::string> silent;
 };
+// The udev rule from docs/SETTINGS.md (Wii Remotes, Linux): lets the
+// logged-in user open Wii Remotes, paired over Bluetooth or behind a
+// DolphinBar (the game's CONTROLS page copies these commands).
+inline constexpr const char* kWiimoteUdevCommands =
+    "sudo tee /etc/udev/rules.d/60-recharged-wiimote.rules >/dev/null <<'EOF'\n"
+    "KERNEL==\"hidraw*\", SUBSYSTEM==\"hidraw\", KERNELS==\"*057E:0306*\", TAG+=\"uaccess\"\n"
+    "KERNEL==\"hidraw*\", SUBSYSTEM==\"hidraw\", KERNELS==\"*057E:0330*\", TAG+=\"uaccess\"\n"
+    "EOF\n"
+    "sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw\n";
+
 // DolphinBar slots first, then directly connected remotes by address.
 void SortWiimoteRemotes(std::vector<WiimoteHidRemote>& remotes);
 

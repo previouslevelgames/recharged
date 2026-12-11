@@ -266,7 +266,7 @@
     "about": "Wähle eine Aktion, um ihr eine neue Taste zu geben. Jede Aktion nimmt bis zu zwei Tasten oder Maustasten.",
     "remote_caption": "WII-FERNBEDIENUNG",
     "nunchuk_caption": "NUNCHUK & BEWEGUNG",
-    "mouse_note": "Links- und Rechtsklick sind A und B, solange keine Aktion sie belegt. Die Hotkeys werden im Launcher eingerichtet.",
+    "mouse_note": "Links- und Rechtsklick sind A und B, solange keine Aktion sie belegt.",
     "none": "KEINE",
     "waiting": "TASTE DRÜCKEN...",
     "reset": "TASTEN ZURÜCKSETZEN",
@@ -283,6 +283,39 @@
     "remove_about": "Die Aktion behält nur ihre erste Taste.",
     "removed": "{{action}} behält nur {{key}}.",
     "is_hotkey": "{{key}} ist der Hotkey {{hotkey}} und kann keine Aktion drücken."
+  },
+  "hotkeys": {
+    "row": "Hotkeys",
+    "row_about": "Tasten des Spielfensters, egal wer spielt: Screenshot, Vollbild, die Menüs. Änderungen gelten sofort.",
+    "title": "HOTKEYS",
+    "about": "Wähle einen Hotkey und drücke dann seine neue Taste, allein oder mit Strg, Umschalt oder Alt.",
+    "waiting_note": "Drücke die neue Taste für {{hotkey}}, allein oder mit Strg, Umschalt oder Alt. Escape behält die alte, Rücktaste oder Entf lässt ihn unbelegt, ein Klick beendet das Warten.",
+    "waiting": "TASTEN DRÜCKEN...",
+    "not_set": "KEINE",
+    "reset": "HOTKEYS ZURÜCKSETZEN",
+    "reset_about": "Jeder Hotkey bekommt seine Standardtasten zurück.",
+    "reset_done": "Jeder Hotkey hat wieder seine Standardtasten.",
+    "system_keys": "Kombinationen mit der Windows- oder Befehlstaste bleiben beim System.",
+    "already": "{{key}} ist schon der Hotkey {{hotkey}}.",
+    "key_taken": "{{key}} drückt {{action}} für Tastatur & Maus. Gib dieser Aktion zuerst eine andere Taste oder halte Strg, Umschalt oder Alt dazu.",
+    "cleared": "{{hotkey}} hat jetzt keinen Hotkey.",
+    "now_hotkey": "{{key}} ist jetzt der Hotkey {{hotkey}}."
+  },
+  "devices": {
+    "dolphinbar_mode": "Die DolphinBar ist in einem Maus- oder Gamepad-Modus: Drücke ihre MODE-Taste, bis Lämpchen 4 leuchtet.",
+    "remote_in_use": "Eine Wii-Fernbedienung ist verbunden, konnte aber nicht geöffnet werden. Schließe andere Programme, die sie verwenden (Dolphin, Steam), dann schalte sie aus und wieder ein.",
+    "remote_no_access": "Eine Wii-Fernbedienung ist verbunden, aber dieser Benutzer kann sie nicht öffnen. Installiere die udev-Regel: Kopiere die Befehle, führe sie in einem Terminal aus, dann schalte die Fernbedienung aus und wieder ein.",
+    "copy_commands": "BEFEHLE KOPIEREN",
+    "remote_copy_about": "Kopiert die Befehle, die die udev-Regel für Wii-Fernbedienungen installieren.",
+    "adapter_no_access": "Ein GameCube-Adapter im Wii-U-Modus ist eingesteckt, aber dieser Benutzer kann ihn nicht öffnen. Installiere die udev-Regel: Kopiere die Befehle, führe sie in einem Terminal aus, dann stecke den Adapter neu ein.",
+    "adapter_copy_about": "Kopiert die Befehle, die die udev-Regel für GameCube-Adapter installieren.",
+    "adapter_driver": "Windows hat dem GameCube-Adapter einen Treiber gegeben, den Recharged nicht verwenden kann. In Zadig: Options > List All Devices, WUP-028 wählen, WinUSB auswählen, Replace Driver. Dann den Adapter neu einstecken.",
+    "open_zadig": "ZADIG ÖFFNEN",
+    "open_zadig_about": "Öffnet die Website von Zadig im Browser.",
+    "adapter_pc_mode": "Dieser Build kann GameCube-Adapter im Wii-U-Modus nicht verwenden. Schalte den Adapter in den PC-Modus, falls er einen solchen Schalter hat.",
+    "copied": "Die Befehle sind in der Zwischenablage.",
+    "not_copied": "Die Befehle wurden nicht kopiert: {{error}}",
+    "not_opened": "Die Website wurde nicht geöffnet: {{error}}"
   },
   "gamepad": {
     "title": "GAMEPAD {{number}}",
@@ -335,7 +368,8 @@
     "profile": "MEIN SPIELERPROFIL",
     "leaderboard": "RANGLISTE",
     "tournament": "TURNIER",
-    "tournament_main_menu": "Aus dem Hauptmenü"
+    "tournament_main_menu": "Aus dem Hauptmenü",
+    "friends": "FREUND EINLADEN"
   },
   "play": {
     "title": "SCHNELLES SPIEL",
@@ -500,7 +534,8 @@
     "place_other": "Platz {{place}}  ·  {{record}}  ·  {{count}} Punkte",
     "not_placed": "Noch nicht in der Rangliste",
     "ladder_place": "Platz {{place}}  ·  {{rank}}  ·  {{elo}} ELO  ·  {{record}}",
-    "ladder_not_placed": "Noch nicht in der Rangliste von mariostrikers.gg"
+    "ladder_not_placed": "Noch nicht in der Rangliste von mariostrikers.gg",
+    "blocked_party": "Nicht mit einer Gruppe: RANKED ist einer gegen einen"
   },
   "leaderboard": {
     "title": "RANGLISTE",
@@ -641,6 +676,43 @@
     "your_pick": "Du bist dran: Du wählst das Stadion und wählst zuerst.",
     "their_pick": "{{name}} hat das Stadion gewählt und wählt zuerst."
   },
+  "ready_check": {
+    "title": "BEREIT?",
+    "cancels_in": "endet in",
+    "wants_to_play": "{{name}} will spielen",
+    "challenges_party": "{{name}} fordert eure Gruppe heraus",
+    "challenges_you": "{{name}} fordert dich heraus",
+    "wants_rematch": "{{name}} will ein Rückspiel",
+    "you_started": "Von dir gestartet",
+    "friendly": "FREUNDSCHAFTSSPIEL 2V2",
+    "your_party": "DEINE GRUPPE",
+    "your_side": "DEINE SEITE",
+    "their_party": "GRUPPE VON {{name}}",
+    "opponent": "GEGNER",
+    "computers_one": "{{count}} Computer",
+    "computers_other": "{{count}} Computer",
+    "you": "(du)",
+    "one_answer": "eine Antwort für beide",
+    "cpu": "CPU · {{skill}}",
+    "versus": "VS",
+    "tag_ready": "BEREIT",
+    "tag_waiting": "WARTET…",
+    "tag_not_now": "NICHT JETZT",
+    "tag_no_answer": "KEINE ANTWORT",
+    "tag_called_off": "ABGEBROCHEN",
+    "ready": "Bereit",
+    "not_now": "Nicht jetzt",
+    "cancel": "Abbrechen",
+    "note": "Sagen alle Computer BEREIT, beginnt das Set sofort. Ein NICHT JETZT, und nichts beginnt.",
+    "note_ready": "Du bist bereit. Das Set beginnt, sobald alle es sind.",
+    "note_starter": "Das Set beginnt, sobald alle bereit sind. ZURÜCK blendet dies aus, das Feld in der Ecke behält ABBRECHEN.",
+    "ended_not_ready": "{{name}} IST NICHT BEREIT",
+    "ended_you_not_now": "NICHT JETZT · {{name}} SIEHT DEINE ANTWORT",
+    "ended_time": "DIE ZEIT IST UM",
+    "ended_called_off": "{{name}} HAT ABGEBROCHEN",
+    "ended_you_called_off": "DU HAST ABGEBROCHEN",
+    "ended_party_changed": "EINE GRUPPE HAT SICH GEÄNDERT"
+  },
   "set_end": {
     "over_kicker": "SET VORBEI",
     "won": "Du hast das Set gewonnen",
@@ -650,6 +722,8 @@
     "rematch_your_pick": "Rückspiel: Du bist dran, wählst das Stadion und wählst zuerst.",
     "rematch_their_pick": "Rückspiel: {{name}} ist dran, wählt das Stadion und wählt zuerst.",
     "not_now": "Nicht jetzt",
+    "close": "Schließen",
+    "leader_decides": "{{name}} leitet eure Gruppe und entscheidet, wie es weitergeht.",
     "stopped_kicker": "SET GESTOPPT",
     "stopped": "Das Set wurde gestoppt",
     "play_again": "Nochmal spielen",
@@ -707,7 +781,9 @@
     "tournament_set_goes_on": "{{tournament}}: {{won}}:{{lost}} im Set. Das nächste Spiel beginnt im Trophäenraum.",
     "tournament_set_over": "{{tournament}}: Das Set endete {{won}}:{{lost}}.",
     "tournament_ready_in_room": "{{tournament}}: Drücke BEREIT im Trophäenraum.",
-    "tournament_opponent_ready": "{{name}} ist BEREIT im Trophäenraum ({{tournament}})."
+    "tournament_opponent_ready": "{{name}} ist BEREIT im Trophäenraum ({{tournament}}).",
+    "leader_answers": "Die Leitung deiner Gruppe antwortet",
+    "ready_check_asks": "Antworte auf die Abfrage"
   },
   "presence": {
     "online": "Online",
@@ -751,7 +827,8 @@
       "playing": "Set gegen {{name}} · spielt",
       "choosing_teams": "Set gegen {{name}} · wählt Teams",
       "between_games": "Set gegen {{name}} · zwischen den Spielen"
-    }
+    },
+    "in_party": "In einer Gruppe"
   },
   "blocked": {
     "offline": "Offline",
@@ -799,6 +876,7 @@
     "your_challenge_called_off": "Deine Herausforderung an {{name}} ist abgesagt",
     "your_challenge_match_started": "Deine Herausforderung an {{name}} ist zurückgezogen: Du hast ein anderes Spiel gestartet",
     "your_challenge_cancelled": "Du hast deine Herausforderung an {{name}} zurückgezogen",
+    "coop_not_started": "Das Koop-Set wurde nicht gestartet: {{error}}",
     "your_challenge_not_sent": "Deine Herausforderung an {{name}} wurde nicht gesendet: {{error}}",
     "search_cancelled": "Du hast die Gegnersuche beendet",
     "search_ended": "Die Gegnersuche wurde beendet",
@@ -840,6 +918,9 @@
     "watch_results_final_set": "ENDSTAND · BESTER AUS {{best_of}}",
     "watch_results_won": "{{name}} GEWINNT",
     "watch_results_set_won": "{{name}} GEWINNT DAS SET {{wins}}:{{other}}",
+    "watch_results_won_team": "{{name}} & {{partner}} GEWINNEN",
+    "watch_results_set_won_team": "{{name}} & {{partner}} GEWINNEN DAS SET {{wins}}:{{other}}",
+    "watch_guest": "Gast",
     "watch_results_waiting": "Warte auf Spiel {{game}}",
     "watch_results_waiting_any": "Warte auf das nächste Spiel",
     "watch_results_loading": "Spiel {{game}} beginnt",
@@ -853,7 +934,13 @@
     "watch_set_best_of": "BESTER AUS {{best_of}}",
     "watch_set_next": "ALS NÄCHSTES",
     "watch_set_waiting": "Warte, bis die Spieler Spiel {{game}} starten",
-    "watch_set_over": "Das Set ist vorbei"
+    "watch_set_over": "Das Set ist vorbei",
+    "ready_check_gone": "Diese Abfrage ist schon vorbei.",
+    "ready_check_not_ready": "{{name}} ist gerade nicht bereit",
+    "ready_check_no_answer": "Nichts begonnen: {{name}} hat nicht rechtzeitig geantwortet",
+    "ready_check_time_up": "Nichts begonnen: Die Zeit für die Abfrage ist abgelaufen",
+    "ready_check_called_off": "{{name}} hat abgebrochen",
+    "ready_check_party_changed": "Eine Gruppe hat sich geändert: Nichts begonnen"
   },
   "notices": {
     "challenge_sent": "Herausforderung gesendet",
@@ -893,5 +980,81 @@
     "text": "Tritt dem Mario Strikers Discord bei",
     "opening": "Der Mario Strikers Discord wird in deinem Browser geöffnet",
     "failed": "Dein Browser hat sich nicht geöffnet · die Einladung: {{link}}"
+  },
+  "coop": {
+    "plate": "KOOP GEGEN CPU",
+    "about": "Spielt zu zweit aus eurer Gruppe ein Set gegen die CPU. Du wählst beide Teams und die Stärke der CPU.",
+    "title": "KOOP GEGEN CPU",
+    "kicker": "KOOP GEGEN CPU",
+    "with": "Mit {{name}}",
+    "card": "Du und dein Partner in einem Team. Du wählst euer Team, dann das der CPU.",
+    "start": "KOOP STARTEN",
+    "cpu": "CPU",
+    "cpu_skill": "Stärke der CPU",
+    "cpu_at": "CPU: {{skill}}",
+    "rules": "{{rules}}, CPU: {{skill}}",
+    "partner_offline": "{{name}} ist offline",
+    "gone": "Deine Gruppe hat keinen Partner mehr.",
+    "set_title": "Koop mit {{name}}",
+    "against_cpu": "Mit {{name}} gegen die CPU",
+    "rematch_note": "Ein Rückspiel startet dasselbe Set sofort wieder, mit {{name}}."
+  },
+  "party": {
+    "title": "GRUPPE",
+    "leader": "GRUPPENLEITUNG",
+    "member": "IN DEINER GRUPPE",
+    "two_vs_two": "2V2",
+    "invite": "IN DIE GRUPPE EINLADEN",
+    "invited": "Einladung gesendet",
+    "withdraw": "EINLADUNG ZURÜCKZIEHEN",
+    "accept": "GRUPPENEINLADUNG ANNEHMEN",
+    "decline": "ABLEHNEN",
+    "make_leader": "ZUR GRUPPENLEITUNG MACHEN",
+    "kick": "SPIELER ENTFERNEN",
+    "leave": "GRUPPE VERLASSEN",
+    "add_friend": "FREUND HINZUFÜGEN",
+    "invites": "GRUPPENEINLADUNGEN",
+    "invites_you": "Lädt dich in die Gruppe ein",
+    "invites_waiting_one": "{{count}} Gruppeneinladung",
+    "invites_waiting_other": "{{count}} Gruppeneinladungen",
+    "gone": "Nicht mehr in deiner Gruppe.",
+    "how_to": "Lade einen Freund unter FREUNDE ein, oder halte + auf einem zweiten Controller, um an diesem Computer zusammen zu spielen.",
+    "you_lead": "Du leitest die Gruppe: Du startest ihre Spiele.",
+    "they_lead": "Dein Partner leitet die Gruppe und startet ihre Spiele.",
+    "guest_name": "Spieler 2",
+    "guest_initials": "P2",
+    "guest_status": "An diesem Computer",
+    "guest_about": "Spielt an diesem Computer in deinem Team. − auf seinem Controller gehalten nimmt ihn auch heraus.",
+    "hold_to_join": "+ HALTEN ZUM MITSPIELEN",
+    "only_leader": "Nur die Leitung startet",
+    "search_later": "Noch nicht mit Online-Partner",
+    "blocked": {
+      "not_friend": "Nur Freunde",
+      "offline": "Offline",
+      "local_player": "Nicht mit einem lokalen Spieler in deiner Gruppe",
+      "full": "Deine Gruppe ist voll",
+      "in_party": "In einer anderen Gruppe",
+      "busy": "In einem Spiel",
+      "guest_partner": "Ein zweiter Spieler hier kann nicht mitmachen, solange ein Freund in deiner Gruppe ist."
+    },
+    "prompt": {
+      "kicker": "GRUPPENEINLADUNG",
+      "title": "{{name}} lädt dich in die Gruppe ein",
+      "detail": "Spielt 2v2 in einem Team. {{name}} leitet die Gruppe und startet ihre Spiele.",
+      "accept": "ANNEHMEN",
+      "decline": "ABLEHNEN"
+    },
+    "messages": {
+      "joined": "{{name}} ist deiner Gruppe beigetreten",
+      "you_joined": "Du bist der Gruppe von {{name}} beigetreten",
+      "left": "{{name}} hat die Gruppe verlassen",
+      "kicked": "{{name}} hat dich aus der Gruppe genommen",
+      "offline": "{{name}} ist offline: Die Gruppe ist aufgelöst",
+      "leader": "{{name}} leitet jetzt die Gruppe",
+      "you_leader": "Du leitest jetzt die Gruppe",
+      "guest_joined": "Spieler 2 spielt mit: Controller {{number}}",
+      "guest_left": "Spieler 2 spielt nicht mehr mit",
+      "invite_sent": "Gruppeneinladung an {{name}} gesendet"
+    }
   }
 }

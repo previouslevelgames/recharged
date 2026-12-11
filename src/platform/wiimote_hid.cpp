@@ -131,6 +131,7 @@ struct Remote {
     bool plus = false;    // Wii Remote Plus
     int slot = -1;
     SDL_hid_device* hid = nullptr;
+    bool open_failed = false; // the last try to open it failed (no permission, another program has it)
     bool present = false, probing = false, ready = false;
     Clock::time_point next_probe{}, probe_deadline{}, last_report{};
     std::deque<Command> queue;
@@ -895,6 +896,7 @@ void UpdateLeds(Remote& remote, Clock::time_point now) {
 
 bool Open(Remote& remote) {
     remote.hid = SDL_hid_open_path(remote.path.c_str());
+    remote.open_failed = !remote.hid;
     if (!remote.hid) return false;
     SDL_hid_set_nonblocking(remote.hid, 1);
     StartWriter(remote);
@@ -1358,8 +1360,10 @@ unsigned WiimoteHidScans() { return State().scans; }
 
 WiimoteHidStatus GetWiimoteHidStatus() {
     WiimoteHidStatus status{};
+    status.dolphinbar_other_mode = State().reported_other_mode;
     for (const auto& remote : State().remotes) {
         if (remote->adapter) { status.dolphinbar = true; ++status.adapter_slots; }
+        status.no_permission += remote->open_failed;
         if (!remote->ready) continue;
         status.remotes.push_back({remote->path, remote->id, remote->slot, remote->plus,
                                   remote->led_channel >= 0 ? remote->led_channel : -1, remote->nunchuk,

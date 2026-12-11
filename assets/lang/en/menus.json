@@ -266,7 +266,7 @@
     "about": "Choose an action to give it a new key. Each action takes up to two keys or mouse buttons.",
     "remote_caption": "WII REMOTE",
     "nunchuk_caption": "NUNCHUK & MOTION",
-    "mouse_note": "Left and right click are A and B while no action takes them. The hotkeys are set up in the launcher.",
+    "mouse_note": "Left and right click are A and B while no action takes them.",
     "none": "NONE",
     "waiting": "PRESS A KEY...",
     "reset": "RESET KEYS",
@@ -283,6 +283,39 @@
     "remove_about": "The action keeps only its first key.",
     "removed": "{{action}} keeps only {{key}}.",
     "is_hotkey": "{{key}} is the hotkey {{hotkey}} and can't press an action."
+  },
+  "hotkeys": {
+    "row": "Hotkeys",
+    "row_about": "Keys of the game window, whoever plays: screenshot, fullscreen, the menus. Changes count at once.",
+    "title": "HOTKEYS",
+    "about": "Choose a hotkey, then press its new key, alone or with Ctrl, Shift or Alt.",
+    "waiting_note": "Press the new key for {{hotkey}}, alone or with Ctrl, Shift or Alt. Escape keeps the old one, Backspace or Delete leaves it unused, a click stops waiting.",
+    "waiting": "PRESS KEYS...",
+    "not_set": "NONE",
+    "reset": "RESET HOTKEYS",
+    "reset_about": "Every hotkey gets its default keys back.",
+    "reset_done": "Every hotkey has its default keys again.",
+    "system_keys": "Combinations with the Windows or Command key stay with the system.",
+    "already": "{{key}} is already the hotkey {{hotkey}}.",
+    "key_taken": "{{key}} presses {{action}} for keyboard & mouse. Give that action another key first, or hold Ctrl, Shift or Alt with it.",
+    "cleared": "{{hotkey}} has no hotkey now.",
+    "now_hotkey": "{{key}} is now the hotkey {{hotkey}}."
+  },
+  "devices": {
+    "dolphinbar_mode": "The DolphinBar is in a mouse or gamepad mode: press its MODE button until light 4 is on.",
+    "remote_in_use": "A Wii Remote is connected but could not be opened. Close other programs that use it (Dolphin, Steam), then turn it off and on.",
+    "remote_no_access": "A Wii Remote is connected, but this user can't open it. Install the udev rule: copy the commands, run them in a terminal, then turn the remote off and on.",
+    "copy_commands": "COPY COMMANDS",
+    "remote_copy_about": "Copies the commands that install the udev rule for Wii Remotes.",
+    "adapter_no_access": "A GameCube adapter in Wii U mode is plugged in, but this user can't open it. Install the udev rule: copy the commands, run them in a terminal, then plug the adapter in again.",
+    "adapter_copy_about": "Copies the commands that install the udev rule for GameCube adapters.",
+    "adapter_driver": "Windows gave the GameCube adapter a driver Recharged can't use. In Zadig: Options > List All Devices, choose WUP-028, select WinUSB, Replace Driver. Then plug the adapter in again.",
+    "open_zadig": "OPEN ZADIG",
+    "open_zadig_about": "Opens Zadig's website in the browser.",
+    "adapter_pc_mode": "This build can't use GameCube adapters in Wii U mode. Switch the adapter to PC mode, if it has such a switch.",
+    "copied": "The commands are in the clipboard.",
+    "not_copied": "The commands were not copied: {{error}}",
+    "not_opened": "The website did not open: {{error}}"
   },
   "gamepad": {
     "title": "GAMEPAD {{number}}",
@@ -346,7 +379,8 @@
     "profile": "MY PLAYER PROFILE",
     "leaderboard": "LEADERBOARD",
     "tournament": "TOURNAMENT",
-    "tournament_main_menu": "From the main menu"
+    "tournament_main_menu": "From the main menu",
+    "friends": "INVITE FRIEND"
   },
   "play": {
     "title": "QUICK PLAY",
@@ -511,7 +545,8 @@
     "place_other": "Place {{place}}  ·  {{record}}  ·  {{count}} points",
     "not_placed": "Not on the board yet",
     "ladder_place": "Place {{place}}  ·  {{rank}}  ·  {{elo}} ELO  ·  {{record}}",
-    "ladder_not_placed": "Not on the mariostrikers.gg ladder yet"
+    "ladder_not_placed": "Not on the mariostrikers.gg ladder yet",
+    "blocked_party": "Not with a party: RANKED is one against one"
   },
   "leaderboard": {
     "title": "LEADERBOARD",
@@ -655,6 +690,43 @@
     "your_pick": "Your turn: you pick the stadium and draft first.",
     "their_pick": "{{name}} picked the stadium and drafts first."
   },
+  "ready_check": {
+    "title": "READY CHECK",
+    "cancels_in": "cancels in",
+    "wants_to_play": "{{name}} wants to play",
+    "challenges_party": "{{name}} challenges your party",
+    "challenges_you": "{{name}} challenges you",
+    "wants_rematch": "{{name}} wants a rematch",
+    "you_started": "You started this",
+    "friendly": "FRIENDLY 2V2",
+    "your_party": "YOUR PARTY",
+    "your_side": "YOUR SIDE",
+    "their_party": "{{name}}'S PARTY",
+    "opponent": "OPPONENT",
+    "computers_one": "{{count}} computer",
+    "computers_other": "{{count}} computers",
+    "you": "(you)",
+    "one_answer": "one answer for both",
+    "cpu": "CPU · {{skill}}",
+    "versus": "VS",
+    "tag_ready": "READY",
+    "tag_waiting": "WAITING…",
+    "tag_not_now": "NOT NOW",
+    "tag_no_answer": "NO ANSWER",
+    "tag_called_off": "CALLED OFF",
+    "ready": "Ready",
+    "not_now": "Not now",
+    "cancel": "Cancel",
+    "note": "When every computer says READY, the set starts at once. One NOT NOW, and nothing starts.",
+    "note_ready": "You're ready. The set starts once everyone is.",
+    "note_starter": "The set starts once everyone is ready. BACK hides this, the box in the corner keeps CANCEL.",
+    "ended_not_ready": "{{name}} IS NOT READY",
+    "ended_you_not_now": "NOT NOW · {{name}} SEES YOUR ANSWER",
+    "ended_time": "TIME IS UP",
+    "ended_called_off": "{{name}} CALLED IT OFF",
+    "ended_you_called_off": "YOU CALLED IT OFF",
+    "ended_party_changed": "A PARTY CHANGED"
+  },
   "set_end": {
     "over_kicker": "SET OVER",
     "won": "You won the set",
@@ -664,6 +736,8 @@
     "rematch_your_pick": "Rematch: your turn to pick the stadium and draft first.",
     "rematch_their_pick": "Rematch: {{name}}'s turn to pick the stadium and draft first.",
     "not_now": "Not now",
+    "close": "Close",
+    "leader_decides": "{{name}} leads your party and decides what comes next.",
     "stopped_kicker": "SET STOPPED",
     "stopped": "The set stopped",
     "play_again": "Play it again",
@@ -721,7 +795,9 @@
     "tournament_set_goes_on": "{{tournament}}: {{won}} - {{lost}} in the set. The next game starts from the trophy room.",
     "tournament_set_over": "{{tournament}}: the set ended {{won}} - {{lost}}.",
     "tournament_ready_in_room": "{{tournament}}: press READY in the trophy room.",
-    "tournament_opponent_ready": "{{name}} is READY in the trophy room ({{tournament}})."
+    "tournament_opponent_ready": "{{name}} is READY in the trophy room ({{tournament}}).",
+    "leader_answers": "Your party's leader answers",
+    "ready_check_asks": "Answer the ready check"
   },
   "presence": {
     "online": "Online",
@@ -765,7 +841,8 @@
       "playing": "Set vs {{name}} · playing",
       "choosing_teams": "Set vs {{name}} · choosing teams",
       "between_games": "Set vs {{name}} · between games"
-    }
+    },
+    "in_party": "In a party"
   },
   "blocked": {
     "offline": "Offline",
@@ -813,6 +890,7 @@
     "your_challenge_called_off": "Your challenge to {{name}} is called off",
     "your_challenge_match_started": "Your challenge to {{name}} is withdrawn: you started another match",
     "your_challenge_cancelled": "You withdrew your challenge to {{name}}",
+    "coop_not_started": "The co-op set didn't start: {{error}}",
     "your_challenge_not_sent": "Your challenge to {{name}} didn't go out: {{error}}",
     "search_cancelled": "You stopped the search for an opponent",
     "search_ended": "The search for an opponent stopped",
@@ -854,6 +932,9 @@
     "watch_results_final_set": "FINAL · BEST OF {{best_of}}",
     "watch_results_won": "{{name}} WINS",
     "watch_results_set_won": "{{name}} WINS THE SET {{wins}}–{{other}}",
+    "watch_results_won_team": "{{name}} & {{partner}} WIN",
+    "watch_results_set_won_team": "{{name}} & {{partner}} WIN THE SET {{wins}}–{{other}}",
+    "watch_guest": "Guest",
     "watch_results_waiting": "Waiting for game {{game}}",
     "watch_results_waiting_any": "Waiting for the next game",
     "watch_results_loading": "Game {{game}} is starting",
@@ -867,7 +948,13 @@
     "watch_set_best_of": "BEST OF {{best_of}}",
     "watch_set_next": "NEXT UP",
     "watch_set_waiting": "Waiting for the players to start game {{game}}",
-    "watch_set_over": "The set is over"
+    "watch_set_over": "The set is over",
+    "ready_check_gone": "That ready check is already over.",
+    "ready_check_not_ready": "{{name}} isn't ready right now",
+    "ready_check_no_answer": "Nothing started: {{name}} didn't answer in time",
+    "ready_check_time_up": "Nothing started: the ready check ran out of time",
+    "ready_check_called_off": "{{name}} called it off",
+    "ready_check_party_changed": "A party changed: nothing started"
   },
   "notices": {
     "challenge_sent": "Challenge sent",
@@ -907,5 +994,81 @@
     "text": "Join the Mario Strikers Discord",
     "opening": "Opening the Mario Strikers Discord in your browser",
     "failed": "Your browser didn't open · the invite: {{link}}"
+  },
+  "coop": {
+    "plate": "CO-OP VS CPU",
+    "about": "Play a set together with your party partner against the CPU. You pick both teams and the CPU's skill.",
+    "title": "CO-OP VS CPU",
+    "kicker": "CO-OP VS CPU",
+    "with": "With {{name}}",
+    "card": "You and your partner on one team. You draft your team, then the CPU's.",
+    "start": "START CO-OP",
+    "cpu": "CPU",
+    "cpu_skill": "CPU skill",
+    "cpu_at": "CPU: {{skill}}",
+    "rules": "{{rules}}, CPU: {{skill}}",
+    "partner_offline": "{{name}} is offline",
+    "gone": "Your party has no partner any more.",
+    "set_title": "Co-op with {{name}}",
+    "against_cpu": "With {{name}} against the CPU",
+    "rematch_note": "A rematch starts the same set again at once, with {{name}}."
+  },
+  "party": {
+    "title": "PARTY",
+    "leader": "PARTY LEADER",
+    "member": "IN YOUR PARTY",
+    "two_vs_two": "2V2",
+    "invite": "INVITE TO PARTY",
+    "invited": "Invite sent",
+    "withdraw": "WITHDRAW INVITE",
+    "accept": "ACCEPT PARTY INVITE",
+    "decline": "DECLINE",
+    "make_leader": "MAKE PARTY LEADER",
+    "kick": "KICK PLAYER",
+    "leave": "LEAVE PARTY",
+    "add_friend": "ADD FRIEND",
+    "invites": "PARTY INVITES",
+    "invites_you": "Invites you to their party",
+    "invites_waiting_one": "{{count}} party invite",
+    "invites_waiting_other": "{{count}} party invites",
+    "gone": "Not in your party any more.",
+    "how_to": "Invite a friend from FRIENDS, or hold + on a second controller to play together at this computer.",
+    "you_lead": "You lead the party: you start its matches.",
+    "they_lead": "Your partner leads the party: they start its matches.",
+    "guest_name": "Player 2",
+    "guest_initials": "P2",
+    "guest_status": "At this computer",
+    "guest_about": "Plays at this computer, on your team. Holding − on their controller takes them out too.",
+    "hold_to_join": "HOLD + TO JOIN",
+    "only_leader": "The leader starts matches",
+    "search_later": "Not with a partner online yet",
+    "blocked": {
+      "not_friend": "Only friends",
+      "offline": "Offline",
+      "local_player": "Not with a local player in your party",
+      "full": "Your party is full",
+      "in_party": "In another party",
+      "busy": "In a match",
+      "guest_partner": "A second player here can't join while a friend is in your party."
+    },
+    "prompt": {
+      "kicker": "PARTY INVITE",
+      "title": "{{name}} invites you to their party",
+      "detail": "Play 2v2 on one team. {{name}} leads the party and starts its matches.",
+      "accept": "ACCEPT",
+      "decline": "DECLINE"
+    },
+    "messages": {
+      "joined": "{{name}} joined your party",
+      "you_joined": "You joined {{name}}'s party",
+      "left": "{{name}} left the party",
+      "kicked": "{{name}} took you out of the party",
+      "offline": "{{name}} went offline: the party ended",
+      "leader": "{{name}} leads the party now",
+      "you_leader": "You lead the party now",
+      "guest_joined": "Player 2 joined: controller {{number}}",
+      "guest_left": "Player 2 left",
+      "invite_sent": "Party invite sent to {{name}}"
+    }
   }
 }

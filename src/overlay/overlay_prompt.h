@@ -3,6 +3,7 @@
 #include "overlay/online_panel_model.h"
 
 #include <string>
+#include <vector>
 
 // A question over the game (the menus' prompt page, src/ui/rui_pages.cpp):
 // when a set ends (to play it again), when it stopped, when someone
@@ -20,6 +21,8 @@ struct OverlayPrompt
         SetStopped, // the set ended without a result: play it again
         Challenge,  // someone challenges the player
         Rematch,    // the last opponent asks for a rematch
+        PartyInvite, // a friend invites the player to their party (2v2)
+        ReadyCheck,  // a party's set waits until every computer says READY (2v2)
     };
     Kind kind = Kind::SetOver;
     std::string kicker, title, detail; // "SET OVER", "You won the set", the rules or why it stopped
@@ -36,6 +39,36 @@ struct OverlayPrompt
     int won = 0, lost = 0, games = 0;
     std::string primary, secondary; // the buttons' labels; no secondary: one button
     std::string note;               // a small line under the buttons (optional)
+
+    // A ready check (Kind::ReadyCheck): `opponent` is who it is about (the
+    // starter, or the player who answered NOT NOW), `title` and `detail` its
+    // lines beside them; `primary` READY or CANCEL, `secondary` NOT NOW, none
+    // once the player answered.
+    struct ReadyPlayer
+    {
+        OnlinePanelRow person; // its picture (empty `initials` and `image`: none)
+        std::string name, note; // "Bob", "(you)", "one answer for both"
+        std::string tag;        // "READY", "WAITING…", "NOT NOW", "NO ANSWER"
+        Tone tone = Tone::Neutral;
+        bool you = false;
+    };
+    struct ReadySide
+    {
+        std::string label; // "ALICE'S PARTY", "YOUR PARTY", "OPPONENT"
+        std::string aside; // "2 computers"
+        std::vector<ReadyPlayer> players;
+        std::string cpu;   // a side the CPU plays: "CPU · LEGEND"
+    };
+    struct ReadyCard
+    {
+        std::string mode;               // "FRIENDLY 2V2", "REMATCH", "CO-OP VS CPU"
+        std::string clock_label, clock; // "cancels in", "0:48"; no clock once it ended
+        float left = 0.0f;              // the part of its time left (0-1)
+        std::string versus;             // "VS"
+        ReadySide top, bottom;          // the starter's side on top
+        std::string banner;             // how it ended ("EVERYONE IS READY"); none while it waits
+        Tone banner_tone = Tone::Neutral;
+    } ready;
 };
 
 } // namespace mscharged::overlay

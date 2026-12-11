@@ -142,6 +142,18 @@ std::string StepRuleChoice(const std::vector<RuleChoice>& choices, const std::st
     return choices.front().key;
 }
 
+// The CPU's skill in a co-op set (Training and Megastriker are not offered).
+const std::vector<RuleChoice>& CpuSkillChoices()
+{
+    static std::map<std::string, std::vector<RuleChoice>> lists;
+    return InLanguage(lists, [] {
+        return std::vector<RuleChoice>{{"rookie", texts::T("match_setup.skills.rookie")},
+                                       {"professional", texts::T("match_setup.skills.professional")},
+                                       {"superstar", texts::T("match_setup.skills.superstar")},
+                                       {"legend", texts::T("match_setup.skills.legend")}};
+    });
+}
+
 const std::vector<RuleChoice>& RuleTweakChoices()
 {
     static std::map<std::string, std::vector<RuleChoice>> lists;
@@ -205,6 +217,34 @@ int RankedRulesKey(std::string_view hash)
         first = first << 4 | std::uint32_t(digit);
     }
     return std::max(1, int(first >> 1));
+}
+
+bool AddTeam(ChargedCompetitiveRules& module, const ProfileMatch& match)
+{
+    if ((match.team.you != "leader" && match.team.you != "partner") || match.team.games < 3
+        || match.team.games > 4)
+        return false;
+    module.team_games = match.team.games;
+    module.leader = match.team.you == "leader" ? 1 : 0;
+    module.partner_count = module.opponent_partner_count = 0;
+    const auto add = [](unsigned* list, int& count, const ProfilePlayer& player) {
+        for (const auto& profile : player.wfc)
+            if (count < 8 && profile.profile_id > 0 && profile.profile_id <= 0xFFFFFFFFll)
+                list[count++] = unsigned(profile.profile_id);
+    };
+    add(module.partners, module.partner_count, match.team.partner);
+    add(module.opponent_partners, module.opponent_partner_count, match.team.opponent_partner);
+    return true;
+}
+
+bool AddCoop(ChargedCompetitiveRules& module, const ProfileMatch& match)
+{
+    if (!match.coop || match.tournament.id != 0) return false;
+    module.coop = 1;
+    module.leader = match.side == "challenger" ? 1 : 0;
+    module.first_pick = -1;
+    module.team_games = module.partner_count = module.opponent_partner_count = 0;
+    return true;
 }
 
 int FirstPickOf(const ProfileMatch& match)

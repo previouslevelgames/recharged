@@ -1,0 +1,269 @@
+From: mscharged-port
+Subject: Competitive play: a set of two parties on three or four computers
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A 2v2 set whose parties need three or four computers (a party of two
+friends at their own computers, against another such party or a player with
+a local player 2) meets in RANKED, one game a computer, and drafts as the
+game's friends' 2v2 does: each party's players on its side, its leader
+drafting (src/platform/competitive_match.cpp).
+
+The set's search sets the same match flags on every computer (the game's
+flag 2, two players on this Wii, would keep them apart) and waits for all of
+its games. The connection check's scene keeps four machines' decisions
+(retail wrote past its two); its message still carries two profiles, and the
+host checks every machine against the set's players. The draft host sends
+the parties' sides, and a set's draft of three or four machines is a team
+draft (BeginTeamDraft, the friends' draft screen) where each party's leader
+drafts. Four machines' draft message leaves out each player's ranking date
+and region, which no draft reads: whole, it would write past the 0x200
+bytes it is sent in and a transport packet's payload. The game start gives
+each machine its players by its draft entry and the sides by the set's
+rules: the party that drafted first plays at home with Defence priority,
+away without it, when every machine swaps the draft's teams, their players'
+sides and the lineups (as tweak patch 0079 does for one against one).
+Outside such a set nothing changes.
+
+diff --git a/include/Game/SH/SHOnlineConnectionQuality.h b/include/Game/SH/SHOnlineConnectionQuality.h
+--- a/include/Game/SH/SHOnlineConnectionQuality.h
++++ b/include/Game/SH/SHOnlineConnectionQuality.h
+@@ -49,7 +49,12 @@ public:
+     /* 0x032 */ unsigned char mPadding032[2];
+     /* 0x034 */ int mDecisionOutcome;
+     /* 0x038 */ int mLocalDecision;
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0131: a set of two parties may have four machines.
++    int mMachineDecisions[4];
++#else
+     /* 0x03C */ int mMachineDecisions[2];
++#endif
+     /* 0x044 */ unsigned short mTimerText[128];
+     /* 0x144 */ FETimer mCountdownTimer;
+     /* 0x160 */ FETimer mReturnTimer;
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -255,6 +255,13 @@ void mscharged_competitive_connection_ping(void* instance, void* matrix, const v
+ bool mscharged_competitive_row_picture(const unsigned short* mii_name, const unsigned char* mii_data, int slot);
+ #endif
+ 
++#if defined(MSCHARGED_TWEAKS)
++// A set between two parties of two on three or four machines (tweak patch
++// 0131): its search's match flags (`flags` as the game made them), the same
++// on every machine of the set whatever its player count; else `flags`.
++unsigned mscharged_competitive_match_flags(unsigned flags);
++#endif
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/Game/NetworkDraft.cpp b/src/Game/NetworkDraft.cpp
+--- a/src/Game/NetworkDraft.cpp
++++ b/src/Game/NetworkDraft.cpp
+@@ -31,6 +31,11 @@ extern "C" int mscharged_competitive_set_draft(const NetMessageDraft* message);
+ // 0 when they do not (the draft scene leaves the draft); -1 for any other
+ // draft, which keeps the entries' scores.
+ extern "C" int mscharged_competitive_draft_tickets(const NetMessageDraft* message, int* scores);
++// Tweak patch 0131: a set between two parties of two on three or four
++// machines drafts as teams (as friends' 2v2): whether `message` is such a
++// set's draft; and the machine of each side that drafts, its party leader.
++extern "C" bool mscharged_competitive_team_draft(const NetMessageDraft* message);
++extern "C" void mscharged_competitive_team_drafters(const NetMessageDraft* message, int* machines, bool* guests);
+ #endif
+ 
+ static NetworkDraft* sNetworkDraft;
+@@ -345,6 +350,10 @@ void NetworkDraft::AssignDraftSides()
+             break;
+         }
+     }
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0131: in a set's team draft each party's leader drafts.
++    mscharged_competitive_team_drafters(&mDraftMessage, mDraftingMachines, mDraftingGuests);
++#endif
+ }
+ 
+ int NetworkDraft::CompareDraftTeams(const void* left, const void* right)
+@@ -555,7 +564,12 @@ void NetworkDraft::AdvanceDraftTeam()
+     }
+ 
+     mTimeBeforeDrafting = s_fDefaultTimeToChangeDrafters;
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0131: a set's team draft drafts as friends' 2v2.
++    if (IsOnlineRankedMatch() && !mscharged_competitive_team_draft(&mDraftMessage))
++#else
+     if (IsOnlineRankedMatch())
++#endif
+     {
+         if (mNextDraftingTeam != mMyTeamIndex)
+             return;
+@@ -651,7 +665,12 @@ void NetworkDraft::SendSidekickChoice()
+     SendToAllDraftPlayers(buffer, size);
+     gOnlineStartMatchmaking = 0;
+     gOnlineSidekickChoiceSent = 1;
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0131: a set's team draft goes back to its own screen.
++    if (IsOnlineRankedMatch() && !mscharged_competitive_team_draft(&mDraftMessage))
++#else
+     if (IsOnlineRankedMatch())
++#endif
+     {
+         GameSceneManager::Instance()->Push(
+             SCENE_ONLINE_MATCHMAKING_DRAFT, SCREEN_NOTHING, true);
+diff --git a/src/Game/NetworkDraftMessages.cpp b/src/Game/NetworkDraftMessages.cpp
+--- a/src/Game/NetworkDraftMessages.cpp
++++ b/src/Game/NetworkDraftMessages.cpp
+@@ -16,7 +16,23 @@ void NetMessageDraft::Serialize(NetworkMessageSerializer* serializer)
+     NetworkDraftMachineInfo* entry = mEntries;
+     for (int i = 0; i < mMachineCount; ++entry, ++i)
+     {
++#if defined(MSCHARGED_TWEAKS)
++        // Tweak patch 0131: four machines' entries fit the original 0x200
++        // bytes (and a transport packet's 0x202) only without each player's
++        // ranking date and region, which no draft reads (a set's games are
++        // unranked); the other machines keep their defaults.
++        if (mMachineCount > 3)
++        {
++            serializer->Transfer(&entry->mStats.mScore, sizeof(entry->mStats.mScore));
++            serializer->Transfer(&entry->mStats.mDisplayRank, sizeof(entry->mStats.mDisplayRank));
++            serializer->Transfer(&entry->mStats.mWins, sizeof(entry->mStats.mWins));
++            serializer->Transfer(&entry->mStats.mLosses, sizeof(entry->mStats.mLosses));
++        }
++        else
++            serializer->Transfer(&entry->mStats, sizeof(entry->mStats));
++#else
+         serializer->Transfer(&entry->mStats, sizeof(entry->mStats));
++#endif
+         serializer->Transfer(&entry->mProfileId, sizeof(entry->mProfileId));
+         serializer->Transfer(entry->mName, sizeof(entry->mName));
+         serializer->Transfer(entry->mMiiData, sizeof(entry->mMiiData));
+diff --git a/src/Game/NetworkLobby.cpp b/src/Game/NetworkLobby.cpp
+--- a/src/Game/NetworkLobby.cpp
++++ b/src/Game/NetworkLobby.cpp
+@@ -633,6 +633,11 @@ bool NetworkLobby::StartMatchmaking()
+     {
+         mMatchFlags |= 2;
+     }
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0131: a set of two parties on three or four machines is
++    // one search, whatever each machine's player count.
++    mMatchFlags = mscharged_competitive_match_flags(mMatchFlags);
++#endif
+ 
+     int wins = GameInfoManager::Instance()->GetTotalRankedWins(gNetworkSaveSlotIndex);
+     int losses = GameInfoManager::Instance()->GetTotalRankedLosses(gNetworkSaveSlotIndex);
+diff --git a/src/Game/NetworkSession.cpp b/src/Game/NetworkSession.cpp
+--- a/src/Game/NetworkSession.cpp
++++ b/src/Game/NetworkSession.cpp
+@@ -60,6 +60,19 @@
+ #include "Game/FE/tlComponentInstance.h"
+ #include "Game/Game.h"
+ 
++#if defined(MSCHARGED_TWEAKS)
++// Tweak patch 0131 (src/platform/competitive_match.cpp): a set between two
++// parties of two on three or four machines drafts as teams, as friends' 2v2
++// does. Whether `message` is such a set's draft; the draft host puts each
++// machine's players on their party's side; the game start gives each
++// machine its players by its draft entry and swaps the sides for the set's
++// turn, and every machine applies that swap as the game starts.
++extern "C" bool mscharged_competitive_team_draft(const NetMessageDraft* message);
++extern "C" void mscharged_competitive_team_sides(NetMessageDraft* message);
++extern "C" void mscharged_competitive_team_game_start(NetMessageGameStart* message);
++extern "C" void mscharged_competitive_team_game_started(NetMessageGameStart* message);
++#endif
++
+ bool g_bNoPopupNetworkError;
+ NetworkSession* g_pNetworkSession;
+ DWCFriendsMatchControl gDWCFriendsMatchControl;
+@@ -363,6 +376,11 @@ void NetworkSession::SendGameStartToEveryone()
+         }
+     }
+ #endif
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0131: a set's team draft: each machine's players by its
++    // draft entry, and the sides by the set's turn.
++    mscharged_competitive_team_game_start(&message);
++#endif
+ 
+     for (int machine = 0; machine < machineCount; ++machine)
+     {
+@@ -459,6 +477,11 @@ void NetworkSession::SendDraftToEveryone(
+             ChooseDraftFirstMachine(&message, machine);
+     }
+ #endif
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0131: a set of two parties on three or four machines
++    // drafts as teams: each machine's players on their party's side.
++    mscharged_competitive_team_sides(&message);
++#endif
+ 
+     for (int machine = 0; machine < count; ++machine)
+     {
+@@ -569,6 +592,14 @@ void NetworkSession::SendCheckConnectionToEveryone()
+     NetMessageCheckConnection message;
+     for (int machine = 0; machine < mLobby->GetPlayerCount(); ++machine)
+     {
++#if defined(MSCHARGED_TWEAKS)
++        // Tweak patch 0131: the message has room for two machines; a set of
++        // three or four is checked by its host (src/platform).
++        if (machine >= 2)
++        {
++            break;
++        }
++#endif
+         message.mProfileIds[machine] =
+             mLobby->GetMachineInfo(machine)->mProfileId;
+     }
+@@ -1954,7 +1985,13 @@ int NetworkSession::ProcessMessage(
+         }
+         else
+         {
++#if defined(MSCHARGED_TWEAKS)
++            // Tweak patch 0131: a set's draft of three or four machines is
++            // a team draft.
++            if (IsOnlineRankedMatch() && !mscharged_competitive_team_draft((NetMessageDraft*)message))
++#else
+             if (IsOnlineRankedMatch())
++#endif
+             {
+                 NetworkDraft::Instance()->BeginSortedDraft(
+                     static_cast<NetMessageDraft*>(message));
+@@ -2345,6 +2382,12 @@ void NetworkSession::StartNetworkedGame(NetMessageGameStart* message)
+     {
+         mscharged_competitive_game_resume(0, 0.0f);
+     }
++#endif
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0131: a set's team draft: the draft host swapped the sides
++    // for the set's turn, and the draft's teams, their players' sides and the
++    // lineups trade places on every machine, before anything reads them.
++    mscharged_competitive_team_game_started(message);
+ #endif
+     GameInfoManager::GetInstance()->SetStadium(message->mStadium);
+     GameInfoManager::GetInstance()->SetTeam(0, message->mHomeCharacters[0]);
+@@ -2363,7 +2406,12 @@ void NetworkSession::StartNetworkedGame(NetMessageGameStart* message)
+         1, message->mAwayCharacters[3], 2);
+     GameInfoManager::GetInstance()->ResetPlayingSides();
+ 
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0131: a set's team draft gives the sides as friends' 2v2.
++    if (IsOnlineRankedMatch() && !mscharged_competitive_team_draft(&draftMessage))
++#else
+     if (IsOnlineRankedMatch())
++#endif
+     {
+         u32 side = 0;
+         if (message->mTournamentGame == 0)
+diff --git a/src/Game/SH/SHOnlineConnectionQuality.cpp b/src/Game/SH/SHOnlineConnectionQuality.cpp
+--- a/src/Game/SH/SHOnlineConnectionQuality.cpp
++++ b/src/Game/SH/SHOnlineConnectionQuality.cpp
+@@ -83,6 +83,10 @@ OnlineConnectionQualityScene::OnlineConnectionQualityScene()
+     mProfileIds[0] = 0;
+     mMachineDecisions[1] = DecisionPending;
+     mProfileIds[1] = 0;
++#if defined(MSCHARGED_TWEAKS)
++    mMachineDecisions[2] = DecisionPending;
++    mMachineDecisions[3] = DecisionPending;
++#endif
+     mReturnTimer.SetEnabled(false);
+ }
+ 

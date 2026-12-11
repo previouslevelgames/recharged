@@ -49,6 +49,10 @@ struct WatchedMatch
     {
         std::string name;    // the Recharged player, else the Mii
         std::string country; // the player's flag: two capital letters, or empty
+        // A set between parties: the side's online partner, as name and
+        // country (servers from 1.3.34); empty for none.
+        std::string partner;
+        std::string partner_country;
     };
     Side home, away;
     int best_of = 1;

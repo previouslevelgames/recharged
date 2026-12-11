@@ -26,6 +26,7 @@
 #include "platform/match_replay_stream.h"
 #include "platform/match_stats.h"
 #include "platform/parallel_pose.h"
+#include "platform/party_numbers.h"
 #include "platform/online_match_snapshot.h"
 
 #include "Game/DB/SaveLoad.h"
@@ -775,6 +776,11 @@ void RefreshRules(Setup& setup)
     setup.start_score[0] = scores[0];
     setup.start_score[1] = scores[1];
     setup.start_seconds = seconds;
+    // A set with a party numbers its players by party (tweak patch 0133).
+    unsigned leaders = 0;
+    const bool numbered = setup.online && ChargedPartyLeaders(leaders);
+    setup.party_numbers = numbered ? 1 : 0;
+    setup.party_leaders = numbered ? std::uint8_t(leaders) : 0;
 }
 
 // The match's setup as the game holds it once the loading chose it.
@@ -822,6 +828,12 @@ bool CaptureSetup(int localMachine, int machineCount, unsigned seed, const Recor
     return true;
 }
 } // namespace
+
+int ChargedReplayPlayerNumber(int machine, int channel)
+{
+    if (!mscharged_tweak_replay_playing()) return -1;
+    return mscharged::replay::PartyPlayerNumber(sReader.GetSetup(), machine, channel);
+}
 
 namespace mscharged::replay
 {
@@ -1676,6 +1688,23 @@ __attribute__((visibility("default"))) int charged_replay_status(ChargedReplaySt
     sStatus.finished = sFinishedPlaying ? 1 : 0;
     sStatus.speed = sSpeed.load(std::memory_order_relaxed);
     sStatus.rate = sLiveRate;
+    for (int side = 0; side < 2; ++side) sStatus.side_players[side] = sStatus.side_computers[side] = 0;
+    if (mscharged_tweak_replay_playing())
+    {
+        const Setup& setup = sReader.GetSetup();
+        for (int machine = 0; machine < setup.machine_count && machine < kMaxMachines; ++machine)
+        {
+            bool on[2] = {};
+            for (int channel = 0; channel < setup.player_counts[machine] && channel < kMaxPlayers; ++channel)
+            {
+                const int side = setup.playing_sides[machine * kMaxPlayers + channel];
+                if (side != 0 && side != 1) continue;
+                ++sStatus.side_players[side];
+                on[side] = true;
+            }
+            for (int side = 0; side < 2; ++side) sStatus.side_computers[side] += on[side] ? 1 : 0;
+        }
+    }
     *status = sStatus;
     return 1;
 }

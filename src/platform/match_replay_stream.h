@@ -226,7 +226,21 @@ struct Setup
     // series): a replay starts its series there, so the game's own screens
     // say the same. -1 not known (replays before them).
     std::int8_t series_won[2] = {-1, -1};
+    // A set with a party numbered its players by party (tweak patch 0133):
+    // 1 then, and the machines whose first player leads their party (a bit
+    // each). Every machine of the match writes the same bytes: the numbers
+    // themselves follow from the players' sides (PartyPlayerNumber). Replays
+    // before them (0) keep the game's own numbers.
+    std::uint8_t party_numbers = 0;
+    std::uint8_t party_leaders = 0;
 };
+
+// A player's number in a replay of a set numbered by party, 0 to 3 for P1 to
+// P4, by their machine and their channel there: the recording machine's
+// side P1 and P2, the other side P3 and P4, each party's leader first (a
+// machine with two players: its first, then its second). -1 for none: the
+// game's own number.
+int PartyPlayerNumber(const Setup& setup, int machine, int channel);
 
 // One machine's packet of a step, as the recorder reads it back.
 struct PacketHeader

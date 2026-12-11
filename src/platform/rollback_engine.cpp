@@ -52,6 +52,7 @@
 #include <dlfcn.h>
 #endif
 #include <cstdarg>
+#include <cstdio>
 #include <iterator>
 #include <typeinfo>
 
@@ -728,6 +729,9 @@ struct Install
         if (EnvInt("RECHARGED_ROLLBACK_AUDIO_AUDIT", 0, 0, 1)) StartAudioAudit();
         state->options.inputDelay = kStartingDelay;
         state->options.fakeDesyncFrom = static_cast<unsigned>(EnvInt("RECHARGED_ROLLBACK_TEST_DESYNC", 0, 0, 1 << 30));
+        if (const char* range = std::getenv("RECHARGED_ROLLBACK_LOG_FIELDS"))
+            if (std::sscanf(range, "%u-%u", &state->options.logFieldsFrom, &state->options.logFieldsTo) != 2)
+                state->options.logFieldsFrom = state->options.logFieldsTo = 0;
         state->options.poses = EnvInt("RECHARGED_ROLLBACK_POSES", 0, 0, 1) != 0;
         state->options.bodies = EnvInt("RECHARGED_ROLLBACK_BODIES", 0, 0, 1) != 0;
         state->options.contacts = EnvInt("RECHARGED_ROLLBACK_CONTACTS", 0, 0, 1) != 0;

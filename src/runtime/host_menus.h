@@ -131,12 +131,26 @@ public:
     // The stadium the player stepped to on the prompt's row (OverlayPrompt::
     // stadium; the prompt shows it at once), once.
     std::optional<std::string> TakePromptStadium();
+    // The party's second player at this computer (P2), by the WPAD channel
+    // of their controller (-1 for none): the party bar shows them, and their
+    // hold of - takes them out.
+    void SetPartyGuest(int channel) { partyGuest_ = channel; }
+    // While the party bar shows: + held for a second on a channel after the
+    // first (a second controller) makes its player P2, - held on P2's takes
+    // them out. The channel that joined (-1: P2 out), once.
+    std::optional<int> TakePartyGuest() { return std::exchange(partyGuestTaken_, std::nullopt); }
     // Every page goes (a set going on into the game).
     void CloseAll();
     // The corner's box about friends was clicked: the Recharged menu opens
     // on PRIVATE MATCH, with ONLINE and QUICK PLAY under it (B goes back
     // through them). Nothing while a page or a question shows.
     void OpenFriends();
+    // A party invite was accepted here: ONLINE shows, with the party bar
+    // (the player sees the party they joined). Over the main menu as its
+    // globe opens it; out of the Options to the main menu first; back to
+    // ONLINE when it is under the pages; over any other screen of the front
+    // end as the Recharged menu's ONLINE. Nothing in a match.
+    void ShowParty();
     // A page of `id` is in the stack.
     bool HasPage(ui::PageId id) const;
     // The page on top is of `id`: its key ("" for one without); none otherwise.
@@ -299,6 +313,17 @@ private:
     // CREDITS chosen over the main menu: its OPTIONS were pressed, the
     // Options' Credits follow once that scene takes input (until then).
     std::optional<Clock::time_point> creditsWalk_;
+    // The party bar: P2's channel, the hold of + or - under way (its channel,
+    // since when, done until released) and what it gave, to take.
+    int partyGuest_ = -1;
+    int partyHold_ = -1;
+    bool partyHoldLeave_ = false, partyHoldDone_ = false;
+    Clock::time_point partyHoldSince_{};
+    std::optional<int> partyGuestTaken_;
+    // The holds of + and - for the frame (the bar's ring: 0-1, and whose).
+    float ServicePartyHolds(const ui::PageModel& model, Clock::time_point now, int* member);
+    // The bar shows: an online page is in the stack, the server knows parties.
+    bool PartyBarShown(const ui::PageModel& model) const;
     // The prompt: its question, its answer to take.
     std::optional<overlay::OverlayPrompt> prompt_;
     std::optional<int> promptAnswer_;
@@ -329,6 +354,12 @@ private:
     // rest with nothing of ours over it, a moment (an action that closed these
     // pages takes the game away from it first); gone with the menu.
     void ServiceOnlineMenu(Clock::time_point now);
+    // ShowParty's way to ONLINE, once the prompt has gone.
+    void ServicePartyShow(Clock::time_point now);
+    // ShowParty asked since then (to give up after a while), the Options
+    // left for it.
+    std::optional<Clock::time_point> partyShow_;
+    bool partyShowLeftOptions_ = false;
     std::optional<Clock::time_point> onlineRestSince_;
     ui::PageId onlineLanding_ = ui::PageId::Online; // SetOnlineLanding
     // The game hands its players' cursors over while a page shows, and for
