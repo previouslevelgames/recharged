@@ -81,6 +81,7 @@
       "downloading": "Downloading  ·  {{received}}",
       "percent": "{{percent}}%",
       "download_instead": "{{reason}} Download the package and unpack it over this folder instead.",
+      "ipa_instead": "{{reason}} Get the new .ipa from the release page and install it the way you installed this one (SideStore, AltStore, Sideloadly...).",
       "save_before_restart": "Save your settings changes before the launcher restarts?",
       "discard_restart": "Discard and restart",
       "save_restart": "Save and restart",
@@ -90,6 +91,7 @@
       "update_now": "Update now",
       "switch_now": "Switch now",
       "download": "Download",
+      "open_release_page": "Open release page",
       "later": "Later",
       "update_now_about": "Downloads {{package}}, replaces the program files and restarts the launcher.\nYour settings, saves and logs stay.",
       "the_package": "the package"
@@ -104,6 +106,7 @@
     },
     "install": {
       "not_from_package": "This copy was not unpacked from a release package, so it cannot update itself.",
+      "ios_app": "An iOS app cannot replace itself.",
       "manifest_unreadable": "The package's file list cannot be read: {{error}}.",
       "read_only": "The game folder is read-only: {{path}}.",
       "no_downloads": "Downloads are not available here: {{reason}}.",
@@ -223,6 +226,7 @@
       "game_running": "Recharged already runs a game from this folder. Close it first, or switch to its window."
     },
     "tagline": "{{game}}, rebuilt to run natively on your PC.",
+    "tagline_ios": "{{game}}, rebuilt to run natively on iPhone and iPad.",
     "online": {
       "count_one": "{{count}} online",
       "count_other": "{{count}} online",
@@ -280,6 +284,7 @@
   },
   "sidebar": {
     "overline": "NATIVE PC PORT",
+    "overline_ios": "NATIVE PORT",
     "test_build": "TEST BUILD  -  PR #{{number}}",
     "test_build_about": "This is a test build of pull request #{{number}}.\nClick to open the pull request."
   },
@@ -317,18 +322,29 @@
   "game": {
     "title": "Game",
     "about": "Your Mario Strikers Charged images, the game's language and your saves.",
+    "touch": {
+      "title": "Touch controls",
+      "about": "The stick and buttons on the screen. They play as player 1 while none of the players' controllers is connected, and hide while one plays instead.",
+      "layout": {
+        "name": "Layout",
+        "about": "Where the controls sit, how big and how visible they are, and the vibration on each press.",
+        "edit": "Edit layout"
+      }
+    },
     "command_line": "Command-line options apply to this run only",
     "language": {
       "title": "Game language",
       "about": "Menus and on-screen text follow the Wii system language.",
       "text_language": "Text language",
-      "text_language_about": "Automatic uses your computer's language when this version has it, otherwise English. Saved with your settings."
+      "text_language_about": "Automatic uses your computer's language when this version has it, otherwise English. Saved with your settings.",
+      "text_language_about_ios": "Automatic uses your device's language when this version has it, otherwise English. Saved with your settings."
     },
     "saves": {
       "title": "Save data",
       "about": "Your progress and trophies, in the game's own Wii save files.",
       "default_hint": "Default: {{folder}}",
       "browse": "Browse...",
+      "show": "Show",
       "default": "Default",
       "new_folder": "The game starts with the saves in the new folder (none if it is new). Saves in the old folder stay there.",
       "folder_in_use": "Folder in use",
@@ -345,6 +361,7 @@
   "graphics": {
     "title": "Graphics",
     "about": "The game's window and what draws it.",
+    "about_ios": "The game's picture and what draws it.",
     "screen": {
       "title": "Screen",
       "about": "How the game opens. The rest of the picture is in the game's OPTIONS > SETTINGS.",

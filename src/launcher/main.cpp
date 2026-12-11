@@ -14,6 +14,9 @@
 #include "bootstrap/watch_link.h"
 #include "platform/watch_link_handler.h"
 #include "bootstrap/graphics_backend.h"
+#if defined(MSCHARGED_PLATFORM_IOS)
+#include "bootstrap/touch_layout.h"
+#endif
 #include "bootstrap/table_texts.h"
 #include "bootstrap/texts.h"
 #include "launcher/background_job.h"
@@ -22,6 +25,9 @@
 #include "launcher/discord_friends.h"
 #include "launcher/disc_search.h"
 #include "launcher/image_library.h"
+#if defined(MSCHARGED_PLATFORM_IOS)
+#include "launcher/ios_document_picker.h"
+#endif
 #include "launcher/issue_reporters.h"
 #include "launcher/game_pictures.h"
 #include "launcher/match_presets.h"
@@ -36,6 +42,7 @@
 #include "launcher/server_message.h"
 #include "launcher/texture_pack_library.h"
 #include "launcher/fallback_fonts.h"
+#include "launcher/touch_scroll.h"
 #include "launcher/ui_kit.h"
 #include "launcher/ui_metrics.h"
 #include "launcher/update_check.h"
@@ -58,7 +65,7 @@
 #include "platform/pc_languages.h"
 #include "platform/console_verbosity.h"
 #include "platform/log_window.h"
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(MSCHARGED_PLATFORM_IOS)
 #include "platform/macos_app.h"
 #endif
 #include "platform/app_icon.h"
@@ -117,6 +124,7 @@
 
 namespace fs = std::filesystem;
 using namespace mscharged;
+
 using namespace mscharged::launcher;
 
 namespace
@@ -755,9 +763,22 @@ constexpr const char* kSaveFile = "Strikers2";
 std::string FileUrl(const fs::path& path)
 {
     std::string generic = PathUtf8(fs::absolute(path));
+#if defined(MSCHARGED_PLATFORM_IOS)
+    // The form iOS gives for a folder (NSFileManager's Documents URL):
+    // /var/mobile/..., without the /private that $HOME carries, ending with
+    // a slash. The Files app opens the app's subfolders from it; not the
+    // app's top folder, whatever the form (OpenPath).
+    generic = PathUtf8(fs::absolute(path).lexically_normal());
+    if (generic.size() > 1 && generic.back() == '/') generic.pop_back();
+    if (generic.rfind("/private/var/", 0) == 0) generic.erase(0, std::string("/private").size());
+    if (std::error_code error; fs::is_directory(path, error)) generic += '/';
+#endif
 #ifdef _WIN32
     std::replace(generic.begin(), generic.end(), '\\', '/');
     std::string url = "file:///";
+#elif defined(MSCHARGED_PLATFORM_IOS)
+    // A folder of the app opens in the Files app (file:// URLs open nothing).
+    std::string url = "shareddocuments://";
 #else
     std::string url = "file://";
 #endif
@@ -898,9 +919,19 @@ public:
 
         // Created at the design size, then fitted once the window knows its
         // display's pixel density and content scale.
+#if defined(MSCHARGED_PLATFORM_IOS)
+        // iOS: a window is always the whole screen and follows its rotation;
+        // borderless hides the status bar. Not SDL_WINDOW_FULLSCREEN: it pins
+        // the window to the display mode read at start, and the iPhone Duo,
+        // unfolded, drew a portrait-sized picture on a landscape screen.
+        constexpr SDL_WindowFlags kPlatformWindow = SDL_WINDOW_BORDERLESS;
+#else
+        constexpr SDL_WindowFlags kPlatformWindow = 0;
+#endif
         window_ = SDL_CreateWindow(GameTitle().c_str(), int(kDefaultDesignWidth),
                                    int(kDefaultDesignHeight),
-                                   SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
+                                   SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN
+                                       | kPlatformWindow);
         Require(window_ != nullptr, "Cannot create launcher window");
         platform::SetApplicationIcon(window_);
         renderer_ = SDL_CreateRenderer(window_, nullptr);
@@ -909,6 +940,9 @@ public:
         StartMiiFaces();
         metrics_ = CurrentMetrics();
         ApplyWindowMetrics(true);
+#if defined(MSCHARGED_PLATFORM_IOS)
+        LogScreen("created");
+#endif
 
         const auto resources = base_ / "assets/launcher";
         // The header's three layers, the same proportions: the scene, gold strokes
@@ -1052,6 +1086,7 @@ public:
             SDL_Event event;
             while (SDL_PollEvent(&event))
             {
+                if (touch_scroll_.Filter(event)) continue;
                 ImGui_ImplSDL3_ProcessEvent(&event);
                 if (event.type == SDL_EVENT_QUIT || (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED
                     && event.window.windowID == SDL_GetWindowID(window_)))
@@ -1060,6 +1095,16 @@ public:
                     RefreshGamepad();
                 if (event.type == SDL_EVENT_DISPLAY_ADDED || event.type == SDL_EVENT_DISPLAY_REMOVED)
                     RefreshDisplays();
+#if defined(MSCHARGED_PLATFORM_IOS)
+                // Screen sizes and rotations in the log (folding the iPhone Duo changes them).
+                if (event.type == SDL_EVENT_WINDOW_RESIZED || event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED
+                    || event.type == SDL_EVENT_DISPLAY_ORIENTATION)
+                {
+                    char what[160] = "";
+                    SDL_GetEventDescription(&event, what, int(sizeof what));
+                    LogScreen(what);
+                }
+#endif
                 // A dropped replay plays; on the Extras page a dropped texture
                 // pack is added; anything else is a game image or folder, as
                 // on the other pages.
@@ -1104,6 +1149,7 @@ public:
             ImGui_ImplSDL3_NewFrame();
             FeedGamepads();
             ImGui::NewFrame();
+            touch_scroll_.Update();
             if (options_.smoke_test) page_ = int(frame / 4) % PageCount;
             hero_visible_ = false;
             Draw(quit);
@@ -1135,7 +1181,13 @@ public:
             ++frame;
             if (options_.smoke_test && frame >= smoke_frames) quit = true;
             const auto elapsed = SDL_GetTicks() - frame_start;
+#if !defined(MSCHARGED_PLATFORM_IOS)
             if (elapsed < 16) SDL_Delay(Uint32(16 - elapsed));
+#else
+            // iOS: vsync alone paces the frames. The extra wait for 60 Hz fell
+            // between a 120 Hz screen's refreshes and made scrolling judder.
+            (void)elapsed;
+#endif
         }
         if (options_.smoke_test)
             std::cout << "Launcher rendered all " << int(PageCount) << " pages and loaded its resources.\n";
@@ -1145,7 +1197,51 @@ public:
     }
 
 private:
+#if defined(MSCHARGED_PLATFORM_IOS)
+    // The window's and the screen's sizes and orientation, in the session log.
+    void LogScreen(const char* why) const
+    {
+        SDL_Rect safe{};
+        SDL_GetWindowSafeArea(window_, &safe);
+        int w = 0, h = 0, pw = 0, ph = 0;
+        SDL_GetWindowSize(window_, &w, &h);
+        SDL_GetWindowSizeInPixels(window_, &pw, &ph);
+        const SDL_DisplayID display = SDL_GetDisplayForWindow(window_);
+        SDL_Rect bounds{};
+        SDL_GetDisplayBounds(display, &bounds);
+        const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(display);
+        char line[320];
+        std::snprintf(line, sizeof line,
+                      "Screen (%s): window %dx%d, %dx%d pixels; display %dx%d, desktop mode %dx%d, orientation %d; "
+                      "safe area %d,%d %dx%d",
+                      why, w, h, pw, ph, bounds.w, bounds.h, mode ? mode->w : 0, mode ? mode->h : 0,
+                      int(SDL_GetCurrentDisplayOrientation(display)), safe.x, safe.y, safe.w, safe.h);
+        platform::SessionLogLine(line);
+    }
+#endif
+
     // ---------------------------------------------------------------- scale
+    // The screen's unsafe margins for this frame (`size`: the window in
+    // ImGui's units). On iOS the window covers the whole screen; elsewhere
+    // the margins stay 0.
+    void UpdateSafeInsets(ImVec2 size)
+    {
+        inset_left_ = inset_top_ = inset_right_ = inset_bottom_ = 0;
+#if defined(MSCHARGED_PLATFORM_IOS)
+        int w = 0, h = 0;
+        SDL_Rect safe{};
+        if (!SDL_GetWindowSize(window_, &w, &h) || w <= 0 || h <= 0 || !SDL_GetWindowSafeArea(window_, &safe)) return;
+        // SDL gives window coordinates; ImGui may use other units.
+        const float sx = size.x / float(w), sy = size.y / float(h);
+        inset_left_ = std::max(0.0f, float(safe.x) * sx);
+        inset_top_ = std::max(0.0f, float(safe.y) * sy);
+        inset_right_ = std::max(0.0f, float(w - safe.x - safe.w) * sx);
+        inset_bottom_ = std::max(0.0f, float(h - safe.y - safe.h) * sy);
+#else
+        (void)size;
+#endif
+    }
+
     UiMetrics CurrentMetrics() const
     {
         const DisplayScale scale{SDL_GetWindowDisplayScale(window_), SDL_GetWindowPixelDensity(window_)};
@@ -1736,7 +1832,16 @@ private:
     // after Check for updates; the dialog shows the download. A release that
     // stays behind plays offline: the game's main menu keeps Online closed
     // (launcher/online_gate.h). Local builds keep the choice.
-    bool EnforcedUpdates() const { return updates_ && !update_preview_ && EnforcesUpdates(updates_->Build()); }
+    // iOS: an app cannot replace itself, so the update dialog offers the new
+    // .ipa instead (InstallBlocker), as it does to any copy that cannot update.
+    bool EnforcedUpdates() const
+    {
+#if defined(MSCHARGED_PLATFORM_IOS)
+        return false;
+#else
+        return updates_ && !update_preview_ && EnforcesUpdates(updates_->Build());
+#endif
+    }
 
     // Why an enforced update did not come in (DrawUpdateProblem).
     enum class UpdateProblem { None, CheckFailed, Failed, Cancelled, Blocked };
@@ -2765,8 +2870,13 @@ private:
         }
         else if (!status.install_blocker.empty() && !busy)
         {
+#if defined(MSCHARGED_PLATFORM_IOS)
+            Callout(texts::T("launcher.update.dialog.ipa_instead", {{"reason", status.install_blocker}}),
+                    color::muted, Icon::Info);
+#else
             Callout(texts::T("launcher.update.dialog.download_instead", {{"reason", status.install_blocker}}),
                     color::muted, Icon::Info);
+#endif
             ImGui::Dummy({0, Dp(18)});
         }
         const bool ask_to_save = status.state == State::Installed && dirty_;
@@ -2813,7 +2923,12 @@ private:
             const std::string page = offer.test && status.pull && !status.pull->page.empty() ? status.pull->page
                                                                                              : offer.page;
             const char* github = texts::T("launcher.update.dialog.view_on_github");
-            if (!page.empty())
+#if defined(MSCHARGED_PLATFORM_IOS)
+            const bool github_link = false; // the release page is the action itself (below)
+#else
+            const bool github_link = !page.empty();
+#endif
+            if (github_link)
             {
                 if (GhostButton("update_github", github, {GhostWidth(github, Icon::GitHub), height}, true,
                                 Icon::GitHub))
@@ -2821,23 +2936,33 @@ private:
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", page.c_str());
             }
             const char* action = nullptr;
+#if defined(MSCHARGED_PLATFORM_IOS)
+            // The release page, where the player picks up the .ipa.
+            const bool release_page = !page.empty();
+            if (release_page) action = texts::T("launcher.update.dialog.open_release_page");
+#else
+            const bool release_page = false;
             if (status.install_blocker.empty())
                 action = status.state == State::InstallFailed ? texts::T("launcher.update.dialog.try_again")
                     : kind == OfferKind::Update               ? texts::T("launcher.update.dialog.update_now")
                                                               : texts::T("launcher.update.dialog.switch_now");
             else if (asset) action = texts::T("launcher.update.dialog.download");
+#endif
             const char* later = texts::T("launcher.update.dialog.later");
             const float later_width = GhostWidth(later, Icon::None);
-            const float action_width = action ? PrimaryWidth(action, Icon::Download) : 0.0f;
+            const float action_width = action ? PrimaryWidth(action, release_page ? Icon::GitHub : Icon::Download)
+                                              : 0.0f;
             align_right(later_width + (action ? Dp(10) + action_width : 0.0f));
             if (GhostButton("update_later", later, {later_width, height}) || CancelPressed())
                 DismissUpdateDialog();
             if (action)
             {
                 ImGui::SameLine(0, Dp(10));
-                if (PrimaryButton("update_now", action, {action_width, height}, true, Icon::Download))
+                if (PrimaryButton("update_now", action, {action_width, height}, true,
+                                  release_page ? Icon::GitHub : Icon::Download))
                 {
-                    if (status.install_blocker.empty())
+                    if (release_page) SDL_OpenURL(page.c_str());
+                    else if (status.install_blocker.empty())
                     {
                         // Its pull request is followed from now on, also after it is released.
                         if (offer.test && draft_.test_build != offer.pull_request)
@@ -3376,9 +3501,17 @@ private:
             std::lock_guard<std::mutex> lock(dialog_->mutex);
             dialog_->active = true;
         }
+#if defined(MSCHARGED_PLATFORM_IOS)
+        // iOS: its own picker (any file); the image is copied into the game folder.
+        (void)start;
+        (void)filters;
+        ShowImportFileDialog(DiscChosen, new std::shared_ptr<DialogResult>(dialog_), window_,
+                             PathUtf8(GameFolder().path));
+#else
         const std::string location = start.empty() ? std::string() : PathUtf8(start);
         SDL_ShowOpenFileDialog(DiscChosen, new std::shared_ptr<DialogResult>(dialog_), window_, filters,
                                int(std::size(filters)), location.empty() ? nullptr : location.c_str(), false);
+#endif
     }
 
     void PollResults()
@@ -3453,7 +3586,14 @@ private:
             {
                 dialog_->ready = false;
                 if (!dialog_->error.empty()) Notice(dialog_->error, NoticeKind::Error);
-                else if (!dialog_->path.empty()) SelectDisc(dialog_->path);
+                else if (!dialog_->path.empty())
+                {
+                    SelectDisc(dialog_->path);
+#if defined(MSCHARGED_PLATFORM_IOS)
+                    // The copy is in the game folder now: list it there.
+                    StartLibraryScan();
+#endif
+                }
             }
         }
         {
@@ -3635,7 +3775,20 @@ private:
 
     bool OpenPath(const fs::path& path)
     {
+#if defined(MSCHARGED_PLATFORM_IOS)
+        // The Files app opens the app's subfolders from a link, but stays
+        // where it was for its top folder (Documents, "Recharged" in Files),
+        // whatever the link's form; no documented way exists. A link to the
+        // settings file there opens Files on that file, in that folder.
+        fs::path target = path;
+        if (std::error_code error; fs::equivalent(path, UserFolder(base_), error) && fs::exists(file_.path, error))
+            target = file_.path;
+        const std::string url = FileUrl(target);
+        platform::SessionLogLine("Open in Files: " + url);
+        if (!SDL_OpenURL(url.c_str()))
+#else
         if (!SDL_OpenURL(FileUrl(path).c_str()))
+#endif
         {
             Notice(texts::T("launcher.notices.cannot_open_folder", {{"error", SDL_GetError()}}), NoticeKind::Error);
             return false;
@@ -4020,10 +4173,11 @@ private:
         ImGui::PopStyleVar();
         TurnPageWithShoulders();
         nav_play_ = {};
-        const float sidebar = size.x < Dp(1000) ? Dp(216) : Dp(244);
-        DrawSidebar(sidebar, size.y);
+        UpdateSafeInsets(size);
+        const float sidebar = size.x - inset_left_ - inset_right_ < Dp(1000) ? Dp(216) : Dp(244);
+        DrawSidebar(inset_left_ + sidebar, size.y);
         PrepareNavEnter();
-        DrawMain({sidebar, 0}, {size.x - sidebar, size.y}, quit);
+        DrawMain({inset_left_ + sidebar, 0}, {size.x - inset_left_ - sidebar, size.y}, quit);
         if (competitive_go_)
         {
             competitive_go_ = false;
@@ -4059,6 +4213,9 @@ private:
         }
         KeepNavFocus();
         ImGui::End();
+#if defined(MSCHARGED_PLATFORM_IOS)
+        TouchLayoutEditor();
+#endif
     }
 
     // ---------------------------------------------------- keyboard and gamepad focus (#147)
@@ -4246,15 +4403,18 @@ private:
         }
     }
 
+    // `width` includes the screen's unsafe left margin (inset_left_), which
+    // the sidebar's colour fills; its contents start after it.
     void DrawSidebar(float width, float height)
     {
         const auto& fonts = CurrentFonts();
         auto* draw = ImGui::GetWindowDrawList();
         draw->AddRectFilled({0, 0}, {width, height}, Col(color::sidebar));
         draw->AddLine({width - 1, 0}, {width - 1, height}, Col(color::border, 0.7f), 1.0f);
-        const float pad = Dp(24);
+        const float left = inset_left_, inner = width - left;
+        const float pad = left + Dp(24);
         // The name in plain text: the logo itself is on the Play and About pages.
-        float y = Dp(30);
+        float y = inset_top_ + Dp(30);
         DrawTracked(draw, fonts.caption, {pad, y}, Col(color::muted), texts::T("launcher.sidebar.overline"), Dp(2.4f));
         y += FontSize(fonts.caption) + Dp(2);
         DrawLabel(draw, fonts.title, {pad, y}, IM_COL32_WHITE, "RECHARGED");
@@ -4268,14 +4428,14 @@ private:
         // The pages above the version line: their rows get lower when the
         // window is too low for all of them at the usual height, with room
         // for the open group's panel (each group's pages share its row).
-        const float badge = height - Dp(40);
+        const float badge = height - inset_bottom_ - Dp(40);
         const float rows = float(PageCount - NavGroupedRows());
         const float row = std::clamp((badge - Dp(8) - y - NavGroupPagesHeight(NavGroupMostPages())) / rows, Dp(34),
                                      Dp(48));
-        ImGui::SetCursorPos({Dp(12), y});
+        ImGui::SetCursorPos({left + Dp(12), y});
         for (int i = 0; i < PageCount; ++i)
         {
-            ImGui::SetCursorPosX(Dp(12));
+            ImGui::SetCursorPosX(left + Dp(12));
             if (const int group = NavGroupOf(i); group >= 0)
             {
                 const NavGroupInfo& info = kNavGroups[group];
@@ -4297,7 +4457,7 @@ private:
                     for (int p = i; p < i + info.count; ++p) pages.push_back({PageName(p), page_icons[p], page_ == p});
                 ImGui::BeginDisabled(!blocker.empty());
                 std::vector<NavTarget> rows(1 + pages.size());
-                const int clicked = NavGroup(NavGroupName(group), info.icon, open_group == group, pages, width - Dp(24),
+                const int clicked = NavGroup(NavGroupName(group), info.icon, open_group == group, pages, inner - Dp(24),
                                              row - Dp(4), is_online && competitive_ ? &dot : nullptr,
                                              is_online && signed_in, rows.data());
                 ImGui::EndDisabled();
@@ -4316,7 +4476,7 @@ private:
             }
             else
             {
-                if (NavItem(PageName(i), page_icons[i], page_ == i, width - Dp(24), row - Dp(4))) page_ = i;
+                if (NavItem(PageName(i), page_icons[i], page_ == i, inner - Dp(24), row - Dp(4))) page_ = i;
                 nav_rows_[i] = LastNavTarget();
             }
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y + Dp(4));
@@ -4372,13 +4532,17 @@ private:
         // The Play page has the bottom bar only for unsaved changes or a problem.
         const bool bar_shown = page_ != PagePlay || dirty_ || !config_ok_ || notice_kind_ == NoticeKind::Warning
             || notice_kind_ == NoticeKind::Error;
+        // The page and the bar keep out of the screen's unsafe margins
+        // (inset_*_, iOS); the bar's colour and the Play page's artwork
+        // still reach the screen's edges.
         const float bar = bar_shown ? Dp(74) : 0.0f;
-        const ImVec2 content{size.x, size.y - bar};
+        const ImVec2 content{size.x - inset_right_, size.y - bar - inset_top_ - inset_bottom_};
+        const ImVec2 page_origin{origin.x, origin.y + inset_top_};
         // An Online page without a usable game image (it went away): the Game page.
         if (OnlinePage(page_) && !OnlineBlocker().empty()) page_ = PageGame;
         nav_drawn_page_ = page_;
-        ImGui::SetCursorPos(origin);
-        if (page_ == PagePlay) DrawPlayPage(origin, content, quit);
+        ImGui::SetCursorPos(page_origin);
+        if (page_ == PagePlay) DrawPlayPage(page_origin, content, quit);
         else
         {
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(36, 30));
@@ -4424,7 +4588,15 @@ private:
             ImGui::EndChild();
             ImGui::PopStyleVar();
         }
-        if (bar_shown) DrawBottomBar({origin.x, origin.y + content.y}, {size.x, bar}, quit);
+        const float bar_y = page_origin.y + content.y;
+        if (bar_shown && (inset_right_ > 0 || inset_bottom_ > 0))
+        {
+            auto* draw = ImGui::GetWindowDrawList();
+            draw->AddRectFilled({origin.x, bar_y}, {origin.x + size.x, origin.y + size.y},
+                                Col(Mix(color::window, color::sidebar, 0.7f)));
+            draw->AddLine({origin.x, bar_y}, {origin.x + size.x, bar_y}, Col(color::border, 0.8f), 1.0f);
+        }
+        if (bar_shown) DrawBottomBar({origin.x, bar_y}, {content.x, bar}, quit);
     }
 
     // How much of the room above the Play page's logo goes under its tagline,
@@ -4515,9 +4687,10 @@ private:
         // The artwork covers the top of the page and fades out at about two
         // thirds of it (the logo and the Play row stand on the page below).
         const float art = std::floor(size.y * 0.7f);
-        hero_ = {origin.x, origin.y, size.x, art};
+        // Under the screen's unsafe right margin too, up to its edge.
+        hero_ = {origin.x, origin.y, size.x + inset_right_, art};
         hero_visible_ = true;
-        const ImVec2 art_max{origin.x + size.x, origin.y + art};
+        const ImVec2 art_max{origin.x + size.x + inset_right_, origin.y + art};
         // Shades of the page colour over the artwork, eased in eight bands so that no
         // edge shows: the logo's side dark, the lower part dissolving into the page
         // towards the bottom, a little shade under the top line.
@@ -5070,7 +5243,8 @@ private:
     }
 
     // -------------------------------------------------------------- pages
-    // The game itself: its images, its language and its saves.
+    // The game itself: its images, its language and its saves (on iOS also
+    // the touch controls' layout).
     void GamePage()
     {
         PageHeader(texts::T("launcher.game.title"), texts::T("launcher.game.about"));
@@ -5081,6 +5255,9 @@ private:
         }
 
         GameImagesCard();
+#if defined(MSCHARGED_PLATFORM_IOS)
+        TouchControlsCard();
+#endif
 
         BeginCard("##language", texts::T("launcher.game.language.title"), texts::T("launcher.game.language.about"),
                   Icon::Info);
@@ -5119,6 +5296,7 @@ private:
                   Icon::Display);
         if (BeginRows("##screen_rows"))
         {
+#if !defined(MSCHARGED_PLATFORM_IOS) // iOS: the game always covers the whole screen
             Row(texts::T("launcher.graphics.screen.window_size.name"),
                 draft_.remember_window ? texts::T("launcher.graphics.screen.window_size.about_remembered")
                                        : texts::T("launcher.graphics.screen.window_size.about"));
@@ -5132,6 +5310,7 @@ private:
                     texts::T("launcher.graphics.screen.display.about"));
                 DisplayChoice();
             }
+#endif
             Row(texts::T("launcher.graphics.screen.antialiasing.name"),
                 texts::T("launcher.graphics.screen.antialiasing.about"));
             AntialiasingKindChoice();
@@ -5250,7 +5429,12 @@ private:
         const std::string hint = texts::T("launcher.game.saves.default_hint", {{"folder", default_folder}});
         if (ImGui::InputTextWithHint("##save_folder", hint.c_str(), &draft_.save_folder)) dirty_ = true;
         ImGui::SameLine(0, Dp(10));
-        if (SecondaryButton("browse_saves", texts::T("launcher.game.saves.browse"), {Dp(118), ImGui::GetFrameHeight()},
+#if defined(MSCHARGED_PLATFORM_IOS)
+        const char* browse_saves = texts::T("launcher.game.saves.show"); // opens the folder in the Files app
+#else
+        const char* browse_saves = texts::T("launcher.game.saves.browse");
+#endif
+        if (SecondaryButton("browse_saves", browse_saves, {Dp(118), ImGui::GetFrameHeight()},
                             !browsing && config_ok_, Icon::Folder))
             BrowseFolder(FolderPurpose::SaveFolder);
         ImGui::SameLine(0, Dp(10));
@@ -5278,6 +5462,7 @@ private:
             if (!fs::exists(folder) && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip("%s", texts::T("launcher.game.saves.created_later"));
 
+#if !defined(MSCHARGED_PLATFORM_IOS) // no Dolphin on iOS to import from
             const auto found = mscharged::platform::FindDolphinSaves(Release().title_id);
             const std::string description = found.empty()
                 ? std::string(texts::T("launcher.game.saves.import_about"))
@@ -5296,6 +5481,7 @@ private:
                                               : texts::T("launcher.game.saves.choose_another_folder"),
                                 {width, Dp(40)}, !browsing && config_ok_, Icon::Folder))
                 BrowseFolder(FolderPurpose::DolphinSave);
+#endif
             EndRows();
         }
         EndCard();
@@ -6654,10 +6840,12 @@ private:
         ImGui::SetCursorScreenPos(top);
         ImGui::Dummy({width, height});
         ImGui::Dummy({0, Dp(2)});
+#if !defined(MSCHARGED_PLATFORM_IOS) // no other game folder to import from: iOS has no folder dialog
         const char* import = texts::T("match_setup.profile_page.import.link");
         const float link = GhostWidth(import, Icon::Copy);
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (width - link) * 0.5f));
         if (GhostButton("profile_import", import, {link, Dp(34)}, config_ok_, Icon::Copy)) profile_import_prompt_ = true;
+#endif
     }
 
     // ------------------------------------------------------- profile maker
@@ -9075,7 +9263,12 @@ private:
             ImGui::PushFont(fonts.body);
             ImGui::PushStyleColor(ImGuiCol_Text, color::muted);
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + right - button_w - Dp(24));
-            ImGui::TextUnformatted(texts::T("match_setup.rules.about", {{"key", "F1"}}).c_str());
+#if defined(MSCHARGED_PLATFORM_IOS)
+            constexpr const char* menu_key = "HOME"; // the touch controls', a controller's Guide
+#else
+            constexpr const char* menu_key = "F1";
+#endif
+            ImGui::TextUnformatted(texts::T("match_setup.rules.about", {{"key", menu_key}}).c_str());
             ImGui::PopTextWrapPos();
             ImGui::PopStyleColor();
             ImGui::PopFont();
@@ -9593,6 +9786,17 @@ private:
     // that exists); the system's choice when empty.
     void BrowseFolder(FolderPurpose purpose, const fs::path& start = {})
     {
+#if defined(MSCHARGED_PLATFORM_IOS)
+        // iOS has no folder dialog, and the app could not keep using a folder
+        // elsewhere: its folders are in the Files app, which this opens.
+        fs::path folder = start.empty() ? GameFolder().path : start;
+        if (purpose == FolderPurpose::SaveFolder) folder = ResolveSaveFolder(draft_, file_.path, base_);
+        std::error_code made;
+        fs::create_directories(folder, made);
+        if (OpenPath(folder))
+            Notice("Put your files in this folder with the Files app, then come back to Recharged.", NoticeKind::Info);
+        return;
+#endif
         {
             std::lock_guard<std::mutex> lock(folder_dialog_->mutex);
             folder_dialog_->active = true;
@@ -9875,8 +10079,15 @@ private:
         if (library_other_games_ > 0) footer = texts::Count("match_setup.images.other_games", library_other_games_);
         if (library_limited_)
             footer += std::string(footer.empty() ? "" : " ") + texts::T("match_setup.images.limited");
+#if defined(MSCHARGED_PLATFORM_IOS)
+        // iOS: while the picker is open and the chosen image is copied in.
+        const char* choose = candidate_.Busy() ? texts::T("match_setup.images.checking_file")
+                             : DialogActive()  ? texts::T("match_setup.images.importing")
+                                               : texts::T("match_setup.images.choose_file");
+#else
         const char* choose = candidate_.Busy() ? texts::T("match_setup.images.checking_file")
                                                 : texts::T("match_setup.images.choose_file");
+#endif
         const ImVec2 button{GhostWidth(choose, Icon::Disc), Dp(34)};
         const ImVec2 at = ImGui::GetCursorScreenPos();
         const float width = ImGui::GetContentRegionAvail().x;
@@ -9912,7 +10123,11 @@ private:
         const bool can_select = !browsing && config_ok_;
 
         // Controls on the right, from the edge inwards.
+#if defined(MSCHARGED_PLATFORM_IOS)
+        const char* change = texts::T("match_setup.images.open_in_files");
+#else
         const char* change = texts::T("match_setup.images.change_folder");
+#endif
         const char* subfolders = texts::T("match_setup.images.subfolders");
         const float change_w = TextSize(fonts.body, change).x + Dp(32);
         const float change_x = max.x - Dp(12) - change_w;
@@ -10587,6 +10802,270 @@ private:
             if (remote.id == id) return &remote;
         return nullptr;
     }
+
+#if defined(MSCHARGED_PLATFORM_IOS)
+    // ------------------------------------------- on-screen controls layout
+    // Over the whole launcher, the on-screen controls where the game draws
+    // them (bootstrap/touch_layout.h; the screen is the game's). A finger
+    // drags a control to move it and selects it for the size buttons; the
+    // slider sets their opacity and the switch their tap on press; Reset puts
+    // the defaults back; Save writes controls.touch_layout,
+    // controls.touch_opacity and controls.touch_haptics.
+    void OpenTouchLayout()
+    {
+        touch_layout_open_ = true;
+        touch_edit_ = ParseTouchLayout(draft_.touch_layout);
+        touch_opacity_edit_ = draft_.touch_opacity;
+        touch_haptics_edit_ = draft_.touch_haptics;
+        touch_selected_ = touch_drag_ = -1;
+    }
+
+    void CloseTouchLayout(bool save)
+    {
+        touch_layout_open_ = false;
+        touch_selected_ = touch_drag_ = -1;
+        if (!save) return;
+        const auto layout = FormatTouchLayout(touch_edit_);
+        if (layout != draft_.touch_layout || touch_opacity_edit_ != draft_.touch_opacity
+            || touch_haptics_edit_ != draft_.touch_haptics)
+        {
+            draft_.touch_layout = layout;
+            draft_.touch_opacity = touch_opacity_edit_;
+            draft_.touch_haptics = touch_haptics_edit_;
+            dirty_ = true;
+        }
+        if (dirty_ && config_ok_) Save();
+    }
+
+    void TouchLayoutEditor()
+    {
+        if (!touch_layout_open_) return;
+        static constexpr const char* kNames[TouchItemCount] = {
+            "A", "B", "C", "Z", "Hit (shake the Remote)", "Swap (shake the Nunchuk)", "+", "-", "1", "2",
+            "HOME (Game Menu)", "Quit (the cross)", "D-pad", "Stick"};
+        auto& io = ImGui::GetIO();
+        const ImVec2 size = io.DisplaySize;
+        const float w = size.x, h = size.y;
+        ImGui::SetNextWindowPos({0, 0});
+        ImGui::SetNextWindowSize(size);
+        ImGui::SetNextWindowFocus();
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, color::window);
+        ImGui::Begin("##touch_layout", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
+            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar();
+        const auto& fonts = CurrentFonts();
+        auto* draw = ImGui::GetWindowDrawList();
+
+        // The panel in the middle, where the game's picture is, not its controls.
+        const float panel_w = std::min(Dp(420), w - Dp(32)), panel_h = Dp(302);
+        const ImVec2 panel_min{(w - panel_w) * 0.5f, (h - panel_h) * 0.5f};
+        const ImVec2 panel_max{panel_min.x + panel_w, panel_min.y + panel_h};
+        const ImVec2 mouse = io.MousePos;
+        const bool over_panel = mouse.x >= panel_min.x && mouse.x < panel_max.x && mouse.y >= panel_min.y
+            && mouse.y < panel_max.y;
+
+        // The controls sit between the safe area's side margins (a notch in
+        // landscape), as in the game (runtime/touch_controls.cpp): placed in
+        // that area, then shifted by its left margin.
+        const bool inset = w - inset_left_ - inset_right_ >= std::min(w, h);
+        const float area = inset ? w - inset_left_ - inset_right_ : w;
+        const float shift = inset ? inset_left_ : 0.0f;
+        const auto place = [&](std::size_t n) {
+            auto c = PlaceTouchItem(TouchItem(n), touch_edit_[n], area, h);
+            c.x += shift;
+            return c;
+        };
+        std::array<TouchCircle, TouchItemCount> circles;
+        for (std::size_t n = 0; n < TouchItemCount; ++n) circles[n] = place(n);
+        // A finger that lands on a control (a little outside it too, the
+        // nearest one) selects it and drags it while it moves.
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !over_panel)
+        {
+            int best = -1;
+            float nearest = FLT_MAX;
+            for (std::size_t n = 0; n < TouchItemCount; ++n)
+            {
+                const auto& c = circles[n];
+                const float distance = std::hypot(mouse.x - c.x, mouse.y - c.y) / std::max(c.r, 1.0f);
+                if (distance <= 1.25f && distance < nearest)
+                {
+                    best = int(n);
+                    nearest = distance;
+                }
+            }
+            touch_selected_ = touch_drag_ = best;
+            if (best >= 0) touch_grab_ = {circles[std::size_t(best)].x - mouse.x, circles[std::size_t(best)].y - mouse.y};
+        }
+        if (touch_drag_ >= 0)
+        {
+            const auto item = std::size_t(touch_drag_);
+            if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
+            {
+                const float r = circles[item].r;
+                const float x = std::clamp(mouse.x + touch_grab_.x - shift, std::min(r, area * 0.5f),
+                                           std::max(area - r, area * 0.5f));
+                const float y = std::clamp(mouse.y + touch_grab_.y, std::min(r, h * 0.5f), std::max(h - r, h * 0.5f));
+                touch_edit_[item] = TouchPlacementAt(x, y, touch_edit_[item].scale, area, h);
+                circles[item] = place(item);
+            }
+            else touch_drag_ = -1;
+        }
+
+        // The controls, as the game draws them; the selected one in the accent.
+        const float thickness = std::max(Dp(1.5f), std::min(w, h) * 0.004f);
+        const auto label = [&](const char* text, float font_size, float x, float y, ImU32 colour) {
+            const ImVec2 extent = fonts.button->CalcTextSizeA(font_size, FLT_MAX, 0, text);
+            draw->AddText(fonts.button, font_size, {x - extent.x * 0.5f, y - extent.y * 0.5f}, colour, text);
+        };
+        // At the chosen opacity, as in the game (runtime/touch_controls.cpp).
+        const float opacity = float(touch_opacity_edit_) / 100.0f;
+        const auto white = [&](int alpha) { return IM_COL32(255, 255, 255, int(std::lround(float(alpha) * opacity))); };
+        const ImU32 fill = white(40), line = white(140), text = white(220);
+        if (touch_selected_ == int(TouchStick))
+        {
+            const auto& stick = circles[TouchStick];
+            const auto zone = TouchStickZone({stick.x - shift, stick.y, stick.r}, area, h);
+            draw->AddRectFilled({zone.x0 + shift, zone.y0}, {zone.x1 + shift, zone.y1}, Col(color::accent, 0.07f), Dp(10));
+        }
+        for (std::size_t n = 0; n < TouchItemCount; ++n)
+        {
+            const auto& c = circles[n];
+            const bool selected = touch_selected_ == int(n);
+            const ImU32 edge = selected ? Col(color::accent) : line;
+            const float stroke = selected ? thickness * 2.0f : thickness;
+            if (n == TouchDpad)
+            {
+                if (selected) draw->AddCircle({c.x, c.y}, c.r, Col(color::accent, 0.5f), 0, thickness);
+                static constexpr const char* arrows[4] = {"^", "v", "<", ">"};
+                const auto pad = TouchDpadButtons(c);
+                for (std::size_t k = 0; k < 4; ++k)
+                {
+                    const auto& b = pad[k];
+                    draw->AddCircleFilled({b.x, b.y}, b.r, fill);
+                    draw->AddCircle({b.x, b.y}, b.r, edge, 0, stroke);
+                    label(arrows[k], b.r * 0.9f, b.x, b.y, text);
+                }
+                continue;
+            }
+            if (n == TouchStick)
+            {
+                draw->AddCircleFilled({c.x, c.y}, c.r, white(20));
+                draw->AddCircle({c.x, c.y}, c.r, edge, 0, stroke);
+                draw->AddCircleFilled({c.x, c.y}, c.r * 0.45f, white(70));
+                continue;
+            }
+            if (n == TouchQuit)
+            {
+                // Discreet in the game: a cross alone. A faint ring here to grab it.
+                draw->AddCircle({c.x, c.y}, c.r, selected ? edge : IM_COL32(255, 255, 255, 50), 0, stroke);
+                label(kTouchItems[n].label, c.r * 1.4f, c.x, c.y, white(160));
+                continue;
+            }
+            draw->AddCircleFilled({c.x, c.y}, c.r, fill);
+            draw->AddCircle({c.x, c.y}, c.r, edge, 0, stroke);
+            const float font_size = n == TouchHit ? c.r * 0.55f
+                : n == TouchSwap ? c.r * 0.48f
+                : n == TouchHome ? c.r * 0.4f
+                                 : c.r * 0.9f;
+            label(kTouchItems[n].label, font_size, c.x, c.y, text);
+        }
+
+        // The panel: what to do, the selected control's size, Reset, Cancel, Save.
+        draw->AddRectFilled(panel_min, panel_max, Col(color::card, 0.96f), Dp(14));
+        draw->AddRect(panel_min, panel_max, Col(color::border), Dp(14), 0, Dp(1));
+        const float pad = Dp(18);
+        ImGui::SetCursorScreenPos({panel_min.x + pad, panel_min.y + pad});
+        TextColored(fonts.heading, color::text, "On-screen controls");
+        ImGui::SetCursorScreenPos({panel_min.x + pad, ImGui::GetCursorScreenPos().y + Dp(2)});
+        ImGui::PushTextWrapPos(panel_max.x - pad);
+        TextWrappedColored(fonts.caption, color::muted,
+                           "Drag the controls where your thumbs fall. Touch one to change its size.");
+        ImGui::PopTextWrapPos();
+        const float size_y = panel_min.y + Dp(98);
+        ImGui::SetCursorScreenPos({panel_min.x + pad, size_y});
+        if (touch_selected_ < 0)
+        {
+            ImGui::SetCursorScreenPos({panel_min.x + pad, size_y + Dp(8)});
+            TextColored(fonts.body, color::dim, "No control selected");
+        }
+        else
+        {
+            auto& scale = touch_edit_[std::size_t(touch_selected_)].scale;
+            const float button = Dp(40);
+            ImGui::SetCursorScreenPos({panel_min.x + pad, size_y + Dp(8)});
+            TextColored(fonts.body, color::text, kNames[touch_selected_]);
+            const std::string percent = std::to_string(scale) + " %";
+            const float right = panel_max.x - pad;
+            ImGui::SetCursorScreenPos({right - button * 2 - Dp(66), size_y});
+            if (SecondaryButton("##smaller", "-", {button, Dp(34)}, scale > kMinTouchScale))
+                scale = std::max(kMinTouchScale, scale - kTouchScaleStep);
+            ImGui::SameLine(0, 0);
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const ImVec2 extent = TextSize(fonts.body, percent.c_str());
+            DrawLabel(draw, fonts.body, {at.x + (Dp(66) - extent.x) * 0.5f, at.y + (Dp(34) - extent.y) * 0.5f},
+                      Col(color::text), percent.c_str());
+            ImGui::SetCursorScreenPos({right - button, size_y});
+            if (SecondaryButton("##bigger", "+", {button, Dp(34)}, scale < kMaxTouchScale))
+                scale = std::min(kMaxTouchScale, scale + kTouchScaleStep);
+        }
+        // Opacity of all the controls.
+        const float opacity_y = size_y + Dp(48);
+        ImGui::SetCursorScreenPos({panel_min.x + pad, opacity_y + Dp(8)});
+        TextColored(fonts.body, color::text, "Opacity");
+        const float slider_x = panel_min.x + pad + Dp(96);
+        ImGui::SetCursorScreenPos({slider_x, opacity_y + (Dp(34) - ImGui::GetFrameHeight()) * 0.5f});
+        PercentSlider("##touch_opacity", &touch_opacity_edit_, panel_max.x - pad - slider_x, nullptr, kMinTouchOpacity,
+                      kMaxTouchOpacity);
+        // A light tap on each press (devices with a Taptic Engine); the
+        // game's own rumble is the Rumble setting.
+        const float haptics_y = opacity_y + Dp(44);
+        ImGui::SetCursorScreenPos({panel_min.x + pad, haptics_y + Dp(8)});
+        TextColored(fonts.body, color::text, "Vibrate on press");
+        ImGui::SetCursorScreenPos({panel_max.x - pad - Dp(48), haptics_y + Dp(3)});
+        Toggle("##touch_haptics", &touch_haptics_edit_);
+        const float buttons_y = panel_max.y - pad - Dp(40);
+        const float gap = Dp(10), each = (panel_w - 2 * pad - 2 * gap) / 3;
+        ImGui::SetCursorScreenPos({panel_min.x + pad, buttons_y});
+        const bool changed = touch_edit_ != DefaultTouchPlacements() || touch_opacity_edit_ != kMaxTouchOpacity
+            || !touch_haptics_edit_;
+        if (SecondaryButton("##touch_reset", "Reset", {each, Dp(40)}, changed, Icon::Refresh))
+        {
+            touch_edit_ = DefaultTouchPlacements();
+            touch_opacity_edit_ = kMaxTouchOpacity;
+            touch_haptics_edit_ = true;
+            touch_selected_ = touch_drag_ = -1;
+        }
+        ImGui::SetCursorScreenPos({panel_min.x + pad + each + gap, buttons_y});
+        const bool cancel = SecondaryButton("##touch_cancel", "Cancel", {each, Dp(40)});
+        ImGui::SetCursorScreenPos({panel_min.x + pad + 2 * (each + gap), buttons_y});
+        const bool save = PrimaryButton("##touch_save", "Save", {each, Dp(40)}, true, Icon::Check);
+        ImGui::End();
+        if (cancel || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) CloseTouchLayout(false);
+        else if (save) CloseTouchLayout(true);
+    }
+#endif
+
+#if defined(MSCHARGED_PLATFORM_IOS)
+    // iOS: the touch controls, which play as keyboard & mouse, and their
+    // layout editor, on the Game page (the launcher has no Controls page:
+    // the rest of the controls are the game's OPTIONS > SETTINGS > CONTROLS).
+    void TouchControlsCard()
+    {
+        BeginCard("##touch_controls", texts::T("launcher.game.touch.title"),
+                  texts::T("launcher.game.touch.about"), Icon::Gamepad);
+        if (BeginRows("##touch_rows"))
+        {
+            Row(texts::T("launcher.game.touch.layout.name"), texts::T("launcher.game.touch.layout.about"));
+            if (SecondaryButton("edit_touch_layout", texts::T("launcher.game.touch.layout.edit"),
+                                {ImGui::GetContentRegionAvail().x, Dp(40)}, true, Icon::Sliders))
+                OpenTouchLayout();
+            EndRows();
+        }
+        EndCard();
+    }
+#endif
 
     // The Super Team ([gameplay] super_team, only in the settings file) needs a
     // Super Mario Strikers (GameCube) image ([game] gamecube_disc): one of the
@@ -12368,8 +12847,10 @@ private:
             if (packs.size() > 1)
                 TextWrappedColored(fonts.caption, color::dim, texts::T("settings.gameplay.mods.order_note"));
         }
+#if !defined(MSCHARGED_PLATFORM_IOS) // no drag and drop into the app: Open shows the folder in Files
         else if (!adding)
             PackDropZone();
+#endif
         ImGui::EndDisabled();
 
         ImGui::Dummy({0, Dp(2)});
@@ -12391,7 +12872,11 @@ private:
         { std::lock_guard<std::mutex> lock(folder_dialog_->mutex); browsing = folder_dialog_->active; }
         const bool can_select = !browsing && config_ok_ && draft_.texture_packs;
 
+#if defined(MSCHARGED_PLATFORM_IOS)
+        const char* change = texts::T("settings.gameplay.mods.folder.open_in_files");
+#else
         const char* change = texts::T("settings.gameplay.mods.folder.change");
+#endif
         const char* open = texts::T("settings.gameplay.mods.folder.open");
         const float change_w = TextSize(fonts.body, change).x + Dp(32);
         const float open_w = GhostWidth(open, Icon::Folder);
@@ -12761,7 +13246,7 @@ private:
                                 Icon::Folder))
                 OpenPath(file_.path.parent_path());
 
-            const auto logs = base_ / "logs";
+            const auto logs = UserFolder(base_) / "logs";
             const auto logs_folder = PathUtf8(logs);
             Row(texts::T("settings.advanced.files.logs"), logs_folder.c_str());
             if (SecondaryButton("open_logs", texts::T("settings.advanced.files.open_folder"),
@@ -13260,7 +13745,7 @@ private:
         if (SecondaryButton("open_logs", texts::T("settings.about.build.open_logs"), button, true, Icon::Folder))
         {
             const fs::path log = platform::SessionLogPath();
-            const fs::path folder = log.empty() ? base_ / "logs" : log.parent_path();
+            const fs::path folder = log.empty() ? UserFolder(base_) / "logs" : log.parent_path();
             std::error_code error;
             fs::create_directories(folder, error);
             OpenPath(folder);
@@ -13341,6 +13826,21 @@ private:
     std::map<std::string, int> remote_players_;
     std::unique_ptr<platform::WiimotePlayerLights> remote_lights_;
     std::set<std::string> wii_held_; // remotes kept through one missed status answer
+#if defined(MSCHARGED_PLATFORM_IOS)
+    // The on-screen controls' layout editor: the layout being edited, the
+    // control the size buttons change and the one a finger drags (-1: none),
+    // and where on that control the finger holds it.
+    bool touch_layout_open_ = false;
+    TouchPlacements touch_edit_{};
+    int touch_opacity_edit_ = 100;
+    bool touch_haptics_edit_ = true;
+    int touch_selected_ = -1, touch_drag_ = -1;
+    ImVec2 touch_grab_{};
+#endif
+    // The screen's unsafe margins (notch, Dynamic Island, rounded corners,
+    // home indicator) in window units, which the launcher's contents keep out
+    // of; 0 outside iOS.
+    float inset_left_ = 0, inset_top_ = 0, inset_right_ = 0, inset_bottom_ = 0;
     bool wii_known_ = false;
     Uint64 wii_next_probe_ns_ = 0;
     float header_width_ = 1920;
@@ -13366,6 +13866,11 @@ private:
     NoticeKind notice_kind_ = NoticeKind::Info;
     std::string notice_;
     int page_ = PagePlay;
+#if defined(MSCHARGED_PLATFORM_IOS)
+    TouchScroll touch_scroll_{true}; // finger drags scroll the lists
+#else
+    TouchScroll touch_scroll_{false};
+#endif
     int group_page_[std::size(kNavGroups)] = {PageOnlineSettings, PageGraphics}; // the page each group's row opens
     bool close_requested_ = false;
     bool region_prompt_ = false;
@@ -13628,8 +14133,23 @@ int main(int argc, char** argv)
     mscharged::platform::ConnectStandardStreams();
     Options options;
     SetAppName();
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(MSCHARGED_PLATFORM_IOS)
     if (int code = 0; mscharged::platform::LeaveAppTranslocation(code)) return code;
+#endif
+#if defined(MSCHARGED_PLATFORM_IOS)
+    // Landscape only, as Info.plist says; SDL also uses it to orient windows.
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    // iOS starts apps in "/": work in Documents, where the player's files are
+    // (relative paths of recharged.ini, screenshots/).
+    {
+        std::error_code error;
+        const auto documents = mscharged::UserFolder({});
+        if (!documents.empty())
+        {
+            std::filesystem::create_directories(documents, error);
+            std::filesystem::current_path(documents, error);
+        }
+    }
 #endif
     try
     {
@@ -13989,7 +14509,12 @@ int main(int argc, char** argv)
         SetAppName();
 #ifdef MSCHARGED_HAS_ORIGINAL_FRONTEND
         // [launcher] reopen_after_game: closing the game starts this launcher again.
+        // Not on iOS, which refuses it: leaving the game closes the app.
+#if !defined(MSCHARGED_PLATFORM_IOS)
         if (!reopen.empty()) mscharged::platform::ArmLauncherReopen(reopen, argc, argv, reopen_on);
+#else
+        (void)reopen_on;
+#endif
         if (frontend_launch) return RunOriginalGame(argc, argv, &*frontend_launch, true,
             OriginalMainScene::FrontendSequence, GameTitle().c_str());
 #endif

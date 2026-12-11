@@ -309,10 +309,12 @@
       "about": "Texture packs replace the game's textures with sharper ones. They change only how the game looks.",
       "texture_packs": {
         "name": "Texture packs",
-        "about": "Texture packs made for Dolphin, from the folder below. Drop a pack's folder or .zip file onto this page to add it."
+        "about": "Texture packs made for Dolphin, from the folder below. Drop a pack's folder or .zip file onto this page to add it.",
+        "about_ios": "Texture packs made for Dolphin, from the folder below: Open shows it in the Files app, where you put a pack's folder (such as R4Q)."
       },
       "folder": {
         "change": "Change...",
+        "open_in_files": "Open in Files",
         "open": "Open",
         "looking": "Looking for texture packs...",
         "missing": "Not there yet: Open makes it, and a dropped pack goes into it",
@@ -378,6 +380,7 @@
     "updates": {
       "title": "Updates",
       "about": "Each start of the launcher installs a newer build by itself. A release plays online only while it is the newest one.",
+      "about_ios": "Each start of the launcher looks for a newer build; install its .ipa the way you installed this one. A release plays online only while it is the newest one.",
       "status": "Status",
       "check_now": "Check now"
     },
@@ -400,6 +403,7 @@
   "about": {
     "overline": "ABOUT",
     "natively": ", natively on your PC",
+    "natively_ios": ", natively on iPhone and iPad",
     "developers": {
       "title": "Developers",
       "about": "The people who build Recharged.",

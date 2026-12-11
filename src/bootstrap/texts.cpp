@@ -28,12 +28,29 @@ struct Table {
     std::map<std::string, std::string, std::less<>> texts;
 };
 
+// iPhone and iPad: a text whose ID ends in _ios (match_setup.images.about_ios,
+// "Tap the image...") stands in for the one without it ("Click the
+// image..."), within one layer of texts (the built-in English, one file of a
+// language): a translation's own text then still wins over English's iOS one.
+// Elsewhere the _ios texts are not used.
+void UseDeviceWording([[maybe_unused]] std::map<std::string, std::string, std::less<>>& texts)
+{
+#if defined(MSCHARGED_PLATFORM_IOS)
+    constexpr std::string_view suffix = "_ios";
+    for (const auto& [id, text] : texts)
+        if (!text.empty() && id.size() > suffix.size()
+            && std::string_view(id).substr(id.size() - suffix.size()) == suffix)
+            texts[id.substr(0, id.size() - suffix.size())] = text;
+#endif
+}
+
 // The built-in English alone: the texts before any Load.
 const Table& BuiltIn()
 {
     static const Table table = [] {
         Table english;
         for (const EnglishText* text = kEnglishTexts; text->id; ++text) english.texts.emplace(text->id, text->text);
+        UseDeviceWording(english.texts);
         return english;
     }();
     return table;
@@ -79,6 +96,7 @@ void ReadLanguage(const std::filesystem::path& folder, std::map<std::string, std
         try {
             std::map<std::string, std::string, std::less<>> texts;
             Collect(platform::ParseJson(ReadFile(entry.path())), entry.path().stem().string(), texts);
+            UseDeviceWording(texts);
             for (auto& [id, text] : texts)
                 if (!text.empty()) out[id] = std::move(text);
         } catch (const std::exception&) {

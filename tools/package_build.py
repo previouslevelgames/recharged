@@ -69,9 +69,9 @@ MACOS_START_SCRIPT = b"""#!/bin/sh
 exec "$(dirname "$0")/Recharged.app/Contents/MacOS/recharged" "$@"
 """
 PUBLIC_FILES = ("README.md", "LICENSE", "recharged.ini.example", "docs/INSTALL.md", "docs/STEAM_DECK.md",
-                "docs/SWITCH.md", "docs/FEATURES.md", "docs/SETTINGS.md", "docs/REPLAYS.md", "docs/TROUBLESHOOTING.md",
-                "docs/ARCHITECTURE.md", "docs/BUILDING.md", "docs/COMPETITIVE.md", "docs/AI.md", "LICENSES/README.md",
-                "LICENSES/Apache-2.0.txt", "extern/README.md",
+                "docs/SWITCH.md", "docs/IOS.md", "docs/FEATURES.md", "docs/SETTINGS.md", "docs/REPLAYS.md",
+                "docs/TROUBLESHOOTING.md", "docs/ARCHITECTURE.md", "docs/BUILDING.md", "docs/COMPETITIVE.md",
+                "docs/AI.md", "LICENSES/README.md", "LICENSES/Apache-2.0.txt", "extern/README.md",
                 "src/third_party/monocypher/LICENCE.md")
 # Ubuntu 24.04, the oldest system a Linux package supports: glibc 2.39 and the
 # GCC 14 runtime (libstdc++6 14). SteamOS 3.7 (Steam Deck): glibc 2.40 and the
@@ -111,6 +111,28 @@ class PackageError(ValueError):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def common_files(build, source):
+    """The files every package holds beside its program, as (root, path) pairs:
+    the launcher's assets, the graphics and gameplay data, and the public
+    documents and notices. tools/package_ios.py takes the same list, so a file
+    added here goes into every package."""
+    files = [(build, Path("assets/launcher") / asset) for asset in ASSETS]
+    files += [(build, Path("assets/graphics/initial_pipeline_cache.db")),
+              (source, Path("assets/graphics/README.md")),
+              # The robot goalie map of the tweak "Robot goalies" (texture coordinates only).
+              (source, Path("assets/gameplay/robot_goalie.map")),
+              (source, Path("assets/gameplay/README.md"))]
+    # The flags beside players' names (flag-icons, MIT).
+    files += [(source, Path("assets/flags") / flags) for flags in ("flags.png", "README.md", "LICENSE-flag-icons")]
+    # The rank icons of mariostrikers.gg's ladder (the site's, for Recharged).
+    files += [(source, Path("assets/ranks") / ranks) for ranks in ("ranks.png", "README.md")]
+    # Recharged's texts in every language (assets/lang/<language>/*.json).
+    files += [(source, Path("assets/lang/README.md"))]
+    files += [(source, text.relative_to(source)) for text in sorted((source / "assets" / "lang").glob("*/*.json"))]
+    files += [(source, Path(public)) for public in PUBLIC_FILES]
+    return files
 
 
 def regular_file(root, relative):
@@ -567,25 +589,8 @@ def package_build(build, output, source, cargo_loader=cargo_packages, steamdeck=
                     copy(graphics_root, relative, expected=record["sha256"])
             copy(graphics_root, "windows-graphics.json", "LICENSES/windows-graphics.json")
             copy(build, WINDOWS_LIBUSB)
-        for asset in ASSETS:
-            copy(build, Path("assets/launcher") / asset)
-        copy(build, "assets/graphics/initial_pipeline_cache.db")
-        copy(source, "assets/graphics/README.md")
-        # The robot goalie map of the tweak "Robot goalies" (texture coordinates only).
-        copy(source, "assets/gameplay/robot_goalie.map")
-        copy(source, "assets/gameplay/README.md")
-        # The flags beside players' names (flag-icons, MIT).
-        for flags in ("flags.png", "README.md", "LICENSE-flag-icons"):
-            copy(source, Path("assets/flags") / flags)
-        # The rank icons of mariostrikers.gg's ladder (the site's, for Recharged).
-        for ranks in ("ranks.png", "README.md"):
-            copy(source, Path("assets/ranks") / ranks)
-        # Recharged's texts in every language (assets/lang/<language>/*.json).
-        copy(source, "assets/lang/README.md")
-        for text in sorted((source / "assets" / "lang").glob("*/*.json")):
-            copy(source, text.relative_to(source).as_posix())
-        for public in PUBLIC_FILES:
-            copy(source, public)
+        for root, relative in common_files(build, source):
+            copy(root, relative)
 
         prepared = stage_prepared_notices(build, source, WINDOWS_DEPENDENCIES if windows else DEPENDENCIES,
                                           put, copy)

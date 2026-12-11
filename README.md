@@ -5,9 +5,9 @@
 [![License CC0 1.0](https://img.shields.io/badge/license-CC0%201.0-lightgrey)](LICENSE)
 
 **Mario Strikers Charged on your PC.** Recharged is a native port of the Wii
-game for Windows, Linux, macOS and Steam Deck, and a homebrew version for
-Nintendo Switch consoles with custom firmware. It is not an emulator: the
-game's own code, reconstructed by
+game for Windows, Linux, macOS, Steam Deck, iPhone and iPad, and a homebrew
+version for Nintendo Switch consoles with custom firmware. It is not an
+emulator: the game's own code, reconstructed by
 [mscharged-decomp](https://github.com/yannicksuter/mscharged-decomp), is
 compiled into a PC program, and Recharged provides what the Wii used to:
 graphics, sound, controllers, disc access, saves and the online service
@@ -65,7 +65,9 @@ Homebrew, custom firmware, see the <a href="docs/SWITCH.md">guide</a><br>
    time from *Applications → Recharged → Recharged.app* in Finder.
 3. In the launcher, add the folder with your game image and press **Play**.
 
-On a Switch, follow the [Switch guide](docs/SWITCH.md) instead.
+On a Switch, follow the [Switch guide](docs/SWITCH.md) instead. On an iPhone
+or iPad, install `ios-arm64.ipa` with a sideloading tool: see the
+[iPhone and iPad guide](docs/IOS.md).
 
 **New to Recharged?** The
 [Recharged guide on MarioStrikers.gg](https://mariostrikers.gg/msc-recharged-guide#guide-welcome)
@@ -156,9 +158,10 @@ executable. [How we use AI](docs/AI.md), and where we stand.
 | [Install guide](docs/INSTALL.md) | [Architecture](docs/ARCHITECTURE.md): how Recharged works |
 | [Steam Deck guide](docs/STEAM_DECK.md) | [Building from source](docs/BUILDING.md) |
 | [Nintendo Switch guide](docs/SWITCH.md) (homebrew) | [Dependencies](extern/README.md) |
-| [Features and controls](docs/FEATURES.md) | [Licenses](LICENSES/README.md) |
-| [Competitive play](docs/COMPETITIVE.md): RANKED, friends, tournaments | [AI assistance](docs/AI.md) |
-| [Replays](docs/REPLAYS.md): watch your matches again, their stats | [Contributing](CONTRIBUTING.md): reports, ideas, pull requests |
+| [iPhone and iPad guide](docs/IOS.md) | [Licenses](LICENSES/README.md) |
+| [Features and controls](docs/FEATURES.md) | [AI assistance](docs/AI.md) |
+| [Competitive play](docs/COMPETITIVE.md): RANKED, friends, tournaments | [Contributing](CONTRIBUTING.md): reports, ideas, pull requests |
+| [Replays](docs/REPLAYS.md): watch your matches again, their stats | |
 | [Settings](docs/SETTINGS.md): Wii Remotes, saves, updates, options | |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | |
 

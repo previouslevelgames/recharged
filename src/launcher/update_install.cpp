@@ -616,6 +616,11 @@ fs::path UpdateFolder(const fs::path& base) { return base / ".update"; }
 
 std::string InstallBlocker(const fs::path& base)
 {
+#if defined(MSCHARGED_PLATFORM_IOS)
+    // Signed and read-only: the player installs the new .ipa (the update dialog's Open release page).
+    (void)base;
+    return texts::T("launcher.update.install.ios_app");
+#endif
     if (!Exists(base / kPackageManifest)) return texts::T("launcher.update.install.not_from_package");
     try { ReadPackageManifest(base / kPackageManifest); }
     catch (const std::exception& error)

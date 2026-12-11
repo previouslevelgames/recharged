@@ -201,7 +201,9 @@ void DrawDisplay(const PageModel& model, List& list, PageActions& actions)
             actions.zoom = *zoom;
     }
     list.Caption(T("menus.display.window"));
+#if !defined(MSCHARGED_PLATFORM_IOS) // the window is the whole screen; SDL's fullscreen would pin its orientation
     SettingSwitch(list, actions, T("menus.display.fullscreen"), settings.fullscreen, GameSetting::Fullscreen);
+#endif
     if (settings.pictures.size() > 1)
         if (const auto picked = list.Choice(T("menus.display.picture"), settings.pictures, settings.picture,
                                             settings.picture_about.c_str()))
@@ -251,6 +253,7 @@ void DrawDisplay(const PageModel& model, List& list, PageActions& actions)
                     actions.setting = GameSettingChange{GameSetting::FrameRate, *step > 0 ? 0 : offered - 1};
             }
     }
+#if !defined(MSCHARGED_PLATFORM_IOS) // iOS stops an app in the background
     {
         std::vector<std::string> rates{T("menus.display.background_off")};
         for (const int rate : kBackgroundFrameRates) rates.push_back(std::to_string(rate));
@@ -258,6 +261,7 @@ void DrawDisplay(const PageModel& model, List& list, PageActions& actions)
                                             T("menus.display.background_about")))
             actions.setting = GameSettingChange{GameSetting::BackgroundRate, *picked};
     }
+#endif
 
     list.Caption(T("menus.display.performance"));
     SettingSwitch(list, actions, T("menus.display.performance_numbers"), settings.performance_numbers,
@@ -365,6 +369,7 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
 
     // What each controller's buttons press, and the window's own keys.
     list.Caption(T("menus.keys.caption"));
+#if !defined(MSCHARGED_PLATFORM_IOS) // the touch controls play as keyboard & mouse: no keys, nor F keys for hotkeys
     if (list.Row(T("menus.controls.keyboard"),
                  settings.keys_default ? T("menus.keys.default_value") : T("menus.keys.changed_value"),
                  T("menus.keys.row_about")))
@@ -373,6 +378,7 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
                  settings.hotkeys_default ? T("menus.keys.default_value") : T("menus.keys.changed_value"),
                  T("menus.hotkeys.row_about")))
         actions.open = PageId::Hotkeys;
+#endif
     for (std::size_t n = 0; n < settings.gamepads.size(); ++n)
     {
         const auto& pad = settings.gamepads[n];

@@ -1,3 +1,4 @@
+include(cmake/Platform.cmake)
 # Bring up real Aurora host services independently of the incomplete game.
 mscharged_prepare_dependency(aurora MSCHARGED_AURORA_PREPARED)
 if(MSCHARGED_BUILD_GX_CHECK)
@@ -94,7 +95,7 @@ function(mscharged_add_aurora_host)
             endif()
         endforeach()
     endif()
-    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
+    if(MSCHARGED_APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
         # The Apple SDK deprecates sprintf even for Tracy's bounded case: a
         # uint32_t thread ID (at most 10 digits) in a 256-byte buffer. Keep this
         # exception in the amalgamated client's own source directory.
