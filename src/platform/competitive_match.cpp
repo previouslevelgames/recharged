@@ -85,6 +85,7 @@
 #include "NL/nlString.h"
 #include "NL/platvmath.h"
 #include "mscharged_competitive.h"
+#include "mscharged_replay.h"
 #include "mscharged_tweaks.h"
 #include "overlay/flags.h"
 
@@ -1772,10 +1773,88 @@ extern "C" void mscharged_competitive_team_game_start(NetMessageGameStart* messa
     message->mStartSeconds = 0;
 }
 
+// Tweak patch 0133: the numbers of a set's players when a party plays in it
+// (0 to 3 for P1 to P4), by machine and channel; -1: the game's own number.
+// This machine's party is P1 and P2, the other party P3 and P4, each leader
+// before their partner, so a party's players see the same numbers. The
+// game's own count gives the other machines' players the numbers this
+// machine's pads leave free, by their channel there, which starts at 0 on
+// every machine: with three or four machines several players got the same
+// number. A set of one against one keeps the game's numbers.
+namespace
+{
+int sPlayerNumbers[4][2] = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
+
+void NumberPlayers(const NetMessageGameStart* message)
+{
+    for (auto& machine : sPlayerNumbers) machine[0] = machine[1] = -1;
+    NetworkDraft* draft = NetworkDraft::Instance();
+    if (!message || !draft || !Applies()) return;
+    const NetMessageDraft& sides = draft->GetDraftMessage();
+    const int machines = message->mMachineCount;
+    if (machines < 2 || machines > 4 || sides.mMachineCount != machines) return;
+    // A set of two parties on three or four machines, or a co-op set: the
+    // parties by the set's WFC profiles. On two machines each is a party.
+    const bool team = TeamDraft(sides);
+    if (machines > 2 && !team) return;
+    int numbers[4][2] = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
+    bool party = team;
+    for (int machine = 0; machine < machines; ++machine)
+    {
+        const int players = message->mMachinePlayerCounts[machine];
+        if (players < 1 || players > 2) return;
+        const unsigned profile = unsigned(sides.mEntries[machine].mProfileId);
+        const int own = team ? PartyOf(profile) : machine == message->mMachineIndex ? 0 : 1;
+        if (own < 0) return;
+        const int first = own == 0 ? 0 : 2;
+        // A machine with a local player 2 is their leader's.
+        numbers[machine][0] = players == 2 || !team || Leads(profile) ? first : first + 1;
+        if (players == 2)
+        {
+            numbers[machine][1] = first + 1;
+            party = true;
+        }
+    }
+    if (!party) return;
+    unsigned used = 0;
+    for (int machine = 0; machine < machines; ++machine)
+        for (const int number : numbers[machine])
+        {
+            if (number < 0) continue;
+            if (used & 1u << number)
+            {
+                std::fputs("Competitive: two of the set's players would share a number; the game's own numbers\n",
+                           stderr);
+                return;
+            }
+            used |= 1u << number;
+        }
+    std::memcpy(sPlayerNumbers, numbers, sizeof numbers);
+    char text[96] = "";
+    int length = 0;
+    for (int machine = 0; machine < machines && length < int(sizeof text); ++machine)
+    {
+        length += std::snprintf(text + length, sizeof text - length, "%scomputer %d", machine ? ", " : "", machine);
+        for (const int number : numbers[machine])
+            if (number >= 0 && length < int(sizeof text))
+                length += std::snprintf(text + length, sizeof text - length, " P%d", number + 1);
+    }
+    std::fprintf(stderr, "Competitive: the set's player numbers: %s\n", text);
+}
+} // namespace
+
+extern "C" int mscharged_competitive_player_number(int machine, int channel)
+{
+    if (machine < 0 || machine > 3 || channel < 0 || channel > 1 || !RankedOnline() || mscharged_tweak_replay_playing())
+        return -1;
+    return sPlayerNumbers[machine][channel];
+}
+
 // Every machine's, as the game starts: the swap the draft host decided (the
 // draft's teams, their players' sides and the lineups trade places).
 extern "C" void mscharged_competitive_team_game_started(NetMessageGameStart* message)
 {
+    NumberPlayers(message);
     NetworkDraft* draft = NetworkDraft::Instance();
     if (!message || !draft || message->mTournamentGame != 0 || draft->mTeamCount != 2) return;
     NetMessageDraft& sides = draft->GetDraftMessage();
