@@ -26,6 +26,7 @@
 #include "platform/match_replay_stream.h"
 #include "platform/match_stats.h"
 #include "platform/parallel_pose.h"
+#include "platform/party_numbers.h"
 #include "platform/online_match_snapshot.h"
 
 #include "Game/DB/SaveLoad.h"
@@ -775,6 +776,11 @@ void RefreshRules(Setup& setup)
     setup.start_score[0] = scores[0];
     setup.start_score[1] = scores[1];
     setup.start_seconds = seconds;
+    // A set with a party numbers its players by party (tweak patch 0133).
+    unsigned leaders = 0;
+    const bool numbered = setup.online && ChargedPartyLeaders(leaders);
+    setup.party_numbers = numbered ? 1 : 0;
+    setup.party_leaders = numbered ? std::uint8_t(leaders) : 0;
 }
 
 // The match's setup as the game holds it once the loading chose it.
@@ -822,6 +828,12 @@ bool CaptureSetup(int localMachine, int machineCount, unsigned seed, const Recor
     return true;
 }
 } // namespace
+
+int ChargedReplayPlayerNumber(int machine, int channel)
+{
+    if (!mscharged_tweak_replay_playing()) return -1;
+    return mscharged::replay::PartyPlayerNumber(sReader.GetSetup(), machine, channel);
+}
 
 namespace mscharged::replay
 {

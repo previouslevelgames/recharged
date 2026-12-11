@@ -51,6 +51,7 @@
 #include "platform/competitive_rules.h"
 #include "platform/login_sync_wait.h"
 #include "platform/menu_snapshot.h"
+#include "platform/party_numbers.h"
 #include "platform/ranked_ticket.h"
 #include "platform/row_picture.h"
 
@@ -1845,9 +1846,26 @@ void NumberPlayers(const NetMessageGameStart* message)
 
 extern "C" int mscharged_competitive_player_number(int machine, int channel)
 {
-    if (machine < 0 || machine > 3 || channel < 0 || channel > 1 || !RankedOnline() || mscharged_tweak_replay_playing())
-        return -1;
+    // A replay: the numbers it was recorded with.
+    if (mscharged_tweak_replay_playing()) return ChargedReplayPlayerNumber(machine, channel);
+    if (machine < 0 || machine > 3 || channel < 0 || channel > 1 || !RankedOnline()) return -1;
     return sPlayerNumbers[machine][channel];
+}
+
+bool ChargedPartyLeaders(unsigned& leaders)
+{
+    leaders = 0;
+    if (!RankedOnline()) return false;
+    bool numbered = false;
+    for (int machine = 0; machine < 4; ++machine)
+    {
+        const int first = sPlayerNumbers[machine][0];
+        if (first < 0) continue;
+        numbered = true;
+        // A party's first number is even (P1 or P3).
+        if (first % 2 == 0) leaders |= 1u << machine;
+    }
+    return numbered;
 }
 
 // Every machine's, as the game starts: the swap the draft host decided (the

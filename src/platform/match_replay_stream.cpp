@@ -151,6 +151,9 @@ void PutSetup(Bytes& out, const Setup& s)
     // The series' games won when the match began (-1 not known).
     Put8(out, std::uint8_t(s.series_won[0]));
     Put8(out, std::uint8_t(s.series_won[1]));
+    // The players' numbers by party (0: the game's own).
+    Put8(out, s.party_numbers);
+    Put8(out, s.party_leaders);
 }
 
 // Reads from a bounded buffer; a read past its end fails and stays failed.
@@ -330,6 +333,11 @@ void GetSetup(Cursor& in, Setup& s)
         won = std::int8_t(in.Get8());
         if (won < -1 || won > 9) won = -1;
     }
+    // A replay from before the numbers by party stops here: the game's own.
+    if (in.failed || in.size - in.at < 2) return;
+    s.party_numbers = in.Get8();
+    s.party_leaders = in.Get8();
+    if (s.party_numbers != 1 || s.party_leaders > 0x0F) s.party_numbers = s.party_leaders = 0;
 }
 
 bool ValidCounts(const Setup& s)
@@ -573,6 +581,21 @@ bool ReadSetup(const std::uint8_t* data, std::size_t size, Setup& setup, std::st
 {
     Cursor in{data, data ? size : 0};
     return ParseStart(in, setup, error);
+}
+
+int PartyPlayerNumber(const Setup& setup, int machine, int channel)
+{
+    if (setup.party_numbers != 1 || machine < 0 || machine >= setup.machine_count || machine >= kMaxMachines
+        || channel < 0 || channel >= setup.player_counts[machine] || setup.player_counts[machine] > 2)
+        return -1;
+    // A party's players are on one side; the sides by network player
+    // (machine * 4 + player), the recording machine's own first.
+    const int own = setup.playing_sides[setup.local_machine * kMaxPlayers];
+    const int side = setup.playing_sides[machine * kMaxPlayers];
+    if ((own != 0 && own != 1) || (side != 0 && side != 1)) return -1;
+    const int first = side == own ? 0 : 2;
+    if (setup.player_counts[machine] == 2) return first + channel;
+    return (setup.party_leaders >> machine & 1) ? first : first + 1;
 }
 
 bool StreamReader::Open(const std::uint8_t* data, std::size_t size, std::string& error)

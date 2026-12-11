@@ -9,8 +9,9 @@ players got the same number. In a set with a party (src/platform/
 competitive_match.cpp) every machine now numbers by party: its own party P1
 and P2, the other party P3 and P4, each leader before their partner (an
 online partner or a local player 2), above the characters and on the Mega
-Strike save screen. A set of one against one, other matches and replays
-keep the game's numbers.
+Strike save screen. Replays and live streams keep the numbers as the
+recording computer saw them (src/platform/match_replay.cpp). A set of one
+against one, other matches and older replays keep the game's numbers.
 
 diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
 index b4db2aa..d5573c8 100644
@@ -25,8 +26,8 @@ index b4db2aa..d5573c8 100644
 +// above their character and on the Mega Strike save screen: 0 to 3 for P1
 +// to P4, by their machine and their channel there. This machine's party is
 +// P1 and P2, the other party P3 and P4, each leader before their partner (an
-+// online partner or a local player 2). -1 in any other match and in a
-+// replay: the game's own number.
++// online partner or a local player 2); a replay's as it was recorded. -1
++// in any other match and older replays: the game's own number.
 +int mscharged_competitive_player_number(int machine, int channel);
 +#endif
 +
