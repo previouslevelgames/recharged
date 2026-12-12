@@ -4,6 +4,11 @@
 #include "launcher/fallback_fonts.h"
 
 #include "imgui_internal.h"
+#ifdef IMGUI_ENABLE_FREETYPE
+#include <misc/freetype/imgui_freetype.h>
+#endif
+
+#include "bootstrap/texts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -43,6 +48,37 @@ ImVec4 Mix(const ImVec4& a, const ImVec4& b, float t)
 void SetUiScale(float ui) { g_ui = ui; }
 float UiScale() { return g_ui; }
 
+#ifdef IMGUI_ENABLE_FREETYPE
+namespace
+{
+// ImGui's FreeType loader makes fonts of whole pixels only, a size too small
+// for the small ones. So they are loaded at the whole size below with a denser
+// raster, which is the exact size, and their glyphs then drawn pixel for pixel:
+// `by` times larger, in lines of whole pixels.
+void Stretch(ImFont& font, float by)
+{
+    const float size = font.FontSize * by, height = std::ceil(size - 0.05f);
+    // (The letters stand on Arial's line, 0.81 of its height down.)
+    const float line = std::round(font.Ascent);
+    const float moved = std::round(size * 0.81f + (height - size) * 0.5f) - line * by;
+    for (ImFontGlyph& glyph : font.Glyphs)
+    {
+        glyph.X0 *= by;
+        glyph.X1 *= by;
+        glyph.Y0 = glyph.Y0 * by + moved;
+        glyph.Y1 = glyph.Y1 * by + moved;
+        glyph.AdvanceX *= by;
+    }
+    font.FontSize = height;
+    font.Ascent *= by;
+    font.Descent *= by;
+    font.EllipsisWidth *= by;
+    font.EllipsisCharStep *= by;
+    font.BuildLookupTable();
+}
+} // namespace
+#endif
+
 Fonts LoadFonts(const std::string& ttf, float font_raster, float density)
 {
     auto& io = ImGui::GetIO();
@@ -65,32 +101,55 @@ Fonts LoadFonts(const std::string& ttf, float font_raster, float density)
                         "\xE2\x86\x93\xE2\x88\x92\xE2\x80\x98\xE2\x80\x99\xE2\x80\x9C\xE2\x80\x9D");
         builder.BuildRanges(&ranges);
     }
-    auto add = [&](float dp) {
+    // The largest titles: the alphabets and common punctuation only.
+    static const ImWchar kTitles[] = {0x0020, 0x007E, 0x00A0, 0x017F, 0x0370, 0x03FF, 0x0400, 0x045F,
+                                      0x2010, 0x2026, 0};
+#ifdef IMGUI_ENABLE_FREETYPE
+    std::vector<std::pair<ImFont*, float>> stretched;
+#endif
+    auto add = [&](float dp, const ImWchar* glyphs, bool slanted, bool names) {
         ImFontConfig config;
         config.OversampleH = 2;
         config.OversampleV = 1;
         config.PixelSnapH = false;
-        ImFont* font = io.Fonts->AddFontFromFileTTF(ttf.c_str(), std::round(dp * font_raster), &config, ranges.Data);
+#ifdef IMGUI_ENABLE_FREETYPE
+        config.FontBuilderFlags = ImGuiFreeTypeBuilderFlags_LightHinting;
+        if (slanted) config.FontBuilderFlags |= ImGuiFreeTypeBuilderFlags_Oblique;
+#endif
+        float pixels = dp * font_raster;
+#ifdef IMGUI_ENABLE_FREETYPE
+        config.RasterizerDensity = pixels / std::max(1.0f, std::floor(pixels));
+        pixels = std::max(1.0f, std::floor(pixels));
+#endif
+        ImFont* font = io.Fonts->AddFontFromFileTTF(ttf.c_str(), pixels, &config, glyphs);
         if (!font) throw std::runtime_error("Cannot load the launcher font; rebuild to restore resources");
-        MergeNameGlyphs(*io.Fonts, std::round(dp * font_raster));
+        if (names) MergeNameGlyphs(*io.Fonts, pixels);
+#ifdef IMGUI_ENABLE_FREETYPE
+        stretched.push_back({font, config.RasterizerDensity});
+#endif
         return font;
     };
+    // A font's size is its line's height, 1.117 times Arial's letter size.
     Fonts fonts;
-    fonts.body = add(15.0f); // first font is the ImGui default
-    fonts.caption = add(13.0f);
-    fonts.label = add(16.5f);
-    fonts.heading = add(20.0f);
-    fonts.title = add(30.0f);
-    fonts.button = add(22.0f);
-    fonts.overline = add(21.0f);
-    {
-        static const ImWchar digits[] = {'0', '9', 0};
-        ImFontConfig config;
-        config.OversampleH = 1;
-        config.OversampleV = 1;
-        fonts.display = io.Fonts->AddFontFromFileTTF(ttf.c_str(), std::round(72.0f * font_raster), &config, digits);
-        if (!fonts.display) throw std::runtime_error("Cannot load the launcher font; rebuild to restore resources");
-    }
+    fonts.body = add(14.4f, ranges.Data, false, true); // first font is the ImGui default
+    fonts.caption = add(13.4f, ranges.Data, false, true);
+    fonts.label = add(16.75f, ranges.Data, false, true);
+    fonts.heading = add(19.0f, ranges.Data, false, true);
+    fonts.title = add(29.0f, kTitles, false, true);
+    fonts.small_caps = add(13.4f, ranges.Data, true, true);
+    fonts.caps = add(15.7f, ranges.Data, true, true);
+    fonts.section = add(19.0f, ranges.Data, true, true);
+    fonts.page = add(40.2f, kTitles, true, true);
+    fonts.play = add(35.8f, kTitles, true, false);
+    static const ImWchar kBrand[] = {'A', 'Z', 0}; // RECHARGED
+    fonts.brand = add(33.5f, kBrand, true, false);
+    fonts.tag = add(11.2f, kTitles, false, false);
+    static const ImWchar kDigits[] = {'0', '9', 0};
+    fonts.display = add(72.0f, kDigits, false, false);
+#ifdef IMGUI_ENABLE_FREETYPE
+    io.Fonts->Build();
+    for (const auto& [font, by] : stretched) Stretch(*font, by);
+#endif
     io.FontDefault = fonts.body;
     io.FontGlobalScale = 1.0f / density;
     g_fonts = fonts;
@@ -108,40 +167,41 @@ void ApplyTheme(float ui)
     ImGuiStyle style;
     ImGui::StyleColorsDark(&style);
     style.WindowPadding = {20, 20};
-    style.FramePadding = {12, 8};
+    style.FramePadding = {12, 9};
     style.ItemSpacing = {10, 10};
     style.ItemInnerSpacing = {8, 6};
     style.CellPadding = {6, 7};
     style.ScrollbarSize = 10;
     style.GrabMinSize = 14;
+    // Straight edges everywhere, as the game's menus.
     style.WindowRounding = 0;
-    style.ChildRounding = 14;
-    style.FrameRounding = 10;
-    style.PopupRounding = 12;
-    style.ScrollbarRounding = 10;
-    style.GrabRounding = 8;
+    style.ChildRounding = 0;
+    style.FrameRounding = 0;
+    style.PopupRounding = 0;
+    style.ScrollbarRounding = 0;
+    style.GrabRounding = 0;
     style.WindowBorderSize = 0;
     style.ChildBorderSize = 1;
     style.PopupBorderSize = 1;
-    style.FrameBorderSize = 0;
+    style.FrameBorderSize = 1;
     style.SelectableTextAlign = {0.0f, 0.5f};
     auto* c = style.Colors;
     c[ImGuiCol_Text] = color::text;
     c[ImGuiCol_TextDisabled] = color::dim;
     c[ImGuiCol_WindowBg] = color::window;
     c[ImGuiCol_ChildBg] = {0, 0, 0, 0};
-    c[ImGuiCol_PopupBg] = Mix(color::card, color::field, 0.5f);
+    c[ImGuiCol_PopupBg] = color::field;
     c[ImGuiCol_Border] = color::border;
     c[ImGuiCol_BorderShadow] = {0, 0, 0, 0};
     c[ImGuiCol_FrameBg] = color::field;
-    c[ImGuiCol_FrameBgHovered] = Mix(color::field, color::border, 0.6f);
-    c[ImGuiCol_FrameBgActive] = Mix(color::field, color::border, 0.9f);
-    c[ImGuiCol_Button] = color::field;
-    c[ImGuiCol_ButtonHovered] = Mix(color::field, color::border, 0.7f);
-    c[ImGuiCol_ButtonActive] = Mix(color::field, color::accent, 0.25f);
-    c[ImGuiCol_Header] = Mix(color::field, color::accent, 0.22f);
-    c[ImGuiCol_HeaderHovered] = Mix(color::field, color::accent, 0.12f);
-    c[ImGuiCol_HeaderActive] = Mix(color::field, color::accent, 0.30f);
+    c[ImGuiCol_FrameBgHovered] = Mix(color::field, color::raised, 0.45f);
+    c[ImGuiCol_FrameBgActive] = Mix(color::field, color::raised, 0.7f);
+    c[ImGuiCol_Button] = color::raised;
+    c[ImGuiCol_ButtonHovered] = Mix(color::raised, color::border, 0.7f);
+    c[ImGuiCol_ButtonActive] = Mix(color::raised, color::accent, 0.25f);
+    c[ImGuiCol_Header] = Mix(color::field, color::accent, 0.30f);
+    c[ImGuiCol_HeaderHovered] = Mix(color::field, color::accent, 0.20f);
+    c[ImGuiCol_HeaderActive] = Mix(color::field, color::accent, 0.40f);
     c[ImGuiCol_CheckMark] = color::accent;
     c[ImGuiCol_SliderGrab] = color::accent;
     c[ImGuiCol_SliderGrabActive] = color::accent_hi;
@@ -150,8 +210,8 @@ void ApplyTheme(float ui)
     c[ImGuiCol_ScrollbarGrabHovered] = Mix(color::border, color::muted, 0.4f);
     c[ImGuiCol_ScrollbarGrabActive] = color::muted;
     c[ImGuiCol_Separator] = color::border;
-    c[ImGuiCol_NavCursor] = color::accent;
-    c[ImGuiCol_TextSelectedBg] = {color::accent.x, color::accent.y, color::accent.z, 0.28f};
+    c[ImGuiCol_NavCursor] = color::text; // (the accent is the buttons' own)
+    c[ImGuiCol_TextSelectedBg] = {color::accent.x, color::accent.y, color::accent.z, 0.40f};
     c[ImGuiCol_ModalWindowDimBg] = {0.0f, 0.0f, 0.0f, 0.62f};
     c[ImGuiCol_TableRowBg] = {0, 0, 0, 0};
     c[ImGuiCol_TableRowBgAlt] = {0, 0, 0, 0};
@@ -168,6 +228,7 @@ void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color)
     switch (icon)
     {
     case Icon::None: break;
+    case Icon::Discord: DrawDiscordMark(draw, c, 1.3f * s, color); break;
     case Icon::GitHub:
     {
         // Simplified GitHub mark: the Octocat's head, ears, neck and tail in a ring.
@@ -188,16 +249,16 @@ void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color)
     }
     case Icon::Target:
     {
-        // Ring, the four markers and the dot around one centre on a pixel's
-        // middle, so that the small icon stays sharp.
+        // A diamond and the four markers around it, about a pixel's middle so
+        // that the small icon stays sharp.
         const ImVec2 m{std::floor(c.x) + 0.5f, std::floor(c.y) + 0.5f};
         const auto q = [&](float x, float y) { return ImVec2{m.x + x * s, m.y + y * s}; };
-        draw->AddCircle(m, 0.30f * s, color, 0, t);
-        draw->AddLine(q(0.0f, -0.52f), q(0.0f, -0.36f), color, t);
-        draw->AddLine(q(0.0f, 0.36f), q(0.0f, 0.52f), color, t);
-        draw->AddLine(q(-0.52f, 0.0f), q(-0.36f, 0.0f), color, t);
-        draw->AddLine(q(0.36f, 0.0f), q(0.52f, 0.0f), color, t);
-        draw->AddCircleFilled(m, std::max(1.2f, 0.08f * s), color);
+        const ImVec2 ring[] = {q(0.0f, -0.26f), q(0.26f, 0.0f), q(0.0f, 0.26f), q(-0.26f, 0.0f)};
+        draw->AddPolyline(ring, 4, color, ImDrawFlags_Closed, t);
+        draw->AddLine(q(0.0f, -0.52f), q(0.0f, -0.26f), color, t);
+        draw->AddLine(q(0.0f, 0.26f), q(0.0f, 0.52f), color, t);
+        draw->AddLine(q(-0.52f, 0.0f), q(-0.26f, 0.0f), color, t);
+        draw->AddLine(q(0.26f, 0.0f), q(0.52f, 0.0f), color, t);
         break;
     }
     case Icon::Play:
@@ -324,10 +385,56 @@ void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color)
         draw->AddLine(p(0.17f, -0.17f), p(-0.17f, 0.17f), color, t * 1.2f);
         break;
     case Icon::Refresh:
-        draw->PathArcTo(c, 0.36f * s, -0.4f, 4.4f);
-        draw->PathStroke(color, 0, t);
-        draw->AddTriangleFilled(p(0.18f, -0.42f), p(0.48f, -0.30f), p(0.24f, -0.06f), color);
+    {
+        // An open ring around to the left, where its head points up.
+        draw->PathArcTo(p(0.04f, -0.02f), 0.36f * s, -1.05f, 3.14f);
+        draw->PathStroke(color, 0, t * 1.2f);
+        draw->AddTriangleFilled(p(-0.50f, 0.02f), p(-0.32f, -0.26f), p(-0.14f, 0.02f), color);
         break;
+    }
+    case Icon::Undo:
+    {
+        // Back to how it was: an arrow that turns to the left.
+        draw->PathLineTo(p(-0.34f, -0.14f));
+        draw->PathLineTo(p(0.06f, -0.14f));
+        draw->PathBezierCubicCurveTo(p(0.30f, -0.14f), p(0.38f, 0.06f), p(0.38f, 0.40f));
+        draw->PathStroke(color, 0, t * 1.2f);
+        const ImVec2 head[] = {p(-0.12f, -0.42f), p(-0.40f, -0.14f), p(-0.12f, 0.14f)};
+        draw->AddPolyline(head, 3, color, 0, t * 1.2f);
+        break;
+    }
+    case Icon::Globe:
+        // The world (online): a ring with its equator and one meridian.
+        draw->AddCircle(c, 0.46f * s, color, 0, t);
+        draw->AddEllipse(c, ImVec2{0.20f * s, 0.46f * s}, color, 0.0f, 0, t);
+        draw->AddLine(p(-0.46f, 0.0f), p(0.46f, 0.0f), color, t);
+        break;
+    case Icon::Nut:
+    {
+        // A six-sided frame around a dot (the game itself).
+        ImVec2 frame[6];
+        for (int i = 0; i < 6; ++i)
+        {
+            const float a = 1.0471976f * float(i) - 1.5707963f;
+            frame[i] = p(std::cos(a) * 0.48f, std::sin(a) * 0.48f);
+        }
+        draw->AddPolyline(frame, 6, color, ImDrawFlags_Closed, t);
+        draw->AddCircleFilled(c, 0.16f * s, color);
+        break;
+    }
+    case Icon::Film:
+        // A recording: a play sign on a screen.
+        draw->AddRect(p(-0.48f, -0.38f), p(0.48f, 0.38f), color, 0, 0, t);
+        draw->AddTriangleFilled(p(-0.12f, -0.18f), p(-0.12f, 0.18f), p(0.20f, 0.0f), color);
+        break;
+    case Icon::Pin:
+    {
+        // A place (the image's region): a pin with its hole.
+        const ImVec2 outline[] = {p(0.0f, -0.46f), p(0.32f, -0.12f), p(0.0f, 0.48f), p(-0.32f, -0.12f)};
+        draw->AddPolyline(outline, 4, color, ImDrawFlags_Closed, t);
+        draw->AddCircleFilled(p(0.0f, -0.12f), 0.08f * s, color);
+        break;
+    }
     case Icon::Paint:
     {
         // A painter's palette: a round board with a notch for the thumb at the
@@ -411,23 +518,21 @@ void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color)
     }
     case Icon::Flask:
     {
-        // A lab flask (test builds): a narrow neck widening into a cone, half full.
+        // A lab flask (test builds): a narrow neck widening into a cone, with its level.
         const ImVec2 outline[] = {p(-0.12f, -0.42f), p(-0.12f, -0.12f), p(-0.40f, 0.34f), p(-0.34f, 0.44f),
                                   p(0.34f, 0.44f),   p(0.40f, 0.34f),   p(0.12f, -0.12f), p(0.12f, -0.42f)};
         draw->AddPolyline(outline, 8, color, 0, t);
         draw->AddLine(p(-0.21f, -0.43f), p(0.21f, -0.43f), color, t);
-        const ImVec2 liquid[] = {p(-0.25f, 0.14f), p(0.25f, 0.14f), p(0.35f, 0.33f),
-                                 p(0.30f, 0.39f),  p(-0.30f, 0.39f), p(-0.35f, 0.33f)};
-        draw->AddConvexPolyFilled(liquid, 6, color);
+        draw->AddLine(p(-0.27f, 0.12f), p(0.27f, 0.12f), color, t);
         break;
     }
     case Icon::Tag:
     {
-        // A label tag (releases), pointing left, with its hole.
-        const ImVec2 outline[] = {p(-0.46f, 0.0f), p(-0.18f, -0.30f), p(0.44f, -0.30f), p(0.44f, 0.30f),
-                                  p(-0.18f, 0.30f)};
+        // A label tag (releases), pointing right, with its hole.
+        const ImVec2 outline[] = {p(0.46f, 0.0f), p(0.18f, -0.28f), p(-0.44f, -0.28f), p(-0.44f, 0.28f),
+                                  p(0.18f, 0.28f)};
         draw->AddPolyline(outline, 5, color, ImDrawFlags_Closed, t);
-        draw->AddCircleFilled(p(-0.15f, 0.0f), 0.075f * s, color);
+        draw->AddCircleFilled(p(-0.22f, 0.0f), 0.07f * s, color);
         break;
     }
     case Icon::Trophy:
@@ -448,18 +553,21 @@ void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color)
     }
     case Icon::Gear:
     {
-        // A filled gear: eight teeth around a thick ring.
+        // A gear's outline with eight teeth, and its hole.
+        ImVec2 rim[32];
         for (int i = 0; i < 8; ++i)
         {
             const float a = float(i) * 0.785398f;
-            auto polar = [&](float angle, float radius) {
+            const auto polar = [&](float angle, float radius) {
                 return p(std::cos(angle) * radius, std::sin(angle) * radius);
             };
-            const ImVec2 tooth[] = {polar(a - 0.21f, 0.28f), polar(a - 0.14f, 0.47f), polar(a + 0.14f, 0.47f),
-                                    polar(a + 0.21f, 0.28f)};
-            draw->AddConvexPolyFilled(tooth, 4, color);
+            rim[i * 4] = polar(a - 0.24f, 0.36f);
+            rim[i * 4 + 1] = polar(a - 0.15f, 0.49f);
+            rim[i * 4 + 2] = polar(a + 0.15f, 0.49f);
+            rim[i * 4 + 3] = polar(a + 0.24f, 0.36f);
         }
-        draw->AddCircle(c, 0.25f * s, color, 0, 0.16f * s);
+        draw->AddPolyline(rim, 32, color, ImDrawFlags_Closed, t);
+        draw->AddCircle(c, 0.15f * s, color, 0, t);
         break;
     }
     case Icon::Link:
@@ -578,12 +686,12 @@ void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color)
     {
         // Stacked tiles (what Recharged is built on): the top one, then the
         // edges of two below it.
-        const ImVec2 top[] = {p(0.0f, -0.44f), p(0.46f, -0.20f), p(0.0f, 0.04f), p(-0.46f, -0.20f)};
-        draw->AddConvexPolyFilled(top, 4, color);
+        const ImVec2 top[] = {p(0.0f, -0.46f), p(0.48f, -0.20f), p(0.0f, 0.06f), p(-0.48f, -0.20f)};
+        draw->AddPolyline(top, 4, color, ImDrawFlags_Closed, t);
         for (int i = 1; i <= 2; ++i)
         {
             const float y = -0.20f + 0.20f * float(i);
-            const ImVec2 edge[] = {p(-0.46f, y), p(0.0f, y + 0.24f), p(0.46f, y)};
+            const ImVec2 edge[] = {p(-0.48f, y), p(0.0f, y + 0.26f), p(0.48f, y)};
             draw->AddPolyline(edge, 3, color, 0, t);
         }
         break;
@@ -771,16 +879,6 @@ ImVec2 TextSize(ImFont* font, const char* text)
     return font->CalcTextSizeA(FontSize(font), FLT_MAX, 0.0f, text);
 }
 
-void FillGradient(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 first, ImU32 second, float rounding,
-                  bool horizontal)
-{
-    const int start = draw->VtxBuffer.Size;
-    draw->AddRectFilled(min, max, IM_COL32_WHITE, rounding);
-    const int end = draw->VtxBuffer.Size;
-    const ImVec2 to = horizontal ? ImVec2{max.x, min.y} : ImVec2{min.x, max.y};
-    ImGui::ShadeVertsLinearColorGradientKeepAlpha(draw, start, end, min, to, first, second);
-}
-
 bool ClickArea(const char* id, ImVec2 size, ImGuiButtonFlags flags)
 {
     return ImGui::InvisibleButton(id, size, flags | ImGuiButtonFlags_EnableNav);
@@ -791,352 +889,428 @@ NavTarget LastNavTarget()
     return {ImGui::GetItemID(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
 }
 
-bool NavItem(const char* label, Icon icon, bool selected, float width, float height)
+float Lean(float height) { return height * 0.25f; }
+
+void FillLeaning(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 color, float lean)
+{
+    if (lean < 0.0f) lean = Lean(max.y - min.y);
+    lean = std::min(lean, max.x - min.x);
+    const ImVec2 box[] = {{min.x + lean, min.y}, {max.x, min.y}, {max.x - lean, max.y}, {min.x, max.y}};
+    draw->AddConvexPolyFilled(box, 4, color);
+}
+
+void OutlineLeaning(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 color, float thickness, float lean)
+{
+    if (lean < 0.0f) lean = Lean(max.y - min.y);
+    // The line stays inside the box, further in along its leaning sides.
+    const float half = thickness * 0.5f, side = half * 1.28f;
+    const ImVec2 box[] = {{min.x + lean + side, min.y + half}, {max.x - side, min.y + half},
+                          {max.x - lean - side, max.y - half}, {min.x + side, max.y - half}};
+    draw->AddPolyline(box, 4, color, ImDrawFlags_Closed, thickness);
+}
+
+void LeaningBox(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 color, float shadow, float lean)
+{
+    const ImVec2 drop = Dp(shadow, shadow);
+    if (shadow > 0.0f) FillLeaning(draw, Add(min, drop), Add(max, drop), Col(color::ink), lean);
+    FillLeaning(draw, min, max, color, lean);
+}
+
+void FillCut(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 color, float cut)
+{
+    const ImVec2 box[] = {min, {max.x - cut, min.y}, {max.x, min.y + cut}, max, {min.x, max.y}};
+    draw->AddConvexPolyFilled(box, 5, color);
+}
+
+namespace
+{
+// Calls `paint(offset)` for each copy that makes an edge: around at
+// `outline`, then down to the right until `shadow` (both dp).
+template <typename Paint> void PaintEdge(Edge edge, Paint paint)
+{
+    const float outline = Dp(edge.outline), shadow = Dp(edge.shadow);
+    if (outline > 0.0f)
+    {
+        const int copies = outline > 1.6f ? 16 : 8;
+        for (int n = 0; n < copies; ++n)
+        {
+            // Out to a square's corners, so that a letter's corners stay sharp.
+            const float a = 6.2831853f * float(n) / float(copies);
+            const float x = std::cos(a), y = std::sin(a), reach = std::max(std::fabs(x), std::fabs(y));
+            paint(ImVec2{x / reach * outline, y / reach * outline});
+        }
+    }
+    const float step = std::max(1.0f, outline);
+    for (float at = shadow; at > outline + 0.01f; at -= step) paint(ImVec2{at, at});
+}
+
+// A label in the menus' capitals as it fits into `room`.
+struct Caps
+{
+    std::string text;
+    ImFont* font = nullptr;
+    float size = 0.0f;
+    float tracking = 0.0f;
+    float width = 0.0f;
+};
+
+Caps FitCaps(const char* label, ImFont* font, float tracking, float room)
+{
+    Caps caps{texts::Upper(label), font, FontSize(font), tracking, 0.0f};
+    const auto measure = [&] { caps.width = TrackedWidth(caps.font, caps.text.c_str(), caps.tracking, caps.size); };
+    measure();
+    if (caps.width <= room) return caps;
+    caps.tracking = 0.0f;
+    measure();
+    if (caps.width > room && font == g_fonts.caps)
+    {
+        caps.font = g_fonts.small_caps;
+        caps.size = FontSize(caps.font);
+        measure();
+    }
+    if (caps.width > room)
+    {
+        caps.size *= std::max(0.62f, room / caps.width);
+        measure();
+    }
+    return caps;
+}
+
+void DrawFitted(ImDrawList* draw, const Caps& caps, ImVec2 position, ImU32 color, Edge edge)
+{
+    DrawCaps(draw, caps.font, position, color, caps.text.c_str(), caps.tracking, edge, caps.size);
+}
+
+// The font of a button's label, by the button's height.
+ImFont* ButtonFont(float height) { return height >= Dp(34) ? g_fonts.caps : g_fonts.small_caps; }
+float ButtonTracking() { return Dp(0.5f); }
+float ButtonIcon(float height) { return height >= Dp(34) ? Dp(15) : Dp(13); }
+float ButtonGap() { return Dp(10); }
+// How far a button's shadow drops, in dp.
+float ButtonShadow(float height) { return height >= Dp(34) ? 4.0f : 3.0f; }
+
+// An icon and a label in the middle of a leaning box.
+void DrawButtonLabel(ImDrawList* draw, ImVec2 min, ImVec2 size, const char* label, Icon icon, ImU32 ink, Edge edge)
+{
+    const float mark = icon == Icon::None ? 0.0f : ButtonIcon(size.y);
+    const float gap = icon == Icon::None || !*label ? 0.0f : ButtonGap();
+    const float room = std::max(Dp(8), size.x - 2.0f * Lean(size.y) - Dp(8) - mark - gap);
+    const Caps caps = FitCaps(label, ButtonFont(size.y), ButtonTracking(), room);
+    const float left = std::floor(min.x + (size.x - (caps.width + mark + gap)) * 0.5f), middle = min.y + size.y * 0.5f;
+    if (icon != Icon::None) DrawIconEdged(draw, icon, {left + mark * 0.5f, middle}, mark, ink, edge);
+    DrawFitted(draw, caps, {left + mark + gap, std::floor(middle - caps.size * 0.49f)}, ink, edge);
+}
+
+// A button's state this frame, its invisible button already made.
+struct Press
+{
+    bool pressed, held;
+    float hover;
+};
+Press ButtonArea(const char* id, ImVec2 size, bool enabled)
+{
+    ImGui::BeginDisabled(!enabled);
+    // The keyboard's and gamepads' frame leans as the button does.
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, 0);
+    const bool pressed = ClickArea(id, size);
+    ImGui::PopStyleColor();
+    const bool hovered = ImGui::IsItemHovered(), held = ImGui::IsItemActive();
+    if (const ImGuiContext& g = *GImGui; g.NavId == ImGui::GetItemID() && g.NavCursorVisible)
+    {
+        // (Around the button's shadow too.)
+        const ImVec2 room = Dp(8, 6), min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
+        auto* draw = ImGui::GetWindowDrawList();
+        const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
+        draw->PushClipRect({clip.Min.x - room.x, clip.Min.y}, {clip.Max.x + room.x, clip.Max.y});
+        OutlineLeaning(draw, {min.x - room.x, min.y - room.y}, {max.x + room.x, max.y + room.y},
+                       ImGui::GetColorU32(ImGuiCol_NavCursor), Dp(2));
+        draw->PopClipRect();
+    }
+    ImGui::EndDisabled();
+    return {pressed && enabled, held && enabled, Animate(ImGui::GetID("##hover"), hovered && enabled, 12.0f)};
+}
+
+// An accent box's colour under the pointer and pressed.
+ImVec4 Lit(const ImVec4& fill, const Press& press)
+{
+    if (press.held) return Mix(fill, color::ink, 0.18f);
+    return Mix(fill, ImVec4{1, 1, 1, 1}, 0.18f * press.hover);
+}
+} // namespace
+
+void DrawCaps(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, const char* text, float tracking,
+              Edge edge, float size)
+{
+    const ImU32 black = IM_COL32(0, 0, 0, color >> IM_COL32_A_SHIFT);
+    PaintEdge(edge, [&](ImVec2 by) { DrawTracked(draw, font, Add(position, by), black, text, tracking, size); });
+    DrawTracked(draw, font, position, color, text, tracking, size);
+}
+
+void DrawIconEdged(ImDrawList* draw, Icon icon, ImVec2 center, float size, ImU32 color, Edge edge)
+{
+    const ImU32 black = IM_COL32(0, 0, 0, color >> IM_COL32_A_SHIFT);
+    PaintEdge(edge, [&](ImVec2 by) { DrawIcon(draw, icon, Add(center, by), size, black); });
+    DrawIcon(draw, icon, center, size, color);
+}
+
+void DrawStatus(ImDrawList* draw, ImVec2 center, const ImVec4& color)
+{
+    const auto diamond = [&](float half, ImU32 fill) {
+        const ImVec2 points[] = {{center.x, center.y - half}, {center.x + half, center.y},
+                                 {center.x, center.y + half}, {center.x - half, center.y}};
+        draw->AddConvexPolyFilled(points, 4, fill);
+    };
+    diamond(Dp(8), Col(color::ink));
+    diamond(Dp(5.6f), Col(color));
+}
+
+void DrawIconTile(ImDrawList* draw, ImVec2 center, ImVec2 size, Icon icon, float icon_size, const ImVec4& fill,
+                  float alpha)
+{
+    const ImVec2 min{std::floor(center.x - size.x * 0.5f), std::floor(center.y - size.y * 0.5f)}, max = Add(min, size);
+    const float lean = size.y * 0.185f, shadow = Dp(3);
+    FillLeaning(draw, {min.x + shadow, min.y + shadow}, {max.x + shadow, max.y + shadow}, Col(color::ink, alpha), lean);
+    FillLeaning(draw, min, max, Col(fill, alpha), lean);
+    DrawIconEdged(draw, icon, {(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f}, icon_size, Col(color::text, alpha),
+                  kOnAccent);
+}
+
+namespace
+{
+// A sidebar button: an accent box that leaves the window's left edge and
+// reaches a little further under the pointer. Its icon and name.
+void DrawNavButton(ImDrawList* draw, ImVec2 pos, ImVec2 size, const char* label, Icon icon, const Press& press,
+                   bool enabled, float label_room, float* label_end)
+{
+    const auto outline = [&](ImVec2 by, ImU32 color) {
+        const float right = pos.x + size.x + Dp(6) * press.hover, lean = size.y * 0.3f;
+        const ImVec2 box[] = {{pos.x + by.x, pos.y + by.y}, {right + by.x, pos.y + by.y},
+                              {right - lean + by.x, pos.y + size.y + by.y}, {pos.x + by.x, pos.y + size.y + by.y}};
+        draw->AddConvexPolyFilled(box, 4, color);
+    };
+    outline(Dp(4, 4), Col(color::ink));
+    outline({0, 0}, Col(enabled ? Lit(color::accent, press) : color::raised));
+    const ImU32 ink = Col(enabled ? color::text : color::muted);
+    const Edge edge = enabled ? kOnAccent : kShadowed;
+    const float middle = pos.y + size.y * 0.5f, left = pos.x + Dp(56);
+    // (The play sign is a filled one: a little smaller beside the drawn ones.)
+    DrawIconEdged(draw, icon, {pos.x + Dp(34), middle}, icon == Icon::Play ? Dp(15) : Dp(17), ink, edge);
+    const Caps caps = FitCaps(label, g_fonts.caps, ButtonTracking(), label_room - left);
+    DrawFitted(draw, caps, {left, std::floor(middle - caps.size * 0.49f)}, ink, edge);
+    if (label_end) *label_end = left + caps.width;
+}
+} // namespace
+
+bool NavItem(const char* label, Icon icon, float width, float height)
 {
     ImGui::PushID(label);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const ImVec2 size{width, height > 0.0f ? height : Dp(44)};
-    const bool pressed = ClickArea("##nav", size);
-    const bool hovered = ImGui::IsItemHovered();
-    const float hover = Animate(ImGui::GetID("##hover"), hovered || selected, 12.0f);
-    const float active = Animate(ImGui::GetID("##active"), selected, 12.0f);
-    auto* draw = ImGui::GetWindowDrawList();
-    if (hover > 0.0f)
-        draw->AddRectFilled(pos, Add(pos, size), Col(selected ? Mix(color::field, color::accent, 0.10f) : color::field,
-                                                      hover), Dp(10));
-    if (active > 0.0f)
-        draw->AddRectFilled({pos.x, pos.y + size.y * 0.25f}, {pos.x + Dp(4), pos.y + size.y * 0.75f},
-                            Col(color::accent, active), Dp(2));
-    const ImVec4 tint = Mix(color::muted, selected ? color::accent : color::text, std::max(hover * 0.75f, active));
-    DrawIcon(draw, icon, {pos.x + Dp(28), pos.y + size.y * 0.5f}, Dp(19), Col(tint));
-    const auto& fonts = CurrentFonts();
-    DrawLabel(draw, fonts.label, {pos.x + Dp(50), pos.y + (size.y - FontSize(fonts.label)) * 0.5f},
-             Col(Mix(color::muted, color::text, std::max(hover, active))), label);
+    const Press press = ButtonArea("##nav", {width, height}, true);
+    DrawNavButton(ImGui::GetWindowDrawList(), pos, {width, height}, label, icon, press, true,
+                  pos.x + width - height * 0.3f - Dp(6), nullptr);
     ImGui::PopID();
-    return pressed;
+    return press.pressed;
 }
+
+namespace
+{
+// An open group's rows in the sidebar, and the room over and under them.
+float NavPageRow() { return Dp(30); }
+float NavPagesTop() { return Dp(9); }
+float NavPagesBottom() { return Dp(3); }
+} // namespace
 
 float NavGroupPagesHeight(std::size_t pages)
 {
-    // A top margin, the page rows 38 dp apart (each 36 dp high) and a bottom margin.
-    return Dp(4) + Dp(38) * float(pages) - Dp(2) + Dp(10);
+    return NavPagesTop() + NavPageRow() * float(pages) + NavPagesBottom();
 }
 
-int NavGroup(const char* label, Icon icon, bool open, const std::vector<NavPage>& pages, float width,
-             float row_height, const ImVec4* status, bool pulse, NavTarget* rows)
+int NavGroup(const char* label, Icon icon, bool open, const std::vector<NavPage>& pages, float width, float height,
+             const ImVec4* status, NavTarget* rows)
 {
     if (rows) std::fill(rows, rows + 1 + pages.size(), NavTarget{});
     ImGui::PushID(label);
     auto* draw = ImGui::GetWindowDrawList();
-    const auto& fonts = CurrentFonts();
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const float row = row_height > 0.0f ? row_height : Dp(44), page_row = Dp(36), step = Dp(38), top = Dp(4);
     const float shown = Animate(ImGui::GetID("##open"), open, 11.0f);
-    const float height = row + (pages.empty() ? 0.0f : NavGroupPagesHeight(pages.size()) * shown);
-    const ImVec2 max{pos.x + width, pos.y + height};
+    const float below = pages.empty() ? 0.0f : NavGroupPagesHeight(pages.size()) * shown;
+    const bool enabled = !(GImGui->CurrentItemFlags & ImGuiItemFlags_Disabled);
     int clicked = -1;
 
-    // The open group's raised panel, lit along its top edge like the About banner.
-    if (shown > 0.0f)
-    {
-        draw->AddRectFilled(pos, max, Col(Mix(color::sidebar, color::card, 0.9f), shown), Dp(12));
-        draw->AddRect(pos, max, Col(color::border, 0.6f * shown), Dp(12), 0, Dp(1));
-        const float middle = pos.x + width * 0.5f;
-        const ImU32 clear = Col(color::accent_hi, 0.0f), bright = Col(color::accent_hi, 0.35f * shown);
-        draw->AddRectFilledMultiColor({pos.x + Dp(14), pos.y}, {middle, pos.y + Dp(1)}, clear, bright, bright, clear);
-        draw->AddRectFilledMultiColor({middle, pos.y}, {max.x - Dp(14), pos.y + Dp(1)}, bright, clear, clear, bright);
-    }
-
-    // The group's row: its icon on a badge, tinted while open, and a chevron that turns.
-    if (ClickArea("##group", {width, row})) clicked = 0;
+    const Press press = ButtonArea("##group", {width, height}, true);
+    if (press.pressed) clicked = 0;
     if (rows) rows[0] = LastNavTarget();
-    const float hover = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered(), 12.0f);
-    if (hover > 0.0f && shown < 1.0f)
-        draw->AddRectFilled(pos, {max.x, pos.y + row}, Col(color::field, hover * (1.0f - shown)), Dp(10));
-    const ImVec2 badge{pos.x + Dp(28), pos.y + row * 0.5f};
-    const float half = Dp(14);
-    draw->AddRectFilled({badge.x - half, badge.y - half}, {badge.x + half, badge.y + half},
-                        Col(Mix(Mix(color::field, color::border, 0.5f * hover), Mix(color::field, color::accent, 0.22f),
-                                shown)),
-                        Dp(8));
-    DrawIcon(draw, icon, badge, Dp(17), Col(Mix(Mix(color::muted, color::text, hover), color::accent, shown)));
-    const float label_left = pos.x + Dp(54);
-    DrawLabel(draw, fonts.label, {label_left, pos.y + (row - FontSize(fonts.label)) * 0.5f},
-              Col(Mix(Mix(color::muted, color::text, hover), ImVec4{1, 1, 1, 1}, shown)), label);
+    const float right = pos.x + width - height * 0.3f, middle = pos.y + height * 0.5f;
+    float end = 0.0f;
+    DrawNavButton(draw, pos, {width, height}, label, icon, press, enabled,
+                  right - (pages.empty() ? Dp(6) : Dp(14)) - (status ? Dp(22) : 0.0f), &end);
     if (status)
     {
-        // The status dot after the label: a soft halo, or for a live one a
-        // ring that grows out of it and fades, every 1.8 s.
-        const ImVec2 dot{label_left + TextSize(fonts.label, label).x + Dp(12), pos.y + row * 0.5f};
-        if (pulse)
-        {
-            const float t = float(std::fmod(ImGui::GetTime(), 1.8) / 1.8);
-            draw->AddCircleFilled(dot, Dp(4) + Dp(8) * t, Col(*status, 0.5f * (1.0f - t) * (1.0f - t)));
-        }
-        else
-            draw->AddCircleFilled(dot, Dp(7), Col(*status, 0.18f));
-        draw->AddCircleFilled(dot, Dp(4), Col(*status));
+        DrawStatus(draw, {end + Dp(15), middle}, *status);
     }
     if (!pages.empty())
     {
-        const float turn = 3.14159265f * shown, c = std::cos(turn), s = std::sin(turn), size = Dp(12);
-        const ImVec2 at{max.x - Dp(20), pos.y + row * 0.5f};
-        auto point = [&](float x, float y) {
-            return ImVec2{at.x + (x * c - y * s) * size, at.y + (x * s + y * c) * size};
+        // Down while folded, up while open; after the name, or further left
+        // where there is room (in line with the others).
+        const float turn = 1.0f - 2.0f * shown;
+        const ImVec2 at{std::max(right - Dp(19), end + (status ? Dp(34) : Dp(17))), middle};
+        const auto chevron = [&](ImVec2 by, ImU32 color) {
+            const ImVec2 points[] = {{at.x - Dp(4) + by.x, at.y - Dp(2) * turn + by.y},
+                                     {at.x + by.x, at.y + Dp(2) * turn + by.y},
+                                     {at.x + Dp(4) + by.x, at.y - Dp(2) * turn + by.y}};
+            draw->AddPolyline(points, 3, color, 0, Dp(1.8f));
         };
-        const ImVec2 chevron[] = {point(-0.32f, -0.16f), point(0.0f, 0.16f), point(0.32f, -0.16f)};
-        draw->AddPolyline(chevron, 3, Col(Mix(color::dim, color::muted, std::max(hover, shown))), 0, Dp(1.8f));
+        PaintEdge(kOnAccent, [&](ImVec2 by) { chevron(by, Col(color::ink)); });
+        chevron({0, 0}, Col(color::text));
     }
 
-    // The pages, indented under the group's name; the panel groups them.
-    if (shown > 0.01f)
+    // The pages under the button, the one shown marked at its left.
+    if (shown > 0.01f && !pages.empty())
     {
-        draw->PushClipRect(pos, max, true);
-        const float first = pos.y + row + top;
+        const float top = pos.y + height;
+        draw->PushClipRect({pos.x, top}, {pos.x + width + Dp(8), top + below}, true);
         int n = 0;
         for (const NavPage& page : pages)
         {
-            ++n;
-            const float y = first + step * float(n - 1), middle = y + page_row * 0.5f;
-            ImGui::SetCursorScreenPos({pos.x, y});
+            const float y = top + NavPagesTop() + NavPageRow() * float(n++), line = y + NavPageRow() * 0.5f;
+            const ImVec2 row{width - Dp(16), NavPageRow()};
+            ImGui::SetCursorScreenPos({pos.x + Dp(16), y});
             ImGui::PushID(n);
             // The rows of a folding panel are for the mouse only.
-            if (open ? ClickArea("##page", {width, page_row}) : ImGui::InvisibleButton("##page", {width, page_row}))
-                clicked = n;
+            if (open ? ClickArea("##page", row) : ImGui::InvisibleButton("##page", row)) clicked = n;
             if (rows && open) rows[n] = LastNavTarget();
             const float over = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered() || page.selected, 12.0f);
-            const float active = Animate(ImGui::GetID("##active"), page.selected, 12.0f);
             ImGui::PopID();
-            const ImVec2 pill{pos.x + Dp(44), y + Dp(2)}, pill_max{max.x - Dp(8), y + page_row - Dp(2)};
-            if (over > 0.0f)
-            {
-                if (page.selected)
-                    FillGradient(draw, pill, pill_max, Col(Mix(color::field, color::accent, 0.26f), over * shown),
-                                 Col(color::field, 0.3f * over * shown), Dp(9), true);
-                else
-                    draw->AddRectFilled(pill, pill_max, Col(color::field, over * shown), Dp(9));
-            }
-            DrawIcon(draw, page.icon, {pos.x + Dp(62), middle}, Dp(15),
-                     Col(Mix(Mix(color::dim, color::muted, over), color::accent, active), shown));
-            DrawLabel(draw, fonts.body, {pos.x + Dp(80), middle - FontSize(fonts.body) * 0.5f},
-                      Col(Mix(Mix(color::muted, color::text, over), ImVec4{1, 1, 1, 1}, active), shown), page.label);
+            if (page.selected)
+                draw->AddRectFilled({pos.x + Dp(24), line - Dp(8)}, {pos.x + Dp(28), line + Dp(8)},
+                                    Col(color::accent, shown));
+            const ImU32 ink = Col(Mix(color::muted, color::text, over), shown);
+            DrawIcon(draw, page.icon, {pos.x + Dp(48), line}, Dp(15), ink);
+            const Caps caps = FitCaps(page.label, g_fonts.small_caps, Dp(0.6f), width - Dp(69));
+            DrawFitted(draw, caps, {pos.x + Dp(69), std::floor(line - caps.size * 0.49f)}, ink, {});
         }
         draw->PopClipRect();
     }
     ImGui::SetCursorScreenPos(pos);
-    ImGui::Dummy({width, height});
+    ImGui::Dummy({width, height + below});
     ImGui::PopID();
     return clicked;
 }
 
-bool PrimaryButton(const char* id, const char* label, ImVec2 size, bool enabled, Icon icon, bool glow)
+float ButtonWidth(const char* label, Icon icon, float height)
 {
-    ImGui::PushID(id);
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    ImGui::BeginDisabled(!enabled);
-    const bool pressed = ClickArea("##primary", size);
-    const bool hovered = ImGui::IsItemHovered();
-    const bool held = ImGui::IsItemActive();
-    ImGui::EndDisabled();
-    const float hover = Animate(ImGui::GetID("##hover"), hovered && enabled, 10.0f);
-    auto* draw = ImGui::GetWindowDrawList();
-    const float rounding = std::min(size.y * 0.5f, Dp(14));
-    const ImVec2 max = Add(pos, size);
-    if (glow && enabled)
-    {
-        const float pulse = 0.5f + 0.5f * std::sin(float(ImGui::GetTime()) * 2.2f);
-        for (int i = 0; i < 6; ++i)
-        {
-            const float grow = Dp(2.0f + 2.6f * float(i));
-            const float alpha = (0.085f - 0.012f * float(i)) * (0.55f + 0.30f * pulse + 0.45f * hover);
-            draw->AddRectFilled(Sub(pos, {grow, grow}), Add(max, {grow, grow}), Col(color::accent, alpha),
-                                rounding + grow);
-        }
-    }
-    if (enabled)
-    {
-        const float light = held ? -0.10f : 0.12f * hover;
-        const ImVec4 a = Mix(color::accent_hi, ImVec4{1, 1, 1, 1}, std::max(0.0f, light));
-        const ImVec4 b = Mix(color::accent, light < 0 ? color::accent_dark : ImVec4{1, 1, 1, 1}, std::fabs(light));
-        FillGradient(draw, pos, max, Col(a), Col(b), rounding, true);
-        draw->AddRect(pos, max, IM_COL32(255, 255, 255, 46), rounding, 0, Dp(1));
-    }
-    else
-    {
-        draw->AddRectFilled(pos, max, Col(color::field), rounding);
-        draw->AddRect(pos, max, Col(color::border), rounding, 0, Dp(1));
-    }
-    const auto& fonts = CurrentFonts();
-    ImFont* font = size.y >= Dp(52) ? fonts.button : fonts.label;
-    const ImVec2 text = TextSize(font, label);
-    const float icon_size = icon == Icon::None ? 0.0f : FontSize(font) * 0.82f;
-    const float gap = icon == Icon::None ? 0.0f : Dp(10);
-    const float left = pos.x + (size.x - (text.x + icon_size + gap)) * 0.5f;
-    const ImU32 ink = enabled ? Col(color::accent_ink) : Col(color::dim);
-    if (icon != Icon::None)
-        DrawIcon(draw, icon, {left + icon_size * 0.5f, pos.y + size.y * 0.5f}, icon_size, ink);
-    DrawLabel(draw, font, {left + icon_size + gap, pos.y + (size.y - text.y) * 0.5f}, ink, label);
-    ImGui::PopID();
-    return pressed && enabled;
+    const float mark = icon == Icon::None ? 0.0f : ButtonIcon(height) + (*label ? ButtonGap() : 0.0f);
+    return std::ceil(TrackedWidth(ButtonFont(height), texts::Upper(label).c_str(), ButtonTracking()) + mark
+                     + 2.0f * Lean(height) + Dp(20));
 }
 
-SplitPress SplitPrimaryButton(const char* id, const char* label, ImVec2 size, const SplitSegment& segment,
-                              bool enabled, Icon icon, bool glow)
+bool PrimaryButton(const char* id, const char* label, ImVec2 size, bool enabled, Icon icon, const ImVec4* fill)
 {
     ImGui::PushID(id);
-    SplitPress result;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    ImGui::BeginDisabled(!enabled);
-    result.button = ClickArea("##button", size) && enabled;
-    result.button_hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
-    const bool button_held = ImGui::IsItemActive();
-    ImGui::EndDisabled();
-    const float split = pos.x + size.x;
-    ImGui::SetCursorScreenPos({split, pos.y});
-    result.segment = ClickArea("##segment", {segment.width, size.y});
-    result.segment_hovered = ImGui::IsItemHovered();
-    const bool segment_held = ImGui::IsItemActive();
-    const float button_hover = Animate(ImGui::GetID("##button_hover"), result.button_hovered && enabled, 10.0f);
-    const float segment_hover = Animate(ImGui::GetID("##segment_hover"), result.segment_hovered || segment.open, 12.0f);
-
+    const Press press = ButtonArea("##primary", size, enabled);
     auto* draw = ImGui::GetWindowDrawList();
-    const float rounding = std::min(size.y * 0.5f, Dp(14));
-    const ImVec2 max{split + segment.width, pos.y + size.y};
-    if (glow && enabled)
-    {
-        const float pulse = 0.5f + 0.5f * std::sin(float(ImGui::GetTime()) * 2.2f);
-        for (int i = 0; i < 6; ++i)
-        {
-            const float grow = Dp(2.0f + 2.6f * float(i));
-            const float alpha = (0.085f - 0.012f * float(i)) * (0.55f + 0.30f * pulse + 0.45f * button_hover);
-            draw->AddRectFilled(Sub(pos, {grow, grow}), Add(max, {grow, grow}), Col(color::accent, alpha),
-                                rounding + grow);
-        }
-    }
-    // Hover lightens and a press darkens only the part under the pointer.
-    auto shade = [&](ImVec2 a, ImVec2 b, bool held, float hover, ImDrawFlags corners) {
-        if (held) draw->AddRectFilled(a, b, Col(color::accent_dark, 0.22f), rounding, corners);
-        else if (hover > 0.0f) draw->AddRectFilled(a, b, Col(ImVec4{1, 1, 1, 1}, 0.14f * hover), rounding, corners);
-    };
-    const ImVec2 split_top{split, pos.y};
-    const ImVec2 split_bottom{split, max.y};
-    if (enabled)
-    {
-        FillGradient(draw, pos, max, Col(color::accent_hi), Col(color::accent), rounding, true);
-        shade(pos, split_bottom, button_held, button_hover, ImDrawFlags_RoundCornersLeft);
-        shade(split_top, max, segment_held, segment_hover, ImDrawFlags_RoundCornersRight);
-        draw->AddRect(pos, max, IM_COL32(255, 255, 255, 46), rounding, 0, Dp(1));
-        draw->AddRectFilled({split - Dp(0.5f), pos.y + Dp(12)}, {split + Dp(0.5f), max.y - Dp(12)},
-                            Col(color::accent_dark, 0.45f));
-    }
-    else
-    {
-        draw->AddRectFilled(pos, max, Col(color::field), rounding);
-        draw->AddRectFilled(split_top, max, Col(Mix(color::field, color::border, 0.9f), segment_hover), rounding,
-                            ImDrawFlags_RoundCornersRight);
-        draw->AddRect(pos, max, Col(color::border), rounding, 0, Dp(1));
-        draw->AddRectFilled({split - Dp(0.5f), pos.y + Dp(12)}, {split + Dp(0.5f), max.y - Dp(12)}, Col(color::border));
-    }
-    if (segment.open)
-    {
-        const float inset = Dp(4);
-        draw->AddRect(Add(split_top, {inset, inset}), Sub(max, {inset, inset}),
-                      enabled ? IM_COL32(255, 255, 255, 170) : Col(color::accent, 0.8f), rounding - inset, 0, Dp(1.5f));
-    }
-
-    const auto& fonts = CurrentFonts();
-    ImFont* font = size.y >= Dp(52) ? fonts.button : fonts.label;
-    const ImVec2 text = TextSize(font, label);
-    const float icon_size = icon == Icon::None ? 0.0f : FontSize(font) * 0.82f;
-    const float gap = icon == Icon::None ? 0.0f : Dp(10);
-    const float left = pos.x + (size.x - (text.x + icon_size + gap)) * 0.5f;
-    const ImU32 ink = enabled ? Col(color::accent_ink) : Col(color::dim);
-    if (icon != Icon::None)
-        DrawIcon(draw, icon, {left + icon_size * 0.5f, pos.y + size.y * 0.5f}, icon_size, ink);
-    DrawLabel(draw, font, {left + icon_size + gap, pos.y + (size.y - text.y) * 0.5f}, ink, label);
-
-    const ImVec2 center{split + segment.width * 0.5f, pos.y + size.y * 0.5f};
-    const float segment_icon = Dp(22);
-    const ImU32 segment_ink = enabled ? ink : Col(Mix(color::muted, color::text, 0.6f + 0.4f * segment_hover));
-    DrawIcon(draw, segment.icon, center, segment_icon, segment_ink);
-    if (segment.marked)
-    {
-        // The dot sits in the corner beside the icon, outlined so it reads over the gear.
-        const ImVec2 dot{center.x + segment_icon * 0.52f, center.y - segment_icon * 0.52f};
-        draw->AddCircleFilled(dot, Dp(5), enabled ? Col(color::accent_hi) : Col(color::field));
-        draw->AddCircleFilled(dot, Dp(3.5f), enabled ? ink : Col(color::accent));
-    }
+    LeaningBox(draw, pos, Add(pos, size), Col(enabled ? Lit(fill ? *fill : color::accent, press) : color::raised),
+               ButtonShadow(size.y));
+    DrawButtonLabel(draw, pos, size, label, icon, Col(enabled ? color::text : color::muted),
+                    enabled ? kOnAccent : kShadowed);
     ImGui::PopID();
-    return result;
+    return press.pressed;
 }
 
 bool SecondaryButton(const char* id, const char* label, ImVec2 size, bool enabled, Icon icon)
 {
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    ImGui::BeginDisabled(!enabled);
-    const bool pressed = ClickArea("##secondary", size);
-    const bool hovered = ImGui::IsItemHovered();
-    const bool held = ImGui::IsItemActive();
-    ImGui::EndDisabled();
-    const float hover = Animate(ImGui::GetID("##hover"), hovered && enabled, 12.0f);
+    const Press press = ButtonArea("##secondary", size, enabled);
     auto* draw = ImGui::GetWindowDrawList();
-    const float rounding = std::min(size.y * 0.5f, Dp(10));
-    const ImVec2 max = Add(pos, size);
-    ImVec4 fill = Mix(color::field, Mix(color::field, color::border, 0.9f), hover);
-    if (held) fill = Mix(color::field, color::accent, 0.18f);
-    draw->AddRectFilled(pos, max, Col(fill, enabled ? 1.0f : 0.5f), rounding);
-    draw->AddRect(pos, max, Col(Mix(color::border, color::muted, 0.4f * hover)), rounding, 0, Dp(1));
-    const auto& fonts = CurrentFonts();
-    const ImVec2 text = TextSize(fonts.body, label);
-    const float icon_size = icon == Icon::None ? 0.0f : Dp(16);
-    const float gap = icon == Icon::None || !*label ? 0.0f : Dp(8);
-    const float left = pos.x + (size.x - (text.x + icon_size + gap)) * 0.5f;
-    const ImU32 ink = Col(enabled ? Mix(color::muted, color::text, 0.6f + 0.4f * hover) : color::dim);
-    if (icon != Icon::None) DrawIcon(draw, icon, {left + icon_size * 0.5f, pos.y + size.y * 0.5f}, icon_size, ink);
-    DrawLabel(draw, fonts.body, {left + icon_size + gap, pos.y + (size.y - text.y) * 0.5f}, ink, label);
+    const ImVec4 fill = press.held ? Mix(color::card, color::accent, 0.35f)
+                                   : Mix(color::card, color::raised, press.hover);
+    LeaningBox(draw, pos, Add(pos, size), Col(fill), ButtonShadow(size.y));
+    OutlineLeaning(draw, pos, Add(pos, size), Col(enabled ? color::text : color::border),
+                   Dp(size.y >= Dp(34) ? 2.0f : 1.5f));
+    DrawButtonLabel(draw, pos, size, label, icon, Col(enabled ? color::text : color::dim), kShadowed);
     ImGui::PopID();
-    return pressed && enabled;
+    return press.pressed;
 }
 
 bool GhostButton(const char* id, const char* label, ImVec2 size, bool enabled, Icon icon)
 {
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    ImGui::BeginDisabled(!enabled);
-    const bool pressed = ClickArea("##ghost", size);
-    const bool hovered = ImGui::IsItemHovered();
-    const bool held = ImGui::IsItemActive();
-    ImGui::EndDisabled();
-    const float hover = Animate(ImGui::GetID("##hover"), hovered && enabled, 12.0f);
+    const Press press = ButtonArea("##ghost", size, enabled);
     auto* draw = ImGui::GetWindowDrawList();
-    const float rounding = std::min(size.y * 0.5f, Dp(10));
-    if (hover > 0.0f || held)
-        draw->AddRectFilled(pos, Add(pos, size), Col(color::text, held ? 0.10f : 0.06f * hover), rounding);
-    const auto& fonts = CurrentFonts();
-    const ImVec2 text = TextSize(fonts.body, label);
-    const float icon_size = icon == Icon::None ? 0.0f : Dp(16);
-    const float gap = icon == Icon::None || !*label ? 0.0f : Dp(8);
-    const float left = pos.x + (size.x - (text.x + icon_size + gap)) * 0.5f;
-    const ImU32 ink = Col(enabled ? Mix(color::muted, color::text, 0.35f + 0.65f * hover) : color::dim);
-    if (icon != Icon::None) DrawIcon(draw, icon, {left + icon_size * 0.5f, pos.y + size.y * 0.5f}, icon_size, ink);
-    DrawLabel(draw, fonts.body, {left + icon_size + gap, pos.y + (size.y - text.y) * 0.5f}, ink, label);
+    if (press.hover > 0.0f || press.held)
+        FillLeaning(draw, pos, Add(pos, size), Col(color::raised, press.held ? 1.0f : 0.8f * press.hover));
+    DrawButtonLabel(draw, pos, size, label, icon,
+                    Col(enabled ? Mix(color::soft, color::text, press.hover) : color::dim),
+                    {});
     ImGui::PopID();
-    return pressed && enabled;
+    return press.pressed;
 }
 
 namespace
 {
-// The switch of Toggle and MenuToggle; `on` and `hover` are animated 0..1.
+ImVec2 Widened(const char* label, Icon icon, MinSize least)
+{
+    return {std::max(least.size.x, ButtonWidth(label, icon, least.size.y)), least.size.y};
+}
+} // namespace
+
+bool PrimaryButton(const char* id, const char* label, MinSize size, bool enabled, Icon icon)
+{
+    return PrimaryButton(id, label, Widened(label, icon, size), enabled, icon);
+}
+
+bool SecondaryButton(const char* id, const char* label, MinSize size, bool enabled, Icon icon)
+{
+    return SecondaryButton(id, label, Widened(label, icon, size), enabled, icon);
+}
+
+bool GhostButton(const char* id, const char* label, MinSize size, bool enabled, Icon icon)
+{
+    return GhostButton(id, label, Widened(label, icon, size), enabled, icon);
+}
+
+bool PlayButton(const char* id, const char* label, ImVec2 size, bool enabled)
+{
+    ImGui::PushID(id);
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const Press press = ButtonArea("##play", size, enabled);
+    auto* draw = ImGui::GetWindowDrawList();
+    const float lean = size.y * 0.242f, sign = size.y * 1.06f; // the play sign's box is about as wide as tall
+    const ImU32 fill = Col(enabled ? Lit(color::accent, press) : color::raised);
+    const ImU32 ink = Col(enabled ? color::text : color::muted);
+    const ImVec2 max = Add(pos, size), split{pos.x + sign + Dp(8), pos.y};
+    LeaningBox(draw, pos, {pos.x + sign, max.y}, fill, 6.0f, lean);
+    LeaningBox(draw, split, max, fill, 6.0f, lean);
+    const float middle = pos.y + size.y * 0.5f;
+    DrawIconEdged(draw, Icon::Play, {pos.x + sign * 0.5f, middle}, Dp(18), ink, enabled ? Edge{1.5f, 3.0f} : kShadowed);
+    const Edge edge = enabled ? Edge{2.0f, 4.0f} : Edge{0.0f, 3.0f};
+    const Caps caps = FitCaps(label, g_fonts.play, 0.0f, max.x - split.x - 2.0f * lean - Dp(8));
+    DrawFitted(draw, caps, {std::floor((split.x + max.x - caps.width) * 0.5f), std::floor(middle - caps.size * 0.49f)},
+               ink, edge);
+    ImGui::PopID();
+    return press.pressed;
+}
+
+namespace
+{
+// Toggle's switch: a leaning track and its block; `on` and `hover` are
+// animated 0..1.
 void DrawSwitch(ImDrawList* draw, ImVec2 pos, ImVec2 size, float on, float hover)
 {
-    const ImVec4 off_track = Mix(color::field, color::border, 0.6f + 0.4f * hover);
-    const ImVec4 on_track = Mix(color::accent, color::accent_hi, 0.25f * hover);
-    draw->AddRectFilled(pos, Add(pos, size), Col(Mix(off_track, on_track, on)), size.y * 0.5f);
-    const float radius = size.y * 0.5f - Dp(3.5f);
-    const ImVec2 knob{pos.x + size.y * 0.5f + on * (size.x - size.y), pos.y + size.y * 0.5f};
-    draw->AddCircleFilled({knob.x, knob.y + Dp(1)}, radius, IM_COL32(0, 0, 0, 70));
-    draw->AddCircleFilled(knob, radius, Col(Mix(color::muted, ImVec4{1, 1, 1, 1}, std::max(on, 0.4f * hover))));
+    // A little lower than its area, with the shadow in it.
+    const float height = size.y - Dp(4);
+    const ImVec2 min = pos, max{pos.x + size.x - Dp(2), pos.y + height};
+    LeaningBox(draw, min, max, Col(Mix(Mix(color::raised, color::border, hover),
+                                       Mix(color::accent, color::accent_hi, hover), on)),
+               3.0f);
+    const float inset = Dp(4), block = height * 0.86f, lean = Lean(height - 2.0f * inset);
+    const float left = min.x + Dp(6) + on * (max.x - min.x - Dp(12) - block - Dp(0.0f));
+    const ImVec2 a{left, min.y + inset}, b{left + block, max.y - inset};
+    FillLeaning(draw, {a.x - Dp(1.2f), a.y - Dp(1)}, {b.x + Dp(1.2f), b.y + Dp(1)}, Col(color::ink, on));
+    FillLeaning(draw, a, b, Col(Mix(Mix(color::muted, color::text, 0.5f * hover), color::text, on)), lean);
 }
 } // namespace
 
@@ -1164,9 +1338,9 @@ bool MenuAction(const char* id, const char* label, float width)
     const bool pressed = ClickArea("##row", size);
     const float hover = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered(), 14.0f);
     auto* draw = ImGui::GetWindowDrawList();
-    if (hover > 0.0f) draw->AddRectFilled(pos, Add(pos, size), Col(color::text, 0.06f * hover), Dp(7));
-    const ImU32 ink = Col(Mix(Mix(color::muted, color::text, 0.7f), color::text, hover));
-    DrawLabel(draw, fonts.label, {pos.x + Dp(12), pos.y + (size.y - FontSize(fonts.label)) * 0.5f}, ink, label);
+    if (hover > 0.0f) draw->AddRectFilled(pos, Add(pos, size), Col(color::raised, 0.8f * hover));
+    const ImU32 ink = Col(Mix(color::soft, color::text, hover));
+    DrawLabel(draw, fonts.body, {pos.x + Dp(12), pos.y + (size.y - FontSize(fonts.body)) * 0.5f}, ink, label);
     DrawChevron(draw, {pos.x + width - Dp(18), pos.y + size.y * 0.5f}, Dp(12), ink);
     ImGui::PopID();
     return pressed;
@@ -1190,85 +1364,82 @@ bool Segmented(const char* id, int* selected, std::initializer_list<const char*>
 
 bool Segmented(const char* id, int* selected, const std::vector<const char*>& items, float width)
 {
-    ImGui::PushID(id);
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const float height = Dp(38);
-    const int count = int(items.size());
-    const float segment = width / float(std::max(count, 1));
-    auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(pos, {pos.x + width, pos.y + height}, Col(color::field), Dp(11));
-    float* slide = ImGui::GetStateStorage()->GetFloatRef(ImGui::GetID("##slide"), float(*selected));
-    if (*selected >= 0)
-    {
-        *slide += (float(*selected) - *slide) * std::min(1.0f, ImGui::GetIO().DeltaTime * 16.0f);
-        const ImVec2 a{pos.x + *slide * segment + Dp(3), pos.y + Dp(3)};
-        const ImVec2 b{a.x + segment - Dp(6), pos.y + height - Dp(3)};
-        draw->AddRectFilled(a, b, Col(Mix(color::card, color::accent, 0.16f)), Dp(8));
-        draw->AddRect(a, b, Col(color::accent, 0.55f), Dp(8), 0, Dp(1));
-    }
-    bool changed = false;
-    int index = 0;
-    const auto& fonts = CurrentFonts();
-    for (const char* label : items)
-    {
-        ImGui::SetCursorScreenPos({pos.x + segment * float(index), pos.y});
-        ImGui::PushID(index);
-        if (ClickArea("##segment", {segment, height}) && *selected != index)
-        {
-            *selected = index;
-            changed = true;
-        }
-        const float hover = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered(), 12.0f);
-        const ImVec2 text = TextSize(fonts.body, label);
-        const ImVec4 ink = index == *selected ? color::text : Mix(color::muted, color::text, hover * 0.7f);
-        DrawLabel(draw, fonts.body, {pos.x + segment * float(index) + (segment - text.x) * 0.5f,
-                                    pos.y + (height - text.y) * 0.5f}, Col(ink), label);
-        ImGui::PopID();
-        ++index;
-    }
-    ImGui::SetCursorScreenPos(pos);
-    ImGui::Dummy({width, height});
-    ImGui::PopID();
-    return changed;
+    std::vector<SegmentItem> segments;
+    for (const char* label : items) segments.push_back({label, Icon::None, color::accent});
+    return SegmentedIcons(id, selected, segments, {width, Dp(36)});
 }
 
-bool SegmentedIcons(const char* id, int* selected, std::initializer_list<SegmentItem> items, ImVec2 size, bool glass,
-                    int* pressed)
+bool SegmentedIcons(const char* id, int* selected, const std::vector<SegmentItem>& items, ImVec2 size, int* pressed)
 {
     if (pressed) *pressed = -1;
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const int count = int(items.size());
-    const float segment = size.x / float(std::max(count, 1));
-    const float rounding = size.y * 0.5f;
-    auto* draw = ImGui::GetWindowDrawList();
-    const bool enabled = !(GImGui->CurrentItemFlags & ImGuiItemFlags_Disabled);
-    if (glass)
+    const float lean = Lean(size.y);
+    // The segments share their leaning sides. They are as wide as each other,
+    // or with icons as their labels need, with the same room around them.
+    const float icon_size = Dp(12), gap = Dp(11);
+    std::vector<float> starts(std::size_t(count) + 1, pos.x);
     {
-        draw->AddRectFilled(pos, Add(pos, size), Col(Mix(color::window, color::card, 0.55f), 0.88f), rounding);
-        draw->AddRect(pos, Add(pos, size), Col(color::border, 0.95f), rounding, 0, Dp(1));
+        const bool icons = std::any_of(items.begin(), items.end(),
+                                       [](const SegmentItem& item) { return item.icon != Icon::None; });
+        std::vector<float> widths(std::size_t(count), (size.x - lean) / float(std::max(count, 1)));
+        if (icons)
+        {
+            float taken = 0.0f;
+            for (int index = 0; index < count; ++index)
+            {
+                const SegmentItem& item = items[std::size_t(index)];
+                widths[std::size_t(index)] = TrackedWidth(g_fonts.caps, texts::Upper(item.label).c_str(),
+                                                          ButtonTracking())
+                                           + (item.icon == Icon::None ? 0.0f : icon_size + gap)
+                                           + (item.menu ? Dp(14) : 0.0f);
+                taken += widths[std::size_t(index)];
+            }
+            const float rest = size.x - lean - taken;
+            for (float& width : widths)
+                width = rest >= 0.0f ? width + rest / float(count) : width * (size.x - lean) / taken;
+        }
+        for (int index = 0; index < count; ++index)
+            starts[std::size_t(index) + 1] = starts[std::size_t(index)] + widths[std::size_t(index)];
     }
-    else draw->AddRectFilled(pos, Add(pos, size), Col(color::field), rounding);
+    const auto width_of = [&](int index) { return starts[std::size_t(index) + 1] - starts[std::size_t(index)]; };
+    auto* draw = ImGui::GetWindowDrawList();
+    LeaningBox(draw, pos, Add(pos, size), Col(color::raised), 4.0f, lean);
     float* slide = ImGui::GetStateStorage()->GetFloatRef(ImGui::GetID("##slide"), float(*selected));
-    const SegmentItem* items_begin = items.begin();
     if (*selected >= 0 && *selected < count)
     {
         *slide += (float(*selected) - *slide) * std::min(1.0f, ImGui::GetIO().DeltaTime * 16.0f);
-        // The indicator blends the tints while it slides.
+        // The chosen one's box blends the tints while it slides.
         const int from = std::clamp(int(std::floor(*slide)), 0, count - 1), to = std::min(from + 1, count - 1);
-        const ImVec4 tint = Mix(items_begin[from].tint, items_begin[to].tint, *slide - float(from));
-        const ImVec2 a{pos.x + *slide * segment + Dp(3), pos.y + Dp(3)};
-        const ImVec2 b{a.x + segment - Dp(6), pos.y + size.y - Dp(3)};
-        draw->AddRectFilled(a, b, Col(Mix(color::card, tint, 0.20f), enabled ? 1.0f : 0.6f), rounding - Dp(3));
-        draw->AddRect(a, b, Col(tint, enabled ? 0.65f : 0.3f), rounding - Dp(3), 0, Dp(1));
+        const ImVec4 tint = Mix(items[std::size_t(from)].tint, items[std::size_t(to)].tint, *slide - float(from));
+        const float part = *slide - float(from);
+        const float left = starts[std::size_t(from)] + width_of(from) * part;
+        const float width = width_of(from) + (width_of(to) - width_of(from)) * part;
+        FillLeaning(draw, {left, pos.y}, {left + width + lean, pos.y + size.y}, Col(tint), lean);
     }
-    bool changed = false;
-    const auto& fonts = CurrentFonts();
-    const float icon_size = Dp(15), gap = Dp(7);
+    // One size for all the labels: the one the longest needs.
+    Caps widest;
+    float room = 0.0f;
     for (int index = 0; index < count; ++index)
     {
-        const SegmentItem& item = items_begin[index];
-        ImGui::SetCursorScreenPos({pos.x + segment * float(index), pos.y});
+        const SegmentItem& item = items[std::size_t(index)];
+        const float taken = (item.icon == Icon::None ? 0.0f : icon_size + gap) + (item.menu ? Dp(14) : 0.0f);
+        const float free = width_of(index) - Dp(4) - taken;
+        Caps caps = FitCaps(item.label, g_fonts.caps, ButtonTracking(), free);
+        const float full = TrackedWidth(g_fonts.caps, caps.text.c_str(), ButtonTracking());
+        if (!widest.font || full - free > room)
+        {
+            room = full - free;
+            widest = std::move(caps);
+        }
+    }
+    bool changed = false;
+    for (int index = 0; index < count; ++index)
+    {
+        const SegmentItem& item = items[std::size_t(index)];
+        const float left = starts[std::size_t(index)], segment = width_of(index);
+        ImGui::SetCursorScreenPos({left + lean * 0.5f, pos.y});
         ImGui::PushID(index);
         if (ClickArea("##segment", {segment, size.y}))
         {
@@ -1279,27 +1450,61 @@ bool SegmentedIcons(const char* id, int* selected, std::initializer_list<Segment
                 changed = true;
             }
         }
-        const float hover = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered() && enabled, 12.0f);
-        const bool active = index == *selected;
-        const ImVec2 text = TextSize(fonts.body, item.label);
-        const float chevron = item.menu ? Dp(14) : 0.0f;
-        const float left = pos.x + segment * float(index) + (segment - (icon_size + gap + text.x + chevron)) * 0.5f;
-        const float middle = pos.y + size.y * 0.5f;
-        const ImVec4 ink = active ? color::text : Mix(color::muted, color::text, hover * 0.7f);
-        DrawIcon(draw, item.icon, {left + icon_size * 0.5f, middle}, icon_size,
-                 Col(active ? item.tint : Mix(color::dim, color::muted, 0.5f + 0.5f * hover), enabled ? 1.0f : 0.6f));
-        DrawLabel(draw, fonts.body, {left + icon_size + gap, middle - text.y * 0.5f}, Col(ink, enabled ? 1.0f : 0.6f),
-                  item.label);
-        if (item.menu)
-            DrawChevronDown(draw, {left + icon_size + gap + text.x + Dp(9), middle + Dp(1)}, Dp(10),
-                            Col(active ? Mix(item.tint, color::text, 0.3f) : color::muted, enabled ? 1.0f : 0.6f));
+        const float hover = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered(), 12.0f);
         ImGui::PopID();
+        const bool active = index == *selected;
+        Caps caps = widest;
+        caps.text = texts::Upper(item.label);
+        caps.width = TrackedWidth(caps.font, caps.text.c_str(), caps.tracking, caps.size);
+        const float mark = item.icon == Icon::None ? 0.0f : icon_size + gap, chevron = item.menu ? Dp(14) : 0.0f;
+        const float middle = pos.y + size.y * 0.5f;
+        float x = std::floor(left + (segment + lean - (mark + caps.width + chevron)) * 0.5f);
+        const ImU32 ink = Col(active ? color::text : Mix(color::muted, color::text, hover));
+        const Edge edge = active ? kOnAccent : Edge{};
+        if (item.icon != Icon::None) DrawIconEdged(draw, item.icon, {x + icon_size * 0.5f, middle}, icon_size, ink,
+                                                   edge);
+        x += mark;
+        DrawFitted(draw, caps, {x, std::floor(middle - caps.size * 0.49f)}, ink, edge);
+        if (item.menu) DrawChevronDown(draw, {x + caps.width + Dp(9), middle + Dp(1)}, Dp(10), ink);
     }
     ImGui::SetCursorScreenPos(pos);
     ImGui::Dummy(size);
     ImGui::PopID();
     return changed;
 }
+
+bool BeginCombo(const char* id, const char* preview, ImGuiComboFlags flags)
+{
+    auto* draw = ImGui::GetWindowDrawList();
+    const ImVec2 min = ImGui::GetCursorScreenPos();
+    const ImVec2 max{min.x + ImGui::CalcItemWidth(), min.y + ImGui::GetFrameHeight()};
+    const bool open = ImGui::BeginCombo(id, preview, flags);
+    // Over ImGui's own arrow button: the same field, a line and a triangle.
+    const float cell = max.x - Dp(34), line = std::max(1.0f, Dp(1)), middle = (min.y + max.y) * 0.5f;
+    const bool hovered = ImGui::IsMouseHoveringRect(min, max, false) && !open;
+    const ImVec4 fill = ImGui::GetStyleColorVec4(hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
+    draw->AddRectFilled({cell, min.y + line}, {max.x - line, max.y - line}, Col(fill));
+    draw->AddRectFilled({cell, min.y}, {cell + line, max.y}, Col(color::border));
+    const float x = (cell + line + max.x) * 0.5f;
+    draw->AddTriangleFilled({x - Dp(5.5f), middle - Dp(3)}, {x + Dp(5.5f), middle - Dp(3)}, {x, middle + Dp(3.5f)},
+                            Col(color::text));
+    return open;
+}
+
+namespace
+{
+// A slider's block: white, leaning, with a black outline and shadow; taller
+// under the pointer, in the accent while it is moved.
+void DrawKnob(ImDrawList* draw, ImVec2 center, bool active, float lift)
+{
+    const ImVec2 half{Dp(6.5f), Dp(8.0f + 1.0f * lift)};
+    const ImVec2 min = Sub(center, half), max = Add(center, half);
+    const float edge = Dp(1.2f);
+    FillLeaning(draw, Add(min, Dp(2, 2)), Add(max, Dp(2, 2)), Col(color::ink));
+    FillLeaning(draw, {min.x - edge, min.y - edge}, {max.x + edge, max.y + edge}, Col(color::ink));
+    FillLeaning(draw, min, max, Col(active ? color::accent_hi : color::text));
+}
+} // namespace
 
 bool PercentSlider(const char* id, int* value, float width, const char* zero_label, int minimum, int maximum)
 {
@@ -1332,14 +1537,9 @@ bool PercentSlider(const char* id, int* value, float width, const char* zero_lab
     const float x = left + (right - left)
         * std::clamp(float(*value - minimum) / float(std::max(1, maximum - minimum)), 0.0f, 1.0f);
     const float y = pos.y + height * 0.5f, half = Dp(2);
-    draw->AddRectFilled({left, y - half}, {right, y + half}, Col(color::text, 0.12f * alpha), half);
-    if (x > left + 0.5f)
-        FillGradient(draw, {left, y - half}, {x, y + half}, Col(Mix(color::accent_dark, color::accent, 0.6f), alpha),
-                     Col(color::accent, alpha), half, true);
-    const float radius = knob * 0.5f * (1.0f + 0.12f * lift);
-    if (lift > 0.01f) draw->AddCircleFilled({x, y}, radius + Dp(5), Col(color::accent, 0.16f * lift * alpha));
-    draw->AddCircleFilled({x, y + Dp(1)}, radius, Col(ImVec4{0, 0, 0, 1}, 0.35f * alpha));
-    draw->AddCircleFilled({x, y}, radius, Col(active ? color::accent_hi : color::text, alpha));
+    draw->AddRectFilled({left, y - half}, {right, y + half}, Col(color::raised));
+    if (x > left + 0.5f) draw->AddRectFilled({left, y - half}, {x, y + half}, Col(color::accent));
+    DrawKnob(draw, {x, y}, active, lift);
 
     const std::string text = *value == 0 && zero_label ? zero_label : std::to_string(*value) + "%";
     const ImVec2 size = TextSize(fonts.body, text.c_str());
@@ -1374,9 +1574,10 @@ bool StepSlider(const char* id, int* value, int minimum, int maximum, float widt
         const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered() && enabled, 14.0f);
         ImGui::EndDisabled();
         const ImVec2 center{x + button * 0.5f, pos.y + height * 0.5f};
-        draw->AddCircleFilled(center, button * 0.42f, Col(Mix(color::field, color::card_hover, hover), alpha));
-        draw->AddCircle(center, button * 0.42f, Col(color::border, (enabled ? 1.0f : 0.5f) * alpha), 0, Dp(1));
-        const ImU32 ink = Col(enabled ? Mix(color::muted, color::text, 0.4f + 0.6f * hover) : color::dim, alpha);
+        const float half_height = button * 0.36f;
+        LeaningBox(draw, {x, center.y - half_height}, {x + button, center.y + half_height},
+                   Col(Mix(color::raised, color::border, hover)), 2.0f);
+        const ImU32 ink = Col(enabled ? Mix(color::soft, color::text, hover) : color::dim, alpha);
         const float arm = button * 0.16f;
         draw->AddLine({center.x - arm, center.y}, {center.x + arm, center.y}, ink, Dp(1.8f));
         if (direction > 0) draw->AddLine({center.x, center.y - arm}, {center.x, center.y + arm}, ink, Dp(1.8f));
@@ -1408,18 +1609,15 @@ bool StepSlider(const char* id, int* value, int minimum, int maximum, float widt
     const float x = left + (right - left) * std::clamp(float(shown - minimum) / float(std::max(1, maximum - minimum)),
                                                        0.0f, 1.0f);
     const float y = pos.y + height * 0.5f, half = Dp(2);
-    draw->AddRectFilled({left, y - half}, {right, y + half}, Col(color::text, 0.12f * alpha), half);
+    draw->AddRectFilled({left, y - half}, {right, y + half}, Col(color::raised));
     // A tick per value when there are few, so steps can be counted.
     if (maximum - minimum <= 24)
         for (int v = minimum; v <= maximum; ++v)
         {
             const float tx = left + (right - left) * float(v - minimum) / float(std::max(1, maximum - minimum));
-            draw->AddCircleFilled({tx, y}, Dp(1.6f), Col(color::text, 0.22f * alpha));
+            draw->AddRectFilled({tx - Dp(0.75f), y - Dp(4)}, {tx + Dp(0.75f), y + Dp(4)}, Col(color::border));
         }
-    const float radius = knob * 0.5f * (1.0f + 0.12f * lift);
-    if (lift > 0.01f) draw->AddCircleFilled({x, y}, radius + Dp(5), Col(color::accent, 0.16f * lift * alpha));
-    draw->AddCircleFilled({x, y + Dp(1)}, radius, Col(ImVec4{0, 0, 0, 1}, 0.35f * alpha));
-    draw->AddCircleFilled({x, y}, radius, Col(active ? color::accent_hi : color::text, alpha));
+    DrawKnob(draw, {x, y}, active, lift);
 
     step("##more", left_edge + track_width + Dp(8), 1);
     const ImVec2 size = TextSize(fonts.body, label);
@@ -1441,13 +1639,13 @@ void Chip(const char* text, const ImVec4& tint, Icon icon)
     const ImVec2 label = TextSize(fonts.caption, text);
     const float icon_size = icon == Icon::None ? 0.0f : Dp(13);
     const float gap = icon == Icon::None ? 0.0f : Dp(6);
-    const ImVec2 size{label.x + icon_size + gap + Dp(20), Dp(26)};
+    const ImVec2 size{label.x + icon_size + gap + Dp(26), Dp(26)};
     auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(pos, Add(pos, size), Col(tint, 0.14f), size.y * 0.5f);
-    draw->AddRect(pos, Add(pos, size), Col(tint, 0.35f), size.y * 0.5f, 0, Dp(1));
+    FillLeaning(draw, pos, Add(pos, size), Col(Mix(color::field, tint, 0.18f)));
     if (icon != Icon::None)
-        DrawIcon(draw, icon, {pos.x + Dp(10) + icon_size * 0.5f, pos.y + size.y * 0.5f}, icon_size, Col(tint));
-    DrawLabel(draw, fonts.caption, {pos.x + Dp(10) + icon_size + gap, pos.y + (size.y - label.y) * 0.5f}, Col(tint), text);
+        DrawIcon(draw, icon, {pos.x + Dp(13) + icon_size * 0.5f, pos.y + size.y * 0.5f}, icon_size, Col(tint));
+    DrawLabel(draw, fonts.caption, {pos.x + Dp(13) + icon_size + gap, pos.y + (size.y - label.y) * 0.5f}, Col(tint),
+              text);
     ImGui::Dummy(size);
 }
 
@@ -1460,13 +1658,13 @@ void BatteryIcon(int percent)
     const ImVec4 tint = percent > 50 ? color::success : percent >= 20 ? color::warning : color::danger;
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec2 top{pos.x, pos.y + Dp(6)};
-    draw->AddRect(top, Add(top, body), Col(color::muted), Dp(3), 0, Dp(1.5f));
+    draw->AddRect(top, Add(top, body), Col(color::muted), 0, 0, Dp(1.5f));
     draw->AddRectFilled({top.x + body.x, top.y + Dp(4)}, {top.x + body.x + Dp(3), top.y + body.y - Dp(4)},
-                        Col(color::muted), Dp(1));
+                        Col(color::muted));
     const float inner = (body.x - Dp(4)) * float(percent) / 100.0f;
     if (inner > 0.5f)
         draw->AddRectFilled({top.x + Dp(2), top.y + Dp(2)}, {top.x + Dp(2) + inner, top.y + body.y - Dp(2)},
-                            Col(tint), Dp(1.5f));
+                            Col(tint));
     const std::string text = std::to_string(percent) + "%";
     const ImVec2 label = TextSize(fonts.caption, text.c_str());
     DrawLabel(draw, fonts.caption, {top.x + body.x + Dp(9), pos.y + (Dp(25) - label.y) * 0.5f}, Col(color::text),
@@ -1481,9 +1679,8 @@ void KeyCap(const char* key)
     const ImVec2 label = TextSize(fonts.caption, key);
     const ImVec2 size{std::max(Dp(30), label.x + Dp(18)), Dp(28)};
     auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled({pos.x, pos.y + Dp(2)}, Add(pos, {size.x, size.y + Dp(2)}), Col(color::window), Dp(7));
-    draw->AddRectFilled(pos, Add(pos, size), Col(Mix(color::field, color::border, 0.5f)), Dp(7));
-    draw->AddRect(pos, Add(pos, size), Col(color::border), Dp(7), 0, Dp(1));
+    draw->AddRectFilled(Add(pos, Dp(2, 2)), Add(pos, {size.x + Dp(2), size.y + Dp(2)}), Col(color::ink));
+    draw->AddRectFilled(pos, Add(pos, size), Col(color::raised));
     DrawLabel(draw, fonts.caption, {pos.x + (size.x - label.x) * 0.5f, pos.y + (size.y - label.y) * 0.5f},
              Col(color::text), key);
     ImGui::Dummy({size.x, size.y + Dp(2)});
@@ -1499,12 +1696,12 @@ bool KeyCapButton(const char* id, const char* key, bool waiting)
     const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 12.0f);
     const float pulse = waiting ? 0.5f + 0.5f * std::sin(float(ImGui::GetTime()) * 6.0f) : 0.0f;
     auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled({pos.x, pos.y + Dp(2)}, Add(pos, {size.x, size.y + Dp(2)}), Col(color::window), Dp(7));
+    draw->AddRectFilled(Add(pos, Dp(2, 2)), Add(pos, {size.x + Dp(2), size.y + Dp(2)}), Col(color::ink));
     draw->AddRectFilled(pos, Add(pos, size),
-                        Col(Mix(Mix(color::field, color::border, 0.5f + 0.3f * hover), color::accent_dark, pulse)), Dp(7));
-    draw->AddRect(pos, Add(pos, size), Col(waiting ? Mix(color::border, color::accent, 0.4f + 0.6f * pulse)
-                                                   : Mix(color::border, color::accent, 0.6f * hover)),
-                  Dp(7), 0, Dp(waiting ? 1.5f : 1.0f));
+                        Col(Mix(Mix(color::raised, color::border, hover), color::accent_dark, pulse)));
+    if (waiting || hover > 0.0f)
+        draw->AddRect(pos, Add(pos, size), Col(color::accent, waiting ? 0.4f + 0.6f * pulse : hover), 0, 0,
+                      Dp(waiting ? 1.5f : 1.0f));
     DrawLabel(draw, fonts.caption, {pos.x + (size.x - label.x) * 0.5f, pos.y + (size.y - label.y) * 0.5f},
               Col(waiting ? color::accent : color::text), key);
     return pressed;
@@ -1579,98 +1776,88 @@ bool DiscordButton(const char* id, const char* label, ImVec2 size, bool hero)
 {
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const bool pressed = ClickArea("##discord", size);
-    const bool held = ImGui::IsItemActive();
-    const float hover = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered(), 12.0f);
+    const Press press = ButtonArea("##discord", size, true);
     if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     auto* draw = ImGui::GetWindowDrawList();
-    const float rounding = hero ? size.y * 0.5f : std::min(size.y * 0.5f, Dp(10));
-    const ImVec2 max = Add(pos, size);
-    const ImVec4 white{1, 1, 1, 1};
-    const ImVec4 fill = held ? Mix(color::discord, color::window, 0.15f) : Mix(color::discord, white, 0.10f * hover);
-    // A soft glow, as the Play button's: while hovered, and always (stronger
-    // under the pointer) for the hero.
-    const float glow = hero ? 0.55f + 0.45f * hover : hover;
-    if (glow > 0.0f)
-        for (int i = 0; i < 4; ++i)
-        {
-            const float grow = Dp(1.5f + 3.0f * float(i));
-            draw->AddRectFilled({pos.x - grow, pos.y - grow}, {max.x + grow, max.y + grow},
-                                Col(color::discord, (0.11f - 0.025f * float(i)) * glow), rounding + grow);
-        }
-    FillGradient(draw, pos, max, Col(Mix(fill, white, hero ? 0.16f : 0.06f)), Col(fill), rounding, false);
-    const auto& fonts = CurrentFonts();
-    ImFont* font = hero ? fonts.heading : fonts.body;
-    const ImVec2 text = TextSize(font, label);
-    const float mark = hero ? Dp(26) : Dp(20), gap = hero ? Dp(12) : Dp(10);
-    const float left = pos.x + (size.x - (text.x + mark + gap)) * 0.5f;
-    DrawDiscordMark(draw, {left + mark * 0.5f, pos.y + size.y * 0.5f}, mark, IM_COL32_WHITE);
-    const ImVec2 at{left + mark + gap, pos.y + (size.y - text.y) * 0.5f};
-    if (hero)
-    {
-        // Bold: the only font is a medium weight, so the label is drawn twice
-        // a little apart, over a soft shadow.
-        DrawLabel(draw, font, {at.x, at.y + Dp(1.5f)}, Col(color::window, 0.35f), label);
-        DrawLabel(draw, font, at, IM_COL32_WHITE, label);
-        DrawLabel(draw, font, {at.x + Dp(0.7f), at.y}, IM_COL32_WHITE, label);
-    }
-    else
-        DrawLabel(draw, font, at, IM_COL32_WHITE, label);
+    LeaningBox(draw, pos, Add(pos, size), Col(Lit(color::discord, press)), hero ? 5.0f : ButtonShadow(size.y));
+    const float mark = hero ? Dp(26) : std::min(Dp(20), size.y * 0.6f), gap = hero ? Dp(12) : Dp(9);
+    const float room = std::max(Dp(8), size.x - 2.0f * Lean(size.y) - Dp(8) - mark - gap);
+    const Caps caps = FitCaps(label, hero ? g_fonts.section : ButtonFont(size.y), ButtonTracking(), room);
+    const float left = std::floor(pos.x + (size.x - (caps.width + mark + gap)) * 0.5f), middle = pos.y + size.y * 0.5f;
+    PaintEdge(kShadowed, [&](ImVec2 by) {
+        DrawDiscordMark(draw, {left + mark * 0.5f + by.x, middle + by.y}, mark, Col(color::ink));
+    });
+    DrawDiscordMark(draw, {left + mark * 0.5f, middle}, mark, Col(color::text));
+    DrawFitted(draw, caps, {left + mark + gap, std::floor(middle - caps.size * 0.49f)}, Col(color::text), kOnAccent);
     ImGui::PopID();
-    return pressed;
+    return press.pressed;
 }
 
-void BeginCard(const char* id, const char* title, const char* subtitle, Icon icon, float width)
+namespace
 {
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, color::card);
-    ImGui::PushStyleColor(ImGuiCol_Border, color::border);
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, Dp(16));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(22, 20));
+// A card: the title's band (its height, 0 without a title) and what is under
+// it, the top right corner cut off. Drawn behind the card's contents, in its
+// window's place of the frame before (a card is as tall as its contents).
+void DrawCard(float band)
+{
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    const ImVec2 min = window->Pos, max = Add(window->Pos, window->Size);
+    const float cut = Dp(22);
+    ImDrawList* draw = window->DrawList;
+    const ImRect clip = window->ParentWindow ? window->ParentWindow->ClipRect : ImRect(min, max);
+    draw->PushClipRect(clip.Min, clip.Max, false);
+    if (band > 0.0f)
+    {
+        FillCut(draw, min, {max.x, std::min(max.y, min.y + band)}, Col(color::card_head), cut);
+        if (max.y > min.y + band) draw->AddRectFilled({min.x, min.y + band}, max, Col(color::card));
+    }
+    else FillCut(draw, min, max, Col(color::card), cut);
+    draw->PopClipRect();
+}
+} // namespace
+
+void BeginCard(const char* id, const char* title, const char* subtitle, Icon icon, float width, const ImVec4& tint)
+{
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(22, 22));
     // Flattened: the keyboard and gamepads move from card to card as on one
     // page, rather than entering each card with A and leaving it with B.
-    ImGui::BeginChild(id, {width, 0}, ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY
-        | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar);
-    const auto& fonts = CurrentFonts();
-    if (title)
+    ImGui::BeginChild(id, {width, 0}, ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding
+        | ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar);
+    if (!title)
     {
-        const ImVec2 pos = ImGui::GetCursorScreenPos();
-        const float box = icon != Icon::None ? Dp(34) : 0.0f;
-        const float indent = icon != Icon::None ? box + Dp(14) : 0.0f;
-        // The icon and the title (with its subtitle) are centred on each
-        // other, whichever is taller.
-        float block = FontSize(fonts.heading);
-        if (subtitle)
-        {
-            const float wrap = ImGui::GetContentRegionAvail().x - indent;
-            block += ImGui::GetStyle().ItemSpacing.y - Dp(6)
-                + fonts.caption->CalcTextSizeA(FontSize(fonts.caption), FLT_MAX, wrap, subtitle).y;
-        }
-        if (icon != Icon::None)
-        {
-            auto* draw = ImGui::GetWindowDrawList();
-            const ImVec2 at{pos.x, pos.y + std::max(0.0f, (block - box) * 0.5f)};
-            draw->AddRectFilled(at, {at.x + box, at.y + box}, Col(color::accent, 0.12f), Dp(10));
-            DrawIcon(draw, icon, {at.x + box * 0.5f, at.y + box * 0.5f}, Dp(18), Col(color::accent));
-        }
-        ImGui::SetCursorScreenPos({pos.x + indent, pos.y + std::max(0.0f, (box - block) * 0.5f)});
-        ImGui::BeginGroup();
-        TextColored(fonts.heading, color::text, title);
-        if (subtitle)
-        {
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Dp(6));
-            TextWrappedColored(fonts.caption, color::muted, subtitle);
-        }
-        ImGui::EndGroup();
-        ImGui::SetCursorScreenPos({pos.x, std::max(ImGui::GetCursorScreenPos().y, pos.y + box + ImGui::GetStyle().ItemSpacing.y)});
-        ImGui::Dummy({0, Dp(6)});
+        DrawCard(0.0f);
+        return;
     }
+    const auto& fonts = CurrentFonts();
+    auto* draw = ImGui::GetWindowDrawList();
+    const ImVec2 pos = ImGui::GetCursorScreenPos(), corner = ImGui::GetWindowPos();
+    // The icon's tile, and beside it the title with its subtitle under it
+    // (alone, the title is centred on the tile).
+    const float tile = Dp(38), inset = Dp(15);
+    const float text_x = pos.x + (icon != Icon::None ? Dp(54) : 0.0f);
+    const float wrap = ImGui::GetContentRegionAvail().x - (text_x - pos.x) - Dp(8);
+    const float caption = FontSize(fonts.caption), section = FontSize(fonts.section);
+    const float lines = subtitle ? fonts.caption->CalcTextSizeA(caption, FLT_MAX, wrap, subtitle).y : 0.0f;
+    const float band = std::max(inset * 2.0f + tile, subtitle ? Dp(39) + lines + Dp(15) : 0.0f);
+    DrawCard(band);
+    if (icon != Icon::None)
+    {
+        const ImVec2 size{Dp(40), tile};
+        DrawIconTile(draw, {pos.x + size.x * 0.5f, corner.y + inset + size.y * 0.5f}, size, icon, Dp(16), tint);
+    }
+    const Caps caps = FitCaps(title, fonts.section, Dp(1), wrap);
+    const float title_y = corner.y + (subtitle ? Dp(15) : std::floor(band * 0.5f - section * 0.49f));
+    DrawFitted(draw, caps, {text_x, title_y}, Col(color::text), kShadowed);
+    if (subtitle)
+        draw->AddText(fonts.caption, caption, {text_x, corner.y + Dp(39)}, Col(color::soft), subtitle, nullptr, wrap);
+    // The contents begin under the band.
+    ImGui::SetCursorScreenPos({pos.x, corner.y + band + Dp(22)});
 }
 
 void EndCard()
 {
     ImGui::EndChild();
-    ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar();
     ImGui::Dummy({0, Dp(8)});
 }
 
@@ -1691,6 +1878,8 @@ bool BeginRows(const char* id)
     const float available = ImGui::GetContentRegionAvail().x;
     const float control = std::clamp(available * 0.46f, Dp(220), Dp(380));
     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, Dp(0, 9));
+    // The first row's text where the card's contents begin.
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Dp(9));
     if (!ImGui::BeginTable(id, 2, ImGuiTableFlags_None))
     {
         ImGui::PopStyleVar();
@@ -1713,7 +1902,7 @@ void Row(const char* label, const char* description)
     TextColored(fonts.label, color::text, label);
     if (description)
     {
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Dp(6));
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Dp(5));
         ImGui::PushFont(fonts.caption);
         ImGui::PushStyleColor(ImGuiCol_Text, color::muted);
         ImGui::TextWrapped("%s", description);
@@ -1748,11 +1937,9 @@ void EndSubRows()
     const float left = table->WorkRect.Min.x;
     const ImVec2 min{left, g_sub_rows.top + Dp(3)};
     const ImVec2 max{std::min(table->WorkRect.Max.x + Dp(12), clip.Max.x - 1.0f), table->RowPosY2 - Dp(3)};
-    draw->AddRectFilled(min, max, Col(color::field), Dp(12));
-    draw->AddRect(min, max, Col(color::border, 0.7f), Dp(12));
+    draw->AddRectFilled(min, max, Col(color::field));
     const float rail = std::max(left - Dp(9), clip.Min.x + 1.0f);
-    draw->AddRectFilled({rail, g_sub_rows.parent_top + Dp(10)}, {rail + Dp(3), max.y}, Col(color::accent, 0.9f),
-                        Dp(1.5f));
+    draw->AddRectFilled({rail, g_sub_rows.parent_top + Dp(10)}, {rail + Dp(3), max.y}, Col(color::accent));
     draw->PopClipRect();
     table->DrawSplitter->SetCurrentChannel(draw, channel);
     g_sub_rows = {};
@@ -1762,42 +1949,94 @@ void EndRows()
 {
     ImGui::EndTable();
     ImGui::PopStyleVar();
+    // What follows, and the card's end, nearer to the last row's text.
+    auto& layout = ImGui::GetCurrentWindow()->DC;
+    layout.CursorPos.y -= Dp(7);
+    layout.CursorMaxPos.y -= Dp(7);
 }
 
-void PageHeader(const char* title, const char* description)
+void SectionTitle(const char* title, const ImVec4& color, float width)
+{
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const Caps caps = FitCaps(title, g_fonts.section, Dp(1),
+                              width > 0.0f ? width : ImGui::GetContentRegionAvail().x - Dp(2));
+    DrawFitted(ImGui::GetWindowDrawList(), caps, pos, Col(color), kShadowed);
+    ImGui::Dummy({caps.width, FontSize(g_fonts.section)});
+}
+
+namespace
+{
+// A page's title and what it is under it, from `indent` right of the cursor
+// to `reserve` clear of the right edge; the cursor ends under them.
+void DrawPageTitle(const char* title, const char* description, float indent, float reserve)
 {
     const auto& fonts = CurrentFonts();
-    TextColored(fonts.title, color::text, title);
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Dp(4));
-    TextWrappedColored(fonts.body, color::muted, description);
-    ImGui::Dummy({0, Dp(8)});
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x - indent - reserve;
+    const Caps caps = FitCaps(title, fonts.page, 0.0f, width);
+    const float line = FontSize(fonts.page);
+    auto* draw = ImGui::GetWindowDrawList();
+    DrawFitted(draw, caps, {pos.x + indent, pos.y + (line - caps.size) * 0.5f}, Col(color::text), {0.0f, 3.0f});
+    const float text_y = pos.y + line + Dp(5.5f), body = FontSize(fonts.body);
+    draw->AddText(fonts.body, body, {pos.x + indent, text_y}, Col(color::soft), description, nullptr, width);
+    const float text = fonts.body->CalcTextSizeA(body, FLT_MAX, width, description).y;
+
+    // With the spacing after it: the cards begin 21 dp under the text.
+    ImGui::Dummy({0, text_y + text - pos.y + Dp(21) - ImGui::GetStyle().ItemSpacing.y});
+}
+} // namespace
+
+void PageHeader(const char* title, const char* description, float reserve)
+{
+    // Two leaning bars before the title: the accent's, and a thin white one.
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    auto* draw = ImGui::GetWindowDrawList();
+    const float top = pos.y + Dp(5), bottom = top + Dp(32), lean = Dp(6.5f);
+    FillLeaning(draw, {pos.x, top}, {pos.x + Dp(20), bottom}, Col(color::accent), lean);
+    FillLeaning(draw, {pos.x + Dp(24), top}, {pos.x + Dp(36), bottom}, Col(color::text), lean);
+    DrawPageTitle(title, description, Dp(44), reserve);
+}
+
+bool EditorPageHeader(const char* id, const char* title, const char* description, const char* tooltip)
+{
+    ImGui::PushID(id);
+    const ImVec2 pos = ImGui::GetCursorScreenPos(), size = Dp(48, 38);
+    ImGui::SetCursorScreenPos({pos.x, pos.y + Dp(2)});
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const Press press = ButtonArea("##back", size, true);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tooltip);
+    auto* draw = ImGui::GetWindowDrawList();
+    LeaningBox(draw, at, Add(at, size), Col(Lit(color::accent, press)), 4.0f);
+    DrawIconEdged(draw, Icon::Back, {at.x + size.x * 0.5f, at.y + size.y * 0.5f}, Dp(17), Col(color::text), kOnAccent);
+    ImGui::SetCursorScreenPos(pos);
+    DrawPageTitle(title, description, size.x + Dp(16), 0.0f);
+    ImGui::PopID();
+    return press.pressed;
 }
 
 bool PageHeader(const char* title, const char* description, const char* label, const char* about, const char* id,
                 bool* value)
 {
     const auto& fonts = CurrentFonts();
-    const ImVec2 start = ImGui::GetCursorPos();
+    const ImVec2 start = ImGui::GetCursorScreenPos();
     const float right = start.x + ImGui::GetContentRegionAvail().x;
-    TextColored(fonts.title, color::text, title);
-    const float below = ImGui::GetCursorPosY();
     // The switch, centred on the title's line, and its label left of it.
     const ImVec2 size = Dp(48, 28);
-    ImGui::SetCursorPos({right - size.x, start.y + (FontSize(fonts.title) - size.y) * 0.5f});
-    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const ImVec2 text = TextSize(fonts.label, label);
+    PageHeader(title, description, size.x + Dp(12) + text.x + Dp(16));
+    const ImVec2 below = ImGui::GetCursorScreenPos();
+    const ImVec2 at{right - size.x, start.y + Dp(8)};
+    ImGui::SetCursorScreenPos(at);
     const bool switched = Toggle(id, value);
     const bool hovered = ImGui::IsItemHovered();
-    const ImVec2 text = TextSize(fonts.label, label);
-    const ImVec2 label_at{at.x - Dp(12) - text.x, at.y + (size.y - text.y) * 0.5f};
-    DrawLabel(ImGui::GetWindowDrawList(), fonts.label, label_at, Col(Mix(color::muted, color::text, 0.7f)), label);
+    const ImVec2 label_at{at.x - Dp(12) - text.x, at.y + (size.y - Dp(4) - text.y) * 0.5f};
+    DrawLabel(ImGui::GetWindowDrawList(), fonts.label, label_at, Col(color::text), label);
     if (about && (hovered || ImGui::IsMouseHoveringRect(label_at, Add(label_at, text))))
         ImGui::SetTooltip("%s", about);
-    ImGui::SetCursorPos({start.x, below});
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Dp(4));
-    TextWrappedColored(fonts.body, color::muted, description);
-    ImGui::Dummy({0, Dp(8)});
+    ImGui::SetCursorScreenPos(below);
     return switched;
 }
+
 void Spinner(ImVec2 center, float radius, ImU32 color)
 {
     auto* draw = ImGui::GetWindowDrawList();
@@ -1810,12 +2049,23 @@ void Spinner(ImVec2 center, float radius, ImU32 color)
 // letters of one string (the fonts are oversampled for it): AddText per
 // letter would snap each one to the pixel and space them unevenly. Letters
 // are UTF-8 characters, as the translated texts have them.
-void DrawTracked(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, const char* text, float tracking)
+void DrawTracked(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, const char* text, float tracking,
+                 float size)
 {
     if ((color & IM_COL32_A_MASK) == 0) return;
-    const float size = FontSize(font), scale = size / font->FontSize;
+    if (size <= 0.0f) size = FontSize(font);
+    const float scale = size / font->FontSize;
+    // Without FreeType the slanted fonts have upright letters: they are slanted here.
+#ifdef IMGUI_ENABLE_FREETYPE
+    constexpr float slant = 0.0f;
+#else
+    const bool slanted = font == g_fonts.small_caps || font == g_fonts.caps || font == g_fonts.section
+        || font == g_fonts.page || font == g_fonts.play || font == g_fonts.brand;
+    const float slant = slanted ? 0.2126f : 0.0f;
+#endif
     float x = position.x;
     const float y = std::floor(position.y); // the baseline snaps, as with AddText
+    const float base = y + font->Ascent * scale;
     for (const char* c = text; *c;)
     {
         unsigned int letter = 0;
@@ -1824,17 +2074,21 @@ void DrawTracked(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, c
         if (!glyph) continue;
         if (glyph->Visible)
         {
+            const float top = y + glyph->Y0 * scale, bottom = y + glyph->Y1 * scale;
+            const float left = x + glyph->X0 * scale, right = x + glyph->X1 * scale;
+            const float upper = (base - top) * slant, lower = (base - bottom) * slant;
             draw->PrimReserve(6, 4);
-            draw->PrimRectUV({x + glyph->X0 * scale, y + glyph->Y0 * scale}, {x + glyph->X1 * scale, y + glyph->Y1 * scale},
-                             {glyph->U0, glyph->V0}, {glyph->U1, glyph->V1}, color);
+            draw->PrimQuadUV({left + upper, top}, {right + upper, top}, {right + lower, bottom}, {left + lower, bottom},
+                             {glyph->U0, glyph->V0}, {glyph->U1, glyph->V0}, {glyph->U1, glyph->V1},
+                             {glyph->U0, glyph->V1}, color);
         }
         x += glyph->AdvanceX * scale + tracking;
     }
 }
 
-float TrackedWidth(ImFont* font, const char* text, float tracking)
+float TrackedWidth(ImFont* font, const char* text, float tracking, float size)
 {
-    const float size = FontSize(font);
+    if (size <= 0.0f) size = FontSize(font);
     float width = 0.0f;
     for (const char* c = text; *c;)
     {

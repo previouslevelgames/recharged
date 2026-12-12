@@ -20,7 +20,7 @@ add_library(charged_ui_kit STATIC src/launcher/ui_kit.cpp src/launcher/fallback_
     src/launcher/discord_symbol.cpp)
 target_include_directories(charged_ui_kit PUBLIC src)
 target_compile_features(charged_ui_kit PUBLIC cxx_std_17)
-target_link_libraries(charged_ui_kit PUBLIC charged_launcher_ui charged_name_glyphs charged_text_glow)
+target_link_libraries(charged_ui_kit PUBLIC charged_launcher_ui charged_name_glyphs charged_text_glow charged_texts)
 
 # A text's glow as mariostrikers.gg draws a title's: a Gaussian blur of the
 # letters (pure ImGui and the CPU), for the game's menus and the launcher.

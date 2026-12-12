@@ -114,7 +114,7 @@ font inventory. The font, its embedded notices
 and the full [Apache 2.0 text](Apache-2.0.txt) are copied beside the program
 in `assets/launcher/`. It is outside the CC0 dedication.
 
-The menus' font, Liberation Sans Bold (`assets/launcher/LiberationSans-Bold.ttf`),
+The font of the launcher and the menus, Liberation Sans Bold (`assets/launcher/LiberationSans-Bold.ttf`),
 uses the [SIL Open Font License 1.1](OFL-Liberation.txt), copied beside the
 program as `LICENSE-LIBERATION`. It is outside the CC0 dedication. Where the
 computer has Arial Bold installed, Recharged reads that font from there instead;

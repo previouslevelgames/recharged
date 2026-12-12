@@ -100,7 +100,7 @@ alongside the font, image, and this notice. That generic license text is stored
 in [LICENSES/Apache-2.0.txt](../../LICENSES/Apache-2.0.txt), copied verbatim from
 the pinned Abseil source's Apache 2.0 text.
 
-`LiberationSans-Bold.ttf` is the menus' font: Liberation Sans Bold 2.1.5,
+`LiberationSans-Bold.ttf` is the font of the launcher and the game's menus: Liberation Sans Bold 2.1.5,
 unchanged from the [official release](https://github.com/liberationfonts/liberation-fonts/releases/tag/2.1.5)
 (SHA-256 `788abee4c806d660e8aee46689dd8540cd4bb98da03dcc9d171ce3efd99a9173`).
 It has the widths of Arial Bold, which takes its place where the computer has it
