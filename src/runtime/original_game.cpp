@@ -2281,10 +2281,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         std::optional<std::pair<std::u16string,std::u16string>> namesGiven;
         // And their rank and title on mariostrikers.gg, in place of RANKED's
         // rank and record: this player's, then the opponent's; and the
-        // titles' colours there.
+        // titles' colours and glows there.
         auto configureStandings=reinterpret_cast<ChargedConfigureDisplayStandingsFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_standings"));
-        using Standings=std::pair<std::array<std::u16string,4>,std::array<std::uint32_t,2>>;
+        using Standings=std::pair<std::array<std::u16string,4>,std::array<std::uint32_t,4>>;
         std::optional<Standings> standingsGiven;
         // Outside a set, a RANKED match's: its opponent's WFC profile.
         auto configureRankedOpponent=reinterpret_cast<ChargedConfigureRankedOpponentFunction>(
@@ -2484,11 +2484,13 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // A set's players, or outside one a RANKED match's.
                 const auto standingsOf=[](const mscharged::platform::MarioStrikersStanding& own,
                                           const mscharged::platform::MarioStrikersStanding& theirs) {
+                    const auto ownLook=mscharged::platform::TitleLookOf(own.title_style);
+                    const auto theirLook=mscharged::platform::TitleLookOf(theirs.title_style);
                     return Standings{{
                         mscharged::platform::ScreenName(own.RankShown()),mscharged::platform::ScreenName(own.title),
                         mscharged::platform::ScreenName(theirs.RankShown()),mscharged::platform::ScreenName(theirs.title)},{
-                        mscharged::platform::TitleLookOf(own.title_style).colour,
-                        mscharged::platform::TitleLookOf(theirs.title_style).colour}};
+                        ownLook.colour,ownLook.glow.value_or(kChargedNoTitleGlow),
+                        theirLook.colour,theirLook.glow.value_or(kChargedNoTitleGlow)}};
                 };
                 std::optional<Standings> standings;
                 std::optional<unsigned> rankedOpponent; // RANKED's outside a set
@@ -2502,9 +2504,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         const std::u16string& text=standings->first[n];
                         return text.empty() ? nullptr : reinterpret_cast<const unsigned short*>(text.c_str());
                     };
-                    if(standings) configureStandings(units(0),units(1),standings->second[0],
-                                                     units(2),units(3),standings->second[1]);
-                    else configureStandings(nullptr,nullptr,0,nullptr,nullptr,0);
+                    if(standings) configureStandings(units(0),units(1),standings->second[0],standings->second[1],
+                                                     units(2),units(3),standings->second[2],standings->second[3]);
+                    else configureStandings(nullptr,nullptr,0,kChargedNoTitleGlow,nullptr,nullptr,0,kChargedNoTitleGlow);
                     if(configureRankedOpponent)
                         configureRankedOpponent(rankedOpponent ? 1 : 0,rankedOpponent.value_or(0));
                     standingsGiven=std::move(standings);

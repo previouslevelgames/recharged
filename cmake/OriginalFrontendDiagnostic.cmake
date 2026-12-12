@@ -196,7 +196,7 @@ function(mscharged_add_original_frontend_diagnostic target version suffix)
     endif()
     # Competitive play: the match's rules (tweak patch 0055) and the game's WFC
     # login, read by the host after a frame.
-    target_sources(${target} PRIVATE src/platform/competitive_match.cpp)
+    target_sources(${target} PRIVATE src/platform/competitive_match.cpp src/platform/title_picture.cpp)
     # The connection quality before an online match: the round trip in ms
     # beside the stars (tweak patch 0124).
     target_sources(${target} PRIVATE src/platform/connection_ping.cpp)

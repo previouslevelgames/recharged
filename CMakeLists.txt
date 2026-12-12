@@ -561,6 +561,12 @@ if(BUILD_TESTING)
     target_include_directories(row_picture_tests PRIVATE src)
     target_compile_features(row_picture_tests PRIVATE cxx_std_17)
     add_test(NAME row_picture COMMAND row_picture_tests)
+    # The players' titles in those rows as mariostrikers.gg shows them.
+    add_executable(title_picture_tests tests/title_picture.cpp src/platform/title_picture.cpp
+        src/platform/gx_texture.cpp src/platform/host_metadata.cpp)
+    target_include_directories(title_picture_tests PRIVATE src)
+    target_compile_features(title_picture_tests PRIVATE cxx_std_20)
+    add_test(NAME title_picture COMMAND title_picture_tests)
     # Mirror match away kits made from the home kit's textures.
     add_executable(away_kits_tests tests/away_kits.cpp src/platform/away_kits.cpp src/platform/gx_texture.cpp
         src/platform/host_metadata.cpp)
