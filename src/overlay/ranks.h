@@ -10,10 +10,13 @@
 // for Recharged. assets/ranks/ranks.png (its README) holds them in
 // kRankCell-pixel squares, kRankColumns to a row: Unranked, Bronze I to
 // Master III, Strikers Titan, then the season rewards' icons, Bronze to
-// Strikers Titan. tools/rank_atlas.py makes it.
+// Strikers Titan. tools/rank_atlas.py makes it. Each icon is kRankIcon pixels
+// with kRankRoom about it for its tier's glow: a cell is drawn kRankCellSide
+// times as large as the icon is to be.
 namespace mscharged::overlay
 {
-inline constexpr int kRankCell = 128, kRankColumns = 8;
+inline constexpr int kRankIcon = 128, kRankRoom = 20, kRankCell = kRankIcon + 2 * kRankRoom, kRankColumns = 8;
+inline constexpr float kRankCellSide = float(kRankCell) / float(kRankIcon);
 inline constexpr int kRankCells = 20, kSeasonRewardCells = 7;
 // The picture key (OverlayImages) the host answers with the atlas's texture.
 inline constexpr std::string_view kRankAtlas = "asset:ranks";

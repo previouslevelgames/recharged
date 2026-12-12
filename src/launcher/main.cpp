@@ -7712,7 +7712,7 @@ private:
         const float block = FontSize(fonts.heading) + Dp(4) + FontSize(fonts.body)
             + (titled ? Dp(6) + FontSize(fonts.label) : 0.0f);
         const float top = center.y - block * 0.5f;
-        draw->PushClipRect({text_left, at.y}, {text_end - Dp(4), at.y + height}, true);
+        draw->PushClipRect({text_left - TextGlowRoom(fonts.label), at.y}, {text_end - Dp(4), at.y + height}, true);
         DrawLabel(draw, fonts.heading, {text_left, top}, Col(color::text), player.name.c_str());
         {
             // The flag, then what the player is doing as a pill, after the name.
@@ -8429,12 +8429,13 @@ private:
         return width;
     }
 
-    // A rank's icon (overlay::RankCell) in a `size` square about `center`:
-    // whether there was one to draw.
+    // A rank's icon (overlay::RankCell) in a `size` square about `center`,
+    // its glow past it: whether there was one to draw.
     bool DrawRankIcon(ImDrawList* draw, ImVec2 center, float size, int cell) const
     {
         if (cell < 0 || !ranks_) return false;
         const auto uv = overlay::RankCellUv(cell);
+        size *= overlay::kRankCellSide;
         draw->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(ranks_)),
                        {center.x - size * 0.5f, center.y - size * 0.5f}, {center.x + size * 0.5f, center.y + size * 0.5f},
                        {uv.u0, uv.v0}, {uv.u1, uv.v1});
@@ -8470,7 +8471,7 @@ private:
         const auto line = [&](ImDrawList* draw, ImVec2 min, ImVec2 max, const std::string& title,
                               const std::string& style) {
             const float top = (min.y + max.y) * 0.5f - FontSize(fonts.label) * 0.5f;
-            draw->PushClipRect(min, max, true);
+            draw->PushClipRect({min.x - TextGlowRoom(fonts.label), min.y}, max, true);
             if (title.empty())
                 DrawLabel(draw, fonts.label, {min.x, top}, Col(color::muted), texts::T("menus.titles.none"));
             else DrawTitle(draw, fonts.label, {min.x, top}, title, style);

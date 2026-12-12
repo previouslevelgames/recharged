@@ -81,8 +81,7 @@ class TextGlows;
 
 // Design pixels on the screen: `s` screen pixels each, from `c` (the TV's
 // middle), y down; colours faded by `fade` (0..1); texts' glows as
-// mariostrikers.gg's titles' through `glows` (the host's), or without it
-// rings of the text.
+// mariostrikers.gg's titles' through `glows` (the host's), none without it.
 struct Painter
 {
     ImDrawList* draw = nullptr;
@@ -103,11 +102,13 @@ struct Painter
     void Text(ImFont* font, float size, float x, float y, const char* text, ImU32 fill, ImU32 edge, float outline,
               float align = 0.5f) const;
     float TextWidth(ImFont* font, float size, const char* text) const; // in design pixels
-    // Text wrapped at `width` design pixels from (x, y) down; its height.
-    // With a `glow` (its alpha not 0) the text glows in it (a Gaussian blur,
-    // as mariostrikers.gg's titles) instead of casting its shadow.
-    float Wrapped(ImFont* font, float size, float x, float y, float width, const char* text, ImU32 fill,
-                  ImU32 glow = 0) const;
+    // Text wrapped at `width` design pixels from (x, y) down, over its shadow;
+    // its height.
+    float Wrapped(ImFont* font, float size, float x, float y, float width, const char* text, ImU32 fill) const;
+    // A player's title there as mariostrikers.gg shows it: in its colour
+    // (0xRRGGBB) over its glow (a Gaussian blur), no outline and no shadow.
+    void Title(ImFont* font, float size, float x, float y, float width, const char* text, std::uint32_t colour,
+               std::optional<std::uint32_t> glow) const;
     // The height Wrapped gives that text (`none` without a font).
     float WrappedHeight(ImFont* font, float size, float width, const char* text, float none = 0.0f) const;
     Painter Faded(float alpha) const { return {draw, s, c, fade * alpha, glows}; }

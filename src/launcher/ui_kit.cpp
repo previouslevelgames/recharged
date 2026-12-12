@@ -734,11 +734,11 @@ void TextColored(ImFont* font, const ImVec4& color, const char* text)
 
 void SetTextGlows(ui::TextGlows* glows) { g_text_glows = glows; }
 
+float TextGlowRoom(ImFont* font) { return std::ceil(3.0f * ui::kGlowSigmaPerPixel * FontSize(font)); }
+
 void DrawLabelGlowing(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, ImU32 glow, const char* text)
 {
-    const float pixels = FontSize(font);
-    if (g_text_glows) g_text_glows->Draw(draw, font, pixels, position, 0.0f, text, glow);
-    else ui::DrawRingGlow(draw, font, pixels, position, 0.0f, text, glow);
+    if (g_text_glows) g_text_glows->Draw(draw, font, FontSize(font), position, 0.0f, text, glow);
     DrawLabel(draw, font, position, color, text);
 }
 

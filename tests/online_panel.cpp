@@ -913,10 +913,12 @@ void TestRanks()
     CHECK(SeasonRewardCell(1) == 20 && SeasonRewardCell(7) == 26);
     CHECK(SeasonRewardCell(0) == 0); // during the placement matches: Unranked's
     CHECK(SeasonRewardCell(-1) == -1 && SeasonRewardCell(8) == -1);
-    // Cells run 8 to a row, 128 pixels, in an atlas 1024 x 512.
+    // Cells run 8 to a row in an atlas of 4 rows: the icon's 128 pixels, with
+    // the same room on every side for its glow.
+    CHECK(kRankCell == 168 && kRankCellSide == 168.0f / 128.0f);
     const RankUv first = RankCellUv(0), ninth = RankCellUv(9);
-    CHECK(first.u0 == 0.0f && first.v0 == 0.0f && first.u1 == 128.0f / 1024.0f && first.v1 == 128.0f / 512.0f);
-    CHECK(ninth.u0 == 128.0f / 1024.0f && ninth.v0 == first.v1);
+    CHECK(first.u0 == 0.0f && first.v0 == 0.0f && first.u1 == 0.125f && first.v1 == 0.25f);
+    CHECK(ninth.u0 == 0.125f && ninth.v0 == first.v1);
     // The card's texts: the placement matches played while unranked.
     platform::MarioStrikersStanding standing;
     standing.rank = "Unranked";

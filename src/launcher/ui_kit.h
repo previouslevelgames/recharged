@@ -84,8 +84,10 @@ void TextWrappedColored(ImFont* font, const ImVec4& color, const char* text);
 // or nullptr; they must outlive their use.
 void SetTextGlows(ui::TextGlows* glows);
 // DrawLabel glowing in `glow` about it (as a mariostrikers.gg title): a
-// Gaussian blur through the glows SetTextGlows gave, or rings of the text
-// without them.
+// Gaussian blur through the glows SetTextGlows gave, none without them. The
+// glow reaches TextGlowRoom past the text: a clip rectangle about it needs
+// that much more.
+float TextGlowRoom(ImFont* font);
 void DrawLabelGlowing(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, ImU32 glow, const char* text);
 void DrawLabel(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, const char* text);
 void DrawLabelShadowed(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, const char* text,

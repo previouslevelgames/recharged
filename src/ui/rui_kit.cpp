@@ -148,22 +148,25 @@ float Painter::WrappedHeight(ImFont* font, float size, float width, const char* 
     return font->CalcTextSizeA(size * s, FLT_MAX, width * s, text).y / s;
 }
 
-float Painter::Wrapped(ImFont* font, float size, float x, float y, float width, const char* text, ImU32 fill,
-                       ImU32 glow) const
+float Painter::Wrapped(ImFont* font, float size, float x, float y, float width, const char* text, ImU32 fill) const
 {
     if (!font || !text || !*text) return 0.0f;
     const float pixels = size * s;
     const ImVec2 at = At(x, y);
-    if (glow >> IM_COL32_A_SHIFT)
-    {
-        if (glows) glows->Draw(draw, font, pixels, at, width * s, text, glow);
-        else DrawRingGlow(draw, font, pixels, at, width * s, text, glow);
-    }
-    else
-        draw->AddText(font, pixels, {at.x + 1.0f, at.y + 1.0f}, IM_COL32(0, 0, 0, (fill >> IM_COL32_A_SHIFT) * 2 / 3),
-                      text, nullptr, width * s);
+    draw->AddText(font, pixels, {at.x + 1.0f, at.y + 1.0f}, IM_COL32(0, 0, 0, (fill >> IM_COL32_A_SHIFT) * 2 / 3),
+                  text, nullptr, width * s);
     draw->AddText(font, pixels, at, fill, text, nullptr, width * s);
     return WrappedHeight(font, size, width, text);
+}
+
+void Painter::Title(ImFont* font, float size, float x, float y, float width, const char* text, std::uint32_t colour,
+                    std::optional<std::uint32_t> glow) const
+{
+    if (!font || !text || !*text) return;
+    const auto rgb = [&](std::uint32_t v) { return Col(int(v >> 16 & 0xFF), int(v >> 8 & 0xFF), int(v & 0xFF)); };
+    const ImVec2 at = At(x, y);
+    if (glow && glows) glows->Draw(draw, font, size * s, at, width * s, text, rgb(*glow));
+    draw->AddText(font, size * s, at, rgb(colour), text, nullptr, width * s);
 }
 
 namespace
@@ -868,14 +871,11 @@ bool List::TitlePlate(const char* label, std::uint32_t colour, std::optional<std
     const bool lit = enabled && slot.lit;
     const Painter& p = enabled ? p_ : p_.Faded(0.45f);
     Bar(p, rows_.x0, slot.top, rows_.x1, slot.bottom, lit, lit);
-    const auto col = [&](std::uint32_t rgb) {
-        return p.Col(int(rgb >> 16 & 0xFF), int(rgb >> 8 & 0xFF), int(rgb & 0xFF));
-    };
     // The title as the card shows it: its colour, its glow.
     const float mid = (slot.top + slot.bottom) * 0.5f, size = kRowSize * 0.9f;
     const float width = rows_.x1 - rows_.x0 - 260.0f;
     const float height = p.WrappedHeight(fonts_.row, size, width, label);
-    p.Wrapped(fonts_.row, size, rows_.x0 + 32.0f, mid - height * 0.5f, width, label, col(colour), glow ? col(*glow) : 0);
+    p.Title(fonts_.row, size, rows_.x0 + 32.0f, mid - height * 0.5f, width, label, colour, glow);
     if (value && *value)
         p.Text(fonts_.small, kSmallSize * 0.92f, rows_.x1 - 30.0f, mid, value, Orange(p), p.Col(4, 12, 16, 220), 1.5f,
                1.0f);
@@ -1397,10 +1397,11 @@ void List::Card(const Person* person, const char* kicker, const char* title, con
     if (rank)
     {
         const ImU32 season = p_.Col(249, 200, 160), edge = p_.Col(6, 6, 6), white = p_.Col(240, 242, 244);
-        // A cell of the ranks' atlas in a `side` square about (cx, cy).
+        // A rank's icon in a `side` square about (cx, cy), its glow past it.
         const auto icon = [&](int cell, float cx, float cy, float side) {
             if (!rank->icon || cell < 0) return;
             const overlay::RankUv uv = overlay::RankCellUv(cell);
+            side *= overlay::kRankCellSide;
             p_.draw->AddImage(rank->icon, p_.At(cx - side * 0.5f, cy - side * 0.5f),
                               p_.At(cx + side * 0.5f, cy + side * 0.5f), {uv.u0, uv.v0}, {uv.u1, uv.v1},
                               p_.Col(255, 255, 255));
@@ -1458,12 +1459,10 @@ void List::Card(const Person* person, const char* kicker, const char* title, con
         y += 26.0f;
     }
     else y -= 14.0f;
-    const auto colour = [&](std::uint32_t rgb) { return p_.Col(int(rgb >> 16 & 0xFF), int(rgb >> 8 & 0xFF), int(rgb & 0xFF)); };
     for (std::size_t n = 0; n < lines.size(); ++n)
     {
         if (look && look->line == n)
-            p_.Wrapped(fonts_.small, lineSize, textX, y, wrap, lines[n].c_str(), colour(look->colour),
-                       look->glow ? colour(*look->glow) : 0);
+            p_.Title(fonts_.small, lineSize, textX, y, wrap, lines[n].c_str(), look->colour, look->glow);
         else
             p_.Wrapped(fonts_.small, lineSize, textX, y, wrap, lines[n].c_str(),
                        n == 0 ? ToneColour(p_, tone) : p_.Col(220, 228, 232));
