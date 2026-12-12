@@ -16,6 +16,7 @@ constexpr std::uint8_t kEvents = 0x08;     // u8 count; each: u8 size, its bytes
 constexpr std::uint8_t kData = 0x10;       // u16 size; its bytes
 constexpr std::uint8_t kRecords = 0x20;    // per player: 3-byte mask of the 17 bytes changed, those bytes
 constexpr std::uint8_t kKnownFlags = 0x3F;
+constexpr std::uint8_t kLeftUnknown = 0xFF;
 constexpr int kRecordBytes = kRecordSize + 1; // the record and its connection state
 
 void Put8(Bytes& out, std::uint8_t value) { out.push_back(value); }
@@ -151,6 +152,8 @@ void PutSetup(Bytes& out, const Setup& s)
     // The series' games won when the match began (-1 not known).
     Put8(out, std::uint8_t(s.series_won[0]));
     Put8(out, std::uint8_t(s.series_won[1]));
+    // What the set's games before it left in the match (0xFF not known).
+    Put8(out, s.left < 0 ? kLeftUnknown : std::uint8_t(s.left));
 }
 
 // Reads from a bounded buffer; a read past its end fails and stays failed.
@@ -330,6 +333,10 @@ void GetSetup(Cursor& in, Setup& s)
         won = std::int8_t(in.Get8());
         if (won < -1 || won > 9) won = -1;
     }
+    // A replay from before what the set's games left stops here: not known.
+    if (in.failed || in.at == in.size) return;
+    const std::uint8_t left = in.Get8();
+    s.left = left == kLeftUnknown ? std::int16_t(-1) : std::int16_t(left & kLeftAll);
 }
 
 bool ValidCounts(const Setup& s)
