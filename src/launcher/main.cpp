@@ -7684,9 +7684,8 @@ private:
                       texts::T("menus.profile.one_v_one"));
             const float icon = Dp(44);
             DrawRankIcon(draw, {max.x - pad - icon * 0.5f, min.y + pad + icon * 0.5f - Dp(4)}, icon, rank_cell);
-            // The rank (the placement matches played while unranked), beside
-            // the icon, shrunk to fit there.
-            const std::string name = overlay::RankBoxText(standing);
+            // The rank, beside the icon, shrunk to fit there.
+            const std::string name = texts::Upper(standing.rank);
             const float elo_top = max.y - pad - FontSize(fonts.body);
             const float room = box - pad * 2.0f - icon - Dp(8), full = TextSize(fonts.label, name.c_str()).x;
             const float size = FontSize(fonts.label) * (full > room ? room / full : 1.0f);
@@ -7739,7 +7738,7 @@ private:
         // Below: the season reward level's label, then at the right the
         // level's icon, its name and its count (during the placement
         // matches, those played).
-        if (const auto& reward = standing.season_reward; ranked && reward)
+        if (const auto& reward = standing.season_reward; ranked && (reward || standing.placement_required > 0))
         {
             ImGui::Dummy({0, Dp(8)});
             const ImVec2 min = ImGui::GetCursorScreenPos(), max{min.x + width, min.y + Dp(40)};
@@ -7748,13 +7747,13 @@ private:
             const float middle = (min.y + max.y) * 0.5f, line = middle - FontSize(fonts.label) * 0.5f;
             DrawLabel(draw, fonts.label, {min.x + Dp(12), line}, Col(kSeasonColour),
                       texts::T("menus.profile.season_reward_level"));
-            const std::string count = overlay::SeasonRewardCount(standing), name = texts::Upper(reward->name);
+            const std::string count = overlay::SeasonRewardCount(standing), name = texts::Upper(reward ? reward->name : standing.rank);
             float x = max.x - Dp(12) - TextSize(fonts.label, count.c_str()).x;
             DrawLabel(draw, fonts.label, {x, line}, Col(color::text), count.c_str());
             x -= Dp(10) + TextSize(fonts.label, name.c_str()).x;
             DrawLabel(draw, fonts.label, {x, line}, Col(color::muted), name.c_str());
             const float icon = Dp(28);
-            DrawRankIcon(draw, {x - Dp(8) - icon * 0.5f, middle}, icon, overlay::SeasonRewardCell(int(reward->number)));
+            DrawRankIcon(draw, {x - Dp(8) - icon * 0.5f, middle}, icon, overlay::SeasonRewardCell(reward ? int(reward->number) : 0));
             ImGui::Dummy({width, Dp(40)});
         }
         ImGui::Dummy({0, Dp(8)});

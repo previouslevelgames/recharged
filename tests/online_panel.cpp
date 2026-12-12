@@ -734,6 +734,13 @@ void TestMatchKinds()
     {
         const auto* row = Row(online, (std::string("P") + std::to_string(id++)).c_str());
         CHECK(row && row->status == text && row->presence == Presence::Busy && row->blocked == "In a match");
+        const bool ranked = std::string_view(kind) == "ranked";
+        const bool friendly = std::string_view(kind) == "friends" || std::string_view(kind) == "tournament";
+        const bool known = row && row->status != "Playing a match";
+        CHECK(row && row->state == (ranked ? "In a Ranked Match" : friendly ? "In a Private Match"
+                                        : known                             ? "Playing Offline"
+                                                                            : "Playing a match"));
+        CHECK(row && row->tone == (ranked ? Tone::Ranked : friendly ? Tone::Private : known ? Tone::Solo : Tone::Busy));
     }
     profile = 600;
     for (const auto& [status, kind, text] : miis)
@@ -850,6 +857,18 @@ void TestScreensAndSets()
         CHECK(row && row->status == text && row->presence == Presence::Free && row->can_challenge);
         if (row && row->status != text) std::fprintf(stderr, "  %s: %s\n", screen, row->status.c_str());
     }
+    // The lists say it in one of a few words, each in its colour.
+    const auto state_of = [&](const std::string& name) {
+        const auto* row = Row(online, name);
+        return row ? std::make_pair(row->state, row->tone) : std::make_pair(std::string("-"), Tone::Neutral);
+    };
+    CHECK(state_of("S101") == std::make_pair(std::string("Main Menu"), Tone::Good));
+    CHECK(state_of("S102") == std::make_pair(std::string("Playing Offline"), Tone::Solo));
+    CHECK(state_of("S109") == std::make_pair(std::string("Main Menu"), Tone::Good)); // looking for a RANKED match
+    CHECK(state_of("S111") == std::make_pair(std::string("In the game"), Tone::Good));
+    CHECK(state_of("T300") == std::make_pair(std::string("Main Menu"), Tone::Good)); // asked for a set
+    CHECK(state_of("T301") == std::make_pair(std::string("In the launcher"), Tone::Good));
+    CHECK(state_of("T306") == std::make_pair(std::string("In a Private Match"), Tone::Private));
     const auto* drafting = Row(online, "Drafting");
     CHECK(drafting && drafting->status == "Online match" + dot + "choosing teams");
     CHECK(drafting && drafting->presence == Presence::Busy && drafting->blocked == "In an online match");
@@ -925,11 +944,21 @@ void TestRanks()
     standing.placement_played = 1;
     standing.placement_required = 5;
     standing.season_reward = platform::MarioStrikersSeasonReward{0, "Unranked", 0, 5};
-    CHECK(RankBoxText(standing) == "1/5 MATCHES PLAYED" && SeasonRewardCount(standing) == "1/5 MATCHES PLAYED");
+    CHECK(SeasonRewardCount(standing) == "1/5 MATCHES PLAYED");
+    standing.season_reward.reset(); // no level yet
+    CHECK(SeasonRewardCount(standing) == "1/5 MATCHES PLAYED");
     standing.rank = "Diamond I";
     standing.placement_required = 0;
     standing.season_reward = platform::MarioStrikersSeasonReward{5, "Diamond", 3, 5};
-    CHECK(RankBoxText(standing) == "DIAMOND I" && SeasonRewardCount(standing) == "3/5 WINS");
+    CHECK(SeasonRewardCount(standing) == "3/5 WINS");
+    // A cell's tier: its colour, and where its picture is in the cell.
+    CHECK(RankTierColour(RankCell("Diamond I")) == 0x82D8FF && RankTierColour(SeasonRewardCell(5)) == 0x82D8FF);
+    CHECK(RankTierColour(RankCell("Strikers Titan")) == 0xFF0000 && RankTierColour(-1) == RankTierColour(0));
+    for (int cell = 0; cell < kRankCells + kSeasonRewardCells; ++cell)
+    {
+        const RankInk ink = RankCellInk(cell);
+        CHECK(ink.left >= float(kRankRoom) && ink.right <= float(kRankCell - kRankRoom) && ink.Height() > 80.0f);
+    }
 }
 
 void TestFlags()

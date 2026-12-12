@@ -31,9 +31,11 @@ public:
     using Clock = std::chrono::steady_clock;
 
     // font: a TrueType file (the launcher's Roboto); without it the overlay
-    // falls back to ImGui's built-in font. performance: the performance
-    // overlay's corner, or none for messages only.
-    HostOverlay(const std::filesystem::path& font, std::optional<OverlayCorner> performance);
+    // falls back to ImGui's built-in font. menuFont: the menus' (Arial Bold),
+    // `font` without it. performance: the performance overlay's corner, or
+    // none for messages only.
+    HostOverlay(const std::filesystem::path& font, const std::filesystem::path& menuFont,
+                std::optional<OverlayCorner> performance);
     ~HostOverlay();
     HostOverlay(const HostOverlay&) = delete;
     HostOverlay& operator=(const HostOverlay&) = delete;
@@ -198,7 +200,7 @@ private:
 
     std::optional<OverlayCorner> performance_;
     std::optional<platform::SystemUsageMonitor> usage_;
-    std::vector<unsigned char> fontData_;
+    std::vector<unsigned char> fontData_, menuFontData_;
     std::optional<int> value_;
     Network network_;
     std::string message_;

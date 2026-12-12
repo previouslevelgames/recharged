@@ -365,9 +365,13 @@
   "online": {
     "title": "ONLINE SPIELEN",
     "play": "SCHNELLES SPIEL",
-    "profile": "MEIN SPIELERPROFIL",
+    "profile": "MEIN PROFIL",
     "leaderboard": "RANGLISTE",
-    "tournament": "TURNIER",
+    "tournament": "TURNIERE",
+    "season_ends": "SAISON ENDET IN",
+    "days": "T",
+    "hours": "H",
+    "minutes": "M",
     "tournament_main_menu": "Aus dem Hauptmenü"
   },
   "play": {
@@ -418,7 +422,7 @@
     "search_time": "{{seconds}} s  ·  {{asked}} gefragt"
   },
   "profile": {
-    "title": "MEIN SPIELERPROFIL",
+    "title": "MEIN PROFIL",
     "stats": "STATISTIK",
     "no_stats": "Dieser Server führt noch keine Statistik.",
     "record": "{{won}} – {{lost}}",
@@ -429,7 +433,6 @@
     "ranked": "Punktspiel",
     "title_row": "Titel",
     "one_v_one": "1V1",
-    "elo": "{{elo}} ELO",
     "placement": "{{played}}/{{required}} SPIELE GESPIELT",
     "season_reward_level": "SAISON-BELOHNUNGSSTUFE",
     "season_wins": "{{wins}}/{{required}} SIEGE",
@@ -547,8 +550,6 @@
     "nobody": "Noch niemand hat PUNKTSPIEL gespielt.",
     "you_caption": "DU",
     "summary": "{{days}}  ·  {{players}}",
-    "ladder_summary": "mariostrikers.gg  ·  {{season}}, bis {{day}}  ·  {{players}}",
-    "ladder_between": "mariostrikers.gg  ·  zwischen zwei Saisons  ·  {{players}}",
     "ladder_nobody": "Diese Saison hat noch niemand einen Rang.",
     "ladder_not_on": "Du bist noch nicht dabei: PUNKTSPIEL mit Discord bringt dich hinein, sobald deine Platzierungsspiele gespielt sind."
   },
@@ -751,6 +752,12 @@
     "in_set": "In einem Set",
     "searching": "Sucht einen Gegner",
     "online_searching": "Online · sucht ein Spiel",
+    "state": {
+      "main_menu": "Hauptmenü",
+      "offline_play": "Spielt offline",
+      "ranked": "In einem Punktspiel",
+      "private": "In einem privaten Spiel"
+    },
     "match": {
       "ranked": "Punktspiel · spielt",
       "friends": "Spiel mit Freunden · spielt",
@@ -807,7 +814,7 @@
     "your_opponent": "Dein Gegner",
     "unnamed_opponent": "dein Gegner",
     "set_start": "Set gegen {{name}}: Auf zum PUNKTSPIEL",
-    "tournament_set_ready": "{{tournament}}: Dein Set gegen {{name}} ist bereit. TURNIER im Online-Menü, dann BEREIT",
+    "tournament_set_ready": "{{tournament}}: Dein Set gegen {{name}} ist bereit. TURNIERE im Online-Menü, dann BEREIT",
     "tournament_opponent_ready": "{{tournament}}: {{name}} ist BEREIT für euer Set",
     "set_waits": "Das Set wartet: Geh zurück ins Hauptmenü oder ins Online-Menü, und das Spiel bringt dich zum PUNKTSPIEL",
     "set_replaced": "Dein anderes Recharged spielt das Set gegen {{name}}",

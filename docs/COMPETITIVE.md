@@ -58,7 +58,7 @@ your Discord pictures in place of the Miis, with your rank of the
    challenge them again.
 
 A *set* is your series of games against one opponent. Sets are unranked:
-they count in your stats (**MY PLAYER PROFILE**, *Unranked*), not on the
+they count in your stats (**MY PROFILE**, *Unranked*), not on the
 RANKED leaderboards, which only **RANKED MATCH** plays for. In RANKED your
 row shows your mariostrikers.gg rank and title too, in place of the RANKED
 place and record, from the search on, and your opponent's in the draft; the

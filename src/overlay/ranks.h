@@ -36,12 +36,24 @@ struct RankUv
 };
 RankUv RankCellUv(int cell);
 
+// Where the icon itself is in its cell, in the cell's pixels (the atlas fits
+// each picture's longer side to kRankIcon, so a wide one is less tall): for
+// an icon drawn at a given height, or ending at a given edge.
+struct RankInk
+{
+    float left, top, right, bottom;
+    float Width() const { return right - left; }
+    float Height() const { return bottom - top; }
+};
+RankInk RankCellInk(int cell);
+
+// The colour of the cell's tier (0xRRGGBB), as the season reward level's name
+// has it: Bronze to Strikers Titan; light grey for Unranked (and -1).
+std::uint32_t RankTierColour(int cell);
+
 // The texts of mariostrikers.gg's profile card, the launcher's and the
-// game's alike. The rank in its box: in capitals, or the placement matches
-// played while there are some to play.
-std::string RankBoxText(const platform::MarioStrikersStanding& standing);
-// The season reward level's count: its wins, or during the placement matches
-// (level 0) those played.
+// game's alike. The season reward level's count: its wins, or during the
+// placement matches (level 0) those played.
 std::string SeasonRewardCount(const platform::MarioStrikersStanding& standing);
 // A title's error (platform::TitleErrorCode) in the player's words.
 const char* TitleErrorText(std::string_view code);

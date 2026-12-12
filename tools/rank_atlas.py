@@ -60,6 +60,15 @@ def add_glow(icon: Path, name: str, cell: Path) -> None:
                     *glow, f"PNG32:{cell}"], check=True)
 
 
+def print_ink(cells: list[str]) -> None:
+    """Where each icon is in its cell (left, top, right, bottom): src/overlay/ranks.cpp's RankCellInk."""
+    for number, cell in enumerate(cells):
+        box = subprocess.run(["magick", cell, "-alpha", "extract", "-threshold", "78%", "-format", "%@", "info:"],
+                             check=True, capture_output=True, text=True).stdout
+        width, height, left, top = (int(part) for part in box.replace("x", "+").split("+"))
+        print(f"cell {number}: {left}, {top}, {left + width}, {top + height}")
+
+
 def main(ranks_zip: Path, rewards_zip: Path) -> None:
     out = Path("assets/ranks")
     out.mkdir(parents=True, exist_ok=True)
@@ -84,6 +93,7 @@ def main(ranks_zip: Path, rewards_zip: Path) -> None:
              "-background", "none", "-strip", f"PNG32:{out / 'ranks.png'}"],
             check=True,
         )
+        print_ink(cells)
     print(f"{len(RANKS)} ranks and {len(SEASON_REWARDS)} season rewards into {out / 'ranks.png'}")
 
 

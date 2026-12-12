@@ -98,6 +98,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "platform/online_reports.h"
 #include "platform/online_replays.h"
 #include "launcher/current_build.h"
+#include "launcher/fallback_fonts.h"
 #include "launcher/online_gate.h"
 #include "launcher/server_message.h"
 #include "platform/presence_snapshot.h"
@@ -528,7 +529,7 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
         r.initials=std::string(1,name[0]);
         r.tint_seed=id*7;
         r.presence=presence;
-        r.status=status;
+        r.state=r.status=status;
         r.tone=tone;
         r.country=country;
         r.is_friend=isFriend;
@@ -555,7 +556,7 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
         auto& rematch=online.rematch;
         rematch.shown=true;
         rematch.match=7;
-        rematch.opponent=row("Mario","IT",ov::Presence::Free,"Main menu",ov::Tone::Good,true,1);
+        rematch.opponent=row("Mario","IT",ov::Presence::Free,"Main Menu",ov::Tone::Good,true,1);
         rematch.title="You won the set";
         rematch.status="Against Mario";
         rematch.rules="Competitive: 3 minutes, best of 3, random stadium";
@@ -568,7 +569,7 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
     } else if(variant=="request") {
         online.set=ov::OnlinePanelSet{};
         online.set.stage=ov::OnlinePanelSet::Stage::Waiting;
-        online.set.opponent=row("Luigi","DE",ov::Presence::Free,"Main menu",ov::Tone::Good,true,2);
+        online.set.opponent=row("Luigi","DE",ov::Presence::Free,"Main Menu",ov::Tone::Good,true,2);
         online.set.title="Your challenge to Luigi";
         online.set.status="Waiting for Luigi to accept";
         online.set.tone=ov::Tone::Busy;
@@ -583,8 +584,8 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
     ov::OnlinePanelSection friends;
     friends.id=ov::OnlinePanelSection::Id::Online;
     friends.aside="2 friends offline";
-    friends.rows={row("Luigi","DE",ov::Presence::Free,"Main menu",ov::Tone::Good,true,2),
-                  row("Peach","FR",ov::Presence::Busy,"Domination: choosing teams",ov::Tone::Busy,true,3)};
+    friends.rows={row("Luigi","DE",ov::Presence::Free,"Main Menu",ov::Tone::Good,true,2),
+                  row("Peach","FR",ov::Presence::Busy,"In a Ranked Match",ov::Tone::Ranked,true,3)};
     friends.rows[0].detail="@luigi";
     // PRIVATE MATCH: a friend request waiting for Yannick's answer, the
     // friends with one he sent (greyed), strangers among the last opponents.
@@ -594,14 +595,14 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
     ov::OnlinePanelSection all;
     all.id=ov::OnlinePanelSection::Id::Friends;
     all.rows={friends.rows[0],friends.rows[1],
-              row("Rosalina","GB",ov::Presence::Offline,"Last online yesterday",ov::Tone::Away,true,8),
+              row("Rosalina","GB",ov::Presence::Offline,"Offline",ov::Tone::Away,true,8),
               row("Yoshi","BR",ov::Presence::Offline,"Friend request sent",ov::Tone::Away,false,9)};
     all.rows[2].blocked="Offline";
     all.rows[3].blocked="Friends only";
     ov::OnlinePanelSection recent;
     recent.id=ov::OnlinePanelSection::Id::Recent;
     recent.rows={row("Waluigi","US",ov::Presence::Free,"In the game",ov::Tone::Good,false,4),
-                 row("Daisy","SE",ov::Presence::Free,"Main menu",ov::Tone::Good,false,5),
+                 row("Daisy","SE",ov::Presence::Free,"Main Menu",ov::Tone::Good,false,5),
                  row("Bowser","JP",ov::Presence::Offline,"Offline",ov::Tone::Away,false,6)};
     recent.rows[1].version="EU";
     recent.rows[2].blocked="Offline";
@@ -2195,6 +2196,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         }
         if(nativeSend)
             hostOverlay.emplace(executableDirectory/"assets"/"launcher"/"Roboto-Medium.ttf",
+                mscharged::launcher::MenuFont(executableDirectory/"assets"/"launcher"),
                 launch.settings.fps_overlay ? std::optional(mscharged::runtime::ParseOverlayCorner(
                     launch.settings.fps_overlay_corner).value_or(mscharged::runtime::OverlayCorner::TopRight))
                                             : std::nullopt);
@@ -4602,6 +4604,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     ranked.official_rules=rankedOfficial ? rankedOfficial->about : std::string();
                     ranked.signed_out=!panelFeed;
                     ranked.boards=snapshot.leaderboard;
+                    ranked.season_left.reset();
+                    if(const auto& boards=ranked.boards; boards && boards->mariostrikers
+                       && !boards->mariostrikers->season.empty())
+                        if(const auto end=mscharged::launcher::ParseRfc3339(boards->mariostrikers->ends_at))
+                            if(const auto left=*end-std::int64_t(std::time(nullptr)); left>0) ranked.season_left=left;
                     ranked.missing=snapshot.leaderboard_missing;
                 }
                 // The player's records, for their profile.
