@@ -902,7 +902,11 @@ extern "C" void mscharged_rollback_input_ready(void)
     const bool again = kept.frame == frame;
     // Match replays: the router's checksum and seed before this run.
     sBefore[frame % kInputRing] = {frame, router->mCurrentCRC, GetNetworkRandomSeed()};
-    if (!sRecordNext && mscharged::replay::RecordingNetworkMatch()) sRecordNext = frame;
+    if (!sRecordNext && mscharged::replay::RecordingNetworkMatch())
+    {
+        sRecordNext = frame;
+        mscharged::replay::NoteNetworkMatchStart();
+    }
     StepInputs step{};
     step.frame = frame;
     step.machineCount = machines;

@@ -40,6 +40,7 @@ enum so_backend_direction { SO_BACKEND_READ, SO_BACKEND_WRITE };
 struct so_backend_io
 {
     int s;
+    int type; // SOCK_STREAM or SOCK_DGRAM
     enum so_backend_direction direction;
     int shutdown_error;
     unsigned shutdowns;

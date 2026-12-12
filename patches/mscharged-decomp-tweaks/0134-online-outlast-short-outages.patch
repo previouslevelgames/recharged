@@ -1,0 +1,31 @@
+From: mscharged-port
+Subject: Fix: a connection outlasts a short outage
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+Every machine sends a keep-alive each second, and the original closed a
+connection after 6 seconds without one: a player whose Wi-Fi or router was
+gone for a moment ended the match for both (issue #245), in a set without a
+word why. The transport repeats what was lost, and a network match waits for
+the other machine's inputs, so nothing but this limit ended it.
+
+A connection may now be silent for 20 seconds. One that the other machine
+closes still ends at once. Always on.
+
+diff --git a/src/NL/plat/ReliableSocket.cpp b/src/NL/plat/ReliableSocket.cpp
+--- a/src/NL/plat/ReliableSocket.cpp
++++ b/src/NL/plat/ReliableSocket.cpp
+@@ -34,7 +34,14 @@ int g_TransportLayerLog = 1;
+ int s_nPayloadRedundancy = 3;
+ int s_nPacketRedundancy = 1;
+ int s_nSendKeepAliveMS = 1000;
++#if defined(MSCHARGED_TWEAKS)
++// How long a connection may be silent before it closes. The original's 6 s
++// end a match over a moment without a network; both machines wait for each
++// other's inputs meanwhile, and the host says so (netplay_snapshot.h).
++int s_nExpireKeepAliveMS = 20000;
++#else
+ int s_nExpireKeepAliveMS = 6000;
++#endif
+ bool s_bExpireKeepAliveEnabled = true;
+ int s_nSendVoiceMS = 100;
+ int s_nSendVoiceHighwaterNum = 4;

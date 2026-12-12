@@ -1,5 +1,6 @@
-// The network numbers of the performance overlay (LAT, DLY, RB), read for the
-// host after a game frame. Read only: the game is unchanged.
+// The network numbers of the performance overlay (LAT, DLY, RB) and how long
+// the other machines have been silent, read for the host after a game frame.
+// Read only: the game is unchanged.
 #if !defined(MSCHARGED_NATIVE) || !defined(MSCHARGED_GAME_MODULE)
 #error The netplay snapshot belongs to the isolated original game module
 #endif
@@ -8,6 +9,7 @@
 #include "platform/rollback_state.h"
 
 #include "Game/NetworkDebug.h"
+#include "NL/nlTime.h"
 #include "NL/plat/TransportConnection.h"
 
 #include <algorithm>
@@ -20,6 +22,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_netplay_snapshot(
     if (!snapshot || size != sizeof(ChargedNetplaySnapshot)) return false;
     ChargedNetplaySnapshot s{};
     s.round_trip_ms = -1;
+    s.silence_limit_ms = s_nExpireKeepAliveMS;
     // A network session is one with a connection to another machine: the
     // game's reliable transport pings each (LAN and online alike), and the
     // slowest is what a match waits for. Only its first mConnectionCount
@@ -34,6 +37,11 @@ extern "C" __attribute__((visibility("default"))) bool charged_netplay_snapshot(
                 {
                     s.network = 1;
                     s.round_trip_ms = std::max(s.round_trip_ms, connection->mRoundTripTimeMS);
+                    // As TransportConnection::CheckTimeouts measures it, which
+                    // closes a connected connection over it.
+                    if (connection->GetState() == TransportConnection::STATE_6)
+                        s.silence_ms = std::max(s.silence_ms, static_cast<int>(nlGetTimeDifference(
+                            connection->mKeepAliveReceiveTime, nlGetTime())));
                 }
         }
     int delay = 0, predicted = 0;

@@ -135,6 +135,19 @@ struct MatchStats
     StatEvent events[kMaxStatEvents] = {};
 };
 
+// What the games before a set's later one may leave in the match they share,
+// and the game never takes away (Setup::left).
+// A Chain Chomp's obstacle: the game makes it where a Chomp lands and takes it
+// away as the Chomp leaves the field, but not when a goal or the game's end
+// cuts it short (ChainChomp::Hide). It stays at the centre spot, and the
+// computer's players walk around it.
+constexpr int kLeftChomp = 1;
+// The predicted ball had reached the goal line (FakeBallWorld), which only the
+// European releases keep after the prediction it was true for: the goalies'
+// next look at their own planes then predicts the ball anew.
+constexpr int kLeftGoalLine = 2;
+constexpr int kLeftAll = kLeftChomp | kLeftGoalLine;
+
 // What the match starts from: the game's own recorded configuration
 // (RecordedGameConfig) and what the port adds so that the match is the same
 // again: the whole gameplay settings and cheats, the mode, the tweaks and
@@ -226,6 +239,10 @@ struct Setup
     // series): a replay starts its series there, so the game's own screens
     // say the same. -1 not known (replays before them).
     std::int8_t series_won[2] = {-1, -1};
+    // What the match had left from its set's games before it (kLeft's bits):
+    // a set's games share one loaded match, a replay loads its own. -1 not
+    // known (replays before it).
+    std::int16_t left = -1;
 };
 
 // One machine's packet of a step, as the recorder reads it back.
