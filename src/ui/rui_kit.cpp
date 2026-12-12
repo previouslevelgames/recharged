@@ -602,20 +602,18 @@ List::~List()
     state_.target = std::clamp(state_.target, 0.0f, std::max(0.0f, y_ - view));
     if (rail_) Rail(view);
     // The lit item's help (its name is on its row), in a box as the rows'
-    // bars: in the help area, else at the bottom of the rows.
+    // bars: in the help area, else at the bottom of the rows. An item without
+    // help shows no box; its place stays free, so the rows don't move.
     state_.help = anyHelp_;
-    std::optional<Area> box = help_area_;
-    if (!box && anyHelp_) box = Area{rows_.x0, rail_ ? railX0_ + kRailWidth : rows_.x1, rows_.bottom - kHelpHeight + 10.0f,
-                                     rows_.bottom - 4.0f};
-    if (box)
+    if (!help_.empty())
     {
-        const Area& a = *box;
+        const Area a = help_area_.value_or(Area{rows_.x0, rail_ ? railX0_ + kRailWidth : rows_.x1,
+                                                rows_.bottom - kHelpHeight + 10.0f, rows_.bottom - 4.0f});
         p_.Gradient(a.x0, a.top, a.x1, a.bottom, p_.Col(18, 24, 28, 200), p_.Col(6, 9, 11, 200));
         p_.Rect(a.x0, a.top, a.x1, a.top + 2, p_.Col(255, 255, 255, 18));
         p_.Rect(a.x0, a.top, a.x0 + 6, a.bottom, Orange(p_, 220), 2.0f);
-        if (!help_.empty())
-            p_.Wrapped(fonts_.small, kSmallSize * 0.92f, a.x0 + 22.0f, a.top + 14.0f, a.x1 - a.x0 - 40.0f,
-                       help_.c_str(), p_.Col(232, 244, 248, 240));
+        p_.Wrapped(fonts_.small, kSmallSize * 0.92f, a.x0 + 22.0f, a.top + 14.0f, a.x1 - a.x0 - 40.0f, help_.c_str(),
+                   p_.Col(232, 244, 248, 240));
     }
     state_.entered = true;
 }

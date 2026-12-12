@@ -277,9 +277,10 @@ struct ListState
 // captions, plates and rows with a value (bars with their arrow buttons, a
 // switch, a choice). One item is lit (the D-pad moves it; the hand lights
 // what it is over); A, a click or Return presses it; left and right (or the
-// arrow buttons) change its value. The lit item's name and help show in
-// `help` (else at the bottom of the rows' area). It scrolls to keep the lit
-// item in view, with the wheel and with its rail (for the hand).
+// arrow buttons) change its value. The lit item's help shows in `help` (else
+// at the bottom of the rows' area, kept free while any item has help). It
+// scrolls to keep the lit item in view, with the wheel and with its rail (for
+// the hand).
 class List
 {
 public:

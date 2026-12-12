@@ -1167,14 +1167,17 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
 }
 
 // Play RANKED: greyed when it can't go now, why on it; else the official
-// rules it plays by, ticked, and what they are in its help.
-bool RankedPlate(List& list, const char* label, const overlay::RankedModel& ranked)
+// rules it plays by, ticked, and what they are: in its help (`in_help`), or
+// under it on a page whose other items have none.
+bool RankedPlate(List& list, const char* label, const overlay::RankedModel& ranked, bool in_help)
 {
     const char* why = ranked.can_play || ranked.blocked.empty() ? nullptr : ranked.blocked.c_str();
     const bool official = !why && !ranked.official.empty();
     const std::string about = official ? T("menus.ranked.official", {{"rules", ranked.official_rules}}) : std::string();
-    return list.Plate(label, official ? about.c_str() : nullptr, ranked.can_play,
-                      why ? why : official ? ranked.official.c_str() : nullptr, official);
+    const bool pressed = list.Plate(label, official && in_help ? about.c_str() : nullptr, ranked.can_play,
+                                    why ? why : official ? ranked.official.c_str() : nullptr, official);
+    if (!in_help) list.Note(about.c_str());
+    return pressed;
 }
 
 // PLAY: a RANKED match (straight away, no page between), or a PRIVATE MATCH
@@ -1213,7 +1216,7 @@ void DrawPlay(const PageModel& model, List& list, PageActions& actions)
     }
     else
     {
-        if (RankedPlate(list, T("menus.play.ranked"), ranked)) actions.ranked.play = true;
+        if (RankedPlate(list, T("menus.play.ranked"), ranked, true)) actions.ranked.play = true;
     }
     if (list.Plate(T("menus.play.friends"), T("menus.play.friends_about"), true, friends.c_str()))
         actions.open = PageId::Friends;
@@ -1474,11 +1477,11 @@ void DrawProfile(const PageModel& model, PageState& state, List& list, PageActio
     const auto look = AddCardStanding(model, lines, me.standing, true, rank);
     list.Card(&you, nullptr, me.name.c_str(), lines, Tone::Neutral, 0, 0, 0, look, rank ? &*rank : nullptr);
     if (!online.message.empty()) list.Note(online.message.c_str());
-    // A player with a profile on mariostrikers.gg picks their title there.
+    // A player with a profile on mariostrikers.gg picks their title there
+    // (where it shows is on TITLE).
     if (!me.standing.rank.empty() || !me.standing.title.empty())
         if (list.Row(T("menus.profile.title_row"),
-                     me.standing.title.empty() ? T("menus.titles.none") : me.standing.title.c_str(),
-                     T("menus.profile.title_about")))
+                     me.standing.title.empty() ? T("menus.titles.none") : me.standing.title.c_str()))
             actions.open = PageId::Titles;
 
     list.Caption(T("menus.profile.stats"));
@@ -1516,6 +1519,7 @@ void DrawTitles(const PageModel& model, List& list, PageActions& actions)
         if (online.titles_error.empty()) list.Note(T("menus.common.loading"));
         return;
     }
+    list.Note(T("menus.profile.title_about"));
     const auto& titles = *online.titles;
     const bool locked = !titles.locked_until.empty();
     if (locked) list.Note(T("menus.titles.locked_until", {{"date", titles.locked_until.substr(0, 10)}}).c_str());
@@ -1759,7 +1763,7 @@ void DrawRanked(const PageModel& model, List& list, PageActions& actions)
     }
     else
     {
-        if (RankedPlate(list, T("menus.ranked.play"), ranked)) actions.ranked.play = true;
+        if (RankedPlate(list, T("menus.ranked.play"), ranked, false)) actions.ranked.play = true;
     }
     if (ranked.boards && !ranked.signed_out && ranked.boards->mariostrikers)
     {
