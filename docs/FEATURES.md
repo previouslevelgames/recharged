@@ -363,6 +363,10 @@ performance overlay shows the connection's round trip, the input delay and how
 far the prediction went (LAT, DLY and RB). The frame rate is held to 60 FPS in
 these matches (see Picture and sound).
 
+When a player's connection drops for a moment, the match waits for it and goes
+on: a message counts down the 20 seconds it has, and only then the match ends
+([#245](https://github.com/previouslevelgames/recharged/issues/245)).
+
 Before an online match, the game's CONNECTION QUALITY screen shows the
 round trip in ms beside its stars, and the stars rate it by how rollback plays
 it: four stars and a green number under 80 ms, three and yellow under 150 ms,

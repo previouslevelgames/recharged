@@ -40,7 +40,6 @@ constexpr ImU32 kDivider = IM_COL32(211, 215, 221, 190);
 constexpr ImU32 kShadow = IM_COL32(0, 0, 0, 200);
 constexpr ImU32 kGold = IM_COL32(255, 200, 60, 255); // the plates' edge, a status's title
 // A message stays this long, then fades out over the last part.
-constexpr auto kMessageTime = std::chrono::milliseconds(2500);
 constexpr auto kMessageFade = std::chrono::milliseconds(500);
 // A hint with an end fades out over this long after it.
 constexpr auto kHintFade = std::chrono::milliseconds(1000);
@@ -226,10 +225,11 @@ void HostOverlay::SetRate(double rate) { value_ = OverlayNumber(rate, 999); }
 
 void HostOverlay::SetNetwork(const Network& network) { network_ = network; }
 
-void HostOverlay::ShowMessage(std::string text, Clock::time_point now)
+void HostOverlay::ShowMessage(std::string text, Clock::time_point now, Clock::duration time)
 {
     message_ = std::move(text);
     messageShown_ = now;
+    messageTime_ = time;
 }
 
 void HostOverlay::SetMenus(HostMenus* menus) { menus_ = menus; }
@@ -791,9 +791,9 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     int opacity = 0;
     if (!message_.empty()) {
         const auto age = now - messageShown_;
-        if (age < kMessageTime - kMessageFade) opacity = kOpacitySteps;
-        else if (age < kMessageTime) {
-            const double left = std::chrono::duration<double, std::milli>(kMessageTime - age).count();
+        if (age < messageTime_ - kMessageFade) opacity = kOpacitySteps;
+        else if (age < messageTime_) {
+            const double left = std::chrono::duration<double, std::milli>(messageTime_ - age).count();
             opacity = std::min(kOpacitySteps, int(std::ceil(left * kOpacitySteps / double(kMessageFade.count()))));
         }
         if (opacity == 0) message_.clear();

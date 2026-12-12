@@ -52,8 +52,10 @@ public:
         std::optional<double> rollback_frames;
     };
     void SetNetwork(const Network& network);
-    // Shows `text` for a moment, replacing the message shown before.
-    void ShowMessage(std::string text, Clock::time_point now);
+    // Shows `text` for a moment (kMessageTime, or `time`), replacing the
+    // message shown before.
+    static constexpr Clock::duration kMessageTime = std::chrono::milliseconds(2500);
+    void ShowMessage(std::string text, Clock::time_point now, Clock::duration time = kMessageTime);
     // A lasting hint in the top-left corner (the menus' key while the game is
     // in its menus): its keys as keycaps, then `text`. Hidden while the menus
     // show; messages show below it. None hides it. With `until` it shows until
@@ -219,6 +221,7 @@ private:
     HostMenus* menus_ = nullptr;
     bool shownMenus_ = false;
     Clock::time_point messageShown_{};
+    Clock::duration messageTime_ = kMessageTime;
     std::array<std::optional<int>, kMaxPerformanceMetrics> shownValues_{};
     std::size_t shownCount_ = 0;
     std::string shownMessage_;

@@ -1,8 +1,8 @@
 #pragma once
 
-// The network numbers of the performance overlay. The game module fills it
-// (charged_netplay_snapshot); the host reads it after a game frame, on the
-// thread that runs the game's tasks.
+// The network numbers of the performance overlay, and whether another machine
+// is out of reach. The game module fills it (charged_netplay_snapshot); the
+// host reads it after a game frame, on the thread that runs the game's tasks.
 struct ChargedNetplaySnapshot
 {
     // Connected to another machine (LAN or online, lobby or match): 1; 0
@@ -12,6 +12,11 @@ struct ChargedNetplaySnapshot
     // measures it (a ping every 2 s, the other end's wait taken out); -1
     // without a connection.
     int round_trip_ms;
+    // How long the connection silent the longest has been: up to about 1 s as
+    // long as all is well (the machines send a sign of life each second). At
+    // silence_limit_ms it closes, and the match is over.
+    int silence_ms;
+    int silence_limit_ms;
     // A network match with rollback: 1, and the two numbers below.
     int rollback;
     int input_delay_ms;  // this machine's input delay

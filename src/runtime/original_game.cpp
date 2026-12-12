@@ -2626,7 +2626,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             : gone[std::uint64_t(end->match)%std::size(gone)],now);
                 } else if(end->how!=How::Over && end->how!=How::Forfeited && end->how!=How::OpponentForfeited
                           && !end->can_play_again) {
-                    if(hostOverlay)
+                    // A lost connection ends the match without a word of the
+                    // game's: its message stays while the game goes back to its menus.
+                    if(hostOverlay && end->ConnectionLost())
+                        hostOverlay->ShowMessage(texts::T("menus.messages.set_connection_lost",{{"name",opponent}}),now,
+                            std::chrono::seconds(8));
+                    else if(hostOverlay)
                         hostOverlay->ShowMessage(texts::T("menus.messages.set_stopped",{{"name",opponent}}),now);
                 } else afterSet=std::move(end);
             }
@@ -2822,7 +2827,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         // server keeps: it waits, and Not now calls it off.
                         cardPrompt.kind=CardPrompt::Kind::SetStopped;
                         cardPrompt.title=texts::T("menus.set_end.stopped_title",{{"name",opponent}});
-                        cardPrompt.reason=end.how==How::Failed ? std::string(texts::T("menus.set_end.failed_reason"))
+                        cardPrompt.reason=end.ConnectionLost() ? texts::T("menus.set_end.connection_lost_reason",{{"name",opponent}})
+                            : end.how==How::Failed ? std::string(texts::T("menus.set_end.failed_reason"))
                             : texts::T("menus.set_end.not_ready_reason",{{"name",opponent}});
                         cardPrompt.primary=texts::T("menus.set_end.play_again");
                         cardPrompt.note=texts::T("menus.set_end.play_again_call_off_note",{{"name",opponent}});
@@ -2867,6 +2873,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             afterSet.reset();
         };
         bool netplaySession=false;
+        int netplaySilence=0; // how long the other machine is out of reach, in ms, or 0
         auto observeNetplay = [&] {
             if((!hostOverlay && !framePacing) || !netplaySnapshot)return;
             const auto now=std::chrono::steady_clock::now();
@@ -2880,7 +2887,26 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 mscharged::platform::SessionLogLine(line);
                 std::fprintf(stderr,"%s\n",line.c_str());
             }
+            // The other machine is out of reach (it sends a sign of life each
+            // second): a match waits for it until the connection closes.
+            constexpr int kSilent=3000;
+            const int silence=snapshot.network && snapshot.silence_ms>=kSilent ? snapshot.silence_ms : 0;
+            if((silence!=0)!=(netplaySilence!=0)) {
+                const auto seconds=std::to_string((silence ? silence : netplaySilence)/1000)+" s";
+                const auto line="Network: "+(silence ? "nothing from the other player for "+seconds
+                    : snapshot.network ? "the other player is back after "+seconds
+                    : "the connection closed, the other player silent for "+seconds);
+                mscharged::platform::SessionLogLine(line);
+                std::fprintf(stderr,"%s\n",line.c_str());
+            }
+            netplaySilence=silence;
             if(!hostOverlay)return;
+            if(silence) {
+                const auto set=competitive ? competitive->CurrentSet() : std::nullopt;
+                hostOverlay->ShowMessage(texts::T("menus.messages.connection_waiting",{
+                    {"name",set ? set->opponent : std::string(texts::T("menus.messages.unnamed_opponent"))},
+                    {"seconds",std::to_string(std::max(0,snapshot.silence_limit_ms-silence+999)/1000)}}),now);
+            }
             mscharged::runtime::HostOverlay::Network network;
             network.session=snapshot.network!=0;
             if(snapshot.round_trip_ms>=0)network.latency_ms=snapshot.round_trip_ms;
