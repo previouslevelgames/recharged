@@ -595,15 +595,22 @@ yourself. The list there switches packs on and off; drag a pack (or use its
 menu) to change the order: where two packs replace the same texture, the
 higher one wins. A Dolphin `Load/Textures` folder works as the packs folder too.
 
-Images of the pack load in the background while the game runs: a texture can
-show its original look for a moment before its replacement appears. Packs with
-`.dds` images (BC1, BC3 or BC7) load faster and use less graphics memory than
-`.png` ones. The images match the game's textures by their contents, so
-textures with text need images for each language. Mirror match's away kits
-recolour the pack's image of the home kit (in a picture the pack drew anew, its
-kit is found by colour); the Super Team keeps its own look. Outside matches a
-recoloured image shows only once it is ready, so the game can stop for a moment
-the first time one appears; during a match they load in the background too.
+**Preload textures** (`[mods] preload_textures`, on by default) reads the
+pack's images into memory while the game starts, menus and HUD first, so a
+texture shows its replacement from the first moment. The images wait there
+compressed: a large pack (800 images, over 5 GB unpacked) takes about 1 GB, and
+never more than a quarter of the computer's memory or 2 GB; images beyond that
+load when they are first shown. Switched off, every image loads that way, and a
+texture can show its original look for a moment before its replacement appears.
+
+Packs with `.dds` images (BC1, BC3 or BC7) load faster and use less graphics
+memory than `.png` ones. The images match the game's textures by their
+contents, so textures with text need images for each language. Mirror match's
+away kits recolour the pack's image of the home kit (in a picture the pack drew
+anew, its kit is found by colour); the Super Team keeps its own look. Outside
+matches a recoloured image shows only once it is ready, so the game can stop
+for a moment the first time one appears; during a match they load in the
+background too.
 
 The launcher's **Sidekicks** page draws the captains' heads and the sidekicks'
 icons from the packs switched on there, in their order, when a pack has `.png`

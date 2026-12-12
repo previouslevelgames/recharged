@@ -126,6 +126,7 @@ Values Encode(const Settings& s)
             {"discord.pictures", s.discord_pictures ? "true" : "false"},
             {"mods.texture_packs", s.texture_packs ? "true" : "false"}, {"mods.texture_folder", s.texture_folder},
             {"mods.texture_pack_order", s.texture_pack_order}, {"mods.texture_packs_off", s.texture_packs_off},
+            {"mods.preload_textures", s.preload_textures ? "true" : "false"},
             {"mods.dump_textures", s.dump_textures ? "true" : "false"}};
     for (std::size_t n = 0; n < KeyActionCount; ++n)
         values.emplace(std::string("keyboard.") + kKeyActions[n].key, s.keys[n]);
@@ -465,6 +466,7 @@ Settings Decode(const Values& values, bool builtin = false)
     for (const auto* text : {&s.texture_folder, &s.texture_pack_order, &s.texture_packs_off})
         if (text->find_first_of("\r\n") != std::string::npos || text->find('\0') != std::string::npos)
             throw std::runtime_error("Invalid configuration: a [mods] setting contains a line break or NUL");
+    boolean("mods.preload_textures", s.preload_textures);
     boolean("mods.dump_textures", s.dump_textures);
     for (std::size_t n = 0; n < kGameTweaks.size(); ++n)
     {

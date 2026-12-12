@@ -311,6 +311,10 @@
         "name": "Texture-Packs",
         "about": "Für Dolphin gemachte Texture-Packs aus dem Ordner unten. Zieh den Ordner oder die .zip-Datei eines Packs auf diese Seite, um es hinzuzufügen."
       },
+      "preload": {
+        "name": "Texturen vorladen",
+        "about": "Lädt die Packs beim Start des Spiels, damit ihre Texturen nie verspätet erscheinen. Braucht bis zu 2 GB mehr Arbeitsspeicher."
+      },
       "folder": {
         "change": "Ändern...",
         "open": "Öffnen",

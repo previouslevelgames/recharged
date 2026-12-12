@@ -1,0 +1,641 @@
+From: mscharged-port
+Subject: Load replacements ahead of their first draw
+Upstream-base: d664382f57002fbff143911c81b06b7e7a4b3ab4
+Classification: texture replacement. Apply after 0135.
+
+A file replacement started to load when a texture was first drawn, so the
+original texture (or a 64-pixel thumbnail) showed until a worker had decoded
+it: menu and HUD images popped in. prefetch_replacements has the workers
+decode them beforehand and keep them in memory, compressed with zstd (about
+a seventh of the size for PNG packs), up to a budget. A menu's or the HUD's
+image is uploaded by its first draw; of mipmapped ones a frame's draws take
+16 MiB at once and the rest stream in from memory. A drawn image's copy is
+freed, which loads the next. Without the call nothing changes.
+
+diff --git a/cmake/aurora_gx.cmake b/cmake/aurora_gx.cmake
+index 0c368108..11eb77b4 100644
+--- a/cmake/aurora_gx.cmake
++++ b/cmake/aurora_gx.cmake
+@@ -57,6 +57,10 @@ set_target_properties(aurora_gx PROPERTIES FOLDER "aurora")
+ target_link_libraries(aurora_gx PUBLIC aurora::core dawn::webgpu_dawn xxHash::xxhash)
+ target_link_libraries(aurora_gx PRIVATE absl::btree absl::flat_hash_map sqlite3 Tracy::TracyClient PNG::PNG)
+ target_compile_definitions(aurora_gx PRIVATE WEBGPU_DAWN)
++if (AURORA_CACHE_USE_ZSTD)
++    target_compile_definitions(aurora_gx PRIVATE AURORA_CACHE_USE_ZSTD)
++    target_link_libraries(aurora_gx PRIVATE zstd::libzstd)
++endif ()
+ if (AURORA_WII_LIGHTING)
+     target_compile_definitions(aurora_gx PRIVATE AURORA_WII_LIGHTING=1)
+ endif ()
+diff --git a/include/aurora/texture.hpp b/include/aurora/texture.hpp
+index 1538b1ae..91a443b2 100644
+--- a/include/aurora/texture.hpp
++++ b/include/aurora/texture.hpp
+@@ -87,6 +87,17 @@ struct VirtualFileSource {
+ ReplacementRegistration register_virtual_replacement(std::string_view path, VirtualFileSource source,
+                                                      ReplacementOptions options = {});
+ 
++/// Loads registered file replacements ahead of their first draw: worker threads decode them in the order given and
++/// keep them in memory (compressed, up to `budgetBytes`), where their first draws find them; a drawn image's memory is
++/// freed again and loads the next.
++///
++/// An image of `atFirstDraw` (menus, HUD) shows from its first draw on: until the images are loaded or the budget is
++/// first used up, a draw that comes before the workers loads it itself. Of `others`, which load last, a frame's draws
++/// take a few megabytes at once and the rest stream in from memory within the next frames. Images the budget has no
++/// room for stream in from their files as usual.
++void prefetch_replacements(std::span<const ReplacementRegistration> atFirstDraw,
++                           std::span<const ReplacementRegistration> others, uint64_t budgetBytes);
++
+ ReplacementRegistration register_replacement(ReplacementKey key, RawTextureReplacement replacement,
+                                              ReplacementOptions options = {});
+ void unregister_replacement(const ReplacementRegistration& registration);
+diff --git a/lib/gfx/texture_replacement.cpp b/lib/gfx/texture_replacement.cpp
+index 14629c04..96c538b5 100644
+--- a/lib/gfx/texture_replacement.cpp
++++ b/lib/gfx/texture_replacement.cpp
+@@ -20,6 +20,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <atomic>
+ #include <charconv>
+ #include <chrono>
+ #include <condition_variable>
+@@ -38,6 +39,10 @@
+ #include <unordered_set>
+ #include <vector>
+ 
++#if defined(AURORA_CACHE_USE_ZSTD)
++#include <zstd.h>
++#endif
++
+ namespace aurora::texture {
+ namespace {
+ constexpr Module Log{"aurora::texture"};
+@@ -59,6 +64,32 @@ struct VirtualReadState {
+   uint32_t inFlight = 0;
+ };
+ 
++// A decoded image kept in memory until it is first drawn (prefetch_replacements): compressed with zstd, which takes a
++// fraction of the memory and reads back several times faster than a PNG decodes, in parts that unpack on their own.
++struct PrefetchedTexture {
++  static constexpr size_t PartSize = 512 * 1024; // decoded
++
++  wgpu::TextureFormat format = wgpu::TextureFormat::Undefined;
++  uint32_t width = 0;
++  uint32_t height = 0;
++  uint32_t mips = 1;
++  bool hasArbitraryMips = false;
++  uint64_t size = 0; // decoded
++  std::vector<uint8_t> data;
++  std::vector<size_t> partEnds; // in data; empty when it is not compressed
++};
++
++// A kept image that a draw waits for: the draw and the idle workers unpack its parts.
++struct PrefetchRead {
++  std::shared_ptr<const PrefetchedTexture> kept;
++  uint8_t* out = nullptr; // valid until every part is done
++  std::atomic<size_t> next{0};
++  std::atomic<size_t> left{0};
++  std::atomic<bool> failed{false};
++
++  bool waiting() const noexcept { return next.load(std::memory_order_relaxed) < kept->partEnds.size(); }
++};
++
+ struct ReplacementEntry {
+   uint64_t id = 0;
+   int32_t priority = 0;
+@@ -77,6 +108,8 @@ struct ReplacementEntry {
+   std::optional<gfx::ConvertedTexture> thumbnail;
+   bool thumbnailIncludesBase = false;
+   bool synchronous = false;
++  bool atFirstDraw = false; // prefetched to be there from its first draw on, whatever its size
++  std::shared_ptr<const PrefetchedTexture> prefetched;
+ };
+ 
+ enum class Tier {
+@@ -101,11 +134,13 @@ struct EntryLoadSnapshot {
+   std::string virtualPath;
+   VirtualFileSource source;
+   std::shared_ptr<VirtualReadState> virtualReadState;
++  std::shared_ptr<const PrefetchedTexture> prefetched;
+ };
+ 
+ struct LoadJob {
+   Tier tier = Tier::Full;
+   EntryLoadSnapshot entry;
++  bool prefetch = false;
+ };
+ 
+ struct LoadCompletion {
+@@ -142,6 +177,7 @@ uint64_t s_replacementCacheBytes = 0;
+ uint64_t s_nextRegistrationId = 1;
+ uint64_t s_nextSequence = 1;
+ uint32_t s_sourceEntryCount = 0;
++uint64_t s_drawnPrefetchBytes = 0; // decoded bytes of prefetched images this frame's draws uploaded
+ 
+ std::mutex s_jobMutex;
+ std::condition_variable s_jobCv;
+@@ -156,6 +192,22 @@ uint64_t s_requestSequence = 0;
+ bool s_workersPaused = false;
+ uint32_t s_workerCountOverride = 0;
+ 
++// prefetch_replacements, under s_jobMutex.
++struct Prefetch {
++  std::deque<EntryLoadSnapshot> jobs;
++  uint64_t budget = 0;
++  uint64_t bytes = 0;   // kept in memory now
++  uint32_t loading = 0; // workers at it
++  bool filling = false; // until every image is loaded or the budget is first used up
++  std::chrono::steady_clock::time_point start;
++  uint32_t loaded = 0;
++  uint64_t loadedBytes = 0; // decoded
++
++  bool ready() const noexcept { return !jobs.empty() && bytes < budget; }
++};
++Prefetch s_prefetch;
++std::shared_ptr<PrefetchRead> s_prefetchRead; // the draw's, under s_jobMutex
++
+ const ReplacementEntry* find_selected_entry_locked(const ReplacementKey& key) noexcept;
+ ReplacementEntry* find_entry_locked(const ReplacementKey& key, uint64_t id) noexcept;
+ 
+@@ -740,9 +792,114 @@ EntryLoadSnapshot snapshot_entry(const ReplacementKey& key, const ReplacementEnt
+       .virtualPath = entry.virtualPath,
+       .source = entry.source,
+       .virtualReadState = entry.virtualReadState,
++      .prefetched = entry.prefetched,
+   };
+ }
+ 
++std::shared_ptr<const PrefetchedTexture> keep_prefetched(const gfx::ConvertedTexture& texture) {
++  auto kept = std::make_shared<PrefetchedTexture>();
++  kept->format = texture.format;
++  kept->width = texture.width;
++  kept->height = texture.height;
++  kept->mips = texture.mips;
++  kept->hasArbitraryMips = texture.hasArbitraryMips;
++  kept->size = texture.data.size();
++#if defined(AURORA_CACHE_USE_ZSTD)
++  constexpr int level = 1;
++  constexpr size_t partSize = PrefetchedTexture::PartSize;
++  const size_t total = texture.data.size();
++  std::vector<uint8_t> part(ZSTD_compressBound(partSize));
++  for (size_t begin = 0; begin < total; begin += partSize) {
++    const size_t size = ZSTD_compress(part.data(), part.size(), texture.data.data() + begin,
++                                      std::min(partSize, total - begin), level);
++    if (ZSTD_isError(size) || kept->data.size() + size >= total) {
++      kept->data.clear();
++      kept->partEnds.clear();
++      break;
++    }
++    kept->data.insert(kept->data.end(), part.data(), part.data() + size);
++    kept->partEnds.push_back(kept->data.size());
++  }
++  if (!kept->partEnds.empty()) {
++    kept->data.shrink_to_fit();
++    return kept;
++  }
++#endif
++  kept->data.assign(texture.data.data(), texture.data.data() + texture.data.size());
++  return kept;
++}
++
++// Unpacks parts until none is left to take.
++void unpack_parts(PrefetchRead& read) noexcept {
++#if defined(AURORA_CACHE_USE_ZSTD)
++  constexpr size_t partSize = PrefetchedTexture::PartSize;
++  const auto& kept = *read.kept;
++  for (size_t i = read.next.fetch_add(1); i < kept.partEnds.size(); i = read.next.fetch_add(1)) {
++    const size_t begin = i == 0 ? 0 : kept.partEnds[i - 1];
++    const size_t size = std::min<size_t>(partSize, kept.size - i * partSize);
++    const size_t got =
++        ZSTD_decompress(read.out + i * partSize, size, kept.data.data() + begin, kept.partEnds[i] - begin);
++    if (ZSTD_isError(got) || got != size) {
++      read.failed = true;
++    }
++    if (read.left.fetch_sub(1) == 1) {
++      read.left.notify_all();
++    }
++  }
++#endif
++}
++
++// With help, idle workers unpack parts too (one reader at a time).
++std::optional<gfx::ConvertedTexture> read_prefetched(const std::shared_ptr<const PrefetchedTexture>& kept,
++                                                     bool help) noexcept {
++  ByteBuffer data{kept->size};
++  if (kept->partEnds.empty()) {
++    std::memcpy(data.data(), kept->data.data(), kept->data.size());
++  } else {
++    const auto read = std::make_shared<PrefetchRead>();
++    read->kept = kept;
++    read->out = data.data();
++    read->left = kept->partEnds.size();
++    help = help && kept->partEnds.size() > 1;
++    if (help) {
++      {
++        std::lock_guard lock{s_jobMutex};
++        s_prefetchRead = read;
++      }
++      s_jobCv.notify_all();
++    }
++    unpack_parts(*read);
++    if (help) {
++      std::lock_guard lock{s_jobMutex};
++      s_prefetchRead.reset();
++    }
++    for (size_t left = read->left; left != 0; left = read->left) {
++      read->left.wait(left);
++    }
++    if (read->failed) {
++      return std::nullopt;
++    }
++  }
++  return gfx::ConvertedTexture{
++      .format = kept->format,
++      .width = kept->width,
++      .height = kept->height,
++      .mips = kept->mips,
++      .data = std::move(data),
++      .hasArbitraryMips = kept->hasArbitraryMips,
++  };
++}
++
++// The whole image of a file or virtual entry: from memory when it was prefetched, else from its source.
++std::optional<gfx::ConvertedTexture> load_full_replacement(const EntryLoadSnapshot& entry, bool help = false) noexcept {
++  if (entry.prefetched) {
++    if (auto texture = read_prefetched(entry.prefetched, help); texture.has_value()) {
++      return texture;
++    }
++  }
++  return entry.kind == EntryKind::File ? load_file_replacement(entry) : load_virtual_replacement(entry);
++}
++
+ bool is_dds_entry(const EntryLoadSnapshot& entry) {
+   const std::string extension = entry.kind == EntryKind::File
+                                     ? io::fs_path_to_string(entry.path.extension())
+@@ -768,6 +925,105 @@ std::optional<gfx::dds::MipTail> load_thumbnail(const EntryLoadSnapshot& entry)
+   return gfx::dds::parse_dds_mip_tail({bytes.data(), bytes.size()}, gx::texture::ReplacementThumbnailDim);
+ }
+ 
++// Whether an image still needs to be loaded ahead of its first draw: the selected one of its texture, neither kept
++// nor drawn yet (a drawn one is in the cache or on its way there). s_registryMutex held.
++ReplacementEntry* find_unloaded_entry_locked(const ReplacementKey& key, uint64_t id) noexcept {
++  const auto* selected = find_selected_entry_locked(key);
++  if (selected == nullptr || selected->id != id || selected->prefetched || s_failedIds.contains(id)) {
++    return nullptr;
++  }
++  if (const auto cache = s_cacheByKey.find(key); cache != s_cacheByKey.end() && cache->second.id == id) {
++    return nullptr;
++  }
++  {
++    std::lock_guard lock{s_jobMutex};
++    if (s_pendingFullLoads.contains(id)) {
++      return nullptr;
++    }
++  }
++  return find_entry_locked(key, id);
++}
++
++// s_jobMutex held.
++void update_prefetch_filling_locked() {
++  if (!s_prefetch.filling || (s_prefetch.bytes < s_prefetch.budget && (!s_prefetch.jobs.empty() || s_prefetch.loading != 0))) {
++    return;
++  }
++  s_prefetch.filling = false;
++  const auto time = std::chrono::steady_clock::now() - s_prefetch.start;
++  Log.info("texture_replacement: prefetched {} textures ({} MiB, {} MiB in memory) in {} ms{}", s_prefetch.loaded,
++           s_prefetch.loadedBytes >> 20, s_prefetch.bytes >> 20,
++           std::chrono::duration_cast<std::chrono::milliseconds>(time).count(),
++           s_prefetch.jobs.empty() ? std::string{} : fmt::format("; {} more as memory frees", s_prefetch.jobs.size()));
++}
++
++void prefetch_entry(const EntryLoadSnapshot& snapshot) {
++  const auto unloaded = [&] {
++    std::lock_guard lock{s_registryMutex};
++    return find_unloaded_entry_locked(snapshot.key, snapshot.id) != nullptr;
++  };
++  std::shared_ptr<const PrefetchedTexture> kept;
++  bool failed = false;
++  if (unloaded()) {
++    if (const auto texture = load_full_replacement(snapshot); texture.has_value()) {
++      kept = keep_prefetched(*texture);
++    } else {
++      failed = true;
++    }
++  }
++  {
++    std::lock_guard registryLock{s_registryMutex};
++    auto* entry = kept || failed ? find_unloaded_entry_locked(snapshot.key, snapshot.id) : nullptr;
++    if (entry != nullptr && failed) {
++      s_failedIds.insert(entry->id);
++    }
++    std::lock_guard lock{s_jobMutex};
++    if (entry != nullptr && kept) {
++      ++s_prefetch.loaded;
++      s_prefetch.loadedBytes += kept->size;
++      s_prefetch.bytes += kept->data.size();
++      entry->thumbnail.reset();
++      entry->prefetched = std::move(kept);
++    }
++    --s_prefetch.loading;
++    update_prefetch_filling_locked();
++  }
++  s_jobCv.notify_all();
++}
++
++// Frees an image's memory for the next ones to load. s_registryMutex held.
++void drop_prefetched_locked(ReplacementEntry& entry) noexcept {
++  if (!entry.prefetched) {
++    return;
++  }
++  {
++    std::lock_guard lock{s_jobMutex};
++    s_prefetch.bytes -= std::min<uint64_t>(s_prefetch.bytes, entry.prefetched->data.size());
++  }
++  entry.prefetched.reset();
++  s_jobCv.notify_all();
++}
++
++// Whether the draw that needs this image loads it itself instead of streaming it in. s_registryMutex held.
++bool loads_at_draw_locked(const ReplacementEntry& entry) noexcept {
++  if (entry.kind == EntryKind::Raw || entry.synchronous) {
++    return true; // raw entry data is borrowed
++  }
++  if (entry.atFirstDraw) {
++    if (entry.prefetched) {
++      return true;
++    }
++    std::lock_guard lock{s_jobMutex};
++    return s_prefetch.filling;
++  }
++  // Many at once (a match's players) are spread over frames: the rest stream in from memory.
++  if (!entry.prefetched || s_drawnPrefetchBytes >= gx::texture::ReplacementDrawBudgetBytes) {
++    return false;
++  }
++  s_drawnPrefetchBytes += entry.prefetched->size;
++  return true;
++}
++
+ void worker_main(std::stop_token token) {
+   std::stop_callback notifyOnStop{token, [] { s_jobCv.notify_all(); }};
+   while (true) {
+@@ -776,32 +1032,54 @@ void worker_main(std::stop_token token) {
+       std::unique_lock lock{s_jobMutex};
+       s_jobCv.wait(lock, [&] {
+         return token.stop_requested() ||
+-               (!s_workersPaused && (!s_highPriorityJobs.empty() || !s_lowPriorityJobs.empty()));
++               (!s_workersPaused && ((s_prefetchRead && s_prefetchRead->waiting()) || !s_highPriorityJobs.empty() ||
++                                     s_prefetch.ready() || !s_lowPriorityJobs.empty()));
+       });
+       if (token.stop_requested()) {
+         return;
+       }
++      if (s_prefetchRead && s_prefetchRead->waiting()) {
++        const auto read = s_prefetchRead;
++        lock.unlock();
++        unpack_parts(*read);
++        continue;
++      }
+       if (!s_highPriorityJobs.empty()) {
+         job = std::move(s_highPriorityJobs.front());
+         s_highPriorityJobs.pop_front();
++      } else if (s_prefetch.ready()) {
++        job = {.tier = Tier::Full, .entry = std::move(s_prefetch.jobs.front()), .prefetch = true};
++        s_prefetch.jobs.pop_front();
++        ++s_prefetch.loading;
+       } else {
+         job = std::move(s_lowPriorityJobs.front());
+         s_lowPriorityJobs.pop_front();
+       }
+     }
+ 
++    if (job.prefetch) {
++      prefetch_entry(job.entry);
++      continue;
++    }
++
+     std::optional<gfx::ConvertedTexture> texture;
+     bool thumbnailIncludesBase = false;
+     bool thumbnailStored = false;
+     if (job.tier == Tier::Thumbnail) {
+-      if (auto thumbnail = load_thumbnail(job.entry); thumbnail.has_value()) {
++      bool kept = false;
++      {
++        std::lock_guard lock{s_registryMutex};
++        const auto* entry = find_entry_locked(job.entry.key, job.entry.id);
++        kept = entry != nullptr && entry->prefetched;
++      }
++      if (kept) {
++        // The whole image is in memory: no thumbnail needed.
++      } else if (auto thumbnail = load_thumbnail(job.entry); thumbnail.has_value()) {
+         texture = std::move(thumbnail->texture);
+         thumbnailIncludesBase = thumbnail->includesBase;
+       }
+-    } else if (job.entry.kind == EntryKind::File) {
+-      texture = load_file_replacement(job.entry);
+-    } else if (job.entry.kind == EntryKind::Virtual) {
+-      texture = load_virtual_replacement(job.entry);
++    } else if (job.entry.kind != EntryKind::Raw) {
++      texture = load_full_replacement(job.entry);
+     }
+ 
+     if (job.tier == Tier::Thumbnail && texture.has_value() && !is_unsupported_texture_format(texture->format) &&
+@@ -861,6 +1139,7 @@ void stop_worker_pool() {
+     std::lock_guard lock{s_jobMutex};
+     s_highPriorityJobs.clear();
+     s_lowPriorityJobs.clear();
++    s_prefetch.jobs.clear();
+   }
+   for (auto& worker : s_workers) {
+     worker.request_stop();
+@@ -877,6 +1156,7 @@ void stop_worker_pool() {
+     s_workerCompletions.clear();
+     s_pendingFullLoads.clear();
+     s_pendingThumbnailLoads.clear();
++    s_prefetch = {};
+     s_requestSequence = 0;
+     s_workersPaused = false;
+   }
+@@ -897,6 +1177,7 @@ void queue_full_load(const EntryLoadSnapshot& entry) {
+   }
+   s_highPriorityJobs.push_back({.tier = Tier::Full, .entry = entry});
+   s_jobCv.notify_one();
++  Log.debug("texture_replacement: {} streams in from {}", entry.label, entry.prefetched ? "memory" : "its file");
+ }
+ 
+ void queue_thumbnail_load(const EntryLoadSnapshot& entry) {
+@@ -1063,6 +1344,11 @@ void cache_replacement_locked(const ReplacementKey& key, uint64_t id, gfx::Textu
+                                 .tier = tier,
+                             });
+   s_replacementCacheBytes += replacementBytes;
++  if (tier == Tier::Full) {
++    if (auto* entry = find_entry_locked(key, id); entry != nullptr) {
++      drop_prefetched_locked(*entry);
++    }
++  }
+   evict_replacement_cache_if_needed();
+ }
+ 
+@@ -1127,14 +1413,19 @@ gfx::TextureHandle load_entry_handle(const ReplacementKey& key, const Replacemen
+ 
+   gfx::TextureHandle handle;
+   if (entry.kind == EntryKind::File || entry.kind == EntryKind::Virtual) {
++    const auto start = std::chrono::steady_clock::now();
+     const auto snapshot = snapshot_entry(key, entry);
+-    const auto replacement =
+-        entry.kind == EntryKind::File ? load_file_replacement(snapshot) : load_virtual_replacement(snapshot);
++    const auto replacement = load_full_replacement(snapshot, true);
+     if (!replacement.has_value()) {
+       s_failedIds.insert(entry.id);
+       return {};
+     }
++    const auto read = std::chrono::steady_clock::now();
+     handle = create_converted_texture_handle(snapshot, *replacement);
++    const auto us = [](auto duration) { return std::chrono::duration_cast<std::chrono::microseconds>(duration).count(); };
++    Log.debug("texture_replacement: {} loaded from {} for its draw: {} KiB read in {} us, uploaded in {} us",
++              snapshot.label, snapshot.prefetched ? "memory" : "its file", replacement->data.size() >> 10,
++              us(read - start), us(std::chrono::steady_clock::now() - read));
+   } else {
+     handle = create_raw_texture_handle(entry);
+     if (!handle) {
+@@ -1162,8 +1453,7 @@ find_replacement_for_key_locked(const ReplacementKey& key) noexcept {
+ 
+   erase_cache_locked(key);
+   if constexpr (gx::texture::AsyncTextureReplacements) {
+-    // Raw entry data is borrowed, so they must take the synchronous path, as do entries that asked for it.
+-    if (entry->kind != EntryKind::Raw && !entry->synchronous) {
++    if (!loads_at_draw_locked(*entry)) {
+       gfx::TextureHandle thumbnailHandle;
+       Tier tier = Tier::Thumbnail;
+       if (entry->thumbnail.has_value() && !is_unsupported_texture_format(entry->thumbnail->format) &&
+@@ -1298,6 +1588,7 @@ void cancel_queued_jobs(uint64_t id) {
+                            s_highPriorityJobs.end());
+   s_lowPriorityJobs.erase(std::remove_if(s_lowPriorityJobs.begin(), s_lowPriorityJobs.end(), removeId),
+                           s_lowPriorityJobs.end());
++  std::erase_if(s_prefetch.jobs, [id](const EntryLoadSnapshot& entry) { return entry.id == id; });
+   if (s_highPriorityJobs.size() != oldHighSize) {
+     s_pendingFullLoads.erase(id);
+   }
+@@ -1321,6 +1612,7 @@ bool unregister_replacement_locked(const ReplacementRegistration& registration,
+   }
+   cancel_virtual_entry_locked(*entry, waitStates);
+   cancel_queued_jobs(entry->id);
++  drop_prefetched_locked(*entry);
+   if (is_source_key(registration.key)) {
+     --s_sourceEntryCount;
+   }
+@@ -1334,10 +1626,11 @@ bool unregister_replacement_locked(const ReplacementRegistration& registration,
+ }
+ 
+ void clear_replacement_runtime_state_locked(std::vector<std::shared_ptr<VirtualReadState>>& waitStates) noexcept {
+-  for (const auto& [_, entries] : s_entriesByKey) {
+-    for (const auto& entry : entries) {
++  for (auto& [_, entries] : s_entriesByKey) {
++    for (auto& entry : entries) {
+       cancel_virtual_entry_locked(entry, waitStates);
+       cancel_queued_jobs(entry.id);
++      drop_prefetched_locked(entry);
+     }
+   }
+   s_entriesByKey.clear();
+@@ -1557,9 +1850,10 @@ void unregister_replacements(const ReplacementKey& key) {
+       if (is_source_key(key)) {
+         s_sourceEntryCount -= std::min<uint32_t>(s_sourceEntryCount, static_cast<uint32_t>(it->second.size()));
+       }
+-      for (const auto& entry : it->second) {
++      for (auto& entry : it->second) {
+         cancel_virtual_entry_locked(entry, waitStates);
+         cancel_queued_jobs(entry.id);
++        drop_prefetched_locked(entry);
+         s_failedIds.erase(entry.id);
+       }
+       erase_cache_locked(key);
+@@ -1625,6 +1919,44 @@ ReplacementRegistration register_virtual_replacement(std::string_view path, Virt
+   return registration;
+ }
+ 
++void prefetch_replacements(std::span<const ReplacementRegistration> atFirstDraw,
++                           std::span<const ReplacementRegistration> others, uint64_t budgetBytes) {
++  if constexpr (!gx::texture::AsyncTextureReplacements) {
++    return;
++  }
++  if (budgetBytes == 0) {
++    return;
++  }
++  std::deque<EntryLoadSnapshot> jobs;
++  {
++    std::lock_guard lock{s_registryMutex};
++    const auto add = [&](std::span<const ReplacementRegistration> registrations, bool first) {
++      for (const auto& registration : registrations) {
++        auto* entry = find_entry_locked(registration.key, registration.id);
++        if (entry == nullptr || entry->kind == EntryKind::Raw || entry->synchronous) {
++          continue;
++        }
++        entry->atFirstDraw = first;
++        jobs.push_back(snapshot_entry(registration.key, *entry));
++      }
++    };
++    add(atFirstDraw, true);
++    add(others, false);
++  }
++  if (jobs.empty()) {
++    return;
++  }
++  start_worker_pool();
++  {
++    std::lock_guard lock{s_jobMutex};
++    std::move(jobs.begin(), jobs.end(), std::back_inserter(s_prefetch.jobs));
++    s_prefetch.budget = budgetBytes;
++    s_prefetch.filling = true;
++    s_prefetch.start = std::chrono::steady_clock::now();
++  }
++  s_jobCv.notify_all();
++}
++
+ ReplacementGroup load_replacement_directory(const std::filesystem::path& root, ReplacementOptions options) {
+   ReplacementGroup group;
+   if (root.empty() || !io::create_directories(root)) {
+@@ -1717,6 +2049,10 @@ StreamingStats process_streaming() noexcept {
+   if constexpr (!gx::texture::AsyncTextureReplacements) {
+     return {};
+   }
++  {
++    std::lock_guard lock{s_registryMutex};
++    s_drawnPrefetchBytes = 0;
++  }
+ 
+   std::vector<LoadCompletion> thumbnails;
+   {
+@@ -1776,6 +2112,11 @@ StreamingStats process_streaming() noexcept {
+       if (selected && !completion.texture.has_value()) {
+         s_failedIds.insert(completion.entry.id);
+       }
++      // A draw may have uploaded it from memory meanwhile.
++      const auto cache = s_cacheByKey.find(completion.entry.key);
++      if (cache != s_cacheByKey.end() && cache->second.id == completion.entry.id && cache->second.tier == Tier::Full) {
++        selected = false;
++      }
+     }
+     if (!selected || !completion.texture.has_value()) {
+       finish_full_load(completion.entry.id);
+@@ -1804,6 +2145,7 @@ StreamingStats process_streaming() noexcept {
+       continue;
+     }
+ 
++    Log.debug("texture_replacement: {} streamed in", completion.entry.label);
+     gx::texture::invalidate_replacement(completion.entry.id);
+     gx::texture::invalidate_bindings();
+     ++stats.publishes;
+diff --git a/lib/gx/texture.hpp b/lib/gx/texture.hpp
+index 2f3b9f24..778aa517 100644
+--- a/lib/gx/texture.hpp
++++ b/lib/gx/texture.hpp
+@@ -30,6 +30,7 @@ constexpr uint64_t ObjectCacheIdleFrames = 600;
+ constexpr bool AsyncTextureReplacements = true;
+ constexpr uint32_t ReplacementThumbnailDim = 64;
+ constexpr uint64_t ReplacementPublishBudgetBytes = 12ull * 1024ull * 1024ull;
++constexpr uint64_t ReplacementDrawBudgetBytes = 16ull * 1024ull * 1024ull;
+ 
+ size_t texture_source_size(u32 format, u32 width, u32 height, u32 mipCount) noexcept;
+ size_t tlut_source_size(u16 numEntries) noexcept;

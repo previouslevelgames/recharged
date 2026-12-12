@@ -12355,6 +12355,10 @@ private:
             Row(texts::T("settings.gameplay.mods.texture_packs.name"),
                 texts::T("settings.gameplay.mods.texture_packs.about"));
             if (Toggle("##texture_packs", &draft_.texture_packs)) dirty_ = true;
+            ImGui::BeginDisabled(!draft_.texture_packs);
+            Row(texts::T("settings.gameplay.mods.preload.name"), texts::T("settings.gameplay.mods.preload.about"));
+            if (Toggle("##preload_textures", &draft_.preload_textures)) dirty_ = true;
+            ImGui::EndDisabled();
             EndRows();
         }
         ImGui::BeginDisabled(!draft_.texture_packs);

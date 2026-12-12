@@ -368,6 +368,9 @@ texture_folder = "texture_packs"
 texture_pack_order =
 # Packs that stay unused, separated by |.
 texture_packs_off =
+# Read the packs' images into memory while the game starts, so each shows from
+# its first moment on; false loads each when it is first shown.
+preload_textures = true
 # For pack makers: save each texture no pack replaces to data/texture_dumps.
 dump_textures = false
 
