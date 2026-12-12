@@ -50,6 +50,8 @@
 #error Competitive play belongs to the isolated original game module
 #endif
 #include "platform/competitive_rules.h"
+#include "platform/draft_rows.h"
+#include "platform/front_end_text.h"
 #include "platform/host_metadata.h"
 #include "platform/login_sync_wait.h"
 #include "platform/menu_snapshot.h"
@@ -58,9 +60,7 @@
 #include "platform/title_picture.h"
 
 #include "Game/FE/FrontendSceneCatalog.h"
-#include "Game/FE/feText.h"
 #include "Game/FE/fePopupMenu.h"
-#include "Game/FE/tlTextInstance.h"
 #include "Game/GameInfo.h"
 #include "Game/GameSceneManager.h"
 #include "Game/MiiManager.h"
@@ -78,7 +78,6 @@
 #include "NL/gl/glTexture.h"
 #include "NL/gl/glTextureManager.h"
 #include "NL/glx/glxTexture.h"
-#include "NL/nlFont.h"
 #include "NL/nlMemory.h"
 #include "NL/nlString.h"
 #include "NL/platvmath.h"
@@ -105,6 +104,11 @@ extern "C" void mscharged_tweak_set_end(void);
 
 namespace
 {
+using mscharged::platform::DrawRowTexture;
+using mscharged::platform::FontHas;
+using mscharged::platform::FontOf;
+using mscharged::platform::TextWidth;
+
 // The host's rules (sPending), and the ones of the match set up last (sMatch).
 bool sPending = false, sActive = false;
 ChargedCompetitiveRules sRules{}, sMatch{};
@@ -460,29 +464,12 @@ int RankedPlayer(const unsigned short* name, const unsigned char* mii)
     return own ? 0 : 1;
 }
 
-const nlFont* FontOf(const TLTextInstance* text)
+// Which player a row's Mii is, of a set or outside one (Play RANKED's walk is
+// no set): 0 this player, 1 the opponent, -1 none the host gave.
+int RowPlayer(const unsigned short* name, const unsigned char* mii)
 {
-    const auto* component = static_cast<const FEText*>(text->m_component);
-    if (!component || !component->m_pFeFontResource || !component->m_pFeFontResource->IsValid()) return nullptr;
-    return component->m_pFeFontResource->GetFontReference();
-}
-
-bool FontHas(const nlFont* font, unsigned short c)
-{
-    if (c < 0x20 || c == 0x7F) return false;
-    if (c < 0x7F) return font->m_GlyphLookup[c - 0x20].IsValid();
-    return font->GetExtendedFontChar(c) != '?';
-}
-
-// The width of `text` in one row, in the font's units (as the text box
-// measures it); 0 for a text longer than 63 units.
-unsigned Width(const nlFont* font, const unsigned short* text)
-{
-    unsigned short chars[64];
-    for (unsigned n = 0; text[n]; ++n)
-        if (n + 1 >= std::size(chars)) return 0;
-    const FontCharString string(text, font, chars);
-    return font->GetStringWidth(string, true, 0, false);
+    const int who = NoSetWalk() ? -1 : SetPlayer(name, mii);
+    return who >= 0 ? who : RankedPlayer(name, mii);
 }
 
 bool Equal(const unsigned short* a, const unsigned short* b)
@@ -509,7 +496,7 @@ void MakeText(int who, Shown what, const nlFont* font, float room, unsigned shor
     while (length && made[length - 1] == ' ') --length;
     made[length] = 0;
     // Wider than the smallest scale fits: as much as fits, then the ellipsis.
-    if (!length || room <= 0.0f || float(Width(font, made)) <= room / kSmallestScale) return;
+    if (!length || room <= 0.0f || float(TextWidth(font, made)) <= room / kSmallestScale) return;
     const bool ellipsis = FontHas(font, 0x2026);
     unsigned short cut[kNameUnits + 4];
     for (unsigned kept = length - 1; kept > 0; --kept)
@@ -522,7 +509,7 @@ void MakeText(int who, Shown what, const nlFont* font, float room, unsigned shor
         else
             for (int dot = 0; dot < 3; ++dot) cut[n++] = '.';
         cut[n] = 0;
-        if (float(Width(font, cut)) <= room / kSmallestScale)
+        if (float(TextWidth(font, cut)) <= room / kSmallestScale)
         {
             std::memcpy(made, cut, (n + 1) * sizeof *cut);
             return;
@@ -815,37 +802,6 @@ unsigned long TitleTextureNow()
     sTitlePlace[who] = place;
     sTitleMade[who] = made;
     return title.id;
-}
-
-// A texture over the rectangle (left, top) to (right, bottom), y up, of a
-// text FERender drew with `matrix` in `colour` into `view`: in its own
-// colours, faded as the text.
-void DrawOnRow(unsigned long texture, float left, float top, float right, float bottom, const void* matrix,
-               const void* colour, void* view)
-{
-    glPoly2 quad;
-    quad.m_pos[0] = {left, top};
-    quad.m_pos[1] = {left, bottom};
-    quad.m_pos[2] = {right, bottom};
-    quad.m_pos[3] = {right, top};
-    quad.m_uv[0] = {0.0f, 0.0f};
-    quad.m_uv[1] = {0.0f, 1.0f};
-    quad.m_uv[2] = {1.0f, 1.0f};
-    quad.m_uv[3] = {1.0f, 0.0f};
-    quad.depth = 0.0f;
-    nlColour tint = {{255, 255, 255, static_cast<const nlColour*>(colour)->c[3]}};
-    quad.SetColour(tint);
-    glSetDefaultState(false);
-    glSetRasterState(GLS_AlphaBlend, 1);
-    glSetRasterState(GLS_AlphaTest, 1);
-    glSetRasterState(GLS_AlphaTestRef, 0);
-    glSetRasterState(GLS_Culling, 0);
-    glSetCurrentRasterState(glHandleizeRasterState());
-    glSetCurrentTexture(texture, GLTT_Diffuse);
-    glMatrixHandle handle = glAllocMatrix();
-    if (handle == GL_INVALID_MATRIX) return;
-    glSetMatrix(handle, *static_cast<const nlMatrix4*>(matrix));
-    glAttachPoly2(static_cast<GLView*>(view), 0, 1, &quad, &handle);
 }
 
 // The last text FERender drew smaller (mscharged_competitive_fit_text), and
@@ -1268,10 +1224,7 @@ extern "C" bool mscharged_competitive_row_picture(const unsigned short* mii_name
     MiiManager* miis = MiiManager::s_pInstance;
     int who = -1;
     if (manager && miis && manager->IsOnStack(SCENE_ONLINE_MATCHMAKING_DRAFT))
-    {
-        who = NoSetWalk() ? -1 : SetPlayer(mii_name, mii_data);
-        if (who < 0) who = RankedPlayer(mii_name, mii_data);
-    }
+        who = RowPlayer(mii_name, mii_data);
     if (who < 0 || !sHasPicture[who])
     {
         // The game makes the Mii's icon there.
@@ -1485,6 +1438,11 @@ extern "C" __attribute__((visibility("default"))) void charged_competitive_end_s
     mscharged_tweak_set_end();
 }
 
+int mscharged::platform::DraftPlayer(const unsigned short* mii_name, const unsigned char* mii_data)
+{
+    return RowPlayer(mii_name, mii_data);
+}
+
 extern "C" void mscharged_competitive_show_name(void* name, void* rank, void* record, const unsigned short* mii_name,
                                                 const unsigned char* mii_data)
 {
@@ -1502,10 +1460,7 @@ extern "C" void mscharged_competitive_show_name(void* name, void* rank, void* re
         sNameTexts.Note(text, -1);
         return;
     }
-    // Play RANKED's walk is no set.
-    int who = NoSetWalk() ? -1 : SetPlayer(mii_name, mii_data);
-    const bool set = who >= 0;
-    if (!set) who = RankedPlayer(mii_name, mii_data);
+    const int who = RowPlayer(mii_name, mii_data);
     if (who < 0)
     {
         sNameTexts.Note(text, -1);
@@ -1543,7 +1498,7 @@ extern "C" bool mscharged_competitive_fit_text(void* text, void* matrix)
     if ((!shown && flag <= 0.0f) || !string || !string[0]) return false;
     const nlFont* font = FontOf(instance);
     if (!font || (shown && font != shown->font)) return false;
-    const float width = float(Width(font, string));
+    const float width = float(TextWidth(font, string));
     const float fits = RoomFor(instance) - flag;
     if (fits <= 0.0f || width <= fits) return false;
     // Smaller about the text's origin, which its alignment keeps in the box
@@ -1586,7 +1541,7 @@ extern "C" void mscharged_competitive_name_flag(void* text, const void* matrix, 
                                                                     : 0.0f;
     const float leading = (options & nlTextBox::UseFullHeight) ? float(font->m_Metrics.InternalLeading) : 0.0f;
     const float baseline = boxY - float(drawn.YOffset) - float(font->m_Metrics.Ascent) - leading;
-    const float end = boxX + float(drawn.Rows[0].XOffset) + float(Width(font, string));
+    const float end = boxX + float(drawn.Rows[0].XOffset) + float(TextWidth(font, string));
     // The flag (its size unchanged by a name drawn smaller), with its border,
     // in the middle of the name's line (ascent to descent), as in the menus.
     const FlagSize size = FlagSizeFor(font);
@@ -1596,7 +1551,8 @@ extern "C" void mscharged_competitive_name_flag(void* text, const void* matrix, 
     const float top = middle + float(kFlagTextureHeight) * texel / 2.0f;
     const float right = left + float(kFlagTextureWidth) * texel;
     const float bottom = top - float(kFlagTextureHeight) * texel;
-    DrawOnRow(FlagTextureOf(who), left, top, right, bottom, matrix, colour, view);
+    DrawRowTexture(FlagTextureOf(who), left, top, right, bottom, matrix, static_cast<const nlColour*>(colour)->c[3],
+                   view);
 }
 
 // Tweak patch 0135: FERender draws `text` next. A player's title is made a
@@ -1661,7 +1617,8 @@ extern "C" void mscharged_competitive_title_end(const void* matrix, const void* 
         {
             const auto& place = sTitlePlace[who];
             const float left = sTitleDrawn.x + float(place.left), top = sTitleDrawn.y - float(place.top);
-            DrawOnRow(texture, left, top, left + float(place.width), top - float(place.height), matrix, colour, view);
+            DrawRowTexture(texture, left, top, left + float(place.width), top - float(place.height), matrix,
+                           static_cast<const nlColour*>(colour)->c[3], view);
         }
     sTitleDrawn.who = -1;
 }
@@ -1677,7 +1634,7 @@ extern "C" void mscharged_competitive_make_flag_textures(void)
     // no flags then, and plain titles.
     constexpr unsigned kTexturesLeft = 64;
     if (!pool || !gTextureManager || !gTextureManager->mFreeIndices
-        || gTextureManager->mFreeIndices->mCount < kTexturesLeft + 8)
+        || gTextureManager->mFreeIndices->mCount < kTexturesLeft + 8 + 2 * CHARGED_DRAFT_PICTURES)
     {
         std::fputs("Competitive: no room for the flags' textures; RANKED's rows show no flags or title glows\n",
                    stderr);
@@ -1702,6 +1659,7 @@ extern "C" void mscharged_competitive_make_flag_textures(void)
             title = {glGetTexture(name), glx_CreatePlatTexture(pool), nullptr, nullptr};
             glRegisterTexture(title.id, title.texture, pool);
         }
+    mscharged::platform::MakeDraftTextures(pool);
     sFlagTextureVersion[0] = sFlagTextureVersion[1] = 0;
     sTitleMade[0] = sTitleMade[1] = 0;
     sFlagTexturesMade = true;
@@ -1723,6 +1681,7 @@ extern "C" void mscharged_competitive_drop_flag_textures(void)
             ChargedNativeMetadataRelease(title.memory);
             title = TitleTexture{};
         }
+    mscharged::platform::DropDraftTextures();
     sNameTexts = sTitleTexts = RowTexts{};
     sTitleDrawn.who = -1;
     sFlagTexturesMade = false;

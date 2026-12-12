@@ -48,7 +48,7 @@ class PackageFixture(unittest.TestCase):
         self.write(self.source, "assets/graphics/README.md", b"pipeline descriptions only")
         self.write(self.source, "assets/gameplay/robot_goalie.map", b"RGM1 synthetic map")
         self.write(self.source, "assets/gameplay/README.md", b"texture coordinates only")
-        for flags in ("flags.png", "README.md", "LICENSE-flag-icons"):
+        for flags in ("flags.png", "flags_large.png", "README.md", "LICENSE-flag-icons"):
             self.write(self.source, f"assets/flags/{flags}", b"flags")
         for ranks in ("ranks.png", "README.md"):
             self.write(self.source, f"assets/ranks/{ranks}", b"ranks")

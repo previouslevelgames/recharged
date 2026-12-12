@@ -6,7 +6,8 @@ or the one they chose).
 
 `flags.png` holds the flag of every ISO 3166-1 country, 32x24 pixels each,
 16 to a row, in the order of their two letters, which
-`src/overlay/flag_countries.inc` lists with each one's English name. Both
+`src/overlay/flag_countries.inc` lists with each one's English name;
+`flags_large.png` has them at twice that size, for the game's menus. They
 come from
 [flag-icons](https://github.com/lipis/flag-icons) 7.2.3 by Panayiotis
 Lipiridis, under the MIT license (`LICENSE-flag-icons`), made with

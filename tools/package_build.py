@@ -576,7 +576,7 @@ def package_build(build, output, source, cargo_loader=cargo_packages, steamdeck=
         copy(source, "assets/gameplay/robot_goalie.map")
         copy(source, "assets/gameplay/README.md")
         # The flags beside players' names (flag-icons, MIT).
-        for flags in ("flags.png", "README.md", "LICENSE-flag-icons"):
+        for flags in ("flags.png", "flags_large.png", "README.md", "LICENSE-flag-icons"):
             copy(source, Path("assets/flags") / flags)
         # The rank icons of mariostrikers.gg's ladder (the site's, for Recharged).
         for ranks in ("ranks.png", "README.md"):

@@ -758,6 +758,12 @@
     "tournament_ready_in_room": "{{tournament}}: press READY in the trophy room.",
     "tournament_opponent_ready": "{{name}} is READY in the trophy room ({{tournament}})."
   },
+  "draft": {
+    "choosing": "CHOOSING CAPTAIN",
+    "home": "HOME",
+    "away": "AWAY",
+    "offline": "OFFLINE"
+  },
   "presence": {
     "online": "Online",
     "offline": "Offline",

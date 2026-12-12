@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <string_view>
 
 struct ImFontAtlas;
 
@@ -19,6 +20,9 @@ void PrepareNameGlyphs();
 // Right after adding a font of `pixels` to `atlas`: merges the prepared
 // characters into it from the system's fonts (read once, when first needed).
 void MergeNameGlyphs(ImFontAtlas& atlas, float pixels);
+// The same for the characters of `utf8` only, noted or not: for a font of a
+// few texts.
+void MergeGlyphsOf(ImFontAtlas& atlas, float pixels, std::string_view utf8);
 // The noted characters' version the last PrepareNameGlyphs took.
 std::uint64_t NameGlyphsBuilt();
 

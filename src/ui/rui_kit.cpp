@@ -98,7 +98,7 @@ namespace
 {
 // Text with a black outline around it, its corners as square as the letters':
 // the text in black in 8 directions (16 for a wide one), then in `fill`.
-void Outlined(ImDrawList* draw, ImFont* font, float pixels, ImVec2 at, ImU32 fill, const char* text, float wrap = 0.0f)
+void Outlined(const Painter& p, ImFont* font, float pixels, ImVec2 at, ImU32 fill, const char* text, float wrap = 0.0f)
 {
     constexpr float kCorner = 0.85f; // along both axes: between a round corner's 0.71 and a square one's 1
     constexpr ImVec2 kDirections[16] = {
@@ -106,13 +106,13 @@ void Outlined(ImDrawList* draw, ImFont* font, float pixels, ImVec2 at, ImU32 fil
         {kCorner, kCorner}, {-kCorner, kCorner}, {kCorner, -kCorner}, {-kCorner, -kCorner},
         {0.96f, 0.42f}, {0.96f, -0.42f}, {-0.96f, 0.42f}, {-0.96f, -0.42f},
         {0.42f, 0.96f}, {0.42f, -0.96f}, {-0.42f, 0.96f}, {-0.42f, -0.96f}};
-    const float width = std::max(1.0f, pixels * kOutlinePerSize);
+    const float width = std::max(1.0f, pixels * p.outline);
     const ImU32 black = IM_COL32(0, 0, 0, fill >> IM_COL32_A_SHIFT);
     const int count = width > 2.5f ? 16 : 8;
     for (int n = 0; n < count; ++n)
-        draw->AddText(font, pixels, {at.x + kDirections[n].x * width, at.y + kDirections[n].y * width}, black, text,
+        p.draw->AddText(font, pixels, {at.x + kDirections[n].x * width, at.y + kDirections[n].y * width}, black, text,
                       nullptr, wrap);
-    draw->AddText(font, pixels, at, fill, text, nullptr, wrap);
+    p.draw->AddText(font, pixels, at, fill, text, nullptr, wrap);
 }
 } // namespace
 
@@ -123,7 +123,7 @@ void Painter::Text(ImFont* font, float size, float x, float y, const char* text,
     const float pixels = size * s;
     const ImVec2 extent = font->CalcTextSizeA(pixels, FLT_MAX, 0.0f, text);
     const ImVec2 at{std::round(c.x + x * s - extent.x * align), std::round(c.y + y * s - extent.y * 0.5f)};
-    if (outlined) Outlined(draw, font, pixels, at, fill, text);
+    if (outlined) Outlined(*this, font, pixels, at, fill, text);
     else draw->AddText(font, pixels, at, fill, text);
 }
 
@@ -153,7 +153,7 @@ float Painter::Wrapped(ImFont* font, float size, float x, float y, float width, 
 {
     if (!font || !text || !*text) return 0.0f;
     const float pixels = size * s;
-    Outlined(draw, font, pixels, At(x, y), fill, text, width * s);
+    Outlined(*this, font, pixels, At(x, y), fill, text, width * s);
     return WrappedHeight(font, size, width, text);
 }
 

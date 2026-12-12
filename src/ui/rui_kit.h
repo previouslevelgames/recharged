@@ -95,6 +95,7 @@ struct Painter
     ImVec2 c{0, 0};
     float fade = 1.0f;
     TextGlows* glows = nullptr;
+    float outline = kOutlinePerSize; // the texts' black outline
 
     ImVec2 At(float x, float y) const;
     ImU32 Col(int r, int g, int b, int a = 255) const;
@@ -103,7 +104,7 @@ struct Painter
     void Gradient(float x0, float y0, float x1, float y1, ImU32 top, ImU32 bottom) const;
     // A gradient inside rounded corners (the fill stays within them).
     void RoundGradient(float x0, float y0, float x1, float y1, ImU32 top, ImU32 bottom, float round) const;
-    // Text in its black outline (kOutlinePerSize; `outlined` off: without),
+    // Text in its black outline (`outline`; `outlined` off: without),
     // its anchor at (x, y): `align` 0 left, 0.5 centred, 1 right; vertically
     // centred.
     void Text(ImFont* font, float size, float x, float y, const char* text, ImU32 fill, float align = 0.5f,
@@ -118,7 +119,7 @@ struct Painter
                std::optional<std::uint32_t> glow) const;
     // The height Wrapped gives that text (`none` without a font).
     float WrappedHeight(ImFont* font, float size, float width, const char* text, float none = 0.0f) const;
-    Painter Faded(float alpha) const { return {draw, s, c, fade * alpha, glows}; }
+    Painter Faded(float alpha) const { return {draw, s, c, fade * alpha, glows, outline}; }
     // The point of the screen `screen` in design pixels.
     ImVec2 ToDesign(ImVec2 screen) const { return {(screen.x - c.x) / s, (screen.y - c.y) / s}; }
 };

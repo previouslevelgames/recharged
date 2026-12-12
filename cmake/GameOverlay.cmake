@@ -59,11 +59,20 @@ target_link_libraries(charged_overlay PUBLIC charged_overlay_model charged_overl
 # TV set, its plates and rows, and the pages (OPTIONS, GAMEPLAY, GRAPHICS,
 # SOUND, the Recharged menu), drawn with ImGui in the game; the pages' models
 # are the overlay's.
-add_library(charged_recharged_ui STATIC src/ui/rui_kit.cpp src/ui/rui_pages.cpp src/ui/rui_bracket.cpp)
+add_library(charged_recharged_ui STATIC src/ui/rui_kit.cpp src/ui/rui_pages.cpp src/ui/rui_bracket.cpp
+    src/ui/draft_card.cpp src/ui/draw_raster.cpp)
 if(BUILD_TESTING)
     add_executable(rui_bracket_tests tests/rui_bracket.cpp src/ui/rui_bracket.cpp)
     target_include_directories(rui_bracket_tests PRIVATE src)
     target_compile_features(rui_bracket_tests PRIVATE cxx_std_17)
     add_test(NAME rui_bracket COMMAND rui_bracket_tests)
 endif()
-target_link_libraries(charged_recharged_ui PUBLIC charged_overlay charged_texts charged_text_glow)
+# (draft_card.cpp: the draft screen's cards, with the menus' fallback fonts.)
+target_link_libraries(charged_recharged_ui PUBLIC charged_overlay charged_texts charged_text_glow charged_ui_kit)
+if(BUILD_TESTING)
+    add_executable(draft_card_tests tests/draft_card.cpp)
+    target_link_libraries(draft_card_tests PRIVATE charged_recharged_ui)
+    target_compile_definitions(draft_card_tests PRIVATE
+        MSCHARGED_TEST_ASSETS="${PROJECT_SOURCE_DIR}/assets")
+    add_test(NAME draft_card COMMAND draft_card_tests)
+endif()

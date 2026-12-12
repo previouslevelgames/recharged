@@ -744,6 +744,12 @@
     "tournament_ready_in_room": "{{tournament}}: Drücke BEREIT im Trophäenraum.",
     "tournament_opponent_ready": "{{name}} ist BEREIT im Trophäenraum ({{tournament}})."
   },
+  "draft": {
+    "choosing": "WÄHLT KAPITÄN",
+    "home": "HEIM",
+    "away": "GAST",
+    "offline": "OFFLINE"
+  },
   "presence": {
     "online": "Online",
     "offline": "Offline",
