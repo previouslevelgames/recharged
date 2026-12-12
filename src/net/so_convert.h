@@ -219,6 +219,21 @@ static inline int so_last_error(void)
     return so_error_from_native(so_sys_last_error());
 }
 
+// Whether a datagram that failed to leave with this host error is only lost:
+// the computer has no way to the other end at the moment (Wi-Fi that
+// reconnects, a router that restarts). GameSpy's GT2 closes its socket, and
+// the match with it, over any such error.
+static inline bool so_datagram_lost(int error)
+{
+#ifdef _WIN32
+    return error == WSAENETUNREACH || error == WSAENETDOWN || error == WSAEHOSTUNREACH || error == WSAEHOSTDOWN
+        || error == WSAEADDRNOTAVAIL;
+#else
+    return error == ENETUNREACH || error == ENETDOWN || error == EHOSTUNREACH || error == EHOSTDOWN
+        || error == EADDRNOTAVAIL;
+#endif
+}
+
 // What a failed receive returns. After a read shutdown POSIX's recv reports
 // the end of the stream (0) where Winsock's fails with WSAESHUTDOWN.
 static inline int so_last_recv_result(void)

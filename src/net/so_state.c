@@ -264,6 +264,7 @@ int so_backend_acquire_io(int s, enum so_backend_direction direction, int shutdo
         *fd = slots[s].fd;
         *io = (struct so_backend_io){
             .s = s,
+            .type = slots[s].type,
             .direction = direction,
             .shutdown_error = shutdown_error,
             .shutdowns = slots[s].shutdowns[direction],

@@ -396,6 +396,9 @@ static int so_send_to(int s, const void* buf, int len, int flags, const void* so
             sent = len;
         else
             sent = sendto(real_fd, buf, (so_sys_len)len, flags, (struct sockaddr *)&addrnative, sizeof(struct sockaddr_in));
+        // Lost on the way, as any datagram may be: the sender repeats it.
+        if (sent == -1 && io.type == SOCK_DGRAM && so_datagram_lost(so_sys_last_error()))
+            sent = len;
     }
     else
     {
