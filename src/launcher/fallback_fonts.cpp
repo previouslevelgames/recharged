@@ -120,5 +120,27 @@ void MergeNameGlyphs(ImFontAtlas& atlas, float pixels)
     }
 }
 
+std::filesystem::path MenuFont(const std::filesystem::path& folder)
+{
+    std::vector<std::filesystem::path> files;
+#if defined(_WIN32)
+    const char* windows = std::getenv("WINDIR");
+    files.push_back(std::filesystem::path(windows ? windows : "C:\\Windows") / "Fonts" / "arialbd.ttf");
+#elif defined(__APPLE__)
+    files.push_back("/System/Library/Fonts/Supplemental/Arial Bold.ttf");
+    files.push_back("/Library/Fonts/Arial Bold.ttf");
+#elif !defined(__SWITCH__)
+    files.push_back("/usr/share/fonts/truetype/msttcorefonts/Arial_Bold.ttf");
+    files.push_back("/usr/share/fonts/msttcorefonts/arialbd.ttf");
+    files.push_back("/usr/share/fonts/TTF/arialbd.ttf");
+#endif
+    for (const auto& file : files)
+    {
+        std::error_code error;
+        if (std::filesystem::is_regular_file(file, error)) return file;
+    }
+    return folder / "LiberationSans-Bold.ttf";
+}
+
 std::uint64_t NameGlyphsBuilt() { return gBuilt; }
 } // namespace mscharged::launcher

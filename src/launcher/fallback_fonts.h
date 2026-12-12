@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 
 struct ImFontAtlas;
 
@@ -20,4 +21,9 @@ void PrepareNameGlyphs();
 void MergeNameGlyphs(ImFontAtlas& atlas, float pixels);
 // The noted characters' version the last PrepareNameGlyphs took.
 std::uint64_t NameGlyphsBuilt();
+
+// The menus' font: the computer's own Arial Bold where it is installed
+// (Windows and macOS have it), else Liberation Sans Bold from `folder` (the
+// program's assets/launcher), which has the same widths.
+std::filesystem::path MenuFont(const std::filesystem::path& folder);
 } // namespace mscharged::launcher

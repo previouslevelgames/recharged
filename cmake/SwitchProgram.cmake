@@ -30,15 +30,18 @@ target_link_options(mscharged PRIVATE -Wl,--wrap=pthread_create -Wl,--wrap=renam
     -Wl,--wrap=_realloc_r -Wl,--wrap=_memalign_r -Wl,--wrap=_malloc_usable_size_r)
 
 # Beside the program, as on PC: the renderer configurations prepared at start
-# and the overlay's font.
+# and the overlay's fonts.
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PipelineCatalog.cmake")
 mscharged_stage_pipeline_catalog(mscharged)
 add_custom_command(TARGET mscharged POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:mscharged>/assets/launcher"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${MSCHARGED_IMGUI_PREPARED}/misc/fonts/Roboto-Medium.ttf"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/launcher/LiberationSans-Bold.ttf"
             "$<TARGET_FILE_DIR:mscharged>/assets/launcher"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES/Apache-2.0.txt"
             "$<TARGET_FILE_DIR:mscharged>/assets/launcher/LICENSE-APACHE"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES/OFL-Liberation.txt"
+            "$<TARGET_FILE_DIR:mscharged>/assets/launcher/LICENSE-LIBERATION"
     VERBATIM)
 
 # The Homebrew Menu's entry: title, version and icon (assets/switch).
