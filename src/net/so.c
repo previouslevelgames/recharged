@@ -7,6 +7,7 @@
 #include <time.h>
 
 #include "so_convert.h"
+#include "so_gpcm.h"
 #include "so_host.h"
 #include "so_state.h"
 #include "so_resolve.h"
@@ -86,15 +87,15 @@ static u16 net_test_destination_port(u16 port)
     return htons((u16)(ntohs(port) + NET_PAIR_SHIFT * (1 - net_test.pair)));
 }
 
-static long long net_test_now_ns(void)
+// Whether s is the login's connection, which is away just now (so_gpcm.h).
+static bool gpcm_away(int s, const void* data, int len)
 {
-#ifdef _WIN32
-    return (long long)GetTickCount64() * 1000000LL;
-#else
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (long long)now.tv_sec * 1000000000LL + now.tv_nsec;
-#endif
+    if (!so_gpcm_is(s))
+        return false;
+    so_backend_lock();
+    const bool away = so_gpcm_away_locked(s, data, len);
+    so_backend_unlock();
+    return away;
 }
 
 // Sends the delayed datagrams that are due, in the order they fall due.
@@ -104,7 +105,7 @@ static void net_test_flush(void)
     if (net_test.delay_ms == 0)
         return;
     so_backend_lock();
-    const long long now = net_test_now_ns();
+    const long long now = so_sys_now_ns();
     for (;;)
     {
         int next = -1;
@@ -141,7 +142,7 @@ static bool net_test_hold(so_sys_socket fd, const void* buf, int len, const stru
             delay += rand() % (2 * net_test.jitter_ms + 1) - net_test.jitter_ms;
         datagram->fd = fd;
         datagram->to = *to;
-        datagram->due_ns = net_test_now_ns() + (long long)delay * 1000000LL;
+        datagram->due_ns = so_sys_now_ns() + (long long)delay * 1000000LL;
         datagram->len = len;
         memcpy(datagram->data, buf, (size_t)len);
     }
@@ -377,6 +378,8 @@ static int so_send_to(int s, const void* buf, int len, int flags, const void* so
         return SO_EINVAL;
     if (len < 0 || (len > 0 && buf == NULL))
         return SO_EINVAL;
+    if (gpcm_away(s, buf, len))
+        return SO_EAGAIN;
     so_sys_socket real_fd;
     struct so_backend_io io;
     result = so_backend_acquire_io(s, SO_BACKEND_WRITE, SO_ENOTCONN, &real_fd, &io);
@@ -404,7 +407,14 @@ static int so_send_to(int s, const void* buf, int len, int flags, const void* so
     {
         sent = send(real_fd, buf, (so_sys_len)len, flags);
     }
-    return so_backend_release_io(&io, sent == -1 ? so_last_error() : (int)sent);
+    result = so_backend_release_io(&io, sent == -1 ? so_last_error() : (int)sent);
+    if (so_gpcm_is(s))
+    {
+        so_backend_lock();
+        result = so_gpcm_sent_locked(s, buf, result);
+        so_backend_unlock();
+    }
+    return result;
 }
 
 // Received bytes land in this host buffer and are then copied into the game's.
@@ -426,6 +436,8 @@ static int so_recv_from(int s, void* buf, int len, int flags, void* sockFrom)
         return SO_EINVAL;
     if (len < 0 || (len > 0 && buf == NULL))
         return SO_EINVAL;
+    if (gpcm_away(s, NULL, 0))
+        return SO_EAGAIN;
     so_sys_socket real_fd;
     struct so_backend_io io;
     result = so_backend_acquire_io(s, SO_BACKEND_READ, SO_ENOTCONN, &real_fd, &io);
@@ -442,6 +454,12 @@ static int so_recv_from(int s, void* buf, int len, int flags, void* sockFrom)
     if (received > 0 && net_test.trace)
         fprintf(stderr, "net: received %d bytes from %08x:%d\n", (int)received, ntohl(addr.sin_addr.s_addr), ntohs(addr.sin_port));
     result = so_backend_release_io(&io, received == -1 ? so_last_recv_result() : (int)received);
+    if (so_gpcm_is(s) && len > 0)
+    {
+        so_backend_lock();
+        result = so_gpcm_received_locked(s, so_receive_bounce, result);
+        so_backend_unlock();
+    }
     if (result >= 0 && sockFrom != NULL)
         from_native_sockaddr(sockFrom, &addr);
     
@@ -526,6 +544,12 @@ int SOPoll(SOPollFD fds[], unsigned nfds, OSTime timeout)
                 fds[i].revents = SO_POLLNVAL;
                 cnt++;
             }
+            // The old connection's end is not for the game.
+            else if (fds[i].revents != 0 && gpcm_away(fds[i].fd, NULL, 0))
+            {
+                fds[i].revents = 0;
+                cnt--;
+            }
         }
     }
     so_backend_release_pollfds(fdsnative, fds, nfds);
@@ -563,6 +587,12 @@ int SOConnect(int s, const void* sockAddr)
     addrnative.sin_port = net_test_destination_port(addrnative.sin_port);
     if (connect(real_fd, (struct sockaddr*)&addrnative, sizeof(addrnative)) == -1)
         result = so_last_connect_error();
+    if (io.type == SOCK_STREAM)
+    {
+        so_backend_lock();
+        so_gpcm_connect_locked(s, &addrnative);
+        so_backend_unlock();
+    }
     return so_backend_release_io(&io, result);
 }
 
@@ -638,6 +668,9 @@ int SOShutdown(int s, int how)
         const bool shut_read = native_how == SHUT_RD || native_how == SHUT_RDWR;
         const bool shut_write = native_how == SHUT_WR || native_how == SHUT_RDWR;
         so_backend_record_shutdown(s, shut_read, shut_write);
+        so_backend_lock();
+        so_gpcm_forget_locked(s);
+        so_backend_unlock();
         if (so_sys_shutdown(real_fd, native_how) == -1)
             result = so_last_error();
     }

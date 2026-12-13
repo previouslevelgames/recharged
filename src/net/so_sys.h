@@ -23,9 +23,11 @@
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <arpa/inet.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -80,6 +82,46 @@ static inline int so_sys_close(so_sys_socket sock)
     return closesocket(sock);
 #else
     return close(sock);
+#endif
+}
+
+// A clock that only goes forward.
+static inline long long so_sys_now_ns(void)
+{
+#ifdef _WIN32
+    return (long long)GetTickCount64() * 1000000LL;
+#else
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (long long)now.tv_sec * 1000000000LL + now.tv_nsec;
+#endif
+}
+
+// Has the system probe a stream socket after `idle` seconds without traffic,
+// every `interval` seconds, so that a peer that is gone without a word (a
+// router forgot the connection, the server was replaced) is noticed. The
+// probes that may go unanswered are the system's on Windows, which also keeps
+// its own times before Windows 10 1709.
+static inline void so_sys_keepalive(so_sys_socket sock, int idle, int interval, int probes)
+{
+    const int enable = 1;
+    setsockopt(sock, SOL_SOCKET, SO_KEEPALIVE, (const char*)&enable, sizeof(enable));
+#if defined(TCP_KEEPIDLE)
+    setsockopt(sock, IPPROTO_TCP, TCP_KEEPIDLE, (const char*)&idle, sizeof(idle));
+#elif defined(TCP_KEEPALIVE)
+    setsockopt(sock, IPPROTO_TCP, TCP_KEEPALIVE, (const char*)&idle, sizeof(idle));
+#else
+    (void)idle;
+#endif
+#ifdef TCP_KEEPINTVL
+    setsockopt(sock, IPPROTO_TCP, TCP_KEEPINTVL, (const char*)&interval, sizeof(interval));
+#else
+    (void)interval;
+#endif
+#ifdef TCP_KEEPCNT
+    setsockopt(sock, IPPROTO_TCP, TCP_KEEPCNT, (const char*)&probes, sizeof(probes));
+#else
+    (void)probes;
 #endif
 }
 
