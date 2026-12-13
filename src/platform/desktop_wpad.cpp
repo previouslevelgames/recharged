@@ -126,9 +126,14 @@ void ClearKeyboard(State& state) {
     state.keyboard_keys.clear();
     state.keys.fill(false);
 }
-void ClearMouse(State& state) {
+// Also when the mouse stops pointing: Watch ignores it then, so the release of
+// a button that is still down (the click that switched it off) is never seen.
+void ReleaseMouseButtons(State& state) {
     state.mouse_button_sources.clear();
     state.mouse_buttons = 0;
+}
+void ClearMouse(State& state) {
+    ReleaseMouseButtons(state);
     state.mouse_known = state.mouse_inside = false;
     state.mouse_position_source = 0;
 }
@@ -312,6 +317,7 @@ void EndKeyboardStandIn(State& state, const char* device) {
         settings.mouse = settings.mouse_after_stand_in >= 0 && settings.pointer_projection != nullptr;
         settings.mouse_player_channel = mouse_player = settings.mouse ? settings.mouse_after_stand_in : -1;
         settings.mouse_after_stand_in = -1;
+        if (!settings.mouse) ReleaseMouseButtons(state);
     }
     if (shared) mscharged::platform::SetNativeWpadSharedPointer(nullptr);
     if (mouse_player >= 0) SDL_Log("The mouse also points for player %d (controls.mouse_pointer)", mouse_player + 1);
@@ -1085,6 +1091,7 @@ void SetDesktopMousePlayer(int channel) {
         settings.keyboard = settings.nunchuk = settings.share_mouse_with_remotes = false;
         settings.mouse = channel >= 0;
         settings.mouse_player_channel = channel;
+        if (!settings.mouse) ReleaseMouseButtons(state);
     }
     if (before >= 0 && channel != before) mscharged::platform::SetNativeWpadMousePlayer(-1, nullptr, false, false);
 }
@@ -1138,6 +1145,7 @@ void SetDesktopPlayers(const DesktopWpadSettings& players) {
         settings.keyboard_stands_in = players.keyboard_stands_in;
         settings.keyboard_home_channel = players.keyboard_home_channel;
         settings.free_gamepads = players.free_gamepads;
+        if (!settings.mouse) ReleaseMouseButtons(state);
     }
     if (shared && !players.share_mouse_with_remotes) SetNativeWpadSharedPointer(nullptr);
     if (mouse_player >= 0 && players.mouse_player_channel < 0) SetNativeWpadMousePlayer(-1, nullptr, false, false);
@@ -1286,6 +1294,7 @@ bool StartDesktopKeyboardStandIn(int channel, const DesktopWpadSettings& profile
         // again for the controller it pointed for.
         settings.mouse_after_stand_in = mouse_player;
         settings.mouse_player_channel = -1;
+        if (!settings.mouse) ReleaseMouseButtons(state);
     }
     if (mouse_player >= 0) SetNativeWpadMousePlayer(-1, nullptr, false, false);
     AttachKeyboard(state);

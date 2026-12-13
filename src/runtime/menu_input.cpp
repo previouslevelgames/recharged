@@ -228,7 +228,11 @@ void MenuInput::PlayersChanged()
 {
     if (!pages_) return;
     keyboardChannel_ = platform::DesktopKeyboardWpadChannel();
-    mousePoints_ = platform::DesktopMousePoints();
+    const bool points = platform::DesktopMousePoints();
+    // ImGui gets nothing from a mouse that no longer points, not even the
+    // release of the click that switched it off: let go of it here.
+    if (mousePoints_ && !points) ImGui::GetIO().ClearInputMouse();
+    mousePoints_ = points;
 }
 
 void MenuInput::OpenPages(int channel, bool pause)

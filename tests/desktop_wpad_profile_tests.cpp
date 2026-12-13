@@ -1014,6 +1014,16 @@ void MousePlayerCycle() {
     Until([&] { return Report().button == WPAD_BUTTON_A; }, "Left click did not press A after the mouse came back");
     MouseButton(SDL_BUTTON_LEFT, false);
     Until([&] { return Report().button == 0; }, "The mouse kept A");
+    // Switched off by a click: the menus act on its press, so the release
+    // comes while the mouse does not point. It must not stay held.
+    MouseButton(SDL_BUTTON_LEFT, true);
+    Until([&] { return Report().button == WPAD_BUTTON_A; }, "Left click did not press A before the switch");
+    mscharged::platform::SetDesktopMousePlayer(-1);
+    MouseButton(SDL_BUTTON_LEFT, false);
+    Until([&] { return Report().button == 0; }, "The mouse kept A after it was switched off");
+    mscharged::platform::SetDesktopMousePlayer(0);
+    for (int n = 0; n != 5; ++n) { Service(); SDL_Delay(2); }
+    Check(Report().button == 0, "The click that switched the mouse off still pressed A when it came back");
     mscharged::platform::ShutdownDesktopWpad();
     WPADShutdown();
 }
@@ -1449,6 +1459,48 @@ void LivePlayersCycle() {
         SetDesktopPlayers(settings);
         Until([&] { return connected(1); }, "The gamepad chosen again did not connect");
         padOn(1);
+    }
+    ShutdownDesktopWpad();
+    WPADShutdown();
+    SetNativeWpadReservedChannels(0);
+}
+// A click on the PLAYERS page gives player 1 to a gamepad the mouse does not
+// point for: its release is never seen, and keyboard & mouse that play again
+// later do not still press A.
+void ChoosingClickCycle() {
+    using namespace mscharged::platform;
+    ConfigureWpadSDL({0,3,false,false});
+    DesktopWpadSettings settings{};
+    settings.gamepads = settings.gamepad_players = settings.free_gamepads = true;
+    settings.keyboard = settings.mouse = true;
+    settings.pointer_projection = WholeWindow;
+    settings.keyboard_channel = 0;
+    SetNativeWpadReservedChannels(0b1);
+    InitializeDesktopWpad(window, settings);
+    WPADInit();
+    Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    WPADDeviceType type{};
+    const auto connected = [&] { return WPADProbe(0, &type) == WPAD_ERR_OK; };
+    Until(connected, "Keyboard & mouse did not connect");
+    {
+        GenericPad pad;
+        Until([&] { return DesktopGamepads()[0].connected; }, "The gamepad was not opened");
+        MouseButton(SDL_BUTTON_LEFT, true);
+        Until([&] { return Report(0).button == WPAD_BUTTON_A; }, "Left click did not press A");
+        settings.keyboard = settings.mouse = false;
+        settings.keyboard_channel = -1;
+        settings.gamepad_channels = {0, -1, -1, -1};
+        SetDesktopPlayers(settings);
+        MouseButton(SDL_BUTTON_LEFT, false);
+        Until([&] { return DesktopGamepads()[0].channel == 0 && connected() && Report(0).button == 0; },
+              "The gamepad did not become player 1");
+        settings.keyboard = settings.mouse = true;
+        settings.keyboard_channel = 0;
+        settings.gamepad_channels = {-1, -1, -1, -1};
+        SetDesktopPlayers(settings);
+        Until([&] { return DesktopKeyboardWpadChannel() == 0 && connected(); }, "Keyboard & mouse did not play again");
+        for (int n = 0; n != 10; ++n) { Service(); SDL_Delay(2); }
+        Check(Report(0).button == 0, "The click that chose the gamepad still pressed A for keyboard & mouse");
     }
     ShutdownDesktopWpad();
     WPADShutdown();
@@ -2443,6 +2495,7 @@ int main() {
         AdapterPortsCycle(false);
         AdapterPortsCycle(true);
         LivePlayersCycle();
+        ChoosingClickCycle();
         MouseKeysCycle();
         PanelHoldCycle();
         WatchHoldCycle();
