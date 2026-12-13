@@ -120,8 +120,9 @@ TouchControls::TouchControls(const std::string& layout, int opacity, bool haptic
     Log(watching_ ? "on" : "no event watch: %s", SDL_GetError());
     Log("%s layout, %d %% opacity, vibrate on press %s", layout.empty() ? "default" : "custom",
         int(std::lround(opacity_ * 100)), haptics_ ? "on" : "off");
-    // Now, before the input owner sets up the players: the touch player's
-    // channel goes to this virtual gamepad's id (platform/hardware_owner.cpp).
+    // Now, before the input owner sets up the players: keyboard & mouse's
+    // remote reads this virtual gamepad (DesktopWpadSettings::touch_id), and the
+    // gamepad count leaves it out (platform/hardware_owner.cpp).
     Attach();
 }
 

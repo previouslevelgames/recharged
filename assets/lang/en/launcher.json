@@ -172,6 +172,7 @@
   "notices": {
     "settings_loaded": "Settings loaded.",
     "first_start": "Welcome! Add your game folder or choose your game image to get started.",
+    "files_app": "Put your files in this folder with the Files app, then come back to Recharged.",
     "settings_saved": "Settings saved.",
     "cannot_open_folder": "Cannot open the folder: {{error}}",
     "set_mii_failed": "Your Mii for online sets could not be made: {{error}}"
@@ -329,6 +330,22 @@
         "name": "Layout",
         "about": "Where the controls sit, how big and how visible they are, and the vibration on each press.",
         "edit": "Edit layout"
+      },
+      "editor": {
+        "title": "On-screen controls",
+        "about": "Drag the controls where your thumbs fall. Touch one to change its size.",
+        "none_selected": "No control selected",
+        "hit": "Hit (shake the Remote)",
+        "swap": "Swap (shake the Nunchuk)",
+        "home": "HOME (Game Menu)",
+        "quit": "Quit (the cross)",
+        "dpad": "D-pad",
+        "stick": "Stick",
+        "opacity": "Opacity",
+        "haptics": "Vibrate on press",
+        "reset": "Reset",
+        "cancel": "Cancel",
+        "save": "Save"
       }
     },
     "command_line": "Command-line options apply to this run only",

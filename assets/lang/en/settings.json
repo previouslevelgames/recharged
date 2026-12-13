@@ -318,7 +318,6 @@
       },
       "folder": {
         "change": "Change...",
-        "open_in_files": "Open in Files",
         "open": "Open",
         "looking": "Looking for texture packs...",
         "missing": "Not there yet: Open makes it, and a dropped pack goes into it",

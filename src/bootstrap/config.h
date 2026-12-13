@@ -102,22 +102,20 @@ struct Settings
 #endif
     // display.antialiasing: off, fxaa, 4x (multisampling of the game's frame),
     // 4x_fxaa or 4x_ssaa (supersampling); see kAntialiasingChoices.
+#if defined(MSCHARGED_PLATFORM_IOS)
+    // iOS: 4x multisampling of a phone's many pixels outruns its GPU. The
+    // unfolded iPhone Duo (2853x2007) ran at 30 FPS with 4x, and at full speed
+    // without antialiasing (tested on device).
+    std::string antialiasing = "off";
+#elif defined(__SWITCH__)
+    std::string antialiasing = "off"; // multisampling costs the console's GPU too much
+#else
+    std::string antialiasing = "4x";
+#endif
     // display.resolution: the game's 3D render size. window renders one pixel
     // per window pixel of the picture; native the Wii's 640x448; 2x-4x fixed
     // multiples of it. Viewport and projection stay the game's own.
-#if defined(MSCHARGED_PLATFORM_IOS)
-    // iOS: 4x multisampling of a phone's many pixels outruns its GPU. The
-    // unfolded iPhone Duo (2853x2007) ran at 30 FPS with window and 4x,
-    // and at full speed with window and no antialiasing (tested on device).
-    std::string antialiasing = "off";
     std::string resolution = "window";
-#elif defined(__SWITCH__)
-    std::string antialiasing = "off"; // multisampling costs the console's GPU too much
-    std::string resolution = "window";
-#else
-    std::string antialiasing = "4x";
-    std::string resolution = "window";
-#endif
     int master_volume = 100;
     // [audio] <group>_volume: each group of the game's sounds (kSoundGroups
     // order), 0-100 % of the levels the game sets itself.

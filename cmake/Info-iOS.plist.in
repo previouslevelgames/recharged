@@ -97,7 +97,7 @@
     <key>UIApplicationSupportsIndirectInputEvents</key>
     <true/>
     <!-- Documents in the Files app: the disc image, recharged.ini, saves and
-         logs (step 2 moves the writable folders there). -->
+         logs (UserFolder, src/bootstrap/config.cpp). -->
     <key>UIFileSharingEnabled</key>
     <true/>
     <key>LSSupportsOpeningDocumentsInPlace</key>

@@ -9698,7 +9698,7 @@ private:
         std::error_code made;
         fs::create_directories(folder, made);
         if (OpenPath(folder))
-            Notice("Put your files in this folder with the Files app, then come back to Recharged.", NoticeKind::Info);
+            Notice(texts::T("launcher.notices.files_app"), NoticeKind::Info);
         return;
 #endif
         {
@@ -10732,9 +10732,19 @@ private:
     void TouchLayoutEditor()
     {
         if (!touch_layout_open_) return;
-        static constexpr const char* kNames[TouchItemCount] = {
-            "A", "B", "C", "Z", "Hit (shake the Remote)", "Swap (shake the Nunchuk)", "+", "-", "1", "2",
-            "HOME (Game Menu)", "Quit (the cross)", "D-pad", "Stick"};
+        // A control's name: its label, or what it does where the label does not say.
+        const auto name = [](int item) -> std::string {
+            switch (item)
+            {
+            case TouchHit: return texts::T("launcher.game.touch.editor.hit");
+            case TouchSwap: return texts::T("launcher.game.touch.editor.swap");
+            case TouchHome: return texts::T("launcher.game.touch.editor.home");
+            case TouchQuit: return texts::T("launcher.game.touch.editor.quit");
+            case TouchDpad: return texts::T("launcher.game.touch.editor.dpad");
+            case TouchStick: return texts::T("launcher.game.touch.editor.stick");
+            default: return kTouchItems[std::size_t(item)].label;
+            }
+        };
         auto& io = ImGui::GetIO();
         const ImVec2 size = io.DisplaySize;
         const float w = size.x, h = size.y;
@@ -10869,25 +10879,24 @@ private:
         draw->AddRect(panel_min, panel_max, Col(color::border), Dp(14), 0, Dp(1));
         const float pad = Dp(18);
         ImGui::SetCursorScreenPos({panel_min.x + pad, panel_min.y + pad});
-        TextColored(fonts.heading, color::text, "On-screen controls");
+        TextColored(fonts.heading, color::text, texts::T("launcher.game.touch.editor.title"));
         ImGui::SetCursorScreenPos({panel_min.x + pad, ImGui::GetCursorScreenPos().y + Dp(2)});
         ImGui::PushTextWrapPos(panel_max.x - pad);
-        TextWrappedColored(fonts.caption, color::muted,
-                           "Drag the controls where your thumbs fall. Touch one to change its size.");
+        TextWrappedColored(fonts.caption, color::muted, texts::T("launcher.game.touch.editor.about"));
         ImGui::PopTextWrapPos();
         const float size_y = panel_min.y + Dp(98);
         ImGui::SetCursorScreenPos({panel_min.x + pad, size_y});
         if (touch_selected_ < 0)
         {
             ImGui::SetCursorScreenPos({panel_min.x + pad, size_y + Dp(8)});
-            TextColored(fonts.body, color::dim, "No control selected");
+            TextColored(fonts.body, color::dim, texts::T("launcher.game.touch.editor.none_selected"));
         }
         else
         {
             auto& scale = touch_edit_[std::size_t(touch_selected_)].scale;
             const float button = Dp(40);
             ImGui::SetCursorScreenPos({panel_min.x + pad, size_y + Dp(8)});
-            TextColored(fonts.body, color::text, kNames[touch_selected_]);
+            TextColored(fonts.body, color::text, name(touch_selected_).c_str());
             const std::string percent = std::to_string(scale) + " %";
             const float right = panel_max.x - pad;
             ImGui::SetCursorScreenPos({right - button * 2 - Dp(66), size_y});
@@ -10905,7 +10914,7 @@ private:
         // Opacity of all the controls.
         const float opacity_y = size_y + Dp(48);
         ImGui::SetCursorScreenPos({panel_min.x + pad, opacity_y + Dp(8)});
-        TextColored(fonts.body, color::text, "Opacity");
+        TextColored(fonts.body, color::text, texts::T("launcher.game.touch.editor.opacity"));
         const float slider_x = panel_min.x + pad + Dp(96);
         ImGui::SetCursorScreenPos({slider_x, opacity_y + (Dp(34) - ImGui::GetFrameHeight()) * 0.5f});
         PercentSlider("##touch_opacity", &touch_opacity_edit_, panel_max.x - pad - slider_x, nullptr, kMinTouchOpacity,
@@ -10914,7 +10923,7 @@ private:
         // game's own rumble is the Rumble setting.
         const float haptics_y = opacity_y + Dp(44);
         ImGui::SetCursorScreenPos({panel_min.x + pad, haptics_y + Dp(8)});
-        TextColored(fonts.body, color::text, "Vibrate on press");
+        TextColored(fonts.body, color::text, texts::T("launcher.game.touch.editor.haptics"));
         ImGui::SetCursorScreenPos({panel_max.x - pad - Dp(48), haptics_y + Dp(3)});
         Toggle("##touch_haptics", &touch_haptics_edit_);
         const float buttons_y = panel_max.y - pad - Dp(40);
@@ -10922,7 +10931,7 @@ private:
         ImGui::SetCursorScreenPos({panel_min.x + pad, buttons_y});
         const bool changed = touch_edit_ != DefaultTouchPlacements() || touch_opacity_edit_ != kMaxTouchOpacity
             || !touch_haptics_edit_;
-        if (SecondaryButton("##touch_reset", "Reset", {each, Dp(40)}, changed, Icon::Refresh))
+        if (SecondaryButton("##touch_reset", texts::T("launcher.game.touch.editor.reset"), {each, Dp(40)}, changed, Icon::Refresh))
         {
             touch_edit_ = DefaultTouchPlacements();
             touch_opacity_edit_ = kMaxTouchOpacity;
@@ -10930,9 +10939,9 @@ private:
             touch_selected_ = touch_drag_ = -1;
         }
         ImGui::SetCursorScreenPos({panel_min.x + pad + each + gap, buttons_y});
-        const bool cancel = SecondaryButton("##touch_cancel", "Cancel", {each, Dp(40)});
+        const bool cancel = SecondaryButton("##touch_cancel", texts::T("launcher.game.touch.editor.cancel"), {each, Dp(40)});
         ImGui::SetCursorScreenPos({panel_min.x + pad + 2 * (each + gap), buttons_y});
-        const bool save = PrimaryButton("##touch_save", "Save", {each, Dp(40)}, true, Icon::Check);
+        const bool save = PrimaryButton("##touch_save", texts::T("launcher.game.touch.editor.save"), {each, Dp(40)}, true, Icon::Check);
         ImGui::End();
         if (cancel || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) CloseTouchLayout(false);
         else if (save) CloseTouchLayout(true);
@@ -12771,15 +12780,16 @@ private:
         { std::lock_guard<std::mutex> lock(folder_dialog_->mutex); browsing = folder_dialog_->active; }
         const bool can_select = !browsing && config_ok_ && draft_.texture_packs;
 
+        const char* open = texts::T("settings.gameplay.mods.folder.open");
+        const float open_w = ButtonWidth(open, Icon::Folder, Dp(34));
 #if defined(MSCHARGED_PLATFORM_IOS)
-        const char* change = texts::T("settings.gameplay.mods.folder.open_in_files");
+        // iOS: no other folder can be chosen; Open shows this one in the Files app.
+        const float change_x = max.x - Dp(4);
 #else
         const char* change = texts::T("settings.gameplay.mods.folder.change");
-#endif
-        const char* open = texts::T("settings.gameplay.mods.folder.open");
         const float change_w = ButtonWidth(change, Icon::None, Dp(34));
-        const float open_w = ButtonWidth(open, Icon::Folder, Dp(34));
         const float change_x = max.x - Dp(12) - change_w;
+#endif
         const float open_x = change_x - Dp(8) - open_w;
         const float refresh_x = open_x - Dp(4) - Dp(34);
 
@@ -12850,10 +12860,12 @@ private:
             }
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", texts::T("settings.gameplay.mods.folder.open_tooltip"));
+#if !defined(MSCHARGED_PLATFORM_IOS)
         ImGui::SetCursorScreenPos({change_x, center - Dp(17)});
         if (SecondaryButton("change_texture_folder", change, {change_w, Dp(34)}, can_select))
             BrowseFolder(FolderPurpose::TextureFolder, path);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", texts::T("settings.gameplay.mods.folder.change_tooltip"));
+#endif
         ImGui::SetCursorScreenPos(pos);
         ImGui::Dummy({width, height});
     }
