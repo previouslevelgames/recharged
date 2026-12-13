@@ -76,7 +76,9 @@ come from the reconstructed source, unchanged.
 - **Controllers join while the game runs**, as on a Wii: one switched on
   later takes its player or the next free one (player 1 while keyboard &
   mouse play alone, so a Steam Deck needs no setup), and **SETTINGS →
-  Controls** in the game changes who plays as which player at once.
+  Controls** in the game changes who plays as which player at once. The
+  controllers in a GameCube adapter in Wii U mode play only once chosen there,
+  so the adapter can stay plugged in.
 
 ### Default bindings
 

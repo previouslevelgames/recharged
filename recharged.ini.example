@@ -117,7 +117,9 @@ mute = false
 # that DolphinBar slot), remote-<Bluetooth address> (a Wii Remote paired over
 # Bluetooth, e.g. remote-9ce635c69076; the game lists connected ones),
 # gamepad1-gamepad4 (the n-th connected Xbox, PlayStation or other standard
-# gamepad, played as Wii Remote + Nunchuk) or off. Players fill in order and
+# gamepad, played as Wii Remote + Nunchuk), gamecube1-gamecube4 (the
+# controller in that port of a GameCube adapter in Wii U mode, which plays only
+# when it is listed here) or off. Players fill in order and
 # each device plays once. Controllers missing when the game starts join when
 # they connect; the connected ones close up from player 1. A Wii Remote or
 # gamepad that is not listed takes the next free player when it connects; while
@@ -151,6 +153,10 @@ gamepad1_profile = Default
 gamepad2_profile = Default
 gamepad3_profile = Default
 gamepad4_profile = Default
+gamecube1_profile = Default
+gamecube2_profile = Default
+gamecube3_profile = Default
+gamecube4_profile = Default
 
 [keyboard]
 # Keys of the keyboard & mouse Wii Remote: one or two SDL key names per

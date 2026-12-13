@@ -157,7 +157,7 @@ Values Encode(const Settings& s)
         values.emplace(section + "controller", profile.controller);
     }
     for (std::size_t slot = 0; slot < kGamepadSlots; ++slot)
-        values.emplace("controls.gamepad" + std::to_string(slot + 1) + "_profile", s.pad_profile_names[slot]);
+        values.emplace("controls." + GamepadSlotId(slot) + "_profile", s.pad_profile_names[slot]);
     return values;
 }
 
@@ -274,8 +274,8 @@ Settings Decode(const Values& values, bool builtin = false)
         const auto it = values.find(key);
         if (it == values.end()) continue;
         if (platform::IsBluetoothWiimoteId(it->second)) { s.players[n] = it->second; continue; }
-        choice(key.c_str(), s.players[n], {"keyboard", "remote1", "remote2", "remote3", "remote4",
-                                            "gamepad1", "gamepad2", "gamepad3", "gamepad4", "off"});
+        if (GamepadSlotOf(it->second) >= 0) { s.players[n] = it->second; continue; }
+        choice(key.c_str(), s.players[n], {"keyboard", "remote1", "remote2", "remote3", "remote4", "off"});
     }
     // [keyboard] and [gamepad_profileN]: up to `most` names per action (two
     // keys, three gamepad inputs), separated by " | ".
@@ -397,7 +397,7 @@ Settings Decode(const Values& values, bool builtin = false)
     // A gamepad whose profile no longer exists plays with the built-in Default.
     for (std::size_t slot = 0; slot < kGamepadSlots; ++slot)
     {
-        const auto it = values.find("controls.gamepad" + std::to_string(slot + 1) + "_profile");
+        const auto it = values.find("controls." + GamepadSlotId(slot) + "_profile");
         if (it != values.end()) s.pad_profile_names[slot] = it->second;
         for (const auto& [from, to] : renamed)
             if (SamePadProfileName(s.pad_profile_names[slot], from)) s.pad_profile_names[slot] = to;

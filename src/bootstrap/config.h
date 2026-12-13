@@ -118,8 +118,10 @@ struct Settings
     bool mute = false;
     // controls.player1-4: keyboard, remote1-remote4 (Wii Remote in that
     // DolphinBar slot), remote-<Bluetooth address> (a Wii Remote paired over
-    // Bluetooth, e.g. remote-9ce635c69076), gamepad1-gamepad4 or off.
-    // Players fill in order; each device plays once.
+    // Bluetooth, e.g. remote-9ce635c69076), gamepad1-gamepad4, gamecube1-
+    // gamecube4 (the controller in that port of a GameCube adapter in Wii U
+    // mode, gamepad_slots.h) or off. Players fill in order; each device plays
+    // once.
 #if defined(__SWITCH__)
     // The Switch has no keyboard: its controllers play, in the console's player order.
     std::array<std::string, 4> players{"gamepad1", "gamepad2", "gamepad3", "gamepad4"};
@@ -195,11 +197,18 @@ struct Settings
         bool operator!=(const PadProfile& other) const { return !(*this == other); }
     };
     std::vector<PadProfile> pad_profiles;
-    // controls.gamepad1_profile-gamepad4_profile: the profile each gamepad
+    // controls.gamepad1_profile-gamepad4_profile and gamecube1_profile-
+    // gamecube4_profile (by slot, gamepad_slots.h): the profile each gamepad
     // plays with; "Default" or a missing profile is the built-in one, which
     // follows the layout of the connected controller's family (Xbox,
     // PlayStation, Nintendo, GameCube).
-    std::array<std::string, kGamepadSlots> pad_profile_names{"Default", "Default", "Default", "Default"};
+    std::array<std::string, kGamepadSlots> pad_profile_names = DefaultPadProfileNames();
+    static std::array<std::string, kGamepadSlots> DefaultPadProfileNames()
+    {
+        std::array<std::string, kGamepadSlots> names;
+        names.fill(kDefaultGamepadProfile);
+        return names;
+    }
     // A layout's inputs for Xbox controllers.
     static PadInputs DefaultPadInputs(GamepadLayout layout = GamepadLayout::Default)
     {
@@ -212,7 +221,7 @@ struct Settings
     // Default, -2 and down the other built-in profiles (BuiltinPadProfiles,
     // -2 being the first).
     const PadProfile& PadProfileAt(int index) const;
-    // The profile gamepad `slot` (0-3) plays with: its named profile, else
+    // The profile gamepad `slot` (0-7) plays with: its named profile, else
     // the built-in profile of that name, else Default (-1).
     int PadProfileIndex(std::size_t slot) const;
     const PadProfile& PadProfileOf(std::size_t slot) const;

@@ -126,6 +126,39 @@ int main()
         Require(LoadConfig(path).settings.players[0] == "gamepad1", "Gamepad player loads");
         std::ofstream(path) << "[controls]\nplayer1 = gamepad1\nplayer2 = gamepad1\n";
         Reject([&] { LoadConfig(path); });
+        // So are the controllers in a GameCube adapter, by port (#243), each
+        // with its own profile; the other gamepads keep theirs.
+        std::ofstream(path) << "[controls]\nplayer1 = gamecube2\nplayer2 = gamepad2\nplayer3 = gamecube4\n"
+                               "gamepad2_profile = Pad\ngamecube2_profile = Cube\n"
+                               "[gamepad_profile1]\nname = Cube\na = x\n[gamepad_profile2]\nname = Pad\na = y\n";
+        {
+            const auto config = LoadConfig(path);
+            const auto& loaded = config.settings;
+            Require(loaded.players == std::array<std::string, 4>{"gamecube2", "gamepad2", "gamecube4", "off"},
+                    "Adapter controllers load as players");
+            const std::size_t port2 = std::size_t(mscharged::GamepadSlotOf("gamecube2"));
+            Require(port2 == 5 && loaded.PadProfileOf(port2).name == "Cube" && loaded.PadProfileOf(1).name == "Pad"
+                        && loaded.pad_profile_names[0] == "Default" && loaded.pad_profile_names[4] == "Default",
+                    "An adapter port's profile is not its own");
+            auto changed = loaded;
+            changed.players = {"gamecube1", "keyboard", "off", "off"};
+            changed.pad_profile_names[4] = "Pad";
+            auto file = config;
+            SaveConfig(file, changed);
+            const auto again = LoadConfig(path);
+            Require(again.settings.players == changed.players && again.settings.pad_profile_names == changed.pad_profile_names
+                        && again.contents.find("player1 = gamecube1\n") != std::string::npos
+                        && again.contents.find("gamecube1_profile = Pad\n") != std::string::npos
+                        && again.contents.find("gamecube2_profile = Cube\n") != std::string::npos,
+                    "Adapter controllers do not survive saving");
+        }
+        for (const char* device : {"gamecube0", "gamecube5", "gamecube", "gamepad5", "GameCube1", "gamecube1 "})
+        {
+            std::ofstream(path) << "[controls]\nplayer1 = \"" << device << "\"\n";
+            Reject([&] { LoadConfig(path); });
+        }
+        std::ofstream(path) << "[controls]\nplayer1 = gamecube3\nplayer2 = gamecube3\n";
+        Reject([&] { LoadConfig(path); });
         // Wii Remote settings: the Wii's defaults (sensitivity 3, speaker 70 %).
         Require(Settings{}.ir_sensitivity == 3 && Settings{}.speaker_volume == 70 && Settings{}.rumble_strength == 100,
                 "Wii Remote defaults");

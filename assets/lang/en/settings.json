@@ -74,7 +74,7 @@
       "now_presses_shared": "{{button}} now presses {{action}} and still presses {{others}}: one press does both.",
       "builtin_full": "{{name}} cannot change and all 16 profiles are in use. Delete one to make your own.",
       "copy_made": "{{name}} cannot change, so your changes go into {{copy}}, a copy.",
-      "copy_assigned": "Gamepad {{number}} plays with it.",
+      "copy_assigned": "{{gamepad}} plays with it.",
       "also_presses": "{{button}} also presses {{others}}",
       "sticks": {
         "name": "Sticks",

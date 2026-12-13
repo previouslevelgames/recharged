@@ -103,6 +103,44 @@ int main()
         RequireBrief(MissingControllersBrief(players, PredictLineup(players, Connected(false), 0)), "Gamepad 1 not connected",
                      "keyboard & mouse plays until then");
 
+        // Controllers in a GameCube adapter (Wii U mode), by port (#243).
+        using namespace mscharged;
+        Require(GamepadSlotOf("gamepad1") == 0 && GamepadSlotOf("gamepad4") == 3 && GamepadSlotOf("gamecube1") == 4
+                    && GamepadSlotOf("gamecube4") == 7 && GamepadSlotOf("gamecube5") == -1 && GamepadSlotOf("gamecube0") == -1
+                    && GamepadSlotOf("gamecube") == -1 && GamepadSlotOf("gamepad5") == -1 && GamepadSlotOf("keyboard") == -1
+                    && GamepadSlotOf("") == -1 && GamepadSlotOf("off") == -1 && GamepadSlotOf(kRemote) == -1,
+                "A gamepad's id gives another slot");
+        for (std::size_t slot = 0; slot < kGamepadSlots; ++slot)
+            Require(GamepadSlotOf(GamepadSlotId(slot)) == int(slot) && IsGameCubeSlot(slot) == (slot >= 4)
+                        && GamepadSlotNumber(slot) == slot % 4 + 1,
+                    "A slot's id does not lead back to it");
+        Require(GameCubePortSlot(0) == 4 && GameCubePortSlot(3) == 7 && !IsGameCubeSlot(8)
+                    && GamepadSlotText(1) == "Gamepad 2" && GamepadSlotText(5) == "GameCube controller 2",
+                "An adapter port's slot or name differs");
+        // Its controller answers by port; the gamepads counted are the others,
+        // so one gamepad connected is gamepad 1 whatever is in the adapter.
+        players = {"gamecube2", "gamepad1", "gamecube1", "off"};
+        const auto port2 = [](const std::string& id) { return id == "gamecube2"; };
+        lineup = PredictLineup(players, port2, 1);
+        Require(!lineup.missing[0] && !lineup.missing[1] && lineup.missing[2] && lineup.player[0] == 0
+                    && lineup.player[1] == 1 && lineup.player[2] == 2 && !lineup.keyboard_stands_in,
+                "An adapter port plays when its controller is there");
+        RequireNote(MissingControllersNote(players, lineup),
+                    "Player 3's GameCube controller (port 1) is not connected. It joins as player 3 when it connects.");
+        RequireBrief(MissingControllersBrief(players, lineup), "Player 3's GameCube controller (port 1) not connected",
+                     "joins when it connects");
+        lineup = PredictLineup(players, port2, 0);
+        Require(lineup.missing[1] && lineup.missing[2] && lineup.player[0] == 0, "An adapter controller counted as gamepad 1");
+        players = {"gamecube3", "off", "off", "off"};
+        lineup = PredictLineup(players, port2, 1);
+        Require(lineup.missing[0] && lineup.keyboard_stands_in, "Another gamepad stood in for the adapter's controller");
+        RequireBrief(MissingControllersBrief(players, lineup), "GameCube controller (port 3) not connected",
+                     "keyboard & mouse plays until then");
+        // An adapter controller nobody chose changes nothing in the lineup.
+        lineup = PredictLineup({"keyboard", "off", "off", "off"}, Connected(true), 0);
+        Require(lineup.player == std::array<int, 4>{0, -1, -1, -1} && !lineup.keyboard_stands_in,
+                "Keyboard & mouse alone stay player 1");
+
         Require(JoinList({"a"}) == "a" && JoinList({"a", "b"}) == "a and b" && JoinList({"a", "b", "c"}) == "a, b and c",
                 "Lists read naturally");
 
@@ -114,6 +152,9 @@ int main()
         Require(ChoosePlayer({"keyboard", "gamepad1", "off", "off"}, 0, "gamepad1") ==
                     Lineup{"gamepad1", "keyboard", "off", "off"},
                 "Choosing another player's controller swaps the two");
+        Require(ChoosePlayer({"keyboard", "gamecube1", "gamecube2", "off"}, 0, "gamecube2") ==
+                    Lineup{"gamecube2", "gamecube1", "keyboard", "off"},
+                "Adapter controllers swap like any other");
         Require(ChoosePlayer({"keyboard", "gamepad1", "off", "off"}, 2, kRemote) ==
                     Lineup{"keyboard", "gamepad1", kRemote, "off"},
                 "A free controller takes the player");

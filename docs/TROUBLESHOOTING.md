@@ -113,9 +113,13 @@ already connected stays silent until it is opened again.
 ## GameCube controllers in an adapter do nothing
 
 An adapter in PC mode works like any gamepad. In Wii U mode (Nintendo's
-adapter, or a third-party one switched to Wii U) it needs access on Linux and
-the WinUSB driver on Windows; the launcher's **Controls** page says which is
-missing, and [GameCube controller adapters](SETTINGS.md#gamecube-controller-adapters)
+adapter, or a third-party one switched to Wii U) its controllers play only once
+you choose them: in the game's **Settings → Controls** pick a player, then
+**GameCube controller (port 1)** to **(port 4)**.
+
+If they are not in that list, the adapter needs access on Linux or the WinUSB
+driver on Windows; the same page says which is missing, and
+[GameCube controller adapters](SETTINGS.md#gamecube-controller-adapters)
 explains both. On macOS, switch the adapter to PC mode. Close Dolphin while
 playing: only one program can use the adapter.
 

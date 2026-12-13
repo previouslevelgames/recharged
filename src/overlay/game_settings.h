@@ -67,7 +67,7 @@ struct GameSettingsModel
     {
         // What it is (its picture).
         enum class Kind { Keyboard, Remote, Nunchuk, Gamepad, Off };
-        std::string id;     // "keyboard", a Wii Remote id, "gamepad1"-"gamepad4", "off"
+        std::string id;     // "keyboard", a Wii Remote id, a gamepad's (gamepad_slots.h), "off"
         std::string name;   // as shown ("Wii Remote (DolphinBar slot 1) + Nunchuk")
         std::string about;  // a line about it: not connected, its battery
         bool connected = true;
@@ -77,6 +77,9 @@ struct GameSettingsModel
     bool players_live = false;
     std::array<Controller, 4> players;
     std::vector<Controller> controllers;
+    // Controllers are in a GameCube adapter (Wii U mode) and none of them
+    // plays: they do once they are chosen.
+    bool gamecube_unchosen = false;
     // Bluetooth (Windows, where the game connects and pairs Wii Remotes
     // itself; elsewhere the system does): offered, an adapter found,
     // continuous scanning (controls.bluetooth_search), a Sync or
@@ -123,9 +126,10 @@ struct GameSettingsModel
     };
     Adapter adapter = Adapter::Fine;
     std::string devices_result;
-    // The gamepads' profiles (controls.gamepad1_profile-gamepad4_profile and
-    // [gamepad_profileN]), by gamepad number: shown when it is connected or
-    // a player of the lineup; its controller; the profiles to choose from
+    // The gamepads' profiles (controls.gamepad1_profile-gamepad4_profile,
+    // gamecube1_profile-gamecube4_profile and [gamepad_profileN]), by slot
+    // (gamepad_slots.h): shown when it is connected (one in a GameCube
+    // adapter: only as) a player of the lineup; its controller; the profiles to choose from
     // (the built-in ones first) and the one it plays with, which is built in
     // (a change makes an own copy) or not; that profile's sticks
     // (GamepadSticks), dead zones and trigger press point (percent), real
@@ -170,7 +174,7 @@ struct GameSettingsModel
         std::array<Stick, 2> sticks_now{};
         std::array<Trigger, 2> triggers_now{};
     };
-    std::array<Gamepad, 4> gamepads{};
+    std::array<Gamepad, kGamepadSlots> gamepads{};
     std::string gamepads_result; // what the latest change did (a copy made, no room for one, a new button)
     // The gamepad, action and input (0-2) waiting for a press (-1: none).
     int pad_waiting = -1, pad_waiting_action = -1, pad_waiting_input = -1;
