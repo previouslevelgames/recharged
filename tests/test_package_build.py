@@ -48,7 +48,7 @@ class PackageFixture(unittest.TestCase):
         self.write(self.source, "assets/graphics/README.md", b"pipeline descriptions only")
         self.write(self.source, "assets/gameplay/robot_goalie.map", b"RGM1 synthetic map")
         self.write(self.source, "assets/gameplay/README.md", b"texture coordinates only")
-        for flags in ("flags.png", "README.md", "LICENSE-flag-icons"):
+        for flags in ("flags.png", "flags_large.png", "README.md", "LICENSE-flag-icons"):
             self.write(self.source, f"assets/flags/{flags}", b"flags")
         for ranks in ("ranks.png", "README.md"):
             self.write(self.source, f"assets/ranks/{ranks}", b"ranks")
@@ -573,6 +573,8 @@ class SwitchPackageTests(unittest.TestCase):
         self.write(self.build, "recharged.nro", b"\0" * 16 + b"NRO0" + b"synthetic program")
         self.write(self.build, "assets/launcher/Roboto-Medium.ttf", b"synthetic font")
         self.write(self.build, "assets/launcher/LICENSE-APACHE", b"font license")
+        self.write(self.build, "assets/launcher/LiberationSans-Bold.ttf", b"synthetic bold font")
+        self.write(self.build, "assets/launcher/LICENSE-LIBERATION", b"bold font license")
         from pipeline_catalog import ABI, generate
         catalog = {"format": 1, "schema": 1, "config_abi": ABI,
                    "pipelines": [{"type": 0, "hash": "0000000000000001", "version": 5,

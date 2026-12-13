@@ -311,6 +311,10 @@
         "name": "Texture-Packs",
         "about": "Für Dolphin gemachte Texture-Packs aus dem Ordner unten. Zieh den Ordner oder die .zip-Datei eines Packs auf diese Seite, um es hinzuzufügen."
       },
+      "preload": {
+        "name": "Texturen vorladen",
+        "about": "Lädt die Packs beim Start des Spiels, damit ihre Texturen nie verspätet erscheinen. Braucht bis zu 2 GB mehr Arbeitsspeicher."
+      },
       "folder": {
         "change": "Ändern...",
         "open": "Öffnen",
@@ -426,7 +430,6 @@
       }
     },
     "community": {
-      "overline": "COMMUNITY",
       "title": "Mario Strikers auf Discord",
       "about": "Der zentrale Treffpunkt der Mario-Strikers-Spieler: Turniere, Matchmaking und Ligaspiele quer durch die Serie, mit Fans, Wettkämpfern und Creators aus aller Welt.",
       "thanks": "Danke für die Spiele, das Feedback und die ganze Begeisterung!",

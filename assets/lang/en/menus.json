@@ -385,9 +385,13 @@
   "online": {
     "title": "PLAY ONLINE",
     "play": "QUICK PLAY",
-    "profile": "MY PLAYER PROFILE",
+    "profile": "MY PROFILE",
     "leaderboard": "LEADERBOARD",
-    "tournament": "TOURNAMENT",
+    "tournament": "TOURNAMENTS",
+    "season_ends": "SEASON ENDS IN",
+    "days": "D",
+    "hours": "H",
+    "minutes": "M",
     "tournament_main_menu": "From the main menu"
   },
   "play": {
@@ -438,7 +442,7 @@
     "search_time": "{{seconds}} s  ·  {{asked}} asked"
   },
   "profile": {
-    "title": "MY PLAYER PROFILE",
+    "title": "MY PROFILE",
     "stats": "STATS",
     "no_stats": "This server keeps no records yet.",
     "record": "{{won}} – {{lost}}",
@@ -449,7 +453,6 @@
     "ranked": "Ranked",
     "title_row": "Title",
     "one_v_one": "1V1",
-    "elo": "{{elo}} ELO",
     "placement": "{{played}}/{{required}} MATCHES PLAYED",
     "season_reward_level": "SEASON REWARD LEVEL",
     "season_wins": "{{wins}}/{{required}} WINS",
@@ -567,8 +570,6 @@
     "nobody": "Nobody has played RANKED yet.",
     "you_caption": "YOU",
     "summary": "{{days}}  ·  {{players}}",
-    "ladder_summary": "mariostrikers.gg  ·  {{season}}, until {{day}}  ·  {{players}}",
-    "ladder_between": "mariostrikers.gg  ·  between two seasons  ·  {{players}}",
     "ladder_nobody": "Nobody has a rank this season yet.",
     "ladder_not_on": "You are not on it yet: RANKED with Discord puts you there once your placement matches are played."
   },
@@ -766,6 +767,12 @@
     "tournament_ready_in_room": "{{tournament}}: press READY in the trophy room.",
     "tournament_opponent_ready": "{{name}} is READY in the trophy room ({{tournament}})."
   },
+  "draft": {
+    "choosing": "CHOOSING CAPTAIN",
+    "home": "HOME",
+    "away": "AWAY",
+    "offline": "OFFLINE"
+  },
   "presence": {
     "online": "Online",
     "offline": "Offline",
@@ -774,6 +781,12 @@
     "in_set": "In a set",
     "searching": "Looking for an opponent",
     "online_searching": "Online · looking for a match",
+    "state": {
+      "main_menu": "Main Menu",
+      "offline_play": "Playing Offline",
+      "ranked": "In a Ranked Match",
+      "private": "In a Private Match"
+    },
     "match": {
       "ranked": "Ranked · playing",
       "friends": "Friend match · playing",
@@ -830,7 +843,7 @@
     "your_opponent": "Your opponent",
     "unnamed_opponent": "your opponent",
     "set_start": "Set against {{name}}: off to RANKED",
-    "tournament_set_ready": "{{tournament}}: your set against {{name}} is ready. TOURNAMENT in the online menu, then READY",
+    "tournament_set_ready": "{{tournament}}: your set against {{name}} is ready. TOURNAMENTS in the online menu, then READY",
     "tournament_opponent_ready": "{{tournament}}: {{name}} is READY for your set",
     "set_waits": "The set waits: go back to the main menu or the online menu, and the game takes you to RANKED",
     "set_replaced": "Your other Recharged plays the set against {{name}}",

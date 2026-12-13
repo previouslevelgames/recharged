@@ -7,6 +7,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 // The Recharged UI kit: Recharged's menus in the look of the game's own (its
@@ -26,11 +27,15 @@ inline constexpr float kDesignHeight = 1080.0f;
 // Design pixels per front end unit (the game's 448-row front end in 1080
 // rows, as its own layout scales it).
 inline constexpr float kDesignPerUnit = 2.25f;
-// The text sizes, in design pixels: the title, a plate's label (a lit one
-// kLitPlateScale larger: the host makes that font too), a row's label and
-// value, the small lines (paths, help).
-inline constexpr float kTitleSize = 70.0f, kPlateSize = 53.0f, kRowSize = 39.5f, kSmallSize = 28.0f;
+// The text sizes, in design pixels (a font's whole line: its em is 1 / 1.117
+// of it): the title, a plate's label (a lit one kLitPlateScale larger: the
+// host makes that font too), a player's name, a row's label and value, the
+// small lines (paths, help).
+inline constexpr float kTitleSize = 66.0f, kPlateSize = 51.0f, kNameSize = 42.75f, kRowSize = 36.0f,
+                       kSmallSize = 26.0f;
 inline constexpr float kLitPlateScale = 1.08f;
+// The texts' black outline, in text sizes: a tenth of the em.
+inline constexpr float kOutlinePerSize = 0.0895f;
 // The screen's grain picture: kNoiseSize x kNoiseSize texels (NoiseTexels).
 inline constexpr int kNoiseSize = 512;
 
@@ -57,6 +62,7 @@ struct Fonts
 {
     ImFont* title = nullptr;
     ImFont* plate = nullptr;
+    ImFont* name = nullptr;
     ImFont* row = nullptr;
     ImFont* small = nullptr;
 };
@@ -81,8 +87,7 @@ class TextGlows;
 
 // Design pixels on the screen: `s` screen pixels each, from `c` (the TV's
 // middle), y down; colours faded by `fade` (0..1); texts' glows as
-// mariostrikers.gg's titles' through `glows` (the host's), or without it
-// rings of the text.
+// mariostrikers.gg's titles' through `glows` (the host's), none without it.
 struct Painter
 {
     ImDrawList* draw = nullptr;
@@ -90,6 +95,7 @@ struct Painter
     ImVec2 c{0, 0};
     float fade = 1.0f;
     TextGlows* glows = nullptr;
+    float outline = kOutlinePerSize; // the texts' black outline
 
     ImVec2 At(float x, float y) const;
     ImU32 Col(int r, int g, int b, int a = 255) const;
@@ -98,19 +104,22 @@ struct Painter
     void Gradient(float x0, float y0, float x1, float y1, ImU32 top, ImU32 bottom) const;
     // A gradient inside rounded corners (the fill stays within them).
     void RoundGradient(float x0, float y0, float x1, float y1, ImU32 top, ImU32 bottom, float round) const;
-    // Text with a dark outline `outline` design pixels wide, its anchor at
-    // (x, y): `align` 0 left, 0.5 centred, 1 right; vertically centred.
-    void Text(ImFont* font, float size, float x, float y, const char* text, ImU32 fill, ImU32 edge, float outline,
-              float align = 0.5f) const;
+    // Text in its black outline (`outline`; `outlined` off: without),
+    // its anchor at (x, y): `align` 0 left, 0.5 centred, 1 right; vertically
+    // centred.
+    void Text(ImFont* font, float size, float x, float y, const char* text, ImU32 fill, float align = 0.5f,
+              bool outlined = true) const;
     float TextWidth(ImFont* font, float size, const char* text) const; // in design pixels
-    // Text wrapped at `width` design pixels from (x, y) down; its height.
-    // With a `glow` (its alpha not 0) the text glows in it (a Gaussian blur,
-    // as mariostrikers.gg's titles) instead of casting its shadow.
-    float Wrapped(ImFont* font, float size, float x, float y, float width, const char* text, ImU32 fill,
-                  ImU32 glow = 0) const;
+    // Text wrapped at `width` design pixels from (x, y) down, outlined; its
+    // height.
+    float Wrapped(ImFont* font, float size, float x, float y, float width, const char* text, ImU32 fill) const;
+    // A player's title there as mariostrikers.gg shows it: in its colour
+    // (0xRRGGBB) over its glow (a Gaussian blur), no outline and no shadow.
+    void Title(ImFont* font, float size, float x, float y, float width, const char* text, std::uint32_t colour,
+               std::optional<std::uint32_t> glow) const;
     // The height Wrapped gives that text (`none` without a font).
     float WrappedHeight(ImFont* font, float size, float width, const char* text, float none = 0.0f) const;
-    Painter Faded(float alpha) const { return {draw, s, c, fade * alpha, glows}; }
+    Painter Faded(float alpha) const { return {draw, s, c, fade * alpha, glows, outline}; }
     // The point of the screen `screen` in design pixels.
     ImVec2 ToDesign(ImVec2 screen) const { return {(screen.x - c.x) / s, (screen.y - c.y) / s}; }
 };
@@ -210,6 +219,9 @@ enum class Tone
     Busy,    // the game's orange: in a set, waiting
     Away,    // dim: offline
     Bad,     // red: lost, failed
+    Solo,    // yellow-orange: playing offline
+    Ranked,  // bright red: in a ranked match
+    Private, // strong orange: in a private match
 };
 // A person's picture: their image (a circle), else their initials on a
 // colour picked by `tint`; the dot of their presence; their country.
@@ -246,6 +258,35 @@ void DrawPerson(const Painter& content, ImFont* initials_font, float cx, float c
 // width (0 without one).
 float DrawCountry(const Painter& content, ImFont* font, float x, float y, float height, const Person& person);
 
+// A rank's icon (a cell of overlay/ranks' atlas; -1 draws nothing), `height`
+// design pixels tall whatever its shape, its tier's glow past that: its
+// anchor at x (`align` 0 its left end, 0.5 its middle, 1 its right end),
+// centred on y.
+void DrawRankIcon(const Painter& content, ImTextureID atlas, int cell, float x, float y, float height,
+                  float align = 0.5f);
+// The picture before an ELO: three bars, a star in the middle one, in the
+// mode's colour; its left end at x, `height` design pixels tall on `bottom`.
+// `ground`: what is behind it (the star).
+void DrawStatsIcon(const Painter& content, float x, float bottom, float height, ImU32 ground);
+
+// A leaderboard's row: the place (the first three in gold, silver and
+// bronze; 0: none), the player's name (with `person`, their flag), the rank's
+// icon (overlay::RankCell in the ranks' atlas `ranks`) or, without one, the
+// `record` as a small line, and the points.
+struct BoardEntry
+{
+    int place = 0;
+    std::string name, record, points;
+    bool you = false; // the player's own
+    ImTextureID ranks = 0;
+    int rank_cell = -1;
+    std::optional<Person> person;
+};
+// The player's own row on the frame's lower lip, its columns where the
+// list's rows have them, from x0 (or the BACK button's end) to x1.
+void DrawBoardFooter(const Painter& set, const Fonts& fonts, float half_width, float x0, float x1,
+                     const BoardEntry& entry, const char* back);
+
 // What a list remembers between frames (the page keeps it).
 struct ListState
 {
@@ -271,15 +312,20 @@ struct ListState
     float scroll_x = 0.0f, target_x = 0.0f;
     bool dragging_x = false;
     float drag_x = 0.0f;
+    // This frame's own row for the footer (List::OwnBoardRow), and where the
+    // list's rows are.
+    std::optional<BoardEntry> own;
+    float own_x0 = 0.0f, own_x1 = 0.0f;
 };
 
 // A page's items on the TV's screen, immediate mode, top to bottom: section
 // captions, plates and rows with a value (bars with their arrow buttons, a
 // switch, a choice). One item is lit (the D-pad moves it; the hand lights
 // what it is over); A, a click or Return presses it; left and right (or the
-// arrow buttons) change its value. The lit item's name and help show in
-// `help` (else at the bottom of the rows' area). It scrolls to keep the lit
-// item in view, with the wheel and with its rail (for the hand).
+// arrow buttons) change its value. The lit item's help shows in `help` (else
+// at the bottom of the rows' area, kept free while any item has help). It
+// scrolls to keep the lit item in view, with the wheel and with its rail (for
+// the hand).
 class List
 {
 public:
@@ -344,23 +390,23 @@ public:
         std::uint32_t colour = 0;
         std::optional<std::uint32_t> glow;
     };
-    // The player's rank of the season on mariostrikers.gg, as the site's
-    // profile card shows it: a box at the card's right (1V1, the rank's
-    // icon, its name or the placement matches played, the ELO) and, for the
-    // player's own, a strip under it with the season reward level: its
-    // label, then at the right the level's icon, name and count.
+    // The player's rank of the season on mariostrikers.gg: a box at the
+    // card's right (1V1 and the rank's icon, its name, the ELO) and, for the
+    // player's own, a strip along the card's bottom with the season reward
+    // level: its icon, name and count, its label at the right.
     struct CardRank
     {
-        std::string rank; // in capitals; "0/5 MATCHES PLAYED" while unranked
-        std::string elo;  // empty for none
+        std::string rank; // in capitals
+        std::string elo;  // the number; empty for none
         // The ranks' atlas (0: none), and the rank's cell there
         // (overlay::RankCell; -1: no icon).
         ImTextureID icon = 0;
         int cell = -1;
         std::string one_v_one;
         std::string season; // its label; empty: no strip (another player's card)
-        // The level: its name ("DIAMOND"), its count ("5/5 WINS", "0/5
-        // MATCHES PLAYED") and its icon's cell in the ranks' atlas.
+        // The level: its name ("DIAMOND", in its tier's colour), its count
+        // ("5/5 WINS", "0/5 MATCHES PLAYED") and its icon's cell in the
+        // ranks' atlas.
         std::string season_name, season_count;
         int season_cell = -1;
     };
@@ -375,6 +421,11 @@ public:
     // colour 0xRRGGBB, its glow), `value` at its right end: true when pressed.
     bool TitlePlate(const char* label, std::uint32_t colour, std::optional<std::uint32_t> glow, bool enabled,
                     const char* value);
+    // The season in a plate's place, without one: its name as a logo at the
+    // left, at the right `ends` and the time left, each number (first) with
+    // its unit (second). An empty name keeps the place free.
+    void SeasonLine(const std::string& name, const char* ends,
+                    const std::vector<std::pair<std::string, std::string>>& left);
     // A bracket (LayOutBracket): the winners' section under `winners`, the
     // losers' under `losers`, wider than the screen scrolled sideways by left
     // and right, its arrow buttons or the hand's drag; the player's set
@@ -383,10 +434,11 @@ public:
     // The set whose card the hand pressed (one with games), by its index.
     std::optional<std::size_t> Bracket(const std::vector<BracketSet>& sets, const std::string& picked,
                                        const char* winners, const char* losers);
-    // A leaderboard's row: its rank, the player's name (flag), the record and
-    // the points; the player's own in gold.
-    void BoardRow(int rank, const char* name, const char* record, const char* points, bool you,
-                  const Person* person = nullptr);
+    // A leaderboard's row, ten of them on the screen; the player's own with
+    // a gold edge.
+    void BoardRow(const BoardEntry& entry);
+    // The player's own row in the footer, beside BACK (DrawBoardFooter).
+    void OwnBoardRow(BoardEntry entry);
     // Whether the hand is over an item that can be pressed (for its A).
     bool PointerOverItem() const { return pointerOver_; }
 

@@ -82,6 +82,13 @@ int main(int argc, char** argv)
               && !IsReplacementImageName("TEX1_8x8_bbbbbbbbbbbbbbbb_14.png") && !IsReplacementImageName("desktop.ini"),
           "not image names");
     Check(IsReplacementImageName("tex1_8x8_aaaa_14_mipmap.png"), "a name with _mip but no level");
+    Check(IsMipmappedTexture("R4Q/Characters_m_/tex1_128x128_m_77b1a2c3d4e5f607_14.png")
+              && IsMipmappedTexture("tex1_64x64_m_261ee4ee45becf87_0123456789abcdef_9.dds"), "a model's texture");
+    Check(!IsMipmappedTexture("R4Q/Model_s_m_/tex1_512x512_78921ad9c65fa266_14.png")
+              && !IsMipmappedTexture("tex1_8x8_aaaa_14_m_.png") && !IsMipmappedTexture("tex1") && !IsMipmappedTexture(""),
+          "a menu's texture");
+    Check(TexturePreloadBudget(4096) == 1024ull << 20 && TexturePreloadBudget(31743) == 2048ull << 20
+              && TexturePreloadBudget(0) == 512ull << 20, "the preload's memory");
 
     // The texture a name names, as the game reads it.
     const auto a = ParseReplacementName(A + ".png"), b = ParseReplacementName(B + ".DDS"),

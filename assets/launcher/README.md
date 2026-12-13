@@ -88,7 +88,7 @@ The icon artwork and its format conversion are outside the project's CC0
 dedication. The source metadata does not specify a redistribution license;
 rights remain with the respective owners.
 
-## Font
+## Fonts
 
 The launcher also copies `misc/fonts/Roboto-Medium.ttf` from the pinned
 [Dear ImGui source](../../extern/imgui/misc/fonts/Roboto-Medium.ttf).
@@ -99,6 +99,14 @@ The full Apache 2.0 text is copied as `LICENSE-APACHE`
 alongside the font, image, and this notice. That generic license text is stored
 in [LICENSES/Apache-2.0.txt](../../LICENSES/Apache-2.0.txt), copied verbatim from
 the pinned Abseil source's Apache 2.0 text.
+
+`LiberationSans-Bold.ttf` is the font of the launcher and the game's menus: Liberation Sans Bold 2.1.5,
+unchanged from the [official release](https://github.com/liberationfonts/liberation-fonts/releases/tag/2.1.5)
+(SHA-256 `788abee4c806d660e8aee46689dd8540cd4bb98da03dcc9d171ce3efd99a9173`).
+It has the widths of Arial Bold, which takes its place where the computer has it
+installed. Its license, the SIL Open Font License 1.1, is stored in
+[LICENSES/OFL-Liberation.txt](../../LICENSES/OFL-Liberation.txt) and copied
+beside the font as `LICENSE-LIBERATION`.
 
 Resources are located relative to the executable, independently of the current
 working directory. Keep `assets/launcher/` with a copied executable.

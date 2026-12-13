@@ -84,6 +84,43 @@ std::string SetText(const platform::ListedSet& set, const ProfilePlayer& player)
     return set.game > 0 ? T("menus.presence.set.between_games", {name}) : T("menus.presence.set.connecting", {name});
 }
 
+// What the lists say about a player, each in its own colour.
+void SetState(OnlinePanelRow& row, std::string state, Tone tone)
+{
+    row.state = std::move(state);
+    row.tone = tone;
+}
+
+// In a match of this kind (the server's `match`).
+void SetMatchState(OnlinePanelRow& row, const std::string& kind)
+{
+    if (kind == "ranked") SetState(row, T("menus.presence.state.ranked"), Tone::Ranked);
+    else if (kind == "friends" || kind == "tournament")
+        SetState(row, T("menus.presence.state.private"), Tone::Private);
+    else if (kind == "cpu" || kind == "local" || kind == "cup" || kind == "challenge" || kind == "training")
+        SetState(row, T("menus.presence.state.offline_play"), Tone::Solo);
+    else SetState(row, T("menus.presence.match.other"), Tone::Busy); // an older game
+}
+
+// Just in the launcher or the game.
+std::string ActivityText(const ProfilePlayer& player)
+{
+    return player.activity == "game"     ? T("menus.presence.in_game")
+        : player.activity == "launcher" ? T("menus.presence.in_launcher")
+                                        : T("menus.presence.online");
+}
+
+// On one of the game's screens (the server's `screen`), else by its activity.
+void SetScreenState(OnlinePanelRow& row, const ProfilePlayer& player)
+{
+    const std::string& screen = player.screen;
+    if (screen == "domination" || screen == "cup" || screen == "cup_team" || screen == "challenges"
+        || screen == "lessons")
+        SetState(row, T("menus.presence.state.offline_play"), Tone::Solo);
+    else if (!ScreenText(screen).empty()) SetState(row, T("menus.presence.state.main_menu"), Tone::Good);
+    else SetState(row, ActivityText(player), Tone::Good);
+}
+
 // A player's standing on mariostrikers.gg as their screen shows it.
 OnlinePanelStanding StandingOf(const platform::MarioStrikersStanding& standing)
 {
@@ -120,33 +157,48 @@ OnlinePanelRow PlayerRow(const ProfilePlayer& player)
         row.presence = Presence::Busy;
         row.status = std::move(status);
         row.blocked = why;
-        row.tone = Tone::Busy;
     };
     if (!player.online)
     {
         row.presence = Presence::Offline;
         row.status = T("menus.presence.offline");
-        row.tone = Tone::Away;
+        SetState(row, row.status, Tone::Away);
         row.blocked = T("menus.blocked.offline");
         return row;
     }
     // A set that stopped before its games met (the server's `open`) keeps
     // nobody from a challenge, as the server has it (`busy`).
-    if (player.set && player.busy) busy(SetText(*player.set, player), T("menus.blocked.in_set"));
-    else if (player.busy) busy(T("menus.presence.in_set"), T("menus.blocked.in_set")); // a server before 1.2.12
-    else if (player.activity == "match") busy(MatchText(player.match_kind), T("menus.blocked.in_match"));
-    else if (player.screen == "draft") busy(ScreenText(player.screen), T("menus.blocked.in_online_match"));
+    if (player.set && player.busy)
+    {
+        busy(SetText(*player.set, player), T("menus.blocked.in_set"));
+        // A challenge waiting for its answer keeps them where they are.
+        if (player.set->stage == "invited") SetScreenState(row, player);
+        else SetState(row, T("menus.presence.state.private"), Tone::Private);
+    }
+    else if (player.busy) // a server before 1.2.12
+    {
+        busy(T("menus.presence.in_set"), T("menus.blocked.in_set"));
+        SetState(row, T("menus.presence.state.private"), Tone::Private);
+    }
+    else if (player.activity == "match")
+    {
+        busy(MatchText(player.match_kind), T("menus.blocked.in_match"));
+        SetMatchState(row, player.match_kind);
+    }
+    else if (player.screen == "draft")
+    {
+        // The draft doesn't say which match it is for.
+        busy(ScreenText(player.screen), T("menus.blocked.in_online_match"));
+        SetState(row, row.status, Tone::Busy);
+    }
     else
     {
         row.presence = Presence::Free;
-        row.tone = Tone::Good;
         if (player.set) row.status = SetText(*player.set, player);
         else if (player.searching) row.status = T("menus.presence.searching");
         else if (const std::string screen = ScreenText(player.screen); !screen.empty()) row.status = screen;
-        else
-            row.status = player.activity == "game" ? T("menus.presence.in_game")
-                : player.activity == "launcher"   ? T("menus.presence.in_launcher")
-                                                  : T("menus.presence.online");
+        else row.status = ActivityText(player);
+        SetScreenState(row, player);
     }
     return row;
 }
@@ -170,13 +222,13 @@ OnlinePanelRow MiiRow(const MiiProfile& mii)
     {
         row.presence = Presence::Offline;
         row.status = T("menus.presence.offline");
-        row.tone = Tone::Away;
+        SetState(row, row.status, Tone::Away);
     }
     else if (mii.status == "match")
     {
         row.presence = Presence::Busy;
         row.status = MatchText(mii.match_kind);
-        row.tone = Tone::Busy;
+        SetMatchState(row, mii.match_kind);
     }
     else
     {
@@ -185,7 +237,7 @@ OnlinePanelRow MiiRow(const MiiProfile& mii)
             : mii.match_kind == "ranked"        ? ScreenText("ranked")
             : mii.match_kind == "friends"       ? ScreenText("room")
                                                 : std::string(T("menus.presence.online_searching"));
-        row.tone = Tone::Good;
+        SetState(row, T("menus.presence.state.main_menu"), Tone::Good);
     }
     return row;
 }
@@ -455,12 +507,12 @@ void Challengeable(OnlinePanelRow& row, const ProfilePlayer& player, const std::
     {
         row.presence = Presence::Offline;
         row.status = T("menus.friends.request_sent");
-        row.tone = Tone::Away;
+        SetState(row, row.status, Tone::Away);
     }
     else if (row.request == OnlinePanelRow::Request::Received)
     {
         row.status = T("menus.friends.request_received");
-        row.tone = Tone::Good;
+        SetState(row, row.status, Tone::Good);
     }
     if (row.presence != Presence::Free) return;
     if (!blocker.empty()) row.blocked = blocker;

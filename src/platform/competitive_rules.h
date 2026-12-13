@@ -117,15 +117,15 @@ typedef bool (*ChargedConfigureOwnMiiFunction)(const unsigned char* mii, unsigne
 // opponent's (null or empty: the Mii name stays); both null: none.
 typedef void (*ChargedConfigureDisplayNamesFunction)(const unsigned short* own, const unsigned short* opponent);
 // Game module entry, between frames: the set's players' rank and title on
-// mariostrikers.gg (UTF-16, ScreenName) and the title's colour there
-// (0xRRGGBB), this player's and the opponent's (null or empty: none), which
-// its RANKED screens show in place of RANKED's rank and record; all null:
-// none.
-typedef void (*ChargedConfigureDisplayStandingsFunction)(const unsigned short* own_rank,
-                                                         const unsigned short* own_title, unsigned own_title_colour,
-                                                         const unsigned short* opponent_rank,
-                                                         const unsigned short* opponent_title,
-                                                         unsigned opponent_title_colour);
+// mariostrikers.gg (UTF-16, ScreenName) and the title's colour and glow there
+// (0xRRGGBB, kChargedNoTitleGlow for no glow), this player's and the
+// opponent's (null or empty: none), which its RANKED screens show in place of
+// RANKED's rank and record; all null: none.
+constexpr unsigned kChargedNoTitleGlow = 0xFFFFFFFF;
+typedef void (*ChargedConfigureDisplayStandingsFunction)(
+    const unsigned short* own_rank, const unsigned short* own_title, unsigned own_title_colour, unsigned own_title_glow,
+    const unsigned short* opponent_rank, const unsigned short* opponent_title, unsigned opponent_title_colour,
+    unsigned opponent_title_glow);
 // Game module entry, between frames: `ranked`, the standings given are
 // RANKED's outside a set (this player's from the search on, the opponent's
 // for WFC profile `opponent` once the draft has it; 0 none yet); else a

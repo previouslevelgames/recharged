@@ -1,7 +1,9 @@
 #include "ui/text_glow.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
+#include <cstring>
 #include <utility>
 
 namespace mscharged::ui
@@ -30,36 +32,31 @@ float Sample(const ImFontAtlas& atlas, float u, float v)
 
 // As ImFont::RenderText places the text: from its position cut to a whole pixel.
 float Whole(float value) { return float(int(value)); }
-} // namespace
 
-void GaussianBlur(std::vector<float>& plane, int width, int height, float sigma)
+// `text` with a line's end where ImFont::RenderText wraps it at `wrap`: the
+// blanks there are skipped.
+std::string Lines(ImFont* font, float pixels, float wrap, const char* text)
 {
-    if (sigma <= 0.0f || width <= 0 || height <= 0) return;
-    const int radius = int(std::ceil(3.0f * sigma));
-    std::vector<float> kernel(std::size_t(2 * radius + 1));
-    float sum = 0.0f;
-    for (int n = -radius; n <= radius; ++n)
-        sum += kernel[std::size_t(n + radius)] = std::exp(-float(n * n) / (2.0f * sigma * sigma));
-    for (float& weight : kernel) weight /= sum;
-
-    std::vector<float> pass(plane.size(), 0.0f);
-    for (int y = 0; y < height; ++y)
-        for (int x = 0; x < width; ++x)
-        {
-            float value = 0.0f;
-            for (int n = std::max(-radius, -x); n <= std::min(radius, width - 1 - x); ++n)
-                value += plane[std::size_t(y * width + x + n)] * kernel[std::size_t(n + radius)];
-            pass[std::size_t(y * width + x)] = value;
-        }
-    for (int y = 0; y < height; ++y)
-        for (int x = 0; x < width; ++x)
-        {
-            float value = 0.0f;
-            for (int n = std::max(-radius, -y); n <= std::min(radius, height - 1 - y); ++n)
-                value += pass[std::size_t((y + n) * width + x)] * kernel[std::size_t(n + radius)];
-            plane[std::size_t(y * width + x)] = value;
-        }
+    if (wrap <= 0.0f) return text;
+    std::string lines;
+    const char* const end = text + std::strlen(text);
+    for (const char* at = text; at < end;)
+    {
+        const char* stop = font->CalcWordWrapPositionA(pixels / font->FontSize, at, end, wrap);
+        lines.append(at, stop);
+        if (stop >= end) break;
+        for (at = stop; at < end && (*at == ' ' || *at == '\t');) ++at;
+        if (at < end && *at == '\n') ++at;
+        lines += '\n';
+    }
+    return lines;
 }
+
+float Width(ImFont* font, float pixels, const std::string& lines)
+{
+    return font->CalcTextSizeA(pixels, FLT_MAX, 0.0f, lines.c_str()).x;
+}
+} // namespace
 
 bool MakeGlowMask(ImFont* font, float pixels, float wrap, const char* text, GlowMask& mask)
 {
@@ -120,32 +117,17 @@ bool MakeGlowMask(ImFont* font, float pixels, float wrap, const char* text, Glow
     return true;
 }
 
-void DrawRingGlow(ImDrawList* draw, ImFont* font, float pixels, ImVec2 at, float wrap, const char* text, ImU32 colour)
-{
-    const float sigma = kGlowSigmaPerPixel * pixels;
-    const ImU32 rgb = colour & ~IM_COL32_A_MASK;
-    const float alpha = float(colour >> IM_COL32_A_SHIFT);
-    for (const auto& [radius, part] : {std::pair{0.4f, 0.55f}, std::pair{0.9f, 0.22f}})
-        for (int n = 0; n < 8; ++n)
-        {
-            const float angle = float(n) * 0.7853982f, o = radius * sigma;
-            draw->AddText(font, pixels, {at.x + std::cos(angle) * o, at.y + std::sin(angle) * o},
-                          rgb | (ImU32(alpha * part) << IM_COL32_A_SHIFT), text, nullptr, wrap);
-        }
-}
-
 TextGlows::TextGlows(Upload upload, std::size_t limit) : upload_(std::move(upload)), limit_(limit) {}
 
-const TextGlows::Glow& TextGlows::Find(ImFont* font, float pixels, float wrap, const char* text)
+const TextGlows::Glow& TextGlows::Find(ImFont* font, float pixels, const std::string& lines)
 {
     static const Glow kNone;
-    Key key{font, pixels, wrap, text};
-    if (const auto found = glows_.find(key); found != glows_.end()) return found->second;
+    if (const auto found = glows_.find(lines); found != glows_.end()) return found->second;
     if (made_ >= limit_ || !upload_) return kNone;
 
     Glow glow;
     GlowMask mask;
-    if (MakeGlowMask(font, pixels, wrap, text, mask))
+    if (MakeGlowMask(font, pixels, 0.0f, lines.c_str(), mask))
     {
         std::vector<std::uint8_t> rgba(mask.alpha.size() * 4, 0xFF);
         for (std::size_t n = 0; n < mask.alpha.size(); ++n) rgba[n * 4 + 3] = mask.alpha[n];
@@ -155,24 +137,27 @@ const TextGlows::Glow& TextGlows::Find(ImFont* font, float pixels, float wrap, c
         glow.y = mask.y;
         glow.width = mask.width;
         glow.height = mask.height;
+        glow.pixels = pixels;
+        glow.text_width = Width(font, pixels, lines);
     }
     // A failure is kept too: it is not made again each frame.
-    return glows_.emplace(std::move(key), glow).first->second;
+    return glows_.emplace(lines, glow).first->second;
 }
 
 void TextGlows::Draw(ImDrawList* draw, ImFont* font, float pixels, ImVec2 at, float wrap, const char* text,
                      ImU32 colour)
 {
-    if (!draw || !font || !text || !*text || !(colour & IM_COL32_A_MASK)) return;
-    const Glow& glow = Find(font, pixels, wrap, text);
-    if (!glow.texture)
-    {
-        DrawRingGlow(draw, font, pixels, at, wrap, text, colour);
-        return;
-    }
+    if (!draw || !font || !text || !*text || pixels <= 0.0f || !(colour & IM_COL32_A_MASK)) return;
+    const std::string lines = Lines(font, pixels, wrap, text);
+    const Glow& glow = Find(font, pixels, lines);
+    if (!glow.texture) return;
+    // Pixel for pixel at the size it was made at; at another, scaled with the
+    // text (its width doesn't follow the size exactly).
+    const float y = pixels / glow.pixels;
+    const float x = glow.text_width > 0.0f ? Width(font, pixels, lines) / glow.text_width : y;
     const ImU32 alpha = ImU32(float(colour >> IM_COL32_A_SHIFT) * kGlowStrength + 0.5f);
-    const ImVec2 min{Whole(at.x) + float(glow.x), Whole(at.y) + float(glow.y)};
-    draw->AddImage(glow.texture, min, {min.x + float(glow.width), min.y + float(glow.height)}, {0.0f, 0.0f},
+    const ImVec2 min{Whole(at.x) + float(glow.x) * x, Whole(at.y) + float(glow.y) * y};
+    draw->AddImage(glow.texture, min, {min.x + float(glow.width) * x, min.y + float(glow.height) * y}, {0.0f, 0.0f},
                    {1.0f, 1.0f}, (colour & ~IM_COL32_A_MASK) | alpha << IM_COL32_A_SHIFT);
 }
 } // namespace mscharged::ui
