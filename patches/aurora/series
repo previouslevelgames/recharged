@@ -131,3 +131,4 @@
 0135-unselected-tev-swap-entries-stay-out-of-pipeline-keys.patch
 0136-load-replacements-ahead-of-their-first-draw.patch
 0137-host-menu-textures-upload-outside-the-recorded-frame.patch
+0138-idle-texture-workers-take-no-job-from-an-empty-queue.patch

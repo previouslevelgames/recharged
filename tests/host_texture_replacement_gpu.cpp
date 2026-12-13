@@ -1,5 +1,7 @@
 // The host's menus show the images of texture packs (aurora_imgui_texture_replacement). They look them up on the main
-// thread, with or without a frame being recorded, and the first lookup may upload the image itself (issue #248).
+// thread, with or without a frame being recorded, and the first lookup may upload the image itself (issue #248). An image
+// prefetched in several parts is unpacked with the idle texture workers' help (issue #252).
+#include "gfx/dds_io.hpp"
 #include "gfx/texture_replacement.hpp"
 #include "webgpu/gpu.hpp"
 #include <aurora/aurora.h>
@@ -14,20 +16,25 @@
 #include <chrono>
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace {
 unsigned checks = 0;
 std::atomic_uint logErrors{};
+std::atomic_uint prefetches{}; // finished ones
 void Require(bool yes, const char* message) {
   ++checks;
   if (!yes) throw std::runtime_error(message);
 }
 void Log(AuroraLogLevel level, const char* module, const char* text, unsigned size) {
   if (level >= LOG_ERROR) ++logErrors;
+  if (std::string_view(text, size).find("prefetched ") != std::string_view::npos) ++prefetches;
+  if (level < LOG_WARNING) return;
   std::cerr << '[' << module << "] " << std::string_view(text, size) << '\n';
 }
 std::string Utf8(const std::filesystem::path& path) {
@@ -46,6 +53,20 @@ constexpr uint32_t kTexel = 32u | 200u << 8 | 96u << 16 | 255u << 24;
 bool ReadPng(void*, const char* path, std::vector<uint8_t>& bytes) {
   if (std::string_view(path).find("_mip") != std::string_view::npos) return false;
   bytes.assign(kPng.begin(), kPng.end());
+  return true;
+}
+
+// 512x512, decoded 1 MiB, which prefetching keeps in two parts: the same colour in the corners and noise between, which
+// takes long enough to unpack for the workers to join in.
+bool ReadLargeDds(void*, const char* path, std::vector<uint8_t>& bytes) {
+  if (std::string_view(path).find("_mip") != std::string_view::npos) return false;
+  static const auto file = [] {
+    std::vector<uint32_t> pixels(512 * 512, kTexel);
+    for (uint32_t i = 1; i + 1 < pixels.size(); ++i) pixels[i] = i * 2654435761u >> 20;
+    return aurora::gfx::dds::encode_rgba8_dds(
+        512, 512, {reinterpret_cast<const uint8_t*>(pixels.data()), pixels.size() * sizeof(uint32_t)});
+  }();
+  bytes.assign(file.data(), file.data() + file.size());
   return true;
 }
 
@@ -94,22 +115,23 @@ struct Picture {
   GXTexObj object{};
   aurora::texture::ReplacementRegistration registration;
 
-  explicit Picture(u8 seed, bool synchronous = false) {
+  explicit Picture(u8 seed, bool synchronous = false, bool large = false) {
     data.fill(seed);
     GXInitTexObj(&object, data.data(), 8, 8, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
     // The name a pack's file for this texture has (as a DDS file).
     const std::filesystem::path name =
         aurora::gfx::texture_replacement::build_texture_replacement_name(reinterpret_cast<const GXTexObj_&>(object));
-    registration = aurora::texture::register_virtual_replacement(name.stem().string() + ".png", {.read = ReadPng},
+    registration = aurora::texture::register_virtual_replacement(name.stem().string() + (large ? ".dds" : ".png"),
+                                                                 {.read = large ? ReadLargeDds : ReadPng},
                                                                  {.synchronous = synchronous});
     Require(registration.id != 0, "The fixture's image was not registered");
   }
 };
 
-wgpu::TextureView Lookup(const Picture& picture) {
+wgpu::TextureView Lookup(const Picture& picture, uint32_t size = 16) {
   uint32_t width = 0, height = 0;
   const auto texture = aurora_imgui_texture_replacement(&picture.object, nullptr, &width, &height);
-  Require(texture != 0 && width == 16 && height == 16, "The menu got no image of the pack");
+  Require(texture != 0 && width == size && height == size, "The menu got no image of the pack");
   return reinterpret_cast<WGPUTextureView>(texture);
 }
 
@@ -132,6 +154,36 @@ void Checks() {
     Require(ReadTexel(texture, 0, 0) == kTexel &&
                 ReadTexel(texture, 15, 15) == kTexel,
             "The image of the pack did not reach the GPU");
+  }
+}
+
+// A lookup has the idle workers unpack parts of the image too. One that wakes as the last part is taken finds nothing
+// to do: it took a job from its empty queue and crashed (#252). Rarely, so many lookups in a row, with many workers; a
+// busy machine can still miss it.
+void WorkersHelp() {
+  constexpr unsigned kRounds = 40;
+  for (unsigned round = 0; round != kRounds; ++round) {
+    std::vector<std::unique_ptr<Picture>> pictures;
+    std::vector<aurora::texture::ReplacementRegistration> ahead;
+    for (u8 seed = 0; seed != 16; ++seed) {
+      pictures.push_back(std::make_unique<Picture>(static_cast<u8>(16 + seed), false, true));
+      ahead.push_back(pictures.back()->registration);
+    }
+    const unsigned before = prefetches;
+    aurora::texture::prefetch_replacements(ahead, {}, 64 << 20);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (prefetches == before && std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    Require(prefetches != before, "The images were not prefetched");
+    wgpu::TextureView last;
+    for (const auto& picture : pictures) last = Lookup(*picture, 512);
+    aurora::gfx::synchronize();
+    if (round + 1 == kRounds) {
+      Require(ReadTexel(last, 0, 0) == kTexel && ReadTexel(last, 511, 511) == kTexel,
+              "The image unpacked with the workers is wrong");
+    }
+    for (const auto& picture : pictures) aurora::texture::unregister_replacement(picture->registration);
   }
 }
 } // namespace
@@ -171,7 +223,7 @@ int main(int argc, char** argv) {
     config.enableBackendValidation = true;
     config.mem1Size = MEM1_DEFAULT_SIZE;
     config.logCallback = Log;
-    config.logLevel = LOG_WARNING;
+    config.logLevel = LOG_INFO;
     const auto host = aurora_initialize(argc, argv, &config);
     live = true;
     Require(host.window && host.backend == backend, "Requested GPU backend unavailable");
@@ -180,7 +232,9 @@ int main(int argc, char** argv) {
     VIConfigure(&GXNtsc480IntDf);
     alignas(32) static std::array<u8, 65536> fifo{};
     GXInit(fifo.data(), fifo.size());
+    aurora::gfx::texture_replacement::testing::set_worker_count(16);
     Checks();
+    WorkersHelp();
     aurora::texture::clear_replacements();
     aurora_shutdown();
     live = false;
