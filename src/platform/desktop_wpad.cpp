@@ -822,8 +822,11 @@ void ServiceDesktopWpad() {
         std::erase_if(state.waiting_pads,
                       [&](SDL_JoystickID id) { return std::find(ids, ids + count, id) == ids + count; });
         int free_players = -1;
+        // The list keeps this id when a pad below takes over from keyboard &
+        // mouse (EndKeyboardStandIn) and their remote goes.
+        const SDL_JoystickID keyboard = state.keyboard ? state.keyboard->virtual_id : 0;
         for (int n = 0; n < count; ++n) {
-            bool known = state.keyboard && ids[n] == state.keyboard->virtual_id;
+            bool known = ids[n] == keyboard;
             for (const auto& pad : state.pads) if (pad)
                 known |= ids[n] == pad->input_id || ids[n] == pad->virtual_id;
             if (known) continue;

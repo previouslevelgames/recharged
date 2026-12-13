@@ -1223,6 +1223,43 @@ void LateGamepadCycle() {
     WPADShutdown();
     mscharged::platform::SetNativeWpadReservedChannels(0);
 }
+// A real gamepad comes before the keyboard's own remote in SDL's list (here an
+// adapter port used late). When it takes player 1 from keyboard & mouse, their
+// remote, gone by then, must not count as one more gamepad.
+void StandInRemoteCycle() {
+    using namespace mscharged::platform;
+    ConfigureWpadSDL({0,3,false,false});
+    DesktopWpadSettings settings{};
+    settings.keyboard = true;
+    settings.keyboard_channel = 0;
+    settings.keyboard_stands_in = true;
+    settings.gamepads = settings.gamepad_players = settings.free_gamepads = true;
+    settings.gamepad_channels = {0, -1, -1, -1};
+    SetNativeWpadReservedChannels(0b1);
+    {
+        GenericPad pad(0x0079, 0x1844, "Nintendo GameCube Controller");
+        InitializeDesktopWpad(window, settings);
+        WPADInit();
+        Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+        WPADDeviceType type{};
+        Until([&] { return WPADProbe(0, &type) == WPAD_ERR_OK; }, "Keyboard & mouse did not stand in as player 1");
+        SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
+        Until([&] { return DesktopKeyboardWpadChannel() == -1; }, "Keyboard & mouse did not hand over player 1");
+        for (int n = 0; n != 20; ++n) {
+            const auto pads = DesktopGamepads();
+            Check(pads[0].connected && std::none_of(pads.begin() + 1, pads.end(),
+                                                    [](const DesktopGamepad& other) { return other.connected; }),
+                  "The keyboard's former remote counted as a gamepad");
+            Check(WPADProbe(1, &type) != WPAD_ERR_OK, "The keyboard's former remote took player 2");
+            Service();
+            SDL_Delay(2);
+        }
+        Until([&] { return WPADProbe(0, &type) == WPAD_ERR_OK; }, "The late gamepad did not connect as player 1");
+        ShutdownDesktopWpad();
+    }
+    WPADShutdown();
+    SetNativeWpadReservedChannels(0);
+}
 // Mouse buttons press the keyboard actions bound to them (#62); left and right
 // click are A and B while no action takes them.
 // A pad outside the lineup (free_gamepads) plays as the lowest free player
@@ -2485,6 +2522,7 @@ int main() {
         ControllerFamilyCycle();
         MousePlayerCycle();
         LateGamepadCycle();
+        StandInRemoteCycle();
         LateGamepadMouseCycle();
         PlayerOneLeavesCycle();
         KeyboardMovesToPlayerOneCycle();
