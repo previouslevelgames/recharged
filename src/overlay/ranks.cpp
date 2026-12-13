@@ -19,6 +19,17 @@ std::string Lower(std::string_view text)
 }
 } // namespace
 
+std::string SeasonLogoFile(std::string_view season)
+{
+    // The name is the server's: letters and digits only, so never a path.
+    std::string file;
+    for (const char c : Lower(season))
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) file += c;
+        else if (!file.empty() && file.back() != '-') file += '-';
+    while (!file.empty() && file.back() == '-') file.pop_back();
+    return file.empty() ? file : file + ".png";
+}
+
 int RankCell(std::string_view rank, std::string_view tier)
 {
     const std::string name = Lower(rank);

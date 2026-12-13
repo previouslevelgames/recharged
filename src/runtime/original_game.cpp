@@ -4448,10 +4448,27 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(!rankAtlas) rankAtlas=assetTexture(std::filesystem::path("ranks")/"ranks.png","rank icons");
             return *rankAtlas;
         };
+        // The season's logo on PLAY ONLINE, made when it changes; none for a
+        // season without one (its name stands in for it).
+        std::string seasonLogoKey;
+        ImTextureID seasonLogo{};
+        auto seasonLogoTexture=[&](const std::string& key)->ImTextureID {
+            if(key==seasonLogoKey) return seasonLogo;
+            seasonLogoKey=key;
+            seasonLogo={};
+            const std::string file=mscharged::overlay::SeasonLogoFile(
+                std::string_view(key).substr(mscharged::overlay::kSeasonLogo.size()));
+            const auto path=std::filesystem::path("ranks")/file;
+            std::error_code error;
+            if(!file.empty() && std::filesystem::exists(executableDirectory/"assets"/path,error))
+                seasonLogo=assetTexture(path,"season logo");
+            return seasonLogo;
+        };
         auto overlayImage=[&](const std::string& key)->ImTextureID {
             if(key=="mii:own") return ownMiiTexture;
             if(key==mscharged::overlay::kFlagAtlas) return flagAtlasTexture();
             if(key==mscharged::overlay::kRankAtlas) return rankAtlasTexture();
+            if(key.rfind(mscharged::overlay::kSeasonLogo,0)==0) return seasonLogoTexture(key);
             if(key.rfind("miidata:",0)==0) return ImTextureID(miiHeads.Head(key));
             return overlayPictures.Images()(key);
         };

@@ -922,14 +922,18 @@ void SeasonLogo(const Painter& p, ImFont* font, float x0, float mid, float heigh
 }
 } // namespace
 
-void List::SeasonLine(const std::string& name, const char* ends,
+void List::SeasonLine(const std::string& name, ImTextureID logo, const char* ends,
                       const std::vector<std::pair<std::string, std::string>>& left)
 {
     const Slot slot = Place(kPlateHeight, false);
     if (name.empty() || !fonts_.name) return;
     const float mid = (slot.top + slot.bottom) * 0.5f;
     const float cx = (rows_.x0 + rows_.x1) * 0.5f, half = (rows_.x1 - rows_.x0) * 0.5f - 30.0f;
-    SeasonLogo(p_, fonts_.name, cx - half + 4.0f, mid, kPlateHeight - 8.0f, name);
+    if (logo)
+        p_.draw->AddImage(logo, p_.At(cx - half, mid - kPlateHeight * 0.5f),
+                          p_.At(cx - half + kPlateHeight * overlay::kSeasonLogoSide, mid + kPlateHeight * 0.5f),
+                          {0.0f, 0.0f}, {1.0f, 1.0f}, p_.Col(255, 255, 255));
+    else SeasonLogo(p_, fonts_.name, cx - half + 4.0f, mid, kPlateHeight - 8.0f, name);
     // The line in one piece: its outline first, then each part's colour.
     constexpr float kSize = 43.8f;
     struct Part

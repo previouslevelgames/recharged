@@ -929,6 +929,10 @@ void TestRanks()
     CHECK(RankCell("Master III", "Master") == 18);
     CHECK(RankCell("Strikers Titan", "Strikers Titan") == 19 && RankCell("Strikers Titan") == 19);
     for (const char* none : {"", "Silver", "Silver IV", "Wood II"}) CHECK(RankCell(none) == -1);
+    // The season's logo by its name, which is never a path.
+    CHECK(SeasonLogoFile("Chill Season 2026") == "chill-season-2026.png");
+    CHECK(SeasonLogoFile(" Dusk  Season ") == "dusk-season.png" && SeasonLogoFile("../../x/Y") == "x-y.png");
+    CHECK(SeasonLogoFile("").empty() && SeasonLogoFile("..").empty());
     CHECK(SeasonRewardCell(1) == 20 && SeasonRewardCell(7) == 26);
     CHECK(SeasonRewardCell(0) == 0); // during the placement matches: Unranked's
     CHECK(SeasonRewardCell(-1) == -1 && SeasonRewardCell(8) == -1);

@@ -578,8 +578,8 @@ def package_build(build, output, source, cargo_loader=cargo_packages, steamdeck=
         # The flags beside players' names (flag-icons, MIT).
         for flags in ("flags.png", "flags_large.png", "README.md", "LICENSE-flag-icons"):
             copy(source, Path("assets/flags") / flags)
-        # The rank icons of mariostrikers.gg's ladder (the site's, for Recharged).
-        for ranks in ("ranks.png", "README.md"):
+        # The rank icons and the season's logo of mariostrikers.gg's ladder (the site's).
+        for ranks in ("ranks.png", "chill-season-2026.png", "README.md"):
             copy(source, Path("assets/ranks") / ranks)
         # Recharged's texts in every language (assets/lang/<language>/*.json).
         copy(source, "assets/lang/README.md")

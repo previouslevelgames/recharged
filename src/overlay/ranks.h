@@ -21,6 +21,14 @@ inline constexpr int kRankCells = 20, kSeasonRewardCells = 7;
 // The picture key (OverlayImages) the host answers with the atlas's texture.
 inline constexpr std::string_view kRankAtlas = "asset:ranks";
 
+// The key of a season's logo: this, then the season's name.
+inline constexpr std::string_view kSeasonLogo = "season:";
+// The logo's picture in assets/ranks for the season the site names so ("Chill
+// Season 2026": chill-season-2026.png), kSeasonLogoSide times as wide as it is
+// tall with the logo at its left end; empty for a name without any letters.
+std::string SeasonLogoFile(std::string_view season);
+inline constexpr float kSeasonLogoSide = 2.0f;
+
 // The cell of a rank as the site names it ("Silver II", "Unranked",
 // "Strikers Titan"), by its tier ("Silver") when that is given; -1 for a
 // name it doesn't know.

@@ -421,10 +421,11 @@ public:
     // colour 0xRRGGBB, its glow), `value` at its right end: true when pressed.
     bool TitlePlate(const char* label, std::uint32_t colour, std::optional<std::uint32_t> glow, bool enabled,
                     const char* value);
-    // The season in a plate's place, without one: its name as a logo at the
-    // left, at the right `ends` and the time left, each number (first) with
-    // its unit (second). An empty name keeps the place free.
-    void SeasonLine(const std::string& name, const char* ends,
+    // The season in a plate's place, without one: its `logo` at the left (its
+    // name as one without a picture), at the right `ends` and the time left,
+    // each number (first) with its unit (second). An empty name keeps the
+    // place free.
+    void SeasonLine(const std::string& name, ImTextureID logo, const char* ends,
                     const std::vector<std::pair<std::string, std::string>>& left);
     // A bracket (LayOutBracket): the winners' section under `winners`, the
     // losers' under `losers`, wider than the screen scrolled sideways by left

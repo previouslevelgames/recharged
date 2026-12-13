@@ -35,7 +35,7 @@ notices for everything it includes:
 | `LICENSES/dxc/`, `LICENSES/windows-sdk/` (Windows) | The notices of the bundled Microsoft DirectX shader compilers |
 | `assets/launcher/` | Launcher artwork with its provenance, and the Roboto (Apache 2.0) and Liberation Sans (SIL OFL 1.1) fonts with their texts |
 | `assets/flags/` | The flags beside players' names, drawn from [flag-icons](https://github.com/lipis/flag-icons) with its MIT license |
-| `assets/ranks/` | The rank icons of mariostrikers.gg's ladder, which the site made for Recharged and gave the project to ship |
+| `assets/ranks/` | The rank icons of mariostrikers.gg's ladder, which the site made for Recharged and gave the project to ship, and the site's logo of the season |
 | `LICENSES/discord-social-sdk/` | The open source notices of the Discord Social SDK, in packages that include it (see below) |
 | `SOURCE-MANIFEST.json` | The exact source commits, patches and file hashes of the build |
 
