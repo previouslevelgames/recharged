@@ -71,10 +71,7 @@ void DrawReleaseNotes(const std::vector<NoteBlock>& blocks, float width, const N
             if (block.marker.empty())
             {
                 const ImVec2 at{left - Dp(10), y + line_height * 0.5f};
-                const float half = Dp(3.6f);
-                const ImVec2 diamond[]
-                    = {{at.x, at.y - half}, {at.x + half, at.y}, {at.x, at.y + half}, {at.x - half, at.y}};
-                draw->AddConvexPolyFilled(diamond, 4, Col(palette.link));
+                FillLeaning(draw, {at.x - Dp(3.5f), at.y - Dp(4)}, {at.x + Dp(3.5f), at.y + Dp(4)}, Col(palette.link));
             }
             else
             {

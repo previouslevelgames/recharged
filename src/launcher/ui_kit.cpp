@@ -2,6 +2,8 @@
 
 #include "launcher/discord_symbol.h"
 #include "launcher/fallback_fonts.h"
+#include "launcher/smooth_shape.h"
+#include "ui/draw_raster.h"
 
 #include "imgui_internal.h"
 #ifdef IMGUI_ENABLE_FREETYPE
@@ -12,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <iterator>
 #include <map>
 #include <stdexcept>
@@ -25,6 +28,28 @@ namespace
 float g_ui = 1.0f;
 Fonts g_fonts;
 ui::TextGlows* g_text_glows = nullptr; // SetTextGlows'
+
+TextureMaker sTextureMaker = nullptr;
+TextureFreer sTextureFreer = nullptr;
+void* sTextureContext = nullptr;
+
+// An icon, or the edge of one or of a label, made as a texture (its corner
+// this many of the screen's pixels from the middle of an icon or the start of
+// a text); by what it shows and how large.
+struct Shape
+{
+    ImTextureID texture = 0; // 0: could not be made
+    int x = 0, y = 0, width = 0, height = 0;
+    int used = 0; // the frame it was last drawn in
+};
+std::map<std::string, Shape> sShapes;
+
+// The screen's pixels for one of the layout's units.
+float Density()
+{
+    const float density = ImGui::GetIO().DisplayFramebufferScale.x;
+    return density > 0.0f ? density : 1.0f;
+}
 
 ImVec2 Add(ImVec2 a, ImVec2 b) { return {a.x + b.x, a.y + b.y}; }
 ImVec2 Sub(ImVec2 a, ImVec2 b) { return {a.x - b.x, a.y - b.y}; }
@@ -83,6 +108,11 @@ Fonts LoadFonts(const std::string& ttf, float font_raster, float density)
 {
     auto& io = ImGui::GetIO();
     io.Fonts->Clear();
+    // (The labels' edges were the old fonts'.)
+    if (sTextureFreer)
+        for (const auto& [key, shape] : sShapes)
+            if (shape.texture) sTextureFreer(sTextureContext, shape.texture);
+    sShapes.clear();
     // Players' names may need characters it lacks: those from the system's fonts.
     PrepareNameGlyphs();
     // Latin-1 plus the typographic punctuation and arrows used by the
@@ -221,14 +251,20 @@ void ApplyTheme(float ui)
     ImGui::GetStyle() = style;
 }
 
-void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color)
+namespace
 {
-    const float t = std::max(1.5f, s * 0.09f);
+// Discord's logo is this much wider than an icon of its size.
+constexpr float kDiscordIcon = 1.3f;
+
+// An icon's shape; its lines are at least one and a half of `pixel` wide.
+void PaintIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color, float pixel = 1.0f)
+{
+    const float t = std::max(1.5f * pixel, s * 0.09f);
     auto p = [&](float x, float y) { return ImVec2{c.x + x * s, c.y + y * s}; };
     switch (icon)
     {
     case Icon::None: break;
-    case Icon::Discord: DrawDiscordMark(draw, c, 1.3f * s, color); break;
+    case Icon::Discord: DrawDiscordMark(draw, c, kDiscordIcon * s, color); break;
     case Icon::GitHub:
     {
         // Simplified GitHub mark: the Octocat's head, ears, neck and tail in a ring.
@@ -249,16 +285,13 @@ void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color)
     }
     case Icon::Target:
     {
-        // A diamond and the four markers around it, about a pixel's middle so
-        // that the small icon stays sharp.
-        const ImVec2 m{std::floor(c.x) + 0.5f, std::floor(c.y) + 0.5f};
-        const auto q = [&](float x, float y) { return ImVec2{m.x + x * s, m.y + y * s}; };
-        const ImVec2 ring[] = {q(0.0f, -0.26f), q(0.26f, 0.0f), q(0.0f, 0.26f), q(-0.26f, 0.0f)};
+        // A diamond and the four markers around it.
+        const ImVec2 ring[] = {p(0.0f, -0.26f), p(0.26f, 0.0f), p(0.0f, 0.26f), p(-0.26f, 0.0f)};
         draw->AddPolyline(ring, 4, color, ImDrawFlags_Closed, t);
-        draw->AddLine(q(0.0f, -0.52f), q(0.0f, -0.26f), color, t);
-        draw->AddLine(q(0.0f, 0.26f), q(0.0f, 0.52f), color, t);
-        draw->AddLine(q(-0.52f, 0.0f), q(-0.26f, 0.0f), color, t);
-        draw->AddLine(q(0.26f, 0.0f), q(0.52f, 0.0f), color, t);
+        draw->AddLine(p(0.0f, -0.52f), p(0.0f, -0.26f), color, t);
+        draw->AddLine(p(0.0f, 0.26f), p(0.0f, 0.52f), color, t);
+        draw->AddLine(p(-0.52f, 0.0f), p(-0.26f, 0.0f), color, t);
+        draw->AddLine(p(0.26f, 0.0f), p(0.52f, 0.0f), color, t);
         break;
     }
     case Icon::Play:
@@ -748,6 +781,7 @@ void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color)
     }
     }
 }
+} // namespace
 
 void DrawRegionFlag(ImDrawList* draw, ImVec2 pos, float height, char region)
 {
@@ -924,24 +958,138 @@ void FillCut(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 color, float cut)
 
 namespace
 {
-// Calls `paint(offset)` for each copy that makes an edge: around at
-// `outline`, then down to the right until `shadow` (both dp).
-template <typename Paint> void PaintEdge(Edge edge, Paint paint)
+// The shape kept under `key`, else the one `make` makes (EdgedShape of what it
+// draws, its place set). Those out of use are dropped once there are many.
+template <typename Make> const Shape& FindShape(const std::string& key, Make make)
 {
-    const float outline = Dp(edge.outline), shadow = Dp(edge.shadow);
-    if (outline > 0.0f)
+    const int frame = ImGui::GetFrameCount();
+    auto found = sShapes.find(key);
+    if (found == sShapes.end())
     {
-        const int copies = outline > 1.6f ? 16 : 8;
-        for (int n = 0; n < copies; ++n)
-        {
-            // Out to a square's corners, so that a letter's corners stay sharp.
-            const float a = 6.2831853f * float(n) / float(copies);
-            const float x = std::cos(a), y = std::sin(a), reach = std::max(std::fabs(x), std::fabs(y));
-            paint(ImVec2{x / reach * outline, y / reach * outline});
-        }
+        if (sShapes.size() >= 500)
+            for (auto it = sShapes.begin(); it != sShapes.end();)
+            {
+                if (it->second.used >= frame - 1)
+                {
+                    ++it;
+                    continue;
+                }
+                if (it->second.texture) sTextureFreer(sTextureContext, it->second.texture);
+                it = sShapes.erase(it);
+            }
+        Shape shape;
+        const std::vector<std::uint8_t> rgba = make(shape);
+        if (!rgba.empty()) shape.texture = sTextureMaker(sTextureContext, shape.width, shape.height, rgba.data());
+        found = sShapes.emplace(key, shape).first;
     }
-    const float step = std::max(1.0f, outline);
-    for (float at = shadow; at > outline + 0.01f; at -= step) paint(ImVec2{at, at});
+    found->second.used = frame;
+    return found->second;
+}
+
+// `shape` at `at`, a whole pixel of the screen.
+void DrawShape(ImDrawList* draw, const Shape& shape, ImVec2 at, ImU32 color)
+{
+    if (!shape.texture) return;
+    const float density = Density();
+    const ImVec2 min{(at.x + float(shape.x)) / density, (at.y + float(shape.y)) / density};
+    draw->AddImage(shape.texture, min, {min.x + float(shape.width) / density, min.y + float(shape.height) / density},
+                   {0, 0}, {1, 1}, color);
+}
+
+// A shape about `size` big about its middle, with its edge: `cover(times,
+// middle, size, mask)` draws it, all its measures `times` as large, into a
+// mask. It is moved and sized by up to half a pixel, so that its lines lie on
+// whole pixels. False where no texture can be made.
+template <typename Cover>
+bool DrawSmooth(ImDrawList* draw, const char* name, ImVec2 center, float size, ImU32 color, Edge edge, Cover cover)
+{
+    if (!sTextureMaker || !sTextureFreer) return false;
+    const float density = Density(), pixels = std::round(size * density * 4.0f) * 0.25f;
+    const float outline = Dp(edge.outline) * density, shadow = Dp(edge.shadow) * density;
+    char key[64];
+    std::snprintf(key, sizeof key, "%s %.2f %.2f %.2f", name, double(pixels), double(outline), double(shadow));
+    const Shape& shape = FindShape(key, [&](Shape& made) {
+        constexpr int times = 4;
+        const int room = int(std::ceil(pixels * 0.66f + outline)) + 2;
+        made.x = made.y = -room;
+        made.width = made.height = 2 * room + 1 + int(std::ceil(shadow));
+        const float middle = (float(room) + 0.5f) * float(times);
+        ShapeMask best;
+        float least = 0.0f;
+        for (const float more : {0.0f, 0.25f, -0.25f, 0.5f, -0.5f})
+        {
+            ShapeMask mask(made.width * times, made.height * times);
+            cover(float(times), ImVec2{middle, middle}, (pixels + more) * float(times), mask);
+            const float blur = FitToGrid(mask, times);
+            if (best.cover.empty() || blur < least * 0.97f)
+            {
+                least = blur;
+                best = std::move(mask);
+            }
+            if (pixels > 28.0f) break; // (a large one is sharp enough)
+        }
+        return EdgedShape(best, times, outline, shadow);
+    });
+    DrawShape(draw, shape, {std::floor(center.x * density), std::floor(center.y * density)}, color);
+    return true;
+}
+
+// Into `mask` what `paint(list)` draws in white.
+template <typename Paint> void CoverDrawn(ShapeMask& mask, Paint paint)
+{
+    static const ui::Picture white{1, 1, {255, 255, 255, 255}};
+    ImDrawList list(ImGui::GetDrawListSharedData());
+    list._ResetForNewFrame();
+    list.Flags = ImDrawListFlags_AntiAliasedLines | ImDrawListFlags_AntiAliasedFill;
+    list.PushTextureID(ui::PictureTexture(white));
+    list.PushClipRect({0.0f, 0.0f}, {float(mask.width), float(mask.height)});
+    paint(&list);
+    const ui::Picture picture = ui::Rasterize(list, mask.width, mask.height);
+    for (std::size_t n = 0; n < mask.cover.size() && picture; ++n)
+        mask.cover[n] = float(picture.rgba[n * 4 + 3]) / 255.0f;
+}
+
+// The letters DrawTracked draws, from `position` on, each on a whole `pixel`
+// (between two, its sides would blur).
+void PutLetters(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, const char* text, float tracking,
+                float size, float pixel);
+
+// The edge of a label whose letters begin at `position`, a whole pixel.
+void DrawLabelEdge(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, const char* text, float tracking,
+                   float size, Edge edge)
+{
+    if (!sTextureMaker || !sTextureFreer || !*text) return;
+    const float density = Density(), outline = Dp(edge.outline) * density, shadow = Dp(edge.shadow) * density;
+    char key[96];
+    std::snprintf(key, sizeof key, "%p %.2f %.2f %.2f %.2f ", static_cast<void*>(font), double(size * density),
+                  double(tracking * density), double(outline), double(shadow));
+    const Shape& shape = FindShape(key + std::string(text), [&](Shape& made) -> std::vector<std::uint8_t> {
+        constexpr int times = 4;
+        const ImFontAtlas* atlas = font->ContainerAtlas;
+        ImDrawList letters(ImGui::GetDrawListSharedData());
+        letters._ResetForNewFrame();
+        letters.PushTextureID(atlas->TexID);
+        letters.PushClipRect({-1.0e6f, -1.0e6f}, {1.0e6f, 1.0e6f});
+        PutLetters(&letters, font, {0.0f, 0.0f}, IM_COL32_WHITE, text, tracking * density * float(times),
+                   size * density * float(times), float(times));
+        if (letters.VtxBuffer.empty()) return {};
+        ImVec2 min = letters.VtxBuffer[0].pos, max = min;
+        for (const ImDrawVert& vertex : letters.VtxBuffer)
+        {
+            min = {std::min(min.x, vertex.pos.x), std::min(min.y, vertex.pos.y)};
+            max = {std::max(max.x, vertex.pos.x), std::max(max.y, vertex.pos.y)};
+        }
+        const int room = int(std::ceil(outline)) + 1;
+        made.x = int(std::floor(min.x / float(times))) - room;
+        made.y = int(std::floor(min.y / float(times))) - room;
+        made.width = int(std::ceil(max.x / float(times) + std::max(outline, shadow))) + 1 - made.x;
+        made.height = int(std::ceil(max.y / float(times) + std::max(outline, shadow))) + 1 - made.y;
+        ShapeMask mask(made.width * times, made.height * times);
+        if (!ui::CoverLetters(letters, *atlas, made.x * times, made.y * times, mask.width, mask.height, mask.cover))
+            return {};
+        return EdgedShape(mask, times, outline, shadow, false);
+    });
+    DrawShape(draw, shape, {position.x * density, position.y * density}, color);
 }
 
 // A label in the menus' capitals as it fits into `room`.
@@ -1006,8 +1154,10 @@ struct Press
 {
     bool pressed, held;
     float hover;
+    float reach; // how far it widens at each side, under the pointer and more while held
 };
-Press ButtonArea(const char* id, ImVec2 size, bool enabled)
+// `reach`: that far under the pointer, half as far again while held.
+Press ButtonArea(const char* id, ImVec2 size, bool enabled, float reach = 0.0f)
 {
     ImGui::BeginDisabled(!enabled);
     // The keyboard's and gamepads' frame leans as the button does.
@@ -1015,10 +1165,12 @@ Press ButtonArea(const char* id, ImVec2 size, bool enabled)
     const bool pressed = ClickArea(id, size);
     ImGui::PopStyleColor();
     const bool hovered = ImGui::IsItemHovered(), held = ImGui::IsItemActive();
+    const float hover = Animate(ImGui::GetID("##hover"), hovered && enabled, 12.0f);
+    reach *= hover + 0.5f * Animate(ImGui::GetID("##held"), held && enabled, 18.0f);
     if (const ImGuiContext& g = *GImGui; g.NavId == ImGui::GetItemID() && g.NavCursorVisible)
     {
         // (Around the button's shadow too.)
-        const ImVec2 room = Dp(8, 6), min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
+        const ImVec2 room{Dp(8) + reach, Dp(6)}, min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
         auto* draw = ImGui::GetWindowDrawList();
         const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
         draw->PushClipRect({clip.Min.x - room.x, clip.Min.y}, {clip.Max.x + room.x, clip.Max.y});
@@ -1027,7 +1179,20 @@ Press ButtonArea(const char* id, ImVec2 size, bool enabled)
         draw->PopClipRect();
     }
     ImGui::EndDisabled();
-    return {pressed && enabled, held && enabled, Animate(ImGui::GetID("##hover"), hovered && enabled, 12.0f)};
+    return {pressed && enabled, held && enabled, hover, reach};
+}
+
+// How far a button widens under the pointer.
+float ButtonReach(float height) { return height >= Dp(34) ? Dp(6) : Dp(4); }
+
+// Draws a button's box, wider by its reach, also past the window's contents.
+template <typename Paint> void DrawWidened(ImDrawList* draw, ImVec2 pos, ImVec2 size, const Press& press, Paint paint)
+{
+    const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
+    const float past = press.reach > 0.0f ? press.reach + Dp(5) : 0.0f;
+    draw->PushClipRect({clip.Min.x - past, clip.Min.y}, {clip.Max.x + past, clip.Max.y});
+    paint(ImVec2{pos.x - press.reach, pos.y}, ImVec2{pos.x + size.x + press.reach, pos.y + size.y});
+    draw->PopClipRect();
 }
 
 // An accent box's colour under the pointer and pressed.
@@ -1041,27 +1206,45 @@ ImVec4 Lit(const ImVec4& fill, const Press& press)
 void DrawCaps(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, const char* text, float tracking,
               Edge edge, float size)
 {
-    const ImU32 black = IM_COL32(0, 0, 0, color >> IM_COL32_A_SHIFT);
-    PaintEdge(edge, [&](ImVec2 by) { DrawTracked(draw, font, Add(position, by), black, text, tracking, size); });
+    if (size <= 0.0f) size = FontSize(font);
+    if (edge.outline > 0.0f || edge.shadow > 0.0f)
+    {
+        const float density = Density();
+        position = {std::round(position.x * density) / density, std::floor(position.y * density) / density};
+        DrawLabelEdge(draw, font, position, color, text, tracking, size, edge);
+    }
     DrawTracked(draw, font, position, color, text, tracking, size);
 }
 
 void DrawIconEdged(ImDrawList* draw, Icon icon, ImVec2 center, float size, ImU32 color, Edge edge)
 {
-    const ImU32 black = IM_COL32(0, 0, 0, color >> IM_COL32_A_SHIFT);
-    PaintEdge(edge, [&](ImVec2 by) { DrawIcon(draw, icon, Add(center, by), size, black); });
-    DrawIcon(draw, icon, center, size, color);
+    if (icon == Icon::None || (color & IM_COL32_A_MASK) == 0) return;
+    char name[16];
+    std::snprintf(name, sizeof name, "icon %d", int(icon));
+    const bool drawn = DrawSmooth(draw, name, center, size, color, edge, [&](float times, ImVec2 c, float s, ShapeMask& mask) {
+        if (icon != Icon::Discord)
+            return CoverDrawn(mask, [&](ImDrawList* list) { PaintIcon(list, icon, c, s, IM_COL32_WHITE, times); });
+        const DiscordSymbolRaster mark = RasterizeDiscordSymbol(int(std::lround(s * kDiscordIcon)));
+        const int left = int(std::lround(c.x)) - mark.width / 2, top = int(std::lround(c.y)) - mark.height / 2;
+        for (int y = 0; y < mark.height; ++y)
+            for (int x = 0; x < mark.width; ++x)
+                mask.cover[std::size_t(top + y) * std::size_t(mask.width) + std::size_t(left + x)] =
+                    float(mark.alpha[std::size_t(y) * std::size_t(mark.width) + std::size_t(x)]) / 255.0f;
+    });
+    if (!drawn) PaintIcon(draw, icon, center, size, color);
 }
 
-void DrawStatus(ImDrawList* draw, ImVec2 center, const ImVec4& color)
+void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 center, float size, ImU32 color)
 {
-    const auto diamond = [&](float half, ImU32 fill) {
-        const ImVec2 points[] = {{center.x, center.y - half}, {center.x + half, center.y},
-                                 {center.x, center.y + half}, {center.x - half, center.y}};
-        draw->AddConvexPolyFilled(points, 4, fill);
-    };
-    diamond(Dp(8), Col(color::ink));
-    diamond(Dp(5.6f), Col(color));
+    DrawIconEdged(draw, icon, center, size, color, {});
+}
+
+void DrawStatus(ImDrawList* draw, ImVec2 center, const ImVec4& color, bool filled)
+{
+    const ImVec2 half = Dp(4.5f, 6), min = Sub(center, half), max = Add(center, half);
+    const float lean = half.y * 0.6f;
+    if (filled) LeaningBox(draw, min, max, Col(color), 1.5f, lean);
+    else OutlineLeaning(draw, min, max, Col(color), Dp(1.5f), lean);
 }
 
 void DrawIconTile(ImDrawList* draw, ImVec2 center, ImVec2 size, Icon icon, float icon_size, const ImVec4& fill,
@@ -1077,19 +1260,35 @@ void DrawIconTile(ImDrawList* draw, ImVec2 center, ImVec2 size, Icon icon, float
 
 namespace
 {
+// How far a sidebar button reaches out under the pointer.
+float NavReach() { return Dp(13); }
+// The width a sidebar button's state takes at its right end.
+float NavStatus() { return Dp(11); }
+
 // A sidebar button: an accent box that leaves the window's left edge and
-// reaches a little further under the pointer. Its icon and name.
+// reaches out under the pointer. Its icon and name. `status`, when given, is
+// the colour of its right end, a strip of its own.
 void DrawNavButton(ImDrawList* draw, ImVec2 pos, ImVec2 size, const char* label, Icon icon, const Press& press,
-                   bool enabled, float label_room, float* label_end)
+                   bool enabled, float label_room, float* label_end, const ImVec4* status = nullptr)
 {
-    const auto outline = [&](ImVec2 by, ImU32 color) {
-        const float right = pos.x + size.x + Dp(6) * press.hover, lean = size.y * 0.3f;
-        const ImVec2 box[] = {{pos.x + by.x, pos.y + by.y}, {right + by.x, pos.y + by.y},
-                              {right - lean + by.x, pos.y + size.y + by.y}, {pos.x + by.x, pos.y + size.y + by.y}};
+    const float right = pos.x + size.x + press.reach, lean = size.y * 0.3f;
+    // From `from` (the window's edge: upright there) to `to`, at the top.
+    const auto part = [&](float from, float to, float by, ImU32 color) {
+        const float left = from > pos.x ? lean : 0.0f;
+        const ImVec2 box[] = {{from + by, pos.y + by}, {to + by, pos.y + by}, {to - lean + by, pos.y + size.y + by},
+                              {from - left + by, pos.y + size.y + by}};
         draw->AddConvexPolyFilled(box, 4, color);
     };
-    outline(Dp(4, 4), Col(color::ink));
-    outline({0, 0}, Col(enabled ? Lit(color::accent, press) : color::raised));
+    part(pos.x, right, Dp(4), Col(color::ink));
+    const ImU32 fill = Col(enabled ? Lit(color::accent, press) : color::raised);
+    if (!status) part(pos.x, right, 0.0f, fill);
+    else
+    {
+        const float strip = right - NavStatus() + Dp(4);
+        part(pos.x, right, 0.0f, Col(color::ink));
+        part(pos.x, strip - Dp(4), 0.0f, fill);
+        part(strip, right, 0.0f, Col(enabled ? Lit(*status, press) : color::border));
+    }
     const ImU32 ink = Col(enabled ? color::text : color::muted);
     const Edge edge = enabled ? kOnAccent : kShadowed;
     const float middle = pos.y + size.y * 0.5f, left = pos.x + Dp(56);
@@ -1105,7 +1304,7 @@ bool NavItem(const char* label, Icon icon, float width, float height)
 {
     ImGui::PushID(label);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const Press press = ButtonArea("##nav", {width, height}, true);
+    const Press press = ButtonArea("##nav", {width, height}, true, NavReach());
     DrawNavButton(ImGui::GetWindowDrawList(), pos, {width, height}, label, icon, press, true,
                   pos.x + width - height * 0.3f - Dp(6), nullptr);
     ImGui::PopID();
@@ -1137,31 +1336,29 @@ int NavGroup(const char* label, Icon icon, bool open, const std::vector<NavPage>
     const bool enabled = !(GImGui->CurrentItemFlags & ImGuiItemFlags_Disabled);
     int clicked = -1;
 
-    const Press press = ButtonArea("##group", {width, height}, true);
+    const Press press = ButtonArea("##group", {width, height}, true, NavReach());
     if (press.pressed) clicked = 0;
     if (rows) rows[0] = LastNavTarget();
-    const float right = pos.x + width - height * 0.3f, middle = pos.y + height * 0.5f;
+    const float right = pos.x + width - height * 0.3f - (status ? NavStatus() : 0.0f), middle = pos.y + height * 0.5f;
     float end = 0.0f;
-    DrawNavButton(draw, pos, {width, height}, label, icon, press, enabled,
-                  right - (pages.empty() ? Dp(6) : Dp(14)) - (status ? Dp(22) : 0.0f), &end);
-    if (status)
-    {
-        DrawStatus(draw, {end + Dp(15), middle}, *status);
-    }
+    DrawNavButton(draw, pos, {width, height}, label, icon, press, enabled, right - (pages.empty() ? Dp(6) : Dp(14)),
+                  &end, status);
     if (!pages.empty())
     {
         // Down while folded, up while open; after the name, or further left
         // where there is room (in line with the others).
-        const float turn = 1.0f - 2.0f * shown;
-        const ImVec2 at{std::max(right - Dp(19), end + (status ? Dp(34) : Dp(17))), middle};
-        const auto chevron = [&](ImVec2 by, ImU32 color) {
-            const ImVec2 points[] = {{at.x - Dp(4) + by.x, at.y - Dp(2) * turn + by.y},
-                                     {at.x + by.x, at.y + Dp(2) * turn + by.y},
-                                     {at.x + Dp(4) + by.x, at.y - Dp(2) * turn + by.y}};
-            draw->AddPolyline(points, 3, color, 0, Dp(1.8f));
-        };
-        PaintEdge(kOnAccent, [&](ImVec2 by) { chevron(by, Col(color::ink)); });
-        chevron({0, 0}, Col(color::text));
+        const int turn = int(std::lround(8.0f * shown));
+        char name[16];
+        std::snprintf(name, sizeof name, "fold %d", turn);
+        const ImVec2 at{std::max(right - Dp(19) + (status ? NavStatus() : 0.0f), end + Dp(17)), middle};
+        DrawSmooth(draw, name, at, Dp(8), Col(color::text), kOnAccent,
+                   [&](float, ImVec2 c, float s, ShapeMask& mask) {
+                       const float y = 0.25f * s * (1.0f - float(turn) / 4.0f);
+                       const ImVec2 points[] = {{c.x - s * 0.5f, c.y - y}, {c.x, c.y + y}, {c.x + s * 0.5f, c.y - y}};
+                       CoverDrawn(mask, [&](ImDrawList* list) {
+                           list->AddPolyline(points, 3, IM_COL32_WHITE, 0, s * 0.225f);
+                       });
+                   });
     }
 
     // The pages under the button, the one shown marked at its left.
@@ -1208,10 +1405,12 @@ bool PrimaryButton(const char* id, const char* label, ImVec2 size, bool enabled,
 {
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const Press press = ButtonArea("##primary", size, enabled);
+    const Press press = ButtonArea("##primary", size, enabled, ButtonReach(size.y));
     auto* draw = ImGui::GetWindowDrawList();
-    LeaningBox(draw, pos, Add(pos, size), Col(enabled ? Lit(fill ? *fill : color::accent, press) : color::raised),
-               ButtonShadow(size.y));
+    DrawWidened(draw, pos, size, press, [&](ImVec2 min, ImVec2 max) {
+        LeaningBox(draw, min, max, Col(enabled ? Lit(fill ? *fill : color::accent, press) : color::raised),
+                   ButtonShadow(size.y));
+    });
     DrawButtonLabel(draw, pos, size, label, icon, Col(enabled ? color::text : color::muted),
                     enabled ? kOnAccent : kShadowed);
     ImGui::PopID();
@@ -1222,13 +1421,15 @@ bool SecondaryButton(const char* id, const char* label, ImVec2 size, bool enable
 {
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const Press press = ButtonArea("##secondary", size, enabled);
+    const Press press = ButtonArea("##secondary", size, enabled, ButtonReach(size.y));
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec4 fill = press.held ? Mix(color::card, color::accent, 0.35f)
                                    : Mix(color::card, color::raised, press.hover);
-    LeaningBox(draw, pos, Add(pos, size), Col(fill), ButtonShadow(size.y));
-    OutlineLeaning(draw, pos, Add(pos, size), Col(enabled ? color::text : color::border),
-                   Dp(size.y >= Dp(34) ? 2.0f : 1.5f));
+    DrawWidened(draw, pos, size, press, [&](ImVec2 min, ImVec2 max) {
+        LeaningBox(draw, min, max, Col(fill), ButtonShadow(size.y));
+        OutlineLeaning(draw, min, max, Col(enabled ? color::text : color::border),
+                       Dp(size.y >= Dp(34) ? 2.0f : 1.5f));
+    });
     DrawButtonLabel(draw, pos, size, label, icon, Col(enabled ? color::text : color::dim), kShadowed);
     ImGui::PopID();
     return press.pressed;
@@ -1238,10 +1439,12 @@ bool GhostButton(const char* id, const char* label, ImVec2 size, bool enabled, I
 {
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const Press press = ButtonArea("##ghost", size, enabled);
+    const Press press = ButtonArea("##ghost", size, enabled, ButtonReach(size.y));
     auto* draw = ImGui::GetWindowDrawList();
     if (press.hover > 0.0f || press.held)
-        FillLeaning(draw, pos, Add(pos, size), Col(color::raised, press.held ? 1.0f : 0.8f * press.hover));
+        DrawWidened(draw, pos, size, press, [&](ImVec2 min, ImVec2 max) {
+            FillLeaning(draw, min, max, Col(color::raised, press.held ? 1.0f : 0.8f * press.hover));
+        });
     DrawButtonLabel(draw, pos, size, label, icon,
                     Col(enabled ? Mix(color::soft, color::text, press.hover) : color::dim),
                     {});
@@ -1276,14 +1479,16 @@ bool PlayButton(const char* id, const char* label, ImVec2 size, bool enabled)
 {
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const Press press = ButtonArea("##play", size, enabled);
+    const Press press = ButtonArea("##play", size, enabled, Dp(14));
     auto* draw = ImGui::GetWindowDrawList();
     const float lean = size.y * 0.242f, sign = size.y * 1.06f; // the play sign's box is about as wide as tall
     const ImU32 fill = Col(enabled ? Lit(color::accent, press) : color::raised);
     const ImU32 ink = Col(enabled ? color::text : color::muted);
     const ImVec2 max = Add(pos, size), split{pos.x + sign + Dp(8), pos.y};
     LeaningBox(draw, pos, {pos.x + sign, max.y}, fill, 6.0f, lean);
-    LeaningBox(draw, split, max, fill, 6.0f, lean);
+    // The longer one reaches out, to the right.
+    DrawWidened(draw, split, {max.x - split.x, size.y}, press,
+                [&](ImVec2, ImVec2 end) { LeaningBox(draw, split, end, fill, 6.0f, lean); });
     const float middle = pos.y + size.y * 0.5f;
     DrawIconEdged(draw, Icon::Play, {pos.x + sign * 0.5f, middle}, Dp(18), ink, enabled ? Edge{1.5f, 3.0f} : kShadowed);
     const Edge edge = enabled ? Edge{2.0f, 4.0f} : Edge{0.0f, 3.0f};
@@ -1723,8 +1928,6 @@ void DrawChevronDown(ImDrawList* draw, ImVec2 center, float size, ImU32 color)
 
 namespace
 {
-TextureMaker sTextureMaker = nullptr;
-void* sTextureContext = nullptr;
 // Discord's logo made so far, by its width in pixels (0: it could not be made).
 std::map<int, ImTextureID> sDiscordMarks;
 
@@ -1740,19 +1943,20 @@ int DiscordMarkPixels(float pixels)
 }
 } // namespace
 
-void SetTextureMaker(TextureMaker maker, void* context)
+void SetTextureMaker(TextureMaker maker, void* context, TextureFreer freer)
 {
     sTextureMaker = maker;
+    sTextureFreer = freer;
     sTextureContext = context;
     sDiscordMarks.clear();
+    sShapes.clear();
 }
 
 void DrawDiscordMark(ImDrawList* draw, ImVec2 center, float width, ImU32 color)
 {
     // Drawn pixel for pixel: at its own size (the screen's pixels, not the
     // layout's), its corner on a pixel.
-    const float density = ImGui::GetIO().DisplayFramebufferScale.x > 0.0f ? ImGui::GetIO().DisplayFramebufferScale.x
-                                                                           : 1.0f;
+    const float density = Density();
     const int pixels = DiscordMarkPixels(width * density);
     auto made = sDiscordMarks.find(pixels);
     if (made == sDiscordMarks.end())
@@ -1776,18 +1980,17 @@ bool DiscordButton(const char* id, const char* label, ImVec2 size, bool hero)
 {
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const Press press = ButtonArea("##discord", size, true);
+    const Press press = ButtonArea("##discord", size, true, ButtonReach(size.y));
     if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     auto* draw = ImGui::GetWindowDrawList();
-    LeaningBox(draw, pos, Add(pos, size), Col(Lit(color::discord, press)), hero ? 5.0f : ButtonShadow(size.y));
+    DrawWidened(draw, pos, size, press, [&](ImVec2 min, ImVec2 max) {
+        LeaningBox(draw, min, max, Col(Lit(color::discord, press)), hero ? 5.0f : ButtonShadow(size.y));
+    });
     const float mark = hero ? Dp(26) : std::min(Dp(20), size.y * 0.6f), gap = hero ? Dp(12) : Dp(9);
     const float room = std::max(Dp(8), size.x - 2.0f * Lean(size.y) - Dp(8) - mark - gap);
     const Caps caps = FitCaps(label, hero ? g_fonts.section : ButtonFont(size.y), ButtonTracking(), room);
     const float left = std::floor(pos.x + (size.x - (caps.width + mark + gap)) * 0.5f), middle = pos.y + size.y * 0.5f;
-    PaintEdge(kShadowed, [&](ImVec2 by) {
-        DrawDiscordMark(draw, {left + mark * 0.5f + by.x, middle + by.y}, mark, Col(color::ink));
-    });
-    DrawDiscordMark(draw, {left + mark * 0.5f, middle}, mark, Col(color::text));
+    DrawIconEdged(draw, Icon::Discord, {left + mark * 0.5f, middle}, mark / kDiscordIcon, Col(color::text), kShadowed);
     DrawFitted(draw, caps, {left + mark + gap, std::floor(middle - caps.size * 0.49f)}, Col(color::text), kOnAccent);
     ImGui::PopID();
     return press.pressed;
@@ -2049,11 +2252,11 @@ void Spinner(ImVec2 center, float radius, ImU32 color)
 // letters of one string (the fonts are oversampled for it): AddText per
 // letter would snap each one to the pixel and space them unevenly. Letters
 // are UTF-8 characters, as the translated texts have them.
-void DrawTracked(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, const char* text, float tracking,
-                 float size)
+namespace
 {
-    if ((color & IM_COL32_A_MASK) == 0) return;
-    if (size <= 0.0f) size = FontSize(font);
+void PutLetters(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, const char* text, float tracking,
+                float size, float pixel)
+{
     const float scale = size / font->FontSize;
     // Without FreeType the slanted fonts have upright letters: they are slanted here.
 #ifdef IMGUI_ENABLE_FREETYPE
@@ -2064,7 +2267,7 @@ void DrawTracked(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, c
     const float slant = slanted ? 0.2126f : 0.0f;
 #endif
     float x = position.x;
-    const float y = std::floor(position.y); // the baseline snaps, as with AddText
+    const float y = position.y;
     const float base = y + font->Ascent * scale;
     for (const char* c = text; *c;)
     {
@@ -2075,7 +2278,8 @@ void DrawTracked(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, c
         if (glyph->Visible)
         {
             const float top = y + glyph->Y0 * scale, bottom = y + glyph->Y1 * scale;
-            const float left = x + glyph->X0 * scale, right = x + glyph->X1 * scale;
+            const float at = std::round(x / pixel) * pixel;
+            const float left = at + glyph->X0 * scale, right = at + glyph->X1 * scale;
             const float upper = (base - top) * slant, lower = (base - bottom) * slant;
             draw->PrimReserve(6, 4);
             draw->PrimQuadUV({left + upper, top}, {right + upper, top}, {right + lower, bottom}, {left + lower, bottom},
@@ -2085,6 +2289,17 @@ void DrawTracked(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, c
         x += glyph->AdvanceX * scale + tracking;
     }
 }
+} // namespace
+
+void DrawTracked(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, const char* text, float tracking,
+                 float size)
+{
+    if ((color & IM_COL32_A_MASK) == 0) return;
+    // (The baseline snaps, as with AddText.)
+    PutLetters(draw, font, {position.x, std::floor(position.y * Density()) / Density()}, color, text, tracking,
+               size > 0.0f ? size : FontSize(font), 1.0f / Density());
+}
+
 
 float TrackedWidth(ImFont* font, const char* text, float tracking, float size)
 {

@@ -30,6 +30,13 @@ struct GlowMask
     std::vector<std::uint8_t> alpha;
 };
 
+// Adds the letters of a list that holds nothing else (a quad of the atlas
+// each, its sides upright or leaning) to `plane`: their coverage at the pixel
+// centres of `width` x `height` pixels from (x, y) on, one over another. False
+// without the atlas's pixels (ImFontAtlas::TexPixelsAlpha8 or TexPixelsRGBA32).
+bool CoverLetters(const ImDrawList& letters, const ImFontAtlas& atlas, int x, int y, int width, int height,
+                  std::vector<float>& plane);
+
 // The glow of `text` as AddText(font, pixels, pos, ..., wrap) draws it from a
 // whole pixel `pos`: its letters' coverage, blurred by σ = 0.2 × `pixels`,
 // with room for the blur around it. False without the font atlas's pixels
