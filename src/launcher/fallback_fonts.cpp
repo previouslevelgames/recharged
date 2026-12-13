@@ -5,6 +5,7 @@
 #include <imgui.h>
 
 #include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -89,6 +90,23 @@ const std::vector<SystemFont>& SystemFonts()
 
 ImVector<ImWchar> gRanges;
 std::uint64_t gBuilt = 0;
+
+void Merge(ImFontAtlas& atlas, float pixels, const ImVector<ImWchar>& ranges)
+{
+    if (ranges.empty()) return;
+    for (const auto& font : SystemFonts())
+    {
+        ImFontConfig config;
+        config.MergeMode = true;
+        config.FontDataOwnedByAtlas = false;
+        config.FontNo = font.index;
+        config.OversampleH = 2;
+        config.OversampleV = 1;
+        config.PixelSnapH = false;
+        atlas.AddFontFromMemoryTTF(const_cast<char*>(font.data.data()), static_cast<int>(font.data.size()), pixels,
+                                   &config, ranges.Data);
+    }
+}
 } // namespace
 
 void PrepareNameGlyphs()
@@ -103,21 +121,48 @@ void PrepareNameGlyphs()
     builder.BuildRanges(&gRanges);
 }
 
-void MergeNameGlyphs(ImFontAtlas& atlas, float pixels)
+void MergeNameGlyphs(ImFontAtlas& atlas, float pixels) { Merge(atlas, pixels, gRanges); }
+
+void MergeGlyphsOf(ImFontAtlas& atlas, float pixels, std::string_view utf8)
 {
-    if (gRanges.empty()) return;
-    for (const auto& font : SystemFonts())
+    ImFontGlyphRangesBuilder wanted;
+    wanted.AddText(utf8.data(), utf8.data() + utf8.size());
+    ImFontGlyphRangesBuilder builder;
+    bool any = false;
+    for (int c = 0x80; c <= 0xFFFF; ++c)
+        if (wanted.GetBit(std::size_t(c)) && !platform::ShippedFontHas(std::uint32_t(c)))
+        {
+            builder.AddChar(ImWchar(c));
+            any = true;
+        }
+    if (!any) return;
+    // (The atlas reads the ranges when it builds: kept with the texts' fonts.)
+    static std::deque<ImVector<ImWchar>> kept;
+    if (kept.size() >= 64) kept.pop_front();
+    builder.BuildRanges(&kept.emplace_back());
+    Merge(atlas, pixels, kept.back());
+}
+
+std::filesystem::path MenuFont(const std::filesystem::path& folder)
+{
+    std::vector<std::filesystem::path> files;
+#if defined(_WIN32)
+    const char* windows = std::getenv("WINDIR");
+    files.push_back(std::filesystem::path(windows ? windows : "C:\\Windows") / "Fonts" / "arialbd.ttf");
+#elif defined(__APPLE__)
+    files.push_back("/System/Library/Fonts/Supplemental/Arial Bold.ttf");
+    files.push_back("/Library/Fonts/Arial Bold.ttf");
+#elif !defined(__SWITCH__)
+    files.push_back("/usr/share/fonts/truetype/msttcorefonts/Arial_Bold.ttf");
+    files.push_back("/usr/share/fonts/msttcorefonts/arialbd.ttf");
+    files.push_back("/usr/share/fonts/TTF/arialbd.ttf");
+#endif
+    for (const auto& file : files)
     {
-        ImFontConfig config;
-        config.MergeMode = true;
-        config.FontDataOwnedByAtlas = false;
-        config.FontNo = font.index;
-        config.OversampleH = 2;
-        config.OversampleV = 1;
-        config.PixelSnapH = false;
-        atlas.AddFontFromMemoryTTF(const_cast<char*>(font.data.data()), static_cast<int>(font.data.size()), pixels,
-                                   &config, gRanges.Data);
+        std::error_code error;
+        if (std::filesystem::is_regular_file(file, error)) return file;
     }
+    return folder / "LiberationSans-Bold.ttf";
 }
 
 std::uint64_t NameGlyphsBuilt() { return gBuilt; }

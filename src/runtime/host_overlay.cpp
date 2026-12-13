@@ -198,12 +198,21 @@ void KeyGlyph(ImDrawList* draw, ImFont* font, float size, float x, float middle,
 }
 } // namespace
 
-HostOverlay::HostOverlay(const std::filesystem::path& font, std::optional<OverlayCorner> performance)
+HostOverlay::HostOverlay(const std::filesystem::path& font, const std::filesystem::path& menuFont,
+                         std::optional<OverlayCorner> performance)
     : performance_(performance)
 {
     if (performance_) usage_.emplace();
-    std::ifstream input(font, std::ios::binary);
-    if (input) fontData_.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+    const auto read = [](const std::filesystem::path& path) {
+        std::ifstream input(path, std::ios::binary);
+        std::vector<unsigned char> data;
+        if (input) data.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+        return data;
+    };
+    fontData_ = read(font);
+    menuFontData_ = read(menuFont);
+    if (menuFontData_.empty())
+        std::fprintf(stderr, "Host overlay: menu font %s unavailable.\n", PathUtf8(menuFont).c_str());
     if (fontData_.empty())
         std::fprintf(stderr, "Host overlay: font %s unavailable; using the built-in font.\n", PathUtf8(font).c_str());
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
@@ -281,14 +290,15 @@ void HostOverlay::BuildFonts(float size, float menuScale)
             return io.Fonts->AddFontFromMemoryTTF(fontData_.data(), static_cast<int>(fontData_.size()), pixels,
                                                   &config, kGlyphs);
         };
-        const auto addText = [&](float pixels) {
+        const auto addFace = [&](std::vector<unsigned char>& data, float pixels) {
             config.SizePixels = pixels;
-            if (fontData_.empty()) return io.Fonts->AddFontDefault(&config);
-            ImFont* font = io.Fonts->AddFontFromMemoryTTF(fontData_.data(), static_cast<int>(fontData_.size()),
-                                                          pixels, &config, kTextGlyphs);
+            if (data.empty()) return io.Fonts->AddFontDefault(&config);
+            ImFont* font = io.Fonts->AddFontFromMemoryTTF(data.data(), static_cast<int>(data.size()), pixels, &config,
+                                                          kTextGlyphs);
             if (font) launcher::MergeNameGlyphs(*io.Fonts, pixels);
             return font;
         };
+        const auto addText = [&](float pixels) { return addFace(fontData_, pixels); };
         label_ = add(size);
         messageFont_ = addText(MessageFontSize(size));
         catchUpFont_ = addText(std::round(MessageFontSize(size) * kCatchUpScoreScale));
@@ -305,15 +315,19 @@ void HostOverlay::BuildFonts(float size, float menuScale)
         // them (a lit plate's a little larger than the rest).
         menuFonts_ = {};
         if (menuScale > 0.0f) {
-            menuFonts_.title = addText(std::round(ui::kTitleSize * menuScale));
-            menuFonts_.plate = addText(std::round(ui::kPlateSize * ui::kLitPlateScale * menuScale));
-            menuFonts_.row = addText(std::round(ui::kRowSize * menuScale));
-            menuFonts_.small = addText(std::round(ui::kSmallSize * menuScale));
+            // Arial Bold is bold itself; without it the overlay's font, emboldened.
+            auto& face = menuFontData_.empty() ? fontData_ : menuFontData_;
+            if (!menuFontData_.empty()) config.FontBuilderFlags = ImGuiFreeTypeBuilderFlags_LightHinting;
+            menuFonts_.title = addFace(face, std::round(ui::kTitleSize * menuScale));
+            menuFonts_.plate = addFace(face, std::round(ui::kPlateSize * ui::kLitPlateScale * menuScale));
+            menuFonts_.name = addFace(face, std::round(ui::kNameSize * menuScale));
+            menuFonts_.row = addFace(face, std::round(ui::kRowSize * menuScale));
+            menuFonts_.small = addFace(face, std::round(ui::kSmallSize * menuScale));
         }
 #endif
-        if (io.Fonts->Build() || fontData_.empty()) break;
-        std::fprintf(stderr, "Host overlay: unreadable font; using the built-in font.\n");
-        fontData_.clear();
+        if (io.Fonts->Build() || (fontData_.empty() && menuFontData_.empty())) break;
+        std::fprintf(stderr, "Host overlay: unreadable font; using another.\n");
+        (menuFontData_.empty() ? fontData_ : menuFontData_).clear();
     }
     // Waits for presentations that still show the previous atlas.
     aurora_imgui_update_overlay_fonts();

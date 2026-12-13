@@ -98,6 +98,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "platform/online_reports.h"
 #include "platform/online_replays.h"
 #include "launcher/current_build.h"
+#include "launcher/fallback_fonts.h"
 #include "launcher/online_gate.h"
 #include "launcher/server_message.h"
 #include "platform/presence_snapshot.h"
@@ -124,6 +125,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "runtime/parallel_jobs.h"
 #include "runtime/menu_input.h"
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
+#include "runtime/draft_cards.h"
 #include "runtime/host_menus.h"
 #include "runtime/mii_heads.h"
 #include "runtime/server_tournament.h"
@@ -541,7 +543,7 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
         r.initials=std::string(1,name[0]);
         r.tint_seed=id*7;
         r.presence=presence;
-        r.status=status;
+        r.state=r.status=status;
         r.tone=tone;
         r.country=country;
         r.is_friend=isFriend;
@@ -568,7 +570,7 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
         auto& rematch=online.rematch;
         rematch.shown=true;
         rematch.match=7;
-        rematch.opponent=row("Mario","IT",ov::Presence::Free,"Main menu",ov::Tone::Good,true,1);
+        rematch.opponent=row("Mario","IT",ov::Presence::Free,"Main Menu",ov::Tone::Good,true,1);
         rematch.title="You won the set";
         rematch.status="Against Mario";
         rematch.rules="Competitive: 3 minutes, best of 3, random stadium";
@@ -581,7 +583,7 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
     } else if(variant=="request") {
         online.set=ov::OnlinePanelSet{};
         online.set.stage=ov::OnlinePanelSet::Stage::Waiting;
-        online.set.opponent=row("Luigi","DE",ov::Presence::Free,"Main menu",ov::Tone::Good,true,2);
+        online.set.opponent=row("Luigi","DE",ov::Presence::Free,"Main Menu",ov::Tone::Good,true,2);
         online.set.title="Your challenge to Luigi";
         online.set.status="Waiting for Luigi to accept";
         online.set.tone=ov::Tone::Busy;
@@ -596,8 +598,8 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
     ov::OnlinePanelSection friends;
     friends.id=ov::OnlinePanelSection::Id::Online;
     friends.aside="2 friends offline";
-    friends.rows={row("Luigi","DE",ov::Presence::Free,"Main menu",ov::Tone::Good,true,2),
-                  row("Peach","FR",ov::Presence::Busy,"Domination: choosing teams",ov::Tone::Busy,true,3)};
+    friends.rows={row("Luigi","DE",ov::Presence::Free,"Main Menu",ov::Tone::Good,true,2),
+                  row("Peach","FR",ov::Presence::Busy,"In a Ranked Match",ov::Tone::Ranked,true,3)};
     friends.rows[0].detail="@luigi";
     // PRIVATE MATCH: a friend request waiting for Yannick's answer, the
     // friends with one he sent (greyed), strangers among the last opponents.
@@ -607,14 +609,14 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
     ov::OnlinePanelSection all;
     all.id=ov::OnlinePanelSection::Id::Friends;
     all.rows={friends.rows[0],friends.rows[1],
-              row("Rosalina","GB",ov::Presence::Offline,"Last online yesterday",ov::Tone::Away,true,8),
+              row("Rosalina","GB",ov::Presence::Offline,"Offline",ov::Tone::Away,true,8),
               row("Yoshi","BR",ov::Presence::Offline,"Friend request sent",ov::Tone::Away,false,9)};
     all.rows[2].blocked="Offline";
     all.rows[3].blocked="Friends only";
     ov::OnlinePanelSection recent;
     recent.id=ov::OnlinePanelSection::Id::Recent;
     recent.rows={row("Waluigi","US",ov::Presence::Free,"In the game",ov::Tone::Good,false,4),
-                 row("Daisy","SE",ov::Presence::Free,"Main menu",ov::Tone::Good,false,5),
+                 row("Daisy","SE",ov::Presence::Free,"Main Menu",ov::Tone::Good,false,5),
                  row("Bowser","JP",ov::Presence::Offline,"Offline",ov::Tone::Away,false,6)};
     recent.rows[1].version="EU";
     recent.rows[2].blocked="Offline";
@@ -2243,6 +2245,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         }
         if(nativeSend)
             hostOverlay.emplace(executableDirectory/"assets"/"launcher"/"Roboto-Medium.ttf",
+                mscharged::launcher::MenuFont(executableDirectory/"assets"/"launcher"),
                 launch.settings.fps_overlay ? std::optional(mscharged::runtime::ParseOverlayCorner(
                     launch.settings.fps_overlay_corner).value_or(mscharged::runtime::OverlayCorner::TopRight))
                                             : std::nullopt);
@@ -2333,18 +2336,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         std::optional<std::pair<std::u16string,std::u16string>> namesGiven;
         // And their rank and title on mariostrikers.gg, in place of RANKED's
         // rank and record: this player's, then the opponent's; and the
-        // titles' colours there.
+        // titles' colours and glows there.
         auto configureStandings=reinterpret_cast<ChargedConfigureDisplayStandingsFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_standings"));
-        using Standings=std::pair<std::array<std::u16string,4>,std::array<std::uint32_t,2>>;
+        using Standings=std::pair<std::array<std::u16string,4>,std::array<std::uint32_t,4>>;
         std::optional<Standings> standingsGiven;
         // Outside a set, a RANKED match's: its opponent's WFC profile.
         auto configureRankedOpponent=reinterpret_cast<ChargedConfigureRankedOpponentFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_opponent"));
         std::optional<unsigned> rankedOpponentGiven;
         // The flags' atlas (assets/flags/flags.png) as RGBA pixels, read the
-        // first time a flag is needed: for the game's RANKED rows and the
-        // menus' texture.
+        // first time a flag is needed, for the game's RANKED rows.
         struct FlagAtlasImage {
             bool read=false;
             int width=0,height=0;
@@ -2392,6 +2394,13 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             return ImTextureID(rowPictures.size());
         },rowPictureLimits);
         std::pair<const std::uint8_t*,const std::uint8_t*> picturesGiven{};
+        // Their rows on the draft screen as Recharged's cards (tweak patch 0136).
+        mscharged::runtime::DraftCards draftCards({
+            reinterpret_cast<ChargedDraftRowsFunction>(
+                mscharged::platform::FindNativeModuleSymbol(module,"charged_draft_rows")),
+            reinterpret_cast<ChargedShowDraftPicturesFunction>(
+                mscharged::platform::FindNativeModuleSymbol(module,"charged_show_draft_pictures")),
+            menuTexture},executableDirectory/"assets");
 #endif
         // A tournament's last game ends with its trophy's ceremony (tweak
         // patch 0076), given for each game of a set that may end it.
@@ -2478,6 +2487,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 SDL_FlashWindow(host.window,SDL_FLASH_UNTIL_FOCUSED);
 #endif
         };
+        auto observeDraft = [&] {
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+            if(competitive && nativeSend) draftCards.Service();
+#endif
+        };
         auto observeCompetitive = [&] {
             if(!competitive)return;
             const auto now=std::chrono::steady_clock::now();
@@ -2536,11 +2550,13 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // A set's players, or outside one a RANKED match's.
                 const auto standingsOf=[](const mscharged::platform::MarioStrikersStanding& own,
                                           const mscharged::platform::MarioStrikersStanding& theirs) {
+                    const auto ownLook=mscharged::platform::TitleLookOf(own.title_style);
+                    const auto theirLook=mscharged::platform::TitleLookOf(theirs.title_style);
                     return Standings{{
                         mscharged::platform::ScreenName(own.RankShown()),mscharged::platform::ScreenName(own.title),
                         mscharged::platform::ScreenName(theirs.RankShown()),mscharged::platform::ScreenName(theirs.title)},{
-                        mscharged::platform::TitleLookOf(own.title_style).colour,
-                        mscharged::platform::TitleLookOf(theirs.title_style).colour}};
+                        ownLook.colour,ownLook.glow.value_or(kChargedNoTitleGlow),
+                        theirLook.colour,theirLook.glow.value_or(kChargedNoTitleGlow)}};
                 };
                 std::optional<Standings> standings;
                 std::optional<unsigned> rankedOpponent; // RANKED's outside a set
@@ -2554,9 +2570,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         const std::u16string& text=standings->first[n];
                         return text.empty() ? nullptr : reinterpret_cast<const unsigned short*>(text.c_str());
                     };
-                    if(standings) configureStandings(units(0),units(1),standings->second[0],
-                                                     units(2),units(3),standings->second[1]);
-                    else configureStandings(nullptr,nullptr,0,nullptr,nullptr,0);
+                    if(standings) configureStandings(units(0),units(1),standings->second[0],standings->second[1],
+                                                     units(2),units(3),standings->second[2],standings->second[3]);
+                    else configureStandings(nullptr,nullptr,0,kChargedNoTitleGlow,nullptr,nullptr,0,kChargedNoTitleGlow);
                     if(configureRankedOpponent)
                         configureRankedOpponent(rankedOpponent ? 1 : 0,rankedOpponent.value_or(0));
                     standingsGiven=std::move(standings);
@@ -2610,6 +2626,23 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     configurePictures(pictures.first,pictures.second);
                     picturesGiven=pictures;
                 }
+            }
+            {
+                using Cards=mscharged::runtime::DraftCards;
+                const bool avatars=launch.settings.discord_pictures;
+                const auto player=[&](const std::string& name,const std::string& country,const std::string& avatar,
+                                      const mscharged::platform::MarioStrikersStanding& standing) {
+                    return Cards::Player{name,country,avatars ? avatar : std::string(),standing};
+                };
+                if(set)
+                    draftCards.SetPlayers(Cards::Players{
+                        player(competitive->PlayerName(),set->own_country,set->own_avatar,set->own_standing),
+                        player(set->opponent,set->opponent_country,set->opponent_avatar,set->opponent_standing)});
+                else if(const auto ranked=competitive->CurrentRanked(); ranked && configureRankedOpponent)
+                    draftCards.SetPlayers(Cards::Players{
+                        player(ranked->own_name,ranked->own_country,ranked->own_avatar,ranked->own),
+                        player(ranked->their_name,ranked->their_country,ranked->their_avatar,ranked->theirs)});
+                else draftCards.SetPlayers(std::nullopt);
             }
 #endif
             // A set that went while this game is in its menus: it goes on into
@@ -4441,40 +4474,38 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // Recharged's menus' players' pictures (the player's own Mii, the
         // others' Miis), and their Online, Ranked and prompt: the model as it
         // is now and what the player did.
-        // The flags' atlas (assets/flags/flags.png), made the first time a
-        // menu or the scorebug shows a flag (the overlay cannot free a texture).
-        ImTextureID flagAtlas{};
-        bool flagAtlasMade=false;
-        auto flagAtlasTexture=[&]()->ImTextureID {
-            if(flagAtlasMade) return flagAtlas;
-            flagAtlasMade=true;
-            const FlagAtlasImage& atlas=readFlagAtlas();
-            if(!atlas.rgba.empty())
-                flagAtlas=aurora_imgui_add_texture(std::uint32_t(atlas.width),std::uint32_t(atlas.height),atlas.rgba.data());
-            return flagAtlas;
-        };
-        // The ranks' atlas (assets/ranks/ranks.png), made the first time
-        // the player's profile shows a rank.
-        ImTextureID rankAtlas{};
-        bool rankAtlasMade=false;
-        auto rankAtlasTexture=[&]()->ImTextureID {
-            if(rankAtlasMade) return rankAtlas;
-            rankAtlasMade=true;
-            const auto path=mscharged::PathUtf8(executableDirectory/"assets"/"ranks"/"ranks.png");
+        // A picture of the program's as a menu's texture (the overlay cannot
+        // free one), or none.
+        auto assetTexture=[&](const std::filesystem::path& file,const char* what)->ImTextureID {
+            const auto path=mscharged::PathUtf8(executableDirectory/"assets"/file);
             SDL_Surface* png=SDL_LoadPNG(path.c_str());
             SDL_Surface* rgba=png ? SDL_ConvertSurface(png,SDL_PIXELFORMAT_RGBA32) : nullptr;
             if(png) SDL_DestroySurface(png);
+            ImTextureID texture{};
             if(rgba && rgba->w>0 && rgba->h>0) {
                 std::vector<unsigned char> pixels(std::size_t(rgba->w)*std::size_t(rgba->h)*4);
                 for(int row=0;row<rgba->h;++row)
                     std::memcpy(pixels.data()+std::size_t(row)*std::size_t(rgba->w)*4,
                                 static_cast<const unsigned char*>(rgba->pixels)+std::size_t(row)*std::size_t(rgba->pitch),
                                 std::size_t(rgba->w)*4);
-                rankAtlas=aurora_imgui_add_texture(std::uint32_t(rgba->w),std::uint32_t(rgba->h),pixels.data());
+                texture=aurora_imgui_add_texture(std::uint32_t(rgba->w),std::uint32_t(rgba->h),pixels.data());
             } else
-                mscharged::platform::SessionLogLine("Menus: no rank icons ("+path+" cannot be read): "+SDL_GetError());
+                mscharged::platform::SessionLogLine(std::string("Menus: no ")+what+" ("+path+" cannot be read): "
+                    +SDL_GetError());
             if(rgba) SDL_DestroySurface(rgba);
-            return rankAtlas;
+            return texture;
+        };
+        // The flags' atlas, the large one (the menus draw flags taller than
+        // the game's rows), made the first time a menu or the scorebug shows
+        // a flag, and the ranks', made the first time one shows a rank.
+        std::optional<ImTextureID> flagAtlas, rankAtlas;
+        auto flagAtlasTexture=[&]()->ImTextureID {
+            if(!flagAtlas) flagAtlas=assetTexture(std::filesystem::path("flags")/"flags_large.png","flags");
+            return *flagAtlas;
+        };
+        auto rankAtlasTexture=[&]()->ImTextureID {
+            if(!rankAtlas) rankAtlas=assetTexture(std::filesystem::path("ranks")/"ranks.png","rank icons");
+            return *rankAtlas;
         };
         auto overlayImage=[&](const std::string& key)->ImTextureID {
             if(key=="mii:own") return ownMiiTexture;
@@ -4659,6 +4690,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     ranked.official_rules=rankedOfficial ? rankedOfficial->about : std::string();
                     ranked.signed_out=!panelFeed;
                     ranked.boards=snapshot.leaderboard;
+                    ranked.season_left.reset();
+                    if(const auto& boards=ranked.boards; boards && boards->mariostrikers
+                       && !boards->mariostrikers->season.empty())
+                        if(const auto end=mscharged::launcher::ParseRfc3339(boards->mariostrikers->ends_at))
+                            if(const auto left=*end-std::int64_t(std::time(nullptr)); left>0) ranked.season_left=left;
                     ranked.missing=snapshot.leaderboard_missing;
                 }
                 // The player's records, for their profile.
@@ -6555,7 +6591,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 aurora::gx::fifo::rebase_if_caught_up();
                 if(frameTiming)frameTiming->BeginFrame();
                 frame(delta);
-                observeOptions(); observeBoot(); observePresence(); observeCompetitive(); observeRanked(); observeNetplay(); observeOnlineMatch(); observeReplays(); AuroraGXEndDrawReceipt(); ++frames;
+                observeOptions(); observeBoot(); observePresence(); observeCompetitive(); observeDraft(); observeRanked(); observeNetplay(); observeOnlineMatch(); observeReplays(); AuroraGXEndDrawReceipt(); ++frames;
                 mscharged::platform::FrameFinished(); // the freeze watch (#121)
                 if(frameTiming){ if(takeStadium)frameTiming->SetArena(takeStadium()); frameTiming->EndFrame(ReadFrameTimingCounters()); }
                 // Nothing else drains once no host observation is due: without

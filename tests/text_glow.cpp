@@ -1,7 +1,8 @@
 // A text's glow as mariostrikers.gg draws a title's (src/ui/text_glow): the
 // Gaussian blur (its weights, its width), the letters' mask from ImGui's own
 // font and layout (σ = 0.2 × the size, room for the blur, a soft peak), and
-// the cache (one texture for each text and size, the limit, then rings).
+// the cache (one texture for each text at every size and width of its menu,
+// the limit, then no glow).
 
 #include "ui/text_glow.h"
 
@@ -101,13 +102,35 @@ void TestCache(ImFont* font)
     MakeGlowMask(font, 15.0f, 0.0f, "TITLE", mask);
     CHECK(draw.VtxBuffer[0].pos.x == 10.0f + float(mask.x) && draw.VtxBuffer[0].pos.y == 20.0f + float(mask.y));
 
-    // Another size is another texture; past the limit, rings of the text.
-    glows.Draw(&draw, font, 20.0f, {0.0f, 0.0f}, 0.0f, "TITLE", IM_COL32(255, 0, 0, 255));
+    // A menu that gets wider as it opens lays the same lines out at another
+    // width each frame, a resized window at another size: the same texture,
+    // scaled (σ goes with the size). At 30 pixels all is twice as large.
+    for (float wrap = 100.0f; wrap < 500.0f; wrap += 1.5f)
+        glows.Draw(&draw, font, 15.0f, {0.0f, 0.0f}, wrap, "TITLE", IM_COL32(255, 0, 0, 255));
+    CHECK(uploads == 1);
+    int first = draw.VtxBuffer.Size;
+    glows.Draw(&draw, font, 30.0f, {100.0f, 100.0f}, 0.0f, "TITLE", IM_COL32(255, 0, 0, 255));
+    CHECK(uploads == 1 && draw.VtxBuffer.Size == first + 4);
+    CHECK(Near(draw.VtxBuffer[first].pos.x, 100.0f + 2.0f * float(mask.x), 0.1f));
+    CHECK(Near(draw.VtxBuffer[first].pos.y, 100.0f + 2.0f * float(mask.y), 0.1f));
+    CHECK(Near(draw.VtxBuffer[first + 2].pos.x - draw.VtxBuffer[first].pos.x, 2.0f * float(mask.width), 0.1f));
+    CHECK(Near(draw.VtxBuffer[first + 2].pos.y - draw.VtxBuffer[first].pos.y, 2.0f * float(mask.height), 0.1f));
+
+    // Wrapped, the glow is that of the lines as ImGui lays them out.
+    glows.Draw(&draw, font, 15.0f, {0.0f, 0.0f}, 60.0f, "TWO WORDS", IM_COL32(255, 0, 0, 255));
     CHECK(uploads == 2);
-    const int before = draw.VtxBuffer.Size;
+    GlowMask wrapped;
+    CHECK(MakeGlowMask(font, 15.0f, 60.0f, "TWO WORDS", wrapped) && wrapped.height > mask.height);
+    const ImVec2 min = draw.VtxBuffer[draw.VtxBuffer.Size - 4].pos, max = draw.VtxBuffer[draw.VtxBuffer.Size - 2].pos;
+    CHECK(Near(max.x - min.x, float(wrapped.width), 0.1f) && Near(max.y - min.y, float(wrapped.height), 0.1f));
+
+    // Past the limit a text has no glow: never an outline in its place. The
+    // glows made stay.
+    first = draw.VtxBuffer.Size;
     glows.Draw(&draw, font, 15.0f, {0.0f, 0.0f}, 0.0f, "OTHER", IM_COL32(255, 0, 0, 255));
-    CHECK(uploads == 2);
-    CHECK(draw.VtxBuffer.Size - before > 4 * 16);
+    CHECK(uploads == 2 && draw.VtxBuffer.Size == first);
+    glows.Draw(&draw, font, 15.0f, {0.0f, 0.0f}, 0.0f, "TITLE", IM_COL32(255, 0, 0, 255));
+    CHECK(uploads == 2 && draw.VtxBuffer.Size == first + 4);
 }
 } // namespace
 

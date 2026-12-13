@@ -32,7 +32,7 @@ NotePalette LightNotePalette()
     return {{0.063f, 0.075f, 0.098f, 1.0f},  // #10131A
             {0.204f, 0.227f, 0.271f, 1.0f},  // #343A45
             {0.094f, 0.290f, 0.588f, 1.0f},  // #184A96
-            {0.035f, 0.435f, 0.184f, 1.0f},  // #096F2F, the accent darkened to read on white
+            {0.580f, 0.361f, 0.000f, 1.0f},  // #945C00, the accent darkened to read on white
             {0.380f, 0.412f, 0.467f, 1.0f},  // #616977
             {0.800f, 0.812f, 0.835f, 1.0f}}; // #CCCFD5
 }
@@ -69,7 +69,13 @@ void DrawReleaseNotes(const std::vector<NoteBlock>& blocks, float width, const N
         if (block.kind == NoteBlock::Kind::Item)
         {
             if (block.marker.empty())
-                draw->AddCircleFilled({left - Dp(10), y + line_height * 0.5f}, Dp(2.6f), Col(palette.link, 0.85f));
+            {
+                const ImVec2 at{left - Dp(10), y + line_height * 0.5f};
+                const float half = Dp(3.6f);
+                const ImVec2 diamond[]
+                    = {{at.x, at.y - half}, {at.x + half, at.y}, {at.x, at.y + half}, {at.x - half, at.y}};
+                draw->AddConvexPolyFilled(diamond, 4, Col(palette.link));
+            }
             else
             {
                 const ImVec2 mark = TextSize(font, block.marker.c_str());

@@ -990,7 +990,8 @@ HostMenus::ModelNeeds HostMenus::Needs() const
     // The menu too: its ONLINE says how many friend requests wait.
     needs.online = top == ui::PageId::Menu
         || std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return OnlinePage(page.id); });
-    needs.leaderboard = top == ui::PageId::Leaderboard || top == ui::PageId::Ranked || top == ui::PageId::Profile;
+    needs.leaderboard = top == ui::PageId::Online || top == ui::PageId::Leaderboard || top == ui::PageId::Ranked
+        || top == ui::PageId::Profile;
     needs.stats = top == ui::PageId::Profile;
     needs.titles = top == ui::PageId::Titles;
     if (std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return page.id == ui::PageId::FindPlayer; }))
@@ -1134,12 +1135,16 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
     ui::DrawScreenMask(tv.set, tv.half, tv.screenBottom);
     // The footer: the game's big BACK at the left, the way on (RESUME over
     // the pause menu, CLOSE for the Recharged menu) at the right. A question
-    // has none: its answers are on its screen.
+    // has none: its answers are on its screen. The leaderboard has the
+    // player's own row in the way on's place.
     int under = -1;
     if (!tv.compact) {
         ui::FooterButton buttons[2] = {{texts::T("menus.footer.back"), false}};
         int count = 1;
-        if (pauseUnder) buttons[count++] = {texts::T("menus.footer.resume"), true};
+        if (page.list.own)
+            ui::DrawBoardFooter(tv.screen, fonts, tv.half, page.list.own_x0, page.list.own_x1, *page.list.own,
+                                buttons[0].label);
+        else if (pauseUnder) buttons[count++] = {texts::T("menus.footer.resume"), true};
         else if (RechargedOpen()) buttons[count++] = {texts::T("menus.footer.close"), true};
         under = ui::DrawFooter(tv.screen, fonts, tv.half, buttons, count, in.pointer, in.pointer_shown);
     }

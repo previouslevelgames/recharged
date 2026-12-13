@@ -48,6 +48,15 @@ bool StorablePackName(std::string_view name);
 // A replacement image's file name (tex1_..., .png or .dds), not a mip level.
 bool IsReplacementImageName(std::string_view filename);
 
+// Whether the image at `path` in a pack replaces a texture the game draws with
+// mip levels (tex1_<size>_m_...): a 3D model's or a stadium's, not a menu's or
+// the HUD's.
+bool IsMipmappedTexture(std::string_view path);
+
+// The memory, in bytes, the preloaded images of the packs may take on a
+// computer with `ram_mb` MB (as SDL_GetSystemRAM): a quarter, up to 2 GB.
+std::uint64_t TexturePreloadBudget(int ram_mb);
+
 // The texture a replacement image's file name names, read as the game reads
 // it: its size, GX format and hash (XXH64 of its first level as the game has
 // it, seed 0), and whether a palette's hash follows. Nothing for another name,

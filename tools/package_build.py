@@ -33,7 +33,8 @@ WINDOWS_GRAPHICS_PIN = Path(__file__).with_name("windows_graphics.json")
 # One game module per game version (USA, European, Japanese, Korean).
 MODULES = ("recharged_game_us", "recharged_game_eu", "recharged_game_jp", "recharged_game_kr")
 ASSETS = ("header_back.png", "header_front.png", "header_strokes.png", "logo.png", "logo_sizzle.png", "icon.png",
-          "aurora.png", "Roboto-Medium.ttf", "README.md", "welcome.md", "LICENSE-APACHE")
+          "aurora.png", "Roboto-Medium.ttf", "LiberationSans-Bold.ttf", "README.md", "welcome.md", "LICENSE-APACHE",
+          "LICENSE-LIBERATION")
 # LLVM-MinGW runtime DLLs a Windows build imports, and the notices that cover
 # them (LLVM: libc++/libunwind; mingw-w64: winpthreads and CRT startup code).
 WINDOWS_RUNTIME = ("libc++.dll", "libunwind.dll", "libwinpthread-1.dll")
@@ -125,7 +126,8 @@ def common_files(build, source):
               (source, Path("assets/gameplay/robot_goalie.map")),
               (source, Path("assets/gameplay/README.md"))]
     # The flags beside players' names (flag-icons, MIT).
-    files += [(source, Path("assets/flags") / flags) for flags in ("flags.png", "README.md", "LICENSE-flag-icons")]
+    files += [(source, Path("assets/flags") / flags)
+              for flags in ("flags.png", "flags_large.png", "README.md", "LICENSE-flag-icons")]
     # The rank icons of mariostrikers.gg's ladder (the site's, for Recharged).
     files += [(source, Path("assets/ranks") / ranks) for ranks in ("ranks.png", "README.md")]
     # Recharged's texts in every language (assets/lang/<language>/*.json).
@@ -702,8 +704,8 @@ def package_switch(build, output, source):
         copy(source, "assets/graphics/README.md")
         copy(source, "assets/gameplay/robot_goalie.map")
         copy(source, "assets/gameplay/README.md")
-        copy(build, "assets/launcher/Roboto-Medium.ttf")
-        copy(build, "assets/launcher/LICENSE-APACHE")
+        for font in ("Roboto-Medium.ttf", "LICENSE-APACHE", "LiberationSans-Bold.ttf", "LICENSE-LIBERATION"):
+            copy(build, f"assets/launcher/{font}")
         for public in SWITCH_PUBLIC_FILES:
             copy(source, public)
         prepared = stage_prepared_notices(build, source, SWITCH_DEPENDENCIES, put, copy)

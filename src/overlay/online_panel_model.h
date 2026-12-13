@@ -25,6 +25,9 @@ enum class Tone
     Busy,    // amber: in a set or a match, waiting
     Away,    // dim: offline
     Bad,     // red: a set lost or failed
+    Solo,    // yellow-orange: playing offline
+    Ranked,  // bright red: in a ranked match
+    Private, // strong orange: in a private match
 };
 
 // A player's standing on mariostrikers.gg as their screen shows it: the line
@@ -70,7 +73,11 @@ struct OnlinePanelRow
     std::string initials; // the name's first character, in capitals
     std::int64_t tint_seed = 0;
     Presence presence = Presence::Free;
-    std::string status; // "Domination · choosing teams", "Set vs Mario · game 2 of 3"
+    // What they are doing: in one of a few words for the lists ("Main Menu",
+    // "In a Ranked Match"), and in detail for their own screen ("Domination ·
+    // choosing teams", "Set vs Mario · game 2 of 3"), both in the tone.
+    std::string state;
+    std::string status;
     Tone tone = Tone::Good;
     std::string detail;    // "@discord username", or a Mii's friend code
     bool discord = false;  // a Discord friend: Discord's logo after the name

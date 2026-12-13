@@ -43,7 +43,7 @@ finds friends by name on **PRIVATE MATCH**.
    draft shows you both by your full Recharged names and, for Discord players,
 your Discord pictures in place of the Miis, with your rank of the
    season (*Unranked (1/5)* while the placement matches are still to be
-   played) and your title (in its colour there) on
+   played) and your title (in its colour and glow there) on
    [mariostrikers.gg](https://mariostrikers.gg) for Discord players who have
    a profile there. In a challenge the
    challenger drafts first (they picked the stadium); in a tournament the
@@ -58,7 +58,7 @@ your Discord pictures in place of the Miis, with your rank of the
    challenge them again.
 
 A *set* is your series of games against one opponent. Sets are unranked:
-they count in your stats (**MY PLAYER PROFILE**, *Unranked*), not on the
+they count in your stats (**MY PROFILE**, *Unranked*), not on the
 RANKED leaderboards, which only **RANKED MATCH** plays for. In RANKED your
 row shows your mariostrikers.gg rank and title too, in place of the RANKED
 place and record, from the search on, and your opponent's in the draft; the

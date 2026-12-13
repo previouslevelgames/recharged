@@ -6,6 +6,7 @@
 #include "platform/session_log.h"
 #include "platform/texture_packs.h"
 
+#include <SDL3/SDL_cpuinfo.h>
 #include <dolphin/gx.h>
 #include <aurora/texture.hpp>
 #include "gfx/dds_io.hpp"
@@ -315,6 +316,9 @@ void LoadPacks(const Settings& settings, const std::filesystem::path& config_pat
     // they are never freed.
     static auto* loaded = new std::vector<std::unique_ptr<platform::TexturePackFiles>>;
     auto images = std::make_unique<std::map<KeyFields, PackImage>>();
+    // For the preload: the menus' and the HUD's images first, which are drawn
+    // flat and stand out when they appear late, then the 3D models'.
+    std::vector<aurora::texture::ReplacementRegistration> menus, models;
     std::string summary;
     std::size_t total = 0;
     // The first pack gets the highest priority.
@@ -340,6 +344,7 @@ void LoadPacks(const Settings& settings, const std::filesystem::path& config_pat
         // Within a pack the first image of a name wins (as in Dolphin).
         std::set<KeyFields> seen;
         std::size_t count = 0;
+        std::vector<aurora::texture::ReplacementRegistration> flat, mipmapped;
         for (const auto& image : files->Images())
         {
             const auto slash = image.rfind('/');
@@ -350,16 +355,25 @@ void LoadPacks(const Settings& settings, const std::filesystem::path& config_pat
                 image, {.read = ReadPackFile, .userData = files.get()}, {.priority = current});
             if (!registration.id) continue;
             ++count;
+            (platform::IsMipmappedTexture(image) ? mipmapped : flat).push_back(registration);
             // An earlier pack's image of the same texture wins.
             images->emplace(Fields(*key), PackImage{files.get(), image});
         }
         if (!count) continue;
+        menus.insert(menus.end(), flat.begin(), flat.end());
+        models.insert(models.end(), mipmapped.begin(), mipmapped.end());
         total += count;
         summary += (summary.empty() ? "" : ", ") + pack.name + " (" + std::to_string(count) + ")";
         loaded->push_back(std::move(files));
     }
     platform::SessionLogLine(total ? "Texture packs: " + summary : "Texture packs: no usable images in " + PathUtf8(folder));
     if (!total) return;
+    if (settings.preload_textures)
+    {
+        const auto budget = platform::TexturePreloadBudget(SDL_GetSystemRAM());
+        platform::SessionLogLine("Texture packs: preloading, with up to " + std::to_string(budget >> 20) + " MB of memory");
+        aurora::texture::prefetch_replacements(menus, models, budget);
+    }
     std::lock_guard lock(gMutex);
     gImages = images.release();
     gJobs = new std::map<KeyFields, std::unique_ptr<RecolourJob>>;

@@ -1022,6 +1022,9 @@ Tone ToneOf(overlay::Tone tone)
     case overlay::Tone::Busy: return Tone::Busy;
     case overlay::Tone::Away: return Tone::Away;
     case overlay::Tone::Bad: return Tone::Bad;
+    case overlay::Tone::Solo: return Tone::Solo;
+    case overlay::Tone::Ranked: return Tone::Ranked;
+    case overlay::Tone::Private: return Tone::Private;
     default: return Tone::Neutral;
     }
 }
@@ -1153,6 +1156,24 @@ const overlay::OnlinePanelPreset* ChosenPreset(const overlay::OnlinePanelModel& 
 // opened (TOURNAMENT greyed where it can't go from, issue #192). While online
 // play waits for an update, why first. (The game's own online menu, WII ONLINE
 // (LEGACY), is gone: these pages stand in for it, issue #219.)
+// The season of mariostrikers.gg's ladder and when it ends, in a button's
+// place: kept free until the ladder came; nothing between two seasons.
+void DrawSeasonLine(const overlay::RankedModel& ranked, List& list)
+{
+    if (ranked.signed_out || ranked.missing) return;
+    if (!ranked.boards)
+    {
+        list.SeasonLine({}, "", {});
+        return;
+    }
+    if (!ranked.season_left || !ranked.boards->mariostrikers) return;
+    const std::int64_t minutes = *ranked.season_left / 60;
+    list.SeasonLine(Upper(ranked.boards->mariostrikers->season.c_str()), T("menus.online.season_ends"),
+                    {{std::to_string(minutes / (24 * 60)), T("menus.online.days")},
+                     {std::to_string(minutes / 60 % 24), T("menus.online.hours")},
+                     {std::to_string(minutes % 60), T("menus.online.minutes")}});
+}
+
 void DrawOnline(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
@@ -1161,8 +1182,11 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
     // A set going on or waiting; an ended one only for a tournament (the
     // trophy room goes on from it): another's rematch is QUICK PLAY's.
     using Stage = overlay::OnlinePanelSet::Stage;
+    const bool set = online.set.stage != Stage::None
+        && (online.set.stage != Stage::Ended || online.set.trophy_room);
     if (online.signed_out) DrawNoProfile(list);
-    else if (online.set.stage != Stage::Ended || online.set.trophy_room) DrawSet(model, state, list, actions);
+    else if (set) DrawSet(model, state, list, actions);
+    else DrawSeasonLine(model.overlay.ranked, list);
     // QUICK PLAY leads to the friend requests: its plate says how many wait.
     const std::string requests = FriendRequestsText(model);
     if (list.Plate(T("menus.online.play"), nullptr, true, requests.empty() ? nullptr : requests.c_str()))
@@ -1173,14 +1197,17 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
 }
 
 // Play RANKED: greyed when it can't go now, why on it; else the official
-// rules it plays by, ticked, and what they are in its help.
-bool RankedPlate(List& list, const char* label, const overlay::RankedModel& ranked)
+// rules it plays by, ticked, and what they are: in its help (`in_help`), or
+// under it on a page whose other items have none.
+bool RankedPlate(List& list, const char* label, const overlay::RankedModel& ranked, bool in_help)
 {
     const char* why = ranked.can_play || ranked.blocked.empty() ? nullptr : ranked.blocked.c_str();
     const bool official = !why && !ranked.official.empty();
     const std::string about = official ? T("menus.ranked.official", {{"rules", ranked.official_rules}}) : std::string();
-    return list.Plate(label, official ? about.c_str() : nullptr, ranked.can_play,
-                      why ? why : official ? ranked.official.c_str() : nullptr, official);
+    const bool pressed = list.Plate(label, official && in_help ? about.c_str() : nullptr, ranked.can_play,
+                                    why ? why : official ? ranked.official.c_str() : nullptr, official);
+    if (!in_help) list.Note(about.c_str());
+    return pressed;
 }
 
 // PLAY: a RANKED match (straight away, no page between), or a PRIVATE MATCH
@@ -1219,7 +1246,7 @@ void DrawPlay(const PageModel& model, List& list, PageActions& actions)
     }
     else
     {
-        if (RankedPlate(list, T("menus.play.ranked"), ranked)) actions.ranked.play = true;
+        if (RankedPlate(list, T("menus.play.ranked"), ranked, true)) actions.ranked.play = true;
     }
     if (list.Plate(T("menus.play.friends"), T("menus.play.friends_about"), true, friends.c_str()))
         actions.open = PageId::Friends;
@@ -1292,7 +1319,7 @@ void DrawSection(const PageModel& model, PageState& state, List& list, PageActio
         for (const auto& row : section.rows)
         {
             const Person person = PersonOf(model, row);
-            if (list.PlayerRow(person, row.name.c_str(), row.status.c_str(), ToneOf(row.tone),
+            if (list.PlayerRow(person, row.name.c_str(), row.state.c_str(), ToneOf(row.tone),
                                row.version.empty() ? nullptr : row.version.c_str(), nullptr))
             {
                 if (!to_page && row.can_challenge && !online.presets.empty())
@@ -1445,18 +1472,19 @@ std::optional<List::LineLook> AddCardStanding(const PageModel& model, std::vecto
         look = List::LineLook{lines.size() - 1, standing.title_look.colour, standing.title_look.glow};
     }
     List::CardRank shown;
-    shown.rank = overlay::RankBoxText(site);
-    if (site.elo) shown.elo = T("menus.profile.elo", {{"elo", std::to_string(*site.elo)}});
+    shown.rank = Upper(site.rank.c_str());
+    if (site.elo) shown.elo = std::to_string(*site.elo);
     shown.one_v_one = T("menus.profile.one_v_one");
     if (model.image) shown.icon = (*model.image)(std::string(overlay::kRankAtlas));
     shown.cell = overlay::RankCell(site.rank, site.tier);
-    // The season reward level, on the player's own card.
-    if (const auto& reward = site.season_reward; season && reward)
+    // The season reward level, on the player's own card: UNRANKED with the
+    // placement matches until those are played.
+    if (const auto& reward = site.season_reward; season && (reward || site.placement_required > 0))
     {
         shown.season = T("menus.profile.season_reward_level");
-        shown.season_name = Upper(reward->name.c_str());
+        shown.season_name = Upper(reward ? reward->name.c_str() : site.rank.c_str());
         shown.season_count = overlay::SeasonRewardCount(site);
-        shown.season_cell = overlay::SeasonRewardCell(int(reward->number));
+        shown.season_cell = overlay::SeasonRewardCell(reward ? int(reward->number) : 0);
     }
     rank = std::move(shown);
     return look;
@@ -1480,11 +1508,11 @@ void DrawProfile(const PageModel& model, PageState& state, List& list, PageActio
     const auto look = AddCardStanding(model, lines, me.standing, true, rank);
     list.Card(&you, nullptr, me.name.c_str(), lines, Tone::Neutral, 0, 0, 0, look, rank ? &*rank : nullptr);
     if (!online.message.empty()) list.Note(online.message.c_str());
-    // A player with a profile on mariostrikers.gg picks their title there.
+    // A player with a profile on mariostrikers.gg picks their title there
+    // (where it shows is on TITLE).
     if (!me.standing.rank.empty() || !me.standing.title.empty())
         if (list.Row(T("menus.profile.title_row"),
-                     me.standing.title.empty() ? T("menus.titles.none") : me.standing.title.c_str(),
-                     T("menus.profile.title_about")))
+                     me.standing.title.empty() ? T("menus.titles.none") : me.standing.title.c_str()))
             actions.open = PageId::Titles;
 
     list.Caption(T("menus.profile.stats"));
@@ -1522,6 +1550,7 @@ void DrawTitles(const PageModel& model, List& list, PageActions& actions)
         if (online.titles_error.empty()) list.Note(T("menus.common.loading"));
         return;
     }
+    list.Note(T("menus.profile.title_about"));
     const auto& titles = *online.titles;
     const bool locked = !titles.locked_until.empty();
     if (locked) list.Note(T("menus.titles.locked_until", {{"date", titles.locked_until.substr(0, 10)}}).c_str());
@@ -1765,7 +1794,7 @@ void DrawRanked(const PageModel& model, List& list, PageActions& actions)
     }
     else
     {
-        if (RankedPlate(list, T("menus.ranked.play"), ranked)) actions.ranked.play = true;
+        if (RankedPlate(list, T("menus.ranked.play"), ranked, false)) actions.ranked.play = true;
     }
     if (ranked.boards && !ranked.signed_out && ranked.boards->mariostrikers)
     {
@@ -1821,23 +1850,38 @@ std::string LadderRecord(const platform::LadderRow& row)
     return std::to_string(row.wins) + " \xE2\x80\x93 " + std::to_string(row.losses);
 }
 
-// mariostrikers.gg's ladder of the season, whole: the player's own row in
-// gold, and a word when they are not on it.
-void DrawLadder(const platform::Ladder& ladder, List& list)
+// mariostrikers.gg's ladder of the season, whole, its first ten in view: the
+// player's own row also in the footer, and a word when they are not on it.
+void DrawLadder(const PageModel& model, const platform::Ladder& ladder, List& list)
 {
-    const std::string players = texts::Count("menus.leaderboard.players", ladder.players);
-    const std::string summary = ladder.season.empty()
-        ? T("menus.leaderboard.ladder_between", {{"players", players}})
-        : T("menus.leaderboard.ladder_summary",
-            {{"season", ladder.season}, {"day", ladder.ends_at.substr(0, 10)}, {"players", players}});
-    list.Note(summary.c_str());
     if (ladder.rows.empty()) list.Note(T("menus.leaderboard.ladder_nobody"));
+    const ImTextureID ranks = model.image ? (*model.image)(std::string(overlay::kRankAtlas)) : ImTextureID(0);
     for (const auto& row : ladder.rows)
     {
-        const std::string record = row.rank.empty() ? LadderRecord(row) : row.rank + "  \xC2\xB7  " + LadderRecord(row);
-        list.BoardRow(row.position, row.name.c_str(), record.c_str(), std::to_string(row.elo).c_str(), row.you);
+        BoardEntry entry;
+        entry.place = row.position;
+        entry.name = row.name;
+        entry.points = std::to_string(row.elo);
+        entry.you = row.you;
+        entry.ranks = ranks;
+        entry.rank_cell = overlay::RankCell(row.rank, row.tier);
+        if (entry.rank_cell < 0) entry.record = LadderRecord(row);
+        list.BoardRow(entry);
+        if (row.you) list.OwnBoardRow(std::move(entry));
     }
     if (!ladder.You()) list.Note(T("menus.leaderboard.ladder_not_on"));
+}
+
+// A row of the server's own boards (a server without that ladder).
+BoardEntry EntryOf(const platform::LeaderboardEntry& row, bool you)
+{
+    BoardEntry entry;
+    entry.place = row.rank;
+    entry.name = row.player.empty() ? row.mii : row.player;
+    entry.record = Record(row);
+    entry.points = std::to_string(row.points);
+    entry.you = you;
+    return entry;
 }
 
 void DrawLeaderboard(int category, const PageModel& model, List& list)
@@ -1860,7 +1904,7 @@ void DrawLeaderboard(int category, const PageModel& model, List& list)
     }
     if (ranked.boards->mariostrikers)
     {
-        DrawLadder(*ranked.boards->mariostrikers, list);
+        DrawLadder(model, *ranked.boards->mariostrikers, list);
         return;
     }
     const bool daily = category == 1;
@@ -1875,16 +1919,13 @@ void DrawLeaderboard(int category, const PageModel& model, List& list)
     bool youShown = false;
     for (const auto& entry : board.top)
     {
-        const std::string name = entry.player.empty() ? entry.mii : entry.player;
-        list.BoardRow(entry.rank, name.c_str(), Record(entry).c_str(), std::to_string(entry.points).c_str(), entry.you);
+        list.BoardRow(EntryOf(entry, entry.you));
         youShown = youShown || entry.you;
     }
     if (board.you && !youShown)
     {
         list.Caption(T("menus.leaderboard.you_caption"));
-        const auto& you = *board.you;
-        const std::string name = you.player.empty() ? you.mii : you.player;
-        list.BoardRow(you.rank, name.c_str(), Record(you).c_str(), std::to_string(you.points).c_str(), true);
+        list.BoardRow(EntryOf(*board.you, true));
     }
 }
 
