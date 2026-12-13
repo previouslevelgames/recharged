@@ -31,6 +31,32 @@ mscharged_prepare_dependency(libusb MSCHARGED_LIBUSB_PREPARED)
 set(_libusb "${MSCHARGED_LIBUSB_PREPARED}/libusb")
 set(_libusb_generated "${CMAKE_CURRENT_BINARY_DIR}/generated/libusb")
 
+# The devices SDL reaches through libusb (SDL_libusb_required), as Windows'
+# device IDs name them. Our libusb lists no other device and asks none
+# (patches/libusb 0001): one that never answers kept the program from starting.
+set(_sdl "${CMAKE_CURRENT_SOURCE_DIR}/extern/sdl/src")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${_sdl}/hidapi/SDL_hidapi.c" "${_sdl}/joystick/usb_ids.h")
+file(READ "${_sdl}/hidapi/SDL_hidapi.c" _sdl_hidapi)
+file(READ "${_sdl}/joystick/usb_ids.h" _sdl_usb_ids)
+string(REGEX MATCH "SDL_libusb_required\\[\\] = {[^;]*" _sdl_hidapi "${_sdl_hidapi}")
+string(REGEX MATCHALL "USB_VENDOR_[A-Z0-9_]+, USB_PRODUCT_[A-Z0-9_]+" _sdl_devices "${_sdl_hidapi}")
+set(_libusb_devices "")
+foreach(_device IN LISTS _sdl_devices)
+    foreach(_name IN ITEMS VENDOR PRODUCT)
+        string(REGEX MATCH "USB_${_name}_[A-Z0-9_]+" _macro "${_device}")
+        if(NOT _sdl_usb_ids MATCHES "#define ${_macro} +0x([0-9a-fA-F]+)")
+            message(FATAL_ERROR "SDL's usb_ids.h has no ${_macro}")
+        endif()
+        set(_${_name} "${CMAKE_MATCH_1}")
+    endforeach()
+    list(APPEND _libusb_devices "\"VID_${_VENDOR}&PID_${_PRODUCT}\"")
+endforeach()
+if(NOT _libusb_devices)
+    message(FATAL_ERROR "SDL's list of libusb devices (SDL_libusb_required) was not found")
+endif()
+list(JOIN _libusb_devices ", " _libusb_devices)
+
 # What libusb's configure script writes for a *-mingw* host (Windows backend,
 # logging available but off unless LIBUSB_DEBUG asks for it, no hotplug
 # thread: SDL finds new devices itself).
@@ -43,6 +69,7 @@ file(CONFIGURE OUTPUT "${_libusb_generated}/config.h" CONTENT [=[
 #define HAVE_STRUCT_TIMESPEC 1
 #define HAVE_SYS_TIME_H 1
 #define _WIN32_WINNT 0x0600
+#define LIBUSB_WANTED_DEVICES @_libusb_devices@
 ]=] @ONLY)
 
 enable_language(RC)
