@@ -1,0 +1,196 @@
+// The host's menus show the images of texture packs (aurora_imgui_texture_replacement). They look them up on the main
+// thread, with or without a frame being recorded, and the first lookup may upload the image itself (issue #248).
+#include "gfx/texture_replacement.hpp"
+#include "webgpu/gpu.hpp"
+#include <aurora/aurora.h>
+#include <aurora/gfx.hpp>
+#include <aurora/imgui.h>
+#include <aurora/texture.hpp>
+#include <dolphin/gx.h>
+#include <dolphin/os.h>
+#include <dolphin/vi.h>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+unsigned checks = 0;
+std::atomic_uint logErrors{};
+void Require(bool yes, const char* message) {
+  ++checks;
+  if (!yes) throw std::runtime_error(message);
+}
+void Log(AuroraLogLevel level, const char* module, const char* text, unsigned size) {
+  if (level >= LOG_ERROR) ++logErrors;
+  std::cerr << '[' << module << "] " << std::string_view(text, size) << '\n';
+}
+std::string Utf8(const std::filesystem::path& path) {
+  const auto text = path.u8string();
+  return {reinterpret_cast<const char*>(text.data()), text.size()};
+}
+
+// A 16x16 PNG of one colour: 32, 200, 96.
+constexpr std::array<uint8_t, 82> kPng{
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00,
+    0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0xf3, 0xff, 0x61, 0x00,
+    0x00, 0x00, 0x19, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0x50, 0x38, 0x91, 0xf0, 0x9f, 0x12, 0xcc,
+    0x30, 0x6a, 0xc0, 0xa8, 0x01, 0xa3, 0x06, 0x0c, 0x17, 0x03, 0x00, 0x66, 0xe1, 0x47, 0x1f, 0x42, 0x6f,
+    0x34, 0xb7, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82};
+constexpr uint32_t kTexel = 32u | 200u << 8 | 96u << 16 | 255u << 24;
+bool ReadPng(void*, const char* path, std::vector<uint8_t>& bytes) {
+  if (std::string_view(path).find("_mip") != std::string_view::npos) return false;
+  bytes.assign(kPng.begin(), kPng.end());
+  return true;
+}
+
+// Pack textures can only be sampled, so a shader reads the texel back.
+uint32_t ReadTexel(const wgpu::TextureView& view, uint32_t x, uint32_t y) {
+  using namespace aurora::webgpu;
+  const std::string code = "@group(0) @binding(0) var image: texture_2d<f32>;\n"
+                           "@group(0) @binding(1) var<storage, read_write> texel: u32;\n"
+                           "@compute @workgroup_size(1) fn main() { texel = pack4x8unorm(textureLoad(image, vec2u(" +
+                           std::to_string(x) + ", " + std::to_string(y) + "), 0)); }\n";
+  const wgpu::ShaderSourceWGSL source{wgpu::ShaderSourceWGSL::Init{.code = code.c_str()}};
+  const wgpu::ShaderModuleDescriptor moduleDescriptor{.nextInChain = &source};
+  const wgpu::ComputePipelineDescriptor pipelineDescriptor{
+      .compute = {.module = g_device.CreateShaderModule(&moduleDescriptor), .entryPoint = "main"}};
+  const auto pipeline = g_device.CreateComputePipeline(&pipelineDescriptor);
+  const wgpu::BufferDescriptor storageDescriptor{
+      .usage = wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopySrc, .size = 4};
+  const wgpu::BufferDescriptor readDescriptor{.usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst,
+                                              .size = 4};
+  const auto storage = g_device.CreateBuffer(&storageDescriptor);
+  const auto read = g_device.CreateBuffer(&readDescriptor);
+  const std::array entries{wgpu::BindGroupEntry{.binding = 0, .textureView = view},
+                           wgpu::BindGroupEntry{.binding = 1, .buffer = storage, .size = 4}};
+  const wgpu::BindGroupDescriptor groupDescriptor{
+      .layout = pipeline.GetBindGroupLayout(0), .entryCount = entries.size(), .entries = entries.data()};
+  const auto encoder = g_device.CreateCommandEncoder();
+  const auto pass = encoder.BeginComputePass();
+  pass.SetPipeline(pipeline);
+  pass.SetBindGroup(0, g_device.CreateBindGroup(&groupDescriptor));
+  pass.DispatchWorkgroups(1);
+  pass.End();
+  encoder.CopyBufferToBuffer(storage, 0, read, 0, 4);
+  const auto commands = encoder.Finish();
+  g_queue.Submit(1, &commands);
+  auto status = wgpu::MapAsyncStatus::Error;
+  const auto future = read.MapAsync(wgpu::MapMode::Read, 0, 4, wgpu::CallbackMode::WaitAnyOnly,
+                                    [&](wgpu::MapAsyncStatus value, wgpu::StringView) { status = value; });
+  Require(g_instance.WaitAny(future, 5'000'000'000) == wgpu::WaitStatus::Success &&
+              status == wgpu::MapAsyncStatus::Success,
+          "Texel readback failed");
+  return *static_cast<const uint32_t*>(read.GetConstMappedRange());
+}
+
+struct Picture {
+  alignas(32) std::array<u8, 256> data{};
+  GXTexObj object{};
+  aurora::texture::ReplacementRegistration registration;
+
+  explicit Picture(u8 seed, bool synchronous = false) {
+    data.fill(seed);
+    GXInitTexObj(&object, data.data(), 8, 8, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    // The name a pack's file for this texture has (as a DDS file).
+    const std::filesystem::path name =
+        aurora::gfx::texture_replacement::build_texture_replacement_name(reinterpret_cast<const GXTexObj_&>(object));
+    registration = aurora::texture::register_virtual_replacement(name.stem().string() + ".png", {.read = ReadPng},
+                                                                 {.synchronous = synchronous});
+    Require(registration.id != 0, "The fixture's image was not registered");
+  }
+};
+
+wgpu::TextureView Lookup(const Picture& picture) {
+  uint32_t width = 0, height = 0;
+  const auto texture = aurora_imgui_texture_replacement(&picture.object, nullptr, &width, &height);
+  Require(texture != 0 && width == 16 && height == 16, "The menu got no image of the pack");
+  return reinterpret_cast<WGPUTextureView>(texture);
+}
+
+void Checks() {
+  Picture loadedBetweenFrames{1, true}, loadedInFrame{2, true}, aheadBetweenFrames{3}, aheadInFrame{4};
+  const std::array ahead{aheadBetweenFrames.registration, aheadInFrame.registration};
+  aurora::texture::prefetch_replacements(ahead, {}, 1 << 20);
+
+  // No frame is being recorded here: this is where opening the menu crashed.
+  std::vector<wgpu::TextureView> textures{Lookup(loadedBetweenFrames), Lookup(aheadBetweenFrames)};
+
+  aurora_update();
+  Require(aurora_begin_frame(), "Fixture frame unavailable");
+  textures.push_back(Lookup(loadedInFrame));
+  textures.push_back(Lookup(aheadInFrame));
+  aurora_end_frame_no_present();
+  aurora::gfx::synchronize();
+
+  for (const auto& texture : textures) {
+    Require(ReadTexel(texture, 0, 0) == kTexel &&
+                ReadTexel(texture, 15, 15) == kTexel,
+            "The image of the pack did not reach the GPU");
+  }
+}
+} // namespace
+
+int main(int argc, char** argv) {
+  bool live = false;
+  try {
+#if defined(_WIN32)
+    AuroraBackend backend = BACKEND_D3D12;
+#elif defined(__APPLE__)
+    AuroraBackend backend = BACKEND_METAL;
+#else
+    AuroraBackend backend = BACKEND_VULKAN;
+#endif
+    for (int i = 1; i < argc; ++i) {
+      const std::string_view arg = argv[i], name = i + 1 < argc ? argv[i + 1] : "";
+      if (arg != "--backend") throw std::runtime_error("Usage: host_texture_replacement_gpu_tests [--backend NAME]");
+      if (name == "vulkan") backend = BACKEND_VULKAN;
+      else if (name == "dx12") backend = BACKEND_D3D12;
+      else if (name == "metal") backend = BACKEND_METAL;
+      else throw std::runtime_error("Unknown backend");
+      ++i;
+    }
+    const auto directory =
+        std::filesystem::temp_directory_path() /
+        ("charged-host-texture-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(directory);
+    const auto path = Utf8(directory);
+    AuroraConfig config{};
+    config.appName = "Charged host texture replacement test";
+    config.userPath = config.cachePath = config.resourcesPath = path.c_str();
+    config.desiredBackend = backend;
+    config.msaa = 1;
+    config.windowWidth = 320;
+    config.windowHeight = 240;
+    config.windowPosX = config.windowPosY = -1;
+    config.enableBackendValidation = true;
+    config.mem1Size = MEM1_DEFAULT_SIZE;
+    config.logCallback = Log;
+    config.logLevel = LOG_WARNING;
+    const auto host = aurora_initialize(argc, argv, &config);
+    live = true;
+    Require(host.window && host.backend == backend, "Requested GPU backend unavailable");
+    OSInit();
+    VIInit();
+    VIConfigure(&GXNtsc480IntDf);
+    alignas(32) static std::array<u8, 65536> fifo{};
+    GXInit(fifo.data(), fifo.size());
+    Checks();
+    aurora::texture::clear_replacements();
+    aurora_shutdown();
+    live = false;
+    std::filesystem::remove_all(directory);
+    Require(logErrors == 0, "The GPU reported an error");
+    std::cout << "Host texture replacement GPU passed: " << checks << " checks\n";
+    return 0;
+  } catch (const std::exception& error) {
+    std::cerr << "Host texture replacement GPU failure: " << error.what() << '\n';
+    if (live) aurora_shutdown();
+    return 1;
+  }
+}

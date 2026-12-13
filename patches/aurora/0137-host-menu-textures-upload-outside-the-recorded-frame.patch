@@ -1,0 +1,248 @@
+From: mscharged-port
+Subject: Host menu textures upload outside the recorded frame
+Upstream-base: d664382f57002fbff143911c81b06b7e7a4b3ab4
+Classification: crash fix (texture packs, host menus). Apply after 0136.
+
+The host's menus look up a texture pack's image on the game's thread
+(aurora_imgui_texture_replacement). Since 0136 that lookup may upload the
+image itself, and the upload went into the frame being recorded: between two
+frames there is none, so opening a menu crashed (issue #248), and within one
+the FIFO worker writes to it at the same time. DDS images' thumbnails had the
+same fault since 0122, and the lookup shared the worker's cache of texture
+hashes.
+
+The host's lookup now hands its uploads to the render worker, as
+aurora_imgui_add_texture does, ahead of every frame not submitted yet, and
+hashes the texture itself. An image it uploads while a worker still loads it
+for a draw now also replaces the original in that draw.
+
+diff --git a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
+index 3fa6676..31761ce 100644
+--- a/lib/gfx/recording.cpp
++++ b/lib/gfx/recording.cpp
+@@ -75,6 +75,7 @@ struct FrameRecorder {
+ };
+ 
+ FrameRecorder g_recorder;
++thread_local bool t_unrecordedTextureUploads = false;
+ 
+ std::string pass_label(std::string_view kind) {
+ #ifdef AURORA_GFX_DEBUG_GROUPS
+@@ -799,6 +800,12 @@ void increment_merged_draw_count() noexcept {
+ 
+ } // namespace detail
+ 
++UnrecordedTextureUploads::UnrecordedTextureUploads() noexcept : m_outer(t_unrecordedTextureUploads) {
++  t_unrecordedTextureUploads = true;
++}
++
++UnrecordedTextureUploads::~UnrecordedTextureUploads() noexcept { t_unrecordedTextureUploads = m_outer; }
++
+ void queue_texture_upload(TextureUpload upload) {
+   if (g_recorder.currentRenderPass != UINT32_MAX) {
+     AURORA_ASSERT(!current_render_passes()[g_recorder.currentRenderPass].sealed,
+@@ -810,8 +817,9 @@ void queue_texture_upload(TextureUpload upload) {
+ void queue_texture_upload_data(const uint8_t* data, uint32_t bytesPerRow, uint32_t rowsPerImage,
+                                wgpu::TexelCopyTextureInfo tex, wgpu::Extent3D size) {
+   const auto copyBytesPerRow = AURORA_ALIGN(bytesPerRow, 256);
+-  auto& frame = current_frame_packet();
+-  if (frame.textureUpload.size() + copyBytesPerRow * rowsPerImage <= TextureUploadSize) {
++  const bool unrecorded = t_unrecordedTextureUploads;
++  if (!unrecorded &&
++      current_frame_packet().textureUpload.size() + copyBytesPerRow * rowsPerImage <= TextureUploadSize) {
+     const auto range = push_texture_data(data, bytesPerRow, rowsPerImage);
+     const wgpu::TexelCopyBufferLayout layout{
+         .offset = range.offset,
+@@ -824,7 +832,7 @@ void queue_texture_upload_data(const uint8_t* data, uint32_t bytesPerRow, uint32
+ 
+   const uint64_t uploadSize = copyBytesPerRow * rowsPerImage;
+   const wgpu::BufferDescriptor descriptor{
+-      .label = "Overflow Texture Upload Buffer",
++      .label = unrecorded ? "Unrecorded Texture Upload Buffer" : "Overflow Texture Upload Buffer",
+       .usage = wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopySrc,
+       .size = uploadSize,
+       .mappedAtCreation = true,
+@@ -838,6 +846,22 @@ void queue_texture_upload_data(const uint8_t* data, uint32_t bytesPerRow, uint32
+   }
+   buffer.Unmap();
+ 
++  if (unrecorded) {
++    render_worker::enqueue_work([buffer = std::move(buffer), tex = std::move(tex), copyBytesPerRow, rowsPerImage,
++                                 size] {
++      const wgpu::CommandEncoderDescriptor encoderDescriptor{.label = "Unrecorded texture upload"};
++      const auto encoder = webgpu::g_device.CreateCommandEncoder(&encoderDescriptor);
++      const wgpu::TexelCopyBufferInfo source{
++          .layout = {.bytesPerRow = copyBytesPerRow, .rowsPerImage = rowsPerImage},
++          .buffer = buffer,
++      };
++      encoder.CopyBufferToTexture(&source, &tex, &size);
++      const auto commands = encoder.Finish();
++      webgpu::g_queue.Submit(1, &commands);
++    });
++    return;
++  }
++
+   const wgpu::TexelCopyBufferLayout layout{
+       .offset = 0,
+       .bytesPerRow = bytesPerRow,
+diff --git a/lib/gfx/texture.hpp b/lib/gfx/texture.hpp
+index 600a430..6791996 100644
+--- a/lib/gfx/texture.hpp
++++ b/lib/gfx/texture.hpp
+@@ -22,6 +22,20 @@ void queue_texture_upload(TextureUpload upload);
+ void queue_texture_upload_data(const uint8_t* data, uint32_t bytesPerRow, uint32_t rowsPerImage,
+                                wgpu::TexelCopyTextureInfo tex, wgpu::Extent3D size);
+ 
++// While one lives, the texture data its thread writes does not go with the frame being recorded but to the render
++// worker, ahead of every frame that is not submitted yet. For textures made outside of the recording: between two
++// frames there is none, and within one it belongs to the FIFO worker.
++class UnrecordedTextureUploads {
++public:
++  UnrecordedTextureUploads() noexcept;
++  ~UnrecordedTextureUploads() noexcept;
++  UnrecordedTextureUploads(const UnrecordedTextureUploads&) = delete;
++  UnrecordedTextureUploads& operator=(const UnrecordedTextureUploads&) = delete;
++
++private:
++  bool m_outer;
++};
++
+ struct TextureFormatInfo {
+   uint8_t blockWidth;
+   uint8_t blockHeight;
+diff --git a/lib/gfx/texture_replacement.cpp b/lib/gfx/texture_replacement.cpp
+index 96c538b..bcff14e 100644
+--- a/lib/gfx/texture_replacement.cpp
++++ b/lib/gfx/texture_replacement.cpp
+@@ -2105,6 +2105,7 @@ StreamingStats process_streaming() noexcept {
+   std::vector<LoadCompletion> deferred;
+   for (auto& completion : s_readyPublishes) {
+     bool selected = false;
++    bool uploaded = false;
+     {
+       std::lock_guard lock{s_registryMutex};
+       const auto* entry = find_selected_entry_locked(completion.entry.key);
+@@ -2112,12 +2113,18 @@ StreamingStats process_streaming() noexcept {
+       if (selected && !completion.texture.has_value()) {
+         s_failedIds.insert(completion.entry.id);
+       }
+-      // A draw may have uploaded it from memory meanwhile.
++      // A draw or the host may have uploaded it from memory meanwhile.
+       const auto cache = s_cacheByKey.find(completion.entry.key);
+       if (cache != s_cacheByKey.end() && cache->second.id == completion.entry.id && cache->second.tier == Tier::Full) {
+         selected = false;
++        uploaded = true;
+       }
+     }
++    if (uploaded) {
++      // The draws that asked for it still show the original.
++      gx::texture::invalidate_replacement(completion.entry.id);
++      gx::texture::invalidate_bindings();
++    }
+     if (!selected || !completion.texture.has_value()) {
+       finish_full_load(completion.entry.id);
+       continue;
+@@ -2194,6 +2201,21 @@ std::optional<ReplacementResult> find_source_replacement(const GXTexObj_& obj,
+   return find_source_replacement_locked(obj, sourceKey);
+ }
+ 
++TextureHandle find_host_replacement(const GXTexObj_& obj, const GXTlutObj_* tlut) noexcept {
++  // The first lookup of an image may make its texture here.
++  const UnrecordedTextureUploads uploads;
++  if (auto replacement = find_pointer_replacement(obj)) {
++    return std::move(replacement->handle);
++  }
++  if (!obj.has_data() || texture_base_level_size(obj) == 0 || !should_build_source_key()) {
++    return {};
++  }
++  // Hashed anew: the cache of the keys (gx::texture) is the recording thread's.
++  auto replacement =
++      find_source_replacement(obj, tlut != nullptr ? build_source_key(obj, *tlut) : build_source_key_base(obj));
++  return replacement ? std::move(replacement->handle) : TextureHandle{};
++}
++
+ bool should_build_source_key() noexcept {
+   std::lock_guard lk(s_registryMutex);
+   return s_sourceEntryCount != 0 || g_config.allowTextureDumps;
+diff --git a/lib/gfx/texture_replacement.hpp b/lib/gfx/texture_replacement.hpp
+index e99514d..01428ed 100644
+--- a/lib/gfx/texture_replacement.hpp
++++ b/lib/gfx/texture_replacement.hpp
+@@ -21,6 +21,10 @@ StreamingStats process_streaming() noexcept;
+ std::optional<ReplacementResult> find_pointer_replacement(const GXTexObj_& obj) noexcept;
+ std::optional<ReplacementResult> find_source_replacement(const GXTexObj_& obj,
+                                                          const texture::TextureSourceKey& sourceKey) noexcept;
++/// The replacement of `obj` (paletted: with `tlut`) for the host's own drawing, as the game's draws of it find it; null
++/// when none replaces it. A streamed one may first be its small thumbnail, the full image a little later. Not for the
++/// recording thread: it needs no frame and touches nothing of one.
++TextureHandle find_host_replacement(const GXTexObj_& obj, const GXTlutObj_* tlut) noexcept;
+ bool should_build_source_key() noexcept;
+ bool has_replacement(const GXTexObj_& obj) noexcept;
+ bool has_replacement(const GXTexObj_& obj, const GXTlutObj_& tlut) noexcept;
+diff --git a/lib/gx/texture.cpp b/lib/gx/texture.cpp
+index 6f4e509..53a383a 100644
+--- a/lib/gx/texture.cpp
++++ b/lib/gx/texture.cpp
+@@ -699,23 +699,6 @@ gfx::TextureHandle resolve_static_palette_texture(const GXTexObj_& obj, const GX
+   return handle;
+ }
+ 
+-gfx::TextureHandle find_replacement(const GXTexObj_& obj, const GXTlutObj_* tlut) noexcept {
+-  gfx::TextureHandle handle;
+-  uint64_t replacementId = 0;
+-  if (use_replacement(gfx::texture_replacement::find_pointer_replacement(obj), handle, replacementId)) {
+-    return handle;
+-  }
+-  if (!obj.has_data() || texture_source_size(obj.format(), obj.width(), obj.height(), obj.mip_count()) == 0 ||
+-      !gfx::texture_replacement::should_build_source_key()) {
+-    return {};
+-  }
+-  const auto keys = hash_texture_source(obj, tlut, true);
+-  if (keys.sourceKey.has_value()) {
+-    use_replacement(gfx::texture_replacement::find_source_replacement(obj, *keys.sourceKey), handle, replacementId);
+-  }
+-  return handle;
+-}
+-
+ void end_frame() noexcept {
+   const auto streamingStats = gfx::texture_replacement::process_streaming();
+   s_stats.pendingLoads = streamingStats.pendingLoads;
+diff --git a/lib/gx/texture.hpp b/lib/gx/texture.hpp
+index 778aa51..fc77e0a 100644
+--- a/lib/gx/texture.hpp
++++ b/lib/gx/texture.hpp
+@@ -42,10 +42,6 @@ void end_frame() noexcept;
+ void shutdown() noexcept;
+ void set_content_cache_budget_for_testing(uint64_t bytes) noexcept;
+ 
+-// A texture pack's replacement of `obj` (paletted: with `tlut`), as the game's draws of it find it; null when none
+-// replaces it. A streamed one may first be its small thumbnail, the full image a little later.
+-gfx::TextureHandle find_replacement(const GXTexObj_& obj, const GXTlutObj_* tlut) noexcept;
+-
+ // Internal resolvers exposed for cache tests.
+ gfx::TextureHandle resolve_static_texture(const GXTexObj_& obj);
+ gfx::TextureHandle resolve_static_palette_texture(const GXTexObj_& obj, const GXTlutObj_& tlut);
+diff --git a/lib/imgui.cpp b/lib/imgui.cpp
+index 83c66f3..ed00405 100644
+--- a/lib/imgui.cpp
++++ b/lib/imgui.cpp
+@@ -17,7 +17,7 @@
+ 
+ #include "internal.hpp"
+ #include "gfx/render_worker.hpp"
+-#include "gx/texture.hpp"
++#include "gfx/texture_replacement.hpp"
+ #include "input/router.hpp"
+ #include "webgpu/gpu.hpp"
+ #include "window.hpp"
+@@ -418,8 +418,8 @@ ImTextureID texture_replacement(const void* texObj, const void* tlutObj, uint32_
+   if (texObj == nullptr || window::get_sdl_renderer() != nullptr) {
+     return 0;
+   }
+-  auto texture = gx::texture::find_replacement(*static_cast<const GXTexObj_*>(texObj),
+-                                               static_cast<const GXTlutObj_*>(tlutObj));
++  auto texture = gfx::texture_replacement::find_host_replacement(*static_cast<const GXTexObj_*>(texObj),
++                                                                 static_cast<const GXTlutObj_*>(tlutObj));
+   if (!texture || !texture->sampleTextureView) {
+     return 0;
+   }
