@@ -141,8 +141,19 @@ int main()
         Require(!KeyboardAlone({"keyboard", "gamepad1", "off", "off"}) && !KeyboardAlone({"gamepad1", "off", "off", "off"})
                     && !KeyboardAlone({"keyboard", "off", "off", kRemote}),
                 "A lineup with a controller stays as chosen");
+        // The mouse beside a controller (issue #235): player 1's, however many
+        // play; keyboard & mouse keep it for themselves.
+        using mscharged::platform::MousePointerChannel;
+        Require(MousePointerChannel({"gamepad1", "", "", ""}) == 0 && MousePointerChannel({kRemote, "off", "off", "off"}) == 0,
+                "The mouse points for a controller playing alone");
+        Require(MousePointerChannel({"gamepad2", "gamepad1", "", ""}) == 0 &&
+                    MousePointerChannel({"gamepad1", kRemote, kOtherRemote, "gamepad2"}) == 0,
+                "The mouse points for player 1 with more controllers in the lineup");
+        Require(MousePointerChannel({"gamepad1", "keyboard", "", ""}) == -1 && MousePointerChannel({"keyboard", "", "", ""}) == -1 &&
+                    MousePointerChannel({"", "", "", ""}) == -1,
+                "The mouse is keyboard & mouse's while they play, and nobody's without players");
         std::puts("Launcher player lineup passed (missing remotes and gamepads wait, gamepad order, close-up, "
-                  "stand-in, notes, short notes, in-game choices, keyboard alone).");
+                  "stand-in, notes, short notes, in-game choices, keyboard alone, the mouse beside player 1).");
         return 0;
     }
     catch (const std::exception& error)

@@ -231,7 +231,7 @@ struct Settings
     // controls.speaker_volume: Wii Remote speaker volume (0-100 %, 70 = the
     // Wii's default); 0 sends no sound to the Remotes.
     int speaker_volume = 70;
-    // The mouse also points for player 1 on a Wii Remote or gamepad playing alone.
+    // The mouse also points for player 1 on a Wii Remote or gamepad.
     bool mouse_pointer = true;
     // controls.bluetooth_search (continuous scanning): on Windows a game
     // while a player's Remote is missing connects Wii Remotes over Bluetooth

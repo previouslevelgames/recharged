@@ -71,6 +71,16 @@ inline std::array<std::string, 4> ChoosePlayer(std::array<std::string, 4> lineup
     return players;
 }
 
+// controls.mouse_pointer: the WPAD channel of the player the mouse also points
+// for, `players` being each channel's device ("" or "off": nobody). Player 1
+// on a Wii Remote or gamepad, however many others play (issue #235); -1 while
+// keyboard & mouse play: the mouse is theirs.
+inline int MousePointerChannel(const std::array<std::string, 4>& players) {
+    for (const auto& device : players)
+        if (device == "keyboard") return -1;
+    return players[0].empty() || players[0] == "off" ? -1 : 0;
+}
+
 // connected(device): whether that controller is connected (keyboard & mouse
 // always are). Used when the players change while the game runs.
 template <typename Connected>

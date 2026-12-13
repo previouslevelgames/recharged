@@ -103,7 +103,7 @@ void ShutdownDesktopWpad();
 // The WPAD channel (player - 1) the keyboard & mouse remote plays on, or -1.
 int DesktopKeyboardWpadChannel();
 // Whether the mouse points in the game: for the keyboard & mouse player, or
-// (controls.mouse_pointer) for a controller playing alone as player 1.
+// (controls.mouse_pointer) for player 1's controller.
 bool DesktopMousePoints();
 // controls.rumble_strength changed while the game runs (owner thread): the
 // gamepads' next rumble runs at `percent`.

@@ -70,8 +70,9 @@ come from the reconstructed source, unchanged.
   battery level, with the sensor bar above or below the screen and the Wii's
   sensitivity and speaker volume settings
   ([#60](https://github.com/previouslevelgames/recharged/issues/60)).
-- **Mouse beside a controller**: a single player on a Wii Remote or gamepad
-  can also point and press A/B with the mouse.
+- **Mouse beside a controller**: player 1 on a Wii Remote or gamepad can
+  also point and press A/B with the mouse, unless somebody plays with
+  keyboard & mouse.
 - **Controllers join while the game runs**, as on a Wii: one switched on
   later takes its player or the next free one (player 1 while keyboard &
   mouse play alone, so a Steam Deck needs no setup), and **SETTINGS →

@@ -45,7 +45,8 @@ struct NativePlayers {
     // lowest free player, as on a Wii.
     bool free_join = false;
     // controls.mouse_pointer: the mouse also points for player 1 when that
-    // player is a Wii Remote or gamepad and plays alone.
+    // player is a Wii Remote or gamepad and keyboard & mouse do not play
+    // (start_players.h, MousePointerChannel).
     bool mouse_with_controller = false;
 };
 void InitializeNativeHardwareInput(SDL_Window* window, WpadSDLSettings settings,
@@ -87,8 +88,8 @@ bool SetNativeKeys(const KeyBindings& keys);
 // The gamepads' profiles become `profiles` (the game's GAMEPAD pages), at once.
 bool SetNativeGamepadProfiles(const std::array<GamepadProfile, 4>& profiles);
 // controls.mouse_pointer changed (the game's CONTROLS page): the mouse also
-// points for a single player on a controller at once, or stops. False before
-// the input started, off its thread, or without a lineup (a watcher).
+// points for player 1's controller at once, or stops. False before the input
+// started, off its thread, or without a lineup.
 bool SetNativeMousePointer(bool on);
 // Whether a match is played now (not the title screen's demo; owner thread).
 // When player 1's controller leaves, keyboard & mouse that play as another

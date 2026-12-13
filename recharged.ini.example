@@ -126,8 +126,9 @@ player1 = keyboard
 player2 = off
 player3 = off
 player4 = off
-# When player 1 is a Wii Remote or gamepad and plays alone, the mouse also
-# points for it (left click A, right click B); the controller keeps working.
+# When player 1 is a Wii Remote or gamepad and nobody plays with the keyboard,
+# the mouse also points for player 1 (left click A, right click B); the
+# controller keeps working.
 mouse_pointer = true
 # Windows, continuous scanning: connect a Wii Remote over Bluetooth when you
 # press 1+2 on it, while the game's Bluetooth page is open and during a game

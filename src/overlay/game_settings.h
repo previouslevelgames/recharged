@@ -53,7 +53,7 @@ struct GameSettingsModel
     // The controllers.
     bool rumble = true;
     int rumble_strength = 100;  // gamepads, 0-100 %
-    bool mouse_pointer = true;  // the mouse points while controllers play
+    bool mouse_pointer = true;  // the mouse also points for player 1's controller
     bool show_hud = true;       // a match starts with its HUD shown
     bool sensor_bar_top = false; // the sensor bar above the screen (from the next start)
     int ir_sensitivity = 3;     // the Wii Remotes' pointer, 1-5 (from the next start)
