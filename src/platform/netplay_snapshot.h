@@ -1,8 +1,9 @@
 #pragma once
 
-// The network numbers of the performance overlay, and whether another machine
-// is out of reach. The game module fills it (charged_netplay_snapshot); the
-// host reads it after a game frame, on the thread that runs the game's tasks.
+// The network numbers of the performance overlay, whether another machine is
+// out of reach, and the question before an online match. The game module fills
+// it (charged_netplay_snapshot); the host reads it after a game frame, on the
+// thread that runs the game's tasks.
 struct ChargedNetplaySnapshot
 {
     // Connected to another machine (LAN or online, lobby or match): 1; 0
@@ -21,6 +22,11 @@ struct ChargedNetplaySnapshot
     int rollback;
     int input_delay_ms;  // this machine's input delay
     int predicted_steps; // the most steps predicted at once since the last read
+    // Both players accept a match before it starts (issue #249), both counted
+    // since the game's start: how often this player was asked to, and how
+    // often their search went on because the other one didn't answer in time.
+    unsigned questions;
+    unsigned searches_on;
 };
 
 #ifdef __cplusplus

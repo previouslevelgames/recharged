@@ -377,6 +377,12 @@ it: four stars and a green number under 80 ms, three and yellow under 150 ms,
 two and orange under 250 ms, one and red above
 ([#226](https://github.com/previouslevelgames/recharged/issues/226)).
 
+The match starts only once both players have chosen **ACCEPT** there. A player
+who doesn't answer within 30 seconds leaves the RANKED search, and the other
+one's search goes on by itself. A sound tells you that an opponent is found,
+and the taskbar does while the game is in the background
+([#249](https://github.com/previouslevelgames/recharged/issues/249)).
+
 ## Discord status
 
 While the Discord app runs on the same computer, your Discord profile shows the

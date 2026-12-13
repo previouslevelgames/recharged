@@ -855,6 +855,7 @@
     "search_not_started": "Die Gegnersuche hat nicht begonnen: {{error}}",
     "set_gone": "Das Set ist nicht mehr offen.",
     "off_to_ranked": "Auf zum PUNKTSPIEL",
+    "ranked_not_accepted": "Dein Gegner hat nicht rechtzeitig angenommen: Die Suche geht weiter",
     "ranked_waits": "PUNKTSPIEL wartet: Geh zurück ins Hauptmenü oder ins Online-Menü, und das Spiel bringt dich hin",
     "wider_view": "Breitere Sicht: mehr vom Stadion in Spielen",
     "stretched": "Bild gestreckt, um das Fenster zu füllen",

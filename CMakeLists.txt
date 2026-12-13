@@ -551,6 +551,20 @@ if(BUILD_TESTING)
     target_include_directories(connection_ping_tests PRIVATE src)
     target_compile_features(connection_ping_tests PRIVATE cxx_std_17)
     add_test(NAME connection_ping COMMAND connection_ping_tests)
+    # A match needs both players' ACCEPT: its texts, its counters and the
+    # answer's message (issue #249; the SDK's types are Aurora's and the decomp's).
+    if(MSCHARGED_AURORA_PREPARED)
+        add_executable(connection_answer_tests tests/connection_answer.cpp src/platform/connection_answer.cpp
+            "${MSCHARGED_PREPARED}/src/Game/NetworkDraftMessages.cpp"
+            "${MSCHARGED_PREPARED}/src/Game/NetworkMessageSerializer.cpp")
+        add_dependencies(connection_answer_tests verify_prepared)
+        target_include_directories(connection_answer_tests PRIVATE src "${MSCHARGED_PREPARED}/include"
+            "${MSCHARGED_AURORA_PREPARED}/include" "${MSCHARGED_PREPARED}/libs/RVL_SDK/include")
+        target_compile_definitions(connection_answer_tests PRIVATE
+            MSCHARGED_NATIVE=1 MSCHARGED_GAME_MODULE=1 MSCHARGED_TWEAKS=1)
+        target_compile_features(connection_answer_tests PRIVATE cxx_std_17)
+        add_test(NAME connection_answer COMMAND connection_answer_tests)
+    endif()
     # A set's game waits out DWC's friend list sync after its login, at any frame rate.
     add_executable(login_sync_wait_tests tests/login_sync_wait.cpp)
     target_include_directories(login_sync_wait_tests PRIVATE src)

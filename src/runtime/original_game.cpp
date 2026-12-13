@@ -2907,6 +2907,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         };
         bool netplaySession=false;
         int netplaySilence=0; // how long the other machine is out of reach, in ms, or 0
+        unsigned questions=0, searchesOn=0; // as the snapshot last counted them
         auto observeNetplay = [&] {
             if((!hostOverlay && !framePacing) || !netplaySnapshot)return;
             const auto now=std::chrono::steady_clock::now();
@@ -2915,6 +2916,19 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             ChargedNetplaySnapshot snapshot{};
             if(!netplaySnapshot(&snapshot,sizeof snapshot))return;
             netplaySession=snapshot.network!=0;
+            // An opponent is found, and the match needs this player's ACCEPT
+            // (issue #249): who looks elsewhere hears it, and Recharged's
+            // menus make room for the game's question.
+            if(snapshot.questions!=questions) {
+                questions=snapshot.questions;
+                if(closeMenus) closeMenus();
+                alert();
+            }
+            if(snapshot.searches_on!=searchesOn) {
+                searchesOn=snapshot.searches_on;
+                if(hostOverlay) hostOverlay->ShowMessage(texts::T("menus.messages.ranked_not_accepted"),now,
+                    std::chrono::seconds(8));
+            }
             if(framePacing && framePacing->SetRollbackCap(snapshot.rollback!=0)) {
                 const auto line="Frame rate: "+framePacing->Description();
                 mscharged::platform::SessionLogLine(line);
