@@ -17,6 +17,13 @@ constexpr std::uint8_t kData = 0x10;       // u16 size; its bytes
 constexpr std::uint8_t kRecords = 0x20;    // per player: 3-byte mask of the 17 bytes changed, those bytes
 constexpr std::uint8_t kKnownFlags = 0x3F;
 constexpr std::uint8_t kLeftUnknown = 0xFF;
+// The setup's `online` byte, which every version reads as "not 0". A live
+// stream's start has Setup::left in its upper bits instead of in a byte at the
+// setup's end: its size never changes (StreamWriter::StartBytes).
+constexpr std::uint8_t kOnline = 0x01;
+constexpr std::uint8_t kOnlineLeftKnown = 0x02;
+constexpr int kOnlineLeftShift = 2;
+static_assert(kLeftAll <= 0xFF >> kOnlineLeftShift, "Setup::left fits into the `online` byte");
 constexpr int kRecordBytes = kRecordSize + 1; // the record and its connection state
 
 void Put8(Bytes& out, std::uint8_t value) { out.push_back(value); }
@@ -91,7 +98,8 @@ void PutStats(Bytes& out, const MatchStats& s)
     }
 }
 
-void PutSetup(Bytes& out, const Setup& s)
+// `live`: a live stream's start, whose size stays as 1.2.8's.
+void PutSetup(Bytes& out, const Setup& s, bool live)
 {
     const auto i32 = [&](std::int32_t value) { Put32(out, std::uint32_t(value)); };
     i32(s.stadium);
@@ -127,7 +135,10 @@ void PutSetup(Bytes& out, const Setup& s)
     Put32(out, s.steps);
     for (const auto value : s.score) i32(value);
     // Network matches (later replays): read only when the setup has them.
-    Put8(out, s.online);
+    std::uint8_t online = s.online ? kOnline : 0;
+    if (live && online && s.left >= 0)
+        online |= std::uint8_t(kOnlineLeftKnown | (s.left & kLeftAll) << kOnlineLeftShift);
+    Put8(out, online);
     Put32(out, s.set_tweaks);
     Put32(out, s.sim_profile);
     Put32(out, std::uint32_t(std::uint64_t(s.series)));
@@ -152,8 +163,9 @@ void PutSetup(Bytes& out, const Setup& s)
     // The series' games won when the match began (-1 not known).
     Put8(out, std::uint8_t(s.series_won[0]));
     Put8(out, std::uint8_t(s.series_won[1]));
-    // What the set's games before it left in the match (0xFF not known).
-    Put8(out, s.left < 0 ? kLeftUnknown : std::uint8_t(s.left));
+    // What the set's games before it left in the match (0xFF not known): a file's
+    // only, like all that will come after it.
+    if (!live) Put8(out, s.left < 0 ? kLeftUnknown : std::uint8_t(s.left));
 }
 
 // Reads from a bounded buffer; a read past its end fails and stays failed.
@@ -296,7 +308,9 @@ void GetSetup(Cursor& in, Setup& s)
     for (auto& value : s.score) value = i32();
     // A replay from before network matches stops here: an offline match.
     if (in.failed || in.at == in.size) return;
-    s.online = in.Get8();
+    const std::uint8_t online = in.Get8();
+    s.online = online ? 1 : 0;
+    if (online & kOnlineLeftKnown) s.left = std::int16_t((online >> kOnlineLeftShift) & kLeftAll);
     s.set_tweaks = in.Get32();
     s.sim_profile = in.Get32();
     const std::uint64_t low = in.Get32();
@@ -333,7 +347,8 @@ void GetSetup(Cursor& in, Setup& s)
         won = std::int8_t(in.Get8());
         if (won < -1 || won > 9) won = -1;
     }
-    // A replay from before what the set's games left stops here: not known.
+    // A replay from before what the set's games left stops here: not known,
+    // but for a live stream's start, which said it above.
     if (in.failed || in.at == in.size) return;
     const std::uint8_t left = in.Get8();
     s.left = left == kLeftUnknown ? std::int16_t(-1) : std::int16_t(left & kLeftAll);
@@ -555,7 +570,7 @@ void StreamWriter::StartBytes(Bytes& out, bool live) const
         start.skip_count = 0;
         start.stats.kept = 0;
     }
-    PutSetup(setup, start);
+    PutSetup(setup, start, live);
     Put32(out, kStreamVersion);
     Put32(out, std::uint32_t(setup.size()));
     out.insert(out.end(), setup.begin(), setup.end());
@@ -565,7 +580,7 @@ Bytes StreamWriter::Finish()
 {
     Flush();
     Bytes setup;
-    PutSetup(setup, setup_);
+    PutSetup(setup, setup_, false);
     Bytes out;
     out.reserve(8 + setup.size() + steps_.size());
     Put32(out, kStreamVersion);
