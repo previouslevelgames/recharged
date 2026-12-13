@@ -4458,10 +4458,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             seasonLogo={};
             const std::string file=mscharged::overlay::SeasonLogoFile(
                 std::string_view(key).substr(mscharged::overlay::kSeasonLogo.size()));
-            const auto path=std::filesystem::path("ranks")/file;
-            std::error_code error;
-            if(!file.empty() && std::filesystem::exists(executableDirectory/"assets"/path,error))
-                seasonLogo=assetTexture(path,"season logo");
+            if(!file.empty()) seasonLogo=assetTexture(std::filesystem::path("seasons")/file,"season logo");
             return seasonLogo;
         };
         auto overlayImage=[&](const std::string& key)->ImTextureID {

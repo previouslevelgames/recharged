@@ -21,13 +21,13 @@ std::string Lower(std::string_view text)
 
 std::string SeasonLogoFile(std::string_view season)
 {
-    // The name is the server's: letters and digits only, so never a path.
-    std::string file;
-    for (const char c : Lower(season))
-        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) file += c;
-        else if (!file.empty() && file.back() != '-') file += '-';
-    while (!file.empty() && file.back() == '-') file.pop_back();
-    return file.empty() ? file : file + ".png";
+    // One of the name's words: only these are ever a file's name.
+    const std::string name = Lower(season);
+    const auto letter = [&](std::size_t at) { return at < name.size() && std::isalpha(static_cast<unsigned char>(name[at])); };
+    for (const std::string_view known : {"rise", "burst", "dusk", "chill"})
+        for (std::size_t at = name.find(known); at != std::string::npos; at = name.find(known, at + 1))
+            if ((at == 0 || !letter(at - 1)) && !letter(at + known.size())) return std::string(known) + ".png";
+    return {};
 }
 
 int RankCell(std::string_view rank, std::string_view tier)

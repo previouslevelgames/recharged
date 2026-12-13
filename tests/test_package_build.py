@@ -50,8 +50,10 @@ class PackageFixture(unittest.TestCase):
         self.write(self.source, "assets/gameplay/README.md", b"texture coordinates only")
         for flags in ("flags.png", "flags_large.png", "README.md", "LICENSE-flag-icons"):
             self.write(self.source, f"assets/flags/{flags}", b"flags")
-        for ranks in ("ranks.png", "chill-season-2026.png", "README.md"):
+        for ranks in ("ranks.png", "README.md"):
             self.write(self.source, f"assets/ranks/{ranks}", b"ranks")
+        for seasons in ("rise.png", "burst.png", "dusk.png", "chill.png", "README.md"):
+            self.write(self.source, f"assets/seasons/{seasons}", b"seasons")
         self.write(self.source, "assets/lang/README.md", b"texts")
         self.write(self.source, "assets/lang/en/menus.json", b"{}")
         for public in PACKAGER.PUBLIC_FILES:
@@ -216,7 +218,7 @@ class PackageBuildTests(PackageFixture):
             self.assertIn("assets/gameplay/README.md", manifest["files"])
             self.assertIn("assets/flags/flags.png", manifest["files"])
             self.assertIn("assets/ranks/ranks.png", manifest["files"])
-            self.assertIn("assets/ranks/chill-season-2026.png", manifest["files"])
+            self.assertIn("assets/seasons/chill.png", manifest["files"])
             self.assertIn("assets/lang/en/menus.json", manifest["files"])
             self.assertFalse(any("MUST NOT BE PACKAGED" in archive.extractfile(member).read().decode(errors="ignore")
                                  for member in members if member.isfile()))
