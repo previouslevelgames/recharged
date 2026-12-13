@@ -1158,17 +1158,20 @@ const overlay::OnlinePanelPreset* ChosenPreset(const overlay::OnlinePanelModel& 
 // (LEGACY), is gone: these pages stand in for it, issue #219.)
 // The season of mariostrikers.gg's ladder and when it ends, in a button's
 // place: kept free until the ladder came; nothing between two seasons.
-void DrawSeasonLine(const overlay::RankedModel& ranked, List& list)
+void DrawSeasonLine(const PageModel& model, List& list)
 {
+    const overlay::RankedModel& ranked = model.overlay.ranked;
     if (ranked.signed_out || ranked.missing) return;
     if (!ranked.boards)
     {
-        list.SeasonLine({}, "", {});
+        list.SeasonLine({}, {}, "", {});
         return;
     }
     if (!ranked.season_left || !ranked.boards->mariostrikers) return;
     const std::int64_t minutes = *ranked.season_left / 60;
-    list.SeasonLine(Upper(ranked.boards->mariostrikers->season.c_str()), T("menus.online.season_ends"),
+    const std::string& season = ranked.boards->mariostrikers->season;
+    const ImTextureID logo = model.image ? (*model.image)(std::string(overlay::kSeasonLogo) + season) : ImTextureID(0);
+    list.SeasonLine(Upper(season.c_str()), logo, T("menus.online.season_ends"),
                     {{std::to_string(minutes / (24 * 60)), T("menus.online.days")},
                      {std::to_string(minutes / 60 % 24), T("menus.online.hours")},
                      {std::to_string(minutes % 60), T("menus.online.minutes")}});
@@ -1186,7 +1189,7 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
         && (online.set.stage != Stage::Ended || online.set.trophy_room);
     if (online.signed_out) DrawNoProfile(list);
     else if (set) DrawSet(model, state, list, actions);
-    else DrawSeasonLine(model.overlay.ranked, list);
+    else DrawSeasonLine(model, list);
     // QUICK PLAY leads to the friend requests: its plate says how many wait.
     const std::string requests = FriendRequestsText(model);
     if (list.Plate(T("menus.online.play"), nullptr, true, requests.empty() ? nullptr : requests.c_str()))
