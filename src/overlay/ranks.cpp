@@ -19,6 +19,17 @@ std::string Lower(std::string_view text)
 }
 } // namespace
 
+std::string SeasonLogoFile(std::string_view season)
+{
+    // One of the name's words: only these are ever a file's name.
+    const std::string name = Lower(season);
+    const auto letter = [&](std::size_t at) { return at < name.size() && std::isalpha(static_cast<unsigned char>(name[at])); };
+    for (const std::string_view known : {"rise", "burst", "dusk", "chill"})
+        for (std::size_t at = name.find(known); at != std::string::npos; at = name.find(known, at + 1))
+            if ((at == 0 || !letter(at - 1)) && !letter(at + known.size())) return std::string(known) + ".png";
+    return {};
+}
+
 int RankCell(std::string_view rank, std::string_view tier)
 {
     const std::string name = Lower(rank);

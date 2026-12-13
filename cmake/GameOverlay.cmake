@@ -17,7 +17,7 @@ endif()
 
 # The launcher's palette and widgets (pure ImGui), and the fallback fonts the game's menus share.
 add_library(charged_ui_kit STATIC src/launcher/ui_kit.cpp src/launcher/fallback_fonts.cpp
-    src/launcher/discord_symbol.cpp)
+    src/launcher/discord_symbol.cpp src/launcher/smooth_shape.cpp src/ui/draw_raster.cpp)
 target_include_directories(charged_ui_kit PUBLIC src)
 target_compile_features(charged_ui_kit PUBLIC cxx_std_17)
 target_link_libraries(charged_ui_kit PUBLIC charged_launcher_ui charged_name_glyphs charged_text_glow charged_texts)
@@ -37,6 +37,11 @@ if(BUILD_TESTING)
     target_include_directories(discord_symbol_tests PRIVATE src)
     target_compile_features(discord_symbol_tests PRIVATE cxx_std_17)
     add_test(NAME discord_symbol COMMAND discord_symbol_tests)
+    # The outlined shapes of the launcher's icons and labels.
+    add_executable(smooth_shape_tests tests/smooth_shape.cpp src/launcher/smooth_shape.cpp)
+    target_include_directories(smooth_shape_tests PRIVATE src)
+    target_compile_features(smooth_shape_tests PRIVATE cxx_std_17)
+    add_test(NAME smooth_shape COMMAND smooth_shape_tests)
 endif()
 
 # Players' pictures (their avatars): downloaded (charged_http) and decoded
@@ -60,7 +65,7 @@ target_link_libraries(charged_overlay PUBLIC charged_overlay_model charged_overl
 # SOUND, the Recharged menu), drawn with ImGui in the game; the pages' models
 # are the overlay's.
 add_library(charged_recharged_ui STATIC src/ui/rui_kit.cpp src/ui/rui_pages.cpp src/ui/rui_bracket.cpp
-    src/ui/draft_card.cpp src/ui/draw_raster.cpp)
+    src/ui/draft_card.cpp)
 if(BUILD_TESTING)
     add_executable(rui_bracket_tests tests/rui_bracket.cpp src/ui/rui_bracket.cpp)
     target_include_directories(rui_bracket_tests PRIVATE src)

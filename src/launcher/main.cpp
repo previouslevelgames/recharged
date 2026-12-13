@@ -1035,7 +1035,7 @@ public:
         window_ui_ready_ = true;
         Require(ImGui_ImplSDLRenderer3_Init(renderer_), "Cannot initialize UI renderer");
         renderer_ui_ready_ = true;
-        // Pictures the UI kit draws itself (Discord's logo) become this renderer's textures.
+        // Pictures the UI kit draws itself (icons, labels' edges) become this renderer's textures.
         SetTextureMaker(
             [](void* context, int width, int height, const unsigned char* rgba) -> ImTextureID
             {
@@ -1047,7 +1047,10 @@ public:
                 SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
                 return static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture));
             },
-            renderer_);
+            renderer_,
+            [](void*, ImTextureID texture) {
+                SDL_DestroyTexture(reinterpret_cast<SDL_Texture*>(static_cast<std::uintptr_t>(texture)));
+            });
         // The titles' glows (mariostrikers.gg's blur), a texture each.
         title_glows_ = std::make_unique<ui::TextGlows>([this](int width, int height, const void* rgba) {
             SDL_Texture* texture =
@@ -2219,15 +2222,8 @@ private:
         auto* draw = ImGui::GetWindowDrawList();
         const float middle = y + height * 0.5f;
         LeaningBox(draw, pos, max, Col(Mix(color::bar, color::raised, 0.7f * hover)), 4.0f);
-        // The sidebar's diamond: green while anybody is online.
-        const auto diamond = [&](float half, ImU32 color) {
-            const ImVec2 at{pos.x + lean + Dp(14), middle};
-            const ImVec2 points[] = {{at.x, at.y - half}, {at.x + half, at.y}, {at.x, at.y + half},
-                                     {at.x - half, at.y}};
-            draw->AddConvexPolyFilled(points, 4, color);
-        };
-        diamond(Dp(8), Col(color::ink));
-        diamond(Dp(5.6f), Col(online_count_->online > 0 ? color::success : color::muted));
+        // Green while anybody is online.
+        DrawStatus(draw, {pos.x + lean + Dp(14), middle}, online_count_->online > 0 ? color::success : color::muted);
         DrawLabel(draw, fonts.body, {pos.x + lean + Dp(30), middle - label.y * 0.5f}, Col(color::text), text.c_str());
         if (hovered) ImGui::SetTooltip("%s", PlayersOnlineTooltip(*online_count_).c_str());
     }
@@ -4384,13 +4380,13 @@ private:
             {
                 const NavGroupInfo& info = kNavGroups[group];
                 if (i != info.first) continue;
-                // Online: a diamond for the sign-in (green signed in, amber on its
-                // way, red not). Its pages show signed out too: Match rules,
+                // Online: its button's end tells the sign-in (green signed in, white
+                // on its way, red not). Its pages show signed out too: Match rules,
                 // Sidekicks and the Miis need no sign-in.
                 using State = CompetitiveService::State;
                 const auto online = competitive_status_.state;
                 const ImVec4 dot = online == State::SignedIn ? color::success
-                    : online == State::SigningIn || online == State::Connecting ? color::warning
+                    : online == State::SigningIn || online == State::Connecting ? color::text
                     : color::danger;
                 const bool is_online = group == NavGroupOf(PageOnlineSettings);
                 // Without a usable game image Online is greyed out, its pages folded.
@@ -7857,7 +7853,7 @@ private:
             ImGui::Dummy({width, Dp(6)});
         }
 
-        // A row's value: its state's diamond, then the text.
+        // A row's value: its state's mark, then the text.
         const auto value = [&](const std::string& text, const ImVec4& tint, const ImVec4* dot) {
             const ImVec2 start = ImGui::GetCursorScreenPos();
             const float line = FontSize(fonts.label);
@@ -8020,15 +8016,24 @@ private:
                   Col(color::text), status.player.name.c_str());
         ImGui::Dummy({TextSize(fonts.label, status.player.name.c_str()).x, line});
         if (!status.info.Profiles()) return;
-        ImGui::SameLine(0, 0);
-        ImGui::SetCursorScreenPos({at.x + profile_actions_, at.y + (line - Dp(32)) * 0.5f});
         const char* rename = texts::T("match_setup.profile_page.rows.rename");
+        PlaceAction(at, line, profile_actions_, ButtonWidth(rename, Icon::Paint, Dp(32)));
         if (SecondaryButton("profile_rename", rename, MinSize{{0.0f, Dp(32)}}, !status.busy,
                             Icon::Paint))
         {
             profile_renaming_ = true;
             rename_text_ = status.player.name;
         }
+    }
+
+    // Puts the cursor for a row's action, `width` wide and 32 dp tall: `x` after
+    // the start of its value (drawn last, at `at`, `line` high), or under the
+    // value where the row is too narrow for that.
+    static void PlaceAction(ImVec2 at, float line, float x, float width)
+    {
+        if (x + width > ImGui::GetContentRegionAvail().x) return;
+        ImGui::SameLine(0, 0);
+        ImGui::SetCursorScreenPos({at.x + x, at.y + (line - Dp(32)) * 0.5f});
     }
 
     // The row of the profile's face: its Mii (the one chosen with the profile,
@@ -8061,9 +8066,8 @@ private:
         // here yet). The name is the profile's: Rename changes it.
         if (own && (own->here || !chosen_kind) && own->record.size() == platform::mii::kMiiRecordBytes)
         {
-            ImGui::SameLine(0, 0);
-            ImGui::SetCursorScreenPos({at.x + profile_actions_, at.y + (line - Dp(32)) * 0.5f});
             const char* edit = texts::T("match_setup.wizard.edit_face");
+            PlaceAction(at, line, profile_actions_, ButtonWidth(edit, Icon::Paint, Dp(32)));
             if (SecondaryButton("own_mii_edit", edit, MinSize{{0.0f, Dp(32)}}, true, Icon::Paint))
                 OpenMiiEditor(false, own->record, !own->here, true);
         }
@@ -8122,11 +8126,9 @@ private:
         ImGui::Dummy({Dp(23) + TextSize(fonts.label, as.c_str()).x, line});
         if (status.info.Profiles())
         {
-            ImGui::SameLine(0, 0);
-            ImGui::SetCursorScreenPos({at.x + std::max(profile_actions_, Dp(23) + TextSize(fonts.label, as.c_str()).x
-                                                                            + Dp(18)),
-                                       at.y + (line - Dp(32)) * 0.5f});
             const char* off = texts::T("match_setup.profile_page.rows.disconnect");
+            PlaceAction(at, line, std::max(profile_actions_, Dp(23) + TextSize(fonts.label, as.c_str()).x + Dp(18)),
+                        ButtonWidth(off, Icon::Close, Dp(32)));
             if (GhostButton("discord_disconnect", off, MinSize{{0.0f, Dp(32)}}, !status.busy,
                             Icon::Close))
                 disconnect_prompt_ = true;
@@ -8808,7 +8810,7 @@ private:
 
     // The twelve captains, each with the sidekicks that start with them: the
     // game's icons from the game image (the captain's head when the card has
-    // room for it), initials without one. A diamond marks a lineup that is not
+    // room for it), initials without one. A mark tells a lineup that is not
     // the game's own.
     void CaptainGrid(const mscharged::platform::SidekickLineups& lineups)
     {
@@ -10269,21 +10271,11 @@ private:
                                 Col(color::border, 0.6f));
         }
         const float middle = cell.y + height * 0.5f;
-        // A diamond: filled for the chosen image, empty for others it could be.
-        {
-            const ImVec2 center{cell.x + Dp(15), middle};
-            if (row.chosen) DrawStatus(draw, center, row.missing ? color::warning : color::accent);
-            else
-            {
-                const float half = Dp(6.5f);
-                const ImVec2 diamond[] = {{center.x, center.y - half}, {center.x + half, center.y},
-                                          {center.x, center.y + half}, {center.x - half, center.y}};
-                draw->AddPolyline(diamond, 4,
-                                  Col(playable ? Mix(color::muted, color::text, hover) : color::dim,
-                                      playable ? 1.0f : 0.35f),
-                                  ImDrawFlags_Closed, Dp(1.4f));
-            }
-        }
+        // Filled for the chosen image, empty for others it could be.
+        ImVec4 mark = row.missing ? color::warning : color::accent;
+        if (!row.chosen) mark = playable ? Mix(color::muted, color::text, hover) : color::dim;
+        if (!row.chosen && !playable) mark.w = 0.35f;
+        DrawStatus(draw, {cell.x + Dp(15), middle}, mark, row.chosen);
 
         // Game: banner, title, file name and the note.
         ImGui::TableSetColumnIndex(ColumnGame);

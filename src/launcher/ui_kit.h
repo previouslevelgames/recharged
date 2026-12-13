@@ -115,8 +115,9 @@ void LeaningBox(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 color, float sha
 // A straight box whose top right corner is cut off (a card's).
 void FillCut(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 color, float cut);
 
-// A small diamond that tells a state (who is online, what is connected).
-void DrawStatus(ImDrawList* draw, ImVec2 center, const ImVec4& color);
+// A small leaning bar that tells a state in its colour (what is connected, on
+// the air, chosen): 9 x 12 dp. Not `filled`, its outline alone.
+void DrawStatus(ImDrawList* draw, ImVec2 center, const ImVec4& color, bool filled = true);
 // An icon on its leaning tile (a card's, a dialog's), `size` around `center`.
 void DrawIconTile(ImDrawList* draw, ImVec2 center, ImVec2 size, Icon icon, float icon_size, const ImVec4& fill,
                   float alpha = 1.0f);
@@ -168,8 +169,8 @@ struct NavPage
 // A group of pages in the sidebar: its button and, while one of them is
 // shown (`open`), their rows under it. Returns 0 for a click on the button, 1
 // and up for one on a page, -1 for none. Without pages the button stands
-// alone (no chevron); `status`, when given, is a diamond in that colour after
-// the label. `rows`, when given (1 + pages entries), receives the group's
+// alone (no chevron); `status`, when given, is the colour of the button's right
+// end. `rows`, when given (1 + pages entries), receives the group's
 // button, then each page's row (none for pages not drawn while folded).
 int NavGroup(const char* label, Icon icon, bool open, const std::vector<NavPage>& pages, float width, float height,
              const ImVec4* status = nullptr, NavTarget* rows = nullptr);
@@ -242,12 +243,15 @@ void DrawChevronDown(ImDrawList* draw, ImVec2 center, float size, ImU32 color);
 // (sizes snap to a few steps, each drawn pixel for pixel) with the texture
 // maker below; nothing without one.
 void DrawDiscordMark(ImDrawList* draw, ImVec2 center, float width, ImU32 color);
-// How the kit makes the textures of its own pictures (Discord's logo): from
-// `rgba`, `width` x `height` pixels in rows top to bottom; 0 for none. The
-// launcher sets its renderer's, the game's overlay Aurora's. Setting one (or
-// none) forgets the textures the one before made (their owner frees them).
+// How the kit makes the textures of its own pictures (Discord's logo, icons and
+// labels' edges): from `rgba`, `width` x `height` pixels in rows top to bottom;
+// 0 for none. The launcher sets its renderer's, the game's overlay Aurora's,
+// which cannot free one again: without a `freer` icons are drawn as plain
+// shapes and nothing has an edge. Setting one (or none) forgets the textures
+// the one before made (their owner frees them).
 using TextureMaker = ImTextureID (*)(void* context, int width, int height, const unsigned char* rgba);
-void SetTextureMaker(TextureMaker maker, void* context);
+using TextureFreer = void (*)(void* context, ImTextureID texture);
+void SetTextureMaker(TextureMaker maker, void* context, TextureFreer freer = nullptr);
 // A button in Discord's colour with its logo, for a link to a Discord server.
 // `hero`: the big call to action.
 bool DiscordButton(const char* id, const char* label, ImVec2 size, bool hero = false);

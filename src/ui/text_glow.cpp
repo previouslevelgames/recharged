@@ -58,6 +58,35 @@ float Width(ImFont* font, float pixels, const std::string& lines)
 }
 } // namespace
 
+bool CoverLetters(const ImDrawList& letters, const ImFontAtlas& atlas, int x, int y, int width, int height,
+                  std::vector<float>& plane)
+{
+    if (atlas.TexWidth <= 0 || atlas.TexHeight <= 0 || (!atlas.TexPixelsAlpha8 && !atlas.TexPixelsRGBA32)) return false;
+    const ImVector<ImDrawVert>& vertices = letters.VtxBuffer;
+    for (int quad = 0; quad + 3 < vertices.Size; quad += 4)
+    {
+        const ImDrawVert &first = vertices[quad], &last = vertices[quad + 2], &below = vertices[quad + 3];
+        const float across = last.pos.x - below.pos.x, down = last.pos.y - first.pos.y;
+        if (across <= 0.0f || down <= 0.0f) continue;
+        for (int py = std::max(y, int(std::floor(first.pos.y))); py < std::min(y + height, int(std::ceil(last.pos.y))); ++py)
+        {
+            const float part = (float(py) + 0.5f - first.pos.y) / down;
+            if (part < 0.0f || part > 1.0f) continue;
+            const float left = first.pos.x + (below.pos.x - first.pos.x) * part, right = left + across;
+            const float v = first.uv.y + part * (last.uv.y - first.uv.y);
+            for (int px = std::max(x, int(std::floor(left))); px < std::min(x + width, int(std::ceil(right))); ++px)
+            {
+                const float cx = float(px) + 0.5f;
+                if (cx < left || cx > right) continue;
+                const float u = first.uv.x + (cx - left) / across * (last.uv.x - first.uv.x);
+                float& covered = plane[std::size_t(py - y) * std::size_t(width) + std::size_t(px - x)];
+                covered += Sample(atlas, u, v) * (1.0f - covered);
+            }
+        }
+    }
+    return true;
+}
+
 bool MakeGlowMask(ImFont* font, float pixels, float wrap, const char* text, GlowMask& mask)
 {
     mask = {};
@@ -90,26 +119,8 @@ bool MakeGlowMask(ImFont* font, float pixels, float wrap, const char* text, Glow
     mask.width = int(std::ceil(right)) - int(std::floor(left)) + 2 * room;
     mask.height = int(std::ceil(bottom)) - int(std::floor(top)) + 2 * room;
 
-    // Each letter's coverage at the mask's pixel centres, one over another.
     std::vector<float> plane(std::size_t(mask.width) * std::size_t(mask.height), 0.0f);
-    for (int quad = 0; quad + 3 < vertices.Size; quad += 4)
-    {
-        const ImDrawVert& first = vertices[quad];
-        const ImDrawVert& last = vertices[quad + 2];
-        const float width = last.pos.x - first.pos.x, height = last.pos.y - first.pos.y;
-        if (width <= 0.0f || height <= 0.0f) continue;
-        for (int py = int(std::floor(first.pos.y)); py < int(std::ceil(last.pos.y)); ++py)
-            for (int px = int(std::floor(first.pos.x)); px < int(std::ceil(last.pos.x)); ++px)
-            {
-                const float cx = float(px) + 0.5f, cy = float(py) + 0.5f;
-                if (cx < first.pos.x || cx > last.pos.x || cy < first.pos.y || cy > last.pos.y) continue;
-                const float u = first.uv.x + (cx - first.pos.x) / width * (last.uv.x - first.uv.x);
-                const float v = first.uv.y + (cy - first.pos.y) / height * (last.uv.y - first.uv.y);
-                float& covered = plane[std::size_t((py - mask.y) * mask.width + px - mask.x)];
-                covered += Sample(*atlas, u, v) * (1.0f - covered);
-            }
-    }
-
+    CoverLetters(letters, *atlas, mask.x, mask.y, mask.width, mask.height, plane);
     GaussianBlur(plane, mask.width, mask.height, sigma);
     mask.alpha.resize(plane.size());
     for (std::size_t n = 0; n < plane.size(); ++n)
