@@ -368,6 +368,9 @@ When a player's connection drops for a moment, the match waits for it and goes
 on: a message counts down the 20 seconds it has, and only then the match ends
 ([#245](https://github.com/previouslevelgames/recharged/issues/245)).
 
+A match also goes on while the online server restarts, for an update for example:
+the game signs in again by itself, and the result counts as usual.
+
 Before an online match, the game's CONNECTION QUALITY screen shows the
 round trip in ms beside its stars, and the stars rate it by how rollback plays
 it: four stars and a green number under 80 ms, three and yellow under 150 ms,
