@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Make Recharged.app and an unsigned .ipa from an ios-release build, without game data.
 
-The .ipa is signed when it is installed (Sideloadly, AltStore or Xcode with the
-player's Apple ID). Run on the Mac that built it: the icon sizes come from `sips`
+The .ipa is signed when it is installed (SideStore, AltStore, Sideloadly or Xcode,
+with the player's Apple Account). Run on the Mac that built it: the icon sizes come from `sips`
 and the SDK keys from `xcrun` when they exist.
 
 Layout of Recharged.app (SDL_GetBasePath is the app folder itself):

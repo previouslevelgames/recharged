@@ -7,8 +7,8 @@
 // The on-screen touch controls' layout (iOS): where each control sits and how
 // big it is, on a screen of any size. The game places, draws and reads its
 // controls with it (runtime/touch_controls.cpp); the launcher's layout editor
-// (Controls, beside the touch screen player) moves and sizes them and saves
-// the result as controls.touch_layout.
+// (Touch controls, on the Game page) moves and sizes them and saves the result
+// as controls.touch_layout.
 namespace mscharged
 {
 enum TouchItem : std::size_t

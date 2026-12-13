@@ -40,7 +40,7 @@ The files are JSON in i18next's v4 layout, which translation tools read
    look: write them in capitals too.
 6. A key ending in `_ios` is the iPhone and iPad wording of the key without
    it ("Tap" for "Click", "this device" for "this computer"): translate it
-   too, or the English one shows there.
+   too, or your translation of the key without it shows there.
 
 Recharged shows a new folder at its next start. It follows the PC's
 language by default; the launcher's Game page sets another
