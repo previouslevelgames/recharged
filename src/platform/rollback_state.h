@@ -44,6 +44,7 @@
 #include "platform/rollback_snapshot.h"
 #include "platform/tweak_frame_state.h"
 
+#include "platform/netplay_snapshot.h"
 #include "platform/rollback_platform.h"
 
 #include <algorithm>
@@ -539,6 +540,7 @@ void NetplayFrameStart();
 void RecordFinalSteps();
 void NoteLoss(DesyncDossierLossKind kind, unsigned frame, unsigned replayEnd);
 bool OverlayNumbers(int& delay, int& predicted);
+void SnapshotCounts(ChargedNetplaySnapshot& snapshot); // what the network matches cost so far
 NetCounts NetCountsNow();
 
 // rollback_compare.cpp

@@ -1,6 +1,8 @@
 // Two machines with the rollback's time sync (rollback_time_sync.h), each
-// measuring how far ahead it runs through a connection's jitter.
+// measuring how far ahead it runs through a connection's jitter; and the
+// session log's lines about a match (netplay_report.h).
 #include "platform/rollback_time_sync.h"
+#include "runtime/netplay_report.h"
 
 #include <cmath>
 #include <cstdio>
@@ -81,11 +83,52 @@ void TimeSync()
     average = 3;
     Check(mscharged::rollback::KeepTogether(average, 3, -1) == 0, "a frame without time changes nothing");
 }
+
+void Report()
+{
+    using namespace std::chrono_literals;
+    mscharged::runtime::NetplayReport report;
+    const auto t0 = std::chrono::steady_clock::now();
+    ChargedNetplaySnapshot s{};
+    s.rollbacks = 10; // an earlier match's
+    s.waits = 5;
+    s.long_waits = 2;
+    s.last_long_wait_ms = 900;
+    Check(!report.Read(s, t0), "no match, no line");
+    s.rollback = 1;
+    s.round_trip_ms = 40;
+    Check(!report.Read(s, t0 + 1s), "a match begins without a line");
+    report.Frame(t0 + 1s);
+    report.Frame(t0 + 1s + 480ms); // loading
+    s.playing = 1;
+    Check(!report.Read(s, t0 + 1s + 500ms), "play begins without a line");
+    report.Frame(t0 + 1s + 496ms);
+    report.Frame(t0 + 1s + 556ms);
+    s.waits = 8;
+    s.waited_ms = 250;
+    s.long_waits = 3;
+    s.last_long_wait_ms = 214;
+    s.round_trip_ms = 62;
+    const auto wait = report.Read(s, t0 + 2s);
+    Check(wait && *wait == "Network: the match waited 214 ms for the other player (round trip 62 ms)", "a long wait's line");
+    Check(!report.Read(s, t0 + 3s), "each long wait once");
+    s.rollback = s.playing = 0;
+    s.rollbacks = 110;
+    s.rollback_ms = 250;
+    s.slowed_ms = 100;
+    const auto total = report.Read(s, t0 + 61s);
+    Check(total && *total == "Network: a match of 60 s: waited 3 times for the other player, 0.2 s in all (1 of 100 "
+        "ms or more, up to 214 ms); 100 corrections of 2.5 ms; time sync -0.1 s, +0.0 s; round trip up to 62 ms; "
+        "frames of this PC over 40 ms in play: 1, the longest 60 ms", "the match's line");
+    if (total) std::printf("%s\n", total->c_str());
+    Check(!report.Read(s, t0 + 62s), "after the match, no line");
+}
 } // namespace
 
 int main()
 {
     TimeSync();
+    Report();
     std::printf("rollback time sync: %d checks, %d failed\n", sChecks, sFailed);
     return sFailed ? 1 : 0;
 }

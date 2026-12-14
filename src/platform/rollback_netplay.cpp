@@ -794,6 +794,24 @@ bool OverlayNumbers(int& delay, int& predicted)
     return true;
 }
 
+void SnapshotCounts(ChargedNetplaySnapshot& snapshot)
+{
+    std::lock_guard lock(sMutex);
+    if (!sState || !sState->options.netplay) return;
+    const Netplay& n = sState->net;
+    snapshot.playing = snapshot.rollback && sState->active && PredictablePhases(CurrentPhases()) ? 1 : 0;
+    const auto ms = [](std::uint64_t ns) { return static_cast<unsigned>(ns / 1'000'000); };
+    snapshot.waits = static_cast<unsigned>(n.waits.seen);
+    snapshot.waited_ms = ms(n.waits.seenNs);
+    snapshot.long_waits = static_cast<unsigned>(n.waits.longOnes);
+    snapshot.last_long_wait_ms = ms(n.waits.lastLongNs);
+    snapshot.rollbacks = static_cast<unsigned>(sState->stats.rollbacks);
+    snapshot.rollback_ms = ms(sState->stats.rollbackNs);
+    snapshot.slowed_ms = static_cast<unsigned>(n.slowedSeconds * 1000);
+    snapshot.hurried_ms = static_cast<unsigned>(n.hurriedSeconds * 1000);
+    snapshot.desyncs = static_cast<unsigned>(n.desyncs);
+}
+
 NetCounts NetCountsNow()
 {
     const Netplay& n = sState->net;

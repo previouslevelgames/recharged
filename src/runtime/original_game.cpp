@@ -151,6 +151,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "runtime/frame_rate.h"
 #include "runtime/host_frame_pacing.h"
 #include "runtime/frame_timing_log.h"
+#include "runtime/netplay_report.h"
 #if defined(MSCHARGED_HAS_ORIGINAL_GAME_AUDIO_INITIALIZE)
 #include "original_game_audio_hardware.h"
 #endif
@@ -2914,14 +2915,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         bool netplaySession=false;
         int netplaySilence=0; // how long the other machine is out of reach, in ms, or 0
         unsigned questions=0, searchesOn=0; // as the snapshot last counted them
+        mscharged::runtime::NetplayReport netplayReport;
         auto observeNetplay = [&] {
             if((!hostOverlay && !framePacing) || !netplaySnapshot)return;
             const auto now=std::chrono::steady_clock::now();
+            netplayReport.Frame(now);
             if(now-lastNetplay<std::chrono::seconds(1))return;
             lastNetplay=now;
             ChargedNetplaySnapshot snapshot{};
             if(!netplaySnapshot(&snapshot,sizeof snapshot))return;
             netplaySession=snapshot.network!=0;
+            if(const auto line=netplayReport.Read(snapshot,now)) mscharged::platform::SessionLogLine(*line);
             // An opponent is found, and the match needs this player's ACCEPT
             // (issue #249): who looks elsewhere hears it, and Recharged's
             // menus make room for the game's question.
