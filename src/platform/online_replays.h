@@ -71,7 +71,8 @@ public:
         // No progress for this long with data waiting: the stream is given up.
         std::chrono::seconds stall{10};
         std::chrono::seconds retry{5};
-        int attempts = 5;
+        // A server that restarts is back by the last ones.
+        int attempts = 10;
     };
     OnlineReplays(std::string server, std::shared_ptr<OnlineReplayAnswers> answers, ChargedTakeLiveFunction take,
                   Log log, Limits limits, std::shared_ptr<const OnlineLogin> login = {});

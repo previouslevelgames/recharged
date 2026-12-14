@@ -283,8 +283,11 @@ public:
     // live stream sends while the match is played.
     // `live`: no steps counted (a live stream's start comes after its first
     // step; its count and score come only with the replay's file), no skips
-    // (they go beside the stream, as they happen) and no stats (both players
-    // send the same bytes).
+    // (they go beside the stream, as they happen) and no stats. Both players
+    // send the stream and the WFC server puts their bytes together by offset,
+    // whatever versions they run: a live start has the same size in every
+    // version, for good. What a later one adds goes into bits the older ones
+    // do not look at.
     void StartBytes(Bytes& out, bool live = false) const;
     const Bytes& StepBytes() const { return steps_; }
     // The stream (setup, then the steps); the writer is empty again.

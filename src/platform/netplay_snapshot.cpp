@@ -1,11 +1,13 @@
 // The network numbers of the performance overlay (LAT, DLY, RB) and how long
-// the other machines have been silent, read for the host after a game frame.
+// the other machines have been silent, read for the host after a game frame,
+// with the question before an online match (connection_answer.cpp).
 // Read only: the game is unchanged.
 #if !defined(MSCHARGED_NATIVE) || !defined(MSCHARGED_GAME_MODULE)
 #error The netplay snapshot belongs to the isolated original game module
 #endif
 #include "platform/netplay_snapshot.h"
 
+#include "platform/connection_answer.h"
 #include "platform/rollback_state.h"
 
 #include "Game/NetworkDebug.h"
@@ -51,6 +53,8 @@ extern "C" __attribute__((visibility("default"))) bool charged_netplay_snapshot(
         s.input_delay_ms = static_cast<int>(std::lround(delay * g_fFixedUpdateTick * 1000.0f));
         s.predicted_steps = predicted;
     }
+    s.questions = mscharged::connection_answer::Questions();
+    s.searches_on = mscharged::connection_answer::SearchesOn();
     *snapshot = s;
     return true;
 }

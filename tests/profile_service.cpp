@@ -11,6 +11,7 @@
 #include "platform/profile_service.h"
 #include "platform/tournament_feed.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -927,6 +928,7 @@ void FeedDiscordFriends()
     const std::string none = R"({"match":null})";
     const std::vector<Exchange> exchanges{
         {"GET /api/v1/me", 200, me},
+        {"GET /api/v1/leaderboard", 404, R"({"error":"not found"})"},
         {"GET /api/v1/players", 200, lists},
         {"POST /api/v1/players/discord", 200,
          R"({"players":[{"id":9,"name":"Zed","online":false,"discord_id":"900000000000000003"}]})"},
@@ -1007,9 +1009,9 @@ void FeedDiscordFriends()
             for (std::size_t i = from; i < to; ++i) text += (i > from ? ",\"" : "\"") + ids[i] + "\"";
             return text + "]}";
         };
-        CHECK(sent[2].body == body(0, 200) && sent[3].body == body(200, 250));
-        CHECK(sent[2].authorization == "Bearer t0k3n" && sent[2].activity == "game"
-              && sent[2].content_type == "application/json");
+        CHECK(sent[3].body == body(0, 200) && sent[4].body == body(200, 250));
+        CHECK(sent[3].authorization == "Bearer t0k3n" && sent[3].activity == "game"
+              && sent[3].content_type == "application/json");
     }
 }
 
@@ -1029,6 +1031,7 @@ void FeedChallengeRules()
     const std::string none = R"({"match":null})";
     const std::vector<Exchange> exchanges{
         {"GET /api/v1/me", 200, me},
+        {"GET /api/v1/leaderboard", 404, R"({"error":"not found"})"},
         {"GET /api/v1/players", 200, lists},
         {"GET /api/v1/matches/current", 200, none},
         {"GET /api/v1/rules", 200,
@@ -1083,8 +1086,8 @@ void FeedChallengeRules()
     for (const auto& request : sent) CHECK(request.expected);
     if (sent.size() == exchanges.size())
     {
-        CHECK(sent[5].body == R"({"opponent_id":8,"rule_set":5})");
-        CHECK(sent[9].body
+        CHECK(sent[6].body == R"({"opponent_id":8,"rule_set":5})");
+        CHECK(sent[10].body
               == R"({"opponent_id":9,"rules":{"tweaks":[],"skill":"rookie","limit":"time","time":180,"goals":5,)"
                  R"("games":3,"stadium":"random","stadium_cheat":"field_tilt","player_cheat":"none",)"
                  R"x("powerup_cheat":"none"},"name":"Competitive (changed)","discord_friend":true})x");
@@ -1118,6 +1121,7 @@ void FeedFriendRequests()
     const std::string none = R"({"match":null})";
     const std::vector<Exchange> exchanges{
         {"GET /api/v1/me", 200, me},
+        {"GET /api/v1/leaderboard", 404, R"({"error":"not found"})"},
         {"GET /api/v1/players", 200, first},
         {"GET /api/v1/matches/current", 200, none},
         {"GET /api/v1/rules", 200,
@@ -1204,9 +1208,9 @@ void FeedFriendRequests()
     for (const auto& request : sent) CHECK(request.expected);
     if (sent.size() == exchanges.size())
     {
-        CHECK(sent[9].body == R"({"player_id":12})");
-        CHECK(sent[14].body == R"({"player_id":13})");
-        CHECK(sent[18].body == R"({"player_id":99})");
+        CHECK(sent[10].body == R"({"player_id":12})");
+        CHECK(sent[15].body == R"({"player_id":13})");
+        CHECK(sent[19].body == R"({"player_id":99})");
     }
 }
 
@@ -1289,6 +1293,92 @@ private:
     int port_ = 0;
     std::thread thread_;
 };
+
+// Issue #253: PLAY ONLINE's season (its name and logo) comes from the ladder,
+// which came last of all a page asked for. Now the game's first answer has it,
+// before any page opens and while the rest is still on its way; it isn't asked
+// for again until a page wants it and it is old. A ladder that fails costs the
+// first answer nothing, and comes once a page wants it.
+void FeedLeaderboard()
+{
+    if (!HttpUnavailable().empty()) return;
+    using namespace std::chrono_literals;
+    const std::string ladder =
+        R"({"season":{"first_day":"2026-12-01","last_day":"2026-12-31","players":0,"top":[],"you":null},)"
+        R"("daily":{"first_day":"2026-12-13","last_day":"2026-12-13","players":0,"top":[],"you":null},)"
+        R"("mariostrikers":{"season":{"name":"Chill Season 2026","ends_at":"2027-03-01T08:00:00.000Z"},)"
+        R"("players":0,"rows":[]}})";
+    for (const bool failing : {false, true})
+    {
+        std::mutex mutex;
+        std::vector<std::string> lines;
+        std::atomic<bool> hold{!failing}, down{failing};
+        RoutedServer server([&](const std::string& line, const std::string&) -> std::pair<int, std::string> {
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                lines.push_back(line);
+            }
+            if (line == "GET /api/v1/me") return {200, R"({"id":7,"name":"Nelly","discord":"nelly"})"};
+            if (line == "GET /api/v1/leaderboard")
+                return down ? std::pair<int, std::string>{500, R"({"error":"down"})"} : std::pair{200, ladder};
+            if (line == "GET /api/v1/players")
+            {
+                for (int i = 0; hold && i < 1000; ++i) std::this_thread::sleep_for(10ms);
+                return {200, R"({"recent":[],"friends":[{"id":9,"name":"Zed","friend":true}]})"};
+            }
+            if (line == "GET /api/v1/matches/current") return {200, R"({"match":null})"};
+            if (line == "GET /api/v1/rules") return {200, R"({"rule_sets":[]})"};
+            if (line == "GET /api/v1/server") return {200, R"({"version":"1.3.29","sign_in":{"discord":true,"test":false}})"};
+            return {404, R"({"error":"not here"})"};
+        });
+        const auto count = [&](const std::string& line) {
+            std::lock_guard<std::mutex> lock(mutex);
+            return std::count(lines.begin(), lines.end(), line);
+        };
+        const auto folder = std::filesystem::temp_directory_path()
+            / ("recharged-feed-ladder-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::filesystem::remove_all(folder);
+        const auto session = ProfileSessionFile(folder, "feed.ini");
+        SaveProfileSession(session, {server.Url(), "t0k3n", "Nelly"});
+        std::string off;
+        auto feed = OnlinePanelFeed::Start(server.Url(), session, "", {}, {}, &off);
+        CHECK(feed != nullptr);
+        if (feed)
+        {
+            const auto wait = [&](auto done) {
+                const auto deadline = std::chrono::steady_clock::now() + 5s;
+                while (std::chrono::steady_clock::now() < deadline && !done(feed->Latest()))
+                    std::this_thread::sleep_for(5ms);
+                return done(feed->Latest());
+            };
+            const auto season = [](const OnlinePanelFeed::Snapshot& s) {
+                return s.leaderboard && s.leaderboard->mariostrikers
+                    && s.leaderboard->mariostrikers->season == "Chill Season 2026";
+            };
+            if (!failing)
+            {
+                // The lists are held back: the ladder is there without them.
+                CHECK(wait(season));
+                CHECK(!feed->Latest().loaded && feed->Latest().version == 0);
+                hold = false;
+            }
+            CHECK(wait([](const auto& s) { return s.loaded; }));
+            CHECK(feed->Latest().error.empty() && feed->Latest().lists.friends.size() == 1);
+            CHECK(season(feed->Latest()) == !failing);
+            CHECK(count("GET /api/v1/leaderboard") == 1);
+            // A page wants it: there already, or asked for now.
+            down = false;
+            const auto before = feed->Latest().version;
+            feed->SetOpen(true);
+            feed->WantLeaderboard(true);
+            CHECK(wait([&](const auto& s) { return s.version > before && season(s); }));
+            CHECK(count("GET /api/v1/leaderboard") == (failing ? 2 : 1));
+            feed.reset();
+        }
+        hold = false;
+        std::filesystem::remove_all(folder);
+    }
+}
 
 // Issue #230: a set's games meet in RANKED but the presence snapshot leaves
 // them out of `ranked` (they are unranked). The game host still counts the
@@ -1714,6 +1804,7 @@ int main()
     FeedDiscordFriends();
     FeedChallengeRules();
     FeedFriendRequests();
+    FeedLeaderboard();
     HostCountsSetSeries();
     Tournaments();
 #endif

@@ -6,6 +6,7 @@
 #include "platform/match_replay_file.h"
 #include "platform/match_replay_stream.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdio>
@@ -565,6 +566,54 @@ void LeftFromTheSet()
             "something a later build knows is left out");
 }
 
+// Both players send a match's live stream and the server puts their bytes
+// together by offset, each from whoever sends it first: whatever versions the
+// two run, the steps must stand at the same place. A start of another size
+// than 1.2.8's freezes the picture of everyone who watches a match between it
+// and a later version.
+void LiveStartSize()
+{
+    constexpr std::size_t kLiveStart = 254;
+    Setup setup = MakeSetup(2, 1);
+    setup.online = 1;
+    setup.series_game = 2;
+    const auto match = MakeMatch(setup, 60, 1, 41);
+    const auto live = [&](int left, int machine, bool counted) {
+        Setup own = setup;
+        own.left = std::int16_t(left);
+        own.local_machine = machine;
+        if (counted) own.stats = MakeStats();
+        own.skip_count = counted ? 3 : 0;
+        StreamWriter writer;
+        Require(writer.Begin(own), "the writer takes a player's setup");
+        Bytes bytes;
+        writer.StartBytes(bytes, true);
+        Require(bytes.size() == kLiveStart,
+                "a live stream's start keeps its size: " + std::to_string(bytes.size()) + " bytes");
+        const Bytes file = Record(own, match);
+        const std::size_t steps = 8 + (std::size_t(file[4]) | std::size_t(file[5]) << 8);
+        bytes.insert(bytes.end(), file.begin() + std::ptrdiff_t(steps), file.end());
+        return bytes;
+    };
+    // One that does not know what the set left (an older version), one that does.
+    const Bytes home = live(-1, 0, false), away = live(kLeftAll, 1, true);
+    Require(home.size() == away.size(), "both players' live streams are as long");
+    Bytes merged;
+    for (bool turn = false; merged.size() < home.size(); turn = !turn)
+    {
+        const Bytes& from = turn ? away : home;
+        const std::size_t end = std::min(from.size(), merged.size() + 300);
+        merged.insert(merged.end(), from.begin() + std::ptrdiff_t(merged.size()), from.begin() + std::ptrdiff_t(end));
+    }
+    Require(std::equal(merged.begin() + kLiveStart, merged.end(), home.begin() + kLiveStart, home.end()),
+            "the bytes put together are either player's steps");
+    StreamReader reader;
+    std::string error;
+    Require(reader.Open(merged.data(), merged.size(), error) && reader.GetSetup().online == 1
+                && reader.SkipWholeSteps(1000) == 60 && reader.StepsAhead(1) == 0,
+            "every step of them can be watched: " + error);
+}
+
 // A network match's live stream: written as it is played (its start as the
 // match begins, then each whole step), read while it still arrives.
 void LiveStreams()
@@ -860,7 +909,8 @@ int main()
         ResumedGames();
         Stats();
         SeriesStanding();
-    LeftFromTheSet();
+        LeftFromTheSet();
+        LiveStartSize();
         LiveStreams();
         Refusals();
         Files();

@@ -70,12 +70,15 @@ come from the reconstructed source, unchanged.
   battery level, with the sensor bar above or below the screen and the Wii's
   sensitivity and speaker volume settings
   ([#60](https://github.com/previouslevelgames/recharged/issues/60)).
-- **Mouse beside a controller**: a single player on a Wii Remote or gamepad
-  can also point and press A/B with the mouse.
+- **Mouse beside a controller**: player 1 on a Wii Remote or gamepad can
+  also point and press A/B with the mouse, unless somebody plays with
+  keyboard & mouse.
 - **Controllers join while the game runs**, as on a Wii: one switched on
   later takes its player or the next free one (player 1 while keyboard &
   mouse play alone, so a Steam Deck needs no setup), and **SETTINGS →
-  Controls** in the game changes who plays as which player at once.
+  Controls** in the game changes who plays as which player at once. The
+  controllers in a GameCube adapter in Wii U mode play only once chosen there,
+  so the adapter can stay plugged in.
 - **Touch screen** (iPhone and iPad): on-screen controls with a stick, the
   Wii Remote's and Nunchuk's buttons and the D-pad; a finger points the
   Remote. Their place, size and opacity are set in the launcher, and on an
@@ -374,11 +377,20 @@ When a player's connection drops for a moment, the match waits for it and goes
 on: a message counts down the 20 seconds it has, and only then the match ends
 ([#245](https://github.com/previouslevelgames/recharged/issues/245)).
 
+A match also goes on while the online server restarts, for an update for example:
+the game signs in again by itself, and the result counts as usual.
+
 Before an online match, the game's CONNECTION QUALITY screen shows the
 round trip in ms beside its stars, and the stars rate it by how rollback plays
 it: four stars and a green number under 80 ms, three and yellow under 150 ms,
 two and orange under 250 ms, one and red above
 ([#226](https://github.com/previouslevelgames/recharged/issues/226)).
+
+The match starts only once both players have chosen **ACCEPT** there. A player
+who doesn't answer within 30 seconds leaves the RANKED search, and the other
+one's search goes on by itself. A sound tells you that an opponent is found,
+and the taskbar does while the game is in the background
+([#249](https://github.com/previouslevelgames/recharged/issues/249)).
 
 ## Discord status
 

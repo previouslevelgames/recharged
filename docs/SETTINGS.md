@@ -277,7 +277,8 @@ connects again during a game.
 **Who plays:** each of players 1-4 is keyboard & mouse, a Wii Remote, a
 gamepad, or off (`controls.player1` to `player4`: `keyboard`, `remote1`-`remote4`
 for DolphinBar slots, `remote-<address>` for a Bluetooth Remote,
-`gamepad1`-`gamepad4`, `off`). Players fill in order.
+`gamepad1`-`gamepad4`, `gamecube1`-`gamecube4` for the ports of a GameCube
+adapter in Wii U mode, `off`). Players fill in order.
 
 **Switching controllers on during the game.** A controller of the lineup that
 is not connected when the game starts joins when it connects: the connected
@@ -293,7 +294,9 @@ does such a controller play as player 1 instead, with keyboard & mouse as
 player 2, so a Steam Deck or a PC played with a controller needs no setup
 (not during a match, where it would swap the sides). A lineup chosen with a
 controller in it, such as keyboard & mouse as player 1 and a gamepad as player
-2, stays as it is.
+2, stays as it is. Controllers in a
+[GameCube adapter in Wii U mode](#gamecube-controller-adapters) never join by
+themselves: choose them for a player first.
 
 **Changing players.** *Controls* in the game's **SETTINGS** lists players 1-4
 with their controllers and each Remote's battery level (also the ones that
@@ -445,7 +448,7 @@ gamepad's pointer stick or gyro (not a stick shared with the Nunchuk stick):
 the player's hand shows once it moves, and A presses what it points at; after
 the D-pad, A presses the lit item until the hand moves again. The mouse points
 only as in the game: for the keyboard & mouse player, or with **Mouse pointer**
-on for a controller playing alone (Settings → Controls, at once). When the game's menus first show
+on for player 1's controller (Settings → Controls, at once). When the game's menus first show
 after the start, the top-left corner shows the menu's keys (F1 or HOME) for a
 few seconds, until you have opened the menu once (`panel_hint` in
 `[hotkeys]`; set it to `true` to see it again). A challenge you sent from the
@@ -497,8 +500,15 @@ layout of the gamepad profiles.
   gamepad of its own, with rumble while the adapter's second USB plug (the
   black one) is connected too. On Linux and Windows; on macOS use PC mode.
 
-Each controller in the adapter shows as a gamepad on the game's Settings →
-Controls, and the log (`logs/recharged.log`) says at each start whether the game could open
+An adapter in Wii U mode can stay plugged in without getting in the way: its
+controllers play only once you choose them for a player. The game's Settings →
+Controls lists them by their port, as *GameCube controller (port 1)* to *(port
+4)*; choose a player, then the controller. The game remembers it for the next
+start, and each port keeps its own gamepad profile. A button pressed on one
+that doesn't play yet shows a short message. An adapter in PC mode can't be
+told from other gamepads, so its controllers join like those.
+
+The log (`logs/recharged.log`) says at each start whether the game could open
 it (`GameCube adapter (Wii U mode): ...`). Only one program can use the adapter
 at a time: close Dolphin while playing.
 

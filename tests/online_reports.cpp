@@ -1111,10 +1111,10 @@ void TestSender()
         Require(log.size() == 1 && log[0].find("error codes off") != std::string::npos, "error codes off, logged");
     }
 
-    // A report that never gets through is dropped after four tries; the next goes on.
+    // A report that never gets through is dropped after twelve tries; the next goes on.
     {
         FakeServer server;
-        server.answers = {false, false, false, false, true};
+        server.answers.assign(12, false);
         std::vector<std::string> log;
         std::mutex logMutex;
         {
@@ -1127,9 +1127,9 @@ void TestSender()
             Add(s, Game(2, 0));
             reports.Observe(s);
             Require(server.WaitFor(2), "the reports after a dropped one delivered");
-            Require(server.Calls() == 6 && ParseJson(server.bodies[0])["event"].Text() == "game"
+            Require(server.Calls() == 14 && ParseJson(server.bodies[0])["event"].Text() == "game"
                         && ParseJson(server.bodies[1])["event"].Text() == "end",
-                    "the start dropped after four tries, then the game and the end");
+                    "the start dropped after twelve tries, then the game and the end");
         }
         std::lock_guard lock(logMutex);
         Require(log.size() == 1 && log[0].find("dropped") != std::string::npos, "a dropped report is logged");

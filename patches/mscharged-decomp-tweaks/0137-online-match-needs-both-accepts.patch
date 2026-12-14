@@ -1,0 +1,360 @@
+From: mscharged-port
+Subject: An online match needs both players' ACCEPT
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+CONNECTION QUALITY asks both players about the connection before an online
+match, and the host starts it when the countdown ends without an answer: a
+player who was away from a RANKED search came into a match they didn't play
+(issue #249). Without an answer the match is now off.
+
+The player who didn't answer in time leaves the search, and the popup of a
+rejected connection tells them so; its OK goes where the search's Back goes.
+The one who accepted searches on without a popup, and the other is not kept as
+a rejected opponent, as they may be back later. An answer's message says that
+nobody gave it in a byte after the game's two, which a release without it
+passes over. A host who accepted waits a few seconds more for the other's
+answer, whose countdown may have begun later. A REJECT is as before, and a
+set's game, which answers for its player, starts as before.
+
+The countdown's text says how long there is to accept, no more when the match
+starts (src/platform/connection_answer.cpp).
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -257,6 +257,25 @@ void mscharged_competitive_connection_pi
+ #endif
+ 
+ #if defined(MSCHARGED_TWEAKS)
++// A match needs both players' ACCEPT (issue #249, tweak patch 0137). The
++// connection quality screen's countdown text with its "{0}" for the seconds,
++// in the game's language: its own says that the match starts then.
++const unsigned short* mscharged_competitive_accept_countdown(void);
++// The screen asks this player (`open`), until their answer or its end: the
++// host tells a player who looks elsewhere.
++void mscharged_competitive_question(bool open);
++// How far apart the two players' countdowns may be, in seconds: so long a
++// player who accepted waits for the other's answer after their own's end.
++int mscharged_competitive_answer_grace(void);
++// Nobody accepted in time: this player (`own`), whose search is over, or the
++// other, without whom the search goes on.
++void mscharged_competitive_unanswered(bool own);
++// The text of the rejected connection's popup when it tells the player that
++// their search is over (once after _unanswered), or null for the game's own.
++const unsigned short* mscharged_competitive_take_unanswered_message(void);
++#endif
++
++#if defined(MSCHARGED_TWEAKS)
+ // The online draft screen's rows as Recharged draws them (tweak patch 0136):
+ // after each update the screen hands over its four rows (`instances`, an array
+ // of TLComponentInstance*) and what they show (`rows`, FEOnlinePlayerRows),
+diff --git a/include/Game/NetworkMessages.h b/include/Game/NetworkMessages.h
+--- a/include/Game/NetworkMessages.h
++++ b/include/Game/NetworkMessages.h
+@@ -197,6 +197,10 @@ public:
+ 
+     /* 0x08 */ u8 mAccepted;
+     /* 0x09 */ s8 mMachineIndex;
++#if defined(MSCHARGED_TWEAKS)
++    // Recharged (issue #249): not accepted because nobody answered in time.
++    u8 mTimedOut;
++#endif
+ };
+ 
+ #include "Game/NetworkPauseMessages.h"
+diff --git a/include/Game/SH/SHOnlineConnectionQuality.h b/include/Game/SH/SHOnlineConnectionQuality.h
+--- a/include/Game/SH/SHOnlineConnectionQuality.h
++++ b/include/Game/SH/SHOnlineConnectionQuality.h
+@@ -41,6 +41,10 @@ public:
+     void OnDecisionPointerLeave(unsigned int index, void* context);
+     void CloseConnectionsAndReturn();
+     void ShowError(int error);
++#if defined(MSCHARGED_TWEAKS)
++    // Recharged (issue #249): a match needs both players' ACCEPT.
++    void DeclineUnanswered();
++#endif
+ 
+     /* 0x01C */ unsigned int mPadding01C;
+     /* 0x020 */ int mPointerHoverCounts[4];
+@@ -61,6 +65,13 @@ public:
+     /* 0x2F4 */ TLComponentInstance* mDecisionButtonInstances[2];
+     /* 0x2FC */ TLComponentInstance* mStarsComponent;
+     /* 0x300 */ bool mPopupActive;
++#if defined(MSCHARGED_TWEAKS)
++    bool mSetAnswered;     // a set's game answered for its player
++    bool mTimedOut;        // this player didn't answer in time
++    bool mOtherTimedOut;   // the other one didn't
++    bool mLeavingSearch;   // this player's search is over: the popup says so
++    int mSecondsAfterZero; // since the countdown's end
++#endif
+ }; // size 0x304
+ 
+ #endif // GAME_SH_SH_ONLINE_CONNECTION_QUALITY_H
+diff --git a/src/Game/FE/fePopupMenu.cpp b/src/Game/FE/fePopupMenu.cpp
+--- a/src/Game/FE/fePopupMenu.cpp
++++ b/src/Game/FE/fePopupMenu.cpp
+@@ -727,6 +727,10 @@ void FEPopupMenu::Create(ePopupMenu type
+         // borrows the no-friends popup (one OK) for its own words.
+         if (!portMessage && type == POPUP_NETWORK_NO_FRIENDS)
+             portMessage = mscharged_tweak_take_ranked_message();
++        // Tweak patch 0137: the rejected connection's popup tells a player
++        // who didn't answer in time that their search is over.
++        if (!portMessage && type == POPUP_NETWORK_CONNECTION_REJECTED)
++            portMessage = mscharged_competitive_take_unanswered_message();
+         if (portMessage)
+             mPopup.pMessage = new (8, false) WStr(portMessage);
+         else
+diff --git a/src/Game/NetworkDraftMessages.cpp b/src/Game/NetworkDraftMessages.cpp
+--- a/src/Game/NetworkDraftMessages.cpp
++++ b/src/Game/NetworkDraftMessages.cpp
+@@ -81,4 +81,12 @@ void NetMessageConnectionDecision::Seria
+ {
+     serializer->Transfer(&mAccepted, sizeof(mAccepted));
+     serializer->Transfer(&mMachineIndex, sizeof(mMachineIndex));
++#if defined(MSCHARGED_TWEAKS)
++    // After the game's own two bytes: a release without it ends its message
++    // before it and passes over it in this one's.
++    if (serializer->mDirection == NETWORK_SERIALIZE_WRITE || serializer->mPosition < serializer->mEnd)
++        serializer->Transfer(&mTimedOut, sizeof(mTimedOut));
++    else
++        mTimedOut = 0;
++#endif
+ }
+diff --git a/src/Game/SH/SHOnlineConnectionQuality.cpp b/src/Game/SH/SHOnlineConnectionQuality.cpp
+--- a/src/Game/SH/SHOnlineConnectionQuality.cpp
++++ b/src/Game/SH/SHOnlineConnectionQuality.cpp
+@@ -44,6 +44,7 @@ const char* sConnectionDecisionComponent
+ #include "Game/FE/tlDefault.h"
+ #if defined(MSCHARGED_TWEAKS)
+ #include "mscharged_competitive.h"
++#include "mscharged_tweaks.h"
+ #include <cstdint>
+ #endif
+ 
+@@ -51,9 +52,15 @@ static inline void UpdateConnectionQuali
+     OnlineConnectionQualityScene* scene, TLTextInstance* timer)
+ {
+     typedef BasicString<unsigned short, Detail::TempStringAllocator> WideBasicString;
++#if defined(MSCHARGED_TWEAKS)
++    // Recharged (issue #249): no match starts by itself at zero.
++    timer->SetString(nlStrNCpy(scene->mTimerText,
++        Format(WideBasicString(mscharged_competitive_accept_countdown()), scene->mCountdownSeconds).c_str(), 128));
++#else
+     timer->SetString(nlStrNCpy(scene->mTimerText,
+         Format(WideBasicString(LookupLocString("ONLINE_CONNECTION_QUALITY_TIME")),
+             scene->mCountdownSeconds).c_str(), 128));
++#endif
+ }
+ 
+ OnlineConnectionQualityScene::OnlineConnectionQualityScene()
+@@ -83,6 +90,13 @@ OnlineConnectionQualityScene::OnlineConn
+     mProfileIds[0] = 0;
+     mMachineDecisions[1] = DecisionPending;
+     mProfileIds[1] = 0;
++#if defined(MSCHARGED_TWEAKS)
++    mSetAnswered = false;
++    mTimedOut = false;
++    mOtherTimedOut = false;
++    mLeavingSearch = false;
++    mSecondsAfterZero = 0;
++#endif
+     mReturnTimer.SetEnabled(false);
+ }
+ 
+@@ -90,6 +104,7 @@ OnlineConnectionQualityScene::~OnlineCon
+ {
+ #if defined(MSCHARGED_TWEAKS)
+     mscharged_competitive_connection_gone();
++    mscharged_competitive_question(false);
+ #endif
+     SHNavigation* scene = GetNavigationScene();
+     if (scene != 0)
+@@ -107,6 +122,10 @@ void OnlineConnectionQualityScene::OnChe
+ void OnlineConnectionQualityScene::OnCountdownTick(FETimer* timer)
+ {
+     mTimerTextDirty = true;
++#if defined(MSCHARGED_TWEAKS)
++    if (mCountdownSeconds <= 0)
++        ++mSecondsAfterZero;
++#endif
+     if (mCountdownSeconds > 0)
+     {
+         --mCountdownSeconds;
+@@ -276,6 +295,14 @@ void OnlineConnectionQualityScene::Updat
+     {
+         return;
+     }
++#if defined(MSCHARGED_TWEAKS)
++    if (mLeavingSearch)
++    {
++        if (!mPopupActive)
++            ShowError(0x72);
++        return;
++    }
++#endif
+     mReturnTimer.Update(dt);
+     if (mReturnTimer.mEnabled)
+     {
+@@ -333,10 +360,34 @@ void OnlineConnectionQualityScene::Updat
+         const int decision = mscharged_competitive_connection(mProfileIds[0], mProfileIds[1]);
+         if (decision >= 0)
+         {
++            mSetAnswered = true;
+             OnDecisionPointerPress(gFEControllerIndex,
+                 reinterpret_cast<void*>(static_cast<std::intptr_t>(decision == 0 ? ButtonAccept : ButtonReject)));
+         }
+     }
++    // Recharged (issue #249): the match needs both players' ACCEPT. Who
++    // hasn't answered at zero (or when the other's countdown, begun a little
++    // earlier, is there without an answer) may not be there: that is no, and
++    // so is an answer that doesn't come to a host who accepted.
++    if (!mDecisionMade
++        && (mCountdownSeconds <= 0
++            || (mOtherTimedOut && mCountdownSeconds <= mscharged_competitive_answer_grace())))
++    {
++        DeclineUnanswered();
++    }
++    mscharged_competitive_question(!mDecisionMade);
++    if (!mSetAnswered && mLocalDecision == DecisionAccepted && mDecisionOutcome == DecisionPending
++        && roster->GetLocalMachineIndex() == 0 && mSecondsAfterZero >= mscharged_competitive_answer_grace())
++    {
++        for (int i = 0; i < roster->GetMachineCount(); ++i)
++        {
++            if (mMachineDecisions[i] == DecisionPending)
++            {
++                mMachineDecisions[i] = DecisionRejected;
++                mOtherTimedOut = true;
++            }
++        }
++    }
+ #endif
+     for (unsigned int pad = 0; pad < 4; ++pad)
+     {
+@@ -369,9 +420,18 @@ void OnlineConnectionQualityScene::Updat
+             NetMessageConnectionDecision message;
+             message.mAccepted = false;
+             message.mMachineIndex = 0;
++#if defined(MSCHARGED_TWEAKS)
++            message.mTimedOut = mTimedOut || mOtherTimedOut;
++#endif
+             g_pNetworkSession->SendConnectionDecisionToEveryone(&message);
+         }
++#if defined(MSCHARGED_TWEAKS)
++        // A set's game has answered for its player: its match starts at zero
++        // as the game's own does.
++        else if ((mSetAnswered && mCountdownSeconds <= 0) || AreAllConnectionsAccepted(this))
++#else
+         else if (mCountdownSeconds <= 0 || AreAllConnectionsAccepted(this))
++#endif
+         {
+             mDecisionOutcome = DecisionAccepted;
+             SendLobbyDraft();
+@@ -384,6 +444,15 @@ void OnlineConnectionQualityScene::Updat
+         {
+             mReturnTimer.SetEnabled(true);
+         }
++#if defined(MSCHARGED_TWEAKS)
++        // Who accepted searches on by themselves, without a popup to press:
++        // the other player wasn't there.
++        else if (mLocalDecision == DecisionAccepted && mOtherTimedOut && !mSetAnswered && IsOnlineRankedMatch())
++        {
++            mscharged_competitive_unanswered(false);
++            mReturnTimer.SetEnabled(true);
++        }
++#endif
+         else
+         {
+             ShowError(0x72);
+@@ -424,6 +493,30 @@ inline void OnlineConnectionQualityScene
+     }
+ }
+ 
++#if defined(MSCHARGED_TWEAKS)
++void OnlineConnectionQualityScene::DeclineUnanswered()
++{
++    mDecisionMade = true;
++    mTimedOut = true;
++    mLocalDecision = DecisionRejected;
++    ShowWaitingForDecisions(this);
++    FEFinder<TLComponentInstance, 4>::FindOrDefault(mPresentation->m_currentSlide, "Layer", "WAITING")->m_bVisible = false;
++
++    NetworkMachineRoster* roster = g_pNetworkSessionBase->GetMachineRoster();
++    if (roster->GetLocalMachineIndex() == 0)
++    {
++        mMachineDecisions[0] = DecisionRejected;
++        return;
++    }
++    NetMessageConnectionDecision message;
++    message.mAccepted = false;
++    message.mMachineIndex = roster->GetLocalMachineIndex();
++    message.mTimedOut = true;
++    g_pNetworkSession->SendConnectionDecisionToHost(&message);
++    mDecisionOutcome = DecisionRejected;
++}
++#endif
++
+ void OnlineConnectionQualityScene::OnDecisionPointerPress(unsigned int index, void* context)
+ {
+     ShowWaitingForDecisions(this);
+@@ -470,6 +563,9 @@ void OnlineConnectionQualityScene::OnDec
+             NetMessageConnectionDecision message;
+             message.mAccepted = accepted;
+             message.mMachineIndex = machineIndex;
++#if defined(MSCHARGED_TWEAKS)
++            message.mTimedOut = false;
++#endif
+             g_pNetworkSession->SendConnectionDecisionToHost(&message);
+         }
+     }
+@@ -479,6 +575,13 @@ void OnlineConnectionQualityScene::OnCon
+ {
+     g_pNetworkSessionBase->GetMachineRoster()->GetLocalMachineIndex();
+     s8 machine = message->mMachineIndex;
++#if defined(MSCHARGED_TWEAKS)
++    // (The host's word comes to the host itself too.)
++    if (message->mTimedOut && machine != g_pNetworkSessionBase->GetMachineRoster()->GetLocalMachineIndex())
++    {
++        mOtherTimedOut = true;
++    }
++#endif
+     if (machine == 0)
+     {
+         if (message->mAccepted)
+@@ -520,6 +623,15 @@ void OnlineConnectionQualityScene::OnDec
+ 
+ void OnlineConnectionQualityScene::CloseConnectionsAndReturn()
+ {
++#if defined(MSCHARGED_TWEAKS)
++    // The OK of the popup that the search is over: back as from the search.
++    if (mLeavingSearch)
++    {
++        GameSceneManager::Instance()->Push(
++            (SceneList)mscharged_tweak_search_back_scene(SCENE_ONLINE_RANKED), SCREEN_BACK, true);
++        return;
++    }
++#endif
+     mPopupActive = false;
+     NetworkLobby* lobby = g_pNetworkSession->GetOnlineLobby();
+     int machineIndex = lobby->GetLocalMachineIndex();
+@@ -535,6 +647,21 @@ void OnlineConnectionQualityScene::Close
+     }
+     g_pNetworkSession->GetOnlineLobby()->CloseConnectionsAndReset();
+ 
++#if defined(MSCHARGED_TWEAKS)
++    // Recharged (issue #249): a player who isn't there doesn't search on, and
++    // the one who was may meet them again once they are back.
++    if (mTimedOut && IsOnlineRankedMatch())
++    {
++        mscharged_competitive_unanswered(true);
++        mLeavingSearch = true;
++        return;
++    }
++    if (mOtherTimedOut && !mSetAnswered && IsOnlineRankedMatch())
++    {
++        GameSceneManager::Instance()->Push(SCENE_ONLINE_MATCHMAKING_DRAFT, SCREEN_BACK, true);
++        return;
++    }
++#endif
+     if (IsOnlineRankedMatch())
+     {
+         if (gRejectedOpponentProfileIds.IsFull())

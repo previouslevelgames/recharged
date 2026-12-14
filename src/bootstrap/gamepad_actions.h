@@ -1,5 +1,7 @@
 #pragma once
 
+#include "bootstrap/gamepad_slots.h"
+
 #include <array>
 #include <cstddef>
 
@@ -87,7 +89,6 @@ inline constexpr int kDefaultTriggerPress = 50, kMinTriggerPress = 10, kMaxTrigg
 // degrees moves the pointer across the picture (see platform/gyro_pointer.h).
 inline constexpr int kDefaultGyroSpeed = 100, kMinGyroSpeed = 25, kMaxGyroSpeed = 300;
 
-inline constexpr std::size_t kGamepadSlots = 4;
 // Named gamepad profiles kept in recharged.ini, beside the built-in ones,
 // which are never stored, changed or deleted: "Default" (the defaults above),
 // "Classic 1.1" and those of builtin_pad_profiles.h.

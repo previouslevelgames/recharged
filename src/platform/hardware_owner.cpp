@@ -4,6 +4,7 @@
 #endif
 #include "platform/alarms.h"
 #include "platform/gamecube_adapter.h"
+#include "platform/gamecube_ports.h"
 #include "platform/hotkey_filter.h"
 #include "platform/interrupts.h"
 #include "platform/stm_device.h"
@@ -89,7 +90,9 @@ Placement Place(const mscharged::platform::NativePlayers& players, const mscharg
     using namespace mscharged::platform;
     Placement placement;
     int keyboard = -1;
-    std::array<int, 4> pads{-1, -1, -1, -1};
+    desktop.gamepad_channels.fill(-1);
+    desktop.gamecube_channels.fill(-1);
+    bool pads = false;
     for (std::size_t n = 0; n < 4; ++n) {
         const auto& device = players.lineup[n];
         const int channel = plan.channel[n];
@@ -99,8 +102,12 @@ Placement Place(const mscharged::platform::NativePlayers& players, const mscharg
         placement.waiting = placement.waiting || plan.waiting[n];
         const int pad = LineupGamepad(device);
         if (device == "keyboard") keyboard = channel;
-        else if (pad >= 0) pads[std::size_t(pad)] = channel;
-        else placement.remotes[device] = channel;
+        else if (pad >= 0) {
+            pads = true;
+            if (mscharged::IsGameCubeSlot(std::size_t(pad)))
+                desktop.gamecube_channels[std::size_t(pad) - mscharged::kNumberedGamepads] = channel;
+            else desktop.gamepad_channels[std::size_t(pad)] = channel;
+        } else placement.remotes[device] = channel;
     }
     // Keyboard & mouse hand player 1 to its controller when it connects; with
     // nobody in the lineup they are player 1.
@@ -117,23 +124,17 @@ Placement Place(const mscharged::platform::NativePlayers& players, const mscharg
     desktop.share_mouse_with_remotes = profile.share_mouse_with_remotes;
     desktop.keyboard_channel = keyboard;
     desktop.mouse_player_channel = desktop.mouse_after_stand_in = -1;
-    // The mouse points beside a controller only for a single player 1 on it,
-    // also once it ends keyboard & mouse's stand-in.
-    int playing = int(placement.remotes.size());
-    for (const int channel : pads) playing += channel >= 0;
-    const bool mouse_beside = players.mouse_with_controller && playing == 1;
+    // The mouse points beside player 1's controller, also once that ends
+    // keyboard & mouse's stand-in.
+    const int mouse_player = players.mouse_with_controller ? MousePointerChannel(placement.by_channel) : -1;
     if (keyboard < 0) {
         desktop.keyboard = desktop.mouse = desktop.nunchuk = desktop.share_mouse_with_remotes = false;
-        if (mouse_beside) {
-            desktop.mouse = true;
-            desktop.mouse_player_channel = 0;
-        }
-    } else if (desktop.keyboard_stands_in && mouse_beside)
-        desktop.mouse_after_stand_in = keyboard;
-    desktop.gamepad_channels = pads;
+        desktop.mouse = mouse_player >= 0;
+        desktop.mouse_player_channel = mouse_player;
+    } else if (desktop.keyboard_stands_in)
+        desktop.mouse_after_stand_in = mouse_player;
     desktop.free_gamepads = players.free_join;
-    desktop.gamepad_players = desktop.gamepads = players.free_join ||
-        std::any_of(pads.begin(), pads.end(), [](int channel) { return channel >= 0; });
+    desktop.gamepad_players = desktop.gamepads = players.free_join || pads;
     return placement;
 }
 
@@ -211,6 +212,8 @@ void LogControllers(int gamepads, int wanted, long long milliseconds) {
             const char* type = SDL_GetGamepadStringForType(SDL_GetGamepadTypeForID(ids[n]));
 #endif
             const char* what = IsWiiDevice(vendor, product) ? "Wii device (own driver)"
+                : mscharged::platform::IsGameCubeAdapterPad(vendor, product)
+                    ? "in a GameCube adapter, plays only for the player it is chosen for"
                 : mscharged::platform::GamepadPortMayBeEmpty(vendor, product)
                     ? "adapter port, a gamepad once a button is pressed on it"
                     : type ? type : "gamepad";
@@ -231,35 +234,61 @@ void LogControllers(int gamepads, int wanted, long long milliseconds) {
 #endif
 }
 
-// Standard gamepads (not Wii devices) connected now; waits up to 1.5 s for
-// `wanted` of them, since some systems announce controllers asynchronously.
-// An adapter port that may be empty is not one until a button is pressed on it.
+// The controllers connected now that a start lineup can name beside Wii
+// Remotes: how many standard gamepads, and the ports of a GameCube adapter in
+// Wii U mode that have a controller.
+struct ConnectedPads {
+    int gamepads = 0;
+    std::array<bool, mscharged::kGameCubePorts> gamecube{};
+};
+// Waits up to 1.5 s for the gamepads of `lineup`, since some systems announce
+// controllers asynchronously. Wii devices are not among them, and an adapter
+// port that may be empty is not one until a button is pressed on it.
 // `touch`: iOS's touch controls, which play as keyboard & mouse, not as a gamepad.
-int ConnectedGamepads(int wanted, SDL_JoystickID touch = 0) {
+ConnectedPads FindConnectedPads(const std::array<std::string, 4>& lineup, SDL_JoystickID touch = 0) {
+    ConnectedPads wanted, found;
+    int count = 0;
+    for (const auto& device : lineup) {
+        const int slot = mscharged::platform::LineupGamepad(device);
+        if (slot < 0) continue;
+        ++count;
+        if (mscharged::IsGameCubeSlot(std::size_t(slot)))
+            wanted.gamecube[std::size_t(slot) - mscharged::kNumberedGamepads] = true;
+        else ++wanted.gamepads;
+    }
+    if (count == 0) return found;
     SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_HIDAPI_WII, "0", SDL_HINT_DEFAULT);
-    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return 0;
+    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return found;
     const auto start = std::chrono::steady_clock::now();
     const auto deadline = start + std::chrono::milliseconds(1500);
-    int count = 0;
+    mscharged::platform::GameCubePorts ports{};
+    int there = 0;
     while (true) {
-        count = 0;
+        found = {};
         int total = 0;
         if (SDL_JoystickID* ids = SDL_GetGamepads(&total)) {
+            mscharged::platform::UpdateGameCubePorts(ports, ids, total);
             for (int n = 0; n < total; ++n) {
                 const auto vendor = SDL_GetGamepadVendorForID(ids[n]), product = SDL_GetGamepadProductForID(ids[n]);
-                count += ids[n] != touch && !IsWiiDevice(vendor, product) &&
-                         !mscharged::platform::GamepadPortMayBeEmpty(vendor, product);
+                found.gamepads += ids[n] != touch && !IsWiiDevice(vendor, product) &&
+                    !mscharged::platform::GamepadPortMayBeEmpty(vendor, product) &&
+                    !mscharged::platform::IsGameCubeAdapterPad(vendor, product);
             }
             SDL_free(ids);
         }
-        if (count >= wanted || std::chrono::steady_clock::now() >= deadline) break;
+        there = std::min(found.gamepads, wanted.gamepads);
+        for (std::size_t port = 0; port < ports.size(); ++port) {
+            found.gamecube[port] = ports[port] != 0;
+            there += wanted.gamecube[port] && found.gamecube[port];
+        }
+        if (there >= count || std::chrono::steady_clock::now() >= deadline) break;
         SDL_PumpEvents();
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
-    LogControllers(count, wanted,
+    LogControllers(there, count,
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
     SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
-    return count;
+    return found;
 }
 
 void Service() {
@@ -492,26 +521,26 @@ void InitializeNativeHardwareInput(SDL_Window* window, WpadSDLSettings settings,
         // when they connect (start_players.h); while none is there keyboard &
         // mouse stand in as player 1, so the game can always be controlled.
         const auto status = GetWiimoteHidStatus();
-        int wanted = 0;
-        for (const auto& device : players.lineup) wanted += LineupGamepad(device) >= 0;
         // Waits up to 1.5 s for them: some systems announce gamepads late (#168).
 #if defined(MSCHARGED_PLATFORM_IOS)
-        const int gamepads = wanted ? ConnectedGamepads(wanted, SDL_JoystickID(desktop.touch_id)) : 0;
+        const auto pads = FindConnectedPads(players.lineup, SDL_JoystickID(desktop.touch_id));
 #else
-        const int gamepads = wanted ? ConnectedGamepads(wanted) : 0;
+        const auto pads = FindConnectedPads(players.lineup);
 #endif
-        const auto plan = PlanStartPlayers(players.lineup, [&status](const std::string& id) {
+        const auto plan = PlanStartPlayers(players.lineup, [&](const std::string& id) {
+            if (const int slot = LineupGamepad(id); slot >= 0)
+                return pads.gamecube[std::size_t(slot) - kNumberedGamepads];
             return std::any_of(status.remotes.begin(), status.remotes.end(),
                                [&id](const WiimoteHidRemote& remote) { return remote.id == id; });
-        }, gamepads);
+        }, pads.gamepads);
         for (int n = 0; n < 4; ++n) {
             if (!plan.waiting[std::size_t(n)]) continue;
             const auto& device = players.lineup[std::size_t(n)];
             const int channel = plan.channel[std::size_t(n)];
             const int slot = WiimoteDolphinBarSlot(device);
-            if (LineupGamepad(device) >= 0)
-                SDL_Log("Player %d's gamepad is not connected: it joins as player %d when it connects", n + 1,
-                    channel + 1);
+            if (const int pad = LineupGamepad(device); pad >= 0)
+                SDL_Log("Player %d's %s is not connected: it joins as player %d when it connects", n + 1,
+                    IsGameCubeSlot(std::size_t(pad)) ? PlayerText(device).c_str() : "gamepad", channel + 1);
             else if (slot >= 0)
                 SDL_Log("Player %d's Wii Remote in DolphinBar slot %d is not connected: it joins as player %d when it "
                         "connects", n + 1, slot + 1, channel + 1);
@@ -527,7 +556,9 @@ void InitializeNativeHardwareInput(SDL_Window* window, WpadSDLSettings settings,
             SDL_Log(placement.waiting ? "No controller of the lineup is connected: keyboard & mouse play as player 1 "
                                         "until player 1's controller connects"
                                       : "No controller is connected: keyboard & mouse is player 1");
-        if (players.free_join) SDL_Log("Controllers outside the lineup take the next free player when they connect");
+        if (players.free_join)
+            SDL_Log("Controllers outside the lineup take the next free player when they connect; those in a GameCube "
+                    "adapter (Wii U mode) play once they are chosen for a player");
         SetWiimoteHidChannels(placement.remotes);
         state.players = players;
         state.keyboard_profile = profile;
@@ -600,7 +631,9 @@ bool OnOwnerThread(const Owner& state) { return state.ready && state.thread == s
 
 std::string PlayerText(const std::string& device) {
     if (device == "keyboard") return "keyboard & mouse";
-    if (const int pad = LineupGamepad(device); pad >= 0) return "gamepad " + std::to_string(pad + 1);
+    if (const int pad = LineupGamepad(device); pad >= 0)
+        return (IsGameCubeSlot(std::size_t(pad)) ? "GameCube controller " : "gamepad ")
+            + std::to_string(GamepadSlotNumber(std::size_t(pad)));
     if (const int slot = WiimoteDolphinBarSlot(device); slot >= 0)
         return "Wii Remote in DolphinBar slot " + std::to_string(slot + 1);
     return "Wii Remote " + WiimoteBluetoothAddress(device);
@@ -628,7 +661,7 @@ NativePlayersNow GetNativePlayers() {
             now.players[std::size_t(remote.channel)] = remote.id;
     for (std::size_t pad = 0; pad < pads.size(); ++pad)
         if (pads[pad].channel >= 0 && pads[pad].channel < 4 && now.players[std::size_t(pads[pad].channel)] == "off")
-            now.players[std::size_t(pads[pad].channel)] = "gamepad" + std::to_string(pad + 1);
+            now.players[std::size_t(pads[pad].channel)] = GamepadSlotId(pad);
     for (std::size_t channel = 0; channel < 4; ++channel)
         now.waiting[channel] = now.players[channel] != "off" && !connected(now.players[channel]);
     now.keyboard_stands_in = DesktopKeyboardStandInChannel() >= 0;
@@ -640,8 +673,7 @@ NativePlayersNow GetNativePlayers() {
     }
     for (std::size_t pad = 0; pad < pads.size(); ++pad)
         if (pads[pad].connected)
-            now.devices.push_back({"gamepad" + std::to_string(pad + 1), pads[pad].name, true, false, false,
-                                   pads[pad].battery});
+            now.devices.push_back({GamepadSlotId(pad), pads[pad].name, true, false, false, pads[pad].battery});
     for (std::size_t channel = 0; channel < 4; ++channel)
         if (now.waiting[channel]) now.devices.push_back({now.players[channel]});
     return now;
@@ -654,7 +686,7 @@ bool SetNativeKeys(const KeyBindings& keys) {
     SetDesktopKeys(keys);
     return true;
 }
-bool SetNativeGamepadProfiles(const std::array<GamepadProfile, 4>& profiles) {
+bool SetNativeGamepadProfiles(const std::array<GamepadProfile, kGamepadSlots>& profiles) {
     auto& state = State();
     if (!OnOwnerThread(state)) return false;
     state.keyboard_profile.gamepad_profiles = profiles;
@@ -703,17 +735,7 @@ bool SetNativeMousePointer(bool on) {
     auto& state = State();
     if (!OnOwnerThread(state) || !state.players.fixed) return false;
     state.players.mouse_with_controller = on;
-    // As Place: beside a single player on a controller (the players now,
-    // also those who joined freely), unless keyboard & mouse play.
-    const auto now = GetNativePlayers();
-    int channel = -1, playing = 0;
-    bool keyboard = false;
-    for (std::size_t n = 0; n < 4; ++n) {
-        if (now.players[n] == "off") continue;
-        if (now.players[n] == "keyboard") keyboard = true;
-        else if (++playing == 1) channel = int(n);
-    }
-    SetDesktopMousePlayer(on && !keyboard && playing == 1 ? channel : -1);
+    SetDesktopMousePlayer(on ? MousePointerChannel(state.by_channel) : -1); // as Place
     SDL_Log("Mouse pointer beside a controller: %s", on ? "on" : "off");
     return true;
 }

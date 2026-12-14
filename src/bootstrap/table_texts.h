@@ -56,6 +56,13 @@ inline const char* PadActionAbout(std::size_t action)
     if (action == GamepadActionRecenterPointer) return T("settings.controls.pad.recenter_pointer.about");
     return TableText("pad_actions", kGamepadActions[action].key, "about");
 }
+// The gamepad of a slot (gamepad_slots.h) as the PLAYERS page names it:
+// "Gamepad 2", "GameCube controller (port 2)".
+inline std::string GamepadName(std::size_t slot)
+{
+    return T(IsGameCubeSlot(slot) ? "menus.controls.gamecube" : "menus.controls.gamepad",
+             {{"number", std::to_string(GamepadSlotNumber(slot))}});
+}
 // A setting's choice: "launcher_sizes" (kLauncherSizes), "log_levels" (kLogLevels).
 inline const char* ChoiceLabel(std::string_view group, const SettingChoice& choice)
 {

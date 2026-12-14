@@ -358,6 +358,7 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
             actions.open_key = std::to_string(n);
         }
     }
+    if (players && settings.gamecube_unchosen) list.Note(T("menus.controls.gamecube_note"));
     // Windows: the game pairs Wii Remotes itself; elsewhere the system does.
     if (settings.bluetooth)
     {
@@ -383,7 +384,7 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
     {
         const auto& pad = settings.gamepads[n];
         if (!pad.shown) continue;
-        const std::string label = T("menus.controls.gamepad", {{"number", std::to_string(n + 1)}});
+        const std::string label = texts::GamepadName(n);
         const std::string about = pad.connected ? T("menus.gamepad.row_about", {{"controller", pad.controller}})
                                                 : std::string(T("menus.gamepad.row_missing"));
         if (list.Row(label.c_str(), pad.profile_name.c_str(), about.c_str()))
@@ -655,7 +656,24 @@ void DrawHotkeys(const PageModel& model, List& list, PageActions& actions)
     }
 }
 
-// A gamepad's profile (key: the gamepad, "0"-"3"): which one it plays with,
+// A GAMEPAD page's key: the gamepad's slot ("0"-"7", gamepad_slots.h); the
+// first one's for anything else.
+int PadSlotOf(const std::string& key)
+{
+    const int slot = key.size() == 1 ? key[0] - '0' : 0;
+    return slot >= 0 && slot < int(kGamepadSlots) ? slot : 0;
+}
+
+// Its title, or its BUTTONS page's.
+std::string PadTitle(std::size_t slot, bool buttons)
+{
+    const char* id = IsGameCubeSlot(slot) ? buttons ? "menus.pad_buttons.gamecube_title" : "menus.gamepad.gamecube_title"
+                     : buttons            ? "menus.pad_buttons.title"
+                                          : "menus.gamepad.title";
+    return T(id, {{"number", std::to_string(GamepadSlotNumber(slot))}});
+}
+
+// A gamepad's profile (key: the gamepad, PadSlotOf): which one it plays with,
 // and that profile's sticks, dead zones, trigger press point and gyro. A
 // change to a built-in profile goes into an own copy (the host makes it).
 void DrawGamepad(const std::string& key, const PageModel& model, List& list, PageActions& actions)
@@ -663,7 +681,7 @@ void DrawGamepad(const std::string& key, const PageModel& model, List& list, Pag
     using overlay::GameSetting;
     using overlay::GameSettingChange;
     const auto& settings = model.overlay.settings;
-    const int n = key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' : 0;
+    const int n = PadSlotOf(key);
     const auto& pad = settings.gamepads[std::size_t(n)];
     const auto change = [&](GameSetting setting, int value) { actions.setting = GameSettingChange{setting, value, n}; };
     list.Note(pad.connected ? T("menus.gamepad.about", {{"controller", pad.controller}}).c_str()
@@ -768,7 +786,7 @@ void DrawGamepad(const std::string& key, const PageModel& model, List& list, Pag
              T("settings.controls.gamepad.gyro_speed.about"), GameSetting::PadGyroSpeed);
 }
 
-// A gamepad's own profile (key: the gamepad, "0"-"3"): a new name typed
+// A gamepad's own profile (key: the gamepad, PadSlotOf): a new name typed
 // (Return or RENAME), DELETE pressed twice; both go back to its GAMEPAD page,
 // whose note says what happened. Built-in profiles have neither.
 void DrawPadProfile(const std::string& key, const PageModel& model, PageState& state, List& list,
@@ -776,7 +794,7 @@ void DrawPadProfile(const std::string& key, const PageModel& model, PageState& s
 {
     using overlay::GameSetting;
     using overlay::GameSettingChange;
-    const int n = key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' : 0;
+    const int n = PadSlotOf(key);
     const auto& pad = model.overlay.settings.gamepads[std::size_t(n)];
     auto& page = state.pad_profile;
     // Opened again: it starts with the profile's name.
@@ -817,14 +835,14 @@ void DrawPadProfile(const std::string& key, const PageModel& model, PageState& s
     }
 }
 
-// A BUTTONS page's key: the gamepad ("0"-"3"), or the gamepad and action
+// A BUTTONS page's key: the gamepad ("0"-"7"), or the gamepad and action
 // (gamepad * kPadActionGroup + action); -1 for neither.
 int PadKeyOf(const std::string& key)
 {
     int value = 0;
     for (const char c : key)
     {
-        if (c < '0' || c > '9' || value > 4 * overlay::kPadActionGroup) return -1;
+        if (c < '0' || c > '9' || value > int(kGamepadSlots) * overlay::kPadActionGroup) return -1;
         value = value * 10 + (c - '0');
     }
     return key.empty() ? -1 : value;
@@ -839,21 +857,22 @@ std::string PadInputsText(const std::vector<std::string>& inputs)
     return text;
 }
 
-// A gamepad's buttons (key: the gamepad, "0"-"3"): the Wii actions of its
+// A gamepad's buttons (key: the gamepad, "0"-"7"): the Wii actions of its
 // profile, each to its own page. The gyro pointer's recentring only with the
 // gyro pointer on, as in the launcher.
 void DrawPadButtons(const std::string& key, const PageModel& model, List& list, PageActions& actions)
 {
     const auto& settings = model.overlay.settings;
     const int n = PadKeyOf(key);
-    if (n < 0 || n > 3)
+    if (n < 0 || n >= int(kGamepadSlots))
     {
         actions.back = true;
         return;
     }
     const auto& pad = settings.gamepads[std::size_t(n)];
     list.Note(pad.connected ? T("menus.pad_buttons.about", {{"profile", pad.profile_name}}).c_str()
-                            : T("menus.pad_buttons.about_missing", {{"number", std::to_string(n + 1)}}).c_str());
+                            : T("menus.pad_buttons.about_missing",
+                                {{"gamepad", texts::GamepadName(std::size_t(n))}}).c_str());
     for (std::size_t action = 0; action < GamepadActionCount; ++action)
     {
         if (action == GamepadActionRecenterPointer && !pad.gyro_pointer) continue;
@@ -886,7 +905,7 @@ void DrawPadAction(const std::string& key, const PageModel& model, List& list, P
     const auto& settings = model.overlay.settings;
     const int value = PadKeyOf(key);
     const int n = value / overlay::kPadActionGroup, action = value % overlay::kPadActionGroup;
-    if (value < 0 || n > 3 || action >= int(GamepadActionCount))
+    if (value < 0 || n >= int(kGamepadSlots) || action >= int(GamepadActionCount))
     {
         actions.back = true;
         return;
@@ -895,10 +914,10 @@ void DrawPadAction(const std::string& key, const PageModel& model, List& list, P
     const auto& inputs = pad.inputs[std::size_t(action)];
     const bool waits = settings.pad_waiting == n && settings.pad_waiting_action == action;
     const std::string name = texts::PadActionName(std::size_t(action));
-    const std::string number = std::to_string(n + 1);
-    if (waits) list.Note(T("menus.pad_buttons.waiting_note", {{"action", name}, {"number", number}}).c_str());
-    else if (!pad.connected) list.Note(T("menus.pad_buttons.connect_note", {{"number", number}}).c_str());
-    else list.Note(T("menus.pad_buttons.action_about", {{"number", number}}).c_str());
+    const std::string gamepad = texts::GamepadName(std::size_t(n));
+    if (waits) list.Note(T("menus.pad_buttons.waiting_note", {{"action", name}, {"gamepad", gamepad}}).c_str());
+    else if (!pad.connected) list.Note(T("menus.pad_buttons.connect_note", {{"gamepad", gamepad}}).c_str());
+    else list.Note(T("menus.pad_buttons.action_about", {{"gamepad", gamepad}}).c_str());
     const char* slots[3] = {T("menus.pad_buttons.first"), T("menus.pad_buttons.second"), T("menus.pad_buttons.third")};
     for (std::size_t slot = 0; slot < 3; ++slot)
     {
@@ -2100,17 +2119,13 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Bluetooth: return T("menus.bluetooth.title");
     case PageId::Keys: return T("menus.keys.title");
     case PageId::Hotkeys: return T("menus.hotkeys.title");
-    case PageId::Gamepad:
-        return T("menus.gamepad.title",
-                 {{"number", std::to_string(key.size() == 1 && key[0] >= '0' && key[0] <= '3' ? key[0] - '0' + 1 : 1)}});
+    case PageId::Gamepad: return PadTitle(std::size_t(PadSlotOf(key)), false);
     case PageId::PadProfile: return T("menus.pad_profile.title");
-    case PageId::PadButtons:
-        return T("menus.pad_buttons.title",
-                 {{"number", std::to_string(PadKeyOf(key) >= 0 && PadKeyOf(key) <= 3 ? PadKeyOf(key) + 1 : 1)}});
+    case PageId::PadButtons: return PadTitle(std::size_t(PadSlotOf(key)), true);
     case PageId::PadAction:
         return PadKeyOf(key) >= 0 && PadKeyOf(key) % overlay::kPadActionGroup < int(GamepadActionCount)
             ? Upper(texts::PadActionName(std::size_t(PadKeyOf(key) % overlay::kPadActionGroup)))
-            : std::string(T("menus.pad_buttons.title", {{"number", "1"}}));
+            : PadTitle(0, true);
     case PageId::Key:
         return KeyActionOf(key) < KeyActionCount ? Upper(texts::KeyActionName(kKeyActions[KeyActionOf(key)]))
                                                  : std::string(T("menus.keys.title"));
