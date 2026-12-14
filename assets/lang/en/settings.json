@@ -311,10 +311,6 @@
         "name": "Texture packs",
         "about": "Texture packs made for Dolphin, from the folder below. Drop a pack's folder or .zip file onto this page to add it."
       },
-      "preload": {
-        "name": "Preload textures",
-        "about": "Loads the packs while the game starts, so their textures never appear late. Takes up to 2 GB more memory."
-      },
       "folder": {
         "change": "Change...",
         "open": "Open",

@@ -127,7 +127,6 @@ Values Encode(const Settings& s)
             {"discord.pictures", s.discord_pictures ? "true" : "false"},
             {"mods.texture_packs", s.texture_packs ? "true" : "false"}, {"mods.texture_folder", s.texture_folder},
             {"mods.texture_pack_order", s.texture_pack_order}, {"mods.texture_packs_off", s.texture_packs_off},
-            {"mods.preload_textures", s.preload_textures ? "true" : "false"},
             {"mods.dump_textures", s.dump_textures ? "true" : "false"}};
     for (std::size_t n = 0; n < KeyActionCount; ++n)
         values.emplace(std::string("keyboard.") + kKeyActions[n].key, s.keys[n]);
@@ -468,7 +467,6 @@ Settings Decode(const Values& values, bool builtin = false)
     for (const auto* text : {&s.texture_folder, &s.texture_pack_order, &s.texture_packs_off})
         if (text->find_first_of("\r\n") != std::string::npos || text->find('\0') != std::string::npos)
             throw std::runtime_error("Invalid configuration: a [mods] setting contains a line break or NUL");
-    boolean("mods.preload_textures", s.preload_textures);
     boolean("mods.dump_textures", s.dump_textures);
     for (std::size_t n = 0; n < kGameTweaks.size(); ++n)
     {
@@ -587,13 +585,15 @@ Values Parse(const std::string& contents, std::string* updated = nullptr, Values
                 // a 1.0.12 test build's Wii Remote speaker format (#60), No
                 // HUD's tweak key, now hotkeys.show_hud, the switch for the
                 // update check, which always runs since updates are enforced,
-                // the challenge sound's, which always plays, and the
-                // launcher's Start training's captains, stadium and side
-                // (training starts from Strikers 101's TRAINING).
+                // the challenge sound's, which always plays, the texture
+                // packs' preload's, which always runs, and the launcher's
+                // Start training's captains, stadium and side (training
+                // starts from Strikers 101's TRAINING).
                 drop = updated && ((OwnedSection(section) && !kept.count(full_key))
                     || full_key == "display.show_fps" || full_key == "controls.deadzone"
                     || full_key == "controls.speaker_format" || full_key == "gameplay.no_hud"
                     || full_key == "launcher.check_updates" || full_key == "online.challenge_sound"
+                    || full_key == "mods.preload_textures"
                     || full_key == "gameplay.training_captain" || full_key == "gameplay.training_stadium"
                     || full_key == "gameplay.training_away_captain" || full_key == "gameplay.training_side");
                 if (const auto it = replacements.find(full_key); it != replacements.end())

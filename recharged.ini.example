@@ -378,9 +378,6 @@ texture_folder = "texture_packs"
 texture_pack_order =
 # Packs that stay unused, separated by |.
 texture_packs_off =
-# Read the packs' images into memory while the game starts, so each shows from
-# its first moment on; false loads each when it is first shown.
-preload_textures = true
 # For pack makers: save each texture no pack replaces to data/texture_dumps.
 dump_textures = false
 
@@ -409,7 +406,7 @@ language = auto
 # Launcher interface size: auto, or a percentage from 75 to 200.
 ui_scale = auto
 # Open the launcher again when you close a game started from it.
-reopen_after_game = false
+reopen_after_game = true
 # Which builds to update to: release (official releases), test (also test
 # builds of open pull requests) or auto (releases, or test builds for a test build).
 update_channel = auto

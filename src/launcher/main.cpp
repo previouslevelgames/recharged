@@ -12258,10 +12258,6 @@ private:
             Row(texts::T("settings.gameplay.mods.texture_packs.name"),
                 texts::T("settings.gameplay.mods.texture_packs.about"));
             if (Toggle("##texture_packs", &draft_.texture_packs)) dirty_ = true;
-            ImGui::BeginDisabled(!draft_.texture_packs);
-            Row(texts::T("settings.gameplay.mods.preload.name"), texts::T("settings.gameplay.mods.preload.about"));
-            if (Toggle("##preload_textures", &draft_.preload_textures)) dirty_ = true;
-            ImGui::EndDisabled();
             EndRows();
         }
         ImGui::BeginDisabled(!draft_.texture_packs);
@@ -13640,6 +13636,7 @@ int main(int argc, char** argv)
     // --play (#147) starts the game with the settings' disc the same way; with
     // no usable disc set there it opens the launcher, which shows why. (A
     // replay still goes through the launcher: it finds the image it needs.)
+    const bool play_argument = options.play && !launcher_requested;
     if (options.launch.replay) options.play = false;
     if (!runtime_modes && options.play && !options.launch.disc && !launcher_requested)
     {
@@ -13804,11 +13801,14 @@ int main(int argc, char** argv)
             if (launcher.RestartRequested()) restart = launcher.RestartExecutable();
             // A set's game always opens the launcher again, into its lobby;
             // otherwise as [launcher] reopen_after_game says (the game's
-            // Settings can switch it while it runs).
+            // Settings can switch it while it runs). Not after --play, which
+            // opened the launcher only to choose an image: opened again with
+            // it, the launcher would start the game once more.
             else if (frontend_launch)
             {
                 reopen = launcher.RestartExecutable();
-                reopen_on = (frontend_launch->settings.reopen_after_game || frontend_launch->start_competitive)
+                reopen_on = ((frontend_launch->settings.reopen_after_game && !play_argument)
+                             || frontend_launch->start_competitive)
                     && !replay_argument;
             }
         } // Destroy the launcher/ImGui/SDL session before Aurora initializes.

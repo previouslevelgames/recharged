@@ -268,7 +268,7 @@ struct Settings
     std::string interface_language = "auto";
     // launcher.reopen_after_game: open the launcher again when a game started
     // from it closes normally.
-    bool reopen_after_game = false;
+    bool reopen_after_game = true;
     // launcher.show_welcome: the welcome guide (assets/launcher/welcome.md)
     // opens at the next start; closing it switches this off.
     bool show_welcome = true;
@@ -310,15 +310,12 @@ struct Settings
     // settings file, like the disc). mods.texture_pack_order lists pack names
     // first to last ("A | B"; the first one wins where two replace the same
     // texture; packs not listed follow by name), mods.texture_packs_off the
-    // packs switched off. mods.preload_textures reads the packs' images in the
-    // background from the start, so each shows from its first draw on, instead
-    // of when it is first drawn. mods.dump_textures saves the game's textures
-    // to data/texture_dumps for pack makers.
+    // packs switched off. mods.dump_textures saves the game's textures to
+    // data/texture_dumps for pack makers.
     bool texture_packs = true;
     std::string texture_folder = "texture_packs";
     std::string texture_pack_order;
     std::string texture_packs_off;
-    bool preload_textures = true;
     bool dump_textures = false;
     // [gameplay]: game tweaks (kGameTweaks order), off by default except the
     // recommended ones.

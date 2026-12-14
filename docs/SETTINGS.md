@@ -611,13 +611,12 @@ yourself. The list there switches packs on and off; drag a pack (or use its
 menu) to change the order: where two packs replace the same texture, the
 higher one wins. A Dolphin `Load/Textures` folder works as the packs folder too.
 
-**Preload textures** (`[mods] preload_textures`, on by default) reads the
-pack's images into memory while the game starts, menus and HUD first, so a
-texture shows its replacement from the first moment. The images wait there
-compressed: a large pack (800 images, over 5 GB unpacked) takes about 1 GB, and
-never more than a quarter of the computer's memory or 2 GB; images beyond that
-load when they are first shown. Switched off, every image loads that way, and a
-texture can show its original look for a moment before its replacement appears.
+Recharged reads the packs' images into memory while the game starts, menus and
+HUD first, so a texture shows its replacement from the first moment. The images
+wait there compressed: a large pack (800 images, over 5 GB unpacked) takes about
+1 GB, and never more than a quarter of the computer's memory or 2 GB. Images
+beyond that load when they are first shown, and such a texture can show its
+original look for a moment before its replacement appears.
 
 Packs with `.dds` images (BC1, BC3 or BC7) load faster and use less graphics
 memory than `.png` ones. The images match the game's textures by their
@@ -874,8 +873,10 @@ own texts follow its text language. The translations are files in
 explains how to make one.
 
 **Reopen the launcher** (the game's Settings → Advanced, `[launcher] reopen_after_game`,
-off by default) opens the launcher again when you close the game. A game that
-stops with an error message closes as before.
+on by default) opens the launcher again when you close a game started from it. A
+game that stops with an error message closes without it, and so does one started
+with `--play` or `--disc`. Settings saved by an earlier version keep it off until
+you switch it on.
 
 **Gamepads** work in the launcher as well as the mouse: the D-pad or left
 stick moves between the buttons, A presses, B goes back to the page's entry
