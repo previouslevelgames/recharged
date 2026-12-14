@@ -3,6 +3,9 @@
 #include "platform/screenshot_hotkey.h"
 #endif
 #include "platform/alarms.h"
+#if !defined(__SWITCH__)
+#include "platform/controller_updates.h"
+#endif
 #include "platform/gamecube_adapter.h"
 #include "platform/gamecube_ports.h"
 #include "platform/hotkey_filter.h"
@@ -321,6 +324,11 @@ void Service() {
     if ((!state.desktop_cadence && !mscharged::platform::WiimoteHidHasDevices()) || now >= state.next_input) {
         state.next_input = now + std::chrono::milliseconds(5);
         SDL_PumpEvents();
+#if !defined(__SWITCH__)
+        // While SDL looks for controllers beside the game (after a device came
+        // or went) they are left alone; the players keep their input.
+        if (mscharged::platform::UpdateControllers()) {
+#endif
         mscharged::platform::ServiceWiimoteHid();
         // Keyboard & mouse hand player 1 to the lineup's Wii Remote that
         // joins on it (a gamepad takes it over in ServiceDesktopWpad).
@@ -369,6 +377,9 @@ void Service() {
                 break;
             }
         }
+#if !defined(__SWITCH__)
+        }
+#endif
     }
 #if defined(__SWITCH__)
     if (state.pending_latch_work.load(std::memory_order_acquire)) {
@@ -614,6 +625,9 @@ void InitializeNativeHardwareInput(SDL_Window* window, WpadSDLSettings settings,
 #if defined(MSCHARGED_HOST_SCREENSHOTS)
     InitializeScreenshotHotkey(window);
 #endif
+#if !defined(__SWITCH__)
+    StartControllerUpdates();
+#endif
     // The hotkeys ([hotkeys]); a hotkey's key never reaches the keyboard player
     // (Alt+Return switches to fullscreen while Return stays A).
     InitializeHotkeys(window);
@@ -800,6 +814,9 @@ void ShutdownNativeHardwareInput() {
     ShutdownScreenshotHotkey();
 #endif
     ShutdownHotkeys();
+#if !defined(__SWITCH__)
+    StopControllerUpdates();
+#endif
     ShutdownNativeAlarms();
     ShutdownWiimoteHid();
     ShutdownDesktopWpad();

@@ -1,4 +1,7 @@
 #include "platform/desktop_wpad.h"
+#if !defined(__SWITCH__)
+#include "platform/controller_updates.h"
+#endif
 #include "platform/desktop_dpd.h"
 #include "platform/desktop_nunchuk.h"
 #include "platform/gamecube_ports.h"
@@ -551,7 +554,11 @@ void Report(Device& device, const std::array<bool, 11>& buttons, Clock::time_poi
     for (int n = 0; n < int(buttons.size()); ++n)
         Require(SDL_SetJoystickVirtualButton(device.virtual_joystick,
             int(SDL_GAMEPAD_BUTTON_MISC1) + n, buttons[n]), "Publish actual desktop buttons");
+#if defined(__SWITCH__)
     SDL_UpdateJoysticks();
+#else
+    mscharged::platform::UpdateVirtualControllers();
+#endif
     if (device.sensors_enabled) {
         // Explicit neutral core-Wii gravity in the existing SDL driver's SI
         // coordinate convention. Mouse IR words come from the separately
@@ -826,7 +833,11 @@ void InitializeDesktopWpad(SDL_Window* window, DesktopWpadSettings settings) {
 void ServiceDesktopWpad() {
     RequireOwner();
     auto& state = Get();
+#if defined(__SWITCH__)
     SDL_UpdateGamepads();
+#else
+    UpdateVirtualControllers();
+#endif
     for (auto& pad : state.pads) if (pad && !SDL_GamepadConnected(pad->input)) Retire(pad);
     std::erase_if(state.idle_ports, [](const State::IdlePort& port) {
         if (SDL_GamepadConnected(port.input)) return false;

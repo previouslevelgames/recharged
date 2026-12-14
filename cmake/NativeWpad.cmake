@@ -7,6 +7,9 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/WiimoteScan.cmake")
 # Owner servicing is explicit; no alternate pad manager or device readiness.
 add_library(charged_native_wpad STATIC EXCLUDE_FROM_ALL
     src/platform/wpad_sdl.cpp src/platform/wiimote_hid.cpp src/platform/os_version.cpp)
+if(NOT NINTENDO_SWITCH)
+    target_sources(charged_native_wpad PRIVATE src/platform/controller_updates.cpp)
+endif()
 add_dependencies(charged_native_wpad verify_prepared)
 target_include_directories(charged_native_wpad PUBLIC src PRIVATE
     "${MSCHARGED_PREPARED}/include"
@@ -16,6 +19,9 @@ target_compile_features(charged_native_wpad PRIVATE cxx_std_20)
 target_compile_definitions(charged_native_wpad PRIVATE MSCHARGED_NATIVE=1 TARGET_PC=1)
 target_link_libraries(charged_native_wpad PUBLIC
     charged_native_interrupts charged_wiimote_scan SDL3::SDL3 aurora::os)
+if(WIN32)
+    target_link_libraries(charged_native_wpad PRIVATE ole32) # controller_updates.cpp
+endif()
 
 if(BUILD_TESTING)
     add_executable(native_wpad_speaker_volume_tests tests/native_wpad_speaker_volume.cpp)
@@ -38,4 +44,12 @@ if(BUILD_TESTING)
     add_test(NAME wiimote_hid COMMAND wiimote_hid_tests)
     set_tests_properties(wiimote_hid PROPERTIES TIMEOUT 10
         ENVIRONMENT "SDL_HIDAPI_IGNORE_DEVICES=0x057e/0x0306,0x057e/0x0330")
+
+    # SDL's search for controllers on a thread of its own, with a slow fake one.
+    add_executable(controller_updates_tests tests/controller_updates_tests.cpp)
+    target_compile_features(controller_updates_tests PRIVATE cxx_std_20)
+    target_link_libraries(controller_updates_tests PRIVATE charged_native_wpad)
+    add_test(NAME controller_updates COMMAND controller_updates_tests)
+    set_tests_properties(controller_updates PROPERTIES TIMEOUT 30
+        ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_JOYSTICK_HIDAPI=0")
 endif()
