@@ -60,6 +60,7 @@
 #include "platform/window_fit.h"
 #include "platform/disc.h"
 #include "platform/game_folder_lock.h"
+#include "platform/gamecube_ports.h"
 #include "platform/game_release.h"
 #include "platform/match_replay_file.h"
 #include "platform/pc_languages.h"
@@ -878,6 +879,7 @@ public:
     int Run(Options options)
     {
         options_ = std::move(options);
+        platform::WatchGameCubePorts();
         Require(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD), "Cannot initialize SDL");
         const char* base_path = SDL_GetBasePath();
         Require(base_path != nullptr, "Cannot locate launcher resources");
@@ -3603,22 +3605,23 @@ private:
         }
     }
 
-    // Standard gamepads in the order the game numbers them (gamepad1-4);
-    // Wii Remotes have their own driver and are left out.
+    // How many gamepads the game numbers (gamepad1-4), and the ones in a
+    // GameCube adapter by port (gamecube1-4). Wii Remotes have their own
+    // driver and are left out.
     void RefreshGamepad()
     {
         // Every pad stays open: any of them drives the launcher.
         for (auto* pad : pads_) SDL_CloseGamepad(pad);
         pads_.clear();
-        gamepad_names_.clear();
+        numbered_gamepads_ = 0;
         int count = 0;
         auto* ids = SDL_GetGamepads(&count);
+        platform::UpdateGameCubePorts(gamecube_ports_, ids, ids ? count : 0);
         for (int n = 0; ids && n < count; ++n)
         {
             const auto vendor = SDL_GetGamepadVendorForID(ids[n]), product = SDL_GetGamepadProductForID(ids[n]);
             if (vendor == 0x057e && (product == 0x0306 || product == 0x0330)) continue;
-            const char* name = SDL_GetGamepadNameForID(ids[n]);
-            gamepad_names_.push_back(name ? name : texts::T("launcher.devices.unnamed_controller"));
+            if (!platform::IsGameCubeAdapterPad(vendor, product)) ++numbered_gamepads_;
             pads_.push_back(SDL_OpenGamepad(ids[n]));
         }
         SDL_free(ids);
@@ -10683,8 +10686,14 @@ private:
     PlayerLineup StartLineup() const
     {
         return PredictLineup(
-            draft_.players, [this](const std::string& id) { return !wii_known_ || ConnectedRemote(id) != nullptr; },
-            int(gamepad_names_.size()));
+            draft_.players,
+            [this](const std::string& id) {
+                const int slot = GamepadSlotOf(id);
+                if (slot >= 0 && IsGameCubeSlot(std::size_t(slot)))
+                    return gamecube_ports_[std::size_t(slot) - kNumberedGamepads] != 0;
+                return !wii_known_ || ConnectedRemote(id) != nullptr;
+            },
+            numbered_gamepads_);
     }
 
     // The connected remote with this id, or null.
@@ -13630,9 +13639,11 @@ private:
     // The titles' glows (DrawLabelGlowing) and their textures.
     std::unique_ptr<ui::TextGlows> title_glows_;
     std::vector<SDL_Texture*> glow_textures_;
-    // Open standard gamepads (gamepad1-4 order).
+    // The open gamepads, and how many of them the game numbers and where the
+    // GameCube adapter ones are (RefreshGamepad).
     std::vector<SDL_Gamepad*> pads_;
-    std::vector<std::string> gamepad_names_;
+    int numbered_gamepads_ = 0;
+    platform::GameCubePorts gamecube_ports_{};
     // Keyboard and gamepad focus (#147, KeepNavFocus): the D-pad direction
     // the left stick presses (left, right, up, down; -1 none), the Play
     // button and each page's sidebar row as drawn this frame (no ID: not

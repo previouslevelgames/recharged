@@ -263,6 +263,11 @@ holds for the few seconds after the game logs in to WFC until the server's
 first ticket comes (longer while mariostrikers.gg hasn't answered for a new
 player): *Waiting for the server's RANKED ticket*.
 
+A RANKED match outside a set needs both players' **ACCEPT** on the CONNECTION
+QUALITY screen: without an answer within 30 seconds it is off, the player who
+gave none leaves the search, and the other one's goes on. In a set both have
+agreed already, so the game accepts for them.
+
 Players of different versions (USA, Europe, Japan, Korea) can play each
 other. The versions differ inside, so a set between two versions plays by the
 European version (revision 2); a set between two players of one version plays

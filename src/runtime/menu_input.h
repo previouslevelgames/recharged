@@ -70,7 +70,7 @@ public:
     int KeyboardChannel() const { return keyboardChannel_; }
     // Whether the mouse points at the pages (and clicks and scrolls them): as
     // in the game, only for the keyboard & mouse player or, with
-    // controls.mouse_pointer, beside a controller playing alone.
+    // controls.mouse_pointer, beside player 1's controller.
     bool MousePoints() const { return mousePoints_; }
     // The players or controls.mouse_pointer changed while the pages are open:
     // KeyboardChannel and MousePoints follow at once.

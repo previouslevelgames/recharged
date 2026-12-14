@@ -1,0 +1,99 @@
+From: mscharged-port contributors
+Subject: [PATCH] Windows: ask only the devices the program wants
+Upstream-base: 87a55632db62c9bdc58cd31d3ccfa673f1bb017f
+
+libusb_get_device_list asks every USB device of the PC through its hub, with
+requests that have no timeout. A Nacon gamepad (146B:0603) never answers, so
+SDL_Init hung and the launcher did not open as long as it was plugged in
+(Recharged issue #251, libusb issue #1136).
+
+LIBUSB_WANTED_DEVICES (config.h, written by cmake/LibUSB.cmake) names the
+devices SDL reaches through libusb. Without one of them plugged in the list is
+empty and nothing is asked; with one, only the hubs and that device are.
+
+libusb 1.0.31 gives these requests a timeout of 5 seconds (libusb pull request
+#1882), which would still hold up every start with such a gamepad: keep this
+patch when updating.
+
+diff --git a/libusb/os/windows_winusb.c b/libusb/os/windows_winusb.c
+index b84c4ac..25d2164 100644
+--- a/libusb/os/windows_winusb.c
++++ b/libusb/os/windows_winusb.c
+@@ -1629,6 +1629,52 @@ exit:
+ 	return err;
+ }
+ 
++#if defined(LIBUSB_WANTED_DEVICES)
++// Changed for Recharged (2026-12-13): this build lists only the devices its program wants,
++// given as "VID_xxxx&PID_xxxx" strings. Windows' own device IDs tell the others apart, so
++// they are never asked anything: init_device()'s requests have no timeout, and some devices
++// (VID_146B&PID_0603, a Nacon gamepad) never answer them (libusb issue #1136).
++static bool is_wanted_device(const char *dev_id)
++{
++	static const char * const wanted_devices[] = { LIBUSB_WANTED_DEVICES };
++	const char *id = strchr(dev_id, '\\'); // after the enumerator, "USB\VID_xxxx&PID_xxxx..."
++	size_t i, length;
++
++	if (id == NULL)
++		return false;
++	id++;
++	for (i = 0; i < ARRAYSIZE(wanted_devices); i++) {
++		length = strlen(wanted_devices[i]);
++		if (_strnicmp(id, wanted_devices[i], length) == 0 && (id[length] == '\\' || id[length] == '&'))
++			return true;
++	}
++	return false;
++}
++
++static bool wanted_device_present(struct libusb_context *ctx)
++{
++	char dev_id[MAX_PATH_LENGTH];
++	SP_DEVINFO_DATA dev_info_data;
++	HDEVINFO dev_info;
++	DWORD i;
++	bool present = false;
++
++	dev_info = pSetupDiGetClassDevsA(NULL, "USB", NULL, DIGCF_ALLCLASSES | DIGCF_PRESENT);
++	if (dev_info == INVALID_HANDLE_VALUE) {
++		usbi_warn(ctx, "could not list the USB devices: %s", windows_error_str(0));
++		return false;
++	}
++	dev_info_data.cbSize = sizeof(dev_info_data);
++	for (i = 0; !present && pSetupDiEnumDeviceInfo(dev_info, i, &dev_info_data); i++) {
++		if (pSetupDiGetDeviceInstanceIdA(dev_info, &dev_info_data, dev_id, sizeof(dev_id), NULL))
++			present = is_wanted_device(dev_id);
++	}
++	pSetupDiDestroyDeviceInfoList(dev_info);
++
++	return present;
++}
++#endif
++
+ /*
+  * get_device_list: libusb backend device enumeration function
+  */
+@@ -1685,6 +1731,11 @@ static int winusb_get_device_list(struct libusb_context *ctx, struct discovered_
+ 	//           and set the device interfaces
+ 	// PASS 5+: (re)enumerate additional EXTra GUID devices
+ 
++#if defined(LIBUSB_WANTED_DEVICES)
++	if (!wanted_device_present(ctx))
++		return LIBUSB_SUCCESS;
++#endif
++
+ 	// Init the GUID table
+ 	guid_list = malloc(guid_size * sizeof(void *));
+ 	if (guid_list == NULL) {
+@@ -2039,6 +2090,12 @@ static int winusb_get_device_list(struct libusb_context *ctx, struct discovered_
+ 				r = enumerate_hcd_root_hub(ctx, dev_id, dev_info_data.DevInst);
+ 				break;
+ 			case GEN_PASS:
++#if defined(LIBUSB_WANTED_DEVICES)
++				if (priv->apib->id != USB_API_HUB && !is_wanted_device(dev_id)) {
++					libusb_unref_device(parent_dev);
++					continue;
++				}
++#endif
+ 				port_nr = 0;
+ 				// Serialize concurrent enumerations so they don't both see
+ 				// priv->initialized == false and both run init_device,

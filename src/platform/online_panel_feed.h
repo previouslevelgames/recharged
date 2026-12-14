@@ -49,7 +49,7 @@ public:
     // The panel opened or closed: it asks the server only while open.
     void SetOpen(bool open);
     // The Ranked tab is shown: the leaderboards come with the lists (at once
-    // when it opens).
+    // when it opens, when they are more than a minute old).
     void WantLeaderboard(bool want);
     // The player's profile is shown: their records come with the lists (at
     // once when it opens).
@@ -91,9 +91,10 @@ public:
         // The server's RANKED outside a set meets only Discord players.
         bool ranked_needs_discord = false;
         std::string error; // the last call that failed, for the panel's footer
-        // The game's RANKED leaderboards, while the Ranked tab wants them
-        // (asked at most once a minute); `leaderboard_missing` for a server
-        // without them (before 1.2.1).
+        // The game's RANKED leaderboards: once with the first answer (there
+        // before `loaded`), then while the Ranked tab wants them (asked at
+        // most once a minute); `leaderboard_missing` for a server without
+        // them (before 1.2.1).
         std::optional<Leaderboard> leaderboard;
         bool leaderboard_missing = false;
         std::chrono::steady_clock::time_point leaderboard_fetched{};

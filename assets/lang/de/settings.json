@@ -74,7 +74,7 @@
       "now_presses_shared": "{{button}} drückt jetzt {{action}} und weiterhin {{others}}: Ein Druck macht beides.",
       "builtin_full": "{{name}} kann nicht geändert werden, und alle 16 Profile sind belegt. Lösche eines, um ein eigenes zu erstellen.",
       "copy_made": "{{name}} kann nicht geändert werden, deshalb kommen deine Änderungen in {{copy}}, eine Kopie.",
-      "copy_assigned": "Gamepad {{number}} spielt damit.",
+      "copy_assigned": "{{gamepad}} spielt damit.",
       "also_presses": "{{button}} drückt auch {{others}}",
       "sticks": {
         "name": "Sticks",

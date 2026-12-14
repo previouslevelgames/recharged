@@ -4,6 +4,7 @@
 #include <stdbool.h>
 
 #include "so_convert.h"
+#include "so_gpcm.h"
 
 #define SO_BACKEND_MAX_SOCKET 32
 
@@ -212,6 +213,7 @@ int so_backend_close_locked(int s)
 {
     if (!slot_is_open_locked(s))
         return SO_EBADF;
+    so_gpcm_forget_locked(s);
     if (slots[s].refs > 0)
     {
         slots[s].state = SLOT_CLOSING;
@@ -228,6 +230,42 @@ void so_backend_close_all_locked(void)
 {
     for (int i = 0; i < SO_BACKEND_MAX_SOCKET; i++)
         so_backend_close_locked(i);
+}
+
+int so_backend_open_stream(so_sys_socket* sock)
+{
+    const int result = so_open_native_socket(SO_PF_INET, SO_SOCK_STREAM, 0, sock);
+    if (result != SO_SUCCESS)
+        return result;
+    if (so_sys_set_nonblocking(*sock, true) == 0)
+        return SO_SUCCESS;
+    const int error = so_last_error();
+    so_sys_close(*sock);
+    return error;
+}
+
+bool so_backend_undisturbed_locked(int s)
+{
+    return slot_is_open_locked(s) && slots[s].nonblocking && slots[s].shutdowns[SO_BACKEND_READ] == 0
+        && slots[s].shutdowns[SO_BACKEND_WRITE] == 0;
+}
+
+bool so_backend_replace_locked(int s, so_sys_socket sock)
+{
+    if (!slot_is_open_locked(s) || slots[s].refs > 0)
+        return false;
+    so_sys_close(slots[s].fd);
+    slots[s].fd = sock;
+    return true;
+}
+
+// The server notices a lost game after 90 seconds (docs/login.md of
+// recharged-wfc-srv): the game a lost server just as late, but one that came
+// back without the connection at the first probe.
+void so_backend_keepalive_locked(int s)
+{
+    if (slot_is_open_locked(s))
+        so_sys_keepalive(slots[s].fd, 30, 10, 6);
 }
 
 static int slot_acquire_locked(int s)

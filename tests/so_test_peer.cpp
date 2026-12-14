@@ -32,16 +32,22 @@ static bool so_test_peer_startup()
 }
 #endif
 
-int so_test_peer_listen(uint16_t* port)
+static int listen_on(uint16_t* port)
 {
     if (!so_test_peer_startup())
         return -1;
     int fd = (int)socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0)
         return -1;
+#ifndef _WIN32
+    // Connections of the listener before may linger; Windows lets them.
+    const int enable = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(enable));
+#endif
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = *port;
     socklen_t len = sizeof(addr);
     if (bind(fd, (sockaddr*)&addr, sizeof(addr)) != 0 || listen(fd, 4) != 0
         || getsockname(fd, (sockaddr*)&addr, &len) != 0)
@@ -51,6 +57,17 @@ int so_test_peer_listen(uint16_t* port)
     }
     *port = addr.sin_port;
     return fd;
+}
+
+int so_test_peer_listen(uint16_t* port)
+{
+    *port = 0;
+    return listen_on(port);
+}
+
+int so_test_peer_listen_again(uint16_t port)
+{
+    return listen_on(&port);
 }
 
 int so_test_peer_accept(int listener, uint16_t* client_port, uint32_t* client_addr)
@@ -85,6 +102,15 @@ long so_test_peer_send(int fd, const void* buf, size_t len)
 
 void so_test_peer_close(int fd)
 {
+    close(fd);
+}
+
+void so_test_peer_reset(int fd)
+{
+    linger discard{};
+    discard.l_onoff = 1;
+    discard.l_linger = 0;
+    setsockopt(fd, SOL_SOCKET, SO_LINGER, (const char*)&discard, sizeof(discard));
     close(fd);
 }
 

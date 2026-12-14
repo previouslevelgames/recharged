@@ -1,12 +1,14 @@
 #pragma once
 
+#include "bootstrap/gamepad_slots.h"
+
 #include <array>
 #include <cstddef>
 #include <string>
 
 // Who plays as which player, from controls.player1-4: "keyboard", a Wii
-// Remote id (wiimote_ids.h), "gamepad1"-"gamepad4" or "off"; when the game
-// starts and when its PLAYERS page changes them. The game
+// Remote id (wiimote_ids.h), a gamepad's id (gamepad_slots.h) or "off"; when
+// the game starts and when its PLAYERS page changes them. The game
 // (hardware_owner.cpp) and the launcher's note use this one rule. C++17 and
 // no SDL, so the launcher's tests include it.
 //
@@ -28,12 +30,8 @@ struct StartPlayers {
     bool keyboard_stands_in = false;
 };
 
-// The gamepad number (0-3) of "gamepad1"-"gamepad4", else -1.
-inline int LineupGamepad(const std::string& device) {
-    return device.size() == 8 && device.compare(0, 7, "gamepad") == 0 && device[7] >= '1' && device[7] <= '4'
-        ? device[7] - '1'
-        : -1;
-}
+// The gamepad slot (0-7, gamepad_slots.h) of a lineup's gamepad, else -1.
+inline int LineupGamepad(const std::string& device) { return GamepadSlotOf(device); }
 
 // Keyboard & mouse alone (the default lineup): a Wii Remote or gamepad that
 // joins then plays as player 1 and keyboard & mouse as player 2, so a Steam
@@ -71,6 +69,16 @@ inline std::array<std::string, 4> ChoosePlayer(std::array<std::string, 4> lineup
     return players;
 }
 
+// controls.mouse_pointer: the WPAD channel of the player the mouse also points
+// for, `players` being each channel's device ("" or "off": nobody). Player 1
+// on a Wii Remote or gamepad, however many others play (issue #235); -1 while
+// keyboard & mouse play: the mouse is theirs.
+inline int MousePointerChannel(const std::array<std::string, 4>& players) {
+    for (const auto& device : players)
+        if (device == "keyboard") return -1;
+    return players[0].empty() || players[0] == "off" ? -1 : 0;
+}
+
 // connected(device): whether that controller is connected (keyboard & mouse
 // always are). Used when the players change while the game runs.
 template <typename Connected>
@@ -95,23 +103,24 @@ StartPlayers PlanPlayers(const std::array<std::string, 4>& lineup, Connected con
     return plan;
 }
 
-// At start: remote_connected(id) says whether that Wii Remote is connected;
-// gamepads counts the standard gamepads connected, which are the lineup's
-// gamepads in gamepad order (with one connected, the lowest numbered gamepad
-// of the lineup).
-template <typename RemoteConnected>
-StartPlayers PlanStartPlayers(const std::array<std::string, 4>& lineup, RemoteConnected remote_connected, int gamepads) {
-    std::array<bool, 4> pad_connected{};
-    for (int pad = 0; pad < 4; ++pad)
+// At start: connected(id) says whether that Wii Remote or GameCube adapter
+// port has its controller; gamepads counts the other gamepads connected,
+// which are the lineup's gamepads in gamepad order (with one connected, the
+// lowest numbered gamepad of the lineup).
+template <typename Connected>
+StartPlayers PlanStartPlayers(const std::array<std::string, 4>& lineup, Connected connected, int gamepads) {
+    std::array<bool, kNumberedGamepads> pad_connected{};
+    for (std::size_t pad = 0; pad < pad_connected.size(); ++pad)
         for (const auto& device : lineup)
-            if (LineupGamepad(device) == pad && gamepads > 0) {
-                pad_connected[std::size_t(pad)] = true;
+            if (LineupGamepad(device) == int(pad) && gamepads > 0) {
+                pad_connected[pad] = true;
                 --gamepads;
                 break;
             }
     return PlanPlayers(lineup, [&](const std::string& device) {
         const int pad = LineupGamepad(device);
-        return pad >= 0 ? pad_connected[std::size_t(pad)] : bool(remote_connected(device));
+        return pad >= 0 && !IsGameCubeSlot(std::size_t(pad)) ? pad_connected[std::size_t(pad)]
+                                                             : bool(connected(device));
     });
 }
 } // namespace mscharged::platform

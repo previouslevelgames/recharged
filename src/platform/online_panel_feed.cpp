@@ -418,7 +418,7 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
 {
     Snapshot fresh;
     fresh.me = api.Me();
-    bool leaderboard = false, stats = false, titles = false;
+    bool leaderboard = false, stats = false, titles = false, first = false;
     std::vector<UploadedMii> miis;
     std::string find;
     {
@@ -452,6 +452,44 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
         stats = want_stats_;
         miis = std::move(own_miis_);
         own_miis_.clear();
+        first = !snapshot_.loaded;
+    }
+    const auto fetch_leaderboard = [&api, &fresh] {
+        try
+        {
+            fresh.leaderboard = api.RankedLeaderboard();
+            fresh.leaderboard_fetched = std::chrono::steady_clock::now();
+        }
+        catch (const ProfileError& e)
+        {
+            // A server before 1.2.1 has none.
+            if (e.Status() != 404) throw;
+            fresh.leaderboard_missing = true;
+        }
+    };
+    // The first leaderboards come with the first answer, before a page wants
+    // them, and show ahead of the rest of it: PLAY ONLINE has the season and
+    // its logo from them, which came seconds after the page (issue #253).
+    if ((leaderboard || first) && !fresh.leaderboard && !fresh.leaderboard_missing)
+    {
+        try
+        {
+            fetch_leaderboard();
+            std::lock_guard<std::mutex> lock(mutex_);
+            snapshot_.leaderboard = fresh.leaderboard;
+            snapshot_.leaderboard_missing = fresh.leaderboard_missing;
+            snapshot_.leaderboard_fetched = fresh.leaderboard_fetched;
+        }
+        catch (const ProfileError& e)
+        {
+            // No page waits for them: the rest still comes, and they are
+            // asked for again once one does.
+            if (e.Cancelled() || leaderboard) throw;
+        }
+        catch (const std::exception&)
+        {
+            if (leaderboard) throw;
+        }
     }
     // The player's Miis, once: others' menus draw them. A failure other than
     // a server without Miis tries again with the next answers.
@@ -509,21 +547,8 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
     }
     // The leaderboards change with the RANKED games played: once a minute.
     const auto now = std::chrono::steady_clock::now();
-    if (leaderboard && !fresh.leaderboard_missing
-        && (!fresh.leaderboard || now - fresh.leaderboard_fetched >= std::chrono::minutes(1)))
-    {
-        try
-        {
-            fresh.leaderboard = api.RankedLeaderboard();
-            fresh.leaderboard_fetched = now;
-        }
-        catch (const ProfileError& e)
-        {
-            // A server before 1.2.1 has none.
-            if (e.Status() != 404) throw;
-            fresh.leaderboard_missing = true;
-        }
-    }
+    if (leaderboard && fresh.leaderboard && now - fresh.leaderboard_fetched >= std::chrono::minutes(1))
+        fetch_leaderboard();
     // The records change with the matches played: once a minute too.
     if (stats && !fresh.stats_missing
         && (!fresh.stats || now - fresh.stats_fetched >= std::chrono::minutes(1)))

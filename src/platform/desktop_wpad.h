@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bootstrap/gamepad_slots.h"
 #include "platform/gamepad_bindings.h"
 #include "platform/key_bindings.h"
 
@@ -42,7 +43,12 @@ struct DesktopWpadSettings {
     // for the right-stick pointer, `pointer_projection`. Without
     // `gamepad_players` every pad takes the lowest free channel, buttons only.
     bool gamepad_players = false;
-    std::array<int, 4> gamepad_channels{-1, -1, -1, -1};
+    std::array<int, kNumberedGamepads> gamepad_channels{-1, -1, -1, -1};
+    // With `gamepad_players`: the controller in port n of a GameCube adapter
+    // in Wii U mode plays on WPAD channel gamecube_channels[n]. -1: it is
+    // listed (DesktopGamepads) but plays only once chosen (SetDesktopPlayers),
+    // also with `free_gamepads`: an adapter often stays plugged in (#243).
+    std::array<int, kGameCubePorts> gamecube_channels{-1, -1, -1, -1};
 #if defined(MSCHARGED_PLATFORM_IOS)
     // iOS: the SDL joystick id of the touch controls' virtual gamepad
     // (runtime/touch_controls.h), or 0. An iPhone has no keyboard and mouse:
@@ -51,11 +57,15 @@ struct DesktopWpadSettings {
     // pointing finger is the mouse; it never plays as a gamepad of its own.
     std::uint32_t touch_id = 0;
 #endif
-    // Buttons and sticks of the n-th gamepad (its profile, controls.gamepadN_profile).
-    // With gyro_pointer a pad that has a gyro points with it instead of the stick.
-    std::array<GamepadProfile, 4> gamepad_profiles{
-        GamepadProfile{DefaultGamepadBindings()}, GamepadProfile{DefaultGamepadBindings()},
-        GamepadProfile{DefaultGamepadBindings()}, GamepadProfile{DefaultGamepadBindings()}};
+    // Buttons and sticks of each gamepad, by slot (gamepad_slots.h): its
+    // profile, controls.gamepadN_profile or gamecubeN_profile. With
+    // gyro_pointer a pad that has a gyro points with it instead of the stick.
+    std::array<GamepadProfile, kGamepadSlots> gamepad_profiles = DefaultProfiles();
+    static std::array<GamepadProfile, kGamepadSlots> DefaultProfiles() {
+        std::array<GamepadProfile, kGamepadSlots> profiles;
+        profiles.fill(GamepadProfile{DefaultGamepadBindings()});
+        return profiles;
+    }
     // controls.mouse_pointer: with keyboard & mouse not playing, the mouse
     // also points and presses A/B for the controller on this WPAD channel
     // while it is in use (moving or a button held, then 3 s). -1: off.
@@ -83,7 +93,8 @@ struct DesktopWpadSettings {
     // play before.
     int keyboard_home_channel = -1;
     // With gamepad_players: a pad beyond the lineup's (gamepad_channels -1)
-    // plays as the lowest free player, as a controller does on a Wii.
+    // plays as the lowest free player, as a controller does on a Wii; not
+    // one in a GameCube adapter (gamecube_channels).
     bool free_gamepads = false;
 };
 
@@ -116,7 +127,7 @@ int DesktopKeyboardWpadChannel();
 bool DesktopKeyboardPlays();
 #endif
 // Whether the mouse points in the game: for the keyboard & mouse player, or
-// (controls.mouse_pointer) for a controller playing alone as player 1.
+// (controls.mouse_pointer) for player 1's controller.
 bool DesktopMousePoints();
 // controls.rumble_strength changed while the game runs (owner thread): the
 // gamepads' next rumble runs at `percent`.
@@ -127,8 +138,8 @@ void SetDesktopKeys(const KeyBindings& keys);
 // The players changed while the game runs (the game's PLAYERS page; owner
 // thread): the player fields of `players` (keyboard, mouse, nunchuk,
 // share_mouse_with_remotes, keyboard_channel, mouse_player_channel, mouse_after_stand_in,
-// gamepad_players, gamepad_channels, keyboard_stands_in, free_gamepads) take
-// effect. Keyboard & mouse start or stop playing or take their new player;
+// gamepad_players, gamepad_channels, gamecube_channels, keyboard_stands_in,
+// free_gamepads) take effect. Keyboard & mouse start or stop playing or take their new player;
 // each open gamepad takes its new player, and one without a player sits out
 // (its controller stays open, WPAD sees it leave) until it is chosen again
 // or connects again. WPAD moves the devices whose player changed
@@ -139,8 +150,9 @@ void SetDesktopPlayers(const DesktopWpadSettings& players);
 // & mouse do not play; while they stand in, once they stop. Nothing changes
 // while they play.
 void SetDesktopMousePlayer(int channel);
-// The open gamepads by gamepad number (owner thread): a pad that sits out is
-// connected with channel -1; a free pad plays on the channel WPAD gave it.
+// The open gamepads by slot (gamepad_slots.h; owner thread): a pad that sits
+// out is connected with channel -1; a free pad plays on the channel WPAD gave
+// it.
 struct DesktopGamepad {
     bool connected = false;
     std::string name;
@@ -149,7 +161,11 @@ struct DesktopGamepad {
     bool gyro = false; // it has a gyro
     int battery = -1;  // percent, on battery (a wired pad, or none known: -1)
 };
-std::array<DesktopGamepad, 4> DesktopGamepads();
+std::array<DesktopGamepad, kGamepadSlots> DesktopGamepads();
+// The port (0-3) of a GameCube adapter controller that plays for nobody and
+// had a button pressed, once for each time it connects or stops playing: its
+// player may not know yet that it has to be chosen (owner thread).
+std::optional<int> TakeDesktopIdleGameCubePress();
 // GameCube controller adapters in PC mode (0079:1843/1844/1846) cannot tell
 // which ports have a controller in them, so SDL lists a gamepad for all four.
 // Such a port is a controller only once a button is pressed on it (#223).
@@ -167,8 +183,8 @@ std::optional<std::array<Sint16, 6>> DesktopGamepadAxes(int slot);
 // pages; owner thread): each open pad plays with its new one at once (a
 // built-in one in its controller's layout), and its gyro starts or stops
 // pointing.
-void SetDesktopGamepadProfiles(const std::array<GamepadProfile, 4>& profiles);
-// The game's BUTTONS pages wait for a press on gamepad `slot` (0-3; -1 stops
+void SetDesktopGamepadProfiles(const std::array<GamepadProfile, kGamepadSlots>& profiles);
+// The game's BUTTONS pages wait for a press on gamepad `slot` (0-7; -1 stops
 // waiting). From then until all its inputs are up after the press, that pad
 // reports nothing: neither the game nor the menus see it. Its first button,
 // trigger past half its travel or stick pushed one way past half its travel

@@ -128,6 +128,7 @@
 0134-online-outlast-short-outages.patch
 0135-competitive-row-titles-as-on-the-site.patch
 0136-online-draft-player-cards.patch
+0137-online-match-needs-both-accepts.patch
 0118-switch-keep-fe-particles-in-perf-mode.patch
 0119-switch-optimized-crowd.patch
 0121-switch-crowd-capture-opt.patch

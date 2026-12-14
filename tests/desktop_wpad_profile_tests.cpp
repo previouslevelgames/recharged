@@ -1,6 +1,7 @@
 #include "platform/desktop_dpd.h"
 #include "platform/desktop_nunchuk.h"
 #include "platform/desktop_wpad.h"
+#include "platform/gamecube_ports.h"
 #include "platform/hotkey_filter.h"
 #include "platform/key_bindings.h"
 #include "platform/gyro_pointer.h"
@@ -1014,6 +1015,16 @@ void MousePlayerCycle() {
     Until([&] { return Report().button == WPAD_BUTTON_A; }, "Left click did not press A after the mouse came back");
     MouseButton(SDL_BUTTON_LEFT, false);
     Until([&] { return Report().button == 0; }, "The mouse kept A");
+    // Switched off by a click: the menus act on its press, so the release
+    // comes while the mouse does not point. It must not stay held.
+    MouseButton(SDL_BUTTON_LEFT, true);
+    Until([&] { return Report().button == WPAD_BUTTON_A; }, "Left click did not press A before the switch");
+    mscharged::platform::SetDesktopMousePlayer(-1);
+    MouseButton(SDL_BUTTON_LEFT, false);
+    Until([&] { return Report().button == 0; }, "The mouse kept A after it was switched off");
+    mscharged::platform::SetDesktopMousePlayer(0);
+    for (int n = 0; n != 5; ++n) { Service(); SDL_Delay(2); }
+    Check(Report().button == 0, "The click that switched the mouse off still pressed A when it came back");
     mscharged::platform::ShutdownDesktopWpad();
     WPADShutdown();
 }
@@ -1213,6 +1224,43 @@ void LateGamepadCycle() {
     WPADShutdown();
     mscharged::platform::SetNativeWpadReservedChannels(0);
 }
+// A real gamepad comes before the keyboard's own remote in SDL's list (here an
+// adapter port used late). When it takes player 1 from keyboard & mouse, their
+// remote, gone by then, must not count as one more gamepad.
+void StandInRemoteCycle() {
+    using namespace mscharged::platform;
+    ConfigureWpadSDL({0,3,false,false});
+    DesktopWpadSettings settings{};
+    settings.keyboard = true;
+    settings.keyboard_channel = 0;
+    settings.keyboard_stands_in = true;
+    settings.gamepads = settings.gamepad_players = settings.free_gamepads = true;
+    settings.gamepad_channels = {0, -1, -1, -1};
+    SetNativeWpadReservedChannels(0b1);
+    {
+        GenericPad pad(0x0079, 0x1844, "Nintendo GameCube Controller");
+        InitializeDesktopWpad(window, settings);
+        WPADInit();
+        Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+        WPADDeviceType type{};
+        Until([&] { return WPADProbe(0, &type) == WPAD_ERR_OK; }, "Keyboard & mouse did not stand in as player 1");
+        SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
+        Until([&] { return DesktopKeyboardWpadChannel() == -1; }, "Keyboard & mouse did not hand over player 1");
+        for (int n = 0; n != 20; ++n) {
+            const auto pads = DesktopGamepads();
+            Check(pads[0].connected && std::none_of(pads.begin() + 1, pads.end(),
+                                                    [](const DesktopGamepad& other) { return other.connected; }),
+                  "The keyboard's former remote counted as a gamepad");
+            Check(WPADProbe(1, &type) != WPAD_ERR_OK, "The keyboard's former remote took player 2");
+            Service();
+            SDL_Delay(2);
+        }
+        Until([&] { return WPADProbe(0, &type) == WPAD_ERR_OK; }, "The late gamepad did not connect as player 1");
+        ShutdownDesktopWpad();
+    }
+    WPADShutdown();
+    SetNativeWpadReservedChannels(0);
+}
 // Mouse buttons press the keyboard actions bound to them (#62); left and right
 // click are A and B while no action takes them.
 // A pad outside the lineup (free_gamepads) plays as the lowest free player
@@ -1374,6 +1422,224 @@ void AdapterPortsCycle(bool lineup) {
     WPADShutdown();
     SetNativeWpadReservedChannels(0);
 }
+// #243: which controller of a GameCube adapter in Wii U mode is in which port.
+void GameCubePortChecks() {
+    using namespace mscharged::platform;
+    Check(IsGameCubeAdapterPad(0x057e, 0x0337) && !IsGameCubeAdapterPad(0x0079, 0x1844) &&
+              !IsGameCubeAdapterPad(0x057e, 0x0306) && !IsGameCubeAdapterPad(0x057e, 0x2009),
+          "Controllers in an adapter in Wii U mode are not told from others");
+    GameCubePorts ports{};
+    UpdateGameCubePorts(ports, nullptr, 0);
+    Check(ports == GameCubePorts{} && GameCubePortOf(ports, 0) == -1, "No controller is in a port");
+    GenericPad xbox;
+    std::vector<std::unique_ptr<GenericPad>> pads;
+    for (int n = 0; n != 5; ++n)
+        pads.push_back(std::make_unique<GenericPad>(0x057e, 0x0337, "Nintendo GameCube Controller"));
+    const auto index = [](const GenericPad& pad) { return SDL_GetJoystickPlayerIndexForID(pad.id); };
+    // SDL gives generated controllers the first free player indices in order,
+    // as its adapter driver gives the ports.
+    Check(index(xbox) == 0 && index(*pads[0]) == 1 && index(*pads[2]) == 3 && index(*pads[3]) == 4,
+          "The generated controllers have other player indices");
+    // Another controller takes the second one's index, as an Xbox controller
+    // can on Windows, and SDL gives that one another (here port 1's): its
+    // port stays the one it was added in.
+    Check(SDL_SetJoystickPlayerIndex(xbox.joystick, 2) && index(*pads[1]) == 0, "The index was not taken");
+    const std::array<SDL_JoystickID, 3> two{xbox.id, pads[1]->id, pads[0]->id};
+    UpdateGameCubePorts(ports, two.data(), int(two.size()));
+    Check(ports == GameCubePorts{0, pads[0]->id, pads[1]->id, 0}, "Controllers are not in the port they were added in");
+    Check(GameCubePortOf(ports, pads[1]->id) == 2 && GameCubePortOf(ports, xbox.id) == -1,
+          "A controller's port is not found");
+    // One with no port of its own (a second adapter) takes the first free
+    // one, after the ones that have theirs; the ones there keep theirs.
+    const std::array<SDL_JoystickID, 5> five{pads[3]->id, pads[2]->id, pads[1]->id, xbox.id, pads[0]->id};
+    UpdateGameCubePorts(ports, five.data(), int(five.size()));
+    Check(ports == GameCubePorts{pads[3]->id, pads[0]->id, pads[1]->id, pads[2]->id},
+          "The controllers of a second adapter do not take the free ports");
+    // Every port taken: it has none, until one is free.
+    const std::array<SDL_JoystickID, 5> full{pads[4]->id, pads[3]->id, pads[2]->id, pads[1]->id, pads[0]->id};
+    UpdateGameCubePorts(ports, full.data(), int(full.size()));
+    Check(GameCubePortOf(ports, pads[4]->id) == -1, "A fifth controller took another's port");
+    UpdateGameCubePorts(ports, full.data(), 4);
+    Check(ports == GameCubePorts{pads[3]->id, pads[4]->id, pads[1]->id, pads[2]->id},
+          "A port that became free was not taken");
+    UpdateGameCubePorts(ports, nullptr, 0);
+    Check(ports == GameCubePorts{}, "Controllers that left keep their ports");
+}
+// #243: a GameCube adapter in Wii U mode often stays plugged in. Its
+// controllers are open and listed but play for nobody, even with a free
+// player, until they are chosen for one; other gamepads still join.
+// `keyboard`: keyboard & mouse alone, the default players; else a Wii Remote
+// is player 1.
+void GameCubeAdapterCycle(bool keyboard) {
+    using namespace mscharged;
+    using namespace mscharged::platform;
+    ConfigureWpadSDL({0,3,false,false});
+    DesktopWpadSettings settings{};
+    settings.gamepads = settings.gamepad_players = settings.free_gamepads = true;
+    settings.keyboard = settings.nunchuk = keyboard;
+    settings.keyboard_channel = keyboard ? 0 : -1;
+    SetNativeWpadReservedChannels(0b1);
+    InitializeDesktopWpad(window, settings);
+    WPADInit();
+    Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    WPADDeviceType type{};
+    const auto connected = [&](int port) { return WPADProbe(port, &type) == WPAD_ERR_OK; };
+    const auto wait = [] { for (int n = 0; n != 20; ++n) { Service(); SDL_Delay(2); } };
+    const auto press = [](const GenericPad& pad, bool down) {
+        SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, down);
+    };
+    const auto plays = [&](const GenericPad& pad, int player) {
+        press(pad, true);
+        Until([&] { return Report(player).button == WPAD_BUTTON_A; }, "The controller does not play as that player");
+        press(pad, false);
+        Until([&] { return Report(player).button == 0; }, "The controller kept a press");
+    };
+    {
+        std::optional<WiiRemote> remote;
+        if (!keyboard) {
+            remote.emplace();
+            SetNativeWpadFixedChannel(remote->id, 0);
+        }
+        Until([&] { return connected(0); }, "Player 1 did not connect");
+        auto left = std::make_unique<GenericPad>(0x057e, 0x0337, "Nintendo GameCube Controller");
+        const auto right = std::make_unique<GenericPad>(0x057e, 0x0337, "Nintendo GameCube Controller");
+        const auto slotOf = [](const GenericPad& pad) {
+            return GameCubePortSlot(std::size_t(SDL_GetJoystickPlayerIndexForID(pad.id)));
+        };
+        const std::size_t first = slotOf(*left), second = slotOf(*right);
+        Check(IsGameCubeSlot(first) && IsGameCubeSlot(second) && first != second, "The generated ports do not fit");
+        Until([&] { return DesktopGamepads()[first].connected && DesktopGamepads()[second].connected; },
+              "The adapter's controllers are not listed by their ports");
+        wait();
+        const auto listed = [&](std::size_t slot, int channel) { return DesktopGamepads()[slot].channel == channel; };
+        Check(listed(first, -1) && listed(second, -1), "An adapter controller has a player nobody chose");
+        Check(!connected(1) && !connected(2) && !connected(3) && NativeWpadFreePlayers() == 3,
+              "An adapter controller took a free player");
+        Check(DesktopGamepads()[first].name == "Nintendo GameCube Controller", "The controller's name is not listed");
+        for (std::size_t slot = 0; slot < kNumberedGamepads; ++slot)
+            Check(!DesktopGamepads()[slot].connected, "An adapter controller took a gamepad number");
+
+        // A press says once that it plays for nobody, and reaches nobody.
+        Check(!TakeDesktopIdleGameCubePress(), "A press was told before one");
+        press(*right, true);
+        std::optional<int> told;
+        Until([&] { return (told = TakeDesktopIdleGameCubePress()).has_value(); }, "A press on it was not told");
+        Check(GameCubePortSlot(std::size_t(*told)) == second, "Another controller's press was told");
+        wait();
+        Check(!TakeDesktopIdleGameCubePress() && Report(0).button == 0 && !connected(1),
+              "A press was told twice, reached the game or joined");
+        press(*right, false);
+        wait();
+        press(*right, true);
+        wait();
+        Check(!TakeDesktopIdleGameCubePress(), "A second press was told too");
+        press(*right, false);
+        wait();
+
+        // Other gamepads join as before, as gamepad 1.
+        {
+            GenericPad pad;
+            Until([&] { return connected(1); }, "A gamepad beside the adapter did not join");
+            Check(listed(0, 1) && listed(first, -1), "The gamepad that joined is not gamepad 1");
+            plays(pad, 1);
+        }
+        Until([&] { return !connected(1); }, "The gamepad's player stayed taken");
+        wait();
+        Check(!connected(1), "An adapter controller took the player a gamepad left");
+
+        // Chosen for player 2, the other still plays for nobody.
+        settings.gamecube_channels[second - kNumberedGamepads] = 1;
+        SetNativeWpadReservedChannels(0b11);
+        SetDesktopPlayers(settings);
+        Until([&] { return connected(1); }, "The chosen controller did not connect");
+        Check(listed(second, 1) && listed(first, -1), "The chosen controller's player is not listed");
+        plays(*right, 1);
+        wait();
+        Check(!connected(2) && !TakeDesktopIdleGameCubePress(), "Choosing one brought the other in, or its press was told");
+
+        // Both chosen. The first leaves and comes back (the same port): it
+        // plays as the same player again.
+        settings.gamecube_channels[first - kNumberedGamepads] = 2;
+        SetNativeWpadReservedChannels(0b111);
+        SetDesktopPlayers(settings);
+        Until([&] { return connected(2); }, "The second chosen controller did not connect");
+        plays(*left, 2);
+        left.reset();
+        Until([&] { return !connected(2); }, "The controller that left kept its player");
+        Check(!DesktopGamepads()[first].connected && listed(second, 1), "The controller that left is still listed");
+        plays(*right, 1);
+        left = std::make_unique<GenericPad>(0x057e, 0x0337, "Nintendo GameCube Controller");
+        Check(slotOf(*left) == first, "The generated controller came back in another port");
+        Until([&] { return connected(2); }, "The controller that came back did not take its player");
+        plays(*left, 2);
+
+        // Taken out while A is held (the press that chose OFF): it sits out,
+        // and only a new press is told.
+        press(*right, true);
+        Until([&] { return Report(1).button == WPAD_BUTTON_A; }, "The controller does not press A");
+        settings.gamecube_channels.fill(-1);
+        settings.gamecube_channels[first - kNumberedGamepads] = 1;
+        SetNativeWpadReservedChannels(0b11);
+        SetDesktopPlayers(settings);
+        Until([&] { return listed(first, 1) && listed(second, -1) && connected(1); }, "The players did not change");
+        wait();
+        Check(!TakeDesktopIdleGameCubePress() && !connected(2), "The press that chose OFF was told, or it joined again");
+        press(*right, false);
+        for (int n = 0; n != 5; ++n) { Service(); Check(!TakeDesktopIdleGameCubePress(), "A release was told"); SDL_Delay(2); }
+        press(*right, true);
+        Until([&] { return (told = TakeDesktopIdleGameCubePress()).has_value(); }, "A later press was not told");
+        Check(GameCubePortSlot(std::size_t(*told)) == second, "Another controller's press was told");
+        press(*right, false);
+        wait();
+        plays(*left, 1);
+
+        // Plugged in again it is told again, but not while another window has
+        // the focus.
+        Event(SDL_EVENT_WINDOW_FOCUS_LOST);
+        {
+            const GenericPad third(0x057e, 0x0337, "Nintendo GameCube Controller");
+            Until([&] { return DesktopGamepads()[slotOf(third)].connected; }, "A third controller is not listed");
+            wait();
+            Check(!TakeDesktopIdleGameCubePress(), "A press was told before one");
+            press(third, true);
+            wait();
+            Check(!TakeDesktopIdleGameCubePress(), "A press was told while another window has the focus");
+            Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+            Until([&] { return TakeDesktopIdleGameCubePress().has_value(); }, "A press was not told with the focus back");
+        }
+        wait();
+    }
+    ShutdownDesktopWpad();
+    WPADShutdown();
+    // A lineup without free gamepads: only the chosen port's controller is
+    // opened, the other stays closed.
+    settings.keyboard = settings.nunchuk = false;
+    settings.keyboard_channel = -1;
+    settings.free_gamepads = false;
+    {
+        const GenericPad left(0x057e, 0x0337, "Nintendo GameCube Controller");
+        const GenericPad right(0x057e, 0x0337, "Nintendo GameCube Controller");
+        const auto port = [](const GenericPad& pad) { return std::size_t(SDL_GetJoystickPlayerIndexForID(pad.id)); };
+        settings.gamecube_channels.fill(-1);
+        settings.gamecube_channels[port(right)] = 0;
+        SetNativeWpadReservedChannels(0b1);
+        InitializeDesktopWpad(window, settings);
+        WPADInit();
+        Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+        Until([&] { return connected(0); }, "The lineup's adapter controller did not connect");
+        plays(right, 0);
+        wait();
+        Check(!SDL_GetGamepadFromID(left.id) && !connected(1), "A controller nobody chose was opened");
+    }
+    ShutdownDesktopWpad();
+    WPADShutdown();
+    SetNativeWpadReservedChannels(0);
+    // A channel that does not exist is refused.
+    settings.gamecube_channels.fill(4);
+    bool refused = false;
+    try { InitializeDesktopWpad(window, settings); } catch (const std::invalid_argument&) { refused = true; }
+    Check(refused, "A player outside the Wii's was accepted");
+}
 // The game's PLAYERS page changes the players while the game runs
 // (SetDesktopPlayers): keyboard & mouse and a gamepad swap players, keyboard
 // & mouse stop playing, and a gamepad without a player sits out (still open,
@@ -1449,6 +1715,48 @@ void LivePlayersCycle() {
         SetDesktopPlayers(settings);
         Until([&] { return connected(1); }, "The gamepad chosen again did not connect");
         padOn(1);
+    }
+    ShutdownDesktopWpad();
+    WPADShutdown();
+    SetNativeWpadReservedChannels(0);
+}
+// A click on the PLAYERS page gives player 1 to a gamepad the mouse does not
+// point for: its release is never seen, and keyboard & mouse that play again
+// later do not still press A.
+void ChoosingClickCycle() {
+    using namespace mscharged::platform;
+    ConfigureWpadSDL({0,3,false,false});
+    DesktopWpadSettings settings{};
+    settings.gamepads = settings.gamepad_players = settings.free_gamepads = true;
+    settings.keyboard = settings.mouse = true;
+    settings.pointer_projection = WholeWindow;
+    settings.keyboard_channel = 0;
+    SetNativeWpadReservedChannels(0b1);
+    InitializeDesktopWpad(window, settings);
+    WPADInit();
+    Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    WPADDeviceType type{};
+    const auto connected = [&] { return WPADProbe(0, &type) == WPAD_ERR_OK; };
+    Until(connected, "Keyboard & mouse did not connect");
+    {
+        GenericPad pad;
+        Until([&] { return DesktopGamepads()[0].connected; }, "The gamepad was not opened");
+        MouseButton(SDL_BUTTON_LEFT, true);
+        Until([&] { return Report(0).button == WPAD_BUTTON_A; }, "Left click did not press A");
+        settings.keyboard = settings.mouse = false;
+        settings.keyboard_channel = -1;
+        settings.gamepad_channels = {0, -1, -1, -1};
+        SetDesktopPlayers(settings);
+        MouseButton(SDL_BUTTON_LEFT, false);
+        Until([&] { return DesktopGamepads()[0].channel == 0 && connected() && Report(0).button == 0; },
+              "The gamepad did not become player 1");
+        settings.keyboard = settings.mouse = true;
+        settings.keyboard_channel = 0;
+        settings.gamepad_channels = {-1, -1, -1, -1};
+        SetDesktopPlayers(settings);
+        Until([&] { return DesktopKeyboardWpadChannel() == 0 && connected(); }, "Keyboard & mouse did not play again");
+        for (int n = 0; n != 10; ++n) { Service(); SDL_Delay(2); }
+        Check(Report(0).button == 0, "The click that chose the gamepad still pressed A for keyboard & mouse");
     }
     ShutdownDesktopWpad();
     WPADShutdown();
@@ -2415,6 +2723,7 @@ void AutopilotChordCycle() {
 int main() {
     try {
         owner = std::this_thread::get_id();
+        mscharged::platform::WatchGameCubePorts();
         Check(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD), "Actual SDL dummy setup failed");
         window = SDL_CreateWindow("Selected desktop raw profile",640,448,SDL_WINDOW_HIDDEN);
         Check(window, "Actual SDL fixture window creation failed");
@@ -2433,6 +2742,7 @@ int main() {
         ControllerFamilyCycle();
         MousePlayerCycle();
         LateGamepadCycle();
+        StandInRemoteCycle();
         LateGamepadMouseCycle();
         PlayerOneLeavesCycle();
         KeyboardMovesToPlayerOneCycle();
@@ -2442,7 +2752,11 @@ int main() {
         FullPlayersCycle(true);
         AdapterPortsCycle(false);
         AdapterPortsCycle(true);
+        GameCubePortChecks();
+        GameCubeAdapterCycle(true);
+        GameCubeAdapterCycle(false);
         LivePlayersCycle();
+        ChoosingClickCycle();
         MouseKeysCycle();
         PanelHoldCycle();
         WatchHoldCycle();
@@ -2459,7 +2773,7 @@ int main() {
 #endif
         SDL_DestroyWindow(window); window = nullptr;
         SDL_Quit();
-        std::printf("Raw keyboard-first WPAD profile: %u checks; selected keyboard, keyboard Nunchuk, fixed players, custom keys, gamepad players, custom gamepad layouts, stick dead zones and trigger press points, controller-family defaults, mouse beside a controller, a late gamepad taking player 1, mouse buttons as keys (left and right click too), the host panel's hold, a replay's hold, the host's button over the game, stick directions as buttons, the gyro pointer, shared sticks, the fullscreen shortcut and retained generic profile pass. No original FE lifecycle/game acceptance.\n", checks);
+        std::printf("Raw keyboard-first WPAD profile: %u checks; selected keyboard, keyboard Nunchuk, fixed players, custom keys, gamepad players, custom gamepad layouts, stick dead zones and trigger press points, controller-family defaults, GameCube adapter controllers that play once chosen, mouse beside a controller, a late gamepad taking player 1, mouse buttons as keys (left and right click too), the host panel's hold, a replay's hold, the host's button over the game, stick directions as buttons, the gyro pointer, shared sticks, the fullscreen shortcut and retained generic profile pass. No original FE lifecycle/game acceptance.\n", checks);
         return 0;
     } catch (const std::exception& e) {
         mscharged::platform::ShutdownHotkeys();
