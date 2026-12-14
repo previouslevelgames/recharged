@@ -696,6 +696,9 @@ void DrawGamepad(const std::string& key, const PageModel& model, List& list, Pag
         actions.open_key = std::to_string(n);
     }
     if (!settings.gamepads_result.empty()) list.Note(settings.gamepads_result.c_str());
+    // The first change to a built-in profile makes an own copy, whose Name row
+    // and note come in above: the next press or click changes the same setting.
+    list.KeepLitBelow();
     if (list.Row(T("menus.pad_buttons.row"), T("menus.pad_buttons.row_value"), T("menus.pad_buttons.row_about")))
     {
         actions.open = PageId::PadButtons;
