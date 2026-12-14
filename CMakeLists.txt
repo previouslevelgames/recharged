@@ -431,6 +431,14 @@ if(BUILD_TESTING)
         add_test(NAME rollback_snapshot COMMAND rollback_snapshot_tests)
         set_tests_properties(rollback_snapshot PROPERTIES TIMEOUT 60)
     endif()
+    # The Switch's small-block pool, here on a model of newlib's heap.
+    add_executable(switch_fast_alloc_tests tests/switch_fast_alloc.cpp src/platform/switch/nx_fast_alloc.cpp)
+    target_compile_features(switch_fast_alloc_tests PRIVATE cxx_std_20)
+    target_include_directories(switch_fast_alloc_tests PRIVATE tests/newlib)
+    find_package(Threads REQUIRED)
+    target_link_libraries(switch_fast_alloc_tests PRIVATE Threads::Threads)
+    add_test(NAME switch_fast_alloc COMMAND switch_fast_alloc_tests)
+    set_tests_properties(switch_fast_alloc PROPERTIES TIMEOUT 120)
     # The registry's rollback checkpoint on the original allocator.
     add_executable(game_allocation_rollback_tests tests/game_allocation_rollback.cpp
         "${MSCHARGED_PREPARED}/src/NL/MemAlloc.cpp" src/platform/game_allocation_ownership.cpp)
