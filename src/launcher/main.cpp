@@ -7448,9 +7448,9 @@ private:
             const float line = ImGui::GetFrameHeight();
             DrawLabel(ImGui::GetWindowDrawList(), fonts.body, {at.x, at.y + (line - FontSize(fonts.body)) * 0.5f},
                       Col(color::text), row.label);
-            ImGui::SetCursorScreenPos({at.x + Dp(150), at.y + (line - Dp(26)) * 0.5f});
+            ImGui::SetCursorScreenPos({at.x + Dp(150), at.y + (line - Dp(kCheckbox)) * 0.5f});
             bool on = value != field.min;
-            if (Toggle("##toggle", &on)) value = on ? field.max : field.min;
+            if (Checkbox("##toggle", &on)) value = on ? field.max : field.min;
             ImGui::SetCursorScreenPos({at.x, at.y + line});
             ImGui::Dummy({0, Dp(10)});
             break;
@@ -9372,14 +9372,11 @@ private:
                 const auto found = std::find(preset.tweaks.begin(), preset.tweaks.end(), choice.key);
                 bool on = found != preset.tweaks.end();
                 ImGui::PushID(choice.key);
-                if (Toggle("##preset_tweak", &on))
+                if (Checkbox("##preset_tweak", &on, choice.label))
                 {
                     if (on) preset.tweaks.push_back(choice.key);
                     else preset.tweaks.erase(found);
                 }
-                ImGui::SameLine(0, Dp(12));
-                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (Dp(28) - FontSize(fonts.body)) * 0.5f);
-                TextColored(fonts.body, color::text, choice.label);
                 ImGui::PopID();
             }
             EndRows();
@@ -9804,7 +9801,7 @@ private:
     }
 
     // The game folder as one picker: click it (or Change...) to select another
-    // folder; it shows what the folder holds, its Subfolders switch and refresh.
+    // folder; it shows what the folder holds, its Subfolders checkbox and refresh.
     void GameFolderPicker()
     {
         const auto& fonts = CurrentFonts();
@@ -9824,13 +9821,12 @@ private:
         const float change_x = max.x - Dp(12) - change_w;
         const float refresh_x = change_x - Dp(8) - Dp(34);
         const float divider_x = refresh_x - Dp(12);
-        const float toggle_x = divider_x - Dp(12) - Dp(48);
-        const float label_x = toggle_x - Dp(10) - TextSize(fonts.caption, subfolders).x;
+        const float subfolders_x = divider_x - Dp(14) - CheckboxWidth(subfolders, fonts.caption);
 
         // The folder itself is a button too: it opens the folder dialog.
         ImGui::SetCursorScreenPos(pos);
         ImGui::BeginDisabled(!can_select);
-        const bool picked = ClickArea("##game_folder", {label_x - Dp(14) - pos.x, height});
+        const bool picked = ClickArea("##game_folder", {subfolders_x - Dp(14) - pos.x, height});
         ImGui::EndDisabled();
         const float hover = Animate(ImGui::GetID("##folder_hover"), ImGui::IsItemHovered() && can_select, 12.0f);
         draw->AddRectFilled(pos, max, Col(Mix(Mix(color::field, color::card, 0.45f), color::field, hover)));
@@ -9862,7 +9858,7 @@ private:
             status = count == 0 ? std::string(texts::T("match_setup.images.no_images"))
                                 : texts::Count("match_setup.images.count", count);
         }
-        const float text_x = box.x + Dp(36 + 14), text_w = std::max(Dp(80), label_x - Dp(18) - text_x);
+        const float text_x = box.x + Dp(36 + 14), text_w = std::max(Dp(80), subfolders_x - Dp(18) - text_x);
         const float lines = FontSize(fonts.label) + Dp(3) + FontSize(fonts.caption);
         const float top = center - lines * 0.5f;
         DrawPath(draw, fonts.label, {text_x, top}, text_w, color::text, PathUtf8(path));
@@ -9871,11 +9867,9 @@ private:
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", texts::T("match_setup.images.folder_tooltip", {{"path", PathUtf8(path)}}).c_str());
 
-        DrawLabel(draw, fonts.caption, {label_x, center - FontSize(fonts.caption) * 0.5f}, Col(color::muted),
-                  subfolders);
-        ImGui::SetCursorScreenPos({toggle_x, center - Dp(14)});
+        ImGui::SetCursorScreenPos({subfolders_x, center - Dp(kCheckbox * 0.5f)});
         const auto before = GameFolder();
-        if (Toggle("subfolders", &draft_.folder_subfolders)) GameFolderChanged(before);
+        if (Checkbox("subfolders", &draft_.folder_subfolders, subfolders, fonts.caption)) GameFolderChanged(before);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", texts::Count("match_setup.images.subfolders_tooltip", kLibraryDepth).c_str());
         draw->AddRectFilled({divider_x, center - Dp(14)}, {divider_x + Dp(1), center + Dp(14)}, Col(color::border));
@@ -12257,7 +12251,7 @@ private:
         {
             Row(texts::T("settings.gameplay.mods.texture_packs.name"),
                 texts::T("settings.gameplay.mods.texture_packs.about"));
-            if (Toggle("##texture_packs", &draft_.texture_packs)) dirty_ = true;
+            if (Checkbox("##texture_packs", &draft_.texture_packs)) dirty_ = true;
             EndRows();
         }
         ImGui::BeginDisabled(!draft_.texture_packs);
@@ -12583,9 +12577,9 @@ private:
         DrawLabel(draw, fonts.body, {ImGui::GetCursorScreenPos().x, center - FontSize(fonts.body) * 0.5f},
                   Col(Mix(color::dim, color::text, fade)), textures.c_str());
         ImGui::TableSetColumnIndex(3);
-        ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, center - Dp(14)});
+        ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, center - Dp(kCheckbox * 0.5f)});
         ImGui::BeginDisabled(!storable || !readable);
-        if (Toggle("##on", &on)) SetTexturePackOn(pack.name, on);
+        if (Checkbox("##on", &on)) SetTexturePackOn(pack.name, on);
         ImGui::EndDisabled();
 
         // Its menu: the same moves without dragging (keyboard, gamepad), and its place on disk.
