@@ -401,6 +401,13 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
                   T("menus.controls.show_hud_about"));
     SettingSwitch(list, actions, T("menus.controls.mouse_pointer"), settings.mouse_pointer,
                   GameSetting::MousePointer, T("menus.controls.mouse_pointer_about"));
+    {
+        const std::string text = Percent(settings.pointer_speed);
+        if (const auto speed = list.Bars(T("menus.controls.pointer_speed"), settings.pointer_speed, kMinPointerSpeed,
+                                         kMaxPointerSpeed, 25, 11, text.c_str(),
+                                         T("menus.controls.pointer_speed_about")))
+            actions.setting = GameSettingChange{GameSetting::PointerSpeed, *speed};
+    }
 
     list.Caption(T("menus.controls.wii_remote_caption"));
     if (const auto top = list.Switch(T("menus.controls.sensor_bar"), settings.sensor_bar_top,

@@ -47,6 +47,7 @@ int main()
         settings.players = {"remote2", "keyboard", "remote1", "off"};
         settings.rumble = false;
         settings.rumble_strength = 40;
+        settings.pointer_speed = 175;
         settings.ir_sensitivity = 5;
         settings.speaker_volume = 0;
         settings.backend = "d3d12";
@@ -58,6 +59,7 @@ int main()
             && reloaded.settings.sound_volumes == settings.sound_volumes
             && reloaded.settings.players == settings.players
             && !reloaded.settings.rumble && reloaded.settings.rumble_strength == 40
+            && reloaded.settings.pointer_speed == 175
             && reloaded.settings.ir_sensitivity == 5 && reloaded.settings.speaker_volume == 0
             && reloaded.settings.backend == "d3d12", "Settings round trip");
         Require(reloaded.contents.find("; keep my comment\r\n") != std::string::npos
@@ -170,6 +172,12 @@ int main()
         Reject([&] { LoadConfig(path); });
         std::ofstream(path) << "[controls]\nrumble_strength = -1\n";
         Reject([&] { LoadConfig(path); });
+        Require(Settings{}.pointer_speed == 100, "Gamepad pointer speed default");
+        for (const char* speed : {"24", "301"})
+        {
+            std::ofstream(path) << "[controls]\npointer_speed = " << speed << "\n";
+            Reject([&] { LoadConfig(path); });
+        }
         Require(Settings{}.mouse_pointer, "Mouse pointer default");
         std::ofstream(path) << "[controls]\nmouse_pointer = false\n";
         Require(!LoadConfig(path).settings.mouse_pointer, "Mouse pointer off loads");

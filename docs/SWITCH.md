@@ -54,6 +54,9 @@ All in `/switch/recharged/`:
 - **Settings:** copy `recharged.ini.example` to `recharged.ini` and edit it
   on a PC. Without it, Recharged uses the default settings. The keys are in
   [Settings](SETTINGS.md).
+- **Pointer speed:** a stick moves the pointer, twice as fast as on a PC. To
+  change that, add `pointer_speed` (25-300, default 200) under `[controls]` in
+  `recharged.ini`.
 - **Saves:** in `data/`.
 - **Log:** `logs/recharged.log`. After a crash, attach it and Atmosphère's
   report from `/atmosphere/crash_reports/` to the bug report.

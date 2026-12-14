@@ -140,6 +140,9 @@ bluetooth_search = true
 # Rumble on Wii Remotes and gamepads; how strongly gamepads rumble (0-100).
 rumble = true
 rumble_strength = 100
+# How fast a gamepad's stick moves the pointer (25-300 %); at 100, the default,
+# across the picture in 0.8 seconds. The default on the Switch is 200.
+# pointer_speed = 100
 # Where the sensor bar or DolphinBar sits: bottom or top of the screen.
 sensor_bar = bottom
 # The Wii's sensor bar sensitivity (1-5) and Wii Remote speaker volume

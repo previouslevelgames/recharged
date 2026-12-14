@@ -1284,6 +1284,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // Only the European KPAD keeps its pointer centre at the sensor bar.
         desktop.kpad_sensor_height=release->code!=mscharged::GameCode::Europe;
         desktop.rumble_strength=launch.settings.rumble_strength;
+        desktop.pointer_speed=launch.settings.pointer_speed;
         // Each gamepad's profile (controls.gamepadN_profile, gamecubeN_profile).
         for (std::size_t pad = 0; pad < desktop.gamepad_profiles.size(); ++pad)
             desktop.gamepad_profiles[pad] = GamepadProfileOf(launch.settings.PadProfileOf(pad));
@@ -1305,7 +1306,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             const auto& s=launch.settings;
             const std::string line="Wii Remote settings: sensor bar "+s.sensor_bar+", sensitivity "
                 +std::to_string(s.ir_sensitivity)+", speaker "+(s.speaker_volume ? std::to_string(s.speaker_volume)+"%" : "off")
-                +", rumble "+(s.rumble ? "on (gamepads "+std::to_string(s.rumble_strength)+"%)" : "off");
+                +", rumble "+(s.rumble ? "on (gamepads "+std::to_string(s.rumble_strength)+"%)" : "off")
+                +", gamepad stick pointer speed "+std::to_string(s.pointer_speed)+"%";
             mscharged::platform::SessionLogLine(line);
             const auto key=[&](mscharged::HotkeyIndex hotkey) { return mscharged::platform::HotkeyName(hotkeys[hotkey]); };
             mscharged::platform::SessionLogLine("Hotkeys: screenshot "+key(mscharged::HotkeyScreenshot)
@@ -3790,6 +3792,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         settings.background_rate=int(n)+1;
             settings.rumble=launch.settings.rumble;
             settings.rumble_strength=launch.settings.rumble_strength;
+            settings.pointer_speed=launch.settings.pointer_speed;
             settings.mouse_pointer=launch.settings.mouse_pointer;
             settings.show_hud=launch.settings.show_hud;
             settings.sensor_bar_top=launch.settings.sensor_bar=="top";
@@ -4083,6 +4086,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 save=[strength=launch.settings.rumble_strength](mscharged::Settings& s) {
                     s.rumble_strength=strength;
                 };
+                break;
+            case GameSetting::PointerSpeed:
+                launch.settings.pointer_speed=std::clamp(change.value,mscharged::kMinPointerSpeed,
+                    mscharged::kMaxPointerSpeed);
+                mscharged::platform::SetDesktopPointerSpeed(launch.settings.pointer_speed);
+                save=[speed=launch.settings.pointer_speed](mscharged::Settings& s) { s.pointer_speed=speed; };
                 break;
             case GameSetting::MousePointer:
                 launch.settings.mouse_pointer=on;

@@ -719,11 +719,12 @@ void UpdateGamepadShakes(Device& pad, bool focused) {
 }
 mscharged::platform::NativeDpdObservation GamepadPointer(State& state, Device& pad, bool focused, Clock::time_point now) {
     // The pointer stick (see the profile's sticks) moves across the picture:
-    // pushed past the outer dead zone it crosses its width in about 0.8 s. It
-    // stays where it was left. Stick and gyro pointers go back to the middle
-    // whenever the game turns the pointer camera on (menus, the goalie's Mega
-    // Strike defence): in a match the camera is off, and a stick that also
-    // moves the Nunchuk stick (shared sticks) has moved the pointer meanwhile.
+    // pushed past the outer dead zone it crosses its width in about 0.8 s (at
+    // pointer_speed 100 %). It stays where it was left. Stick and gyro
+    // pointers go back to the middle whenever the game turns the pointer
+    // camera on (menus, the goalie's Mega Strike defence): in a match the
+    // camera is off, and a stick that also moves the Nunchuk stick (shared
+    // sticks) has moved the pointer meanwhile.
     const float seconds = pad.last_service == Clock::time_point{} ? 0.0f
         : std::min(0.1f, std::chrono::duration<float>(now - pad.last_service).count());
     pad.last_service = now;
@@ -753,7 +754,7 @@ mscharged::platform::NativeDpdObservation GamepadPointer(State& state, Device& p
         pad.recenter_held = recenter;
     } else if (camera_on) pad.pointer_x = pad.pointer_y = 0.5f;
     else if (focused && !pad.tested) {
-        constexpr float speed = 1.25f;
+        const float speed = 1.25f * float(state.settings.pointer_speed) / 100.0f;
         const auto tilt = PadStick(pad, false);
         pad.pointer_x = std::clamp(pad.pointer_x + tilt.x * speed * seconds, 0.0f, 1.0f);
         pad.pointer_y = std::clamp(pad.pointer_y + tilt.y * speed * seconds, 0.0f, 1.0f);
@@ -1144,6 +1145,12 @@ void SetDesktopRumbleStrength(int percent) {
     if (!state.ready) return;
     RequireOwner();
     state.settings.rumble_strength = std::clamp(percent, 0, 100);
+}
+void SetDesktopPointerSpeed(int percent) {
+    auto& state = Get();
+    if (!state.ready) return;
+    RequireOwner();
+    state.settings.pointer_speed = std::clamp(percent, kMinPointerSpeed, kMaxPointerSpeed);
 }
 void SetDesktopKeys(const KeyBindings& keys) {
     auto& state = Get();

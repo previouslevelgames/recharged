@@ -234,6 +234,9 @@ struct Settings
     // Wii Remote's motor is either on or off.
     bool rumble = true;
     int rumble_strength = 100;
+    // controls.pointer_speed (percent): how fast a gamepad's stick moves the
+    // pointer, with every profile (issue #244).
+    int pointer_speed = kDefaultPointerSpeed;
     // controls.ir_sensitivity: the Wii's sensor bar sensitivity (1-5), the
     // camera settings a Wii Remote gets.
     int ir_sensitivity = 3;

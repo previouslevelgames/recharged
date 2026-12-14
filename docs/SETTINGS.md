@@ -273,6 +273,12 @@ too (all lights off when it does not play); with rumble on it rumbles briefly
 when it becomes a player: in the launcher, when the game starts, and when it
 connects again during a game.
 
+**Pointer speed** (Settings → Controls; `controls.pointer_speed`,
+25-300 %, default 100, on the Switch 200): how fast a gamepad's stick moves the
+pointer. At 100 %, a stick pushed all the way takes it across the picture in
+0.8 seconds. Raise it if a Mega Strike's balls are too fast for your stick;
+tilting the stick less still moves the pointer slower.
+
 **Who plays:** each of players 1-4 is keyboard & mouse, a Wii Remote, a
 gamepad, or off (`controls.player1` to `player4`: `keyboard`, `remote1`-`remote4`
 for DolphinBar slots, `remote-<address>` for a Bluetooth Remote,

@@ -74,6 +74,9 @@ struct DesktopWpadSettings {
     // controls.rumble_strength: how strongly a gamepad's motors run when the
     // game rumbles (0-100 %). Wii Remotes have an on/off motor.
     int rumble_strength = 100;
+    // controls.pointer_speed: how fast a gamepad's stick moves the pointer
+    // (percent, gamepad_actions.h).
+    int pointer_speed = kDefaultPointerSpeed;
     // Keyboard & mouse only stand in on keyboard_channel because no controller
     // of the lineup was there at start: the gamepad that joins on that channel
     // takes it over (a Wii Remote: EndDesktopKeyboardStandIn), and keyboard &
@@ -119,6 +122,9 @@ bool DesktopMousePoints();
 // controls.rumble_strength changed while the game runs (owner thread): the
 // gamepads' next rumble runs at `percent`.
 void SetDesktopRumbleStrength(int percent);
+// controls.pointer_speed changed while the game runs (owner thread): the
+// gamepads' sticks move the pointer at `percent` from now on.
+void SetDesktopPointerSpeed(int percent);
 // The keys changed while the game runs (the game's KEYS page; owner thread):
 // the keyboard & mouse actions take `keys` from the next report.
 void SetDesktopKeys(const KeyBindings& keys);
