@@ -9,8 +9,10 @@
 // the game's sync error.
 #include "platform/rollback_state.h"
 #include "platform/match_replay_network.h"
+#include "platform/rollback_time_sync.h"
 #include "platform/fp_environment.h"
 #include "Game/PackedDetInput.h"
+#include "NL/plat/TransportConnection.h"
 
 #include <atomic>
 #include <cmath>
@@ -24,11 +26,12 @@ namespace
 constexpr float kLengthenBelow = -2.5f;  // predicted for longer than two steps and a half: a step more
 constexpr float kShortenAbove = 1.0f;   // early by more than a step: a step less
 constexpr unsigned kDelayEvery = 150;    // steps between changes of the input delay
-// The time sync (SyncTime), in steps.
+// The time sync (SyncTime, rollback_time_sync.h).
 constexpr float kAheadSmoothing = 0.05f; // weight of each new measure of how far ahead inputs come
-constexpr float kSlowAbove = 0.75f;      // ahead of the others by more than this: slow down
-constexpr float kSlowUntil = 0.25f;      // until within this
-constexpr float kSlowdown = 0.1f;        // of each frame's time taken from the fixed steps while slowing
+// A step that waits for another machine's inputs.
+constexpr float kMostTimeKept = 1.5f;    // steps due at once when they arrive
+constexpr int kRepeatWhileWaitingMs = 12; // less than a frame: what may be lost goes out again every frame
+constexpr std::uint64_t kStillWaitsNs = 250'000'000; // tried within this; else the match paused, or it is over
 
 // Match replays: what the router read before each step's run (its frame is
 // the step's less one), by step, and the next step the recording takes (0:
@@ -607,14 +610,17 @@ void ChooseDelay()
 // delay less the latency less how far this one runs ahead), and sends what
 // it measures with its own delay; half the difference between the two
 // measures, the delays taken out, is how far it runs ahead, the latency
-// cancelled. The one ahead by more than three quarters of a step slows its
-// steps by a tenth until within a quarter.
+// cancelled. The one ahead then runs its steps a little slower and the one
+// behind a little faster until they meet (KeepTogether).
 void SyncTime()
 {
     State& s = *sState;
     NetworkInputRouter* router = Router();
     const int local = g_pNetworkSessionBase->GetLocalMachineId();
-    s.net.lead = 0;
+    // Over more than two machines, how far this one is ahead of the furthest
+    // behind; behind all the others, of the nearest.
+    float lead = 0;
+    bool measured = false;
     for (int machine = 0; machine < MachineCount(); ++machine)
     {
         if (machine == local) continue;
@@ -622,10 +628,13 @@ void SyncTime()
         const float ahead = first ? -static_cast<float>(s.net.lastInputFrame - first + 1)
                                   : static_cast<float>(router->m_InputQueue[machine].GetCount());
         s.net.queuedAhead[machine] += (ahead - s.net.queuedAhead[machine]) * kAheadSmoothing;
-        if (s.net.haveReported[machine])
-            s.net.lead = std::max(s.net.lead, (s.net.reportedAhead[machine] - s.net.queuedAhead[machine]
-                                       - static_cast<float>(s.net.delay - s.net.reportedDelay[machine])) / 2);
+        if (!s.net.haveReported[machine]) continue;
+        const float ofIt = (s.net.reportedAhead[machine] - s.net.queuedAhead[machine]
+                            - static_cast<float>(s.net.delay - s.net.reportedDelay[machine])) / 2;
+        lead = measured ? std::max(lead, ofIt) : ofIt;
+        measured = true;
     }
+    const float pace = KeepTogether(s.net.lead, lead, Frame(s.hostFrame).dt[fixedIndexOf()]);
     bool isCurrentPredictable = PredictablePhases(CurrentPhases());
     // A phase without prediction waits for the inputs instead: on its way in, the
     // input delay takes the steps the others predicted this machine's inputs for
@@ -653,18 +662,54 @@ void SyncTime()
     s.net.isPrevFramePhasePredictable = isCurrentPredictable;
     if (!s.active || !isCurrentPredictable) return;
     ChooseDelay();
-    s.net.leadSum += s.net.lead;
-    s.net.maxLead = std::max(s.net.maxLead, static_cast<double>(s.net.lead));
+    s.net.leadSum += std::fabs(s.net.lead);
+    s.net.maxLead = std::max(s.net.maxLead, static_cast<double>(std::fabs(s.net.lead)));
     ++s.net.leadSamples;
-    if (s.net.lead > kSlowAbove)
-        s.net.slowing = true;
-    else if (s.net.lead < kSlowUntil)
-        s.net.slowing = false;
-    if (!s.net.slowing) return;
-    auto* fixed = static_cast<FixedUpdateTask*>(s.tasks.list[fixedIndexOf()]);
-    const float removed = kSlowdown * std::max(Frame(s.hostFrame).dt[fixedIndexOf()], 0.0f);
-    fixed->mAccumulatedDeltaT -= removed;
-    s.net.slowedSeconds += removed;
+    static_cast<FixedUpdateTask*>(s.tasks.list[fixedIndexOf()])->mAccumulatedDeltaT += pace;
+    (pace < 0 ? s.net.slowedSeconds : s.net.hurriedSeconds) += std::fabs(pace);
+}
+
+bool StillWaits(std::uint64_t now)
+{
+    const Waits& waits = sState->net.waits;
+    return waits.sinceNs && now - waits.triedNs < kStillWaitsNs;
+}
+
+// A step waits for another machine's inputs: from its first frame until it
+// runs (EndWait). `window`: with as many steps predicted as may be.
+bool Wait(bool window)
+{
+    Waits& waits = sState->net.waits;
+    const std::uint64_t now = NowNs();
+    if (!StillWaits(now))
+    {
+        waits.sinceNs = now;
+        waits.window = window;
+        ++(window ? sState->net.windowWaits : sState->net.lockstepWaits);
+    }
+    waits.triedNs = now;
+    return false;
+}
+
+void EndWait()
+{
+    State& s = *sState;
+    Waits& waits = s.net.waits;
+    if (!waits.sinceNs) return;
+    const std::uint64_t now = NowNs(), ns = (StillWaits(now) ? now : waits.triedNs) - waits.sinceNs;
+    waits.sinceNs = 0;
+    (waits.window ? waits.windowNs : waits.lockstepNs) += ns;
+    waits.longestNs = std::max(waits.longestNs, ns);
+    if (ns >= kSeenWaitNs)
+    {
+        ++waits.seen;
+        waits.seenNs += ns;
+    }
+    if (ns < kLongWaitNs) return;
+    ++waits.longOnes;
+    waits.lastLongNs = ns;
+    Log("WAITED %.0f ms for inputs before frame %u (%s)\n", ns / 1e6, CurrentStep() + 1,
+        waits.window ? "prediction window full" : "a phase without prediction");
 }
 } // namespace
 
@@ -830,7 +875,7 @@ extern "C" int mscharged_rollback_network_reset(void)
     s.net.delayChange = 0;
     s.net.delayChangedAt = 0;
     s.net.lead = 0;
-    s.net.slowing = false;
+    s.net.waits.sinceNs = 0;
     s.net.addedStepsInLockstep = 0;
     s.net.isPrevFramePhasePredictable = true;
     s.net.readWaiting = false;
@@ -870,14 +915,45 @@ extern "C" bool mscharged_rollback_has_input(void)
             const StepInputs& kept = InputsFor(frame);
             ready = (kept.frame == frame && !kept.predicted[machine]) || router->m_InputQueue[machine].GetCount() > 0;
         }
-        if (!ready) ++s.net.lockstepWaits;
-        return ready;
+        return ready || Wait(false);
     }
     if (const unsigned oldest = OldestPredicted(); oldest && frame - oldest + 1 >= static_cast<unsigned>(kMaxDepth))
-    {
-        ++s.net.windowWaits;
-        return false;
-    }
+        return Wait(true);
+    return true;
+}
+
+// After a capture, before its step runs: the message leaves now, not at the
+// frame's end, which comes after the drawing and the wait for the next frame.
+// The other machines get it up to a frame earlier.
+extern "C" void mscharged_rollback_send_inputs(void)
+{
+    NetworkSocket* socket = g_pNetworkSessionBase->GetDirectSocket();
+    if (!socket || !socket->mReliableSocket.mInitialized) return;
+    ReliableSocket& transport = socket->mReliableSocket;
+    for (int n = 0; n < std::min<int>(transport.mConnectionCount, std::size(transport.mConnections)); ++n)
+        if (TransportConnection* connection = transport.mConnections[n];
+            connection && connection->GetState() == TransportConnection::STATE_6)
+            connection->UpdateConnected();
+}
+
+// While a step waits, nothing new leaves that would repeat what was lost: it
+// goes out again every frame, and the wait ends as soon as the connection
+// carries anything.
+extern "C" int mscharged_rollback_resend_after(int ms)
+{
+    return Running() && StillWaits(NowNs()) ? std::min(ms, kRepeatWhileWaitingMs) : ms;
+}
+
+// The fixed update's step could not run: it stays due, and is tried again at
+// the next frame, not a step's time later. The time kept is bounded (the rest
+// of the wait is lost), and steps undone, which run again, keep theirs.
+extern "C" bool mscharged_rollback_step_waits(float* accumulated)
+{
+    if (!mscharged_rollback_predicting() || !StillWaits(NowNs())) return false;
+    const unsigned step = CurrentStep();
+    const unsigned again = sState->net.waitThrough > step + 1 ? sState->net.waitThrough - step - 1 : 0;
+    *accumulated = std::min(*accumulated + g_fFixedUpdateTick,
+                            (kMostTimeKept + static_cast<float>(again)) * g_fFixedUpdateTick);
     return true;
 }
 
@@ -885,6 +961,7 @@ extern "C" void mscharged_rollback_input_ready(void)
 {
     std::lock_guard lock(sMutex);
     State& s = *sState;
+    EndWait();
     NetworkInputRouter* router = Router();
     const int machines = MachineCount();
     if (!s.net.haveLastReal)
