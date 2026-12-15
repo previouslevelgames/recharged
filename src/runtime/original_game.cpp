@@ -4988,6 +4988,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             menusHost.model=[&](mscharged::ui::PageModel& model,const mscharged::runtime::HostMenus::ModelNeeds& needs) {
                 buildOverlayModel(model.overlay,needs.leaderboard,needs.online,needs.settings,needs.stats,
                                   needs.find_players,needs.titles);
+                // DOMINATION DRAFT's cards (the game's draft screen's rows).
+                if(needs.draft) model.draft.cards=draftCards.MenuCards(overlayImage);
                 if(menuSamples.online) SampleOnline(model.overlay,menuSamples.variant);
                 if(menuSamples.bluetooth && needs.settings) {
                     auto& settings=model.overlay.settings;

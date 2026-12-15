@@ -63,7 +63,11 @@ RANKED leaderboards, which only **RANKED MATCH** plays for. In RANKED your
 row shows your mariostrikers.gg rank and title too, in place of the RANKED
 place and record, from the search on, and your opponent's in the draft; the
 rows name you both by your Discord usernames (a player without Discord keeps
-their Mii's name). While you wait or play,
+their Mii's name). With Recharged's menus on, the search and the draft show
+in Recharged's own TV, **DOMINATION DRAFT**: your player card while you
+search (and a row waiting for each opponent still to come), then both players'
+cards; its **BACK** leaves the search while it can. The draft's countdown
+stays in the corner. While you wait or play,
 your Discord status shows it: waiting for an opponent, or in a set against Bob
 with the score.
 

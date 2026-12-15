@@ -46,6 +46,11 @@ inline constexpr int kTournamentTrophy = 5;
 //   ONLINE hub stands in for it, on QUICK PLAY after Play RANKED and on
 //   PRIVATE MATCH after a set (SetOnlineLanding); its BACK leaves for the
 //   main menu, as the game's Log Out.
+// - The game's online draft screen, a RANKED search and its draft: the
+//   game's scene runs undrawn (tweak patch 0140) and DOMINATION DRAFT stands
+//   in for it, the players' cards in the TV (in the search the player's own
+//   and the rows still to come); its BACK leaves the search as the screen's
+//   own, while it can. The game's countdown stays in its corner.
 // - The ONLINE hub's TOURNAMENT: into the trophy room, from the game's online
 //   menu, or from the main menu (the game logs in on the way with the
 //   player's own Mii, its Mii screens unseen), and the TOURNAMENT page over
@@ -77,6 +82,7 @@ public:
         bool leaderboard = false; // the leaderboard shows (its data is fetched)
         bool stats = false;       // the player's records show (they are fetched)
         bool titles = false;      // the titles to pick show (they are fetched)
+        bool draft = false;       // DOMINATION DRAFT shows: its players' cards (ui::PageModel::draft)
         bool settings = false;    // the settings: the Settings or Training page shows
         // FIND A PLAYER looks for players by this part of a name (empty: it
         // doesn't): while its page is in the stack.
@@ -202,6 +208,7 @@ private:
         Wheel,     // stands in for the main menu's globe
         TrophyRoom, // over the trophy room (TOURNAMENT)
         OnlineMenu, // stands in for the game's online menu (its scene undrawn, issue #219)
+        Draft,      // stands in for the game's online draft screen (its scene undrawn, tweak patch 0140)
     };
     // TOURNAMENT's way into the trophy room.
     enum class TournamentWay {
@@ -342,6 +349,9 @@ private:
     // rest with nothing of ours over it, a moment (an action that closed these
     // pages takes the game away from it first); gone with the menu.
     void ServiceOnlineMenu(Clock::time_point now);
+    // DOMINATION DRAFT in place of the game's online draft screen: from the
+    // screen's start (nothing of ours over it) until it goes.
+    void ServiceDraft();
     std::optional<Clock::time_point> onlineRestSince_;
     ui::PageId onlineLanding_ = ui::PageId::Online; // SetOnlineLanding
     // The game hands its players' cursors over while a page shows, and for
@@ -354,6 +364,9 @@ private:
     int channel_ = -1;
     bool pausePress_ = false;
     bool capturePageShown_ = false; // RECHARGED_CAPTURE_PAGE opened its page
+    // RECHARGED_CAPTURE_PAGE=draft opened DOMINATION DRAFT with made-up
+    // players: in a search (0) or in the draft (1).
+    std::optional<int> draftSample_;
     bool keyOpened_ = false;        // KeyOpened
     // The player forfeited the online match: on the way out (the game leaves
     // it once the host has told the server).

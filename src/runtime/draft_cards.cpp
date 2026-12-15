@@ -5,10 +5,12 @@
 #include "launcher/game_pictures.h"
 #include "overlay/flags.h"
 #include "overlay/ranks.h"
+#include "platform/base64.h"
 #include "platform/path.h"
 #include "platform/session_log.h"
 #include "ui/draft_card.h"
 
+#include <aurora/imgui.h>
 #include <aurora/video.h>
 
 #include <algorithm>
@@ -286,11 +288,98 @@ void DraftCards::Search(ChargedDraftPictures& pictures, float across, float up)
     place(CHARGED_DRAFT_TITLE, kTitleLeft * width - title.left, kTitleBase * height - title.top);
 }
 
+const DraftCards::HeadTexture* DraftCards::MenuHead(int captain)
+{
+    if (captain < 0 || captain >= int(menuHeads_.size())) return nullptr;
+    auto& made = menuHeads_[std::size_t(captain)];
+    if (!made)
+    {
+        HeadTexture head;
+        if (const ui::Picture* picture = CaptainHead(captain))
+        {
+            // The part that is not clear: the head, as large as the box.
+            int x0 = picture->width, y0 = picture->height, x1 = 0, y1 = 0;
+            for (int y = 0; y < picture->height; ++y)
+                for (int x = 0; x < picture->width; ++x)
+                    if (picture->rgba[(std::size_t(y) * std::size_t(picture->width) + std::size_t(x)) * 4 + 3] >= 16)
+                    {
+                        x0 = std::min(x0, x), y0 = std::min(y0, y);
+                        x1 = std::max(x1, x + 1), y1 = std::max(y1, y + 1);
+                    }
+            if (x1 > x0 && y1 > y0)
+            {
+                const float w = float(picture->width), h = float(picture->height);
+                head.texture = aurora_imgui_add_texture(std::uint32_t(picture->width), std::uint32_t(picture->height),
+                                                        picture->rgba.data());
+                head.uv0 = {float(x0) / w, float(y0) / h};
+                head.uv1 = {float(x1) / w, float(y1) / h};
+                head.aspect = float(x1 - x0) / float(y1 - y0);
+            }
+        }
+        made = head;
+    }
+    return made->texture ? &*made : nullptr;
+}
+
+std::vector<ui::DraftCardPaint> DraftCards::MenuCards(const std::function<ImTextureID(const std::string&)>& image)
+{
+    std::vector<ui::DraftCardPaint> cards;
+    if (!rows_.stand_in || rows_.phase == CHARGED_DRAFT_NONE) return cards;
+    const bool search = rows_.phase == CHARGED_DRAFT_SEARCH;
+    const ImTextureID flags = image(std::string(overlay::kFlagAtlas)), ranks = image(std::string(overlay::kRankAtlas));
+    for (int n = 0; n < rows_.count && n < kChargedDraftRows; ++n)
+    {
+        const ChargedDraftRow& row = rows_.rows[n];
+        // A search shows the player's own row alone.
+        if (search && n > 0) break;
+        const Player* player = row.who >= 0 ? PlayerOf(row) : nullptr;
+        ui::DraftCardPaint& card = cards.emplace_back();
+        card.name = player && !player->name.empty() ? player->name : MiiName(row.name);
+        card.status = search ? texts::T("menus.draft.looking") : StatusText(row);
+        if (player)
+        {
+            const auto& standing = player->standing;
+            const auto look = platform::TitleLookOf(standing.title_style);
+            card.title = standing.title;
+            card.title_colour = look.colour;
+            card.title_glow = look.glow;
+            if (row.who == 0 && standing.elo) card.elo = std::to_string(*standing.elo);
+            if (const int cell = player->country.empty() ? -1 : overlay::FlagCell(player->country); cell >= 0 && flags)
+            {
+                const overlay::FlagUv uv = overlay::FlagCellUv(cell);
+                card.flag = flags;
+                card.flag_uv0 = {uv.u0, uv.v0};
+                card.flag_uv1 = {uv.u1, uv.v1};
+            }
+            if (const int cell = standing.rank.empty() ? -1 : overlay::RankCell(standing.rank, standing.tier);
+                cell >= 0 && ranks)
+                card.rank = [ranks, cell](const ui::Painter& p, float x, float y, float height) {
+                    ui::DrawRankIcon(p, ranks, cell, x, y, height);
+                };
+            if (!player->avatar.empty()) card.avatar = image(player->avatar);
+        }
+        // Their Mii's head where they have no other picture (yet).
+        if (!card.avatar)
+            card.avatar = image("miidata:"
+                                + platform::Base64Encode({reinterpret_cast<const char*>(row.mii_data), 74}));
+        if (const HeadTexture* head = row.status == CHARGED_DRAFT_CHOSEN ? MenuHead(row.captain) : nullptr)
+        {
+            card.captain = head->texture;
+            card.captain_uv0 = head->uv0;
+            card.captain_uv1 = head->uv1;
+            card.captain_aspect = head->aspect;
+        }
+    }
+    return cards;
+}
+
 void DraftCards::Service()
 {
     if (!game_.rows || !game_.show || !game_.rows(&rows_, sizeof rows_)) return;
     AuroraVIPresentedGeometry geometry{};
-    const bool shows = rows_.phase != CHARGED_DRAFT_NONE && rows_.texels[0][0] && rows_.units_across > 0.0f
+    // (Not where Recharged's DOMINATION DRAFT draws the rows: MenuCards.)
+    const bool shows = rows_.phase != CHARGED_DRAFT_NONE && !rows_.stand_in && rows_.texels[0][0]
+        && rows_.units_across > 0.0f
         && rows_.units_up > 0.0f && aurora_get_presented_video_geometry(&geometry) && geometry.viewport_width > 0.0f
         && geometry.viewport_height > 0.0f;
     if (!shows)
