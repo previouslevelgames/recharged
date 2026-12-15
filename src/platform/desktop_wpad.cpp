@@ -1,4 +1,7 @@
 #include "platform/desktop_wpad.h"
+#if !defined(__SWITCH__)
+#include "platform/controller_updates.h"
+#endif
 #include "platform/desktop_dpd.h"
 #include "platform/desktop_nunchuk.h"
 #include "platform/gamecube_ports.h"
@@ -563,7 +566,11 @@ void Report(Device& device, const std::array<bool, 11>& buttons, Clock::time_poi
     for (int n = 0; n < int(buttons.size()); ++n)
         Require(SDL_SetJoystickVirtualButton(device.virtual_joystick,
             int(SDL_GAMEPAD_BUTTON_MISC1) + n, buttons[n]), "Publish actual desktop buttons");
+#if defined(__SWITCH__)
     SDL_UpdateJoysticks();
+#else
+    mscharged::platform::UpdateVirtualControllers();
+#endif
     if (device.sensors_enabled) {
         // Explicit neutral core-Wii gravity in the existing SDL driver's SI
         // coordinate convention. Mouse IR words come from the separately
@@ -731,11 +738,12 @@ void UpdateGamepadShakes(Device& pad, bool focused) {
 }
 mscharged::platform::NativeDpdObservation GamepadPointer(State& state, Device& pad, bool focused, Clock::time_point now) {
     // The pointer stick (see the profile's sticks) moves across the picture:
-    // pushed past the outer dead zone it crosses its width in about 0.8 s. It
-    // stays where it was left. Stick and gyro pointers go back to the middle
-    // whenever the game turns the pointer camera on (menus, the goalie's Mega
-    // Strike defence): in a match the camera is off, and a stick that also
-    // moves the Nunchuk stick (shared sticks) has moved the pointer meanwhile.
+    // pushed past the outer dead zone it crosses its width in about 0.8 s (at
+    // pointer_speed 100 %). It stays where it was left. Stick and gyro
+    // pointers go back to the middle whenever the game turns the pointer
+    // camera on (menus, the goalie's Mega Strike defence): in a match the
+    // camera is off, and a stick that also moves the Nunchuk stick (shared
+    // sticks) has moved the pointer meanwhile.
     const float seconds = pad.last_service == Clock::time_point{} ? 0.0f
         : std::min(0.1f, std::chrono::duration<float>(now - pad.last_service).count());
     pad.last_service = now;
@@ -765,7 +773,7 @@ mscharged::platform::NativeDpdObservation GamepadPointer(State& state, Device& p
         pad.recenter_held = recenter;
     } else if (camera_on) pad.pointer_x = pad.pointer_y = 0.5f;
     else if (focused && !pad.tested) {
-        constexpr float speed = 1.25f;
+        const float speed = 1.25f * float(state.settings.pointer_speed) / 100.0f;
         const auto tilt = PadStick(pad, false);
         pad.pointer_x = std::clamp(pad.pointer_x + tilt.x * speed * seconds, 0.0f, 1.0f);
         pad.pointer_y = std::clamp(pad.pointer_y + tilt.y * speed * seconds, 0.0f, 1.0f);
@@ -837,7 +845,11 @@ void InitializeDesktopWpad(SDL_Window* window, DesktopWpadSettings settings) {
 void ServiceDesktopWpad() {
     RequireOwner();
     auto& state = Get();
+#if defined(__SWITCH__)
     SDL_UpdateGamepads();
+#else
+    UpdateVirtualControllers();
+#endif
     for (auto& pad : state.pads) if (pad && !SDL_GamepadConnected(pad->input)) Retire(pad);
     std::erase_if(state.idle_ports, [](const State::IdlePort& port) {
         if (SDL_GamepadConnected(port.input)) return false;
@@ -1184,6 +1196,12 @@ void SetDesktopRumbleStrength(int percent) {
     if (!state.ready) return;
     RequireOwner();
     state.settings.rumble_strength = std::clamp(percent, 0, 100);
+}
+void SetDesktopPointerSpeed(int percent) {
+    auto& state = Get();
+    if (!state.ready) return;
+    RequireOwner();
+    state.settings.pointer_speed = std::clamp(percent, kMinPointerSpeed, kMaxPointerSpeed);
 }
 void SetDesktopKeys(const KeyBindings& keys) {
     auto& state = Get();

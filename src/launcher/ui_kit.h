@@ -203,7 +203,12 @@ float ButtonWidth(const char* label, Icon icon, float height);
 // chevron, and a divider.
 bool MenuAction(const char* id, const char* label, float width);
 void MenuSeparator(float width);
-bool Toggle(const char* id, bool* value);
+// A box with a tick in it while `value` is on, kCheckbox dp big. `label`, when
+// given, stands after it in `font` (none: the body font) and is clicked with
+// it. CheckboxWidth: how wide the two are.
+inline constexpr float kCheckbox = 24.0f;
+bool Checkbox(const char* id, bool* value, const char* label = nullptr, ImFont* font = nullptr);
+float CheckboxWidth(const char* label = nullptr, ImFont* font = nullptr);
 bool Segmented(const char* id, int* selected, std::initializer_list<const char*> items, float width);
 bool Segmented(const char* id, int* selected, const std::vector<const char*>& items, float width);
 // Segments with an icon each; the selected one is filled with its item's tint.
@@ -266,7 +271,7 @@ void EndCard();
 // Two-column setting rows inside a card: label/description, then control.
 bool BeginRows(const char* id);
 void Row(const char* label, const char* description = nullptr);
-// Rows that belong to the row above them, such as the options its switch
+// Rows that belong to the row above them, such as the options its checkbox
 // shows: BeginSubRows after the parent row's control, then a Row for each.
 // They sit indented on an inset panel, with an accent line from the parent's
 // label down beside them.
@@ -282,8 +287,8 @@ void PageHeader(const char* title, const char* description, float reserve = 0.0f
 // The header of an editor opened over a page: a back button in place of the
 // bars, with `tooltip`. True when it was pressed.
 bool EditorPageHeader(const char* id, const char* title, const char* description, const char* tooltip);
-// The header of a page that is one feature, on or off: its switch at the
-// title line's right end with `label` beside it, `about` as their tooltip.
+// The header of a page that is one feature, on or off: its checkbox
+// with `label` at the title line's right end, `about` as its tooltip.
 // True when it was switched.
 bool PageHeader(const char* title, const char* description, const char* label, const char* about, const char* id,
                 bool* value);

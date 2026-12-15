@@ -149,6 +149,9 @@ bluetooth_search = true
 # Rumble on Wii Remotes and gamepads; how strongly gamepads rumble (0-100).
 rumble = true
 rumble_strength = 100
+# How fast a gamepad's stick moves the pointer (25-300 %); at 100, the default,
+# across the picture in 0.8 seconds. The default on the Switch is 200.
+# pointer_speed = 100
 # Where the sensor bar or DolphinBar sits: bottom or top of the screen.
 sensor_bar = bottom
 # The Wii's sensor bar sensitivity (1-5) and Wii Remote speaker volume
@@ -384,9 +387,6 @@ texture_folder = "texture_packs"
 texture_pack_order =
 # Packs that stay unused, separated by |.
 texture_packs_off =
-# Read the packs' images into memory while the game starts, so each shows from
-# its first moment on; false loads each when it is first shown.
-preload_textures = true
 # For pack makers: save each texture no pack replaces to data/texture_dumps.
 dump_textures = false
 
@@ -415,7 +415,7 @@ language = auto
 # Launcher interface size: auto, or a percentage from 75 to 200.
 ui_scale = auto
 # Open the launcher again when you close a game started from it.
-reopen_after_game = false
+reopen_after_game = true
 # Which builds to update to: release (official releases), test (also test
 # builds of open pull requests) or auto (releases, or test builds for a test build).
 update_channel = auto

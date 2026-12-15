@@ -85,6 +85,17 @@ constexpr GamepadSticks GamepadLayoutSticks(GamepadLayout layout)
 inline constexpr int kDefaultInnerDeadzone = 15, kMinInnerDeadzone = 0, kMaxInnerDeadzone = 30;
 inline constexpr int kDefaultOuterDeadzone = 71, kMinOuterDeadzone = 70, kMaxOuterDeadzone = 100;
 inline constexpr int kDefaultTriggerPress = 50, kMinTriggerPress = 10, kMaxTriggerPress = 90;
+// Stick pointer speed in percent: at 100 % a stick pushed all the way moves the
+// pointer across the picture in 0.8 s. A perfect Mega Strike's balls come every
+// 0.44 s, up to two thirds of the picture apart. The Switch build has only the
+// stick to aim with (no gyro, no mouse), so there it starts twice as fast
+// (issue #244).
+#if defined(__SWITCH__)
+inline constexpr int kDefaultPointerSpeed = 200;
+#else
+inline constexpr int kDefaultPointerSpeed = 100;
+#endif
+inline constexpr int kMinPointerSpeed = 25, kMaxPointerSpeed = 300;
 // Gyro pointer speed in percent: at 100 % turning the controller about 25
 // degrees moves the pointer across the picture (see platform/gyro_pointer.h).
 inline constexpr int kDefaultGyroSpeed = 100, kMinGyroSpeed = 25, kMaxGyroSpeed = 300;

@@ -19,6 +19,8 @@ constexpr std::size_t kPageSize = 64 * 1024; // 64 KiB
 constexpr std::size_t kMaxPages = 1024;      // 64 MiB arena
 constexpr std::size_t kArenaSize = kPageSize * kMaxPages;
 
+constexpr std::uint8_t kSkippedSearches = 63;
+
 constexpr std::size_t kNumClasses = 16;
 constexpr std::uint16_t kClassSizes[kNumClasses] = {
     16, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096
@@ -35,8 +37,10 @@ static_assert(sizeof(PageHeader) == 64);
 
 struct ThreadHeap {
     std::uint32_t tid;
+    std::uint32_t inNewlib; // Calls of this thread inside NewlibHeapOnly
     void* freeHead[kNumClasses];
     PageHeader* ownedPages[kNumClasses];
+    std::uint8_t searchesToSkip[kNumClasses]; // Only once the pool is full
 };
 
 __thread ThreadHeap tHeap{};
@@ -45,6 +49,18 @@ std::uintptr_t g_arenaBase = 0;
 std::atomic<bool> g_arenaReady{false};
 std::atomic<std::uint32_t> g_nextPage{0};
 std::atomic<std::uint32_t> g_nextTid{1};
+
+// newlib's memalign and calloc ask malloc for a block and then use the chunk
+// header in front of it. Their malloc is wrapped too, and a pool block has no
+// header: its neighbour's last bytes would be read and overwritten as one. While
+// they run, this thread's blocks come from newlib's heap.
+class NewlibHeapOnly {
+public:
+    NewlibHeapOnly() noexcept { ++tHeap.inNewlib; }
+    ~NewlibHeapOnly() { --tHeap.inNewlib; }
+    NewlibHeapOnly(const NewlibHeapOnly&) = delete;
+    NewlibHeapOnly& operator=(const NewlibHeapOnly&) = delete;
+};
 
 inline std::uint32_t EnsureTid() noexcept {
     std::uint32_t tid = tHeap.tid;
@@ -80,6 +96,14 @@ inline PageHeader* PageFor(const void* ptr) noexcept {
 void* RefillClass(int sc) noexcept {
     const std::uint32_t tid = EnsureTid();
 
+    // Once the pool is full, newlib's heap serves this class for a while after a
+    // search of all its pages that found nothing.
+    const bool full = g_nextPage.load(std::memory_order_relaxed) >= kMaxPages;
+    if (full && tHeap.searchesToSkip[sc] != 0) {
+        --tHeap.searchesToSkip[sc];
+        return nullptr;
+    }
+
     // First harvest any cross-thread frees returned to pages owned by this thread.
     for (PageHeader* p = tHeap.ownedPages[sc]; p != nullptr; p = p->nextOwned) {
         if (p->remoteFree.load(std::memory_order_relaxed) != nullptr) {
@@ -94,6 +118,11 @@ void* RefillClass(int sc) noexcept {
                 return list;
             }
         }
+    }
+
+    if (full) {
+        tHeap.searchesToSkip[sc] = kSkippedSearches;
+        return nullptr;
     }
 
     // Grab a fresh 64 KiB page atomically.
@@ -124,7 +153,7 @@ void* RefillClass(int sc) noexcept {
 }
 
 inline void* FastAlloc(std::size_t size, std::size_t align) noexcept {
-    if (!g_arenaReady.load(std::memory_order_acquire)) return nullptr;
+    if (!g_arenaReady.load(std::memory_order_acquire) || tHeap.inNewlib != 0) return nullptr;
     if (size > 4096 || align > 64 || (align != 0 && (align & (align - 1)) != 0)) return nullptr;
     const int sc = PickSizeClass(size, align);
     if (sc < 0) return nullptr;
@@ -178,6 +207,7 @@ void __wrap__free_r(struct _reent* r, void* ptr) {
 
 void* __wrap__memalign_r(struct _reent* r, std::size_t align, std::size_t size) {
     if (void* p = FastAlloc(size, align)) return p;
+    const NewlibHeapOnly newlib;
     return __real__memalign_r(r, align, size);
 }
 
@@ -188,6 +218,7 @@ void* __wrap__calloc_r(struct _reent* r, std::size_t n, std::size_t elemSize) {
         if (total > 0) std::memset(p, 0, total);
         return p;
     }
+    const NewlibHeapOnly newlib;
     return __real__calloc_r(r, n, elemSize);
 }
 

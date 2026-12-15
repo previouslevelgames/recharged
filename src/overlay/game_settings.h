@@ -53,6 +53,7 @@ struct GameSettingsModel
     // The controllers.
     bool rumble = true;
     int rumble_strength = 100;  // gamepads, 0-100 %
+    int pointer_speed = 100;    // gamepads' stick pointer, percent
     bool mouse_pointer = true;  // the mouse also points for player 1's controller
     bool show_hud = true;       // a match starts with its HUD shown
     bool sensor_bar_top = false; // the sensor bar above the screen (from the next start)
@@ -243,6 +244,7 @@ enum class GameSetting
     BackgroundRate,    // value: 0 none, else 1 + the kBackgroundFrameRates index
     Rumble,
     RumbleStrength,    // value: 0-100
+    PointerSpeed,      // value: percent
     MousePointer,
     ShowHud,
     SensorBar,         // value: 0 below the screen, 1 above it

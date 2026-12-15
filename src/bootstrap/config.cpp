@@ -100,6 +100,7 @@ Values Encode(const Settings& s)
             {"controls.player3", s.players[2]}, {"controls.player4", s.players[3]},
             {"controls.rumble", s.rumble ? "true" : "false"},
             {"controls.rumble_strength", std::to_string(s.rumble_strength)},
+            {"controls.pointer_speed", std::to_string(s.pointer_speed)},
             {"controls.ir_sensitivity", std::to_string(s.ir_sensitivity)},
             {"controls.speaker_volume", std::to_string(s.speaker_volume)},
             {"controls.mouse_pointer", s.mouse_pointer ? "true" : "false"},
@@ -131,7 +132,6 @@ Values Encode(const Settings& s)
             {"discord.pictures", s.discord_pictures ? "true" : "false"},
             {"mods.texture_packs", s.texture_packs ? "true" : "false"}, {"mods.texture_folder", s.texture_folder},
             {"mods.texture_pack_order", s.texture_pack_order}, {"mods.texture_packs_off", s.texture_packs_off},
-            {"mods.preload_textures", s.preload_textures ? "true" : "false"},
             {"mods.dump_textures", s.dump_textures ? "true" : "false"}};
 #if defined(MSCHARGED_PLATFORM_IOS)
     values.emplace("controls.touch_layout", s.touch_layout);
@@ -449,6 +449,7 @@ Settings Decode(const Values& values, bool builtin = false)
     }
     boolean("controls.rumble", s.rumble);
     number("controls.rumble_strength", s.rumble_strength, 0, 100);
+    number("controls.pointer_speed", s.pointer_speed, kMinPointerSpeed, kMaxPointerSpeed);
     number("controls.ir_sensitivity", s.ir_sensitivity, 1, 5);
     number("controls.speaker_volume", s.speaker_volume, 0, 100);
     boolean("controls.mouse_pointer", s.mouse_pointer);
@@ -497,7 +498,6 @@ Settings Decode(const Values& values, bool builtin = false)
     for (const auto* text : {&s.texture_folder, &s.texture_pack_order, &s.texture_packs_off})
         if (text->find_first_of("\r\n") != std::string::npos || text->find('\0') != std::string::npos)
             throw std::runtime_error("Invalid configuration: a [mods] setting contains a line break or NUL");
-    boolean("mods.preload_textures", s.preload_textures);
     boolean("mods.dump_textures", s.dump_textures);
     for (std::size_t n = 0; n < kGameTweaks.size(); ++n)
     {
@@ -616,13 +616,15 @@ Values Parse(const std::string& contents, std::string* updated = nullptr, Values
                 // a 1.0.12 test build's Wii Remote speaker format (#60), No
                 // HUD's tweak key, now hotkeys.show_hud, the switch for the
                 // update check, which always runs since updates are enforced,
-                // the challenge sound's, which always plays, and the
-                // launcher's Start training's captains, stadium and side
-                // (training starts from Strikers 101's TRAINING).
+                // the challenge sound's, which always plays, the texture
+                // packs' preload's, which always runs, and the launcher's
+                // Start training's captains, stadium and side (training
+                // starts from Strikers 101's TRAINING).
                 drop = updated && ((OwnedSection(section) && !kept.count(full_key))
                     || full_key == "display.show_fps" || full_key == "controls.deadzone"
                     || full_key == "controls.speaker_format" || full_key == "gameplay.no_hud"
                     || full_key == "launcher.check_updates" || full_key == "online.challenge_sound"
+                    || full_key == "mods.preload_textures"
                     || full_key == "gameplay.training_captain" || full_key == "gameplay.training_stadium"
                     || full_key == "gameplay.training_away_captain" || full_key == "gameplay.training_side");
                 if (const auto it = replacements.find(full_key); it != replacements.end())

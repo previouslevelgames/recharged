@@ -294,6 +294,10 @@ struct ListState
     float scroll = 0.0f;      // design pixels scrolled
     float target = 0.0f;      // where scrolling goes
     int count = 0;            // items last frame
+    // Above List::KeepLitBelow last frame: the items (-1: no frame yet) and
+    // the content's height.
+    int above = -1;
+    float above_height = 0.0f;
     float height = 0.0f;      // content height last frame
     // The lit item is to come into view (the D-pad moved it, the page
     // opened), and its place this frame (content pixels).
@@ -336,6 +340,9 @@ public:
     List& operator=(const List&) = delete;
 
     void Caption(const char* text);
+    // After items and notes that come and go: while an item below them is
+    // lit, it stays lit and where it is on the screen.
+    void KeepLitBelow();
     // A line of text (wrapped), not lit.
     void Note(const char* text);
     // The next item sits at the bottom of the list's part of the screen while
