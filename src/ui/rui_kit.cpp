@@ -1,6 +1,7 @@
 #include "ui/rui_kit.h"
 
 #include "bootstrap/texts.h"
+#include "ui/draft_card.h"
 #include "overlay/ranks.h"
 #include "ui/text_glow.h"
 #include "imgui_internal.h"
@@ -1506,6 +1507,44 @@ void DrawStatsIcon(const Painter& p, float x, float bottom, float height, ImU32 
         star[n] = at(0.576f + r * std::cos(angle), 0.783f - r * std::sin(angle));
     }
     p.draw->AddConcavePolyFilled(star, 10, ground);
+}
+
+namespace
+{
+// DOMINATION DRAFT's cards: as wide as the list, as tall as the game's rows
+// are for their width (a card of the draft screen is 542 x 63.3 units).
+constexpr float kDraftCardAspect = 542.0f / 63.33f;
+}
+
+void List::DraftCard(const DraftCardPaint& card)
+{
+    const float width = rows_.x1 - rows_.x0, height = width / kDraftCardAspect;
+    const Slot slot = Place(height, false);
+    // The card in its own units, its top left corner at the slot's.
+    Painter at = p_;
+    at.s = p_.s * height / kDraftCardHeight;
+    at.c = p_.At(rows_.x0, slot.top);
+    at.outline = 0.078f / 1.117f; // the cards' own: a little thinner than the menus'
+    PaintDraftCard(at, width * kDraftCardHeight / height, card, {fonts_.plate, fonts_.row, fonts_.row});
+}
+
+void List::DraftSlot(const char* text)
+{
+    const float width = rows_.x1 - rows_.x0, height = width / kDraftCardAspect;
+    const Slot slot = Place(height, false);
+    // As a card without a player, a little transparent, breathing as it waits.
+    const float breath = 0.72f + 0.18f * std::sin(float(ImGui::GetTime()) * 3.0f);
+    const Painter p = p_.Faded(breath);
+    const float unit = height / kDraftCardHeight; // design pixels a card's unit
+    p.Gradient(rows_.x0, slot.top + 5.0f * unit, rows_.x1, slot.bottom, p.Col(28, 39, 45, 170),
+               p.Col(10, 16, 18, 170));
+    p.Rect(rows_.x0, slot.top, rows_.x1, slot.top + 5.0f * unit, p.Col(204, 84, 0, 150));
+    const ImVec2 centre = p.At(rows_.x0 + 106.0f * unit, slot.top + 98.0f * unit);
+    p.draw->AddCircleFilled(centre, (75.0f + 3.0f) * unit * p.s, p.Col(10, 12, 14, 200));
+    p.draw->AddCircle(centre, 75.0f * unit * p.s, p.Col(255, 255, 255, 40), 0, 2.0f * p.s);
+    if (text && *text)
+        p.Text(fonts_.plate, kPlateSize, rows_.x0 + 231.0f * unit, (slot.top + slot.bottom) * 0.5f, text,
+               p.Col(226, 240, 246), 0.0f);
 }
 
 void List::Card(const Person* person, const char* kicker, const char* title, const std::vector<std::string>& lines,

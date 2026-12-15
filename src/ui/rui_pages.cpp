@@ -2082,6 +2082,15 @@ void DrawPrompt(const PageModel& model, List& list, PageActions& actions)
     }
     if (!secondary.empty() && list.Plate(secondary.c_str())) actions.answer = 2;
 }
+// DOMINATION DRAFT: the players' cards as the game's screen has its rows; in a
+// search the player's own, then the rows still to come.
+void DrawDraft(const PageModel& model, List& list)
+{
+    const DraftModel& draft = model.draft;
+    for (const DraftCardPaint& card : draft.cards) list.DraftCard(card);
+    for (int n = 0; n < draft.waiting; ++n)
+        list.DraftSlot(n < draft.connecting ? T("menus.draft.connecting") : T("menus.draft.searching"));
+}
 } // namespace
 
 std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
@@ -2101,6 +2110,7 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::FindPlayer: return T("menus.find.title");
     case PageId::Profile: return T("menus.profile.title");
     case PageId::Titles: return T("menus.titles.title");
+    case PageId::Draft: return model.draft.title.empty() ? T("menus.draft.title") : model.draft.title;
     case PageId::Player:
         if (const auto* row = overlay::FindRow(model.overlay.online, key)) return row->name;
         return T("menus.player.title");
@@ -2225,6 +2235,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::PadButtons: DrawPadButtons(key, model, list, actions); break;
     case PageId::PadAction: DrawPadAction(key, model, list, actions); break;
     case PageId::Titles: DrawTitles(model, list, actions); break;
+    case PageId::Draft: DrawDraft(model, list); break;
     }
 }
 } // namespace mscharged::ui

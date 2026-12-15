@@ -759,6 +759,10 @@
     "tournament_opponent_ready": "{{name}} is READY in the trophy room ({{tournament}})."
   },
   "draft": {
+    "title": "DOMINATION DRAFT",
+    "looking": "LOOKING FOR AN OPPONENT",
+    "searching": "Searching…",
+    "connecting": "Connecting…",
     "choosing": "CHOOSING CAPTAIN",
     "home": "HOME",
     "away": "AWAY",

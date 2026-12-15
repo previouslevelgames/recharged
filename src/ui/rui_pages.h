@@ -2,6 +2,7 @@
 
 #include "overlay/game_overlay.h"
 #include "overlay/overlay_prompt.h"
+#include "ui/draft_card.h"
 #include "ui/rui_kit.h"
 
 #include <functional>
@@ -56,6 +57,7 @@ enum class PageId
     PadButtons,  // a gamepad's buttons (key: the gamepad), by Wii action, each to its own page
     PadAction,   // an action's gamepad inputs (key: gamepad * kPadActionGroup + action): each waits for a press
     Titles,      // the player's title on mariostrikers.gg: those they can pick
+    Draft,       // DOMINATION DRAFT: a RANKED search and its draft, in place of the game's screen
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual
@@ -115,6 +117,20 @@ struct TournamentListModel
     std::vector<TournamentEntry> others, past;
 };
 
+// DOMINATION DRAFT (PageId::Draft): it stands in for the game's online draft
+// screen of a RANKED search and its draft, which runs undrawn (tweak patch
+// 0140); its countdown stays the game's, in the corner.
+struct DraftModel
+{
+    std::string title; // the screen's, as the game says it (DOMINATION DRAFT)
+    // The players' cards as the screen has its rows: in a search the
+    // player's own alone, in the draft each player's.
+    std::vector<DraftCardPaint> cards;
+    // In a search: the rows still to come (the match's other players), and
+    // how many of them are connecting already.
+    int waiting = 0, connecting = 0;
+};
+
 // The game's own options, as its save holds them.
 struct GameValues
 {
@@ -163,6 +179,8 @@ struct PageModel
     const std::function<ImTextureID(const std::string&)>* image = nullptr;
     // The question the prompt page asks (the host's, for this frame).
     const overlay::OverlayPrompt* prompt = nullptr;
+    // DOMINATION DRAFT, while it stands in for the game's draft screen.
+    DraftModel draft;
 };
 
 // What the pages keep between frames besides their lists: the challenge

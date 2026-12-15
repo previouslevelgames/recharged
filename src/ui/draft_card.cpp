@@ -43,13 +43,15 @@ constexpr float Size(float em) { return em * kLine; }
 // The em next to `em` whose font is a whole number of pixels large (ImGui's
 // fonts are), at `scale` pixels to a unit.
 float Whole(float em, float scale) { return std::max(1.0f, std::round(Size(em) * scale)) / (kLine * scale); }
-// Where a text's top is for its baseline to be at `baseline`, and where the kit
-// centres it then.
-float Top(const ImFont* font, float baseline, float scale) { return baseline - (font ? font->Ascent : 0.0f) / scale; }
-float Middle(const ImFont* font, float baseline, float scale)
+// Where a text `size` units large has its top for its baseline to be at
+// `baseline`, and where the kit centres it then. The font's measures are for
+// the size it was made at, not always the one it is drawn at (the menus' fonts
+// follow the window's height, the card the game's picture).
+float Top(const ImFont* font, float size, float baseline)
 {
-    return Top(font, baseline, scale) + (font ? font->FontSize : 0.0f) * 0.5f / scale;
+    return baseline - (font && font->FontSize > 0.0f ? font->Ascent / font->FontSize : 0.0f) * size;
 }
+float Middle(const ImFont* font, float size, float baseline) { return Top(font, size, baseline) + size * 0.5f; }
 
 // A draw list with its own font atlas, drawn into a picture.
 class Canvas
@@ -237,7 +239,7 @@ void PaintDraftCard(const Painter& p, float right, const DraftCardPaint& card, c
         p.draw->AddImageRounded(card.avatar, {centre.x - radius, centre.y - radius},
                                 {centre.x + radius, centre.y + radius}, {0, 0}, {1, 1}, white, radius);
 
-    p.Text(fonts.name, Size(nameEm), kTextX, Middle(fonts.name, kNameBase, s), card.name.c_str(), white, 0.0f);
+    p.Text(fonts.name, Size(nameEm), kTextX, Middle(fonts.name, Size(nameEm), kNameBase), card.name.c_str(), white, 0.0f);
     if (card.flag)
     {
         const float x = kTextX + p.TextWidth(fonts.name, Size(nameEm), card.name.c_str()) + kFlagGap;
@@ -247,7 +249,7 @@ void PaintDraftCard(const Painter& p, float right, const DraftCardPaint& card, c
         p.Frame(x, y0, x + w, y1, p.Col(240, 240, 240, 150), 4.5f, 1.5f);
     }
     if (!card.title.empty())
-        p.Title(fonts.title, Size(titleEm), kTextX, Top(fonts.title, kTitleBase, s), 0.0f, card.title.c_str(),
+        p.Title(fonts.title, Size(titleEm), kTextX, Top(fonts.title, Size(titleEm), kTitleBase), 0.0f, card.title.c_str(),
                 card.title_colour, card.title_glow);
 
     if (card.captain)
@@ -269,13 +271,13 @@ void PaintDraftCard(const Painter& p, float right, const DraftCardPaint& card, c
         p.Text(fonts.line, Size(lineEm), kTextX + kBoxSide * 0.5f, kBoxY + kBoxSide * 0.5f, "?",
                p.Col(192, 198, 202));
     }
-    p.Text(fonts.line, Size(lineEm), kStatusX, Middle(fonts.line, kStatusBase, s), card.status.c_str(), soft, 0.0f);
+    p.Text(fonts.line, Size(lineEm), kStatusX, Middle(fonts.line, Size(lineEm), kStatusBase), card.status.c_str(), soft, 0.0f);
 
     if (card.rank) card.rank(p, right - kRankFromRight, kRankY, kRankHeight);
     if (!card.elo.empty())
     {
         const float end = right - kEloFromRight;
-        p.Text(fonts.line, Size(lineEm), end, Middle(fonts.line, kStatusBase, s), card.elo.c_str(), white, 1.0f);
+        p.Text(fonts.line, Size(lineEm), end, Middle(fonts.line, Size(lineEm), kStatusBase), card.elo.c_str(), white, 1.0f);
         const float number = p.TextWidth(fonts.line, Size(lineEm), card.elo.c_str());
         DrawStatsIcon(p, end - number - kStatsGap - kStatsWidth * kStatsHeight, kStatsBottom, kStatsHeight,
                       p.Col(16, 24, 27));

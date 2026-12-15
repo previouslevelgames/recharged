@@ -759,6 +759,10 @@
     "tournament_opponent_ready": "{{name}} ist BEREIT im Trophäenraum ({{tournament}})."
   },
   "draft": {
+    "title": "DOMINATION DRAFT",
+    "looking": "SUCHT EINEN GEGNER",
+    "searching": "Suche läuft…",
+    "connecting": "Verbindet…",
     "choosing": "WÄHLT KAPITÄN",
     "home": "HEIM",
     "away": "GAST",
