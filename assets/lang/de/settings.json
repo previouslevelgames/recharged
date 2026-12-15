@@ -55,9 +55,9 @@
     "bluetooth": {
       "notices": {
         "paired": "Wii-Fernbedienung {{remote}} gekoppelt: Ab jetzt verbindet sie jede Taste.",
-        "connected": "Wii-Fernbedienung {{remote}} verbunden, bis sie sich ausschaltet. Zum Behalten: Synchronisieren, dann ihre rote SYNC-Taste.",
-        "not_paired": "Wii-Fernbedienung {{remote}} ist nicht gekoppelt: Schalte sie aus, drücke Synchronisieren, dann ihre rote SYNC-Taste.",
-        "not_found": "Synchronisieren hat keine neue Wii-Fernbedienung gefunden: Drücke Synchronisieren, dann die rote SYNC-Taste unter dem Batteriefachdeckel."
+        "connected": "Wii-Fernbedienung {{remote}} verbunden, bis sie sich ausschaltet. Zum Behalten: Sync, dann ihre rote SYNC-Taste.",
+        "not_paired": "Wii-Fernbedienung {{remote}} ist nicht gekoppelt: Schalte sie aus, drücke Sync, dann ihre rote SYNC-Taste.",
+        "not_found": "Sync hat keine neue Wii-Fernbedienung gefunden: Drücke Sync, dann die rote SYNC-Taste unter dem Batteriefachdeckel."
       }
     },
     "keyboard": {
@@ -94,14 +94,14 @@
       "dead_zones": {
         "octagon": {
           "name": "Echter Nunchuk-Stick",
-          "about": "Der Nunchuk-Stick spielt sich wie ein echter: mit seinem achteckigen Rand und der eigenen Totzone des Spiels, die fast gerade Bewegungen gerade macht. Die Totzonen unten formen dann nur den Zeiger-Stick."
+          "about": "Der Nunchuk-Stick spielt sich wie ein echter: mit seinem achteckigen Rand und der eigenen Deadzone des Spiels, die fast gerade Bewegungen gerade macht. Die Deadzones unten formen dann nur den Zeiger-Stick."
         },
         "inner": {
-          "name": "Innere Totzone",
+          "name": "Innere Deadzone",
           "about": "Der Stick bleibt in Ruhe, bis er so weit geneigt ist. Erhöhe sie, wenn ein abgenutzter Stick driftet."
         },
         "outer": {
-          "name": "Äußere Totzone",
+          "name": "Äußere Deadzone",
           "about": "Ab dieser Neigung gilt der Stick als ganz gedrückt. 71 % spielt sich wie ein Nunchuk auf der Wii; mehr lässt mehr Raum für feine Bewegungen und langsames Zielen."
         },
         "trigger": {
@@ -200,28 +200,28 @@
     }
   },
   "replays": {
-    "title": "Wiederholungen",
+    "title": "Replays",
     "about": "Schau dir ein Spiel noch einmal an oder sieh dir seine Statistik an.",
     "record": {
-      "name": "Wiederholungen behalten",
-      "about": "Jedes Spiel wird am Ende als Wiederholung gespeichert."
+      "name": "Replays behalten",
+      "about": "Jedes Spiel wird am Ende als Replay gespeichert."
     },
     "score": "{{home}} {{home_score}}:{{away_score}} {{away}}",
     "training": "Training",
     "unreadable": "Kann nicht gelesen werden",
-    "watch": "Diese Wiederholung ansehen",
+    "watch": "Dieses Replay ansehen",
     "open_folder": "Ordner öffnen",
-    "count_one": "{{count}} Wiederholung",
-    "count_other": "{{count}} Wiederholungen",
-    "none": "Noch keine Wiederholungen: Nach jedem Spiel wird eine behalten.",
+    "count_one": "{{count}} Replay",
+    "count_other": "{{count}} Replays",
+    "none": "Noch keine Replays: Nach jedem Spiel wird eines behalten.",
     "stats": {
       "open": "Spielstatistik",
-      "unavailable": "Diese Wiederholung ist älter als die Spielstatistik.",
-      "back": "Wiederholungen",
+      "unavailable": "Dieses Replay ist älter als die Spielstatistik.",
+      "back": "Replays",
       "watch": "Ansehen",
-      "loading": "Die Wiederholung wird gelesen...",
-      "unreadable": "Die Wiederholung kann nicht gelesen werden: {{error}}",
-      "older": "Diese Wiederholung wurde behalten, bevor Recharged Spielstatistiken erfasst hat: Nur ihr Ergebnis ist bekannt.",
+      "loading": "Das Replay wird gelesen...",
+      "unreadable": "Das Replay kann nicht gelesen werden: {{error}}",
+      "older": "Dieses Replay wurde behalten, bevor Recharged Spielstatistiken erfasst hat: Nur sein Ergebnis ist bekannt.",
       "cpu": "CPU",
       "player": "Spieler {{number}}",
       "online": "Online",
@@ -391,7 +391,7 @@
       "title": "Zurücksetzen",
       "defaults": {
         "name": "Standard wiederherstellen",
-        "about": "Setzt jede Einstellung zurück, außer deinem Spielabbild und deinem Spielordner. Speichere, um das Ergebnis zu behalten.",
+        "about": "Setzt jede Einstellung zurück, außer deiner Spieldatei und deinem Spielordner. Speichere, um das Ergebnis zu behalten.",
         "button": "Standard wiederherstellen",
         "restored": "Standard wiederhergestellt. Speichere, um ihn zu behalten."
       }
