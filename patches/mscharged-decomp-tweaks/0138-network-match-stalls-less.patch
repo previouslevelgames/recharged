@@ -1,0 +1,139 @@
+From: mscharged-port
+Subject: Fix: network matches stall less on a bad connection
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+Online players saw stutters and short freezes in network matches whose
+machines were both fast enough: a message's loss or delay cost far more time
+than the connection did.
+
+The local inputs leave as soon as they are captured. The original sends at
+the frame's end, after the drawing and the wait for the next frame, up to
+16 ms later. Each message repeats all that the other machine has not
+acknowledged, not only the last three, so the first one to arrive after an
+outage brings everything; and while a match waits, what may be lost goes out
+again every frame, not after the round trip and 50 ms.
+
+A step that has to wait for inputs stays due and runs at the next frame that
+has them. The original took its time off and tried again a whole step later,
+so every short wait cost 20 ms and more.
+
+Only matches with the rollback (src/platform/rollback_netplay.cpp); the
+messages are the original's, and earlier releases read them.
+
+diff --git a/include/mscharged_rollback_netplay.h b/include/mscharged_rollback_netplay.h
+--- a/include/mscharged_rollback_netplay.h
++++ b/include/mscharged_rollback_netplay.h
+@@ -33,6 +33,15 @@ int mscharged_rollback_extra_captures(void);
+ // seed); 2, a frame word only (`frame`: how far ahead of this machine the
+ // others' inputs come, for the time sync); 0, neither.
+ int mscharged_rollback_sync_data(unsigned* checksum, unsigned* frame, unsigned* seed);
++// After a capture: sends its message now, not at the end of the frame.
++void mscharged_rollback_send_inputs(void);
++// How long a message may go unacknowledged before it is sent again: `ms`, less
++// while this machine waits for the others' inputs.
++int mscharged_rollback_resend_after(int ms);
++// A fixed update's step that could not run. True: it waits for the others'
++// inputs, stays due (`accumulated`, the fixed update's time) and is tried
++// again at the next frame.
++bool mscharged_rollback_step_waits(float* accumulated);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/src/Game/InputManager.cpp b/src/Game/InputManager.cpp
+--- a/src/Game/InputManager.cpp
++++ b/src/Game/InputManager.cpp
+@@ -120,6 +120,7 @@ void NetworkInputManager::CaptureInputs()
+             {
+                 router->OnInputCaptured();
+             }
++            mscharged_rollback_send_inputs();
+         }
+ #endif
+     }
+diff --git a/src/Game/Task/FixedUpdateTask.cpp b/src/Game/Task/FixedUpdateTask.cpp
+--- a/src/Game/Task/FixedUpdateTask.cpp
++++ b/src/Game/Task/FixedUpdateTask.cpp
+@@ -40,6 +40,7 @@
+ #include "Game/DetInput.h"
+ #if defined(MSCHARGED_TWEAKS)
+ #include "mscharged_rollback.h"
++#include "mscharged_rollback_netplay.h"
+ #endif
+ #if defined(MSCHARGED_TWEAKS)
+ #include "mscharged_autopilot.h"
+@@ -456,6 +457,12 @@ void FixedUpdateTask::Run(float dt)
+             }
+ 
+ #if defined(MSCHARGED_TWEAKS)
++            // Rollback: a step that waits for another machine's inputs runs at
++            // the first frame that has them, and the match keeps its time.
++            if (!updated && mscharged_rollback_step_waits(&mAccumulatedDeltaT))
++            {
++                break;
++            }
+             if (updated && !IsNisLoadedOnAllMachines(GetPresentation())
+                 && nlTaskManager::m_pInstance->mPendingState == TASK_GAMEPLAY
+                 && !g_pNetworkSession->GetPausedMachineMask())
+diff --git a/src/NL/plat/TransportConnection.cpp b/src/NL/plat/TransportConnection.cpp
+--- a/src/NL/plat/TransportConnection.cpp
++++ b/src/NL/plat/TransportConnection.cpp
+@@ -17,6 +17,10 @@
+ 
+ #include <string.h>
+ 
++#if defined(MSCHARGED_TWEAKS)
++#include "mscharged_rollback_netplay.h"
++#endif
++
+ SlotPool<TransportConnection> gTransportConnectionPool(16, 0);
+ 
+ #if defined(MSCHARGED_NATIVE)
+@@ -337,6 +341,11 @@ int TransportConnection::ResendNotACKed(
+         {
+             limit = mRoundTripTimeMS + s_nSendPendingAckMS;
+         }
++#if defined(MSCHARGED_TWEAKS)
++        // Rollback: a match that waits sends nothing new that would repeat
++        // what was lost.
++        limit = mscharged_rollback_resend_after(limit);
++#endif
+         u32 now = nlGetTicker();
+         bool any = false;
+         int count = m_SentNotACKedQ.GetCount();
+@@ -450,6 +459,24 @@ void TransportConnection::UpdateConnected()
+         }
+         int remaining = s_nPayloadRedundancy;
+         int i = 1;
++#if defined(MSCHARGED_TWEAKS)
++        // Rollback: a lost message holds the other machine's match up, so
++        // each repeats all that is not acknowledged, oldest first, not only
++        // the last three: the first to arrive after an outage ends the wait.
++        // (The inputs of a step are a few bytes.)
++        if (mscharged_rollback_predicting())
++        {
++            for (int sent = 0; sent <= index && message.GetReliableCount() < 16; ++sent)
++            {
++                if (!message.AddReliablePacket(m_SentNotACKedQ[sent]))
++                {
++                    break;
++                }
++                m_SentNotACKedQ[sent]->mLastSendTick = nlGetTicker();
++            }
++            index = -1;
++        }
++#endif
+         while (index >= 0 && remaining > 0)
+         {
+             if (!message.AddReliablePacket(m_SentNotACKedQ[index]))
+@@ -489,7 +516,11 @@ void TransportConnection::UpdateConnected()
+     if (m_SentNotACKedQ.GetCount() > 0)
+     {
+         TransportMessage message;
++#if defined(MSCHARGED_TWEAKS)
++        int resent = ResendNotACKed(message, mscharged_rollback_resend_after(s_nResendGroupMS));
++#else
+         int resent = ResendNotACKed(message, s_nResendGroupMS);
++#endif
+         if (resent > 0)
+         {
+             PrepareMessage(message, mNextReceiveSequence);

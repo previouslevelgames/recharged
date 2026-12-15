@@ -227,6 +227,8 @@
     "show_hud_about": "Spiele beginnen mit eingeblendeter Anzeigetafel und Markierungen. Die HUD-Taste schaltet es weiterhin um.",
     "mouse_pointer": "Mauszeiger",
     "mouse_pointer_about": "Die Maus zeigt auch für Spieler 1 mit einer Wii-Fernbedienung oder einem Gamepad.",
+    "pointer_speed": "Zeigertempo",
+    "pointer_speed_about": "Wie schnell der Stick eines Gamepads den Zeiger bewegt. Erhöhe es, wenn du die Bälle eines Mega Strikes nicht rechtzeitig erreichst.",
     "wii_remote_caption": "WII-FERNBEDIENUNG",
     "sensor_bar": "Sensorleiste",
     "sensor_bar_about": "Wo deine Sensorleiste oder DolphinBar steht, ab dem nächsten Start.",

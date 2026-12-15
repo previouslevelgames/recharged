@@ -53,6 +53,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_netplay_snapshot(
         s.input_delay_ms = static_cast<int>(std::lround(delay * g_fFixedUpdateTick * 1000.0f));
         s.predicted_steps = predicted;
     }
+    mscharged::rollback::SnapshotCounts(s);
     s.questions = mscharged::connection_answer::Questions();
     s.searches_on = mscharged::connection_answer::SearchesOn();
     *snapshot = s;

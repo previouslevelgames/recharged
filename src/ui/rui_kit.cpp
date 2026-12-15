@@ -661,6 +661,19 @@ List::Slot List::Place(float height, bool litable, bool spaced)
     return slot;
 }
 
+void List::KeepLitBelow()
+{
+    if (state_.above >= 0 && state_.lit >= state_.above)
+    {
+        const float moved = y_ - state_.above_height;
+        state_.lit += index_ - state_.above;
+        state_.scroll += moved;
+        state_.target += moved;
+    }
+    state_.above = index_;
+    state_.above_height = y_;
+}
+
 void List::LightUnderPointer(Slot& slot)
 {
     if (!slot.hovered) return;

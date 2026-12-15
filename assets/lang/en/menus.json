@@ -236,6 +236,8 @@
     "show_hud_about_ios": "Matches start with the scoreboard and markers shown.",
     "mouse_pointer": "Mouse pointer",
     "mouse_pointer_about": "The mouse also points for player 1 on a Wii Remote or gamepad.",
+    "pointer_speed": "Pointer speed",
+    "pointer_speed_about": "How fast a gamepad's stick moves the pointer. Raise it if a Mega Strike's balls are too fast to reach.",
     "wii_remote_caption": "WII REMOTE",
     "sensor_bar": "Sensor bar",
     "sensor_bar_about": "Where your sensor bar or DolphinBar sits, from the next start.",

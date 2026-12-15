@@ -312,10 +312,6 @@
         "about": "Texture packs made for Dolphin, from the folder below. Drop a pack's folder or .zip file onto this page to add it.",
         "about_ios": "Texture packs made for Dolphin, from the folder below: Open shows it in the Files app, where you put a pack's folder (such as R4Q)."
       },
-      "preload": {
-        "name": "Preload textures",
-        "about": "Loads the packs while the game starts, so their textures never appear late. Takes up to 2 GB more memory."
-      },
       "folder": {
         "change": "Change...",
         "open": "Open",

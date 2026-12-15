@@ -368,12 +368,10 @@ void LoadPacks(const Settings& settings, const std::filesystem::path& config_pat
     }
     platform::SessionLogLine(total ? "Texture packs: " + summary : "Texture packs: no usable images in " + PathUtf8(folder));
     if (!total) return;
-    if (settings.preload_textures)
-    {
-        const auto budget = platform::TexturePreloadBudget(SDL_GetSystemRAM());
-        platform::SessionLogLine("Texture packs: preloading, with up to " + std::to_string(budget >> 20) + " MB of memory");
-        aurora::texture::prefetch_replacements(menus, models, budget);
-    }
+    // In the background from the start, so each image shows from its first draw on.
+    const auto budget = platform::TexturePreloadBudget(SDL_GetSystemRAM());
+    platform::SessionLogLine("Texture packs: preloading, with up to " + std::to_string(budget >> 20) + " MB of memory");
+    aurora::texture::prefetch_replacements(menus, models, budget);
     std::lock_guard lock(gMutex);
     gImages = images.release();
     gJobs = new std::map<KeyFields, std::unique_ptr<RecolourJob>>;

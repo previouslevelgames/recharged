@@ -407,6 +407,13 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
                   T("menus.controls.show_hud_about"));
     SettingSwitch(list, actions, T("menus.controls.mouse_pointer"), settings.mouse_pointer,
                   GameSetting::MousePointer, T("menus.controls.mouse_pointer_about"));
+    {
+        const std::string text = Percent(settings.pointer_speed);
+        if (const auto speed = list.Bars(T("menus.controls.pointer_speed"), settings.pointer_speed, kMinPointerSpeed,
+                                         kMaxPointerSpeed, 25, 11, text.c_str(),
+                                         T("menus.controls.pointer_speed_about")))
+            actions.setting = GameSettingChange{GameSetting::PointerSpeed, *speed};
+    }
 
     list.Caption(T("menus.controls.wii_remote_caption"));
     if (const auto top = list.Switch(T("menus.controls.sensor_bar"), settings.sensor_bar_top,
@@ -702,6 +709,9 @@ void DrawGamepad(const std::string& key, const PageModel& model, List& list, Pag
         actions.open_key = std::to_string(n);
     }
     if (!settings.gamepads_result.empty()) list.Note(settings.gamepads_result.c_str());
+    // The first change to a built-in profile makes an own copy, whose Name row
+    // and note come in above: the next press or click changes the same setting.
+    list.KeepLitBelow();
     if (list.Row(T("menus.pad_buttons.row"), T("menus.pad_buttons.row_value"), T("menus.pad_buttons.row_about")))
     {
         actions.open = PageId::PadButtons;

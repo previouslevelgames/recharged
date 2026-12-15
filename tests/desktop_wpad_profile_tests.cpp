@@ -2396,6 +2396,24 @@ void SharedSticksCycle() {
     Check(WPADControlDpd(1, WPAD_DPD_STANDARD, nullptr) == WPAD_ERR_OK, "Pointer camera request was rejected");
     Until([&] { auto o = report().obj[0]; return WPADIsDpdEnabled(1) && o.x == centre.x && o.y == centre.y; },
           "Turning the pointer camera on did not centre the stick pointer");
+    // pointer_speed, changed while the game runs (the CONTROLS page): from the
+    // middle a fifth of the picture takes 0.64 s at 25 % and 0.05 s at 300 %.
+    const auto fifth = MakeDesktopDpdObservation(0.7f, 0.5f, 0, true)[0];
+    const auto push = [&](int speed) {
+        SetDesktopPointerSpeed(speed);
+        Check(WPADControlDpd(1, WPAD_DPD_DISABLE, nullptr) == WPAD_ERR_OK, "Pointer camera request was rejected");
+        Until([] { return !WPADIsDpdEnabled(1); }, "Pointer camera did not turn off");
+        Check(WPADControlDpd(1, WPAD_DPD_STANDARD, nullptr) == WPAD_ERR_OK, "Pointer camera request was rejected");
+        Until([&] { return WPADIsDpdEnabled(1) && report().obj[0].x == centre.x; }, "The pointer did not centre");
+        const auto start = std::chrono::steady_clock::now();
+        SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_LEFTX, 32767);
+        Until([&] { return (report().obj[0].x - centre.x) * toward >= (fifth.x - centre.x) * toward; },
+              "The stick did not move the pointer at its speed");
+        SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_LEFTX, 0);
+        return std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+    };
+    Check(push(25) > 0.6f, "The pointer was faster than its pointer speed");
+    Check(push(300) < 0.6f, "A higher pointer speed did not move the pointer faster");
     ShutdownDesktopWpad();
     WPADShutdown();
 }

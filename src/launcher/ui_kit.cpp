@@ -1499,37 +1499,40 @@ bool PlayButton(const char* id, const char* label, ImVec2 size, bool enabled)
     return press.pressed;
 }
 
-namespace
+float CheckboxWidth(const char* label, ImFont* font)
 {
-// Toggle's switch: a leaning track and its block; `on` and `hover` are
-// animated 0..1.
-void DrawSwitch(ImDrawList* draw, ImVec2 pos, ImVec2 size, float on, float hover)
-{
-    // A little lower than its area, with the shadow in it.
-    const float height = size.y - Dp(4);
-    const ImVec2 min = pos, max{pos.x + size.x - Dp(2), pos.y + height};
-    LeaningBox(draw, min, max, Col(Mix(Mix(color::raised, color::border, hover),
-                                       Mix(color::accent, color::accent_hi, hover), on)),
-               3.0f);
-    const float inset = Dp(4), block = height * 0.86f, lean = Lean(height - 2.0f * inset);
-    const float left = min.x + Dp(6) + on * (max.x - min.x - Dp(12) - block - Dp(0.0f));
-    const ImVec2 a{left, min.y + inset}, b{left + block, max.y - inset};
-    FillLeaning(draw, {a.x - Dp(1.2f), a.y - Dp(1)}, {b.x + Dp(1.2f), b.y + Dp(1)}, Col(color::ink, on));
-    FillLeaning(draw, a, b, Col(Mix(Mix(color::muted, color::text, 0.5f * hover), color::text, on)), lean);
+    return Dp(kCheckbox) + (label ? Dp(10) + TextSize(font ? font : g_fonts.body, label).x : 0.0f);
 }
-} // namespace
 
-bool Toggle(const char* id, bool* value)
+bool Checkbox(const char* id, bool* value, const char* label, ImFont* font)
 {
+    if (!font) font = g_fonts.body;
     ImGui::PushID(id);
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const ImVec2 size = Dp(48, 28);
-    const bool pressed = ClickArea("##toggle", size);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float side = Dp(kCheckbox);
+    const bool pressed = ClickArea("##box", {CheckboxWidth(label, font), side});
     if (pressed) *value = !*value;
-    const bool hovered = ImGui::IsItemHovered();
-    const float on = Animate(ImGui::GetID("##on"), *value, 14.0f);
-    const float hover = Animate(ImGui::GetID("##hover"), hovered, 12.0f);
-    DrawSwitch(ImGui::GetWindowDrawList(), pos, size, on, hover);
+    const float hover = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered(), 12.0f);
+    const float on = Animate(ImGui::GetID("##on"), *value, 18.0f);
+    auto* draw = ImGui::GetWindowDrawList();
+    // Off, an empty field in a clear frame; on, an accent box with a tick.
+    const ImVec2 pos{std::floor(at.x), std::floor(at.y)}, max{pos.x + side, pos.y + side};
+    const float frame = Dp(2), shadow = Dp(2);
+    const ImVec4 fill = Mix(color::accent, color::accent_hi, hover);
+    // Its parts lie beside each other: disabled, one would show through another.
+    const ImU32 edge = Col(Mix(Mix(color::muted, color::text, hover), fill, on)), ink = Col(color::ink, on);
+    const ImVec2 in_min{pos.x + frame, pos.y + frame}, in_max{max.x - frame, max.y - frame};
+    draw->AddRectFilled({pos.x + shadow, max.y}, {max.x + shadow, max.y + shadow}, ink);
+    draw->AddRectFilled({max.x, pos.y + shadow}, {max.x + shadow, max.y}, ink);
+    draw->AddRectFilled(pos, {max.x, in_min.y}, edge);
+    draw->AddRectFilled({pos.x, in_max.y}, max, edge);
+    draw->AddRectFilled({pos.x, in_min.y}, {in_min.x, in_max.y}, edge);
+    draw->AddRectFilled({in_max.x, in_min.y}, {max.x, in_max.y}, edge);
+    draw->AddRectFilled(in_min, in_max, Col(Mix(Mix(color::field, color::raised, hover), fill, on)));
+    DrawIconEdged(draw, Icon::Check, {pos.x + side * 0.5f, pos.y + side * 0.5f}, Dp(16), Col(color::text, on),
+                  kOnAccent);
+    if (label)
+        DrawLabel(draw, font, {max.x + Dp(10), pos.y + (side - FontSize(font)) * 0.5f}, Col(color::text), label);
     ImGui::PopID();
     return pressed;
 }
@@ -2223,19 +2226,13 @@ bool PageHeader(const char* title, const char* description, const char* label, c
     const auto& fonts = CurrentFonts();
     const ImVec2 start = ImGui::GetCursorScreenPos();
     const float right = start.x + ImGui::GetContentRegionAvail().x;
-    // The switch, centred on the title's line, and its label left of it.
-    const ImVec2 size = Dp(48, 28);
-    const ImVec2 text = TextSize(fonts.label, label);
-    PageHeader(title, description, size.x + Dp(12) + text.x + Dp(16));
+    // The checkbox, centred on the title's line.
+    const float width = CheckboxWidth(label, fonts.label);
+    PageHeader(title, description, width + Dp(16));
     const ImVec2 below = ImGui::GetCursorScreenPos();
-    const ImVec2 at{right - size.x, start.y + Dp(8)};
-    ImGui::SetCursorScreenPos(at);
-    const bool switched = Toggle(id, value);
-    const bool hovered = ImGui::IsItemHovered();
-    const ImVec2 label_at{at.x - Dp(12) - text.x, at.y + (size.y - Dp(4) - text.y) * 0.5f};
-    DrawLabel(ImGui::GetWindowDrawList(), fonts.label, label_at, Col(color::text), label);
-    if (about && (hovered || ImGui::IsMouseHoveringRect(label_at, Add(label_at, text))))
-        ImGui::SetTooltip("%s", about);
+    ImGui::SetCursorScreenPos({right - width, start.y + Dp(8)});
+    const bool switched = Checkbox(id, value, label, fonts.label);
+    if (about && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", about);
     ImGui::SetCursorScreenPos(below);
     return switched;
 }
