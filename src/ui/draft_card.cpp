@@ -22,7 +22,7 @@ namespace
 {
 // A card's layout, in pixels from its top left corner at this height (the
 // design's: the draft screen of a 1440-row picture).
-constexpr float kHeight = 190.0f;
+constexpr float kHeight = kDraftCardHeight;
 constexpr float kBar = 5.0f;                                              // the orange bar along its top
 constexpr float kAvatarX = 106.0f, kAvatarY = 98.0f, kAvatarRadius = 75.0f;
 constexpr float kTextX = 231.0f;                                          // the name's and the title's column
@@ -205,6 +205,83 @@ CardCircle DraftCardCircle(float height)
     return {kAvatarX * scale, kAvatarY * scale, kAvatarRadius * scale};
 }
 
+void PaintDraftCard(const Painter& p, float right, const DraftCardPaint& card, const DraftCardFonts& fonts)
+{
+    const ImU32 white = p.Col(255, 255, 255), soft = p.Col(255, 216, 184);
+    // The name (its flag after it) and the title end before the rank's icon.
+    const float room = right - kRankFromRight - kRankHeight * 0.5f - kRoomBeforeRank - kTextX;
+    const float nameRoom = card.flag ? room - kFlagGap - kFlagHeight * 4.0f / 3.0f : room;
+    float nameEm = fonts.name_em > 0.0f ? fonts.name_em : kNameEm;
+    float titleEm = fonts.title_em > 0.0f ? fonts.title_em : kLineEm;
+    const float lineEm = fonts.line_em > 0.0f ? fonts.line_em : kLineEm;
+    if (fonts.fit)
+    {
+        const auto fitted = [&](ImFont* font, float em, const std::string& text, float width) {
+            const float wide = font && !text.empty() ? p.TextWidth(font, Size(em), text.c_str()) : 0.0f;
+            return wide > width && width > 0.0f ? em * width / wide : em;
+        };
+        nameEm = fitted(fonts.name, nameEm, card.name, nameRoom);
+        titleEm = fitted(fonts.title, titleEm, card.title, room);
+    }
+    const float s = p.s;
+
+    p.Gradient(0.0f, kBar, right, kHeight, p.Col(28, 39, 45, 240), p.Col(10, 16, 18, 240));
+    p.Rect(0.0f, 0.0f, right, kBar, p.Col(204, 84, 0));
+
+    // The player's picture in its dark ring. (Without one the ring alone:
+    // what the game shows there comes over it.)
+    const ImVec2 centre = p.At(kAvatarX, kAvatarY);
+    const float radius = kAvatarRadius * s;
+    p.draw->AddCircleFilled(centre, radius + 3.0f * s, p.Col(10, 12, 14));
+    if (card.avatar)
+        p.draw->AddImageRounded(card.avatar, {centre.x - radius, centre.y - radius},
+                                {centre.x + radius, centre.y + radius}, {0, 0}, {1, 1}, white, radius);
+
+    p.Text(fonts.name, Size(nameEm), kTextX, Middle(fonts.name, kNameBase, s), card.name.c_str(), white, 0.0f);
+    if (card.flag)
+    {
+        const float x = kTextX + p.TextWidth(fonts.name, Size(nameEm), card.name.c_str()) + kFlagGap;
+        const float w = kFlagHeight * 4.0f / 3.0f, y0 = kFlagY - kFlagHeight * 0.5f, y1 = y0 + kFlagHeight;
+        p.draw->AddImageRounded(card.flag, p.At(x, y0), p.At(x + w, y1), card.flag_uv0, card.flag_uv1, white,
+                                4.5f * s);
+        p.Frame(x, y0, x + w, y1, p.Col(240, 240, 240, 150), 4.5f, 1.5f);
+    }
+    if (!card.title.empty())
+        p.Title(fonts.title, Size(titleEm), kTextX, Top(fonts.title, kTitleBase, s), 0.0f, card.title.c_str(),
+                card.title_colour, card.title_glow);
+
+    if (card.captain)
+    {
+        // The head as large as the box it stands in for, on whole pixels.
+        const float aspect = card.captain_aspect > 0.0f ? card.captain_aspect : 1.0f;
+        const float w = card.captain_pixels.x > 0.0f ? card.captain_pixels.x
+                                                     : std::round(kBoxSide * s * std::min(1.0f, aspect));
+        const float h = card.captain_pixels.y > 0.0f ? card.captain_pixels.y
+                                                     : std::round(kBoxSide * s * std::min(1.0f, 1.0f / aspect));
+        const ImVec2 middle = p.At(kTextX + kBoxSide * 0.5f, kBoxY + kBoxSide * 0.5f);
+        const ImVec2 from{middle.x - std::round(w * 0.5f), middle.y - std::round(h * 0.5f)};
+        p.draw->AddImage(card.captain, from, {from.x + w, from.y + h}, card.captain_uv0, card.captain_uv1, white);
+    }
+    else
+    {
+        p.Rect(kTextX, kBoxY, kTextX + kBoxSide, kBoxY + kBoxSide, p.Col(19, 26, 30));
+        p.Frame(kTextX, kBoxY, kTextX + kBoxSide, kBoxY + kBoxSide, p.Col(255, 255, 255, 31), 0.0f, 1.0f);
+        p.Text(fonts.line, Size(lineEm), kTextX + kBoxSide * 0.5f, kBoxY + kBoxSide * 0.5f, "?",
+               p.Col(192, 198, 202));
+    }
+    p.Text(fonts.line, Size(lineEm), kStatusX, Middle(fonts.line, kStatusBase, s), card.status.c_str(), soft, 0.0f);
+
+    if (card.rank) card.rank(p, right - kRankFromRight, kRankY, kRankHeight);
+    if (!card.elo.empty())
+    {
+        const float end = right - kEloFromRight;
+        p.Text(fonts.line, Size(lineEm), end, Middle(fonts.line, kStatusBase, s), card.elo.c_str(), white, 1.0f);
+        const float number = p.TextWidth(fonts.line, Size(lineEm), card.elo.c_str());
+        DrawStatsIcon(p, end - number - kStatsGap - kStatsWidth * kStatsHeight, kStatsBottom, kStatsHeight,
+                      p.Col(16, 24, 27));
+    }
+}
+
 Picture DrawDraftCard(const DraftCard& card, const std::vector<unsigned char>& font, int width, int height)
 {
     if (width <= 0 || height <= 0) return {};
@@ -224,85 +301,51 @@ Picture DrawDraftCard(const DraftCard& card, const std::vector<unsigned char>& f
     const std::string line = card.status + "?" + card.elo;
     Canvas canvas(font, {{Size(nameEm) * s, card.name}, {Size(titleEm) * s, card.title}, {Size(lineEm) * s, line}});
     const Painter p = canvas.Paint(s);
-    const ImU32 white = p.Col(255, 255, 255), soft = p.Col(255, 216, 184);
 
-    p.Gradient(0.0f, kBar, right, kHeight, p.Col(28, 39, 45, 240), p.Col(10, 16, 18, 240));
-    p.Rect(0.0f, 0.0f, right, kBar, p.Col(204, 84, 0));
-
-    // The player's picture in its dark ring. (Without one the ring alone:
-    // what the game shows there comes over it.)
-    const ImVec2 centre = p.At(kAvatarX, kAvatarY);
-    const float radius = kAvatarRadius * s;
-    p.draw->AddCircleFilled(centre, radius + 3.0f * s, p.Col(10, 12, 14));
+    // The pictures, made at the size they are drawn in.
+    DraftCardPaint paint;
+    paint.name = card.name;
+    paint.title = card.title;
+    paint.status = card.status;
+    paint.elo = card.elo;
+    paint.title_colour = card.title_colour;
+    paint.title_glow = card.title_glow;
     if (card.avatar && *card.avatar)
     {
-        const int side = std::max(1, int(std::ceil(2.0f * radius)));
-        const ImTextureID avatar = canvas.Keep(
+        const int side = std::max(1, int(std::ceil(2.0f * kAvatarRadius * s)));
+        paint.avatar = canvas.Keep(
             Resized(*card.avatar, 0.0f, 0.0f, float(card.avatar->width), float(card.avatar->height), side, side));
-        if (avatar)
-            p.draw->AddImageRounded(avatar, {centre.x - radius, centre.y - radius},
-                                    {centre.x + radius, centre.y + radius}, {0, 0}, {1, 1}, white, radius);
     }
-
-    p.Text(canvas.Font(0), Size(nameEm), kTextX, Middle(canvas.Font(0), kNameBase, s), card.name.c_str(), white, 0.0f);
     if (flag)
     {
         const overlay::FlagUv uv = overlay::FlagCellUv(card.flag);
-        const float x = kTextX + p.TextWidth(canvas.Font(0), Size(nameEm), card.name.c_str()) + kFlagGap;
-        const float w = kFlagHeight * 4.0f / 3.0f, y0 = kFlagY - kFlagHeight * 0.5f, y1 = y0 + kFlagHeight;
-        const ImTextureID texture = Cell(canvas, *card.flags, uv.u0, uv.v0, uv.u1, uv.v1, w * s, kFlagHeight * s);
-        if (texture)
-        {
-            p.draw->AddImageRounded(texture, p.At(x, y0), p.At(x + w, y1), {0, 0}, {1, 1}, white, 4.5f * s);
-            p.Frame(x, y0, x + w, y1, p.Col(240, 240, 240, 150), 4.5f, 1.5f);
-        }
+        paint.flag = Cell(canvas, *card.flags, uv.u0, uv.v0, uv.u1, uv.v1, kFlagHeight * 4.0f / 3.0f * s,
+                          kFlagHeight * s);
     }
-    if (!card.title.empty())
-        p.Title(canvas.Font(1), Size(titleEm), kTextX, Top(canvas.Font(1), kTitleBase, s), 0.0f, card.title.c_str(),
-                card.title_colour, card.title_glow);
-
     if (card.captain && *card.captain)
     {
-        // The head as large as the box it stands in for.
         const ImVec4 ink = Ink(*card.captain);
         const float scale = ink.z > 0.0f ? kBoxSide * s / std::max(ink.z, ink.w) : 0.0f;
         const int w = int(std::round(ink.z * scale)), h = int(std::round(ink.w * scale));
-        if (const ImTextureID head = canvas.Keep(Resized(*card.captain, ink.x, ink.y, ink.z, ink.w, w, h)))
-        {
-            const ImVec2 middle = p.At(kTextX + kBoxSide * 0.5f, kBoxY + kBoxSide * 0.5f);
-            const ImVec2 from{middle.x - std::round(float(w) * 0.5f), middle.y - std::round(float(h) * 0.5f)};
-            p.draw->AddImage(head, from, {from.x + float(w), from.y + float(h)}, {0, 0}, {1, 1}, white);
-        }
+        paint.captain = canvas.Keep(Resized(*card.captain, ink.x, ink.y, ink.z, ink.w, w, h));
+        paint.captain_aspect = h > 0 ? float(w) / float(h) : 1.0f;
+        paint.captain_pixels = {float(w), float(h)};
     }
-    else
-    {
-        p.Rect(kTextX, kBoxY, kTextX + kBoxSide, kBoxY + kBoxSide, p.Col(19, 26, 30));
-        p.Frame(kTextX, kBoxY, kTextX + kBoxSide, kBoxY + kBoxSide, p.Col(255, 255, 255, 31), 0.0f, 1.0f);
-        p.Text(canvas.Font(2), Size(lineEm), kTextX + kBoxSide * 0.5f, kBoxY + kBoxSide * 0.5f, "?",
-               p.Col(192, 198, 202));
-    }
-    p.Text(canvas.Font(2), Size(lineEm), kStatusX, Middle(canvas.Font(2), kStatusBase, s), card.status.c_str(), soft, 0.0f);
-
     if (card.ranks && *card.ranks && card.rank >= 0)
     {
         const overlay::RankInk ink = overlay::RankCellInk(card.rank);
-        const RankPicture icon = DrawRank(*card.ranks, card.rank, kRankHeight * s);
+        RankPicture icon = DrawRank(*card.ranks, card.rank, kRankHeight * s);
         const float w = float(icon.picture.width), h = float(icon.picture.height);
-        if (const ImTextureID texture = canvas.Keep(icon.picture); texture && ink.Height() > 0.0f)
-        {
-            const ImVec2 from = {std::round((right - kRankFromRight) * s - (icon.left + icon.right) * 0.5f),
-                                 std::round(kRankY * s - (icon.top + icon.bottom) * 0.5f)};
-            p.draw->AddImage(texture, from, {from.x + w, from.y + h}, {0, 0}, {1, 1}, white);
-        }
+        const ImVec4 place{icon.left, icon.top, icon.right, icon.bottom};
+        if (const ImTextureID texture = canvas.Keep(std::move(icon.picture)); texture && ink.Height() > 0.0f)
+            paint.rank = [texture, place, w, h](const Painter& at, float x, float y, float) {
+                // On whole pixels of the picture.
+                const ImVec2 from = {at.c.x + std::round(x * at.s - (place.x + place.z) * 0.5f),
+                                     at.c.y + std::round(y * at.s - (place.y + place.w) * 0.5f)};
+                at.draw->AddImage(texture, from, {from.x + w, from.y + h}, {0, 0}, {1, 1}, at.Col(255, 255, 255));
+            };
     }
-    if (!card.elo.empty())
-    {
-        const float end = right - kEloFromRight;
-        p.Text(canvas.Font(2), Size(lineEm), end, Middle(canvas.Font(2), kStatusBase, s), card.elo.c_str(), white, 1.0f);
-        const float number = p.TextWidth(canvas.Font(2), Size(lineEm), card.elo.c_str());
-        DrawStatsIcon(p, end - number - kStatsGap - kStatsWidth * kStatsHeight, kStatsBottom, kStatsHeight,
-                      p.Col(16, 24, 27));
-    }
+    PaintDraftCard(p, right, paint, {canvas.Font(0), canvas.Font(1), canvas.Font(2), nameEm, titleEm, lineEm, false});
     return canvas.Finish(width, height);
 }
 
