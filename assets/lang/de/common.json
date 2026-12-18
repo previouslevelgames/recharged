@@ -13,7 +13,7 @@
     },
     "stats_first": {
       "name": "Statistik zuerst",
-      "about": "Nach VS- und Online-Spielen öffnen die Ergebnisse auf der Statistik. Nach oben scrollen für die Zeitung."
+      "about": "Nach Matches im VS-Modus und online zeigt der Ergebnisbildschirm zuerst die Statistik. Für die Zeitung nach oben scrollen."
     },
     "no_mega_strikes": {
       "name": "Keine Megaschüsse",
@@ -53,7 +53,7 @@
     },
     "super_team": {
       "name": "Super Team (in Arbeit)",
-      "about": "Die Spieler eines Teams werden zu Super-Team-Robotern aus einem Abbild von Super Mario Strikers (GameCube)."
+      "about": "Die Spieler eines Teams werden zu Super-Team-Robotern aus einer Spieldatei von Super Mario Strikers (GameCube)."
     },
     "secure_stadiums": {
       "name": "Sichere Stadien",
@@ -90,7 +90,7 @@
       "about": "Menüklicks, Hinweise und die Bildschirmanzeige im Spiel."
     },
     "cutscene_volume": {
-      "name": "Zwischensequenzen",
+      "name": "Cutscenes",
       "about": "Kapitänsvorstellungen, Torjubel, Megaschüsse und Szenen nach dem Spiel."
     },
     "movie_volume": {
@@ -288,7 +288,7 @@
     "debug": "Debug"
   },
   "window": {
-    "replay": "WIEDERHOLUNG",
+    "replay": "REPLAY",
     "spectator": "ZUSCHAUER"
   },
   "dates": {
