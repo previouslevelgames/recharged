@@ -247,7 +247,8 @@ struct ConnectedPads {
 // Waits up to 1.5 s for the gamepads of `lineup`, since some systems announce
 // controllers asynchronously. Wii devices are not among them, and an adapter
 // port that may be empty is not one until a button is pressed on it.
-ConnectedPads FindConnectedPads(const std::array<std::string, 4>& lineup) {
+// `touch`: iOS's touch controls, which play as keyboard & mouse, not as a gamepad.
+ConnectedPads FindConnectedPads(const std::array<std::string, 4>& lineup, SDL_JoystickID touch = 0) {
     ConnectedPads wanted, found;
     int count = 0;
     for (const auto& device : lineup) {
@@ -272,7 +273,7 @@ ConnectedPads FindConnectedPads(const std::array<std::string, 4>& lineup) {
             mscharged::platform::UpdateGameCubePorts(ports, ids, total);
             for (int n = 0; n < total; ++n) {
                 const auto vendor = SDL_GetGamepadVendorForID(ids[n]), product = SDL_GetGamepadProductForID(ids[n]);
-                found.gamepads += !IsWiiDevice(vendor, product) &&
+                found.gamepads += ids[n] != touch && !IsWiiDevice(vendor, product) &&
                     !mscharged::platform::GamepadPortMayBeEmpty(vendor, product) &&
                     !mscharged::platform::IsGameCubeAdapterPad(vendor, product);
             }
@@ -532,7 +533,11 @@ void InitializeNativeHardwareInput(SDL_Window* window, WpadSDLSettings settings,
         // mouse stand in as player 1, so the game can always be controlled.
         const auto status = GetWiimoteHidStatus();
         // Waits up to 1.5 s for them: some systems announce gamepads late (#168).
+#if defined(MSCHARGED_PLATFORM_IOS)
+        const auto pads = FindConnectedPads(players.lineup, SDL_JoystickID(desktop.touch_id));
+#else
         const auto pads = FindConnectedPads(players.lineup);
+#endif
         const auto plan = PlanStartPlayers(players.lineup, [&](const std::string& id) {
             if (const int slot = LineupGamepad(id); slot >= 0)
                 return pads.gamecube[std::size_t(slot) - kNumberedGamepads];

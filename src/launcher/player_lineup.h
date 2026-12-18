@@ -37,8 +37,21 @@ PlayerLineup PredictLineup(const std::array<std::string, 4>& players, Connected 
     return lineup;
 }
 
+// Who plays as keyboard & mouse: on iOS the touch controls.
+inline std::string StandInName()
+{
+#if defined(MSCHARGED_PLATFORM_IOS)
+    return "the touch controls";
+#else
+    return "keyboard & mouse";
+#endif
+}
+
 inline std::string ShortDeviceName(const std::string& device)
 {
+#if defined(MSCHARGED_PLATFORM_IOS)
+    if (device == "keyboard") return "touch screen";
+#endif
     if (device == "keyboard") return "keyboard & mouse";
     if (const int slot = GamepadSlotOf(device); slot >= 0)
     {
@@ -77,7 +90,7 @@ inline std::string MissingControllersNote(const std::array<std::string, 4>& play
     note += one ? " is not connected. " : " are not connected. ";
     if (lineup.keyboard_stands_in)
         return note + (one ? "It joins when it connects" : "They join when they connect")
-            + "; until then keyboard & mouse play as player 1.";
+            + "; until then " + StandInName() + " play as player 1.";
     return note + (one ? "It joins as player " : "They join as players ") + JoinList(joins) + " when "
         + (one ? "it connects." : "they connect.");
 }
@@ -110,7 +123,12 @@ inline ControllersBrief MissingControllersBrief(const std::array<std::string, 4>
             + ShortDeviceName(players[first]) + " not connected";
         if (brief.missing[0] >= 'a' && brief.missing[0] <= 'z') brief.missing[0] = char(brief.missing[0] - 'a' + 'A');
     }
-    brief.instead = lineup.keyboard_stands_in ? "keyboard & mouse plays until then"
+#if defined(MSCHARGED_PLATFORM_IOS)
+    const char* stand_in = "the touch controls play until then";
+#else
+    const char* stand_in = "keyboard & mouse plays until then";
+#endif
+    brief.instead = lineup.keyboard_stands_in ? stand_in
         : count == 1                          ? "joins when it connects"
                                               : "they join when they connect";
     return brief;
