@@ -31,8 +31,8 @@ namespace mscharged::runtime {
 namespace {
 // Above Aurora's ImGui layer, so the menus' events reach ImGui once.
 constexpr std::int32_t kInputLayerPriority = 300;
-// The game's pause, pressed again this often while the game refuses it, at
-// most this many times (well after the pause menu would have appeared).
+// The game's pause, pressed again this often while the game refuses it (well
+// after the pause menu would have appeared), at most this many times in a row.
 constexpr auto kPauseRetry = std::chrono::milliseconds(1200);
 constexpr int kPausePresses = 10;
 // F1 and F2 presses (the hotkey filter's actions, on the window's thread).
@@ -241,8 +241,10 @@ void MenuInput::OpenPages(int channel, bool pause)
     pages_ = true;
     Capture(true);
     opener_ = channel;
+    pausing_ = pause;
     pausePresses_ = 0;
-    if (pause && PressPause()) nextPause_ = Clock::now() + kPauseRetry;
+    nextPause_ = {};
+    ServicePause(Clock::now());
 }
 
 void MenuInput::SetTyping(bool typing)
@@ -264,29 +266,27 @@ void MenuInput::ClosePages()
     SetTyping(false);
     if (!pages_) return;
     pages_ = false;
-    pausePresses_ = 0;
+    pausing_ = false;
     Capture(false);
 }
 
-bool MenuInput::PressPause()
+void MenuInput::ServicePause(Clock::time_point now)
 {
-    if (!pauseRule_ || !pauseRule_()) return false;
+    if (!pausing_ || now < nextPause_) return;
+    nextPause_ = now + kPauseRetry;
+    if (!pauseRule_ || !pauseRule_()) {
+        // Paused, or no match in play (yet).
+        pausePresses_ = 0;
+        return;
+    }
+    if (pausePresses_ >= kPausePresses) return;
     // The game pauses a match on its 1 button (FrontEnd::UpdateForGame asks
     // for pad button 0x2F, which every Wii Remote layout maps to WPAD 1), not +.
     const int pressed = platform::PressNativeWpadButton(opener_ >= 0 ? opener_ : keyboardChannel_, WPAD_BUTTON_1);
-    if (pressed < 0) return false;
+    if (pressed < 0) return;
     ++pausePresses_;
     platform::SessionLogLine("Menus: pressed the game's pause (player " + std::to_string(pressed + 1)
                              + ", try " + std::to_string(pausePresses_) + ")");
-    return true;
-}
-
-void MenuInput::RetryPause(Clock::time_point now)
-{
-    if (pausePresses_ > 0 && pausePresses_ < kPausePresses && now >= nextPause_) {
-        if (PressPause()) nextPause_ = now + kPauseRetry;
-        else pausePresses_ = 0;
-    }
 }
 
 void MenuInput::Service(Clock::time_point now)
@@ -318,7 +318,7 @@ void MenuInput::Service(Clock::time_point now)
         return;
     }
     // The pages' input: the players' buttons as keys, the pause pressed
-    // again while the game refuses it.
+    // while the match is not paused yet.
     platform::SetHotkeysInMenu(true);
     // Keyboard & mouse may start or stop standing in for player 1 while the
     // pages are open: the pages follow each frame.
@@ -326,7 +326,7 @@ void MenuInput::Service(Clock::time_point now)
     const auto buttons = platform::TakeNativeWpadPanelButtons();
     PointHands(buttons);
     FeedControllers(buttons);
-    RetryPause(now);
+    ServicePause(now);
 }
 
 void MenuInput::PointHands(const platform::NativeWpadPanelButtons& buttons)

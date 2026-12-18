@@ -461,8 +461,8 @@ few seconds, until you have opened the menu once (`panel_hint` in
 `[hotkeys]`; set it to `true` to see it again). A challenge you sent from the
 menu closes it when it is
 accepted: the game goes on into the set. While it is open the game behind it is
-blurred and gets no input: online matches go on, and in an offline match it
-presses the game's pause. In an online match the game's pause button (1 on a
+blurred and gets no input: online matches go on, and an offline match is
+paused (opened during a goal's celebration, from the next kick-off on). In an online match the game's pause button (1 on a
 Wii Remote) opens a small menu instead, **CONTINUE** or **FORFEIT**: the match
 goes on meanwhile, and a forfeit ends it for both players as a loss for you (a
 set's opponent wins the set; their game tells them).
