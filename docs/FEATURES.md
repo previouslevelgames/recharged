@@ -101,7 +101,9 @@ window, and **F1** (or HOME on a controller) opens the **Recharged Game Menu** o
 blurred game, in the game's own look (point at it with a Wii Remote, as at the game's menus): on **ONLINE** your set, a RANKED match from anywhere in the menus,
 a private match against a friend or anyone found by name, and the leaderboards; on **OPTIONS** the gameplay options (**F2** opens them there) and
 the display, sound, controller and advanced settings, which change while the
-game runs (the launcher keeps only what the game needs before it starts). In an online match
+game runs (the launcher keeps only what the game needs before it starts). During
+a match it has what a match can use: those settings, and quitting. An offline
+match pauses while it is open; in an online match
 the game's pause button opens a menu to continue or forfeit. Each can be changed under the game's Settings → Controls → Hotkeys, to a key alone or with
 Ctrl, Shift or Alt.
 

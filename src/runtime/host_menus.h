@@ -23,7 +23,8 @@ inline constexpr int kTournamentTrophy = 5;
 // Recharged's menus in the look of the game's (the UI kit, src/ui): one TV
 // set over the game, with a stack of pages in it.
 // - The Recharged menu (F1 or HOME anywhere): ONLINE, OPTIONS, QUIT RECHARGED;
-//   over a match in play it pauses the game. In an online match the game's
+//   in a match SETTINGS and QUIT RECHARGED, what a match can use (issue #259),
+//   and over one in play it pauses the game. In an online match the game's
 //   pause opens the match menu instead (nothing pauses).
 // - A question over everything (a challenge, a set's end): the prompt page.
 // With the development switch "Override retail menus" they also stand in for
@@ -70,7 +71,7 @@ public:
     // all costs; the rest stays as made).
     struct ModelNeeds {
         // Online and Ranked: an online page is in the stack, or the menu shows
-        // (its ONLINE says how many friend requests wait).
+        // outside a match (its ONLINE says how many friend requests wait).
         bool online = false;
         bool leaderboard = false; // the leaderboard shows (its data is fetched)
         bool stats = false;       // the player's records show (they are fetched)
@@ -258,6 +259,10 @@ private:
     void Resume();
     // The match's pause menu is under the pages (Recharged's or the game's own).
     bool PauseUnder() const { return menu_.pause_under != 0; }
+    // A match started or ended: the Recharged menu's buttons change, and the
+    // pages a match does not have (LeftOutOfMatch) go from the stack while
+    // one is played.
+    void ServiceMatchPages(Clock::time_point now);
     // The prompt's page on top while it asks; gone once it doesn't.
     void ShowPrompt(Clock::time_point now);
     // The overlay's texture of a game texture, made once (0 when the game has
@@ -290,6 +295,7 @@ private:
     Host host_;
     ChargedMenuSnapshot menu_{};
     bool known_ = false; // menu_ is the game's (else all zero)
+    bool inMatch_ = false; // a match is played (menu_.match), as the pages have it
     float feHeight_ = 448.0f; // the game's front end: its screen is 448 rows
     float feWidth_ = 0.0f;    // and its picture this many units across (0: not known yet)
     std::vector<Page> pages_;

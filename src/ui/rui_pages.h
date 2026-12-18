@@ -23,7 +23,7 @@ namespace mscharged::ui
 {
 enum class PageId
 {
-    Menu,        // the Recharged menu: ONLINE, OPTIONS, QUIT RECHARGED
+    Menu,        // the Recharged menu: ONLINE, OPTIONS, QUIT RECHARGED; in a match SETTINGS, QUIT RECHARGED
     Options,     // the hub: GAMEPLAY, SETTINGS (and the game's CREDITS in the menus)
     Gameplay,    // Recharged's gameplay options, by category
     Settings,    // the display (the game's match camera first), the sound, the controllers, the rest
@@ -130,6 +130,9 @@ struct PageModel
     overlay::GameOverlayModel overlay;
     GameValues game;
     bool front_end = false;  // the game's menus, not a match
+    // A match is played (not the title screen's demo): the Recharged menu
+    // has only what a match can use.
+    bool in_match = false;
     bool credits = false;    // the game's Credits can be reached (its Options or its main menu shown)
     // Where TOURNAMENT (and a tournament set's TROPHY ROOM) goes from where
     // the game is now, the same whichever way the ONLINE hub opened (the

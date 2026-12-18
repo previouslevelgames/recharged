@@ -5,8 +5,8 @@ beside the program; [`recharged.ini.example`](../recharged.ini.example)
 explains every key. The launcher keeps what the game must know before it starts
 or needs files and folders; everything that can change while the game runs is
 in the game: **OPTIONS** in its main menu, or **F1** (HOME) → **OPTIONS** from
-anywhere, with **GAMEPLAY** and **SETTINGS** (*Display*, *Sound*, *Controls*,
-*Advanced*). This
+any menu, with **GAMEPLAY** and **SETTINGS** (*Display*, *Sound*, *Controls*,
+*Advanced*); during a match **F1** (HOME) → **SETTINGS**. This
 page covers the settings that need more than a label: game images, graphics,
 audio, Wii Remotes, saves, texture packs, updates and command-line options. For installing, see the
 [install guide](INSTALL.md); for the full list of features and controls, the
@@ -401,7 +401,9 @@ resolution (`resolution_up`, `resolution_down`), and **Alt+Enter**
 (`fullscreen`); the last four last for the run. **F1** opens and closes the
 **Recharged Game Menu** (`panel`) in the game's own look; HOME on any controller
 does the same, and **F2** opens it on the gameplay options (`game_options`). It
-has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
+has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**. During a match it has only
+**SETTINGS** and **QUIT RECHARGED** (with **F2** too): nothing online can start
+then, and the match keeps the gameplay options it started with.
 
 - **ONLINE** (the **PLAY ONLINE** page): your set, then **QUICK PLAY** with
   **RANKED MATCH** (the game's online RANKED from anywhere in its menus: it
@@ -410,7 +412,7 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   shows); from another menu it goes on once you are back on the main
   menu or the online menu (or the screen after its RANKED MATCH or FRIEND
   MATCH), and until then **RANKED MATCH** opens a page with
-  **STOP**; it is grey when the game started without the launcher signed in
+  **STOP** (starting another match calls it off too); it is grey when the game started without the launcher signed in
   to the server (*Needs signing in*), since a RANKED draft needs the
   server's ticket of your ELO; on a server where RANKED is for Discord
   players, from WFC server 1.3.9, it is grey without Discord: *Needs

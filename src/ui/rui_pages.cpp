@@ -69,10 +69,20 @@ std::string FriendRequestsText(const PageModel& model)
 
 void DrawMenu(const PageModel& model, List& list, PageActions& actions)
 {
-    const std::string requests = FriendRequestsText(model);
-    if (list.Plate(T("menus.menu.online"), nullptr, true, requests.empty() ? nullptr : requests.c_str()))
-        actions.open = PageId::Online;
-    if (list.Plate(T("menus.menu.options"))) actions.open = PageId::Options;
+    if (model.in_match)
+    {
+        // Nothing of ONLINE can start now, and the match keeps the gameplay
+        // options it started with: of OPTIONS only SETTINGS is left, so it
+        // is here itself.
+        if (list.Plate(T("menus.options.settings"))) actions.open = PageId::Settings;
+    }
+    else
+    {
+        const std::string requests = FriendRequestsText(model);
+        if (list.Plate(T("menus.menu.online"), nullptr, true, requests.empty() ? nullptr : requests.c_str()))
+            actions.open = PageId::Online;
+        if (list.Plate(T("menus.menu.options"))) actions.open = PageId::Options;
+    }
     if (list.Plate(T("menus.menu.quit"))) actions.open = PageId::Quit;
 }
 
@@ -169,7 +179,6 @@ void DrawGameplay(int category, const PageModel& model, List& list, PageActions&
     if (groups.empty()) return;
     const auto& group = groups[std::size_t(std::clamp(category, 0, int(groups.size()) - 1))];
     list.Note(group.about);
-    if (model.overlay.options.in_match) list.Note(T("menus.gameplay.in_match"));
     for (const GameTweak tweak : group.tweaks)
     {
         const std::size_t index = GameTweakIndex(tweak);

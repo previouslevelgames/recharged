@@ -122,6 +122,15 @@ bool OnlinePage(ui::PageId id)
     default: return false;
     }
 }
+
+// The pages the Recharged menu leaves out of a match (issue #259): nothing
+// starts online then, and the match keeps the gameplay options it started
+// with. (SETTINGS is on the menu itself, without the OPTIONS hub.)
+bool LeftOutOfMatch(ui::PageId id)
+{
+    return id == ui::PageId::Options || id == ui::PageId::Gameplay || OnlinePage(id);
+}
+
 // How long the game may take to take the trophy room's command before
 // TOURNAMENT gives up.
 constexpr auto kTournamentGiveUp = std::chrono::seconds(3);
@@ -384,7 +393,8 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
     channel_ = channel;
     Push(ui::PageId::Menu, 0, {}, Origin::Recharged);
     keyOpened_ = true;
-    // F2: straight to Recharged's gameplay options.
+    // F2: straight to Recharged's gameplay options (in a match only the menu
+    // opens: ServiceMatchPages).
     if (key == MenuInput::MenuKey::Options) {
         Push(ui::PageId::Options);
         Push(ui::PageId::Gameplay);
@@ -690,6 +700,25 @@ void HostMenus::ShowPrompt(Clock::time_point now)
     else if (pages_.size() != before) pageAt_ = now;
 }
 
+void HostMenus::ServiceMatchPages(Clock::time_point now)
+{
+    const bool match = menu_.match != 0;
+    // The Recharged menu has other buttons now: its first one is lit, not
+    // whichever took the place of the one that was.
+    if (match != inMatch_) {
+        inMatch_ = match;
+        for (Page& page : pages_)
+            if (page.id == ui::PageId::Menu) page.list = {};
+    }
+    if (!match || std::none_of(pages_.begin(), pages_.end(), [](const Page& page) { return LeftOutOfMatch(page.id); }))
+        return;
+    // The gameplay options' key (F2) opens the menu, and a match that starts
+    // under the pages (one found online) leaves those it has.
+    const ui::PageId top = pages_.back().id;
+    std::erase_if(pages_, [](const Page& page) { return LeftOutOfMatch(page.id); });
+    if (pages_.empty() || pages_.back().id != top) pageAt_ = now;
+}
+
 void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
 {
     known_ = menu != nullptr;
@@ -762,6 +791,7 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
         anchorDone_ = false;
         if (Opened(Origin::Anchored)) ClearPages();
     }
+    ServiceMatchPages(now);
     // On the way to the Credits from the main menu: no OPTIONS page over the
     // Options on the way, their Credits pressed once they take input.
     if (creditsWalk_) {
@@ -987,8 +1017,9 @@ HostMenus::ModelNeeds HostMenus::Needs() const
 {
     ModelNeeds needs;
     const ui::PageId top = pages_.empty() ? ui::PageId::Menu : pages_.back().id;
-    // The menu too: its ONLINE says how many friend requests wait.
-    needs.online = top == ui::PageId::Menu
+    // The menu too: its ONLINE says how many friend requests wait (in a match
+    // it has none).
+    needs.online = (top == ui::PageId::Menu && !inMatch_)
         || std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return OnlinePage(page.id); });
     needs.leaderboard = top == ui::PageId::Online || top == ui::PageId::Leaderboard || top == ui::PageId::Ranked
         || top == ui::PageId::Profile;
@@ -1013,6 +1044,7 @@ void HostMenus::BuildModel(ui::PageModel& model)
     model.image = host_.image ? &host_.image : nullptr;
     model.prompt = prompt_ ? &*prompt_ : nullptr;
     model.front_end = known_ ? menu_.front_end != 0 : true;
+    model.in_match = inMatch_;
     using Reach = ui::PageModel::TournamentReach;
     model.tournament_reach = Opened(Origin::TrophyRoom) || tournament_ != TournamentWay::None ? Reach::There
         : menu_.online_menu || menu_.room_walk                                                ? Reach::Go

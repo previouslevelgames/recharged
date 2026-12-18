@@ -83,6 +83,9 @@ struct ChargedMenuSnapshot
     int auto_zoom, zoom_level;
     // The front end (the game's menus), not a match.
     int front_end;
+    // A match is played, from its loading until the game unloads it; not the
+    // title screen's demo (neither this nor front_end then).
+    int match;
     // The main menu is the front end's top scene and takes a press (nothing
     // chosen on it yet), with Recharged's menus on: its OPTIONS can be pressed
     // (CHARGED_MENU_MAIN_OPTIONS) on the way to the Credits.

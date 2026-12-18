@@ -80,4 +80,7 @@ if(BUILD_TESTING)
     target_compile_definitions(draft_card_tests PRIVATE
         MSCHARGED_TEST_ASSETS="${PROJECT_SOURCE_DIR}/assets")
     add_test(NAME draft_card COMMAND draft_card_tests)
+    add_executable(rui_pages_tests tests/rui_pages.cpp)
+    target_link_libraries(rui_pages_tests PRIVATE charged_recharged_ui)
+    add_test(NAME rui_pages COMMAND rui_pages_tests)
 endif()

@@ -2691,8 +2691,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
             } else setWaiting={};
         };
+        // A match (not the title screen's demo) is played.
+        auto inMatch=[&] {
+            ChargedPresenceSnapshot game{};
+            return presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.in_match && game.mode!=2;
+        };
         // Play RANKED's way there: the buttons are held while the game passes
-        // its menus unseen, and the player hears where it goes on from.
+        // its menus unseen, and the player hears where it goes on from. Another
+        // match started instead calls it off, as a challenge or a search (its
+        // STOP is under ONLINE, which the menu does not have in a match).
         auto observeRanked = [&] {
             if(!startRanked || !wfcSnapshot)return;
             const auto now=std::chrono::steady_clock::now();
@@ -2709,6 +2716,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(walkHold!=(wfc.set_unseen!=0)) {
                 walkHold=wfc.set_unseen!=0;
                 holdButtons();
+            }
+            if(rankedStage==CHARGED_SET_BOOT && stopRanked && inMatch()) {
+                stopRanked();
+                rankedStage=CHARGED_SET_NONE;
+                mscharged::platform::SessionLogLine("Ranked: the way to RANKED stopped (the player started another match)");
+                if(hostOverlay) hostOverlay->ShowMessage(texts::T("menus.messages.ranked_match_started"),now);
             }
             if(rankedStage==CHARGED_SET_BOOT && hostOverlay && now-rankedSince>=std::chrono::seconds(6)
                && now-rankedReminded>=std::chrono::seconds(15)) {
@@ -2994,11 +3007,6 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 return game.game_state==1 || game.game_state==5 || game.game_state==6; // kick-off, play, overtime
             });
         }
-        // A match (not the title screen's demo) is played.
-        auto inMatch=[&] {
-            ChargedPresenceSnapshot game{};
-            return presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.in_match && game.mode!=2;
-        };
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
         // The menus' online pages (the player's set, friends online, players
         // available, with their data from the server on a thread of its own
@@ -4715,7 +4723,6 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // Without a Discord picture the player is their Mii: the one drawn here.
             if(online && ownMiiTexture && model.online.me.image.rfind("http",0)!=0) model.online.me.image="mii:own";
             model.options.tweaks=optionTweaks;
-            model.options.in_match=inMatchNow;
             // Settings: the display and sound as they are now.
             if(settings) buildSettings(model.settings);
             else pollGraphicsCards();
@@ -6056,7 +6063,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         mscharged::platform::TerminateProcessNow(3);
                     }
                 }
-                if(known && menuSamples.match) menu.network_match=CHARGED_NETWORK_ONLINE;
+                if(known && menuSamples.match) {
+                    menu.network_match=CHARGED_NETWORK_ONLINE;
+                    menu.match=1;
+                }
                 hostMenus->Service(known ? &menu : nullptr,now);
                 // The BLUETOOTH page scans while it shows (Windows).
                 mscharged::platform::SetWiimoteHidBluetoothPage(hostMenus->IsShown()

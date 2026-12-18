@@ -1100,6 +1100,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_snapshot(Cha
     s.taken_pad = sTakenPad;
     ReadGameOptions(s);
     s.front_end = g_pGame == nullptr;
+    if (GameInfoManager* info = GameInfoManager::Instance()) s.match = g_pGame && !info->IsInDemoMode() ? 1 : 0;
     // (Only where the Options it leads to are Recharged's, ShownOptions.)
     s.main_menu = Replaced() && RestingMainMenu() != nullptr;
     // As GetPointerPosition (feDPD.cpp) spans the picture: 854 units wide in

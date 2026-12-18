@@ -62,7 +62,6 @@
   },
   "gameplay": {
     "title": "GAMEPLAY",
-    "in_match": "Ein Spiel läuft: Es behält die Optionen, mit denen es gestartet ist.",
     "menus": {
       "name": "Menüs",
       "about": "Änderungen gelten sofort; Intro überspringen ab dem nächsten Start."
@@ -877,6 +876,7 @@
     "off_to_ranked": "Auf zum PUNKTSPIEL",
     "ranked_not_accepted": "Dein Gegner hat nicht rechtzeitig angenommen: Die Suche geht weiter",
     "ranked_waits": "PUNKTSPIEL wartet: Geh zurück ins Hauptmenü oder ins Online-Menü, und das Spiel bringt dich hin",
+    "ranked_match_started": "PUNKTSPIEL abgesagt: Du hast ein anderes Spiel gestartet",
     "gamecube_not_playing": "{{gamepad}} spielt nicht mit: Wähle ihn für einen Spieler unter OPTIONEN > EINSTELLUNGEN > STEUERUNG",
     "wider_view": "Breitere Sicht: mehr vom Stadion in Spielen",
     "stretched": "Bild gestreckt, um das Fenster zu füllen",

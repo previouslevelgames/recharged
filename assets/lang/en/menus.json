@@ -62,7 +62,6 @@
   },
   "gameplay": {
     "title": "GAMEPLAY",
-    "in_match": "A match is on: it keeps the options it started with.",
     "menus": {
       "name": "Menus",
       "about": "Changes take effect at once; Skip intro from the next start."
@@ -877,6 +876,7 @@
     "off_to_ranked": "Off to RANKED",
     "ranked_not_accepted": "Your opponent didn't accept in time: the search goes on",
     "ranked_waits": "RANKED waits: go back to the main menu or the online menu, and the game takes you there",
+    "ranked_match_started": "RANKED is called off: you started another match",
     "gamecube_not_playing": "{{gamepad}} isn't playing: choose it for a player in OPTIONS > SETTINGS > CONTROLS",
     "wider_view": "Wider view: more of the stadium in matches",
     "stretched": "Picture stretched to fill the window",

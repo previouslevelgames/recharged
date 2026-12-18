@@ -78,7 +78,7 @@ Recharged up to date.
 
 Online play now happens inside the game. Press **F1** (or HOME on a Wii Remote)
 for the Recharged Game Menu: friends, RANKED, tournaments and the game's options,
-over whatever you are playing.
+from any of its menus; during a match, the settings.
 
 <table>
 <tr>
