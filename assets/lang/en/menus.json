@@ -383,6 +383,11 @@
     "days": "D",
     "hours": "H",
     "minutes": "M",
+    "seconds": "S",
+    "rush_starts": "RUSH STARTS IN",
+    "rush_ends": "RUSH ENDS IN",
+    "rush_place": "#{{place}} OF {{players}} · {{wins}} W {{losses}} L",
+    "rush_no_place": "NO RESULTS YET: PLAY RANKED",
     "tournament_main_menu": "From the main menu"
   },
   "play": {
@@ -550,6 +555,10 @@
     "ladder_not_placed": "Not on the mariostrikers.gg ladder yet"
   },
   "leaderboard": {
+    "one_v_one": "1V1",
+    "rush_over": "RUSH OVER: LAST MATCHES BEING PLAYED",
+    "rush_final": "FINAL STANDINGS",
+    "rush_nobody": "Nobody has a result in this Rush yet.",
     "title": "LEADERBOARD",
     "season": "SEASON",
     "today": "TODAY",
@@ -766,7 +775,8 @@
     "choosing": "CHOOSING CAPTAIN",
     "home": "HOME",
     "away": "AWAY",
-    "offline": "OFFLINE"
+    "offline": "OFFLINE",
+    "rush_counts": "COUNTS FOR THE RUSH · ENDS IN"
   },
   "presence": {
     "online": "Online",

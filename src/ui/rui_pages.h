@@ -129,6 +129,9 @@ struct DraftModel
     // In a search: the rows still to come (the match's other players), and
     // how many of them are connecting already.
     int waiting = 0, connecting = 0;
+    // The running Ranked Rush the match counts for (none: none), as PLAY
+    // ONLINE shows it.
+    std::optional<overlay::RankedModel::Rush> rush;
 };
 
 // The game's own options, as its save holds them.
@@ -204,6 +207,9 @@ struct PageState
         int drawn = -1;
         bool confirm = false;
     } pad_profile;
+    // The Ranked Rush whose standings the LEADERBOARD shows (its id; 0:
+    // RANKED's own board), as it was drawn last.
+    std::int64_t leaderboard_rush = 0;
 };
 
 // What the player did on a page this frame.

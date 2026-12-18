@@ -1196,6 +1196,47 @@ void DrawSeasonLine(const PageModel& model, List& list)
                      {std::to_string(minutes % 60), T("menus.online.minutes")}});
 }
 
+// A Ranked Rush's time left, each number with its unit: its days, hours
+// and minutes, or within the hour its minutes and seconds.
+std::vector<std::pair<std::string, std::string>> RushLeft(std::int64_t seconds)
+{
+    const std::int64_t minutes = seconds / 60;
+    if (minutes < 60)
+        return {{std::to_string(minutes), T("menus.online.minutes")}, {std::to_string(seconds % 60), T("menus.online.seconds")}};
+    std::vector<std::pair<std::string, std::string>> left;
+    if (minutes >= 24 * 60) left.push_back({std::to_string(minutes / (24 * 60)), T("menus.online.days")});
+    left.push_back({std::to_string(minutes / 60 % 24), T("menus.online.hours")});
+    left.push_back({std::to_string(minutes % 60), T("menus.online.minutes")});
+    return left;
+}
+
+// The player's place in a running Rush ("#3 OF 12 · 5 W 2 L"), or that
+// they have none yet.
+std::string RushPlace(const overlay::RankedModel::Rush& rush)
+{
+    if (!rush.me) return T("menus.online.rush_no_place");
+    return T("menus.online.rush_place", {{"place", std::to_string(rush.me->place)},
+                                         {"players", std::to_string(rush.players)},
+                                         {"wins", std::to_string(rush.me->wins)},
+                                         {"losses", std::to_string(rush.me->losses)}});
+}
+
+ImTextureID RushLogo(const PageModel& model, const std::string& name)
+{
+    return model.image ? (*model.image)(std::string(overlay::kRushLogo) + name) : ImTextureID(0);
+}
+
+// The Ranked Rush to come or running, over the season: its logo, when it
+// starts or ends, and the player's place in it.
+void DrawRushLine(const PageModel& model, List& list)
+{
+    const auto& rush = model.overlay.ranked.rush;
+    if (!rush) return;
+    list.RushLine(Upper(rush->name.c_str()), RushLogo(model, rush->name),
+                  rush->running ? T("menus.online.rush_ends") : T("menus.online.rush_starts"), RushLeft(rush->left),
+                  rush->running ? RushPlace(*rush) : std::string());
+}
+
 void DrawOnline(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
@@ -1208,7 +1249,11 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
         && (online.set.stage != Stage::Ended || online.set.trophy_room);
     if (online.signed_out) DrawNoProfile(list);
     else if (set) DrawSet(model, state, list, actions);
-    else DrawSeasonLine(model, list);
+    else
+    {
+        DrawRushLine(model, list);
+        DrawSeasonLine(model, list);
+    }
     // QUICK PLAY leads to the friend requests: its plate says how many wait.
     const std::string requests = FriendRequestsText(model);
     if (list.Plate(T("menus.online.play"), nullptr, true, requests.empty() ? nullptr : requests.c_str()))
@@ -1906,9 +1951,65 @@ BoardEntry EntryOf(const platform::LeaderboardEntry& row, bool you)
     return entry;
 }
 
-void DrawLeaderboard(int category, const PageModel& model, List& list)
+// How many of the LEADERBOARD's categories are RANKED's own boards (before
+// the Ranked Rushes'): mariostrikers.gg's ladder (1V1), else the game's
+// season and today.
+std::size_t OwnBoards(const PageModel& model)
+{
+    const auto& boards = model.overlay.ranked.boards;
+    return boards && boards->mariostrikers ? 1 : 2;
+}
+
+// A Ranked Rush's standings on the LEADERBOARD: its logo with its time left
+// (or that it is over), then its players by place, the player's own row also
+// in the footer.
+void DrawRushBoard(const PageModel& model, const overlay::RankedModel::BoardRush& rush, List& list)
+{
+    const auto& standings = model.overlay.ranked.rush_standings;
+    const bool known = standings && standings->id == rush.id;
+    const bool running = rush.stage == "running";
+    std::string place;
+    if (known && standings->me)
+        place = T("menus.online.rush_place", {{"place", std::to_string(standings->me->place)},
+                                              {"players", std::to_string(standings->players)},
+                                              {"wins", std::to_string(standings->me->wins)},
+                                              {"losses", std::to_string(standings->me->losses)}});
+    list.RushLine(Upper(rush.name.c_str()), RushLogo(model, rush.name),
+                  running ? T("menus.online.rush_ends")
+                  : rush.stage == "settling" ? T("menus.leaderboard.rush_over")
+                                             : T("menus.leaderboard.rush_final"),
+                  running ? RushLeft(rush.left) : std::vector<std::pair<std::string, std::string>>{}, place);
+    if (!known)
+    {
+        list.Note(T("menus.common.loading"));
+        return;
+    }
+    if (standings->standings.empty()) list.Note(T("menus.leaderboard.rush_nobody"));
+    for (const auto& row : standings->standings)
+    {
+        BoardEntry entry;
+        entry.place = row.place;
+        entry.name = row.name;
+        entry.record = std::to_string(row.wins) + " \xE2\x80\x93 " + std::to_string(row.losses);
+        entry.points = std::to_string(row.wins);
+        entry.you = standings->me && standings->me->place == row.place;
+        list.BoardRow(entry);
+        if (entry.you) list.OwnBoardRow(std::move(entry));
+    }
+}
+
+void DrawLeaderboard(int category, const PageModel& model, PageState& state, List& list)
 {
     const auto& ranked = model.overlay.ranked;
+    // A Ranked Rush's, after RANKED's own.
+    state.leaderboard_rush = 0;
+    if (const std::size_t own = OwnBoards(model); category >= int(own) && std::size_t(category) - own < ranked.board_rushes.size())
+    {
+        const auto& rush = ranked.board_rushes[std::size_t(category) - own];
+        state.leaderboard_rush = rush.id;
+        DrawRushBoard(model, rush, list);
+        return;
+    }
     if (ranked.signed_out)
     {
         list.Note(T("menus.leaderboard.no_profile"));
@@ -2090,6 +2191,11 @@ void DrawDraft(const PageModel& model, List& list)
     for (const DraftCardPaint& card : draft.cards) list.DraftCard(card);
     for (int n = 0; n < draft.waiting; ++n)
         list.DraftSlot(n < draft.connecting ? T("menus.draft.connecting") : T("menus.draft.searching"));
+    // A running Ranked Rush this match counts for: its logo, its time left,
+    // the player's place in it.
+    if (const auto& rush = draft.rush)
+        list.RushLine(Upper(rush->name.c_str()), RushLogo(model, rush->name), T("menus.draft.rush_counts"),
+                      RushLeft(rush->left), RushPlace(*rush));
 }
 } // namespace
 
@@ -2161,10 +2267,15 @@ std::vector<std::string> PageCategories(PageId id, const PageModel& model)
                 T("menus.settings.advanced")};
     case PageId::Leaderboard:
     {
-        // The game's two boards; mariostrikers.gg's ladder is one.
+        // RANKED's own (mariostrikers.gg's ladder, 1V1; else the game's two
+        // boards), always, then each Ranked Rush's from its start to a day
+        // past its end.
+        std::vector<std::string> names;
         const auto& boards = model.overlay.ranked.boards;
-        if (boards && boards->mariostrikers) return {};
-        return {T("menus.leaderboard.season"), T("menus.leaderboard.today")};
+        if (boards && boards->mariostrikers) names.push_back(T("menus.leaderboard.one_v_one"));
+        else names = {T("menus.leaderboard.season"), T("menus.leaderboard.today")};
+        for (const auto& rush : model.overlay.ranked.board_rushes) names.push_back(Upper(rush.name.c_str()));
+        return names;
     }
     default: return {};
     }
@@ -2216,7 +2327,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::Player: DrawPlayer(key, model, state, list, actions); break;
     case PageId::Setup: DrawSetup(key, model, state, list, actions); break;
     case PageId::Ranked: DrawRanked(model, list, actions); break;
-    case PageId::Leaderboard: DrawLeaderboard(category, model, list); break;
+    case PageId::Leaderboard: DrawLeaderboard(category, model, state, list); break;
     case PageId::Prompt: DrawPrompt(model, list, actions); break;
     case PageId::Tournaments: DrawTournaments(model, list, actions); break;
     case PageId::Tournament: DrawTournament(model, list, actions); break;

@@ -539,7 +539,24 @@ int DrawCategories(const Painter& c, const Fonts& fonts, const Input& in, Area a
             const float ax = area.x1 - 26.0f;
             c.draw->AddTriangleFilled(c.At(ax - 8, mid - 11), c.At(ax - 8, mid + 11), c.At(ax + 6, mid), Orange(c));
         }
-        c.Text(fonts.row, kRowSize * 0.92f, area.x0 + 28.0f, mid, names[n].c_str(),
+        // A long name (a Ranked Rush's) smaller, down to 70%, before the
+        // arrow; still too long, cut with an ellipsis.
+        const float room = area.x1 - 48.0f - (area.x0 + 28.0f);
+        float size = kRowSize * 0.92f;
+        std::string name = names[n];
+        if (const float wide = c.TextWidth(fonts.row, size, name.c_str()); wide > room)
+            size = std::max(size * room / wide, size * 0.7f);
+        if (c.TextWidth(fonts.row, size, name.c_str()) > room)
+        {
+            while (!name.empty() && c.TextWidth(fonts.row, size, (name + "\xE2\x80\xA6").c_str()) > room)
+            {
+                while (!name.empty() && (static_cast<unsigned char>(name.back()) & 0xC0) == 0x80) name.pop_back();
+                if (!name.empty()) name.pop_back();
+            }
+            while (!name.empty() && name.back() == ' ') name.pop_back();
+            name += "\xE2\x80\xA6";
+        }
+        c.Text(fonts.row, size, area.x0 + 28.0f, mid, name.c_str(),
                chosen ? Orange(c) : over ? c.Col(255, 255, 255) : c.Col(228, 232, 234), 0.0f);
         if (over && in.click && !chosen) clicked = int(n);
         y = bottom + kGap;
@@ -969,6 +986,44 @@ void List::SeasonLine(const std::string& name, ImTextureID logo, const char* end
     for (const auto& part : parts)
         p_.Text(fonts_.name, kSize, part.x, mid, part.text.c_str(),
                 part.unit ? p_.Col(192, 198, 202) : p_.Col(255, 255, 255), 0.0f, false);
+}
+
+void List::RushLine(const std::string& name, ImTextureID logo, const char* label,
+                    const std::vector<std::pair<std::string, std::string>>& left, const std::string& detail)
+{
+    constexpr float kHeight = kPlateHeight * 1.4f;
+    const Slot slot = Place(kHeight, false);
+    if (name.empty() || !fonts_.name) return;
+    const float mid = (slot.top + slot.bottom) * 0.5f;
+    const float cx = (rows_.x0 + rows_.x1) * 0.5f, half = (rows_.x1 - rows_.x0) * 0.5f - 30.0f;
+    if (logo)
+        p_.draw->AddImage(logo, p_.At(cx - half, slot.top), p_.At(cx - half + kHeight * overlay::kRushLogoAspect, slot.bottom),
+                          {0.0f, 0.0f}, {1.0f, 1.0f}, p_.Col(255, 255, 255));
+    else SeasonLogo(p_, fonts_.name, cx - half + 4.0f, mid, kPlateHeight - 8.0f, name);
+    // The time left as the season's, over the detail.
+    constexpr float kSize = 43.8f;
+    const bool two = !detail.empty() && fonts_.row;
+    const float top = two ? mid - 22.0f : mid;
+    struct Part
+    {
+        std::string text;
+        bool unit;
+        float x;
+    };
+    std::vector<Part> parts{{label, false, 0.0f}};
+    for (const auto& [number, unit] : left)
+    {
+        parts.push_back({" " + number, false, 0.0f});
+        parts.push_back({unit, true, 0.0f});
+    }
+    float x = cx + half;
+    for (auto part = parts.rbegin(); part != parts.rend(); ++part)
+        part->x = x -= p_.TextWidth(fonts_.name, kSize, part->text.c_str());
+    for (const auto& part : parts) p_.Text(fonts_.name, kSize, part.x, top, part.text.c_str(), p_.Col(0, 0, 0), 0.0f);
+    for (const auto& part : parts)
+        p_.Text(fonts_.name, kSize, part.x, top, part.text.c_str(),
+                part.unit ? p_.Col(192, 198, 202) : p_.Col(255, 255, 255), 0.0f, false);
+    if (two) p_.Text(fonts_.row, kRowSize, cx + half, mid + 26.0f, detail.c_str(), p_.Col(255, 216, 184), 1.0f);
 }
 
 bool List::TitlePlate(const char* label, std::uint32_t colour, std::optional<std::uint32_t> glow, bool enabled,
@@ -1708,9 +1763,11 @@ void List::OwnBoardRow(BoardEntry entry)
 void DrawBoardFooter(const Painter& p, const Fonts& fonts, float half_width, float x0, float x1,
                      const BoardEntry& entry, const char* back)
 {
-    // BACK as DrawFooter has it, with room for the hand beside it.
+    // BACK as DrawFooter has it, with room for the hand beside it; the row
+    // as long as the list's (beside the LEADERBOARD's categories), its
+    // columns under theirs.
     const float word = -half_width + 40.0f + 38.0f + p.TextWidth(fonts.plate, kPlateSize * 0.86f, back);
-    const float left = std::max(x0 + 203.5f, word + 24.0f);
+    const float left = std::max(x0, word + 24.0f);
     constexpr float kMid = kFooterY - 3.2f, kHalf = kBoardRowHeight * 0.5f;
     Bar(p, left, kMid - kHalf, x1, kMid + kHalf, false, false);
     BoardColumns(p, fonts, left, x1, kMid, entry);

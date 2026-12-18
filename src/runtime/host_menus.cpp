@@ -1073,6 +1073,7 @@ HostMenus::ModelNeeds HostMenus::Needs() const
     needs.stats = top == ui::PageId::Profile;
     needs.titles = top == ui::PageId::Titles;
     needs.draft = top == ui::PageId::Draft;
+    if (top == ui::PageId::Leaderboard) needs.rush_standings = pageState_.leaderboard_rush;
     if (std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return page.id == ui::PageId::FindPlayer; }))
         needs.find_players = pageState_.find.looked_for;
     needs.settings = !pages_.empty()
@@ -1238,6 +1239,9 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
     Page& page = pages_.back();
     const bool pauseUnder = PauseUnder();
     const auto categories = ui::PageCategories(page.id, model);
+    // Fewer categories than before (a Ranked Rush's board gone from the
+    // LEADERBOARD): back to the first.
+    if (page.category >= int(categories.size()) && !categories.empty()) page.category = 0;
     const float iw = tv.half - ui::kBezel;
     const float top = tv.contentTop, bottom = tv.screenBottom - 14.0f;
     ui::Area rows{-iw + 24.0f, iw - 24.0f, top, bottom};

@@ -436,6 +436,12 @@ public:
     // place free.
     void SeasonLine(const std::string& name, ImTextureID logo, const char* ends,
                     const std::vector<std::pair<std::string, std::string>>& left);
+    // A Ranked Rush as the season, a little taller: its `logo` at the left
+    // (kRushLogoAspect; its name as one without a picture), at the right
+    // `label` and the time `left` (as SeasonLine's), and under them `detail`
+    // (the player's place in it; empty: none).
+    void RushLine(const std::string& name, ImTextureID logo, const char* label,
+                  const std::vector<std::pair<std::string, std::string>>& left, const std::string& detail);
     // A bracket (LayOutBracket): the winners' section under `winners`, the
     // losers' under `losers`, wider than the screen scrolled sideways by left
     // and right, its arrow buttons or the hand's drag; the player's set
