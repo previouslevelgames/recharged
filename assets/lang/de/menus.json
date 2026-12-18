@@ -179,11 +179,6 @@
     "master_volume_about": "Alles, was das Spiel abspielt.",
     "mute": "Stumm",
     "sound_levels": "LAUTSTÄRKEN",
-    "game_levels": "LAUTSTÄRKEN DES SPIELS",
-    "game_levels_about": "Die eigenen Lautstärkebalken des Spiels, die die Lautstärken von Recharged oben weiter anpassen.",
-    "game_music": "Spielmusik",
-    "game_effects": "Spieleffekte",
-    "game_voices": "Spielstimmen",
     "reset_levels": "LAUTSTÄRKEN ZURÜCKSETZEN",
     "reset_levels_about": "Jede Lautstärke zurück auf ihren Standard."
   },

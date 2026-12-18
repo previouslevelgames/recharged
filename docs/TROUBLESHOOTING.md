@@ -158,8 +158,7 @@ launcher's **Controls** page shows the Remotes it finds.
 
 The game plays through your system's default audio device. Check
 **Mute**, **Master volume** and the **Sound levels** in the game's
-**Settings → Sound** (F1 or HOME → OPTIONS), and the game's own music, effects
-and voice levels there.
+**Settings → Sound** (F1 or HOME → OPTIONS).
 
 ## Resetting the settings
 

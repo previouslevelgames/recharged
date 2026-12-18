@@ -93,6 +93,20 @@ int main()
         Require(Settings{}.sound_volumes == DefaultSoundVolumes()
             && DescribeSoundVolumes(Settings{}.sound_volumes) == "original"
             && DescribeSoundVolumes(settings.sound_volumes).find("Music 20%") == 0, "Sound group volumes");
+        {
+            // A save's own volume bars (music, effects, voices, 0-10) become sound levels: each group at most as
+            // loud as its bar, the effects bar also the crowd's and the menus', cutscenes and movies none; once.
+            constexpr auto full = DefaultSoundVolumes();
+            static_assert(GameVolumes{}.Full() && !GameVolumes{10, 9, 10}.Full());
+            static_assert(TakeGameVolumes(full, {})[0] == 100);
+            const auto taken = TakeGameVolumes(full, {5, 8, 0});
+            Require(TakeGameVolumes(full, {}) == full && taken == SoundVolumes{35, 70, 0, 70, 70, 100, 100}
+                && TakeGameVolumes(taken, {5, 8, 0}) == taken, "The game's own volume bars taken over");
+            Require(TakeGameVolumes({20, 80, 35, 50, 70, 0, 60}, {5, 8, 10}) == SoundVolumes{20, 70, 35, 50, 70, 0, 60},
+                "Lower sound levels stay");
+            Require(TakeGameVolumes(full, {-3, 12, 1}) == SoundVolumes{0, 100, 5, 100, 100, 100, 100},
+                "Bars out of range");
+        }
         const auto missing = directory / "new.ini";
         auto fresh = LoadConfig(missing, true);
         Require(!fs::exists(missing), "Opening defaults must not create a file");

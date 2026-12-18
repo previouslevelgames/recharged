@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bootstrap/sound_groups.h"
 #include "platform/menu_snapshot.h"
 #include "runtime/menu_input.h"
 #include "ui/rui_kit.h"
@@ -96,6 +97,9 @@ public:
         // live: a slider being moved (applied now, saved once it stops).
         std::function<void(const overlay::GameSettingChange&)> setting;
         std::function<void(const overlay::GameOptionChange&)> option;
+        // A save's own volume bars are lowered: Recharged's sound levels take
+        // them over (TakeGameVolumes), as the menus then set them full.
+        std::function<void(const GameVolumes&)> game_volumes;
         // The game ends, as when its window is closed (QUIT RECHARGED).
         std::function<void()> quit;
         // The TOURNAMENT page's model, each frame; `open` while the room's
@@ -263,6 +267,9 @@ private:
     // pages a match does not have (LeftOutOfMatch) go from the stack while
     // one is played.
     void ServiceMatchPages(Clock::time_point now);
+    // The game's own volume bars, which no menu shows any more, into
+    // Recharged's sound levels when a save has them lowered (issue #257).
+    void ServiceGameVolumes();
     // The prompt's page on top while it asks; gone once it doesn't.
     void ShowPrompt(Clock::time_point now);
     // The overlay's texture of a game texture, made once (0 when the game has
@@ -353,6 +360,9 @@ private:
     bool forfeitAsked_ = false;
     // The game's own options changed on a page: saved when it goes.
     bool gameChanged_ = false;
+    // ServiceGameVolumes took a save's bars: full in the game, but in its save
+    // only once the game saves next.
+    bool gameVolumesTaken_ = false;
     // A slider moved live: its change again, saved, once it rests.
     std::optional<overlay::GameSettingChange> pendingSave_;
     Clock::time_point lastLive_{};

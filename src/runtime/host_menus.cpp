@@ -595,15 +595,15 @@ void HostMenus::Apply(const ui::PageActions& actions, bool live, const overlay::
         } else pendingSave_.reset();
     }
     if (actions.option && host_.option) host_.option(*actions.option);
-    if (actions.music) Command(CHARGED_MENU_VOLUME, 0, *actions.music);
-    if (actions.effects) Command(CHARGED_MENU_VOLUME, 1, *actions.effects);
-    if (actions.voices) {
-        Command(CHARGED_MENU_VOLUME, 2, *actions.voices);
-        Command(CHARGED_MENU_VOICE);
-    }
+    // Sound levels set after the game's bars were taken over: the game's save
+    // gets its full bars with them, else the next start takes the old ones again.
+    if (gameVolumesTaken_ && actions.setting
+        && (actions.setting->setting == overlay::GameSetting::SoundVolume
+            || actions.setting->setting == overlay::GameSetting::ResetSoundLevels))
+        gameChanged_ = true;
     if (actions.auto_zoom) Command(CHARGED_MENU_AUTO_ZOOM, 0, *actions.auto_zoom ? 1 : 0);
     if (actions.zoom) Command(CHARGED_MENU_ZOOM, 0, *actions.zoom);
-    if (actions.music || actions.effects || actions.voices || actions.auto_zoom || actions.zoom) gameChanged_ = true;
+    if (actions.auto_zoom || actions.zoom) gameChanged_ = true;
     if (actions.open) Push(*actions.open, actions.open_category, actions.open_key);
     if (actions.answer) promptAnswer_ = actions.answer;
     if (actions.prompt_stadium && prompt_ && !prompt_->stadium.empty()) {
@@ -719,12 +719,26 @@ void HostMenus::ServiceMatchPages(Clock::time_point now)
     if (pages_.empty() || pages_.back().id != top) pageAt_ = now;
 }
 
+void HostMenus::ServiceGameVolumes()
+{
+    // Only where Recharged's menus stand in for the game's (else its Audio
+    // Options set them), and not in a network match, where the module refuses.
+    const bool standIn = menu_.main_menu != 0 || menu_.menu != CHARGED_MENU_NONE;
+    if (!standIn || menu_.network_match || !host_.game_volumes) return;
+    const GameVolumes volumes{menu_.music_volume, menu_.effects_volume, menu_.voice_volume};
+    if (volumes.Full()) return;
+    host_.game_volumes(volumes);
+    for (int bar = 0; bar < 3; ++bar) Command(CHARGED_MENU_VOLUME, bar, 10);
+    gameVolumesTaken_ = true;
+}
+
 void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
 {
     known_ = menu != nullptr;
     menu_ = known_ ? *menu : ChargedMenuSnapshot{};
     if (menu_.fe_height > 0.0f) feHeight_ = menu_.fe_height;
     if (menu_.fe_width > 0.0f) feWidth_ = menu_.fe_width;
+    ServiceGameVolumes();
     const int scene = menu_.menu;
     // The pause menu's title and buttons are the game's texts in its language:
     // characters the shipped font lacks (Japanese, Korean) come from the
@@ -1057,9 +1071,6 @@ void HostMenus::BuildModel(ui::PageModel& model)
     model.forfeiting = menu_.forfeiting != 0 || forfeitAsked_;
     model.credits = known_ && ((menu_.menu == CHARGED_MENU_OPTIONS && menu_.ready) || menu_.main_menu);
     model.game.known = known_;
-    model.game.music = menu_.music_volume;
-    model.game.effects = menu_.effects_volume;
-    model.game.voices = menu_.voice_volume;
     model.game.auto_zoom = menu_.auto_zoom != 0;
     model.game.zoom = menu_.zoom_level;
 }

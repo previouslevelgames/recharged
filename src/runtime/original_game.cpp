@@ -5086,6 +5086,21 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             menusHost.online=applyOnline;
             menusHost.setting=applySetting;
+            menusHost.game_volumes=[&](const mscharged::GameVolumes& game) {
+                const auto volumes=mscharged::TakeGameVolumes(launch.settings.sound_volumes,game);
+                if(volumes==launch.settings.sound_volumes) return;
+                launch.settings.sound_volumes=volumes;
+                if(configureSoundVolumes) configureSoundVolumes(volumes.data(),int(volumes.size()));
+                mscharged::platform::SessionLogLine("Sound levels: "+mscharged::DescribeSoundVolumes(volumes)
+                    +" (from the save: the game's music "+std::to_string(game.music)+", effects "
+                    +std::to_string(game.effects)+", voices "+std::to_string(game.voices)+" of 10)");
+                try {
+                    mscharged::SaveSettings(launch.config.path,
+                        [volumes](mscharged::Settings& s) { s.sound_volumes=volumes; });
+                } catch(const std::exception& error) {
+                    overlayNotice=texts::T("menus.notices.setting_not_saved",{{"error",error.what()}});
+                }
+            };
             menusHost.option=applyOption;
             // A set's forfeit goes to the server first (the match plays on
             // meanwhile); the game then leaves the match.

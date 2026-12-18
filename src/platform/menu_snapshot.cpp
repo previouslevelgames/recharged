@@ -645,11 +645,6 @@ void Run(const ChargedMenuCommand& command)
         if (command.which >= 0 && command.which < int(std::size(kMenuSounds)))
             FEAudio::PlayAnimAudioEvent(kMenuSounds[command.which], 0, 0, 1);
         break;
-    case CHARGED_MENU_VOICE:
-        // As the game's Audio Options let the voices' volume be heard.
-        if (TopPauseMenu()) FEAudio::PlaySound(1, 0x270203ED, 0, 0);
-        else FEAudio::PlayAnimAudioEvent(0x1F824C84, 0, 0, 1);
-        break;
     case CHARGED_MENU_VOLUME:
         if (AudioSettings* audio = info ? info->GetAudioSettings() : nullptr) {
             const int value = std::clamp(command.value, 0, 10);

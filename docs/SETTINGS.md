@@ -212,10 +212,12 @@ the music down for a recording while voices and effects stay:
 
 They change at once, for what plays on the PC only: the sounds the
 game also plays on a Wii Remote's speaker keep their level there, which the
-Remote's **Speaker volume** sets. The music, sound effect and voice settings
-in the game's own *Options* menu still apply on top and stay saved with your
-game; cutscenes and movies have no setting there. The log's `Sound levels:`
-line lists the levels in use.
+Remote's **Speaker volume** sets. They replace the music, sound effect and
+voice settings of the game's own *Audio Options*, which open this page: a save
+that has those turned down hands them over to the levels here (its effects
+also to Crowd and Menus & HUD) and gets them back to full. Only with the game's
+own menus (`override_retail_menus = false`, the Switch version) do they still
+apply on top. The log's `Sound levels:` line lists the levels in use.
 
 ## Wii Remotes
 

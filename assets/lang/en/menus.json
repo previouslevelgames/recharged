@@ -179,11 +179,6 @@
     "master_volume_about": "Everything the game plays.",
     "mute": "Mute",
     "sound_levels": "SOUND LEVELS",
-    "game_levels": "THE GAME'S OWN LEVELS",
-    "game_levels_about": "The game's own volume bars, which Recharged's levels above adjust further.",
-    "game_music": "Game music",
-    "game_effects": "Game sound effects",
-    "game_voices": "Game voices",
     "reset_levels": "RESET THE LEVELS",
     "reset_levels_about": "Every sound level back to its default."
   },

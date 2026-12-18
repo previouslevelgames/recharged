@@ -1029,19 +1029,6 @@ void DrawSound(const PageModel& model, List& list, PageActions& actions)
     if (settings.sound_volumes != DefaultSoundVolumes()
         && list.Plate(T("menus.sound.reset_levels"), T("menus.sound.reset_levels_about")))
         actions.setting = GameSettingChange{GameSetting::ResetSoundLevels};
-    if (model.game.known && !model.network_match)
-    {
-        list.Caption(T("menus.sound.game_levels"));
-        const char* about = T("menus.sound.game_levels_about");
-        // Each bar 0-10, its level as the game shows it.
-        const auto bar = [&](const char* label, int value, std::optional<int>& out) {
-            const std::string text = std::to_string(value);
-            if (const auto next = list.Bars(label, value, 0, 10, 1, 10, text.c_str(), about)) out = *next;
-        };
-        bar(T("menus.sound.game_music"), model.game.music, actions.music);
-        bar(T("menus.sound.game_effects"), model.game.effects, actions.effects);
-        bar(T("menus.sound.game_voices"), model.game.voices, actions.voices);
-    }
 }
 
 // The online pages ---------------------------------------------------------

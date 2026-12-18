@@ -118,8 +118,7 @@ struct TournamentListModel
 // The game's own options, as its save holds them.
 struct GameValues
 {
-    bool known = false;                         // read from the game (else not shown)
-    int music = 10, effects = 10, voices = 10;  // its volume bars, 0-10
+    bool known = false; // read from the game (else not shown)
     bool auto_zoom = true;
     int zoom = 0; // the camera's zoom level, 0-4
 };
@@ -194,7 +193,6 @@ struct PageActions
 {
     std::optional<overlay::GameSettingChange> setting;
     std::optional<overlay::GameOptionChange> option;
-    std::optional<int> music, effects, voices; // the game's bars, 0-10
     std::optional<bool> auto_zoom;
     std::optional<int> zoom;
     std::optional<PageId> open; // a page over this one

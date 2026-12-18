@@ -101,8 +101,8 @@ master_volume = 100
 # Sound levels (0-100) of each kind of the game's sounds: music, sound
 # effects, character voices, the crowd, menu and on-screen display sounds,
 # cutscenes (captain introductions, goal celebrations, Mega Strikes) and
-# movies. The music, sound effect and voice settings in the game's own Options
-# menu still apply on top.
+# movies. They replace the game's own music, sound effect and voice settings; a
+# save that has those turned down hands them over to the levels here.
 music_volume = 100
 effects_volume = 100
 voice_volume = 100
