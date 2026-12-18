@@ -325,13 +325,13 @@ void TestRecharge()
     Check(mscharged::platform::RechargeLogo(Bytes(original), out) == 1, "one group recharged");
     const FrontendScene scene = Read(out);
 
-    // R and E in front of C, the word 34.5/31.5 spacings further right, all
-    // at 90 % through the group's scale.
+    // R and E in front of C, the word 44/31.5 spacings further right, all
+    // at 85 % through the group's scale.
     const auto& charged = InstanceNamed(scene, "charged");
     std::vector<std::string> order;
     for (const auto child : charged.children) order.push_back(InstanceAt(scene, child).name);
     Check(order == std::vector<std::string>{"Re_R", "Re_E", "C", "h", "a", "r", "g", "e", "d"}, "letter order");
-    const float spacing = (87.0f + 102.0f) / 6.0f, shift = 34.5f / 31.5f * spacing, scale = 0.9f;
+    const float spacing = (87.0f + 102.0f) / 6.0f, shift = 44.0f / 31.5f * spacing, scale = 0.85f;
     Check((charged.overload_flags & 0x5) == 0x5, "group position and scale");
     Near(charged.attributes.position[0], -62, "group x");
     Near(charged.attributes.position[1], -128, "group y");
@@ -345,10 +345,10 @@ void TestRecharge()
     }
     const auto& r = InstanceNamed(scene, "Re_R");
     const auto& e = InstanceNamed(scene, "Re_E");
-    Near(r.attributes.position[0], -102 + shift - 58.0f / 31.5f * spacing, "x of R");
-    Near(r.attributes.position[1], 16 - 6.0f / 31.5f * spacing, "y of R");
-    Near(e.attributes.position[0], -102 + shift - 26.0f / 31.5f * spacing, "x of E");
-    Near(e.attributes.position[1], 16 - 2.0f / 31.5f * spacing, "y of E");
+    Near(r.attributes.position[0], -102 + shift - 75.0f / 31.5f * spacing, "x of R");
+    Near(r.attributes.position[1], 16 - 7.0f / 31.5f * spacing, "y of R");
+    Near(e.attributes.position[0], -102 + shift - 38.0f / 31.5f * spacing, "x of E");
+    Near(e.attributes.position[1], 16 - 3.0f / 31.5f * spacing, "y of E");
 
     // Each new letter has its own component (slide time) with the letter's
     // image, animated half a loop ahead of the original.
@@ -380,7 +380,7 @@ void TestRecharge()
     Check(siblings == std::vector<std::string>{"lightning", "Re_lightning", "charged", "MSC_charged_back"}, "slide order");
     const auto& lightning = InstanceNamed(scene, "lightning");
     const auto& hook = InstanceNamed(scene, "Re_lightning");
-    const float hookMove = scale * ((-58.0f / 31.5f * spacing - 18) - (-16));
+    const float hookMove = scale * ((-75.0f / 31.5f * spacing - 18) - (-16));
     Near(lightning.attributes.position[0], wordX(-35 + 62 + shift), "lightning x");
     Near(lightning.attributes.position[1], wordY(-77 + 128), "lightning y");
     Near(hook.attributes.position[0], wordX(-35 + 62 + shift) + hookMove, "hook x");
@@ -438,7 +438,7 @@ void TestRecharge()
     // The plate covers the new word: from R's left edge to D's right edge.
     const auto& plate = InstanceNamed(scene, "MSC_charged_back");
     const float oldLeft = -102 - 16, oldRight = 87 + 27;
-    const float newLeft = -102 + shift - 58.0f / 31.5f * spacing - 18, newRight = oldRight + shift;
+    const float newLeft = -102 + shift - 75.0f / 31.5f * spacing - 18, newRight = oldRight + shift;
     const float stretch = scale * (newRight - newLeft) / (oldRight - oldLeft);
     Near(plate.attributes.position[0], wordX(newLeft) + stretch * (-31 - (-62 + oldLeft)), "plate x");
     Near(plate.attributes.position[1], wordY(-130 + 128), "plate y");

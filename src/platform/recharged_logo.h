@@ -11,7 +11,7 @@
 // title screen, the main menu and Domination's captain select draw it, on
 // every release of the game. Copies of the game's own R and E (letter image,
 // slide and animation) go in front of C, spaced like the word's letters. The
-// longer word is drawn at 90 % and moved right, to sit on the logo's black
+// longer word is drawn at 85 % and moved right, to sit on the logo's black
 // backdrop; the lightning around it follows and a copy of its left end frames
 // the R, and the main menu's dark plate behind the word widens to the new word.
 namespace mscharged::platform
