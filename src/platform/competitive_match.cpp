@@ -1241,8 +1241,14 @@ extern "C" bool mscharged_competitive_row_picture(const unsigned short* mii_name
     miis->mIconTextures[slot]->Prepare();
     icon.who = who;
     icon.version = sPictureVersion[who];
-    std::fprintf(stderr, "Competitive: a RANKED row shows %s Discord picture\n",
-                 who == 0 ? "this player's" : "the opponent's");
+    // Said once for each picture given, not each time an icon is made again.
+    static unsigned said[2] = {~0u, ~0u};
+    if (said[who] != sPictureVersion[who])
+    {
+        said[who] = sPictureVersion[who];
+        std::fprintf(stderr, "Competitive: a RANKED row shows %s Discord picture\n",
+                     who == 0 ? "this player's" : "the opponent's");
+    }
     return true;
 }
 

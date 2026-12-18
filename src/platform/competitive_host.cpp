@@ -274,6 +274,14 @@ bool CompetitiveHost::Observe(const ChargedWfcSnapshot& wfc, const ChargedPresen
     bool wake = false;
     if (profile != login_profile_ || ticket != login_ticket_)
     {
+        // Another WFC profile in RANKED (the game logs in again on its way
+        // there from the main menu): its standings are asked anew.
+        if (profile != login_profile_ && ranked_on_)
+        {
+            ranked_.reset();
+            ranked_asks_ = 0;
+            next_ranked_ = {};
+        }
         login_profile_ = profile;
         login_ticket_ = ticket;
         wake = true;
@@ -852,7 +860,7 @@ void CompetitiveHost::Run()
             // made; a new login or a series to report wakes the thread sooner.
             std::lock_guard<std::mutex> relock(mutex_);
             next = ReadyDue() ? std::min(next_match_, next_ready_) : next_match_;
-            if (ranked_on_ && ranked_asks_ < kRankedAsks) next = std::min(next, next_ranked_);
+            if (ranked_on_ && login_profile_ && ranked_asks_ < kRankedAsks) next = std::min(next, next_ranked_);
             next = std::min(next, RatedDue());
         }
         catch (const ProfileError& e)
@@ -962,7 +970,9 @@ void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point 
     unsigned own = 0, opponent = 0;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!ranked_on_ || ranked_asks_ >= kRankedAsks || now < next_ranked_) return;
+        // Not before the game's WFC login: the player's own profile is the
+        // login's (the game goes into RANKED before it logs in).
+        if (!ranked_on_ || !login_profile_ || ranked_asks_ >= kRankedAsks || now < next_ranked_) return;
         own = login_profile_;
         opponent = ranked_opponent_;
         next_ranked_ = now + (ranked_asks_ < kRankedSoonAsks ? kRankedAgain : kRankedLater);
@@ -998,7 +1008,7 @@ void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point 
         return;
     }
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!ranked_on_ || opponent != ranked_opponent_) return;
+    if (!ranked_on_ || opponent != ranked_opponent_ || own != login_profile_) return;
     ranked_ = standings;
     if (both) ranked_asks_ = kRankedAsks;
 }

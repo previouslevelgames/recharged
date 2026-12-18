@@ -1790,6 +1790,67 @@ void TournamentFeedRounds()
               && sent[10].body == R"({"ready":false})");
 }
 
+// RANKED from the main menu: the game is in RANKED a moment before its WFC
+// login (it logs in again on the way). The host asks the player's standing
+// (their Discord name and picture, their rank) once the login comes, and
+// never for no profile.
+void HostAsksRankedAfterLogin()
+{
+    if (!HttpUnavailable().empty()) return;
+    using namespace std::chrono_literals;
+    std::mutex mutex;
+    std::vector<std::string> asked;
+    RoutedServer server([&](const std::string& line, const std::string&) -> std::pair<int, std::string> {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (line.rfind("GET /api/v1/wfc/", 0) == 0)
+        {
+            asked.push_back(line);
+            return {200, R"({"mariostrikers":{"rank":"Silver III","tier":"Silver","elo":871},"country":"IT",)"
+                         R"("avatar_url":"https://cdn.discordapp.com/avatars/1/a.png","name":"Kiki"})"};
+        }
+        return {404, R"({"error":"not here"})"};
+    });
+    const auto folder = std::filesystem::temp_directory_path()
+        / ("recharged-ranked-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::remove_all(folder);
+    const auto session = ProfileSessionFile(folder, "host.ini");
+    SaveProfileSession(session, {server.Url(), "t0k3n", "Virt"});
+    {
+        std::string off;
+        auto host = CompetitiveHost::Start(server.Url(), session, [](const std::string&) {}, &off);
+        CHECK(host && off.empty());
+        if (!host)
+        {
+            std::filesystem::remove_all(folder);
+            return;
+        }
+        std::optional<ChargedCompetitiveRules> rules;
+        ChargedWfcSnapshot wfc{};
+        wfc.set_popup = -1;
+        wfc.ranked_online = 1; // in RANKED, not logged in yet
+        host->Observe(wfc, nullptr, rules);
+        std::this_thread::sleep_for(200ms);
+        CHECK(!host->CurrentRanked() || host->CurrentRanked()->own_name.empty());
+        wfc.logged_in = 1;
+        wfc.profile_id = 1000000005;
+        std::snprintf(wfc.login_ticket, sizeof wfc.login_ticket, "lt");
+        host->Observe(wfc, nullptr, rules);
+        std::optional<CompetitiveHost::RankedStandings> ranked;
+        for (int wait = 0; wait < 100; ++wait)
+        {
+            ranked = host->CurrentRanked();
+            if (ranked && !ranked->own_name.empty()) break;
+            std::this_thread::sleep_for(20ms);
+        }
+        CHECK(ranked && ranked->own_name == "Kiki" && ranked->own.rank == "Silver III"
+              && ranked->own_avatar == "https://cdn.discordapp.com/avatars/1/a.png");
+    }
+    std::filesystem::remove_all(folder);
+    std::lock_guard<std::mutex> lock(mutex);
+    CHECK(!asked.empty());
+    for (const auto& line : asked) CHECK(line == "GET /api/v1/wfc/1000000005/mariostrikers");
+}
+
 int main()
 {
     Addresses();
@@ -1806,6 +1867,7 @@ int main()
     FeedFriendRequests();
     FeedLeaderboard();
     HostCountsSetSeries();
+    HostAsksRankedAfterLogin();
     Tournaments();
 #endif
     Turns();
