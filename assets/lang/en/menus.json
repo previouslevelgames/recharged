@@ -91,7 +91,7 @@
     "static": "STATIC",
     "dynamic": "DYNAMIC",
     "zoom_level": "Zoom level",
-    "zoom_level_about": "How far the camera stays from the play (1 is nearest).",
+    "zoom_level_about": "How far the camera stays from the play: 1 is zoomed out the most, 5 is zoomed in the most.",
     "window": "WINDOW",
     "fullscreen": "Fullscreen",
     "picture": "Picture",

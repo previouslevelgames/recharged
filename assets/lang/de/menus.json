@@ -91,7 +91,7 @@
     "static": "STATISCH",
     "dynamic": "DYNAMISCH",
     "zoom_level": "Zoomstufe",
-    "zoom_level_about": "Wie weit die Kamera vom Spielgeschehen entfernt bleibt (1 ist am nächsten).",
+    "zoom_level_about": "Wie weit die Kamera vom Spielgeschehen entfernt bleibt: 1 ist am weitesten herausgezoomt, 5 am nächsten herangezoomt.",
     "window": "FENSTER",
     "fullscreen": "Vollbild",
     "picture": "Bild",
