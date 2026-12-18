@@ -43,10 +43,6 @@
       "name": "Blaue Peach",
       "about": "Peachs Team trägt ihr unbenutztes blaues Trikot, in den Menüs und auf dem Feld."
     },
-    "fair_ball_contests": {
-      "name": "Verteidigungsvorrang",
-      "about": "Erreichen beide Teams einen freien Ball gleichzeitig, bekommt ihn das verteidigende Team. Basiert auf Feders Gecko-Code für die Wii."
-    },
     "robot_goalies": {
       "name": "Roboter-Torwarte",
       "about": "Beide Torwarte tragen den unbenutzten Roboter-Kritter-Skin von der Spiel-Disc."

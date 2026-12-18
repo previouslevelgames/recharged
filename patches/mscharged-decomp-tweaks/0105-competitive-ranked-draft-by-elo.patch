@@ -13,11 +13,11 @@ all of them sort the same entries, so they agree on the sides.
 A set's sides stay its host's (0079, 0081).
 
 diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
-index e3a5629..5e18c08 100644
+index e5c9484..9a88518 100644
 --- a/include/mscharged_competitive.h
 +++ b/include/mscharged_competitive.h
-@@ -164,6 +164,13 @@ int mscharged_competitive_ranked_search(void);
- bool mscharged_competitive_ruled_game(void);
+@@ -154,6 +154,13 @@ void mscharged_competitive_game_resume(const int* scores, float seconds);
+ bool mscharged_competitive_set_game(void);
  #endif
  
 +#if defined(MSCHARGED_TWEAKS)
@@ -28,10 +28,10 @@ index e3a5629..5e18c08 100644
 +#endif
 +
  #if defined(MSCHARGED_TWEAKS)
- // The set's rules have no Defence priority, so the home side wins the ball
- // contests: in this RANKED draft against the set's opponent the player away
+ // RANKED by the server's official rules (tweak patch 0104). As a RANKED
+ // search starts: the official rules there are now, which its match then
 diff --git a/src/Game/NetworkLobby.cpp b/src/Game/NetworkLobby.cpp
-index 29e1305..3a276e4 100644
+index e09c29f..191775f 100644
 --- a/src/Game/NetworkLobby.cpp
 +++ b/src/Game/NetworkLobby.cpp
 @@ -1140,6 +1140,14 @@ void NetworkLobby::BuildLocalMachineInfo(

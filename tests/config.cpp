@@ -845,15 +845,27 @@ int main()
         // [gameplay] tweaks: only the recommended ones on by default and
         // without the section, and those turn off; each round trips on its
         // own and invalid values are rejected.
-        const unsigned recommended = GameTweakBit(GameTweak::FairBallContests) | GameTweakBit(GameTweak::MatchPoint)
-            | GameTweakBit(GameTweak::OverrideRetailMenus);
+        const unsigned recommended = GameTweakBit(GameTweak::MatchPoint) | GameTweakBit(GameTweak::OverrideRetailMenus);
         Require(defaults.GameTweakMask() == recommended, "Only recommended tweaks are on by default");
         std::ofstream(path) << "[game]\ndisc = game.rvz\n";
         Require(LoadConfig(path).settings.GameTweakMask() == recommended,
             "No [gameplay] section means the recommended tweaks");
-        std::ofstream(path) << "[game]\ndisc = game.rvz\n[gameplay]\nfair_ball_contests = false\nmatch_point = false\n"
+        std::ofstream(path) << "[game]\ndisc = game.rvz\n[gameplay]\nmatch_point = false\n"
                                 "override_retail_menus = false\n";
         Require(LoadConfig(path).settings.GameTweakMask() == 0, "A recommended tweak turns off");
+        // Defence priority, which no match has any more (issue #256): an old
+        // INI's key does nothing and goes with the next save.
+        {
+            Require(GameTweakIndex(GameTweak::FairBallContests) == kGameTweaks.size(), "Defence priority is listed");
+            std::ofstream(path) << "[game]\ndisc = game.rvz\n[gameplay]\nfair_ball_contests = true\n";
+            auto old = LoadConfig(path);
+            Require(old.settings.ModuleTweakMask() == recommended, "gameplay.fair_ball_contests did something");
+            SaveConfig(old, old.settings);
+            const auto saved = LoadConfig(path);
+            Require(saved.contents.find("fair_ball_contests") == std::string::npos
+                    && saved.contents.find("match_point = true") != std::string::npos,
+                    "gameplay.fair_ball_contests was kept");
+        }
         for (std::size_t n = 0; n < kGameTweaks.size(); ++n)
         {
             const auto tweaks = directory / ("tweaks" + std::to_string(n) + ".ini");

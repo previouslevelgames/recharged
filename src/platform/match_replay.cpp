@@ -74,7 +74,6 @@ extern "C" unsigned int mscharged_competitive_match_tweaks(void);
 extern "C" void mscharged_competitive_replay(bool replaying, unsigned int tweaks);
 extern "C" bool mscharged_competitive_game_start(int* scores, float* seconds);
 extern "C" void mscharged_competitive_game_resume(const int* scores, float seconds);
-extern "C" bool mscharged_competitive_ruled_game(void);
 
 namespace
 {
@@ -86,16 +85,19 @@ constexpr unsigned kViewerTweaks = (1u << MSCHARGED_TWEAK_SKIP_INTRO) | (1u << M
     | (1u << MSCHARGED_TWEAK_NO_HUD) | (1u << MSCHARGED_TWEAK_OVERRIDE_RETAIL_MENUS)
     | (1u << MSCHARGED_TWEAK_STATS_FIRST);
 // Online, the players' own gameplay tweaks are off (their hooks test
-// IsOnline), but Feder's fair ball contests, which every online match plays
-// by except a set's, which has them by its rules (tweak patch 0083). A
-// recording of an online match keeps the tweaks as they acted, so its
-// replay, which plays offline, acts the same; a set's tweaks come apart, as
-// the set's (Setup::set_tweaks).
+// IsOnline). A recording of an online match keeps the tweaks as they acted,
+// so its replay, which plays offline, acts the same; a set's tweaks come
+// apart, as the set's (Setup::set_tweaks).
 constexpr unsigned kOffOnline = (1u << MSCHARGED_TWEAK_NO_MEGA_STRIKES) | (1u << MSCHARGED_TWEAK_UNLOCK_ALL)
     | (1u << MSCHARGED_TWEAK_CPU_VS_CPU) | (1u << MSCHARGED_TWEAK_FAST_TERRAIN) | (1u << MSCHARGED_TWEAK_MIRROR_MATCH)
     | (1u << MSCHARGED_TWEAK_THUNDER_ISLAND_WALLS) | (1u << MSCHARGED_TWEAK_SUPER_TEAM)
     | (1u << MSCHARGED_TWEAK_SECURE_STADIUMS);
-constexpr unsigned kOnOnline = 1u << MSCHARGED_TWEAK_FAIR_BALL_CONTESTS;
+// Defence priority ("Feder's fair ball contests"), in recordings until 1.2.8:
+// offline a tweak on by default, and in every online match but a set's or
+// official RANKED by rules without it. No match plays with it any more (issue
+// #256), but a replay recorded with it still does, or it goes out of sync
+// (mscharged_tweak_replay_fair_ball_contests, tweak patch 0023).
+constexpr unsigned kDefencePriority = 1u << MSCHARGED_TWEAK_FAIR_BALL_CONTESTS;
 // A recording shorter than a second (a match left at once) is not kept.
 constexpr std::uint32_t kShortestSteps = 50;
 // The memory a recording reserves when its match begins, so that the match
@@ -217,6 +219,7 @@ ChargedReplayStatus sStatus{};
 // A replay set the match's simulation profile and the set's tweaks: put the
 // module's own back at its end.
 bool sReplayRules = false;
+bool sReplayDefencePriority = false; // the replay was recorded with it (kDefencePriority)
 // What the game counted in the replay's match (tweak patch 0085), once it
 // finished; `kept` 0 before.
 MatchStats sPlayedStats;
@@ -430,7 +433,7 @@ void EndRules()
     mscharged_sim_reset_profile();
     mscharged_competitive_replay(false, 0);
     mscharged_competitive_game_resume(nullptr, 0.0f);
-    sReplayRules = false;
+    sReplayRules = sReplayDefencePriority = false;
 }
 
 // The rules a replay's match plays by: the recorded tweaks (the viewer's own
@@ -443,6 +446,7 @@ void ApplyRules(const Setup& setup)
                                           | (mscharged::platform::EnabledTweaks() & kViewerTweaks));
     if (setup.sim_profile) mscharged_sim_set_profile(setup.sim_profile);
     mscharged_competitive_replay(true, setup.set_tweaks);
+    sReplayDefencePriority = ((setup.tweaks | setup.set_tweaks) & kDefencePriority) != 0;
     const int scores[2] = {setup.start_score[0], setup.start_score[1]};
     mscharged_competitive_game_resume(setup.resumes ? scores : nullptr, setup.start_seconds);
     sReplayRules = true;
@@ -920,11 +924,9 @@ void RefreshRules(Setup& setup)
     setup.cheats[2] = cheats->mPlayerCheat;
     setup.mode = info->mCurrentMode;
     setup.training = g_bTrainingMatch ? 1 : 0;
-    setup.tweaks = mscharged::platform::EnabledTweaks();
+    setup.tweaks = mscharged::platform::EnabledTweaks() & ~kDefencePriority;
     setup.online = info->IsOnline() ? 1 : 0;
-    if (setup.online)
-        setup.tweaks = mscharged_competitive_ruled_game() ? setup.tweaks & ~(kOffOnline | kOnOnline)
-                                                          : (setup.tweaks & ~kOffOnline) | kOnOnline;
+    if (setup.online) setup.tweaks &= ~kOffOnline;
     setup.set_tweaks = mscharged_competitive_match_tweaks();
     setup.sim_profile = mscharged_sim_profile();
     int scores[2] = {0, 0};
@@ -1456,6 +1458,8 @@ void mscharged_tweak_replay_start_match(void)
     Log("starting the recorded match");
     GameSceneManager::Instance()->PushLoadingScene(true);
 }
+
+bool mscharged_tweak_replay_fair_ball_contests(void) { return sReplayDefencePriority; }
 
 void mscharged_tweak_replay_difficulty(void)
 {

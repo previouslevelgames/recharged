@@ -24,9 +24,8 @@ struct ChargedCompetitiveRules
     unsigned opponents[8];
     int opponent_count;
     // The set's turn (ProfileMatch::first_pick): 1 this player drafts first,
-    // 0 the opponent, -1 the game's own. The player with the first pick is on
-    // the side that drafts first: at home with Defence priority, away without
-    // it (tweak patches 0079, 0081, 0084).
+    // 0 the opponent, -1 the game's own. The player with the first pick plays
+    // away: the home side wins ball contests (tweak patches 0079, 0081, 0084).
     int first_pick;
 };
 
@@ -253,8 +252,8 @@ std::string RuleChoiceLabel(const std::vector<RuleChoice>& choices, const std::s
 // The key `step` places from `key` among `choices`, round at the ends (the
 // first for a key not there).
 std::string StepRuleChoice(const std::vector<RuleChoice>& choices, const std::string& key, int step);
-// The tweaks a set's rules may switch on (fair_ball_contests, fast_terrain, no_mega_strikes,
-// thunder_island_walls, mirror_match), with their names.
+// The tweaks a set's rules may switch on (fast_terrain, no_mega_strikes, thunder_island_walls,
+// mirror_match), with their names.
 const std::vector<RuleChoice>& RuleTweakChoices();
 // The server's names (lowercase, '_' between words): eTeamID and eStadiumID,
 // empty for unknown values.

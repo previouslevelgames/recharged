@@ -282,12 +282,6 @@ bool AgainstOpponent()
 
 bool Applies() { return sPending && RankedOnline() && AgainstOpponent(); }
 
-// The set's rules have no Defence priority (the home side wins the ball
-// contests): the player away drafts first in its games (tweak patch 0084).
-// Both the side by the set's turn and the draft host's first drafter go by
-// it (tweak patch 0117).
-bool SetAwayFirst() { return !((sRules.tweaks >> MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) & 1u); }
-
 // RANKED by the official rules its search took: a RANKED match that is no
 // set's.
 bool OfficialApplies() { return sSearchOfficial && RankedOnline() && !Applies(); }
@@ -1364,14 +1358,13 @@ extern "C" bool mscharged_competitive_game_start(int* scores, float* seconds)
 // Tweak patch 0079: a set's game (not the Game Menu's RANKED) on its way.
 // A tournament's side by its bracket (charged_configure_set_side), else a
 // set's by its turn (the rules' first_pick): the player with the first pick
-// is on the side that drafts first, at home with Defence priority and away
-// without it (SetAwayFirst, tweak patch 0084).
+// plays away, as the home side wins ball contests (tweak patch 0084).
 extern "C" int mscharged_competitive_set_side(void)
 {
     if (sSetStage == CHARGED_SET_NONE || NoSetWalk()) return -1;
     if (sSetSide >= 0) return sSetSide;
     if (!sPending || (sRules.first_pick != 0 && sRules.first_pick != 1)) return -1;
-    return (sRules.first_pick == 1) != SetAwayFirst() ? 0 : 1;
+    return sRules.first_pick;
 }
 
 int mscharged_tweak_resume_score(int side)
@@ -2065,10 +2058,6 @@ extern "C" unsigned int mscharged_competitive_match_tweaks(void)
 // through the screens after it).
 extern "C" bool mscharged_competitive_set_game(void) { return sActive && RankedOnline(); }
 
-// Tweak patch 0104: this online match plays by the server's rules, a set's
-// or the official RANKED ones: they say its tweaks, not the players.
-extern "C" bool mscharged_competitive_ruled_game(void) { return PlayedRules() && RankedOnline(); }
-
 extern "C" bool mscharged_competitive_tweak(int tweak)
 {
     if (tweak < 0 || tweak >= 32) return false;
@@ -2087,46 +2076,21 @@ extern "C" bool mscharged_competitive_draft_mirror(void)
     return rules && ((rules->tweaks >> MSCHARGED_TWEAK_MIRROR_MATCH) & 1u);
 }
 
-// The set's rules (or the official ones) have no Defence priority (the home
-// side wins the ball contests): in this RANKED draft the player away drafts
-// first (tweak patch 0084). The rules as above, by the draft the game has; a
-// set's draft host asks mscharged_competitive_set_away_first instead.
-extern "C" bool mscharged_competitive_draft_away_first(void)
-{
-    const ChargedCompetitiveRules* rules = DraftRules();
-    return rules && !((rules->tweaks >> MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) & 1u);
-}
-
-// The draft host sends `message`, a set's draft (tweak patch 0117), whose
-// rules have no Defence priority: the player away drafts first (0084). The
-// host decides before any machine has the draft, so the draft the game has
-// is still the one before (none in a game's first draft), and DraftRules
-// would read the official RANKED rules (or none) in place of the set's. This
-// reads the set's own, as mscharged_competitive_set_side does.
-extern "C" bool mscharged_competitive_set_away_first(const NetMessageDraft* message)
-{
-    return mscharged_competitive_set_draft(message) && SetAwayFirst();
-}
-
-// A RANKED match outside a set by official rules without Defence priority:
-// the higher ELO (tweak patch 0105) drafts first and plays away, as the
-// player with a set's first pick does, and the lower ELO plays at home. Each
-// machine orders its draft and swaps the sides at the game start by it,
-// whatever the draft host says (tweak patch 0112).
-extern "C" bool mscharged_competitive_ranked_away_first(void)
-{
-    return OfficialApplies() && mscharged_competitive_draft_away_first();
-}
+// A RANKED match: the home side wins ball contests, so the higher ELO (tweak
+// patch 0105) drafts first and plays away, as the player with a set's first
+// pick does, and the lower ELO plays at home. Each machine orders its draft
+// and swaps the sides at the game start by it, whatever the draft host says
+// (tweak patch 0112). A set's game has its own order and side instead.
+extern "C" bool mscharged_competitive_ranked_away_first(void) { return RankedOnline(); }
 
 // The side the match will give the RANKED draft's team `team` (0 home, 1 away),
 // for the draft screen's HOME and AWAY (tweak patch 0118, issue #216).
 // StartNetworkedGame puts the draft's first team at home unless the sides
 // swap: a set's game swaps them so that this player plays on the set's side
-// (tweak patch 0079), RANKED by official rules without Defence priority swaps
-// them by each machine's own rules (0112). -1 outside a draft of two RANKED
-// teams (the game's online tournament has its own sides), and for a set's
-// player whose draft is not against the set's opponent: the draft host's
-// game start decides that one.
+// (tweak patch 0079), RANKED swaps them on each machine by itself (0112). -1
+// outside a draft of two RANKED teams (the game's online tournament has its
+// own sides), and for a set's player whose draft is not against the set's
+// opponent: the draft host's game start decides that one.
 extern "C" int mscharged_competitive_draft_team_side(int team)
 {
     NetworkDraft* draft = NetworkDraft::Instance();

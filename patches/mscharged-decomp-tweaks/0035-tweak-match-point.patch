@@ -27,12 +27,12 @@ the effects' own random seed (gEffectsRandomSeed), and the HUD reads the
 scores. Two games playing each other may differ in it.
 
 diff --git a/include/Game/Game.h b/include/Game/Game.h
-index 742219a..614179a 100644
+index 83aa064..bb64a05 100644
 --- a/include/Game/Game.h
 +++ b/include/Game/Game.h
 @@ -102,6 +102,11 @@ public:
-     // Port tweak "Feder's fair ball contests": this step's update order, or
-     // NULL when the tweak is off or no kickoff has set the order yet.
+     // A replay recorded with Defence priority (tweak patch 0023): this step's
+     // update order, NULL in every other match or before the first kickoff.
      cPlayer* const* FairBallContestsOrder() const;
 +#endif
 +#if defined(MSCHARGED_TWEAKS)
@@ -43,7 +43,7 @@ index 742219a..614179a 100644
      void ResetCharacters();
      void SendPlayerVisibility();
 diff --git a/src/Game/FE/Overlay/OverlayHandlerHUD.cpp b/src/Game/FE/Overlay/OverlayHandlerHUD.cpp
-index d1598da..cdcd9e6 100644
+index 9aab89f..b91c624 100644
 --- a/src/Game/FE/Overlay/OverlayHandlerHUD.cpp
 +++ b/src/Game/FE/Overlay/OverlayHandlerHUD.cpp
 @@ -97,6 +97,20 @@ void HUDOverlay::Update(float fDeltaT)
@@ -68,10 +68,10 @@ index d1598da..cdcd9e6 100644
  
  void HUDOverlay::SceneCreated()
 diff --git a/src/Game/Game.cpp b/src/Game/Game.cpp
-index 6ba0363..2354ddf 100644
+index a8fd548..c811d86 100644
 --- a/src/Game/Game.cpp
 +++ b/src/Game/Game.cpp
-@@ -2072,6 +2072,13 @@ void cGame::ChangeGameState(eGameState state)
+@@ -2097,6 +2097,13 @@ void cGame::ChangeGameState(eGameState state)
          {
              StopSuddenDeathMusic();
          }
@@ -85,7 +85,7 @@ index 6ba0363..2354ddf 100644
  
          if (state == GS_END_GAME)
          {
-@@ -2113,12 +2120,35 @@ void cGame::ChangeGameState(eGameState state)
+@@ -2138,12 +2145,35 @@ void cGame::ChangeGameState(eGameState state)
          InitGameState(state);
      }
  }
@@ -121,7 +121,7 @@ index 6ba0363..2354ddf 100644
  
      m_eGameState = state;
      switch (state)
-@@ -2186,6 +2216,14 @@ void cGame::InitGameState(eGameState state)
+@@ -2211,6 +2241,14 @@ void cGame::InitGameState(eGameState state)
  
      case GS_GAMEPLAY:
      {

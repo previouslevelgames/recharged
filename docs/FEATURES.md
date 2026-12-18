@@ -155,7 +155,7 @@ play.
 
 ## Optional tweaks
 
-Off by default, except Defence priority and Match point; with all
+Off by default, except Match point; with all
 of them off the game plays as on the Wii. Eight fixes of the original game are always
 on: a goal net no longer stays dented after a
 goal ([#19](https://github.com/previouslevelgames/recharged/issues/19)),
@@ -234,21 +234,6 @@ still unfinished, only `super_team = true` in `recharged.ini`:
   once it lets go), the fielders and a goalie put back from the next
   kickoff, and they are kept for the next training. Leaving the match goes back to the lessons.
   Every other match is unchanged.
-- **Defence priority**: when players of both teams reach a loose
-  ball in the same instant, the one the Wii game updates first takes it. It
-  shuffles that order at every kickoff in a way that puts the home team
-  first slightly more often (52 % of the time on average, up to 55 %).
-  One-timers, first-time shots and passes off a loose ball (a rebound off
-  the goalie or the post) and pass receptions are settled after the physics
-  step instead, always home team first. With this option the defending
-  team goes first, the one whose goal is on the ball's side of the field,
-  again every simulation step and for those contests too (at kickoff, with
-  the ball on the center line, the order is only shuffled). Based on
-  Feder's Gecko code for the Wii. On by default, as it is
-  recommended to every player; online matches always play with it, except a
-  Recharged set, which plays with it when its rules have it. A tournament
-  set without it, where the home team wins those contests, has the player
-  away draft first.
 - **Mirror match**: both teams can pick the same captain in Domination. The
   away team wears an away kit, in the menus as on the field: the game's own,
   or for Mario, Luigi, Wario and Waluigi, who have none, one made from their

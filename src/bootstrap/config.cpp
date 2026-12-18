@@ -586,16 +586,18 @@ Values Parse(const std::string& contents, std::string* updated = nullptr, Values
                 // HUD's tweak key, now hotkeys.show_hud, the switch for the
                 // update check, which always runs since updates are enforced,
                 // the challenge sound's, which always plays, the texture
-                // packs' preload's, which always runs, and the launcher's
-                // Start training's captains, stadium and side (training
-                // starts from Strikers 101's TRAINING).
+                // packs' preload's, which always runs, the launcher's Start
+                // training's captains, stadium and side (training starts
+                // from Strikers 101's TRAINING), and Defence priority, which
+                // no match has any more (#256).
                 drop = updated && ((OwnedSection(section) && !kept.count(full_key))
                     || full_key == "display.show_fps" || full_key == "controls.deadzone"
                     || full_key == "controls.speaker_format" || full_key == "gameplay.no_hud"
                     || full_key == "launcher.check_updates" || full_key == "online.challenge_sound"
                     || full_key == "mods.preload_textures"
                     || full_key == "gameplay.training_captain" || full_key == "gameplay.training_stadium"
-                    || full_key == "gameplay.training_away_captain" || full_key == "gameplay.training_side");
+                    || full_key == "gameplay.training_away_captain" || full_key == "gameplay.training_side"
+                    || full_key == "gameplay.fair_ball_contests");
                 if (const auto it = replacements.find(full_key); it != replacements.end())
                 {
                     if (it->second != value)

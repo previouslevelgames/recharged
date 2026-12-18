@@ -272,9 +272,8 @@ panel_hint = true
 
 [gameplay]
 # Optional tweaks that change the original game. All off plays it unchanged;
-# --no-tweaks turns them off for one run. Off unless set, except
-# fair_ball_contests and match_point, recommended to every player and on
-# unless set to false.
+# --no-tweaks turns them off for one run. Off unless set, except match_point,
+# recommended to every player and on unless set to false.
 # skip_intro: start at the main menu (no notices, logo, intro or title screen).
 # fast_menus: skip menu transitions, also in the pause menu and on the
 # screens after a match (matches, movies and credits unchanged).
@@ -302,12 +301,6 @@ panel_hint = true
 # super_team: the captain and sidekicks of super_team_side (away, home or both)
 # become the robots of the Super Team from Super Mario Strikers, fitted to each
 # character. Needs [game] gamecube_disc. Bowser, Petey and Boo keep their look.
-# fair_ball_contests: Defence priority. When players of both teams
-# reach a loose ball at once, the defending team (whose goal is on the ball's
-# side of the field) takes it (on the Wii the player order slightly favours
-# the home team, and one-timers, first-time shots off rebounds and pass
-# receptions always favour it). On by default; online matches always play
-# with it.
 # secure_stadiums: the game's Secure Stadium cheat in every offline match (no
 # lightning, wind, debris, solar flares, lava, Storm Ship tilt, Thwomps or
 # sand patches); the electric fences stay. Striker Challenges keep their
@@ -353,7 +346,6 @@ blue_peach = false
 robot_goalies = false
 super_team = false
 super_team_side = away
-fair_ball_contests = true
 secure_stadiums = false
 match_point = true
 override_retail_menus = true

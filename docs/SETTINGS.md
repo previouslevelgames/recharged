@@ -802,8 +802,8 @@ level is only for the CPU).
    and once they accept, the next set goes on into RANKED. The rematch is the
    other player's turn: whoever drafted second in the set picks the stadium
    on the card (or in the launcher's dialog) with their **Rematch** or
-   **Accept**, and drafts first; the side changes with the first pick (at
-   home with defence priority, away without it). A new challenge is its
+   **Accept**, and drafts first; the side changes with the first pick (whoever
+   drafts first plays away). A new challenge is its
    challenger's turn (they set up the stadium). A forfeited set has a rematch
    too. A set that stopped
    (a message in the game, or the games didn't meet) offers **Play it again**,

@@ -177,12 +177,7 @@ void Rules()
     rules.stadium_cheat = rules.player_cheat = rules.powerup_cheat = "none";
     CHECK(StadiumCheatChoices().size() == 6 && PlayerCheatChoices().size() == 5 && PowerupCheatChoices().size() == 12
           && StadiumChoices().size() == 17 && std::string(StadiumChoices()[11].label) == "The Palace"
-          && RuleTweakChoices().size() == 5);
-    // Fair ball contests: a rule like the others, the module's tweak bit.
-    rules.tweaks = {"fair_ball_contests"};
-    const auto fair = ModuleRules(rules, opponent);
-    CHECK(fair && fair->tweaks == mscharged::GameTweakBit(mscharged::GameTweak::FairBallContests));
-    CHECK(DescribeRules(rules).find("Defence priority") != std::string::npos);
+          && RuleTweakChoices().size() == 4);
     rules.tweaks = {"fast_terrain", "no_mega_strikes", "thunder_island_walls"};
     rules.limit = "time";
     rules.time = 150;
@@ -1642,8 +1637,10 @@ void Turns()
     CHECK(module && module->first_pick == -1);
 #ifndef _WIN32
     if (!HttpUnavailable().empty()) return;
+    // Its rules still name Defence priority (issue #256): played without it.
     const std::string rematch = R"({"id":13,"state":"challenged","side":"challenger","opponent":{"id":8,)"
-                                R"("name":"Bowser"},"rule_set":"Competitive","rules":{"tweaks":[],"skill":"rookie",)"
+                                R"("name":"Bowser"},"rule_set":"Competitive",)"
+                                R"("rules":{"tweaks":["fair_ball_contests","fast_terrain"],"skill":"rookie",)"
                                 R"("limit":"time","time":180,"goals":5,"games":3,"stadium":"the_palace"},)"
                                 R"("rules_hash":"h","stage":"invited","rematch_of":12,"first_pick":"you"})";
     const std::vector<Exchange> exchanges{
@@ -1657,6 +1654,8 @@ void Turns()
         ProfileService api(server.Url());
         const auto asked = api.Rematch(12, "the_palace");
         CHECK(asked.first_pick == "you" && asked.rematch_of == 12 && asked.rules.stadium == "the_palace");
+        CHECK(asked.rules.tweaks == std::vector<std::string>{"fast_terrain"}
+              && ModuleRules(asked.rules, ProfilePlayer{}));
         CHECK(FirstPickOf(asked) == 1);
         api.Accept(14, "random");
         // Not the player's turn: the ended set's stadium stays.
