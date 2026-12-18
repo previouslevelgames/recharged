@@ -873,6 +873,8 @@
     "search_not_started": "The search for an opponent didn't start: {{error}}",
     "set_gone": "The set is no longer open.",
     "off_to_ranked": "Off to RANKED",
+    "ranked_rules_changed": "The RANKED rules are now {{rules}}: search again to play by them",
+    "ranked_rules_changed_retail": "The RANKED rules changed: search again to play by them",
     "ranked_not_accepted": "Your opponent didn't accept in time: the search goes on",
     "ranked_waits": "RANKED waits: go back to the main menu or the online menu, and the game takes you there",
     "ranked_match_started": "RANKED is called off: you started another match",

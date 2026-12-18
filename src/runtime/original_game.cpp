@@ -2233,6 +2233,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto configureRankedRules=reinterpret_cast<ChargedConfigureRankedRulesFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_rules"));
         std::optional<mscharged::platform::CompetitiveHost::RankedRules> rankedOfficial;
+        unsigned rankedRulesLeft=0; // ChargedWfcSnapshot::ranked_rules_left seen
+        bool rankedRulesLeftKnown=false;
         // And the player's mariostrikers.gg ELO, by which RANKED drafts sort
         // the players (tweak patch 0105).
         auto configureRankedElo=reinterpret_cast<ChargedConfigureRankedEloFunction>(
@@ -2464,6 +2466,16 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(onlineMatchSnapshot(&online,sizeof online)) competitive->ObserveOnline(online);
             }
 #endif
+            // A RANKED search the game left for the new official rules
+            // (tweak patch 0141): the player searches again by them.
+            if(wfc.ranked_rules_left!=rankedRulesLeft) {
+                if(rankedRulesLeftKnown)
+                    hostOverlay->ShowMessage(rankedOfficial
+                        ? texts::T("menus.messages.ranked_rules_changed",{{"rules",rankedOfficial->name}})
+                        : std::string(texts::T("menus.messages.ranked_rules_changed_retail")),now);
+                rankedRulesLeft=wfc.ranked_rules_left;
+            }
+            rankedRulesLeftKnown=true;
             std::optional<ChargedCompetitiveRules> rules;
             if(competitive->Observe(wfc,known ? &game : nullptr,rules))
                 configureCompetitive(rules ? &*rules : nullptr,sizeof(ChargedCompetitiveRules));

@@ -239,8 +239,11 @@ rule set's name with a tick, and its help says what the rules are; Match
 Setup's rules list tags it *Official for RANKED*. A RANKED search keeps the
 rules it started with, and the server pairs it only with players who search
 by the same ones, so a game that has not seen new official rules yet never
-meets a game by other rules. Without official rules, RANKED plays by the
-game's own. An older Recharged, which says no rules in its search, never meets
+meets a game by other rules. When the official rules change while you still
+search (a Ranked Rush with rules of its own begins or ends), the game leaves
+the search as its **BACK** would and tells you the new rules: search again to
+play by them. Once an opponent is found, the match keeps the rules it was
+found by. Without official rules, RANKED plays by the game's own. An older Recharged, which says no rules in its search, never meets
 this one in RANKED, whatever rules either plays by.
 
 Who drafts first and who plays at home in a RANKED match outside a set go by

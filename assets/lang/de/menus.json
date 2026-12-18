@@ -873,6 +873,8 @@
     "search_not_started": "Die Gegnersuche hat nicht begonnen: {{error}}",
     "set_gone": "Das Set ist nicht mehr offen.",
     "off_to_ranked": "Auf zum PUNKTSPIEL",
+    "ranked_rules_changed": "Die PUNKTSPIEL-Regeln sind jetzt {{rules}}: Suche erneut, um nach ihnen zu spielen",
+    "ranked_rules_changed_retail": "Die PUNKTSPIEL-Regeln haben sich geändert: Suche erneut, um nach ihnen zu spielen",
     "ranked_not_accepted": "Dein Gegner hat nicht rechtzeitig angenommen: Die Suche geht weiter",
     "ranked_waits": "PUNKTSPIEL wartet: Geh zurück ins Hauptmenü oder ins Online-Menü, und das Spiel bringt dich hin",
     "ranked_match_started": "PUNKTSPIEL abgesagt: Du hast ein anderes Spiel gestartet",
