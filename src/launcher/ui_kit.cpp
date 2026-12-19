@@ -1265,11 +1265,34 @@ float NavReach() { return Dp(13); }
 // The width a sidebar button's state takes at its right end.
 float NavStatus() { return Dp(11); }
 
+// Two waves going out to both sides from behind an icon `size` big and fading,
+// then a pause, over and over; `strength` (0..1) fades them all. They begin
+// where the Live icon's own outer waves are.
+void DrawWaves(ImDrawList* draw, ImVec2 center, float size, float strength)
+{
+    constexpr double kEvery = 2.2, kApart = 0.35, kLong = 1.1; // seconds
+    const double now = std::fmod(ImGui::GetTime(), kEvery);
+    for (const double start : {0.0, kApart})
+    {
+        const float part = float((now - start) / kLong);
+        if (part <= 0.0f || part >= 1.0f) continue;
+        const float gone = 1.0f - (1.0f - part) * (1.0f - part); // slower towards the end
+        const float radius = size * (0.45f + 0.55f * gone);
+        const ImU32 color = Col(color::text, strength * (1.0f - part * part));
+        for (const float side : {0.0f, IM_PI})
+        {
+            draw->PathArcTo(center, radius, side - IM_PI * 0.28f, side + IM_PI * 0.28f, 16);
+            draw->PathStroke(color, 0, std::max(1.5f, size * 0.11f));
+        }
+    }
+}
+
 // A sidebar button: an accent box that leaves the window's left edge and
 // reaches out under the pointer. Its icon and name. `status`, when given, is
-// the colour of its right end, a strip of its own.
+// the colour of its right end, a strip of its own. `waves`: how strongly its
+// icon sends out waves.
 void DrawNavButton(ImDrawList* draw, ImVec2 pos, ImVec2 size, const char* label, Icon icon, const Press& press,
-                   bool enabled, float label_room, float* label_end, const ImVec4* status = nullptr)
+                   bool enabled, float label_room, float* label_end, const ImVec4* status = nullptr, float waves = 0.0f)
 {
     const float right = pos.x + size.x + press.reach, lean = size.y * 0.3f;
     // From `from` (the window's edge: upright there) to `to`, at the top.
@@ -1293,6 +1316,7 @@ void DrawNavButton(ImDrawList* draw, ImVec2 pos, ImVec2 size, const char* label,
     const Edge edge = enabled ? kOnAccent : kShadowed;
     const float middle = pos.y + size.y * 0.5f, left = pos.x + Dp(56);
     // (The play sign is a filled one: a little smaller beside the drawn ones.)
+    if (waves > 0.0f) DrawWaves(draw, {pos.x + Dp(34), middle}, Dp(17), waves);
     DrawIconEdged(draw, icon, {pos.x + Dp(34), middle}, icon == Icon::Play ? Dp(15) : Dp(17), ink, edge);
     const Caps caps = FitCaps(label, g_fonts.caps, ButtonTracking(), label_room - left);
     DrawFitted(draw, caps, {left, std::floor(middle - caps.size * 0.49f)}, ink, edge);
@@ -1300,13 +1324,14 @@ void DrawNavButton(ImDrawList* draw, ImVec2 pos, ImVec2 size, const char* label,
 }
 } // namespace
 
-bool NavItem(const char* label, Icon icon, float width, float height)
+bool NavItem(const char* label, Icon icon, float width, float height, bool pulse)
 {
     ImGui::PushID(label);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const Press press = ButtonArea("##nav", {width, height}, true, NavReach());
     DrawNavButton(ImGui::GetWindowDrawList(), pos, {width, height}, label, icon, press, true,
-                  pos.x + width - height * 0.3f - Dp(6), nullptr);
+                  pos.x + width - height * 0.3f - Dp(6), nullptr, nullptr,
+                  Animate(ImGui::GetID("##pulse"), pulse, 4.0f));
     ImGui::PopID();
     return press.pressed;
 }

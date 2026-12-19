@@ -4259,7 +4259,10 @@ private:
             }
             else
             {
-                if (NavItem(PageName(i), page_icons[i], button_w, button)) page_ = i;
+                // Live: its icon pulses while there are games to watch, until
+                // its page is open.
+                const bool pulse = i == PageLive && page_ != PageLive && live_state_.Playing();
+                if (NavItem(PageName(i), page_icons[i], button_w, button, pulse)) page_ = i;
                 nav_rows_[i] = LastNavTarget();
             }
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y + row - button);
@@ -10727,19 +10730,20 @@ private:
 
     // ---------------------------------------------------------- live games
     // The RANKED matches and tournament sets anyone may watch now, from the
-    // WFC server (launcher/live_games.h), asked while the page shows. A line
-    // asks "Tune in?", then plays the game's Watch link like the WFC
-    // dashboard's Watch: the game opens as a spectator. Development captures
-    // stay offline: RECHARGED_CAPTURE_LIVE=<file> shows the list in the file
-    // (an answer of the server), RECHARGED_CAPTURE_LIVE_PROMPT=1 with the
-    // prompt about its first game.
+    // WFC server (launcher/live_games.h), asked often while the page shows and
+    // once a minute on the others: its icon in the sidebar pulses while there
+    // are any. A line asks "Tune in?", then plays the game's Watch link like
+    // the WFC dashboard's Watch: the game opens as a spectator. Development
+    // captures stay offline: RECHARGED_CAPTURE_LIVE=<file> shows the list in
+    // the file (an answer of the server), RECHARGED_CAPTURE_LIVE_PROMPT=1 with
+    // the prompt about its first game.
     void UpdateLiveGames()
     {
         const bool shown = page_ == PageLive;
         if (capture_)
         {
             const char* file = std::getenv("RECHARGED_CAPTURE_LIVE");
-            if (shown && !live_captured_ && file && *file)
+            if (!live_captured_ && file && *file)
             {
                 live_captured_ = true;
                 std::ifstream in(PathFromUtf8(file), std::ios::binary);
@@ -10747,7 +10751,7 @@ private:
                 live_state_.asked = true;
                 live_state_.list = ParseLiveList(body);
                 const char* prompt = std::getenv("RECHARGED_CAPTURE_LIVE_PROMPT");
-                if (prompt && *prompt && live_state_.list && !live_state_.list->games.empty())
+                if (shown && prompt && *prompt && live_state_.list && !live_state_.list->games.empty())
                 {
                     tune_in_ = live_state_.list->games.front();
                     tune_in_prompt_ = true;
@@ -10761,7 +10765,7 @@ private:
             live_games_.reset();
             live_state_ = {};
         }
-        if (!live_games_ && shown && !server.empty())
+        if (!live_games_ && !server.empty())
         {
             live_server_ = server;
             live_games_ = std::make_unique<LiveGames>(server, [](const std::string& line) {
@@ -10769,7 +10773,10 @@ private:
             });
         }
         if (!live_games_) return;
-        live_games_->SetShown(shown && !(SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED));
+        using Pace = LiveGames::Pace;
+        live_games_->SetPace(SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED ? Pace::Paused
+                             : shown                                          ? Pace::Fast
+                                                                              : Pace::Slow);
         live_state_ = live_games_->Snapshot();
     }
 
@@ -13367,7 +13374,7 @@ private:
     // The WFC server's count of players online (top bar of the Play page).
     std::unique_ptr<PlayersOnline> players_online_;
     std::optional<PlayersOnline::Count> online_count_;
-    // The games anyone may watch live (the Live page), asked while it shows.
+    // The games anyone may watch live (the Live page and its icon).
     std::unique_ptr<LiveGames> live_games_;
     std::string live_server_; // the server live_games_ asks
     LiveGames::State live_state_;

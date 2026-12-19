@@ -158,8 +158,9 @@ struct NavTarget
 NavTarget LastNavTarget();
 
 // A page's button in the sidebar, from the window's left edge (`width`
-// without its shadow), `height` tall.
-bool NavItem(const char* label, Icon icon, float width, float height);
+// without its shadow), `height` tall. `pulse`: its icon sends out waves
+// (something goes on there).
+bool NavItem(const char* label, Icon icon, float width, float height, bool pulse = false);
 struct NavPage
 {
     const char* label;

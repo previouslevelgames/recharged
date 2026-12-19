@@ -100,10 +100,11 @@ The launcher's **Live** page lists the RANKED matches and tournament sets being
 played on the online server: both players with their flags, their captains and
 sidekicks, the score of the game being played and the games each has won, the
 tournament and its round, and how many watch. Pick one, then **Watch**: it plays
-as a match watched live (above). Friends' matches are not listed. The server
-may limit how many watch a game: when its seats are taken, its line says
-*Full*; try again when someone leaves. The page needs an online server of
-version 1.3.22 or later.
+as a match watched live (above). Friends' matches are not listed. While there
+is something to watch, the page's icon in the sidebar pulses until you open the
+page. The server may limit how many watch a game: when its seats are taken, its
+line says *Full*; try again when someone leaves. The page needs an online server
+of version 1.3.22 or later.
 
 ### Watching a whole set, or streaming it
 
