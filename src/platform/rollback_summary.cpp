@@ -53,10 +53,15 @@ void WriteSummary()
                      static_cast<unsigned long long>(s.net.delayShorter));
         std::fprintf(file, "replayed steps not saved (no rollback could go back to them) %llu\n",
                      static_cast<unsigned long long>(s.stats.savesSkipped));
-        std::fprintf(file, "time sync: ahead of the others by %.2f steps now, %.2f on average, %.2f at most; "
-                           "slowed by %.2f s in all\n",
+        std::fprintf(file, "time sync: ahead of the others by %.2f steps now, %.2f on average (or behind), %.2f at "
+                           "most; slowed by %.2f s in all, hurried by %.2f s\n",
                      s.net.lead, s.net.leadSamples ? s.net.leadSum / static_cast<double>(s.net.leadSamples) : 0.0, s.net.maxLead,
-                     s.net.slowedSeconds);
+                     s.net.slowedSeconds, s.net.hurriedSeconds);
+        std::fprintf(file, "time waited for inputs: %.2f s as the original router, %.2f s with the prediction window "
+                           "full; %llu waits of %.0f ms or more, %llu of %.0f ms or more, %.0f ms at most\n",
+                     s.net.waits.lockstepNs / 1e9, s.net.waits.windowNs / 1e9,
+                     static_cast<unsigned long long>(s.net.waits.seen), kSeenWaitNs / 1e6,
+                     static_cast<unsigned long long>(s.net.waits.longOnes), kLongWaitNs / 1e6, s.net.waits.longestNs / 1e6);
     }
     else
         std::fprintf(file, "rollback test: up to %d steps back every %d steps\n", s.options.maxDepth, s.options.interval);

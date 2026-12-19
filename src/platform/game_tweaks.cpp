@@ -9,12 +9,7 @@
 #endif
 #include "mscharged_tweaks.h"
 #include "NL/nlLocalization.h"
-#include "NL/nlTask.h"
-#include "platform/ai.h"
-#include "platform/alarms.h"
 #include "platform/game_tweak_state.h"
-#include "platform/interrupt_controller.h"
-#include "platform/interrupts.h"
 #include "platform/tweak_frame_state.h"
 
 #include <atomic>

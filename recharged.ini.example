@@ -101,8 +101,8 @@ master_volume = 100
 # Sound levels (0-100) of each kind of the game's sounds: music, sound
 # effects, character voices, the crowd, menu and on-screen display sounds,
 # cutscenes (captain introductions, goal celebrations, Mega Strikes) and
-# movies. The music, sound effect and voice settings in the game's own Options
-# menu still apply on top.
+# movies. They replace the game's own music, sound effect and voice settings; a
+# save that has those turned down hands them over to the levels here.
 music_volume = 100
 effects_volume = 100
 voice_volume = 100
@@ -117,7 +117,9 @@ mute = false
 # that DolphinBar slot), remote-<Bluetooth address> (a Wii Remote paired over
 # Bluetooth, e.g. remote-9ce635c69076; the game lists connected ones),
 # gamepad1-gamepad4 (the n-th connected Xbox, PlayStation or other standard
-# gamepad, played as Wii Remote + Nunchuk) or off. Players fill in order and
+# gamepad, played as Wii Remote + Nunchuk), gamecube1-gamecube4 (the
+# controller in that port of a GameCube adapter in Wii U mode, which plays only
+# when it is listed here) or off. Players fill in order and
 # each device plays once. Controllers missing when the game starts join when
 # they connect; the connected ones close up from player 1. A Wii Remote or
 # gamepad that is not listed takes the next free player when it connects; while
@@ -126,8 +128,9 @@ player1 = keyboard
 player2 = off
 player3 = off
 player4 = off
-# When player 1 is a Wii Remote or gamepad and plays alone, the mouse also
-# points for it (left click A, right click B); the controller keeps working.
+# When player 1 is a Wii Remote or gamepad, the mouse also points for player 1
+# (left click A, right click B); the controller keeps working. While keyboard &
+# mouse play as another player, only where they do not use it themselves.
 mouse_pointer = true
 # Windows, continuous scanning: connect a Wii Remote over Bluetooth when you
 # press 1+2 on it, while the game's Bluetooth page is open and during a game
@@ -137,6 +140,9 @@ bluetooth_search = true
 # Rumble on Wii Remotes and gamepads; how strongly gamepads rumble (0-100).
 rumble = true
 rumble_strength = 100
+# How fast a gamepad's stick moves the pointer (25-300 %); at 100, the default,
+# across the picture in 0.8 seconds. The default on the Switch is 200.
+# pointer_speed = 100
 # Where the sensor bar or DolphinBar sits: bottom or top of the screen.
 sensor_bar = bottom
 # The Wii's sensor bar sensitivity (1-5) and Wii Remote speaker volume
@@ -150,6 +156,10 @@ gamepad1_profile = Default
 gamepad2_profile = Default
 gamepad3_profile = Default
 gamepad4_profile = Default
+gamecube1_profile = Default
+gamecube2_profile = Default
+gamecube3_profile = Default
+gamecube4_profile = Default
 
 [keyboard]
 # Keys of the keyboard & mouse Wii Remote: one or two SDL key names per
@@ -191,7 +201,7 @@ shake_nunchuk = Q
 # resolution; fullscreen: fullscreen or a window (Alt+Return; Option+Return on
 # a Mac). These four last for the run. panel: opens or closes the game's
 # overlay over the game, as the Wii Remote's HOME does; game_options: the same
-# overlay on its Game options tab.
+# overlay on OPTIONS > GAMEPLAY.
 # show_hud = false: matches start with them hidden, for clean recordings; the
 # Mega Strike meter and its defence stay.
 # panel_hint: once the game's menus show, the top-left corner shows panel's
@@ -262,9 +272,8 @@ panel_hint = true
 
 [gameplay]
 # Optional tweaks that change the original game. All off plays it unchanged;
-# --no-tweaks turns them off for one run. Off unless set, except
-# fair_ball_contests and match_point, recommended to every player and on
-# unless set to false.
+# --no-tweaks turns them off for one run. Off unless set, except match_point,
+# recommended to every player and on unless set to false.
 # skip_intro: start at the main menu (no notices, logo, intro or title screen).
 # fast_menus: skip menu transitions, also in the pause menu and on the
 # screens after a match (matches, movies and credits unchanged).
@@ -292,12 +301,6 @@ panel_hint = true
 # super_team: the captain and sidekicks of super_team_side (away, home or both)
 # become the robots of the Super Team from Super Mario Strikers, fitted to each
 # character. Needs [game] gamecube_disc. Bowser, Petey and Boo keep their look.
-# fair_ball_contests: Defence priority. When players of both teams
-# reach a loose ball at once, the defending team (whose goal is on the ball's
-# side of the field) takes it (on the Wii the player order slightly favours
-# the home team, and one-timers, first-time shots off rebounds and pass
-# receptions always favour it). On by default; online matches always play
-# with it.
 # secure_stadiums: the game's Secure Stadium cheat in every offline match (no
 # lightning, wind, debris, solar flares, lava, Storm Ship tilt, Thwomps or
 # sand patches); the electric fences stay. Striker Challenges keep their
@@ -343,7 +346,6 @@ blue_peach = false
 robot_goalies = false
 super_team = false
 super_team_side = away
-fair_ball_contests = true
 secure_stadiums = false
 match_point = true
 override_retail_menus = true
@@ -396,7 +398,7 @@ language = auto
 # Launcher interface size: auto, or a percentage from 75 to 200.
 ui_scale = auto
 # Open the launcher again when you close a game started from it.
-reopen_after_game = false
+reopen_after_game = true
 # Which builds to update to: release (official releases), test (also test
 # builds of open pull requests) or auto (releases, or test builds for a test build).
 update_channel = auto

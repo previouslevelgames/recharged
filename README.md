@@ -78,7 +78,7 @@ Recharged up to date.
 
 Online play now happens inside the game. Press **F1** (or HOME on a Wii Remote)
 for the Recharged Game Menu: friends, RANKED, tournaments and the game's options,
-over whatever you are playing.
+from any of its menus; during a match, the settings.
 
 <table>
 <tr>
@@ -93,6 +93,8 @@ over whatever you are playing.
 - **Friends and private matches.** Send a friend request, challenge a friend,
   and both games go straight to the captain draft. Rematches take turns at
   picking the stadium and drafting first.
+- **2v2 and co-op.** Form a party with a friend, online or at the same computer,
+  and play another party or the CPU.
 - **Tournaments.** Join from the game, follow the bracket, play your sets from
   the trophy room and lift the trophy at the end.
 - **Replays.** Every match, offline and online, is kept with its stats. Live
@@ -135,9 +137,9 @@ The [feature list](docs/FEATURES.md) has the rest, and the
 ## Questions
 
 **Does Recharged change the game?** Rules, physics, timing and presentation
-come from the original code. Recharged adds optional tweaks; two of them,
-Defence priority and Match point, are on by default, and with all of them off
-the game plays as on the Wii. The five bug fixes are always on.
+come from the original code. Recharged adds optional tweaks; only Match point
+is on by default, and with all of them off the game plays as on the Wii. The
+five bug fixes are always on.
 
 **Something does not work.** See [troubleshooting](docs/TROUBLESHOOTING.md),
 and [CONTRIBUTING](CONTRIBUTING.md) for how to report it.
@@ -157,7 +159,7 @@ executable. [How we use AI](docs/AI.md), and where we stand.
 | [Steam Deck guide](docs/STEAM_DECK.md) | [Building from source](docs/BUILDING.md) |
 | [Nintendo Switch guide](docs/SWITCH.md) (homebrew) | [Dependencies](extern/README.md) |
 | [Features and controls](docs/FEATURES.md) | [Licenses](LICENSES/README.md) |
-| [Competitive play](docs/COMPETITIVE.md): RANKED, friends, tournaments | [AI assistance](docs/AI.md) |
+| [Competitive play](docs/COMPETITIVE.md): RANKED, friends, 2v2, tournaments | [AI assistance](docs/AI.md) |
 | [Replays](docs/REPLAYS.md): watch your matches again, their stats | [Contributing](CONTRIBUTING.md): reports, ideas, pull requests |
 | [Settings](docs/SETTINGS.md): Wii Remotes, saves, updates, options | |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | |

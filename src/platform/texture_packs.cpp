@@ -136,6 +136,22 @@ bool IsReplacementImageName(std::string_view filename)
     return true;
 }
 
+bool IsMipmappedTexture(std::string_view path)
+{
+    // npos + 1 is 0: a path without a folder.
+    const std::string_view name = path.substr(path.rfind('/') + 1);
+    const auto size = name.find('_');
+    const auto mark = size == name.npos ? size : name.find('_', size + 1);
+    return mark != name.npos && name.substr(mark, 3) == "_m_";
+}
+
+std::uint64_t TexturePreloadBudget(int ram_mb)
+{
+    constexpr std::uint64_t kMost = 2048, kUnknown = 512;
+    const std::uint64_t quarter = ram_mb > 0 ? std::uint64_t(ram_mb) / 4 : kUnknown;
+    return std::min(quarter, kMost) << 20;
+}
+
 std::optional<ReplacementName> ParseReplacementName(std::string_view filename)
 {
     // As Aurora's parse_replacement_filename: tex1_<w>x<h>[_m]_<hash>[_<palette

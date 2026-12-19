@@ -5,15 +5,60 @@
 #endif
 #include "platform/presence_snapshot.h"
 
+#include "Game/FE/feDPD.h"
 #include "Game/FE/feManager.h"
+#include "Game/FE/tlComponentInstance.h"
+#include "Game/FE/tlSlide.h"
 #include "Game/Game.h"
 #include "Game/GameInfo.h"
 #include "Game/GameSceneManager.h"
+#include "Game/NetworkDebug.h"
+#include "Game/NetworkPeer.h"
+#include "Game/NetworkSession.h"
+#include "Game/OverlayManager.h"
+#include "Game/SH/SHChooseSides.h"
+#include "Game/SH/SHOnlineMatchmakingDraft.h"
 #include "Game/Sys/clock.h"
 #include "Game/Team.h"
 #include "NL/nlTask.h"
 
+#include <algorithm>
+#include <cstring>
+
 extern "C" bool mscharged_competitive_set_game(void); // competitive_match.cpp
+
+namespace
+{
+// The Choose Sides screen on top of `scenes`' stack, or null.
+const SHChooseSides2* ChooseSidesOn(const BaseGameSceneManager* scenes)
+{
+    if (!scenes) return nullptr;
+    const unsigned long depth = scenes->mCurrentStackDepth;
+    if (depth == 0 || depth > BaseGameSceneManager::MAX_SCENE_DEPTH) return nullptr;
+    switch (scenes->m_sceneStack[depth - 1]) {
+    case SCENE_CHOOSE_SIDES_DOMINATION:
+    case SCENE_CHOOSE_SIDES_STRIKER_CUP:
+    case SCENE_CHOOSE_SIDES_TOURNAMENT:
+    case SCENE_PAUSE_CHOOSE_SIDES:
+        return static_cast<const SHChooseSides2*>(scenes->mBaseSceneHandlerStack[depth - 1]);
+    default: return nullptr;
+    }
+}
+
+// The side the player on this computer's controller `pad` plays. A match
+// against another machine numbers the players by machine (GetNetworkPlayerId).
+int PadSide(const GameInfoManager* info, int pad)
+{
+    if (!g_pNetworkSessionBase || g_pNetworkSessionBase->GetSessionMode() == NET_MODE_LOCAL)
+        return info->GetPlayingSide((unsigned short)pad);
+    const int machine = g_pNetworkSessionBase->GetLocalMachineId();
+    if (machine < 0 || machine > 3) return -1;
+    for (int player = 0; player < 2; ++player)
+        if (gOnlineLocalControllerIndices[player] == pad)
+            return info->GetPlayingSide((unsigned short)GetNetworkPlayerId((s8)player, (s8)machine));
+    return -1;
+}
+}
 
 extern "C" __attribute__((visibility("default"))) bool charged_presence_snapshot(ChargedPresenceSnapshot* snapshot,
                                                                                  unsigned size)
@@ -25,6 +70,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_presence_snapshot
     s.game_state = GS_NONE;
     s.teams[0] = s.teams[1] = TEAM_INVALID;
     s.stadium = STAD_INVALID;
+    for (int& side : s.pad_sides) side = -1;
 
     if (const GameSceneManager* scenes = nlSingleton<GameSceneManager>::Instance())
     {
@@ -46,6 +92,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_presence_snapshot
                 s.stadium = game->mStadiumIndex;
                 for (const short side : game->mPadSides)
                     if (side == 0 || side == 1) s.human_sides |= 1 << side;
+                for (int pad = 0; pad < 4; ++pad) s.pad_sides[pad] = PadSide(info, pad);
             }
         }
         s.online = info->mIsOnlineMode;
@@ -54,6 +101,17 @@ extern "C" __attribute__((visibility("default"))) bool charged_presence_snapshot
         s.ranked = info->mIsOnlineMode && info->mOnlineRankedMatch && !mscharged_competitive_set_game();
         s.strikers101 = info->mIsInStrikers101Mode != 0;
     }
+
+    const SHChooseSides2* choosing = ChooseSidesOn(g_pOverlayManager);
+    if (!choosing && !g_pGame) choosing = ChooseSidesOn(nlSingleton<GameSceneManager>::Instance());
+    if (choosing) {
+        s.choosing_sides = 1;
+        std::copy(choosing->mPlayingSides, choosing->mPlayingSides + 4, s.pad_sides);
+    }
+    for (int pad = 0; pad < 4; ++pad)
+        if (TLComponentInstance* hand = GetPointerInstance(pad))
+            if (const TLSlide* slide = hand->GetActiveSlide(); slide && std::strcmp(slide->m_szName, "waiting") == 0)
+                s.hands_waiting |= 1u << pad;
 
     if (const nlTaskManager* tasks = nlTaskManager::m_pInstance) s.task_state = tasks->mCurrentState;
 

@@ -47,6 +47,7 @@ int main()
         settings.players = {"remote2", "keyboard", "remote1", "off"};
         settings.rumble = false;
         settings.rumble_strength = 40;
+        settings.pointer_speed = 175;
         settings.ir_sensitivity = 5;
         settings.speaker_volume = 0;
         settings.backend = "d3d12";
@@ -58,6 +59,7 @@ int main()
             && reloaded.settings.sound_volumes == settings.sound_volumes
             && reloaded.settings.players == settings.players
             && !reloaded.settings.rumble && reloaded.settings.rumble_strength == 40
+            && reloaded.settings.pointer_speed == 175
             && reloaded.settings.ir_sensitivity == 5 && reloaded.settings.speaker_volume == 0
             && reloaded.settings.backend == "d3d12", "Settings round trip");
         Require(reloaded.contents.find("; keep my comment\r\n") != std::string::npos
@@ -91,6 +93,20 @@ int main()
         Require(Settings{}.sound_volumes == DefaultSoundVolumes()
             && DescribeSoundVolumes(Settings{}.sound_volumes) == "original"
             && DescribeSoundVolumes(settings.sound_volumes).find("Music 20%") == 0, "Sound group volumes");
+        {
+            // A save's own volume bars (music, effects, voices, 0-10) become sound levels: each group at most as
+            // loud as its bar, the effects bar also the crowd's and the menus', cutscenes and movies none; once.
+            constexpr auto full = DefaultSoundVolumes();
+            static_assert(GameVolumes{}.Full() && !GameVolumes{10, 9, 10}.Full());
+            static_assert(TakeGameVolumes(full, {})[0] == 100);
+            const auto taken = TakeGameVolumes(full, {5, 8, 0});
+            Require(TakeGameVolumes(full, {}) == full && taken == SoundVolumes{35, 70, 0, 70, 70, 100, 100}
+                && TakeGameVolumes(taken, {5, 8, 0}) == taken, "The game's own volume bars taken over");
+            Require(TakeGameVolumes({20, 80, 35, 50, 70, 0, 60}, {5, 8, 10}) == SoundVolumes{20, 70, 35, 50, 70, 0, 60},
+                "Lower sound levels stay");
+            Require(TakeGameVolumes(full, {-3, 12, 1}) == SoundVolumes{0, 100, 5, 100, 100, 100, 100},
+                "Bars out of range");
+        }
         const auto missing = directory / "new.ini";
         auto fresh = LoadConfig(missing, true);
         Require(!fs::exists(missing), "Opening defaults must not create a file");
@@ -126,6 +142,39 @@ int main()
         Require(LoadConfig(path).settings.players[0] == "gamepad1", "Gamepad player loads");
         std::ofstream(path) << "[controls]\nplayer1 = gamepad1\nplayer2 = gamepad1\n";
         Reject([&] { LoadConfig(path); });
+        // So are the controllers in a GameCube adapter, by port (#243), each
+        // with its own profile; the other gamepads keep theirs.
+        std::ofstream(path) << "[controls]\nplayer1 = gamecube2\nplayer2 = gamepad2\nplayer3 = gamecube4\n"
+                               "gamepad2_profile = Pad\ngamecube2_profile = Cube\n"
+                               "[gamepad_profile1]\nname = Cube\na = x\n[gamepad_profile2]\nname = Pad\na = y\n";
+        {
+            const auto config = LoadConfig(path);
+            const auto& loaded = config.settings;
+            Require(loaded.players == std::array<std::string, 4>{"gamecube2", "gamepad2", "gamecube4", "off"},
+                    "Adapter controllers load as players");
+            const std::size_t port2 = std::size_t(mscharged::GamepadSlotOf("gamecube2"));
+            Require(port2 == 5 && loaded.PadProfileOf(port2).name == "Cube" && loaded.PadProfileOf(1).name == "Pad"
+                        && loaded.pad_profile_names[0] == "Default" && loaded.pad_profile_names[4] == "Default",
+                    "An adapter port's profile is not its own");
+            auto changed = loaded;
+            changed.players = {"gamecube1", "keyboard", "off", "off"};
+            changed.pad_profile_names[4] = "Pad";
+            auto file = config;
+            SaveConfig(file, changed);
+            const auto again = LoadConfig(path);
+            Require(again.settings.players == changed.players && again.settings.pad_profile_names == changed.pad_profile_names
+                        && again.contents.find("player1 = gamecube1\n") != std::string::npos
+                        && again.contents.find("gamecube1_profile = Pad\n") != std::string::npos
+                        && again.contents.find("gamecube2_profile = Cube\n") != std::string::npos,
+                    "Adapter controllers do not survive saving");
+        }
+        for (const char* device : {"gamecube0", "gamecube5", "gamecube", "gamepad5", "GameCube1", "gamecube1 "})
+        {
+            std::ofstream(path) << "[controls]\nplayer1 = \"" << device << "\"\n";
+            Reject([&] { LoadConfig(path); });
+        }
+        std::ofstream(path) << "[controls]\nplayer1 = gamecube3\nplayer2 = gamecube3\n";
+        Reject([&] { LoadConfig(path); });
         // Wii Remote settings: the Wii's defaults (sensitivity 3, speaker 70 %).
         Require(Settings{}.ir_sensitivity == 3 && Settings{}.speaker_volume == 70 && Settings{}.rumble_strength == 100,
                 "Wii Remote defaults");
@@ -137,6 +186,12 @@ int main()
         Reject([&] { LoadConfig(path); });
         std::ofstream(path) << "[controls]\nrumble_strength = -1\n";
         Reject([&] { LoadConfig(path); });
+        Require(Settings{}.pointer_speed == 100, "Gamepad pointer speed default");
+        for (const char* speed : {"24", "301"})
+        {
+            std::ofstream(path) << "[controls]\npointer_speed = " << speed << "\n";
+            Reject([&] { LoadConfig(path); });
+        }
         Require(Settings{}.mouse_pointer, "Mouse pointer default");
         std::ofstream(path) << "[controls]\nmouse_pointer = false\n";
         Require(!LoadConfig(path).settings.mouse_pointer, "Mouse pointer off loads");
@@ -489,7 +544,7 @@ int main()
             && defaults.monitor == 0 && !defaults.graphics_validation
             && defaults.log_level == "info" && !defaults.verbose_console && !defaults.frame_logging && !defaults.log_window
             && defaults.ui_scale == "auto" && defaults.interface_language == "auto" && defaults.update_channel == "auto"
-            && defaults.test_build == 0 && !defaults.reopen_after_game && defaults.show_welcome && defaults.gpu == "auto"
+            && defaults.test_build == 0 && defaults.reopen_after_game && defaults.show_welcome && defaults.gpu == "auto"
             && !defaults.performance_mode,
             "Host setting defaults");
         const auto host = directory / "host.ini";
@@ -508,7 +563,7 @@ int main()
         hostSettings.interface_language = "pt-BR";
         hostSettings.update_channel = "test";
         hostSettings.test_build = 72;
-        hostSettings.reopen_after_game = true;
+        hostSettings.reopen_after_game = false;
         hostSettings.show_welcome = false;
         hostSettings.gpu = "10de:1f99";
         SaveConfig(hostFile, hostSettings);
@@ -519,7 +574,7 @@ int main()
             && hostReloaded.log_level == "warning" && hostReloaded.verbose_console && hostReloaded.frame_logging
             && hostReloaded.log_window
             && hostReloaded.ui_scale == "150" && hostReloaded.interface_language == "pt-BR" && hostReloaded.update_channel == "test"
-                && hostReloaded.test_build == 72 && hostReloaded.reopen_after_game && !hostReloaded.show_welcome && hostReloaded.gpu == "10de:1f99",
+                && hostReloaded.test_build == 72 && !hostReloaded.reopen_after_game && !hostReloaded.show_welcome && hostReloaded.gpu == "10de:1f99",
             "Host settings round trip");
         const auto hostText = LoadConfig(host).contents;
         Require(hostText.find("[advanced]") != std::string::npos && hostText.find("[launcher]") != std::string::npos
@@ -707,15 +762,18 @@ int main()
         // order or switched-off packs and no texture dumps by default; each
         // round trips, and the folder is written in quotes.
         Require(defaults.texture_packs && defaults.texture_folder == "texture_packs" && defaults.texture_pack_order.empty()
-                && defaults.texture_packs_off.empty() && !defaults.dump_textures, "Texture pack defaults");
+                && defaults.texture_packs_off.empty() && !defaults.dump_textures,
+                "Texture pack defaults");
         Require(ResolveTextureFolder(defaults, directory / "recharged.ini") == directory / "texture_packs",
                 "The texture packs folder counts from the settings file");
         std::ofstream(path) << "[mods]\ntexture_packs = false\ntexture_folder = \"../packs\"\n"
-                               "texture_pack_order = R4Q.zip | HD Pack\ntexture_packs_off = Old Pack\ndump_textures = true\n";
+                               "texture_pack_order = R4Q.zip | HD Pack\ntexture_packs_off = Old Pack\n"
+                               "dump_textures = true\n";
         auto modsFile = LoadConfig(path);
         const auto& mods = modsFile.settings;
         Require(!mods.texture_packs && mods.texture_folder == "../packs" && mods.texture_pack_order == "R4Q.zip | HD Pack"
-                && mods.texture_packs_off == "Old Pack" && mods.dump_textures, "Texture pack settings read");
+                && mods.texture_packs_off == "Old Pack" && mods.dump_textures,
+                "Texture pack settings read");
         Require(ResolveTextureFolder(mods, directory / "recharged.ini") == directory / "../packs",
                 "A relative texture packs folder");
         auto modsSettings = mods;
@@ -746,6 +804,14 @@ int main()
         SaveConfig(legacyCheck, legacyCheck.settings);
         Require(legacyCheck.settings.ui_scale == "125" && legacyCheck.contents.find("check_updates") == std::string::npos
             && legacyCheck.contents.find("ui_scale = 125") != std::string::npos, "The update check's old switch is removed");
+        // Texture packs are always preloaded: the old switch is retired.
+        std::ofstream(path) << "[mods]\npreload_textures = false\ntexture_packs_off = Old Pack\n";
+        auto legacyPreload = LoadConfig(path);
+        SaveConfig(legacyPreload, legacyPreload.settings);
+        Require(legacyPreload.settings.texture_packs_off == "Old Pack"
+            && legacyPreload.contents.find("preload_textures") == std::string::npos
+            && legacyPreload.contents.find("texture_packs_off = Old Pack") != std::string::npos,
+            "The texture preload's old switch is removed");
         // The old controls.deadzone was never read; gamepad profiles have their own (#62).
         std::ofstream(path) << "[controls]\ndeadzone = 40\nrumble = false\n";
         auto legacyDeadzone = LoadConfig(path);
@@ -779,15 +845,27 @@ int main()
         // [gameplay] tweaks: only the recommended ones on by default and
         // without the section, and those turn off; each round trips on its
         // own and invalid values are rejected.
-        const unsigned recommended = GameTweakBit(GameTweak::FairBallContests) | GameTweakBit(GameTweak::MatchPoint)
-            | GameTweakBit(GameTweak::OverrideRetailMenus);
+        const unsigned recommended = GameTweakBit(GameTweak::MatchPoint) | GameTweakBit(GameTweak::OverrideRetailMenus);
         Require(defaults.GameTweakMask() == recommended, "Only recommended tweaks are on by default");
         std::ofstream(path) << "[game]\ndisc = game.rvz\n";
         Require(LoadConfig(path).settings.GameTweakMask() == recommended,
             "No [gameplay] section means the recommended tweaks");
-        std::ofstream(path) << "[game]\ndisc = game.rvz\n[gameplay]\nfair_ball_contests = false\nmatch_point = false\n"
+        std::ofstream(path) << "[game]\ndisc = game.rvz\n[gameplay]\nmatch_point = false\n"
                                 "override_retail_menus = false\n";
         Require(LoadConfig(path).settings.GameTweakMask() == 0, "A recommended tweak turns off");
+        // Defence priority, which no match has any more (issue #256): an old
+        // INI's key does nothing and goes with the next save.
+        {
+            Require(GameTweakIndex(GameTweak::FairBallContests) == kGameTweaks.size(), "Defence priority is listed");
+            std::ofstream(path) << "[game]\ndisc = game.rvz\n[gameplay]\nfair_ball_contests = true\n";
+            auto old = LoadConfig(path);
+            Require(old.settings.ModuleTweakMask() == recommended, "gameplay.fair_ball_contests did something");
+            SaveConfig(old, old.settings);
+            const auto saved = LoadConfig(path);
+            Require(saved.contents.find("fair_ball_contests") == std::string::npos
+                    && saved.contents.find("match_point = true") != std::string::npos,
+                    "gameplay.fair_ball_contests was kept");
+        }
         for (std::size_t n = 0; n < kGameTweaks.size(); ++n)
         {
             const auto tweaks = directory / ("tweaks" + std::to_string(n) + ".ini");

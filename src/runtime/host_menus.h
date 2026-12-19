@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bootstrap/sound_groups.h"
 #include "platform/menu_snapshot.h"
 #include "runtime/menu_input.h"
 #include "ui/rui_kit.h"
@@ -23,7 +24,8 @@ inline constexpr int kTournamentTrophy = 5;
 // Recharged's menus in the look of the game's (the UI kit, src/ui): one TV
 // set over the game, with a stack of pages in it.
 // - The Recharged menu (F1 or HOME anywhere): ONLINE, OPTIONS, QUIT RECHARGED;
-//   over a match in play it pauses the game. In an online match the game's
+//   in a match SETTINGS and QUIT RECHARGED, what a match can use (issue #259),
+//   and over one in play it pauses the game. In an online match the game's
 //   pause opens the match menu instead (nothing pauses).
 // - A question over everything (a challenge, a set's end): the prompt page.
 // With the development switch "Override retail menus" they also stand in for
@@ -44,6 +46,11 @@ inline constexpr int kTournamentTrophy = 5;
 //   ONLINE hub stands in for it, on QUICK PLAY after Play RANKED and on
 //   PRIVATE MATCH after a set (SetOnlineLanding); its BACK leaves for the
 //   main menu, as the game's Log Out.
+// - The game's online draft screen, a RANKED search and its draft: the
+//   game's scene runs undrawn (tweak patch 0140) and DOMINATION DRAFT stands
+//   in for it, the players' cards in the TV (in the search the player's own
+//   and the rows still to come); its BACK leaves the search as the screen's
+//   own, while it can. The game's countdown stays in its corner.
 // - The ONLINE hub's TOURNAMENT: into the trophy room, from the game's online
 //   menu, or from the main menu (the game logs in on the way with the
 //   player's own Mii, its Mii screens unseen), and the TOURNAMENT page over
@@ -70,11 +77,13 @@ public:
     // all costs; the rest stays as made).
     struct ModelNeeds {
         // Online and Ranked: an online page is in the stack, or the menu shows
-        // (its ONLINE says how many friend requests wait).
+        // outside a match (its ONLINE says how many friend requests wait).
         bool online = false;
         bool leaderboard = false; // the leaderboard shows (its data is fetched)
         bool stats = false;       // the player's records show (they are fetched)
         bool titles = false;      // the titles to pick show (they are fetched)
+        bool draft = false;       // DOMINATION DRAFT shows: its players' cards (ui::PageModel::draft)
+        std::int64_t rush_standings = 0; // the LEADERBOARD shows this Ranked Rush's standings (0: none)
         bool settings = false;    // the settings: the Settings or Training page shows
         // FIND A PLAYER looks for players by this part of a name (empty: it
         // doesn't): while its page is in the stack.
@@ -95,6 +104,9 @@ public:
         // live: a slider being moved (applied now, saved once it stops).
         std::function<void(const overlay::GameSettingChange&)> setting;
         std::function<void(const overlay::GameOptionChange&)> option;
+        // A save's own volume bars are lowered: Recharged's sound levels take
+        // them over (TakeGameVolumes), as the menus then set them full.
+        std::function<void(const GameVolumes&)> game_volumes;
         // The game ends, as when its window is closed (QUIT RECHARGED).
         std::function<void()> quit;
         // The TOURNAMENT page's model, each frame; `open` while the room's
@@ -131,12 +143,26 @@ public:
     // The stadium the player stepped to on the prompt's row (OverlayPrompt::
     // stadium; the prompt shows it at once), once.
     std::optional<std::string> TakePromptStadium();
+    // The party's second player at this computer (P2), by the WPAD channel
+    // of their controller (-1 for none): the party bar shows them, and their
+    // hold of - takes them out.
+    void SetPartyGuest(int channel) { partyGuest_ = channel; }
+    // While the party bar shows: + held for a second on a channel after the
+    // first (a second controller) makes its player P2, - held on P2's takes
+    // them out. The channel that joined (-1: P2 out), once.
+    std::optional<int> TakePartyGuest() { return std::exchange(partyGuestTaken_, std::nullopt); }
     // Every page goes (a set going on into the game).
     void CloseAll();
     // The corner's box about friends was clicked: the Recharged menu opens
     // on PRIVATE MATCH, with ONLINE and QUICK PLAY under it (B goes back
     // through them). Nothing while a page or a question shows.
     void OpenFriends();
+    // A party invite was accepted here: ONLINE shows, with the party bar
+    // (the player sees the party they joined). Over the main menu as its
+    // globe opens it; out of the Options to the main menu first; back to
+    // ONLINE when it is under the pages; over any other screen of the front
+    // end as the Recharged menu's ONLINE. Nothing in a match.
+    void ShowParty();
     // A page of `id` is in the stack.
     bool HasPage(ui::PageId id) const;
     // The page on top is of `id`: its key ("" for one without); none otherwise.
@@ -197,6 +223,7 @@ private:
         Wheel,     // stands in for the main menu's globe
         TrophyRoom, // over the trophy room (TOURNAMENT)
         OnlineMenu, // stands in for the game's online menu (its scene undrawn, issue #219)
+        Draft,      // stands in for the game's online draft screen (its scene undrawn, tweak patch 0140)
     };
     // TOURNAMENT's way into the trophy room.
     enum class TournamentWay {
@@ -258,6 +285,13 @@ private:
     void Resume();
     // The match's pause menu is under the pages (Recharged's or the game's own).
     bool PauseUnder() const { return menu_.pause_under != 0; }
+    // A match started or ended: the Recharged menu's buttons change, and the
+    // pages a match does not have (LeftOutOfMatch) go from the stack while
+    // one is played.
+    void ServiceMatchPages(Clock::time_point now);
+    // The game's own volume bars, which no menu shows any more, into
+    // Recharged's sound levels when a save has them lowered (issue #257).
+    void ServiceGameVolumes();
     // The prompt's page on top while it asks; gone once it doesn't.
     void ShowPrompt(Clock::time_point now);
     // The overlay's texture of a game texture, made once (0 when the game has
@@ -290,6 +324,7 @@ private:
     Host host_;
     ChargedMenuSnapshot menu_{};
     bool known_ = false; // menu_ is the game's (else all zero)
+    bool inMatch_ = false; // a match is played (menu_.match), as the pages have it
     float feHeight_ = 448.0f; // the game's front end: its screen is 448 rows
     float feWidth_ = 0.0f;    // and its picture this many units across (0: not known yet)
     std::vector<Page> pages_;
@@ -299,6 +334,17 @@ private:
     // CREDITS chosen over the main menu: its OPTIONS were pressed, the
     // Options' Credits follow once that scene takes input (until then).
     std::optional<Clock::time_point> creditsWalk_;
+    // The party bar: P2's channel, the hold of + or - under way (its channel,
+    // since when, done until released) and what it gave, to take.
+    int partyGuest_ = -1;
+    int partyHold_ = -1;
+    bool partyHoldLeave_ = false, partyHoldDone_ = false;
+    Clock::time_point partyHoldSince_{};
+    std::optional<int> partyGuestTaken_;
+    // The holds of + and - for the frame (the bar's ring: 0-1, and whose).
+    float ServicePartyHolds(const ui::PageModel& model, Clock::time_point now, int* member);
+    // The bar shows: an online page is in the stack, the server knows parties.
+    bool PartyBarShown(const ui::PageModel& model) const;
     // The prompt: its question, its answer to take.
     std::optional<overlay::OverlayPrompt> prompt_;
     std::optional<int> promptAnswer_;
@@ -329,6 +375,15 @@ private:
     // rest with nothing of ours over it, a moment (an action that closed these
     // pages takes the game away from it first); gone with the menu.
     void ServiceOnlineMenu(Clock::time_point now);
+    // ShowParty's way to ONLINE, once the prompt has gone.
+    void ServicePartyShow(Clock::time_point now);
+    // ShowParty asked since then (to give up after a while), the Options
+    // left for it.
+    std::optional<Clock::time_point> partyShow_;
+    bool partyShowLeftOptions_ = false;
+    // DOMINATION DRAFT in place of the game's online draft screen: from the
+    // screen's start (nothing of ours over it) until it goes.
+    void ServiceDraft();
     std::optional<Clock::time_point> onlineRestSince_;
     ui::PageId onlineLanding_ = ui::PageId::Online; // SetOnlineLanding
     // The game hands its players' cursors over while a page shows, and for
@@ -341,12 +396,18 @@ private:
     int channel_ = -1;
     bool pausePress_ = false;
     bool capturePageShown_ = false; // RECHARGED_CAPTURE_PAGE opened its page
+    // RECHARGED_CAPTURE_PAGE=draft opened DOMINATION DRAFT with made-up
+    // players: in a search (0) or in the draft (1).
+    std::optional<int> draftSample_;
     bool keyOpened_ = false;        // KeyOpened
     // The player forfeited the online match: on the way out (the game leaves
     // it once the host has told the server).
     bool forfeitAsked_ = false;
     // The game's own options changed on a page: saved when it goes.
     bool gameChanged_ = false;
+    // ServiceGameVolumes took a save's bars: full in the game, but in its save
+    // only once the game saves next.
+    bool gameVolumesTaken_ = false;
     // A slider moved live: its change again, saved, once it rests.
     std::optional<overlay::GameSettingChange> pendingSave_;
     Clock::time_point lastLive_{};

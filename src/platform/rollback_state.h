@@ -44,6 +44,7 @@
 #include "platform/rollback_snapshot.h"
 #include "platform/tweak_frame_state.h"
 
+#include "platform/netplay_snapshot.h"
 #include "platform/rollback_platform.h"
 
 #include <algorithm>
@@ -119,6 +120,8 @@ constexpr unsigned kGiveBackEvery = 3;   // RECHARGED_ROLLBACK: steps between ca
 constexpr int kMaxInputDelay = 6;        // RECHARGED_ROLLBACK: steps, while predicting
 constexpr int kMaxLockstepDelay = 10;    // RECHARGED_ROLLBACK: steps, in a phase without prediction
 constexpr int kAccelHysteresis = 6;
+constexpr std::uint64_t kSeenWaitNs = 40'000'000;  // RECHARGED_ROLLBACK: a wait for inputs that shows
+constexpr std::uint64_t kLongWaitNs = 100'000'000; // RECHARGED_ROLLBACK: one that players see as a freeze
 
 // The parts of a machine's inputs a misprediction can get wrong: the fields of
 // PackedDetInput (include/Game/PackedDetInput.h), the player states, the
@@ -269,6 +272,10 @@ struct Options
     bool netplay;            // RECHARGED_ROLLBACK: network matches predict
     int inputDelay;          // kStartingDelay: the starting and shortest input delay
     unsigned fakeDesyncFrom; // RECHARGED_ROLLBACK_TEST_DESYNC
+    // RECHARGED_ROLLBACK_LOG_FIELDS=FROM-TO: each confirmed step of these, its
+    // inputs by machine and its checksum fields in the log (every machine logs
+    // the same steps, to find where they diverged); 0: none.
+    unsigned logFieldsFrom, logFieldsTo;
     bool poses;              // RECHARGED_ROLLBACK_POSES: the players' poses join the checksum
     bool bodies;             // RECHARGED_ROLLBACK_BODIES: the physics world's bodies join it
     bool contacts;           // RECHARGED_ROLLBACK_CONTACTS: the step's collisions join it
@@ -345,6 +352,18 @@ struct NetCounts
         impossible, stoppedPredicted, lockstepWaits, windowWaits, delayLonger, delayShorter;
 };
 
+// RECHARGED_ROLLBACK: the steps that waited for another machine's inputs, each
+// from the frame it was due at until it ran.
+struct Waits
+{
+    std::uint64_t sinceNs; // the one now, 0: none
+    std::uint64_t triedNs; // when its step was last tried
+    bool window;           // it waits with as many steps predicted as may be, else in a phase without prediction
+    std::uint64_t windowNs, lockstepNs, longestNs;
+    std::uint64_t seen, seenNs;         // of kSeenWaitNs or more
+    std::uint64_t longOnes, lastLongNs; // of kLongWaitNs or more
+};
+
 // RECHARGED_ROLLBACK: network matches that predict (rollback_netplay.cpp).
 struct Netplay
 {
@@ -373,6 +392,7 @@ struct Netplay
     bool haveMatched;
     unsigned matchedFrame;
     std::uint64_t predictedSteps, lockstepWaits, windowWaits, mispredictions[kMachines], correctionRollbacks;
+    Waits waits;
     std::uint64_t mispredictedParts[kInputParts]; // mispredicted steps that got each part wrong
     std::uint64_t undone, truncated, impossible, desyncs, remoteChecks, predictedDepth[kMaxDepth + 1];
     // Predicted steps kept although a misprediction in them can no longer be
@@ -397,9 +417,8 @@ struct Netplay
     unsigned delayChangedAt;
     std::uint64_t delayLonger, delayShorter;
     unsigned shownDepth; // the most steps predicted at once since the overlay last read it
-    float lead;       // steps this machine runs ahead of the furthest behind
-    bool slowing;
-    double slowedSeconds, leadSum, maxLead;
+    float lead;       // steps this machine runs ahead (negative: behind), averaged
+    double slowedSeconds, hurriedSeconds, leadSum, maxLead; // leadSum, maxLead: ahead or behind
     std::uint64_t leadSamples;
     bool isPrevFramePhasePredictable; // the phase at the last frame start predicted
     int addedStepsInLockstep;         // input delay added for a phase without prediction, given back after it
@@ -525,6 +544,7 @@ void NetplayFrameStart();
 void RecordFinalSteps();
 void NoteLoss(DesyncDossierLossKind kind, unsigned frame, unsigned replayEnd);
 bool OverlayNumbers(int& delay, int& predicted);
+void SnapshotCounts(ChargedNetplaySnapshot& snapshot); // what the network matches cost so far
 NetCounts NetCountsNow();
 
 // rollback_compare.cpp
@@ -552,6 +572,7 @@ void ConfirmFields(unsigned frame);
 // At a new game: no step's fields or inputs kept (its frames start again).
 void ForgetConfirmed();
 void LogFields(unsigned frame);
+void LogConfirmedStep(unsigned frame, unsigned checksum, unsigned seed);
 // At a match's first desync: its dossier for the WFC server, from the fields
 // ConfirmFields kept (desync_dossier.h), until the host takes it.
 void KeepDossier(const SyncPoint& ours, const SyncPoint& remote);

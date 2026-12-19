@@ -1,0 +1,77 @@
+From: mscharged-port
+Subject: The online draft's rows are Recharged's player cards
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+DOMINATION DRAFT shows its players as Recharged's player cards do (the UI
+mock-ups): their picture, name and flag, title, captain and side, and the
+rank's icon, with the own ELO. The searching player's row keeps the game's
+look, with the title under the name and the rank's icon in place of its text.
+
+After each update the draft screen hands its rows to the module, and the front
+end asks it as it draws a component: the module draws the card in the row's
+place (src/platform/draft_rows.cpp), a picture the host made, with the row's
+movement and fade, under the game's popups and hands. Without one (players the
+host does not know, a build without the overlay) the row stays the game's.
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -256,6 +256,20 @@ void mscharged_competitive_connection_ping(void* instance, void* matrix, const v
+                                            void* view);
+ #endif
+ 
++#if defined(MSCHARGED_TWEAKS)
++// The online draft screen's rows as Recharged draws them (tweak patch 0136):
++// after each update the screen hands over its four rows (`instances`, an array
++// of TLComponentInstance*) and what they show (`rows`, FEOnlinePlayerRows),
++// whether the draft is on (`draft`) or a search still runs, and its scroll bar
++// (a TLComponentInstance); it calls _rows_gone as it goes.
++void mscharged_competitive_draft_rows(bool draft, const void* instances, const void* rows, void* scrollbar);
++void mscharged_competitive_draft_rows_gone(void);
++// FERender is about to draw component `instance` with `matrix`, as for
++// _connection_ping above: true when it is a row whose card was drawn instead.
++bool mscharged_competitive_draft_row(void* instance, void* matrix, const void* view_matrix, const void* colour,
++                                     void* view);
++#endif
++
+ #if defined(MSCHARGED_TWEAKS)
+ // A row of the RANKED search or draft about to make its Mii's icon `slot`
+ // (MiiManager's, 0 to 3) from the row's Mii name `mii_name` and RFLStoreData
+diff --git a/src/Game/FE/feRender.cpp b/src/Game/FE/feRender.cpp
+--- a/src/Game/FE/feRender.cpp
++++ b/src/Game/FE/feRender.cpp
+@@ -232,6 +232,10 @@ void FERender::RenderTimeLineAsset(TLInstance* pTLInstance, float fCurrentTime,
+         // the round trip, drawn beside them.
+         mscharged_competitive_connection_ping(pTLInstance, &combinedMatrix, &m_pRenderScene->m_matView,
+                                               &s_currentAssetColour, (GLView*)m_pRenderScene->m_uRenderView);
++        // Recharged: a player's row of the online draft is their card.
++        if (mscharged_competitive_draft_row(pTLInstance, &combinedMatrix, &m_pRenderScene->m_matView,
++                                            &s_currentAssetColour, (GLView*)m_pRenderScene->m_uRenderView))
++            break;
+ #endif
+         RenderComponentInstance(static_cast<TLComponentInstance*>(pTLInstance), combinedMatrix);
+         break;
+diff --git a/src/Game/SH/SHOnlineMatchmakingDraft.cpp b/src/Game/SH/SHOnlineMatchmakingDraft.cpp
+--- a/src/Game/SH/SHOnlineMatchmakingDraft.cpp
++++ b/src/Game/SH/SHOnlineMatchmakingDraft.cpp
+@@ -216,6 +216,9 @@ void SHOnlineMatchmakingDraft::UpdateDraftStatuses()
+ 
+ SHOnlineMatchmakingDraft::~SHOnlineMatchmakingDraft()
+ {
++#if defined(MSCHARGED_TWEAKS)
++    mscharged_competitive_draft_rows_gone();
++#endif
+     SHNavigation* scene = GetNavigationScene();
+     if (scene != 0)
+         scene->mTimer->m_bVisible = false;
+@@ -226,6 +229,10 @@ inline void SHOnlineMatchmakingDraft::RefreshPlayerRows()
+     for (int i = 0; i < 4; ++i)
+         UpdateOnlinePlayerRow(&mPlayers[i + mScrollOffset], mPlayerInstances[i],
+             mPlayerNameBuffers[i], 0x20, mPlayerDescriptionBuffers[i], 0x30, i, mIntroFinished);
++#if defined(MSCHARGED_TWEAKS)
++    mscharged_competitive_draft_rows(mDraftStarted, mPlayerInstances, &mPlayers[mScrollOffset],
++                                     mScrollWidget.mComponent);
++#endif
+ }
+ 
+ void SHOnlineMatchmakingDraft::SceneCreated()

@@ -90,7 +90,8 @@ takes player 1 over. The game's **Settings → Controls** (F1 or HOME →
 OPTIONS) assigns keyboard & mouse, gamepads or Wii Remotes to players 1-4
 ([default controls](FEATURES.md#default-bindings),
 [Wii Remotes](SETTINGS.md#wii-remotes)). To quit, close the window (Alt+F4,
-Cmd+Q on a Mac): the game shuts down like a Wii does.
+Cmd+Q on a Mac): the game shuts down like a Wii does, and the launcher opens
+again ([switch that off](SETTINGS.md#the-launcher)).
 
 ## Updates and saves
 

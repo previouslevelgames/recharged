@@ -53,6 +53,7 @@
 #include "platform/window_fit.h"
 #include "platform/disc.h"
 #include "platform/game_folder_lock.h"
+#include "platform/gamecube_ports.h"
 #include "platform/game_release.h"
 #include "platform/match_replay_file.h"
 #include "platform/pc_languages.h"
@@ -75,7 +76,6 @@
 #include "platform/key_bindings.h"
 #include "platform/launcher_reopen.h"
 #include "platform/live_watch.h"
-#include "platform/gamecube_adapter.h"
 #include "platform/wiimote_hid.h"
 #ifdef MSCHARGED_HAS_GAME_STARTUP
 #include "runtime/startup.h"
@@ -180,7 +180,8 @@ void Callout(const std::string& text, const ImVec4& tint, Icon icon)
     const float size = FontSize(fonts.body);
     const float height = fonts.body->CalcTextSizeA(size, FLT_MAX, wrap, text.c_str()).y + Dp(24);
     const ImVec2 max{pos.x + width, pos.y + height};
-    draw->AddRectFilled(pos, max, Col(tint, 0.075f), Dp(12));
+    draw->AddRectFilled(pos, max, Col(tint, 0.10f));
+    draw->AddRectFilled(pos, {pos.x + Dp(4), max.y}, Col(tint));
     DrawIcon(draw, icon, {pos.x + Dp(23), pos.y + Dp(12) + size * 0.5f}, Dp(16), Col(tint, 0.9f));
     draw->AddText(fonts.body, size, {pos.x + Dp(44), pos.y + Dp(12)}, Col(Mix(color::muted, color::text, 0.7f)),
                   text.c_str(), nullptr, wrap);
@@ -360,25 +361,25 @@ bool SameFace(const mscharged::platform::mii::MiiFace& a, const mscharged::platf
     return true;
 }
 
-// Pills that wrap within `width`, the selected one lit; true when another
-// is chosen.
+// Leaning boxes that wrap within `width`, the selected one lit; true when
+// another is chosen.
 bool Pills(const char* id, const std::vector<const char*>& labels, int* selected, float width, ImFont* font,
            float height)
 {
     bool changed = false;
     auto* draw = ImGui::GetWindowDrawList();
     ImGui::PushID(id);
-    const float gap = Dp(6);
+    const float lean = Lean(height), gap = Dp(7) - lean;
     const ImVec2 start = ImGui::GetCursorScreenPos();
     float x = 0.0f, y = 0.0f;
     for (int n = 0; n < int(labels.size()); ++n)
     {
         const ImVec2 text = TextSize(font, labels[std::size_t(n)]);
-        const float pill = text.x + Dp(26);
+        const float pill = text.x + Dp(20) + lean;
         if (x > 0.0f && x + pill > width)
         {
             x = 0.0f;
-            y += height + gap;
+            y += height + Dp(6);
         }
         ImGui::SetCursorScreenPos({start.x + x, start.y + y});
         ImGui::PushID(n);
@@ -392,12 +393,11 @@ bool Pills(const char* id, const std::vector<const char*>& labels, int* selected
         const float hover = Animate(ImGui::GetItemID(), hovered, 14.0f);
         const float on = Animate(ImGui::GetID("##on"), *selected == n, 14.0f);
         const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
-        draw->AddRectFilled(min, max, Col(Mix(Mix(color::field, color::card_hover, hover), color::accent_dark, on)),
-                            height * 0.5f);
-        draw->AddRect(min, max, Col(Mix(color::border, color::accent, on), 0.6f + 0.4f * on), height * 0.5f, 0,
-                      Dp(1));
-        DrawLabel(draw, font, {min.x + (pill - text.x) * 0.5f, min.y + (height - text.y) * 0.5f},
-                  Col(Mix(Mix(color::muted, color::text, hover), color::accent_hi, on)), labels[std::size_t(n)]);
+        FillLeaning(draw, min, max, Col(Mix(Mix(color::raised, color::border, hover), color::accent, on)));
+        const ImVec2 at{std::floor(min.x + (pill - text.x) * 0.5f), min.y + (height - text.y) * 0.5f};
+        if (on > 0.0f) DrawLabel(draw, font, {at.x + Dp(1), at.y + Dp(1)}, Col(color::ink, on), labels[std::size_t(n)]);
+        DrawLabel(draw, font, at, Col(Mix(Mix(color::soft, color::text, hover), color::text, on)),
+                  labels[std::size_t(n)]);
         ImGui::PopID();
         x += pill + gap;
     }
@@ -445,15 +445,16 @@ bool ValidProfileName(const std::string& name)
 constexpr ImVec4 kSeasonColour{0.976f, 0.784f, 0.627f, 1.0f}; // #F9C8A0
 
 enum Page { PagePlay, PageOnlineSettings, PageRules, PageSidekicks, PageGame, PageGraphics,
-            PageControls, PageExtras, PageAdvanced, PageLive, PageReplays, PageAbout, PageCount };
-constexpr const char* page_ids[] = {"play",     "online-settings", "rules",    "sidekicks", "game",    "graphics",
-                                    "controls", "extras",          "advanced", "live",      "replays", "about"};
-constexpr Icon page_icons[] = {Icon::Play,     Icon::Person, Icon::Clipboard, Icon::Pitch, Icon::Disc,    Icon::Display,
-                               Icon::Keyboard, Icon::Target, Icon::Sliders,   Icon::Live,  Icon::Archive, Icon::Info};
+            PageExtras, PageAdvanced, PageLive, PageReplays, PageAbout, PageCount };
+constexpr const char* page_ids[] = {"play",   "online-settings", "rules", "sidekicks", "game",   "graphics",
+                                    "extras", "advanced",        "live",  "replays",   "about"};
+constexpr Icon page_icons[] = {Icon::Play,   Icon::Person,  Icon::Clipboard, Icon::Pitch, Icon::Nut, Icon::Display,
+                               Icon::Target, Icon::Sliders, Icon::Live,      Icon::Film,  Icon::Info};
 static_assert(std::size(page_ids) == PageCount && std::size(page_icons) == PageCount);
-// --page's names of the pages that were merged into others.
+// --page's names of the pages that were merged into others or went into the
+// game (controls: OPTIONS > SETTINGS > CONTROLS).
 constexpr std::pair<const char*, int> kOldPageIds[] = {{"display", PageGraphics}, {"audio", PageGame},
-                                                       {"gameplay", PageExtras}};
+                                                       {"gameplay", PageExtras}, {"controls", PageGame}};
 
 // A page's name in the sidebar.
 const char* PageName(int page)
@@ -468,7 +469,6 @@ const char* PageName(int page)
     case PageSidekicks: return texts::T("launcher.pages.sidekicks");
     case PageLive: return texts::T("launcher.pages.live");
     case PageReplays: return texts::T("launcher.pages.replays");
-    case PageControls: return texts::T("launcher.pages.controls");
     case PageExtras: return texts::T("launcher.pages.extras");
     case PageAdvanced: return texts::T("launcher.pages.advanced");
     case PageAbout: return texts::T("launcher.pages.about");
@@ -484,7 +484,7 @@ struct NavGroupInfo
     int first;
     int count;
 };
-constexpr NavGroupInfo kNavGroups[] = {{Icon::Chat, PageOnlineSettings, 3}, {Icon::Gear, PageGraphics, 4}};
+constexpr NavGroupInfo kNavGroups[] = {{Icon::Globe, PageOnlineSettings, 3}, {Icon::Gear, PageGraphics, 3}};
 // A group's name in the sidebar (kNavGroups order).
 const char* NavGroupName(int group)
 {
@@ -511,7 +511,7 @@ constexpr int NavGroupMostPages()
 }
 static_assert(NavGroupOf(PageOnlineSettings) == 0 && NavGroupOf(PageRules) == 0 && NavGroupOf(PageSidekicks) == 0
               && NavGroupOf(PageLive) == -1 && NavGroupOf(PageReplays) == -1 && NavGroupOf(PageGame) == -1 && NavGroupOf(PageGraphics) == 1
-              && NavGroupOf(PageControls) == 1 && NavGroupOf(PageExtras) == 1 && NavGroupOf(PageAdvanced) == 1);
+              && NavGroupOf(PageExtras) == 1 && NavGroupOf(PageAdvanced) == 1);
 constexpr bool OnlinePage(int page) { return NavGroupOf(page) == 0; }
 
 // The captains (eTeamID order) and the sidekicks (eSidekickID order), as the
@@ -615,17 +615,6 @@ void LoadTableTexts()
 // The sparks that crackle over the Recharged logo now and then are off for
 // now: the logo stays still. Set to true to bring them back.
 constexpr bool kLogoSparks = false;
-
-#if defined(__linux__)
-// The udev rule from docs/SETTINGS.md (Wii Remotes): lets the logged-in user
-// open Wii Remotes, paired over Bluetooth or behind a DolphinBar.
-constexpr const char* kWiimoteUdevCommands =
-    "sudo tee /etc/udev/rules.d/60-recharged-wiimote.rules >/dev/null <<'EOF'\n"
-    "KERNEL==\"hidraw*\", SUBSYSTEM==\"hidraw\", KERNELS==\"*057E:0306*\", TAG+=\"uaccess\"\n"
-    "KERNEL==\"hidraw*\", SUBSYSTEM==\"hidraw\", KERNELS==\"*057E:0330*\", TAG+=\"uaccess\"\n"
-    "EOF\n"
-    "sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw\n";
-#endif
 
 struct Options
 {
@@ -753,28 +742,6 @@ bool SafeGameId(const std::string& id)
 enum class NoticeKind { Info, Success, Warning, Error };
 enum class FolderPurpose { SaveFolder, DolphinSave, DolphinMiis, GameFolder, TextureFolder, ProfileImport };
 
-// The hotkey waiting for its new keys (the Controls page's Hotkeys card).
-// Leaving the page, Revert, Escape and a click elsewhere stop the wait.
-struct InputCapture
-{
-    enum class Kind { None, Hotkey };
-    Kind kind = Kind::None;
-    int action = -1; // the HotkeyIndex
-    int slot = -1;
-
-    bool Waits(Kind wanted) const { return kind == wanted; }
-    bool WaitsFor(Kind wanted, int wanted_action, int wanted_slot = -1) const
-    {
-        return kind == wanted && action == wanted_action && slot == wanted_slot;
-    }
-    void Wait(Kind wanted, int wanted_action, int wanted_slot = -1)
-    {
-        kind = wanted;
-        action = wanted_action;
-        slot = wanted_slot;
-    }
-    void Cancel() { *this = InputCapture{}; }
-};
 // What the import prompt copies from Dolphin.
 enum class ImportKind { Save, Miis };
 
@@ -891,6 +858,7 @@ public:
     int Run(Options options)
     {
         options_ = std::move(options);
+        platform::WatchGameCubePorts();
         Require(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD), "Cannot initialize SDL");
         const char* base_path = SDL_GetBasePath();
         Require(base_path != nullptr, "Cannot locate launcher resources");
@@ -1013,8 +981,9 @@ public:
         // The welcome guide opens at the first start (never in development captures).
         LoadWelcome(resources / "welcome.md");
         welcome_pending_ = config_ok_ && file_.settings.show_welcome && !welcome_.empty() && !capture_;
-        font_path_ = PathUtf8(resources / "Roboto-Medium.ttf");
-        if (!fs::exists(resources / "Roboto-Medium.ttf"))
+        const fs::path font = MenuFont(resources);
+        font_path_ = PathUtf8(font);
+        if (!fs::exists(font))
             throw std::runtime_error("Missing launcher font; rebuild to restore resources");
 
         IMGUI_CHECKVERSION();
@@ -1034,7 +1003,7 @@ public:
         window_ui_ready_ = true;
         Require(ImGui_ImplSDLRenderer3_Init(renderer_), "Cannot initialize UI renderer");
         renderer_ui_ready_ = true;
-        // Pictures the UI kit draws itself (Discord's logo) become this renderer's textures.
+        // Pictures the UI kit draws itself (icons, labels' edges) become this renderer's textures.
         SetTextureMaker(
             [](void* context, int width, int height, const unsigned char* rgba) -> ImTextureID
             {
@@ -1046,7 +1015,10 @@ public:
                 SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
                 return static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture));
             },
-            renderer_);
+            renderer_,
+            [](void*, ImTextureID texture) {
+                SDL_DestroyTexture(reinterpret_cast<SDL_Texture*>(static_cast<std::uintptr_t>(texture)));
+            });
         // The titles' glows (mariostrikers.gg's blur), a texture each.
         title_glows_ = std::make_unique<ui::TextGlows>([this](int width, int height, const void* rgba) {
             SDL_Texture* texture =
@@ -1086,9 +1058,7 @@ public:
             SDL_Event event;
             while (SDL_PollEvent(&event))
             {
-                const bool capturing = input_capture_.Waits(InputCapture::Kind::Hotkey);
-                if (!capturing || (event.type != SDL_EVENT_KEY_DOWN && event.type != SDL_EVENT_TEXT_INPUT))
-                    ImGui_ImplSDL3_ProcessEvent(&event);
+                ImGui_ImplSDL3_ProcessEvent(&event);
                 if (event.type == SDL_EVENT_QUIT || (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED
                     && event.window.windowID == SDL_GetWindowID(window_)))
                     close_requested_ = true;
@@ -1118,8 +1088,6 @@ public:
                 else if (event.type == SDL_EVENT_DROP_FILE && event.drop.data
                     && !(page_ == PageExtras && config_ok_ && pack_library_.Add(PathFromUtf8(event.drop.data), TextureFolder())))
                     SelectDisc(event.drop.data);
-                if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && input_capture_.Waits(InputCapture::Kind::Hotkey))
-                    CaptureHotkey(event.key.scancode, event.key.mod);
             }
             auto& io = ImGui::GetIO();
             PollResults();
@@ -1206,7 +1174,12 @@ private:
         SDL_SetWindowMinimumSize(window_, minimum.width, minimum.height);
         if (initial)
         {
-            const auto size = FitWindow(kDefaultDesignWidth, kDefaultDesignHeight, metrics_.ui, width, height);
+            float design_width = kDefaultDesignWidth, design_height = kDefaultDesignHeight;
+            // Development captures of another window size: RECHARGED_CAPTURE_SIZE=1912x1004.
+            if (const char* wanted = capture_ ? std::getenv("RECHARGED_CAPTURE_SIZE") : nullptr)
+                if (float w = 0.0f, h = 0.0f; std::sscanf(wanted, "%fx%f", &w, &h) == 2 && w >= 320.0f && h >= 240.0f)
+                    design_width = w, design_height = h;
+            const auto size = FitWindow(design_width, design_height, metrics_.ui, width, height);
             SDL_SetWindowSize(window_, size.width, size.height);
             SDL_SetWindowPosition(window_, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
         }
@@ -1404,7 +1377,6 @@ private:
         {
             file_ = LoadConfig(file_.path, true);
             draft_ = file_.settings;
-            input_capture_.Cancel();
             LoadTexts();
             mscharged::platform::SetVerboseConsole(file_.settings.verbose_console);
             mscharged::platform::SetLogWindow(file_.settings.log_window);
@@ -1552,7 +1524,7 @@ private:
         const bool warning = server_message_->warning;
         const ImVec4 tint = warning ? color::warning : color::info;
         const ImVec4 ink{0.063f, 0.075f, 0.098f, 1.0f};
-        const float strip = Dp(46), pad_x = Dp(18), pad_y = Dp(13), rounding = Dp(6);
+        const float strip = Dp(46), pad_x = Dp(18), pad_y = Dp(13);
         const float text_width = std::max(Dp(80), width - strip - pad_x * 2);
         // The text first, in a child as tall as it is (up to the limit); the
         // card is drawn after it into this window, which ImGui draws under
@@ -1568,13 +1540,11 @@ private:
         const float height = std::max(Dp(50), ImGui::GetItemRectSize().y + pad_y * 2);
         const ImVec2 max{pos.x + width, pos.y + height};
         auto* draw = ImGui::GetWindowDrawList();
-        // Lifted off the artwork by a soft shadow.
-        for (int i = 3; i >= 1; --i)
-            draw->AddRectFilled({pos.x - Dp(float(i)), pos.y + Dp(float(i))},
-                                {max.x + Dp(float(i)), max.y + Dp(2.0f * float(i))}, Col(color::window, 0.14f),
-                                rounding + Dp(float(i)));
-        draw->AddRectFilled(pos, max, Col(ImVec4{0.965f, 0.969f, 0.976f, 0.98f}), rounding);
-        draw->AddRectFilled(pos, {pos.x + strip, max.y}, Col(tint), rounding, ImDrawFlags_RoundCornersLeft);
+        // Lifted off the artwork by the buttons' hard shadow.
+        const float shadow = Dp(4);
+        draw->AddRectFilled({pos.x + shadow, pos.y + shadow}, {max.x + shadow, max.y + shadow}, Col(color::ink));
+        draw->AddRectFilled(pos, max, Col(ImVec4{0.965f, 0.969f, 0.976f, 1.0f}));
+        draw->AddRectFilled(pos, {pos.x + strip, max.y}, Col(tint));
         DrawMessageSign(draw, warning, {std::floor(pos.x + strip * 0.5f), std::floor(pos.y + height * 0.5f)}, Dp(26),
                         Col(ink), Col(tint));
         message_height_ = height;
@@ -1838,8 +1808,7 @@ private:
         ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
         ImGui::SetNextWindowSize({std::min(Dp(520), viewport->Size.x - Dp(48)), 0});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
-        if (ImGui::BeginPopupModal("Update problem", nullptr, ImGuiWindowFlags_AlwaysAutoResize
-            | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove))
+        if (BeginDialog("Update problem"))
         {
             const bool online = update_problem_online_;
             const char* heading = texts::T(
@@ -1847,7 +1816,7 @@ private:
                 : update_problem_ == UpdateProblem::Cancelled ? "launcher.update.problem.cancelled"
                 : update_problem_ == UpdateProblem::Blocked   ? "launcher.update.problem.blocked"
                                                               : "launcher.update.problem.failed");
-            TextColored(fonts.heading, color::text, heading);
+            SectionTitle(heading);
             if (!update_problem_reason_.empty())
             {
                 ImGui::Dummy({0, Dp(4)});
@@ -1873,7 +1842,7 @@ private:
                 : again                   ? texts::T("launcher.update.dialog.try_again")
                                           : nullptr;
             const float height = Dp(42);
-            const float ok_width = Dp(100), action_width = action ? PrimaryWidth(action, Icon::None) : 0.0f;
+            const float ok_width = Dp(100), action_width = action ? ButtonWidth(action, Icon::None, height) : 0.0f;
             const float right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
             ImGui::SetCursorScreenPos({right - ok_width - (action ? Dp(10) + action_width : 0.0f),
                                        ImGui::GetCursorScreenPos().y});
@@ -1922,8 +1891,8 @@ private:
         return update_.test_builds.size() >= 2 || ChooseTestBuild();
     }
 
-    // The update status: a glass pill over the artwork, tinted with the
-    // offer's colour when a check found a build. A click checks again or
+    // The update status: a leaning box over the artwork, its icon's tile in
+    // the offer's colour when a check found a build. A click checks again or
     // opens what was found.
     enum class PillAction { None, Check, Open };
     struct PillLook
@@ -2065,10 +2034,13 @@ private:
         return look;
     }
 
+    // The update status as the menus' information strip: a tile with its icon,
+    // then the text (in `size` as tall as the switch beside it).
+    static constexpr float kPillTile = 38.0f; // the tile's width, in dp
     static float PillWidth(const PillLook& look)
     {
-        return Dp(38) + TextSize(CurrentFonts().body, look.text.c_str()).x
-            + (look.action == PillAction::None ? Dp(18) : Dp(42));
+        return Dp(kPillTile + 12.0f) + TextSize(CurrentFonts().body, look.text.c_str()).x
+            + (look.action == PillAction::None ? Dp(20) : Dp(42));
     }
 
     bool DrawUpdatePill(const PillLook& look, ImVec2 size)
@@ -2080,61 +2052,34 @@ private:
         const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 12.0f);
         auto* draw = ImGui::GetWindowDrawList();
         const ImVec2 max{pos.x + size.x, pos.y + size.y};
-        const float rounding = size.y * 0.5f, middle = pos.y + size.y * 0.5f;
-        const ImVec4 white{1, 1, 1, 1};
-        ImU32 ink, label;
-        if (look.filled)
-        {
-            // Something was found: filled with its colour, glowing softly.
-            const float pulse = 0.5f + 0.5f * std::sin(float(ImGui::GetTime()) * 2.2f);
-            for (int i = 0; i < 4; ++i)
-            {
-                const float grow = Dp(1.5f + 2.5f * float(i));
-                draw->AddRectFilled({pos.x - grow, pos.y - grow}, {max.x + grow, max.y + grow},
-                                    Col(look.tint, (0.075f - 0.015f * float(i)) * (0.6f + 0.4f * pulse + 0.4f * hover)),
-                                    rounding + grow);
-            }
-            // Tinted glass: the colour in the outline, icon and a soft wash.
-            const float strength = (held ? 0.20f : 0.26f) + 0.10f * hover;
-            FillGradient(draw, pos, max, Col(Mix(color::window, look.tint, strength + 0.08f)),
-                         Col(Mix(color::window, look.tint, strength * 0.55f)), rounding, true);
-            draw->AddRect(pos, max, Col(look.tint, 0.80f + 0.20f * hover), rounding, 0, Dp(1));
-            ink = Col(Mix(look.tint, white, 0.15f));
-            label = Col(color::text);
-        }
-        else
-        {
-            // Glass over the artwork; a download fills it from the left.
-            draw->AddRectFilled(pos, max, Col(Mix(color::window, color::card_hover, 0.45f + 0.55f * hover), 0.9f),
-                                rounding);
-            if (look.progress >= 0.0f)
-                FillGradient(draw, pos, {pos.x + std::max(size.y, size.x * std::min(look.progress, 1.0f)), max.y},
-                             Col(Mix(color::window, look.tint, 0.20f)), Col(Mix(color::window, look.tint, 0.36f)),
-                             rounding, true);
-            draw->AddRect(pos, max, Col(Mix(color::border, look.tint, 0.25f + 0.35f * hover), 0.95f), rounding, 0,
-                          Dp(1));
-            ink = Col(look.tint);
-            label = Col(Mix(color::muted, color::text, 0.65f + 0.35f * hover));
-        }
-        const ImVec2 icon{pos.x + Dp(20), middle};
+        const float middle = pos.y + size.y * 0.5f, tile = Dp(kPillTile) + Lean(size.y);
+        LeaningBox(draw, pos, max, Col(Mix(Mix(color::bar, color::raised, held ? 1.0f : 0.7f * hover), look.tint,
+                                           look.filled ? 0.12f : 0.0f)), 4.0f);
+        // A download fills it from the left.
+        if (look.progress >= 0.0f)
+            FillLeaning(draw, pos, {pos.x + tile + (size.x - tile) * std::min(look.progress, 1.0f), max.y},
+                        Col(Mix(color::bar, look.tint, 0.35f)));
+        FillLeaning(draw, pos, {pos.x + tile, max.y}, Col(look.filled ? look.tint : color::raised));
+        const ImVec2 icon{pos.x + tile * 0.5f, middle};
+        const ImU32 ink = Col(look.filled ? color::text : look.tint);
         if (look.spinner) Spinner(icon, Dp(7), ink);
-        else DrawIcon(draw, look.icon, icon, Dp(16), ink);
+        else DrawIconEdged(draw, look.icon, icon, Dp(16), ink, look.filled ? kOnAccent : kShadowed);
         const ImVec2 text = TextSize(fonts.body, look.text.c_str());
-        DrawLabel(draw, fonts.body, {pos.x + Dp(38), middle - text.y * 0.5f}, label, look.text.c_str());
+        DrawLabel(draw, fonts.body, {pos.x + tile + Dp(4), middle - text.y * 0.5f}, Col(color::text),
+                  look.text.c_str());
         // What a click does: check again, or open what was found.
-        const ImVec2 end{max.x - Dp(21), middle};
-        if (look.action == PillAction::Check)
-            DrawIcon(draw, Icon::Refresh, end, Dp(15), Col(Mix(color::muted, color::text, 0.15f + 0.85f * hover)));
-        else if (look.action == PillAction::Open)
-            DrawChevron(draw, {end.x + Dp(2) * hover, end.y}, Dp(13), look.filled ? ink : Col(look.tint));
+        const ImVec2 end{max.x - Dp(24), middle};
+        const ImU32 mark = Col(Mix(color::muted, color::text, hover));
+        if (look.action == PillAction::Check) DrawIcon(draw, Icon::Refresh, end, Dp(14), mark);
+        else if (look.action == PillAction::Open) DrawChevron(draw, {end.x + Dp(2) * hover, end.y}, Dp(12), mark);
         return pressed;
     }
 
     // The update status while it only offers a check (none yet, checking, up
-    // to date, or the check failed): a round button with the refresh arrow,
+    // to date, or the check failed): a button with the refresh arrow alone,
     // the status in its tooltip. What a check found, a download and the
-    // reason Test shows nothing stay a pill with their text.
-    bool RoundUpdateButton(const PillLook& look) const
+    // reason Test shows nothing stay a wide box with their text.
+    bool SmallUpdateButton(const PillLook& look) const
     {
         using State = UpdateService::State;
         const bool check = update_.state == State::Idle || update_.state == State::Checking
@@ -2142,24 +2087,12 @@ private:
         return check && !look.filled && !(update_.state == State::UpToDate && NoTestBuilds());
     }
 
-    bool DrawRefreshButton(const PillLook& look, float size)
+    bool DrawRefreshButton(const PillLook& look, ImVec2 size)
     {
+        if (!look.spinner) return PrimaryButton("update_status", "", size, true, Icon::Refresh);
         const ImVec2 pos = ImGui::GetCursorScreenPos();
-        const bool pressed = ClickArea("##update_status", {size, size});
-        const bool held = ImGui::IsItemActive();
-        const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 12.0f);
-        auto* draw = ImGui::GetWindowDrawList();
-        const ImVec2 center{pos.x + size * 0.5f, pos.y + size * 0.5f};
-        const float radius = size * 0.5f;
-        // The same glass as the pill.
-        draw->AddCircleFilled(center, radius,
-                              Col(Mix(color::window, color::card_hover, (held ? 0.30f : 0.45f) + 0.55f * hover), 0.9f),
-                              48);
-        draw->AddCircle(center, radius - Dp(0.5f), Col(Mix(color::border, color::text, 0.15f * hover), 0.95f), 48,
-                        Dp(1));
-        const ImU32 ink = Col(Mix(color::muted, color::text, 0.65f + 0.35f * hover));
-        if (look.spinner) Spinner(center, Dp(7), ink);
-        else DrawIcon(draw, Icon::Refresh, center, Dp(17), ink);
+        const bool pressed = PrimaryButton("update_status", "", size, true);
+        Spinner({pos.x + size.x * 0.5f, pos.y + size.y * 0.5f}, Dp(7), Col(color::text));
         return pressed;
     }
 
@@ -2177,28 +2110,18 @@ private:
         const auto& fonts = CurrentFonts();
         const std::string text = texts::Count("launcher.play.online.count", online_count_->online);
         const ImVec2 label = TextSize(fonts.body, text.c_str());
-        const float width = Dp(34) + label.x + Dp(18);
+        const float lean = Lean(height), width = lean + Dp(30) + label.x + Dp(12) + lean * 0.5f;
         const ImVec2 pos{left, y}, max{left + width, y + height};
         ImGui::SetCursorScreenPos(pos);
         ImGui::InvisibleButton("##players_online", {width, height});
         const bool hovered = ImGui::IsItemHovered();
         const float hover = Animate(ImGui::GetItemID(), hovered, 12.0f);
         auto* draw = ImGui::GetWindowDrawList();
-        const float rounding = height * 0.5f, middle = y + height * 0.5f;
-        const ImVec4 tint = online_count_->online > 0 ? color::success : color::muted;
-        draw->AddRectFilled(pos, max, Col(Mix(color::window, color::card_hover, 0.45f + 0.55f * hover), 0.9f),
-                            rounding);
-        draw->AddRect(pos, max, Col(Mix(color::border, tint, 0.25f + 0.35f * hover), 0.95f), rounding, 0, Dp(1));
-        // A live dot, breathing softly while anybody is online.
-        const ImVec2 dot{pos.x + Dp(19), middle};
-        if (online_count_->online > 0)
-        {
-            const float pulse = 0.5f + 0.5f * std::sin(float(ImGui::GetTime()) * 2.4f);
-            draw->AddCircleFilled(dot, Dp(4.5f + 3.0f * pulse), Col(tint, 0.22f * (1.0f - pulse)), 24);
-        }
-        draw->AddCircleFilled(dot, Dp(4.5f), Col(tint), 24);
-        DrawLabel(draw, fonts.body, {pos.x + Dp(34), middle - label.y * 0.5f},
-                  Col(Mix(color::muted, color::text, 0.65f + 0.35f * hover)), text.c_str());
+        const float middle = y + height * 0.5f;
+        LeaningBox(draw, pos, max, Col(Mix(color::bar, color::raised, 0.7f * hover)), 4.0f);
+        // Green while anybody is online.
+        DrawStatus(draw, {pos.x + lean + Dp(14), middle}, online_count_->online > 0 ? color::success : color::muted);
+        DrawLabel(draw, fonts.body, {pos.x + lean + Dp(30), middle - label.y * 0.5f}, Col(color::text), text.c_str());
         if (hovered) ImGui::SetTooltip("%s", PlayersOnlineTooltip(*online_count_).c_str());
     }
 
@@ -2208,7 +2131,7 @@ private:
     {
         if (!updates_) return;
         using State = UpdateService::State;
-        const float height = Dp(38), switch_width = Dp(206);
+        const float height = Dp(38), switch_width = Dp(218);
         const PillLook look = UpdatePillLook();
         const float y = origin.y + Dp(18);
         float x = origin.x + width - pad - switch_width;
@@ -2221,9 +2144,9 @@ private:
         ImGui::BeginDisabled(busy || !config_ok_);
         const bool switched = SegmentedIcons("##update_channel", &channel,
                                              {{texts::T("launcher.update.channel.release"), Icon::Tag, color::accent},
-                                              {texts::T("launcher.update.channel.test"), Icon::Flask, color::warning,
+                                              {texts::T("launcher.update.channel.test"), Icon::Flask, color::accent,
                                                menu}},
-                                             {switch_width, height}, true, &pressed);
+                                             {switch_width, height}, &pressed);
         // Ctrl+click (Cmd+click on a Mac) on Test, a hidden switch: the test
         // builds their pull request hides (ShownBuilds) show until the
         // launcher closes, or hide again.
@@ -2246,11 +2169,11 @@ private:
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", menu ? texts::T("launcher.update.channel.about_with_menu")
                                          : texts::T("launcher.update.channel.about"));
-        const bool round = RoundUpdateButton(look);
-        const float pill_width = round ? height : PillWidth(look);
-        x -= Dp(10) + pill_width;
+        const bool small = SmallUpdateButton(look);
+        const float pill_width = small ? Dp(42) : PillWidth(look);
+        x -= Dp(8) + pill_width;
         ImGui::SetCursorScreenPos({x, y});
-        if (round ? DrawRefreshButton(look, height) : DrawUpdatePill(look, {pill_width, height}))
+        if (small ? DrawRefreshButton(look, {pill_width, height}) : DrawUpdatePill(look, {pill_width, height}))
         {
             if (ChooseTestBuild()) test_menu_ = true;
             else if (update_.state == State::Idle || update_.state == State::UpToDate
@@ -2262,7 +2185,7 @@ private:
         if (ImGui::IsItemHovered())
         {
             const std::string tooltip
-                = round ? look.text + (look.tooltip.empty() ? "" : "\n" + look.tooltip) : look.tooltip;
+                = small ? look.text + (look.tooltip.empty() ? "" : "\n" + look.tooltip) : look.tooltip;
             if (!tooltip.empty()) ImGui::SetTooltip("%s", tooltip.c_str());
         }
         DrawTestBuildMenu(menu_anchor);
@@ -2360,7 +2283,7 @@ private:
         }
         test_menu_open_ = true;
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {Dp(10), 0.0f});
-        DrawDialogCard(color::warning, Dp(14), Dp(6));
+        DrawDialogCard(color::warning);
         auto* draw = ImGui::GetWindowDrawList();
         const float left = ImGui::GetCursorScreenPos().x;
         DrawTracked(draw, fonts.caption, {left + Dp(8), ImGui::GetCursorScreenPos().y}, Col(color::dim),
@@ -2384,13 +2307,13 @@ private:
             const ImVec2 max{pos.x + row_width, pos.y + row_height};
             if (followed || hover > 0.01f)
                 draw->AddRectFilled(pos, max,
-                                    Col(Mix(DialogFill(), color::warning, followed ? 0.10f + 0.06f * hover : 0.07f),
-                                        followed ? 1.0f : hover),
-                                    Dp(10));
-            // A flask in a soft disc, then the version and title over the pull request and date.
+                                    Col(Mix(color::card, color::warning, followed ? 0.12f + 0.06f * hover : 0.08f),
+                                        followed ? 1.0f : hover));
+            // The one followed has a bar at its left. A flask, then the version and
+            // title over the pull request and date.
             const ImVec2 icon{pos.x + Dp(26), pos.y + row_height * 0.5f};
-            draw->AddCircleFilled(icon, Dp(15), Col(Mix(DialogFill(), color::warning, followed ? 0.24f : 0.13f)));
-            DrawIcon(draw, Icon::Flask, icon, Dp(15), Col(color::warning, followed ? 1.0f : 0.8f));
+            if (followed) draw->AddRectFilled(pos, {pos.x + Dp(4), max.y}, Col(color::warning));
+            DrawIcon(draw, Icon::Flask, icon, Dp(18), Col(color::warning, followed ? 1.0f : 0.8f));
             const float text_left = pos.x + Dp(52), text_right = max.x - Dp(36);
             const std::string number = TestBuildNumber(build);
             const float line1 = pos.y + Dp(9);
@@ -2481,12 +2404,8 @@ private:
         const float width = std::min(Dp(640), viewport->Size.x - Dp(48));
         ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
         ImGui::SetNextWindowSize({width, 0});
-        // The contents draw the card and its shadow; the window itself is clear.
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(30, 26));
-        ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
-        ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4{0, 0, 0, 0});
-        if (ImGui::BeginPopupModal("Update", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove
-            | ImGuiWindowFlags_AlwaysAutoResize))
+        if (BeginDialog("Update", false))
         {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {Dp(10), 0.0f});
             if (update_.offer && !update_problem_open_) DrawUpdateDialogContents(*update_.offer);
@@ -2494,34 +2413,37 @@ private:
             ImGui::PopStyleVar();
             ImGui::EndPopup();
         }
-        ImGui::PopStyleColor();
-        ImGui::PopStyleVar(2);
+        ImGui::PopStyleVar();
     }
 
-    static ImVec4 DialogFill() { return Mix(color::card, color::field, 0.35f); }
+    // A dialog over the dimmed launcher, true while it is open (then
+    // EndPopup): the contents' own card in place of ImGui's window; `card`
+    // false when they draw it with a tint of their own.
+    static bool BeginDialog(const char* title, bool card = true)
+    {
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
+        ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4{0, 0, 0, 0});
+        const bool open = ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize
+                                                     | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove);
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar();
+        if (open && card) DrawDialogCard(color::accent);
+        return open;
+    }
 
-    // The dialog's card: a soft shadow, a fill a shade lighter than the
-    // launcher's cards, a hairline edge, and the offer's colour as a fine line
-    // along the top that fades out to both sides.
-    static void DrawDialogCard(const ImVec4& tint, float rounding = Dp(18), float drop = Dp(14))
+    // A dialog's card: the launcher's cards' cut corner, their hard shadow,
+    // and `tint` along the top.
+    static void DrawDialogCard(const ImVec4& tint)
     {
         auto* draw = ImGui::GetWindowDrawList();
         const ImVec2 min = ImGui::GetWindowPos();
         const ImVec2 max{min.x + ImGui::GetWindowWidth(), min.y + ImGui::GetWindowHeight()};
+        const float cut = Dp(22), shadow = Dp(6), line = std::max(1.0f, Dp(1));
         draw->PushClipRectFullScreen();
-        for (int i = 0; i < 8; ++i)
-        {
-            const float grow = Dp(2.0f + 3.0f * float(i));
-            draw->AddRectFilled({min.x - grow, min.y - grow + drop}, {max.x + grow, max.y + grow + drop},
-                                Col(ImVec4{0, 0, 0, 1}, 0.075f - 0.008f * float(i)), rounding + grow);
-        }
-        draw->AddRectFilled(min, max, Col(DialogFill()), rounding);
-        draw->AddRect(min, max, Col(Mix(color::border, color::muted, 0.15f), 0.75f), rounding, 0,
-                      std::max(1.0f, Dp(1)));
-        const float mid = (min.x + max.x) * 0.5f, line = std::max(1.0f, Dp(1.5f));
-        const ImU32 clear = Col(tint, 0.0f), strong = Col(tint, 0.9f);
-        draw->AddRectFilledMultiColor({min.x + rounding, min.y}, {mid, min.y + line}, clear, strong, strong, clear);
-        draw->AddRectFilledMultiColor({mid, min.y}, {max.x - rounding, min.y + line}, strong, clear, clear, strong);
+        FillCut(draw, {min.x + shadow, min.y + shadow}, {max.x + shadow, max.y + shadow}, Col(color::ink), cut);
+        FillCut(draw, min, max, Col(color::border), cut);
+        FillCut(draw, {min.x + line, min.y + line}, {max.x - line, max.y - line}, Col(color::card), cut);
+        draw->AddRectFilled(min, {max.x - cut, min.y + Dp(4)}, Col(tint));
         draw->PopClipRect();
     }
 
@@ -2533,18 +2455,15 @@ private:
         const float thickness = std::max(1.0f, Dp(1));
         auto* draw = ImGui::GetWindowDrawList();
         draw->PushClipRectFullScreen();
-        draw->AddRectFilled({left + thickness, at.y}, {right - thickness, at.y + thickness}, Col(color::border, 0.8f));
+        draw->AddRectFilled({left + thickness, at.y}, {right - thickness, at.y + thickness}, Col(color::line));
         draw->PopClipRect();
         ImGui::Dummy({1.0f, thickness});
     }
 
-    // A dialog's icon in a soft halo, `disc` wide.
-    static void DialogBadge(ImDrawList* draw, ImVec2 center, float disc, Icon icon, const ImVec4& tint)
+    // A dialog's icon on its leaning tile, `size` wide.
+    static void DialogBadge(ImDrawList* draw, ImVec2 center, float size, Icon icon, const ImVec4& tint)
     {
-        for (int i = 3; i >= 1; --i)
-            draw->AddCircleFilled(center, disc * 0.5f + Dp(6.0f * float(i)), Col(tint, 0.025f));
-        draw->AddCircleFilled(center, disc * 0.5f, Col(Mix(DialogFill(), tint, 0.16f)));
-        DrawIcon(draw, icon, center, Dp(21), Col(tint));
+        DrawIconTile(draw, center, {size, size * 0.92f}, icon, Dp(19), tint);
     }
 
     // Notes in a dialog, at most `height` tall: no frame, the right stick
@@ -2570,7 +2489,7 @@ private:
                 auto* draw = ImGui::GetWindowDrawList();
                 const ImVec2 at = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
                 const float fade = Dp(30), right = at.x + size.x - ImGui::GetStyle().ScrollbarSize;
-                const ImU32 solid = Col(DialogFill()), clear = Col(DialogFill(), 0.0f);
+                const ImU32 solid = Col(color::card), clear = Col(color::card, 0.0f);
                 if (scroll < scroll_max - 0.5f)
                     draw->AddRectFilledMultiColor({at.x, at.y + size.y - fade}, {right, at.y + size.y}, clear, clear,
                                                   solid, solid);
@@ -2595,23 +2514,6 @@ private:
         // An en dash ("1.0.11 – Mirror matches") leaves its UTF-8 bytes in front.
         if (title.rfind("\xE2\x80\x93", 0) == 0) title = ReleaseSubtitle(title.substr(3), version);
         return title;
-    }
-
-    static float PrimaryWidth(const char* label, Icon icon)
-    {
-        ImFont* font = CurrentFonts().label;
-        return TextSize(font, label).x + (icon == Icon::None ? 0.0f : FontSize(font) * 0.82f + Dp(10)) + Dp(44);
-    }
-
-    // A small framed action button's width (SecondaryButton: icon, gap, label).
-    static float ActionWidth(const char* label, Icon icon)
-    {
-        return TextSize(CurrentFonts().body, label).x + (icon == Icon::None ? 0.0f : Dp(18) + Dp(8)) + Dp(28);
-    }
-
-    static float GhostWidth(const char* label, Icon icon)
-    {
-        return TextSize(CurrentFonts().body, label).x + (icon == Icon::None ? 0.0f : Dp(24)) + Dp(28);
     }
 
     // Escape, or B on a gamepad.
@@ -2668,7 +2570,7 @@ private:
         ImGui::BeginGroup();
         DrawTracked(draw, fonts.caption, ImGui::GetCursorScreenPos(), Col(tint, 0.95f), overline, Dp(1.4f));
         ImGui::Dummy({0, FontSize(fonts.caption) + Dp(5)});
-        TextColored(fonts.heading, color::text, headline.c_str());
+        SectionTitle(headline.c_str());
         if (!title.empty())
         {
             ImGui::Dummy({0, Dp(3)});
@@ -2776,11 +2678,12 @@ private:
             const float bar = ImGui::GetContentRegionAvail().x;
             const float fraction = status.total ? std::min(1.0f, float(double(status.received) / double(status.total)))
                                                 : 0.0f;
-            draw->AddRectFilled(pos, {pos.x + bar, pos.y + Dp(4)}, Col(color::field), Dp(2));
+            const float thickness = Dp(10);
+            FillLeaning(draw, pos, {pos.x + bar, pos.y + thickness}, Col(color::raised));
             if (fraction > 0.0f)
-                FillGradient(draw, pos, {pos.x + std::max(Dp(4), bar * fraction), pos.y + Dp(4)},
-                             Col(Mix(color::accent_dark, color::accent, 0.55f)), Col(color::accent), Dp(2), true);
-            ImGui::Dummy({bar, Dp(4)});
+                FillLeaning(draw, pos, {pos.x + std::max(thickness, bar * fraction), pos.y + thickness},
+                            Col(color::accent));
+            ImGui::Dummy({bar, thickness});
             ImGui::Dummy({0, Dp(8)});
             const std::string progress = status.total
                 ? texts::T("launcher.update.dialog.downloading_of",
@@ -2825,17 +2728,17 @@ private:
         {
             const char *discard = texts::T("launcher.update.dialog.discard_restart"),
                        *save = texts::T("launcher.update.dialog.save_restart");
-            align_right(GhostWidth(discard, Icon::None) + Dp(10) + PrimaryWidth(save, Icon::None));
-            if (GhostButton("update_discard_restart", discard, {GhostWidth(discard, Icon::None), height})) Reload();
+            align_right(ButtonWidth(discard, Icon::None, height) + Dp(10) + ButtonWidth(save, Icon::None, height));
+            if (GhostButton("update_discard_restart", discard, MinSize{{0.0f, height}})) Reload();
             ImGui::SameLine(0, Dp(10));
-            if (PrimaryButton("update_save_restart", save, {PrimaryWidth(save, Icon::None), height}, true)) Save();
+            if (PrimaryButton("update_save_restart", save, MinSize{{0.0f, height}}, true)) Save();
             ImGui::SetItemDefaultFocus();
         }
         else if (status.state == State::Downloading)
         {
             const char* cancel = texts::T("launcher.update.dialog.cancel_download");
-            align_right(GhostWidth(cancel, Icon::None));
-            if (GhostButton("update_cancel", cancel, {GhostWidth(cancel, Icon::None), height})) updates_->Cancel();
+            align_right(ButtonWidth(cancel, Icon::None, height));
+            if (GhostButton("update_cancel", cancel, MinSize{{0.0f, height}})) updates_->Cancel();
         }
         else if (busy)
         {
@@ -2854,7 +2757,7 @@ private:
             const char* github = texts::T("launcher.update.dialog.view_on_github");
             if (!page.empty())
             {
-                if (GhostButton("update_github", github, {GhostWidth(github, Icon::GitHub), height}, true,
+                if (GhostButton("update_github", github, MinSize{{0.0f, height}}, true,
                                 Icon::GitHub))
                     SDL_OpenURL(page.c_str());
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", page.c_str());
@@ -2866,8 +2769,8 @@ private:
                                                               : texts::T("launcher.update.dialog.switch_now");
             else if (asset) action = texts::T("launcher.update.dialog.download");
             const char* later = texts::T("launcher.update.dialog.later");
-            const float later_width = GhostWidth(later, Icon::None);
-            const float action_width = action ? PrimaryWidth(action, Icon::Download) : 0.0f;
+            const float later_width = ButtonWidth(later, Icon::None, height);
+            const float action_width = action ? ButtonWidth(action, Icon::Download, height) : 0.0f;
             align_right(later_width + (action ? Dp(10) + action_width : 0.0f));
             if (GhostButton("update_later", later, {later_width, height}) || CancelPressed())
                 DismissUpdateDialog();
@@ -2925,18 +2828,14 @@ private:
         ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
         ImGui::SetNextWindowSize({width, 0});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(30, 26));
-        ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
-        ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4{0, 0, 0, 0});
-        if (ImGui::BeginPopupModal("Welcome", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove
-            | ImGuiWindowFlags_AlwaysAutoResize))
+        if (BeginDialog("Welcome", false))
         {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {Dp(10), 0.0f});
             DrawWelcomeContents();
             ImGui::PopStyleVar();
             ImGui::EndPopup();
         }
-        ImGui::PopStyleColor();
-        ImGui::PopStyleVar(2);
+        ImGui::PopStyleVar();
     }
 
     void DrawWelcomeContents()
@@ -2957,8 +2856,7 @@ private:
                     texts::T("launcher.welcome.overline"), Dp(1.4f));
         ImGui::Dummy({0, FontSize(fonts.caption) + Dp(5)});
         // Without a heading in the guide: the launcher's own title.
-        TextColored(fonts.heading, color::text,
-                    welcome_title_.empty() ? texts::T("launcher.welcome.title") : welcome_title_.c_str());
+        SectionTitle(welcome_title_.empty() ? texts::T("launcher.welcome.title") : welcome_title_.c_str());
         ImGui::EndGroup();
         ImGui::SetCursorScreenPos({top.x, std::max(top.y + disc + Dp(4), ImGui::GetItemRectMax().y)});
         ImGui::Dummy({0, Dp(20)});
@@ -2969,7 +2867,7 @@ private:
         DialogDivider();
         ImGui::Dummy({0, Dp(18)});
         const char* start = texts::T("launcher.welcome.get_started");
-        const float start_width = PrimaryWidth(start, Icon::Check);
+        const float start_width = ButtonWidth(start, Icon::Check, Dp(40));
         ImGui::SetCursorScreenPos({right_edge - start_width, ImGui::GetCursorScreenPos().y});
         if (PrimaryButton("welcome_start", start, {start_width, Dp(40)}, true, Icon::Check) || CancelPressed())
             CloseWelcome();
@@ -3389,16 +3287,14 @@ private:
     // The banner of a release in [min, max] (3:1), or a placeholder with a disc.
     void DrawBanner(ImDrawList* draw, ImVec2 min, ImVec2 max, const std::string& id, float alpha = 1.0f)
     {
-        const float rounding = (max.y - min.y) * 0.14f;
         if (auto* texture = Banner(id))
         {
-            draw->AddImageRounded(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture)), min, max,
-                                  {0, 0}, {1, 1}, Col({1, 1, 1, 1}, alpha), rounding);
+            draw->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture)), min, max, {0, 0},
+                           {1, 1},
+                           Col({1, 1, 1, 1}, alpha));
             return;
         }
-        FillGradient(draw, min, max, Col(Mix(color::field, color::accent, 0.12f), alpha), Col(color::field, alpha),
-                     rounding, true);
-        draw->AddRect(min, max, Col(color::border, alpha), rounding, 0, Dp(1));
+        draw->AddRectFilled(min, max, Col(color::raised, alpha));
         DrawIcon(draw, Icon::Disc, {(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f}, (max.y - min.y) * 0.46f,
                  Col(color::dim, alpha));
     }
@@ -3550,7 +3446,7 @@ private:
                 if (card.id == *chosen) preview = card.name;
         }
         ImGui::SetNextItemWidth(-1);
-        if (ImGui::BeginCombo("##graphics_card", preview.c_str()))
+        if (BeginCombo("##graphics_card", preview.c_str()))
         {
             if (ImGui::Selectable((std::string(automatic) + "###auto").c_str(), !chosen))
             { draft_.gpu = "auto"; dirty_ = true; }
@@ -3569,22 +3465,23 @@ private:
         }
     }
 
-    // Standard gamepads in the order the game numbers them (gamepad1-4);
-    // Wii Remotes have their own driver and are left out.
+    // How many gamepads the game numbers (gamepad1-4), and the ones in a
+    // GameCube adapter by port (gamecube1-4). Wii Remotes have their own
+    // driver and are left out.
     void RefreshGamepad()
     {
         // Every pad stays open: any of them drives the launcher.
         for (auto* pad : pads_) SDL_CloseGamepad(pad);
         pads_.clear();
-        gamepad_names_.clear();
+        numbered_gamepads_ = 0;
         int count = 0;
         auto* ids = SDL_GetGamepads(&count);
+        platform::UpdateGameCubePorts(gamecube_ports_, ids, ids ? count : 0);
         for (int n = 0; ids && n < count; ++n)
         {
             const auto vendor = SDL_GetGamepadVendorForID(ids[n]), product = SDL_GetGamepadProductForID(ids[n]);
             if (vendor == 0x057e && (product == 0x0306 || product == 0x0330)) continue;
-            const char* name = SDL_GetGamepadNameForID(ids[n]);
-            gamepad_names_.push_back(name ? name : texts::T("launcher.devices.unnamed_controller"));
+            if (!platform::IsGameCubeAdapterPad(vendor, product)) ++numbered_gamepads_;
             pads_.push_back(SDL_OpenGamepad(ids[n]));
         }
         SDL_free(ids);
@@ -4059,7 +3956,7 @@ private:
         ImGui::PopStyleVar();
         TurnPageWithShoulders();
         nav_play_ = {};
-        const float sidebar = size.x < Dp(1000) ? Dp(216) : Dp(244);
+        const float sidebar = Dp(240);
         DrawSidebar(sidebar, size.y);
         PrepareNavEnter();
         DrawMain({sidebar, 0}, {size.x - sidebar, size.y}, quit);
@@ -4290,16 +4187,22 @@ private:
         const auto& fonts = CurrentFonts();
         auto* draw = ImGui::GetWindowDrawList();
         draw->AddRectFilled({0, 0}, {width, height}, Col(color::sidebar));
-        draw->AddLine({width - 1, 0}, {width - 1, height}, Col(color::border, 0.7f), 1.0f);
-        const float pad = Dp(24);
-        // The name in plain text: the logo itself is on the Play and About pages.
-        float y = Dp(30);
-        DrawTracked(draw, fonts.caption, {pad, y}, Col(color::muted), texts::T("launcher.sidebar.overline"), Dp(2.4f));
-        y += FontSize(fonts.caption) + Dp(2);
-        DrawLabel(draw, fonts.title, {pad, y}, IM_COL32_WHITE, "RECHARGED");
-        y += FontSize(fonts.title) + Dp(4);
-        DrawLabel(draw, fonts.caption, {pad, y}, Col(color::dim), "Mario Strikers Charged");
-        y += FontSize(fonts.caption) + Dp(28);
+        draw->AddLine({width - 1, 0}, {width - 1, height}, Col(color::line), 1.0f);
+        const float pad = Dp(22);
+        // The name in plain letters: the logo itself is on the Play and About
+        // pages. Over it, on a leaning tag, what it is.
+        const std::string overline = texts::Upper(texts::T("launcher.sidebar.overline"));
+        const ImVec2 tag = Dp(22, 27);
+        const float tag_h = Dp(18), tracking = Dp(2.4f);
+        LeaningBox(draw, tag, {tag.x + TrackedWidth(fonts.tag, overline.c_str(), tracking) + Dp(24), tag.y + tag_h},
+                   Col(color::accent), 3.0f);
+        DrawTracked(draw, fonts.tag, {tag.x + Dp(10), std::floor(tag.y + tag_h * 0.55f - FontSize(fonts.tag) * 0.49f)},
+                    Col(color::text), overline.c_str(), tracking);
+        DrawCaps(draw, fonts.brand, {pad, std::floor(Dp(68.5f) - FontSize(fonts.brand) * 0.49f)}, Col(color::text),
+                 "RECHARGED", 0.0f, {0.0f, 3.0f});
+        DrawLabel(draw, fonts.caption, {pad, std::floor(Dp(97) - FontSize(fonts.caption) * 0.49f)}, Col(color::muted),
+                  "Mario Strikers Charged");
+        const float y = Dp(126);
 
         // A group's row opens the last of its pages shown (kNavGroups).
         const int open_group = NavGroupOf(page_);
@@ -4307,26 +4210,26 @@ private:
         // The pages above the version line: their rows get lower when the
         // window is too low for all of them at the usual height, with room
         // for the open group's panel (each group's pages share its row).
-        const float badge = height - Dp(40);
+        const float badge = height - Dp(34);
         const float rows = float(PageCount - NavGroupedRows());
         const float row = std::clamp((badge - Dp(8) - y - NavGroupPagesHeight(NavGroupMostPages())) / rows, Dp(34),
-                                     Dp(48));
-        ImGui::SetCursorPos({Dp(12), y});
+                                     Dp(51));
+        const float button = std::min(Dp(40), row - Dp(6)), button_w = width - Dp(24);
+        ImGui::SetCursorPos({0.0f, y});
         for (int i = 0; i < PageCount; ++i)
         {
-            ImGui::SetCursorPosX(Dp(12));
+            ImGui::SetCursorPosX(0.0f);
             if (const int group = NavGroupOf(i); group >= 0)
             {
                 const NavGroupInfo& info = kNavGroups[group];
                 if (i != info.first) continue;
-                // Online: a dot for the sign-in (green signed in, amber on its
-                // way, red not). Its pages show signed out too: Match rules,
+                // Online: its button's end tells the sign-in (green signed in, white
+                // on its way, red not). Its pages show signed out too: Match rules,
                 // Sidekicks and the Miis need no sign-in.
                 using State = CompetitiveService::State;
                 const auto online = competitive_status_.state;
-                const bool signed_in = online == State::SignedIn;
-                const ImVec4 dot = signed_in ? color::success
-                    : online == State::SigningIn || online == State::Connecting ? color::warning
+                const ImVec4 dot = online == State::SignedIn ? color::success
+                    : online == State::SigningIn || online == State::Connecting ? color::text
                     : color::danger;
                 const bool is_online = group == NavGroupOf(PageOnlineSettings);
                 // Without a usable game image Online is greyed out, its pages folded.
@@ -4336,9 +4239,8 @@ private:
                     for (int p = i; p < i + info.count; ++p) pages.push_back({PageName(p), page_icons[p], page_ == p});
                 ImGui::BeginDisabled(!blocker.empty());
                 std::vector<NavTarget> rows(1 + pages.size());
-                const int clicked = NavGroup(NavGroupName(group), info.icon, open_group == group, pages, width - Dp(24),
-                                             row - Dp(4), is_online && competitive_ ? &dot : nullptr,
-                                             is_online && signed_in, rows.data());
+                const int clicked = NavGroup(NavGroupName(group), info.icon, open_group == group, pages, button_w,
+                                             button, is_online && competitive_ ? &dot : nullptr, rows.data());
                 ImGui::EndDisabled();
                 // A folded group's pages are reached through its row.
                 for (int p = i; p < i + info.count; ++p)
@@ -4355,18 +4257,18 @@ private:
             }
             else
             {
-                if (NavItem(PageName(i), page_icons[i], page_ == i, width - Dp(24), row - Dp(4))) page_ = i;
+                if (NavItem(PageName(i), page_icons[i], button_w, button)) page_ = i;
                 nav_rows_[i] = LastNavTarget();
             }
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y + Dp(4));
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y + row - button);
         }
 
         // Version at the bottom of the sidebar; test builds show a badge above
         // it that opens their pull request.
         const float nav_end = ImGui::GetCursorPosY();
-        if (nav_end < badge - Dp(36) && std::string_view(build::channel) == "test")
+        if (nav_end < badge - Dp(34) && std::string_view(build::channel) == "test")
         {
-            ImGui::SetCursorPos({pad - Dp(2), badge - Dp(36)});
+            ImGui::SetCursorPos({pad, badge - Dp(34)});
             const std::string number = std::to_string(build::pull_request);
             if (TestBuildBadge(texts::T("launcher.sidebar.test_build", {{"number", number}})))
                 SDL_OpenURL(BuildNotesUrl(CurrentBuild()).c_str());
@@ -4377,7 +4279,7 @@ private:
         {
             ImGui::SetCursorPos({pad, badge});
             ImGui::PushFont(fonts.caption);
-            ImGui::PushStyleColor(ImGuiCol_Text, color::dim);
+            ImGui::PushStyleColor(ImGuiCol_Text, color::muted);
             ImGui::TextUnformatted(build::version);
             ImGui::PopStyleColor();
             ImGui::PopFont();
@@ -4389,33 +4291,29 @@ private:
         const auto& fonts = CurrentFonts();
         auto* draw = ImGui::GetWindowDrawList();
         const ImVec2 pos = ImGui::GetCursorScreenPos();
-        const float tracking = Dp(0.8f);
-        const ImVec2 size{Dp(38) + TrackedWidth(fonts.caption, label.c_str(), tracking), Dp(26)};
+        const float tracking = Dp(0.6f);
+        const ImVec2 size{Dp(42) + TrackedWidth(fonts.caption, label.c_str(), tracking), Dp(24)};
         const bool pressed = ClickArea("##test_build", size);
         const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 12.0f);
-        const ImVec2 max{pos.x + size.x, pos.y + size.y};
-        draw->AddRectFilled(pos, max, Col(color::warning, 0.10f + 0.08f * hover), size.y * 0.5f);
-        draw->AddRect(pos, max, Col(color::warning, 0.35f + 0.30f * hover), size.y * 0.5f, 0, Dp(1));
-        DrawIcon(draw, Icon::Flask, {pos.x + Dp(16), pos.y + size.y * 0.5f}, Dp(13), Col(color::warning));
-        DrawTracked(draw, fonts.caption, {pos.x + Dp(29), pos.y + (size.y - FontSize(fonts.caption)) * 0.5f},
-                    Col(color::warning), label.c_str(), tracking);
+        LeaningBox(draw, pos, {pos.x + size.x, pos.y + size.y}, Col(Mix(color::warning, color::text, 0.25f * hover)),
+                   3.0f);
+        const float middle = pos.y + size.y * 0.5f;
+        DrawIcon(draw, Icon::Flask, {pos.x + Dp(18), middle}, Dp(13), Col(color::window));
+        DrawTracked(draw, fonts.caption, {pos.x + Dp(31), std::floor(middle - FontSize(fonts.caption) * 0.49f)},
+                    Col(color::window), label.c_str(), tracking);
         return pressed;
     }
 
     void DrawMain(ImVec2 origin, ImVec2 size, bool& quit)
     {
-        // A hotkey still waiting for its key would take the next key pressed
-        // on another page, a text box's included.
-        if (page_ != PageControls) input_capture_.Cancel();
         if (page_ != PageRules) preset_delete_ = -1;
-        // Which Wii Remotes answer: for the Controls page, and for the Play
-        // page when a player uses a remote (their lights show who they play).
-        if (page_ == PageControls || (page_ == PagePlay && RemotePlayer())) PollWiimotes();
-        if (page_ == PageControls) PollGameCubeAdapters();
+        // Which Wii Remotes answer: for the Play page when a player uses a
+        // remote (their lights show who they play).
+        if (page_ == PagePlay && RemotePlayer()) PollWiimotes();
         // The Play page has the bottom bar only for unsaved changes or a problem.
         const bool bar_shown = page_ != PagePlay || dirty_ || !config_ok_ || notice_kind_ == NoticeKind::Warning
             || notice_kind_ == NoticeKind::Error;
-        const float bar = bar_shown ? Dp(74) : 0.0f;
+        const float bar = bar_shown ? Dp(67) : 0.0f;
         const ImVec2 content{size.x, size.y - bar};
         // An Online page without a usable game image (it went away): the Game page.
         if (OnlinePage(page_) && !OnlineBlocker().empty()) page_ = PageGame;
@@ -4424,7 +4322,7 @@ private:
         if (page_ == PagePlay) DrawPlayPage(origin, content, quit);
         else
         {
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(36, 30));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(36, 24));
             ImGui::BeginChild("##page", content, ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
             nav_page_window_ = ImGui::GetCurrentWindow();
             // The Mii editor opened or closed: the page from its top.
@@ -4448,7 +4346,6 @@ private:
             case PageSidekicks: SidekicksPage(); break;
             case PageRules: MatchRulesPage(); break;
             case PageOnlineSettings: OnlineSettingsPage(); break;
-            case PageControls: ControlsPage(); break;
             case PageExtras: ExtrasPage(); break;
             case PageLive: LivePage(); break;
             case PageReplays: ReplaysPage(); break;
@@ -4492,7 +4389,9 @@ private:
         const std::string before = named ? tagline.substr(0, game_at) : tagline;
         const std::string rest = named ? tagline.substr(game_at + game.size()) : std::string();
         const float before_width = TextSize(fonts.heading, before.c_str()).x;
-        const float game_width = named ? TextSize(fonts.heading, game.c_str()).x : 0.0f;
+        // The game's name in a heavier face: drawn twice, with room between the letters.
+        const float game_tracking = Dp(1.2f);
+        const float game_width = named ? TrackedWidth(fonts.heading, game.c_str(), game_tracking) : 0.0f;
         const std::size_t break_at = rest.find(' ');
         const float line_width = before_width + game_width + TextSize(fonts.heading, rest.c_str()).x;
         const float two_width = std::max(
@@ -4507,13 +4406,13 @@ private:
         // artwork (kTitleLift), the logo above the tagline, as large as the
         // room allows under the server's message, which runs across the page
         // under the top line.
-        const float margin = Dp(42), button = Dp(62), button_width = Dp(230);
+        const float margin = Dp(37), button = Dp(66), button_width = Dp(276);
         const float title_gap = Dp(14), row_gap = Dp(28), message_gap = Dp(22);
         const float smallest = Dp(201) / logo_aspect_, largest = Dp(385) / logo_aspect_;
-        const float left = origin.x + pad, right = origin.x + size.x - pad;
+        const float left = origin.x + pad, right = origin.x + size.x - Dp(38);
         const float bottom = origin.y + size.y - margin;
         const float button_x = right - button_width, button_y = bottom - button;
-        const float status_right = button_x - Dp(28);
+        const float status_right = button_x - Dp(14.5f);
         const std::string blocker = PlayBlocker();
         const ImVec2 status = DrawPlayStatus(blocker, status_right, bottom, left, false);
         const bool message = ServerMessageShown();
@@ -4588,32 +4487,33 @@ private:
         draw->AddRectFilled({origin.x, art_max.y - Dp(8)}, art_max, Col(color::window));
         fade(origin, {art_max.x, origin.y + Dp(90)}, 0.35f, 0.0f, false);
 
-        // A soft glow from the logo's lit ball, so that the logo sits in the
-        // scene, brighter while the sparks crackle.
+        // A soft glow from the logo's lit ball while the sparks crackle.
         const ImVec2 ball{origin.x + pad - Dp(8) + logo * logo_aspect_ * 0.852f, y + logo * 0.232f};
-        const float glow = 0.006f * (1 + Sizzle());
-        for (int i = 20; i >= 1; --i)
+        const float glow = 0.006f * Sizzle();
+        for (int i = glow > 0.0f ? 20 : 0; i >= 1; --i)
             draw->AddCircleFilled(ball, logo * 0.055f * float(i), Col(color::logo, glow), 48);
         DrawLogo(draw, {origin.x + pad - Dp(8), y}, logo);
         y += logo + title_gap;
-        const ImU32 soft = Col(color::text, 0.86f);
+        const ImU32 soft = Col(color::soft);
         const std::size_t space = one_line ? std::string::npos : break_at;
         if (!before.empty()) DrawLabelShadowed(draw, fonts.heading, {left, y}, soft, before.c_str(), 1.2f);
         if (named)
-            DrawLabelShadowed(draw, fonts.heading, {left + before_width, y}, IM_COL32_WHITE, game.c_str(), 1.2f);
+            for (const float heavier : {0.0f, Dp(0.8f)})
+                DrawTracked(draw, fonts.heading, {left + before_width + heavier, y}, IM_COL32_WHITE, game.c_str(),
+                            game_tracking);
         DrawLabelShadowed(draw, fonts.heading, {left + before_width + game_width, y}, soft,
                           rest.substr(0, space).c_str(), 1.2f);
         if (space != std::string::npos)
             DrawLabelShadowed(draw, fonts.heading, {left, y + FontSize(fonts.heading) + Dp(2)}, soft,
                               rest.c_str() + space + 1, 1.2f);
-        DrawUpdateBar(origin, size.x, pad);
+        DrawUpdateBar(origin, size.x, Dp(37.5f));
         // How many play online, opposite the update controls (as tall, on their line).
         DrawPlayersOnline(left, origin.y + Dp(18), Dp(38));
 
         // The Play button and, at its left, the status.
         ImGui::SetCursorScreenPos({button_x, button_y});
-        if (PrimaryButton("play", texts::T("launcher.play.button"), {button_width, button},
-                          blocker.empty() && !start_after_sign_in_, Icon::Play, true))
+        if (PlayButton("play", texts::T("launcher.play.button"), {button_width, button},
+                       blocker.empty() && !start_after_sign_in_))
             Play(quit);
         nav_play_ = blocker.empty() ? LastNavTarget() : NavTarget{};
         if (!blocker.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -4627,80 +4527,72 @@ private:
             message_height_ = 0.0f;
     }
 
-    // Something to know before playing, under the Play status: a small glass
-    // pill that opens the page where it is changed.
+    // Something to know before playing, beside the Play button: a strip that
+    // opens the page where it is changed.
     struct StatusNote
     {
         Icon icon;
         ImVec4 tint;
-        bool alert;            // the text takes the tint too
+        bool alert;            // a warning: the text takes the tint, the icon is dark
         std::string text;      // what is so
-        std::string secondary; // what follows from it; left out when the pill would be too wide
+        std::string secondary; // what follows from it; left out when the strip would be too wide
         std::string tooltip;
         int page; // the page it opens, -1 for none
     };
 
-    // A note's pill at most `max_width` wide: its text (elided when needed),
+    // A note's strip at most `max_width` wide: its text (elided when needed),
     // whether the secondary part fits too, and its width.
-    struct PillLayout
+    struct StripLayout
     {
         std::string text;
         std::string secondary; // empty when left out
         float width = 0.0f;
     };
-    PillLayout MeasurePill(const StatusNote& note, float max_width) const
+    static constexpr float kStripHeight = 28.0f, kStripPitch = 34.0f, kStripLean = 7.0f, kStripTile = 34.0f;
+    StripLayout MeasureStrip(const StatusNote& note, float max_width) const
     {
-        const auto& fonts = CurrentFonts();
-        const float left = Dp(30), right = Dp(26);
-        const float room = std::max(Dp(40), max_width - left - right);
+        ImFont* font = CurrentFonts().caption;
+        const float sides = Dp(44.5f) + Dp(note.page >= 0 ? 33.5f : 13.5f);
+        const float room = std::max(Dp(40), max_width - sides);
         const std::string secondary = note.secondary.empty() ? std::string() : "  \xC2\xB7  " + note.secondary;
-        const bool both = !secondary.empty() && TextSize(fonts.caption, (note.text + secondary).c_str()).x <= room;
-        PillLayout layout{Elide(fonts.caption, note.text, room), both ? secondary : std::string(), 0.0f};
-        layout.width = left + TextSize(fonts.caption, layout.text.c_str()).x
-            + (both ? TextSize(fonts.caption, secondary.c_str()).x : 0.0f) + right;
+        const bool both = !secondary.empty() && TextSize(font, (note.text + secondary).c_str()).x <= room;
+        StripLayout layout{Elide(font, note.text, room), both ? secondary : std::string(), 0.0f};
+        layout.width = std::ceil(sides + TextSize(font, (layout.text + layout.secondary).c_str()).x);
         return layout;
     }
 
-    // At most `max_width` wide; true when clicked.
-    bool StatusPill(const char* id, const StatusNote& note, float max_width)
+    // At the cursor: the icon's tile, the text, and a chevron when it opens a
+    // page; true when clicked.
+    bool StatusStrip(const char* id, const StatusNote& note, const StripLayout& layout)
     {
-        const auto& fonts = CurrentFonts();
-        const float height = Dp(28), left = Dp(30);
-        const PillLayout layout = MeasurePill(note, max_width);
-        const std::string& text = layout.text;
-        const std::string& secondary = layout.secondary;
-        const bool both = !secondary.empty();
-        const ImVec2 label = TextSize(fonts.caption, text.c_str());
+        ImFont* font = CurrentFonts().caption;
         const ImVec2 pos = ImGui::GetCursorScreenPos();
-        const ImVec2 size{layout.width, height};
+        const ImVec2 size{layout.width, Dp(kStripHeight)};
         const bool pressed = ClickArea(id, size);
         const bool hovered = ImGui::IsItemHovered();
         const float hover = Animate(ImGui::GetItemID(), hovered, 12.0f);
         auto* draw = ImGui::GetWindowDrawList();
         const ImVec2 max{pos.x + size.x, pos.y + size.y};
-        const float rounding = height * 0.5f, middle = pos.y + height * 0.5f;
-        // Glass over the artwork, as the update status, washed with the note's colour.
-        draw->AddRectFilled(pos, max,
-                            Col(Mix(Mix(color::window, color::card_hover, 0.45f + 0.55f * hover), note.tint, 0.07f), 0.9f),
-                            rounding);
-        draw->AddRect(pos, max, Col(Mix(color::border, note.tint, 0.30f + 0.35f * hover), 0.95f), rounding, 0, Dp(1));
-        DrawIcon(draw, note.icon, {pos.x + Dp(16), middle}, Dp(14), Col(note.tint));
-        const ImVec4 ink = note.alert ? Mix(color::text, note.tint, 0.55f - 0.25f * hover)
-                                      : Mix(color::muted, color::text, 0.7f + 0.3f * hover);
-        DrawLabel(draw, fonts.caption, {pos.x + left, middle - label.y * 0.5f}, Col(ink), text.c_str());
-        if (both)
-            DrawLabel(draw, fonts.caption, {pos.x + left + label.x, middle - label.y * 0.5f}, Col(color::muted),
-                      secondary.c_str());
+        const float middle = pos.y + size.y * 0.5f, lean = Dp(kStripLean), tile = Dp(kStripTile);
+        FillLeaning(draw, {pos.x + tile - lean, pos.y}, max, Col(Mix(color::card, color::raised, hover)), lean);
+        FillLeaning(draw, pos, {pos.x + tile, max.y}, Col(note.tint), lean);
+        DrawIcon(draw, note.icon, {pos.x + tile * 0.5f, middle}, Dp(14), Col(note.alert ? color::window : color::text));
+        const ImVec2 text{pos.x + Dp(44.5f), std::floor(middle - FontSize(font) * 0.49f)};
+        DrawLabel(draw, font, text, Col(note.alert ? note.tint : color::text), layout.text.c_str());
+        if (!layout.secondary.empty())
+            DrawLabel(draw, font, {text.x + TextSize(font, layout.text.c_str()).x, text.y},
+                      Col(Mix(color::muted, color::soft, hover)), layout.secondary.c_str());
         if (note.page >= 0)
-            DrawChevron(draw, {max.x - Dp(14) + Dp(2) * hover, middle}, Dp(10), Col(Mix(color::dim, color::text, hover)));
+            DrawChevron(draw, {max.x - Dp(20) + Dp(2) * hover, middle}, Dp(10),
+                        Col(Mix(color::muted, color::text, hover)));
         if (hovered) ImGui::SetTooltip("%s", note.tooltip.c_str());
         return pressed;
     }
 
     // Left of the Play button, ending on its bottom line (its right edge at
-    // `right`, its bottom at `bottom`, never left of `leftmost`): whether the
-    // game can start and, under that, what to know first, each opening its
-    // page: the image it starts, a controller that is not connected and who
+    // `right`, its bottom at `bottom`, never left of `leftmost`): what keeps
+    // the game from starting, if anything, and under that what to know first,
+    // a strip each that opens its page: the image it starts, a controller that is not connected and who
     // plays instead, the gameplay tweaks that are on. Returns its top left
     // corner; `paint` false only measures.
     ImVec2 DrawPlayStatus(const std::string& blocker, float right, float bottom, float leftmost, bool paint = true)
@@ -4710,7 +4602,7 @@ private:
         ImVec4 tint = color::success;
         Icon icon = Icon::Check;
         bool spinner = false;
-        std::string headline; // none when ready: the green button says it
+        std::string headline; // none when ready: the button says it
         std::string detail;
         const bool missing = !PinnedMissing().empty() && !disc_check_.Busy() && !search_.Busy();
         if (disc_check_.Busy() || search_.Busy())
@@ -4758,7 +4650,7 @@ private:
         {
             // The image it starts, which the Game page changes.
             if (ready)
-                notes.push_back({Icon::Disc, color::success, false, RegionRevision(*check_.info),
+                notes.push_back({Icon::Pin, color::accent, false, RegionRevision(*check_.info),
                                  check_.info->game_id,
                                  ReleaseTitle(*check_.info) + "\n" + PathUtf8(PathFromUtf8(DiscSelection()).filename()),
                                  PageGame});
@@ -4788,124 +4680,122 @@ private:
                                  texts::Count("launcher.play.notes.tweaks_on", count), "",
                                  texts::T("launcher.play.notes.tweaks_on_list") + names, -1});
         }
-        // As wide as its widest line, at most `most`; its lines start at its
-        // left edge (the headline after its icon), the block ends at `right`.
+        // The strips under each other, right-aligned, and over them (unless
+        // ready) a box with the headline and its detail, at most `most` wide.
         const float most = std::max(Dp(160), std::min(right - leftmost, Dp(460)));
-        const float inset = Dp(30);
-        const float wrap = most - inset;
-        const float caption = FontSize(fonts.caption);
-        const ImVec2 detail_size =
-            detail.empty() ? ImVec2{} : fonts.caption->CalcTextSizeA(caption, FLT_MAX, wrap, detail.c_str());
-        // The notes side by side under the headline, in as many rows as the
-        // width needs: with one row the status is as tall as the button, the
-        // row ending with it.
-        const float pill = Dp(28), pill_gap = Dp(6), pill_top = Dp(8), pill_space = Dp(8);
-        std::vector<ImVec2> places; // x from the status's left edge, row
-        int rows = 0;
-        float x = 0.0f, widest = 0.0f;
-        for (const auto& note : notes)
-        {
-            const float width = MeasurePill(note, most).width;
-            if (rows == 0 || (x > 0.0f && x + width > most))
-            {
-                x = 0.0f;
-                ++rows;
-            }
-            places.push_back({x, float(rows - 1)});
-            widest = std::max(widest, x + width);
-            x += width + pill_space;
-        }
-        // Ready to play, the green button says it: only the notes then.
+        const float inset = Dp(46), pad = Dp(14);
+        const float caption = FontSize(fonts.caption), wrap = most - inset - pad;
         const bool quiet = blocker.empty() && !disc_check_.Busy() && !search_.Busy() && !missing
             && !start_after_sign_in_;
-        float width = std::max({quiet ? 0.0f : inset + TextSize(fonts.label, headline.c_str()).x,
-                                inset + detail_size.x, widest});
-        if (missing) width = most;
-        width = std::min(width, most);
-        float height = quiet ? 0.0f : Dp(26) + detail_size.y;
-        if (rows) height += (quiet ? 0.0f : pill_top) + float(rows) * (pill + pill_gap) - pill_gap;
-        if (missing) height += Dp(4) + Dp(32);
-        const ImVec2 pos{std::floor(right - width), std::floor(bottom - height)};
+        std::vector<StripLayout> strips;
+        float width = 0.0f, strips_height = 0.0f;
+        for (const auto& note : notes)
+        {
+            strips.push_back(MeasureStrip(note, most));
+            width = std::max(width, strips.back().width);
+            strips_height += Dp(kStripPitch);
+        }
+        if (!notes.empty()) strips_height -= Dp(kStripPitch - kStripHeight);
+        const auto actions = missing ? MissingImageActions() : std::vector<MissingAction>{};
+        const float actions_height = missing ? DrawMissingActions(actions, {}, most, false) : 0.0f;
+        ImVec2 box{};
+        if (!quiet)
+        {
+            const ImVec2 detail_size =
+                detail.empty() ? ImVec2{} : fonts.caption->CalcTextSizeA(caption, FLT_MAX, wrap, detail.c_str());
+            box.x = std::min(most, inset + std::max(TextSize(fonts.label, headline.c_str()).x, detail_size.x) + pad);
+            box.y = Dp(12) + FontSize(fonts.label) + (detail.empty() ? 0.0f : Dp(3) + detail_size.y) + Dp(12);
+            if (missing) box = {most, box.y + actions_height};
+            width = std::max(width, box.x);
+        }
+        const float gap = quiet || notes.empty() ? 0.0f : Dp(kStripPitch - kStripHeight);
+        const ImVec2 pos{std::floor(right - width), std::floor(bottom - Dp(1) - strips_height - gap - box.y)};
         if (!paint) return pos;
-        const float text_x = pos.x + inset;
 
         if (!quiet)
         {
-            if (spinner) Spinner({pos.x + Dp(11), pos.y + Dp(12)}, Dp(8), Col(tint));
-            else if (icon != Icon::None) DrawIcon(draw, icon, {pos.x + Dp(11), pos.y + Dp(12)}, Dp(20), Col(tint));
-            DrawLabel(draw, fonts.label, {text_x, pos.y + Dp(1)}, Col(color::text), headline.c_str());
+            const ImVec2 at{std::floor(right - box.x), pos.y};
+            draw->AddRectFilled(at, {right, at.y + box.y}, Col(color::card));
+            draw->AddRectFilled(at, {at.x + Dp(4), at.y + box.y}, Col(tint));
+            const ImVec2 text{at.x + inset, at.y + Dp(12)};
+            const ImVec2 mark{at.x + Dp(26), text.y + FontSize(fonts.label) * 0.5f};
+            if (spinner) Spinner(mark, Dp(8), Col(tint));
+            else DrawIcon(draw, icon, mark, Dp(18), Col(tint));
+            DrawLabel(draw, fonts.label, text, Col(color::text), headline.c_str());
+            if (!detail.empty())
+                draw->AddText(fonts.caption, caption, {text.x, text.y + FontSize(fonts.label) + Dp(3)},
+                              Col(color::soft),
+                              detail.c_str(), nullptr, wrap);
+            if (missing)
+                DrawMissingActions(actions, {at.x + Dp(12), at.y + box.y - actions_height - Dp(4)}, most, true);
         }
-        // Where the detail goes, the pills a little lower (quiet: at the top).
-        float y = quiet ? pos.y - pill_top : pos.y + Dp(26);
-        if (!detail.empty())
-        {
-            draw->AddText(fonts.caption, caption, {text_x, y}, Col(color::muted), detail.c_str(), nullptr, wrap);
-            y += detail_size.y;
-        }
-        // The pills (and the missing image's buttons) start at the status's left
-        // edge, under the icon, so that a pill's text lines up with the headline.
+        float y = std::floor(bottom - Dp(1) - strips_height);
         ImGui::PushID("play_status");
-        for (std::size_t i = 0; i < notes.size(); ++i)
+        for (std::size_t i = 0; i < notes.size(); ++i, y += Dp(kStripPitch))
         {
-            const float left = pos.x + places[i].x;
-            ImGui::SetCursorScreenPos({left, y + pill_top + places[i].y * (pill + pill_gap)});
+            ImGui::SetCursorScreenPos({std::floor(right - strips[i].width), y});
             ImGui::PushID(int(i));
-            if (StatusPill("##note", notes[i], pos.x + most - left) && notes[i].page >= 0) page_ = notes[i].page;
+            if (StatusStrip("##note", notes[i], strips[i]) && notes[i].page >= 0) page_ = notes[i].page;
             ImGui::PopID();
         }
         ImGui::PopID();
-        if (missing)
-        {
-            ImGui::SetCursorScreenPos({pos.x, y + Dp(4)});
-            MissingImageActions(right);
-        }
         return pos;
     }
 
     // What to do about a game image that has gone: locate it, use a copy of
-    // the same release from the game folder, or choose another image. The
-    // buttons wrap within `right` (a screen x).
-    void MissingImageActions(float right)
+    // the same release from the game folder, or choose another image.
+    struct MissingAction
     {
-        ImGui::PushID("missing_image");
-        const float height = Dp(32), gap = Dp(6);
-        const float left = ImGui::GetCursorScreenPos().x;
-        bool first = true;
-        const auto place = [&](const char* label, Icon icon) {
-            const float width = GhostWidth(label, icon);
-            if (!first)
-            {
-                ImGui::SameLine(0, gap);
-                if (ImGui::GetCursorScreenPos().x + width > right)
-                    ImGui::SetCursorScreenPos({left, ImGui::GetItemRectMax().y + Dp(2)});
-            }
-            first = false;
-            return ImVec2{width, height};
-        };
-        const char* locate = texts::T("launcher.play.missing.locate");
-        if (GhostButton("locate", locate, place(locate, Icon::Folder), !DialogActive(), Icon::Folder)) Locate();
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", texts::T("launcher.play.missing.locate_about"));
+        const char* label;
+        Icon icon;
+        bool enabled;
+        std::string tooltip;
+        std::function<void()> run;
+    };
+    std::vector<MissingAction> MissingImageActions()
+    {
+        std::vector<MissingAction> actions;
+        actions.push_back({texts::T("launcher.play.missing.locate"), Icon::Folder, !DialogActive(),
+                           texts::T("launcher.play.missing.locate_about"), [this] { Locate(); }});
         const auto info = PinnedInfo();
         const auto copies = info ? SameRelease(library_, info->game_id, info->revision, PathFromUtf8(DiscSelection()))
                                  : std::vector<const LibraryImage*>{};
         if (!copies.empty())
         {
-            const auto* copy = copies.front();
-            const char* use = texts::T("launcher.play.missing.use_copy");
-            if (GhostButton("copy", use, place(use, Icon::Check), true, Icon::Check))
-                UseImage(copy->path, copy->probe.info, copy->size);
-            if (ImGui::IsItemHovered())
-            {
-                const std::string tip = texts::T("launcher.play.missing.use_copy_about",
-                                                 {{"release", RegionRevision(copy->probe.info)},
-                                                  {"path", PathUtf8(copy->path)}});
-                ImGui::SetTooltip("%s", tip.c_str());
-            }
+            const auto& copy = *copies.front();
+            actions.push_back({texts::T("launcher.play.missing.use_copy"), Icon::Check, true,
+                               texts::T("launcher.play.missing.use_copy_about",
+                                        {{"release", RegionRevision(copy.probe.info)}, {"path", PathUtf8(copy.path)}}),
+                               [this, path = copy.path, info = copy.probe.info, size = copy.size] {
+                                   UseImage(path, info, size);
+                               }});
         }
-        const char* another = texts::T("launcher.play.missing.choose_another");
-        if (GhostButton("another", another, place(another, Icon::Disc), true, Icon::Disc)) page_ = PageGame;
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", texts::T("launcher.play.missing.choose_another_about"));
+        actions.push_back({texts::T("launcher.play.missing.choose_another"), Icon::Disc, true,
+                           texts::T("launcher.play.missing.choose_another_about"), [this] { page_ = PageGame; }});
+        return actions;
+    }
+
+    // Their buttons from `at`, wrapped within `width`; returns their height
+    // (`paint` false only measures).
+    float DrawMissingActions(const std::vector<MissingAction>& actions, ImVec2 at, float width, bool paint)
+    {
+        const float height = Dp(32), gap = Dp(4);
+        ImVec2 place{};
+        ImGui::PushID("missing_image");
+        for (const auto& action : actions)
+        {
+            const float wide = ButtonWidth(action.label, action.icon, height);
+            if (place.x > 0.0f && place.x + wide > width - Dp(16)) place = {0.0f, place.y + height + Dp(2)};
+            if (paint)
+            {
+                ImGui::SetCursorScreenPos({at.x + place.x, at.y + place.y});
+                if (GhostButton(action.label, action.label, {wide, height}, action.enabled, action.icon)) action.run();
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", action.tooltip.c_str());
+            }
+            place.x += wide + gap;
+        }
         ImGui::PopID();
+        return place.y + height;
     }
 
     bool DialogActive() const
@@ -4922,55 +4812,51 @@ private:
     {
         const auto& fonts = CurrentFonts();
         auto* draw = ImGui::GetWindowDrawList();
-        draw->AddRectFilled(origin, {origin.x + size.x, origin.y + size.y}, Col(Mix(color::window, color::sidebar, 0.7f)));
-        draw->AddLine(origin, {origin.x + size.x, origin.y}, Col(color::border, 0.8f), 1.0f);
-        const float pad = Dp(28);
-        const float button_h = Dp(42);
-        const float button_y = origin.y + (size.y - button_h) * 0.5f;
+        draw->AddRectFilled(origin, {origin.x + size.x, origin.y + size.y}, Col(color::bar));
+        draw->AddRectFilled(origin, {origin.x + size.x, origin.y + std::max(1.0f, Dp(1))}, Col(color::line, 0.8f));
+        const float button_h = Dp(40), gap = Dp(16);
+        const float button_y = std::floor(origin.y + (size.y - button_h) * 0.5f) + Dp(1);
 
         // Right-aligned actions: Revert, Save, Play.
-        float x = origin.x + size.x - pad;
+        float x = origin.x + size.x - Dp(30) + gap;
+        const auto place = [&](const char* label, Icon icon, float least) {
+            const ImVec2 button{std::max(Dp(least), ButtonWidth(label, icon, button_h)), button_h};
+            x -= gap + button.x;
+            ImGui::SetCursorScreenPos({x, button_y});
+            return button;
+        };
         if (page_ != PagePlay)
         {
-            x -= Dp(140);
-            ImGui::SetCursorScreenPos({x, button_y});
+            const char* play = texts::T("launcher.bottom_bar.play");
             const std::string blocker = PlayBlocker();
-            if (PrimaryButton("bar_play", texts::T("launcher.bottom_bar.play"), {Dp(140), button_h},
-                              blocker.empty() && !start_after_sign_in_, Icon::Play))
+            if (PrimaryButton("bar_play", play, place(play, Icon::Play, 124), blocker.empty() && !start_after_sign_in_,
+                              Icon::Play))
                 Play(quit);
             if (!blocker.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip("%s", blocker.c_str());
-            x -= Dp(12);
         }
-        x -= Dp(118);
-        ImGui::SetCursorScreenPos({x, button_y});
         const char* save = dirty_ ? texts::T("launcher.bottom_bar.save") : texts::T("launcher.bottom_bar.saved");
-        if (SecondaryButton("save", save, {Dp(118), button_h}, config_ok_ && (dirty_ || !file_.exists),
-                            dirty_ ? Icon::Check : Icon::None))
-            Save();
+        if (PrimaryButton("save", save, place(save, Icon::None, 106), config_ok_ && (dirty_ || !file_.exists))) Save();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s",
                               texts::T("launcher.bottom_bar.save_about", {{"path", PathUtf8(file_.path)}}).c_str());
-        x -= Dp(10) + Dp(104);
-        ImGui::SetCursorScreenPos({x, button_y});
-        if (SecondaryButton("revert", texts::T("launcher.bottom_bar.revert"), {Dp(104), button_h},
-                            dirty_ || !config_ok_, Icon::Refresh))
-            Reload();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("%s", texts::T("launcher.bottom_bar.revert_about"));
+        // (In a small window Revert's icon alone, so the message keeps its room.)
+        const char* revert = size.x < Dp(700) ? "" : texts::T("launcher.bottom_bar.revert");
+        if (PrimaryButton("revert", revert, place(revert, Icon::Undo, *revert ? 124.0f : 0.0f), true, Icon::Undo)) Reload();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", texts::T("launcher.bottom_bar.revert_about"));
         // The welcome guide again, as an icon beside the settings' actions.
         if (!welcome_.empty())
         {
-            x -= Dp(10) + button_h;
+            x -= Dp(15) + button_h;
             ImGui::SetCursorScreenPos({x, button_y});
             if (GhostButton("welcome", "", {button_h, button_h}, true, Icon::Bulb)) welcome_pending_ = true;
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", texts::T("launcher.bottom_bar.welcome_guide"));
         }
+        const float text_x = origin.x + Dp(57);
         float right = x - Dp(16);
-        if (dirty_)
+        const char* unsaved = texts::T("launcher.bottom_bar.unsaved");
+        if (const float chip = TextSize(fonts.caption, unsaved).x + Dp(20); dirty_ && right - chip - text_x > Dp(120))
         {
-            const char* unsaved = texts::T("launcher.bottom_bar.unsaved");
-            const float chip = TextSize(fonts.caption, unsaved).x + Dp(20);
             right -= chip;
             ImGui::SetCursorScreenPos({right, origin.y + (size.y - Dp(26)) * 0.5f});
             Chip(unsaved, color::warning);
@@ -4978,7 +4864,7 @@ private:
         }
 
         // Status message on the left.
-        ImVec4 tint = color::muted;
+        ImVec4 tint = color::soft;
         Icon icon = Icon::Info;
         switch (notice_kind_)
         {
@@ -4987,15 +4873,13 @@ private:
         case NoticeKind::Error: tint = color::danger; icon = Icon::Error; break;
         default: break;
         }
-        const float text_x = origin.x + pad + Dp(26);
         const float center = origin.y + size.y * 0.5f;
-        DrawIcon(draw, icon, {origin.x + pad + Dp(9), center}, Dp(17), Col(tint));
+        DrawIcon(draw, icon, {origin.x + Dp(37.5f), center}, Dp(17), Col(tint));
         const float limit = std::max(Dp(60), right - text_x);
         const ImVec2 text = TextSize(fonts.body, notice_.c_str());
-        draw->PushClipRect({text_x, origin.y}, {text_x + limit, origin.y + size.y}, true);
         DrawLabel(draw, fonts.body, {text_x, center - text.y * 0.5f},
-                  Col(notice_kind_ == NoticeKind::Info ? color::muted : Mix(tint, color::text, 0.35f)), notice_.c_str());
-        draw->PopClipRect();
+                  Col(notice_kind_ == NoticeKind::Info ? color::soft : Mix(tint, color::text, 0.35f)),
+                  Elide(fonts.body, notice_, limit).c_str());
         ImGui::SetCursorScreenPos({text_x, center - text.y * 0.5f});
         ImGui::InvisibleButton("##notice", {std::min(text.x, limit), text.y});
         if (text.x > limit && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", notice_.c_str());
@@ -5014,10 +4898,9 @@ private:
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSize({Dp(520), 0});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
-        if (ImGui::BeginPopupModal("Unsupported version", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove
-            | ImGuiWindowFlags_AlwaysAutoResize))
+        if (BeginDialog("Unsupported version"))
         {
-            TextColored(fonts.heading, color::text, texts::T("launcher.region_prompt.title"));
+            SectionTitle(texts::T("launcher.region_prompt.title"));
             ImGui::Dummy({0, Dp(4)});
             TextWrappedColored(fonts.body, color::muted, UnplayableReason(region_prompt_info_).c_str());
             ImGui::Dummy({0, Dp(4)});
@@ -5025,7 +4908,8 @@ private:
                 texts::T("launcher.region_prompt.releases", {{"releases", PlayableReleasesText()}});
             TextWrappedColored(fonts.body, color::text, runs.c_str());
             ImGui::Dummy({0, Dp(10)});
-            if (PrimaryButton("region_ok", texts::T("launcher.region_prompt.ok"), Dp(120, 42), true) || CancelPressed()
+            if (PrimaryButton("region_ok", texts::T("launcher.region_prompt.ok"), MinSize{Dp(120, 42)}, true)
+                || CancelPressed()
                 || ImGui::IsKeyPressed(ImGuiKey_Enter))
                 ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
@@ -5043,20 +4927,20 @@ private:
         const auto& fonts = CurrentFonts();
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
-        if (ImGui::BeginPopupModal("Start with changes?", nullptr, ImGuiWindowFlags_AlwaysAutoResize
-            | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove))
+        if (BeginDialog("Start with changes?"))
         {
-            TextColored(fonts.heading, color::text, texts::T("launcher.play_prompt.title"));
+            SectionTitle(texts::T("launcher.play_prompt.title"));
             TextColored(fonts.body, color::muted, texts::T("launcher.play_prompt.unsaved"));
             ImGui::Dummy({0, Dp(8)});
-            if (PrimaryButton("save_play", texts::T("launcher.play_prompt.save_play"), Dp(170, 42), true, Icon::Play))
+            if (PrimaryButton("save_play", texts::T("launcher.play_prompt.save_play"), MinSize{Dp(170, 42)}, true,
+                              Icon::Play))
             {
                 ImGui::CloseCurrentPopup();
                 if (Save() && StartBlocker().empty()) Start(quit);
                 pending_replay_.reset(); // a replay that did not start is not kept for the next Play
             }
             ImGui::SameLine(0, Dp(10));
-            if (SecondaryButton("discard_play", texts::T("launcher.play_prompt.discard_play"), Dp(170, 42)))
+            if (SecondaryButton("discard_play", texts::T("launcher.play_prompt.discard_play"), MinSize{Dp(170, 42)}))
             {
                 ImGui::CloseCurrentPopup();
                 // Back to the saved settings; start only if they can still play.
@@ -5069,7 +4953,8 @@ private:
                 pending_replay_.reset();
             }
             ImGui::SameLine(0, Dp(10));
-            if (SecondaryButton("cancel_play", texts::T("launcher.play_prompt.cancel"), Dp(100, 42)) || CancelPressed())
+            if (SecondaryButton("cancel_play", texts::T("launcher.play_prompt.cancel"), MinSize{Dp(100, 42)})
+                || CancelPressed())
             {
                 ImGui::CloseCurrentPopup();
                 pending_replay_.reset();
@@ -5094,19 +4979,19 @@ private:
         const auto& fonts = CurrentFonts();
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
-        if (ImGui::BeginPopupModal("Save changes?", nullptr, ImGuiWindowFlags_AlwaysAutoResize
-            | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove))
+        if (BeginDialog("Save changes?"))
         {
-            TextColored(fonts.heading, color::text, texts::T("launcher.close_prompt.title"));
+            SectionTitle(texts::T("launcher.close_prompt.title"));
             TextColored(fonts.body, color::muted, texts::T("launcher.close_prompt.unsaved"));
             ImGui::Dummy({0, Dp(8)});
-            if (PrimaryButton("save_close", texts::T("launcher.close_prompt.save_close"), Dp(170, 42), true))
+            if (PrimaryButton("save_close", texts::T("launcher.close_prompt.save_close"), MinSize{Dp(170, 42)}, true))
             { if (Save()) quit = true; ImGui::CloseCurrentPopup(); }
             ImGui::SameLine(0, Dp(10));
-            if (SecondaryButton("discard", texts::T("launcher.close_prompt.discard"), Dp(110, 42)))
+            if (SecondaryButton("discard", texts::T("launcher.close_prompt.discard"), MinSize{Dp(110, 42)}))
             { quit = true; ImGui::CloseCurrentPopup(); }
             ImGui::SameLine(0, Dp(10));
-            if (SecondaryButton("cancel", texts::T("launcher.close_prompt.cancel"), Dp(100, 42)) || CancelPressed())
+            if (SecondaryButton("cancel", texts::T("launcher.close_prompt.cancel"), MinSize{Dp(100, 42)})
+                || CancelPressed())
                 ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
         }
@@ -5127,7 +5012,7 @@ private:
         GameImagesCard();
 
         BeginCard("##language", texts::T("launcher.game.language.title"), texts::T("launcher.game.language.about"),
-                  Icon::Info);
+                  Icon::Globe);
         if (BeginRows("##language_rows"))
         {
             Row(texts::T("launcher.game.language.text_language"),
@@ -5201,7 +5086,7 @@ private:
             for (const auto& choice : kGraphicsBackends)
                 if (draft_.backend == choice.value) preview = choice.label;
             ImGui::SetNextItemWidth(-1);
-            if (ImGui::BeginCombo("##graphics_api", preview))
+            if (BeginCombo("##graphics_api", preview))
             {
                 if (ImGui::Selectable(StableLabel(automatic, "auto").c_str(), draft_.backend == "auto"))
                 { draft_.backend = "auto"; dirty_ = true; }
@@ -5249,7 +5134,7 @@ private:
                                                                          : draft_.interface_language;
         std::string picked;
         ImGui::SetNextItemWidth(-1);
-        if (ImGui::BeginCombo("##menu_language", preview.c_str()))
+        if (BeginCombo("##menu_language", preview.c_str()))
         {
             if (ImGui::Selectable((std::string(automatic) + "###auto").c_str(), draft_.interface_language == "auto"))
                 picked = "auto";
@@ -6137,10 +6022,7 @@ private:
         ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
         ImGui::SetNextWindowSize({width, 0});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(30, 26));
-        ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
-        ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4{0, 0, 0, 0});
-        if (ImGui::BeginPopupModal("Challenge", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove
-            | ImGuiWindowFlags_AlwaysAutoResize))
+        if (BeginDialog("Challenge", false))
         {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {Dp(10), 0.0f});
             if (view == ChallengeView::None) ImGui::CloseCurrentPopup();
@@ -6148,8 +6030,7 @@ private:
             ImGui::PopStyleVar();
             ImGui::EndPopup();
         }
-        ImGui::PopStyleColor();
-        ImGui::PopStyleVar(2);
+        ImGui::PopStyleVar();
     }
 
     void DrawChallengeContents(ChallengeView view, const platform::ProfileMatch& match)
@@ -6179,7 +6060,7 @@ private:
         ImGui::BeginGroup();
         DrawTracked(draw, fonts.caption, ImGui::GetCursorScreenPos(), Col(tint, 0.95f), overline, Dp(1.4f));
         ImGui::Dummy({0, FontSize(fonts.caption) + Dp(5)});
-        TextColored(fonts.heading, color::text, headline.c_str());
+        SectionTitle(headline.c_str());
         if (match.opponent.MiiAccount())
         {
             // A Mii player: their name with their friend code.
@@ -6273,8 +6154,8 @@ private:
         {
             const char *decline = texts::T("launcher.challenge.decline"),
                        *accept = texts::T("launcher.challenge.accept");
-            const float decline_width = GhostWidth(decline, Icon::Close);
-            const float accept_width = blocked ? 0.0f : PrimaryWidth(accept, Icon::Play);
+            const float decline_width = ButtonWidth(decline, Icon::Close, height);
+            const float accept_width = blocked ? 0.0f : ButtonWidth(accept, Icon::Play, height);
             align_right(decline_width + (blocked ? 0.0f : Dp(10) + accept_width));
             if (GhostButton("challenge_decline", decline, {decline_width, height}, !busy, Icon::Close)
                 || (CancelPressed() && !busy))
@@ -6316,8 +6197,8 @@ private:
                        *again = texts::T("launcher.challenge.try_again");
             const bool retry = !match.you_ready && !blocked;
             if (match.you_ready) state_line(texts::T("launcher.challenge.waiting_ready", {{"name", them}}));
-            const float cancel_width = GhostWidth(cancel, Icon::Close);
-            const float again_width = retry ? PrimaryWidth(again, Icon::Play) : 0.0f;
+            const float cancel_width = ButtonWidth(cancel, Icon::Close, height);
+            const float again_width = retry ? ButtonWidth(again, Icon::Play, height) : 0.0f;
             align_right(cancel_width + (retry ? Dp(10) + again_width : 0.0f));
             if (GhostButton("challenge_cancel", cancel, {cancel_width, height}, !busy, Icon::Close))
                 competitive_->CancelMatch(match.id);
@@ -6497,13 +6378,15 @@ private:
             ImGui::Dummy({0, Dp(4)});
             centred(fonts.title, color::accent, status.code);
             ImGui::Dummy({0, Dp(10)});
-            const float buttons = Dp(210) + Dp(10) + Dp(120);
-            ImGui::SetCursorPosX(left + (width - buttons) * 0.5f);
-            if (SecondaryButton("sign_in_again", texts::T("match_setup.welcome.open_again"), Dp(210, 40),
-                                !status.url.empty(), Icon::Link))
+            const char *again = texts::T("match_setup.welcome.open_again"),
+                *stop = texts::T("match_setup.buttons.cancel");
+            const float again_w = ButtonWidth(again, Icon::Link, Dp(40)),
+                stop_w = ButtonWidth(stop, Icon::None, Dp(40));
+            ImGui::SetCursorPosX(left + std::max(0.0f, (width - again_w - Dp(10) - stop_w) * 0.5f));
+            if (SecondaryButton("sign_in_again", again, {again_w, Dp(40)}, !status.url.empty(), Icon::Link))
                 SDL_OpenURL(status.url.c_str());
             ImGui::SameLine(0, Dp(10));
-            if (GhostButton("sign_in_stop", texts::T("match_setup.buttons.cancel"), Dp(120, 40)))
+            if (GhostButton("sign_in_stop", stop, {stop_w, Dp(40)}))
                 competitive_->StopSignIn();
             ImGui::Dummy({0, Dp(6)});
             EndCard();
@@ -6571,8 +6454,8 @@ private:
             const auto& [mii, profile] = back[n];
             ImGui::PushID(int(n));
             const ImVec2 at = ImGui::GetCursorScreenPos();
-            draw->AddRectFilled(at, {at.x + width, at.y + height}, Col(color::field), Dp(12));
-            draw->AddRect(at, {at.x + width, at.y + height}, Col(color::border, 0.8f), Dp(12));
+            draw->AddRectFilled(at, {at.x + width, at.y + height}, Col(color::field));
+            draw->AddRect(at, {at.x + width, at.y + height}, Col(color::border, 0.8f));
             DrawMii(draw, {at.x + Dp(12) + figure * 0.5f, at.y + height * 0.5f}, figure, mii->favorite_color,
                     mii->record);
             const float left = at.x + Dp(12) + figure + Dp(14), room = at.x + width - button - Dp(24) - left;
@@ -6596,7 +6479,7 @@ private:
                 const auto slot = platform::ReadOnlineSlot(mii->slot);
                 const bool can = status.info.Profiles() && slot && !status.busy;
                 const char* label = texts::T("match_setup.profile_page.back.continue");
-                if (n == 0 ? PrimaryButton("back_continue", label, {button, Dp(40)}, can, Icon::Play, can)
+                if (n == 0 ? PrimaryButton("back_continue", label, {button, Dp(40)}, can, Icon::Play)
                            : SecondaryButton("back_continue", label, {button, Dp(40)}, can, Icon::Play))
                 {
                     continuing_ = mii->create_id;
@@ -6614,7 +6497,7 @@ private:
         {
             ImGui::Dummy({0, Dp(4)});
             const std::string more = texts::Count("match_setup.profile_page.back.more", back.size() - shown);
-            if (GhostButton("back_more", more.c_str(), {GhostWidth(more.c_str(), Icon::None), Dp(32)}))
+            if (GhostButton("back_more", more.c_str(), MinSize{{0.0f, Dp(32)}}))
                 show_all_back_ = true;
         }
         if (continuing_ && !status.mii_error.empty())
@@ -6646,32 +6529,29 @@ private:
              color::accent},
         };
         const float width = ImGui::GetContentRegionAvail().x;
-        const float gap = Dp(14), tile = (width - gap) * 0.5f, pad = Dp(18), badge = Dp(38), button = Dp(44);
+        const float gap = Dp(14), tile = (width - gap) * 0.5f, pad = Dp(22), band = Dp(68), button = Dp(44);
         const float text_width = tile - pad * 2;
         float text_height = 0.0f;
         for (const auto& choice : choices)
             text_height = std::max(text_height, fonts.body->CalcTextSizeA(FontSize(fonts.body), FLT_MAX, text_width,
                                                                           choice.text).y);
-        // The badge beside the title, the text under both, the button at the bottom.
-        const float height = pad + badge + Dp(10) + text_height + Dp(14) + button + pad;
+        // As the cards: the icon and title in the band, the text under it, the button at the bottom.
+        const float height = band + pad + text_height + Dp(18) + button + pad;
         const ImVec2 top = ImGui::GetCursorScreenPos();
         for (int n = 0; n < 2; ++n)
         {
             const Choice& choice = choices[n];
             const ImVec2 at{top.x + n * (tile + gap), top.y};
             const ImVec2 end{at.x + tile, at.y + height};
-            FillGradient(draw, at, end, Col(Mix(color::card, choice.tint, 0.08f)), Col(color::card), Dp(16), false);
-            draw->AddRect(at, end, Col(Mix(color::border, choice.tint, 0.35f), 0.9f), Dp(16));
-            const ImVec2 icon{at.x + pad + badge * 0.5f, at.y + pad + badge * 0.5f};
-            draw->AddRectFilled({icon.x - badge * 0.5f, icon.y - badge * 0.5f},
-                                {icon.x + badge * 0.5f, icon.y + badge * 0.5f}, Col(choice.tint, n == 0 ? 1.0f : 0.16f),
-                                Dp(12));
+            FillCut(draw, at, {end.x, at.y + band}, Col(color::card_head), Dp(22));
+            draw->AddRectFilled({at.x, at.y + band}, end, Col(color::card));
+            const ImVec2 icon{at.x + pad + Dp(20), at.y + band * 0.5f};
+            DrawIconTile(draw, icon, Dp(40, 38), n == 0 ? Icon::None : Icon::Person, Dp(17), choice.tint);
             if (n == 0) DrawDiscordMark(draw, icon, Dp(22), IM_COL32_WHITE);
-            else DrawIcon(draw, Icon::Person, icon, Dp(19), Col(choice.tint));
-            DrawLabel(draw, fonts.heading, {at.x + pad + badge + Dp(14), icon.y - FontSize(fonts.heading) * 0.5f},
-                      Col(color::text), choice.title);
-            draw->AddText(fonts.body, FontSize(fonts.body), {at.x + pad, at.y + pad + badge + Dp(10)},
-                          Col(color::muted), choice.text, nullptr, text_width);
+            ImGui::SetCursorScreenPos({at.x + pad + Dp(54), std::floor(icon.y - FontSize(fonts.section) * 0.49f)});
+            SectionTitle(choice.title, color::text, tile - pad * 2 - Dp(54));
+            draw->AddText(fonts.body, FontSize(fonts.body), {at.x + pad, at.y + band + pad}, Col(color::soft),
+                          choice.text, nullptr, text_width);
             ImGui::SetCursorScreenPos({at.x + pad, end.y - pad - button});
             const auto unavailable = [&](const char* why) {
                 ImGui::Dummy({text_width, (button - FontSize(fonts.body)) * 0.5f});
@@ -6699,7 +6579,7 @@ private:
         ImGui::Dummy({width, height});
         ImGui::Dummy({0, Dp(2)});
         const char* import = texts::T("match_setup.profile_page.import.link");
-        const float link = GhostWidth(import, Icon::Copy);
+        const float link = std::min(width, ButtonWidth(import, Icon::Copy, Dp(34)));
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (width - link) * 0.5f));
         if (GhostButton("profile_import", import, {link, Dp(34)}, config_ok_, Icon::Copy)) profile_import_prompt_ = true;
     }
@@ -6798,12 +6678,12 @@ private:
     {
         const auto& status = competitive_status_;
         const auto& fonts = CurrentFonts();
-        auto* draw = ImGui::GetWindowDrawList();
         PageHeader(maker_.finish ? texts::T("match_setup.profile_page.finish.title")
                                  : texts::T("match_setup.profile_page.create.page_title"),
                    maker_.finish ? texts::T("match_setup.profile_page.finish.about")
                                  : texts::T("match_setup.profile_page.create.page_about"));
         BeginCard("##profile_maker", nullptr);
+        auto* draw = ImGui::GetWindowDrawList();
         const float width = ImGui::GetContentRegionAvail().x;
         if (BeginRows("##profile_maker_rows"))
         {
@@ -6865,7 +6745,7 @@ private:
                             texts::T("match_setup.profile_page.create.using", {{"mii", chosen->name}}).c_str());
                 ImGui::Dummy({0, Dp(6)});
                 const char* fresh = texts::T("match_setup.profile_page.create.new_face");
-                if (SecondaryButton("maker_new_face", fresh, {GhostWidth(fresh, Icon::Refresh) + Dp(16), Dp(36)}, true,
+                if (SecondaryButton("maker_new_face", fresh, MinSize{{0.0f, Dp(36)}}, true,
                                     Icon::Refresh))
                     maker_.chosen.reset();
             }
@@ -6879,12 +6759,12 @@ private:
                 MiiColorSwatches("##maker_colour", &maker_.color, Dp(30), swatches >= Dp(30 * 12 + 10 * 11) ? 12 : 6);
                 ImGui::Dummy({0, Dp(6)});
                 const char* another = texts::T("match_setup.wizard.another_face");
-                if (SecondaryButton("maker_another_face", another, {GhostWidth(another, Icon::Refresh) + Dp(16), Dp(36)},
+                if (SecondaryButton("maker_another_face", another, MinSize{{0.0f, Dp(36)}},
                                     true, Icon::Refresh))
                     RollMakerFace(std::random_device{}());
                 ImGui::SameLine(0, Dp(10));
                 const char* edit = texts::T("match_setup.wizard.edit_face");
-                if (SecondaryButton("maker_edit_face", edit, {GhostWidth(edit, Icon::Paint) + Dp(16), Dp(36)}, true,
+                if (SecondaryButton("maker_edit_face", edit, MinSize{{0.0f, Dp(36)}}, true,
                                     Icon::Paint))
                     OpenMiiEditor(true, preview, false, true);
             }
@@ -6916,7 +6796,8 @@ private:
         const std::string blocker = MakerBlocker();
         const ImVec2 bar = ImGui::GetCursorScreenPos();
         const bool busy = status.busy || maker_.creating || maker_.saving;
-        if (!maker_.finish && GhostButton("maker_back", texts::T("match_setup.buttons.back"), Dp(110, 42), !busy, Icon::Back))
+        if (!maker_.finish && GhostButton("maker_back", texts::T("match_setup.buttons.back"), MinSize{Dp(110, 42)},
+                                          !busy, Icon::Back))
             maker_ = ProfileMaker{};
         const float go = Dp(200);
         if (!blocker.empty() && (maker_.typed_at || maker_.chosen))
@@ -6932,7 +6813,7 @@ private:
         const char* label = busy ? texts::T("match_setup.profile_page.create.working")
             : maker_.finish     ? texts::T("match_setup.buttons.save")
                                 : texts::T("match_setup.profile_page.create.button");
-        if (PrimaryButton("maker_go", label, {go, Dp(42)}, ready, maker_.finish ? Icon::Check : Icon::Play, ready))
+        if (PrimaryButton("maker_go", label, {go, Dp(42)}, ready, maker_.finish ? Icon::Check : Icon::Play))
             FinishProfileMaker();
         EndCard();
     }
@@ -7163,9 +7044,9 @@ private:
             const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 14.0f);
             const float active = Animate(ImGui::GetID("##chosen"), chosen, 12.0f);
             if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            draw->AddRectFilled(min, max, Col(Mix(Mix(color::field, color::card_hover, hover), color::accent_dark, active)),
-                                Dp(12));
-            draw->AddRect(min, max, Col(Mix(color::border, color::accent, active), 0.6f + 0.4f * active), Dp(12), 0,
+            draw->AddRectFilled(min, max, Col(Mix(Mix(color::field, color::card_hover, hover), color::accent_dark,
+                                                  active)));
+            draw->AddRect(min, max, Col(Mix(color::border, color::accent, active), 0.6f + 0.4f * active), 0.0f, 0,
                           Dp(1.0f + 0.5f * active));
             DrawMii(draw, {min.x + Dp(12) + figure * 0.5f, min.y + height * 0.5f}, figure, mii.favorite_color,
                        mii.record);
@@ -7290,25 +7171,7 @@ private:
     // Whether back was pressed.
     bool EditorHeader(const char* id, const char* title, const char* text)
     {
-        const auto& fonts = CurrentFonts();
-        const float back = Dp(40);
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const bool pressed = ClickArea(id, {back, back});
-        const bool over = ImGui::IsItemHovered();
-        if (over) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-        if (over) ImGui::SetTooltip("%s", texts::T("match_setup.buttons.back_without_saving"));
-        auto* header = ImGui::GetWindowDrawList();
-        const ImVec2 center{at.x + back * 0.5f, at.y + back * 0.5f};
-        header->AddCircleFilled(center, back * 0.5f, Col(color::text, over ? 0.12f : 0.05f));
-        header->AddCircle(center, back * 0.5f - Dp(0.5f), Col(color::border), 0, Dp(1));
-        DrawIcon(header, Icon::Back, center, Dp(18), Col(over ? color::text : color::muted));
-        ImGui::SameLine(0, Dp(14));
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (back - FontSize(fonts.title)) * 0.5f - Dp(2));
-        TextColored(fonts.title, color::text, title);
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Dp(2));
-        TextWrappedColored(fonts.body, color::muted, text);
-        ImGui::Dummy({0, Dp(8)});
-        return pressed;
+        return EditorPageHeader(id, title, text, texts::T("match_setup.buttons.back_without_saving"));
     }
 
     // The editor: the Mii's head large with its expression, name and
@@ -7354,11 +7217,11 @@ private:
                                                          platform::mii::Expression{editor.shown_expression}});
             const ImVec2 max{at.x + side, at.y + side};
             if (head)
-                draw->AddImageRounded(TextureId(head), at, max, {0, 0}, {1, 1}, IM_COL32_WHITE, Dp(18));
+                draw->AddImage(TextureId(head), at, max);
             else
             {
                 const ImVec4 fill = MiiColor(editor.face.favorite_color);
-                draw->AddRectFilled(at, max, Col(fill), Dp(18));
+                draw->AddRectFilled(at, max, Col(fill));
                 const bool light = 0.2126f * fill.x + 0.7152f * fill.y + 0.0722f * fill.z > 0.6f;
                 const auto parts = mii_faces_ ? mii_faces_->PartsState() : MiiFaces::Parts::None;
                 const bool loading = parts == MiiFaces::Parts::Loading || parts == MiiFaces::Parts::Ready;
@@ -7368,7 +7231,7 @@ private:
                     DrawIcon(draw, Icon::Person, {at.x + side * 0.5f, at.y + side * 0.5f}, side * 0.5f,
                              Col(light ? color::window : color::text));
             }
-            draw->AddRect(at, max, Col(color::border), Dp(18), 0, Dp(1));
+            draw->AddRect(at, max, Col(color::border), 0.0f, 0, Dp(1));
             ImGui::Dummy({side, side});
             if (mii_faces_ && mii_faces_->PartsState() == MiiFaces::Parts::Failed)
             {
@@ -7585,9 +7448,9 @@ private:
             const float line = ImGui::GetFrameHeight();
             DrawLabel(ImGui::GetWindowDrawList(), fonts.body, {at.x, at.y + (line - FontSize(fonts.body)) * 0.5f},
                       Col(color::text), row.label);
-            ImGui::SetCursorScreenPos({at.x + Dp(150), at.y + (line - Dp(26)) * 0.5f});
+            ImGui::SetCursorScreenPos({at.x + Dp(150), at.y + (line - Dp(kCheckbox)) * 0.5f});
             bool on = value != field.min;
-            if (Toggle("##toggle", &on)) value = on ? field.max : field.min;
+            if (Checkbox("##toggle", &on)) value = on ? field.max : field.min;
             ImGui::SetCursorScreenPos({at.x, at.y + line});
             ImGui::Dummy({0, Dp(10)});
             break;
@@ -7629,14 +7492,12 @@ private:
             if (ImGui::IsRectVisible(min, max))
             {
                 draw->AddRectFilled(min, max, Col(Mix(Mix(color::field, color::card_hover, hover), color::accent_dark,
-                                                      0.6f * chosen)),
-                                    Dp(10));
+                                                      0.6f * chosen)));
                 auto variant = face;
                 variant.*field.value = v;
                 const MiiFaces::Texture head = mii_faces_ ? mii_faces_->Head(variant, look, 0) : nullptr;
                 if (head)
-                    draw->AddImageRounded(TextureId(head), {min.x + pad, min.y + pad}, {max.x - pad, max.y - pad}, uv0,
-                                          uv1, IM_COL32_WHITE, Dp(8));
+                    draw->AddImage(TextureId(head), {min.x + pad, min.y + pad}, {max.x - pad, max.y - pad}, uv0, uv1);
                 else
                 {
                     const std::string number = std::to_string(n + 1);
@@ -7650,10 +7511,10 @@ private:
                     const ImVec2 size = TextSize(fonts.caption, none);
                     const ImVec2 at{min.x + (tile - size.x) * 0.5f, max.y - size.y - Dp(7)};
                     draw->AddRectFilled({at.x - Dp(7), at.y - Dp(2)}, {at.x + size.x + Dp(7), at.y + size.y + Dp(2)},
-                                        Col(color::window, 0.85f), size.y);
+                                        Col(color::window, 0.85f));
                     DrawLabel(draw, fonts.caption, at, Col(color::text), none);
                 }
-                draw->AddRect(min, max, Col(Mix(color::border, color::accent, chosen), 0.6f + 0.4f * chosen), Dp(10), 0,
+                draw->AddRect(min, max, Col(Mix(color::border, color::accent, chosen), 0.6f + 0.4f * chosen), 0.0f, 0,
                               Dp(1.0f + chosen));
             }
             ImGui::PopID();
@@ -7721,16 +7582,15 @@ private:
         if (ranked)
         {
             const ImVec2 min{right - box, at.y}, max{right, at.y + height};
-            draw->AddRectFilled(min, max, Col(color::window, 0.55f), Dp(10));
-            draw->AddRect(min, max, Col(color::border), Dp(10), 0, Dp(1));
+            draw->AddRectFilled(min, max, Col(color::window, 0.55f));
+            draw->AddRect(min, max, Col(color::border), 0.0f, 0, Dp(1));
             const float pad = Dp(12);
             DrawLabel(draw, fonts.heading, {min.x + pad, min.y + pad - Dp(2)}, Col(kSeasonColour),
                       texts::T("menus.profile.one_v_one"));
             const float icon = Dp(44);
             DrawRankIcon(draw, {max.x - pad - icon * 0.5f, min.y + pad + icon * 0.5f - Dp(4)}, icon, rank_cell);
-            // The rank (the placement matches played while unranked), beside
-            // the icon, shrunk to fit there.
-            const std::string name = overlay::RankBoxText(standing);
+            // The rank, beside the icon, shrunk to fit there.
+            const std::string name = texts::Upper(standing.rank);
             const float elo_top = max.y - pad - FontSize(fonts.body);
             const float room = box - pad * 2.0f - icon - Dp(8), full = TextSize(fonts.label, name.c_str()).x;
             const float size = FontSize(fonts.label) * (full > room ? room / full : 1.0f);
@@ -7756,10 +7616,10 @@ private:
         const float block = FontSize(fonts.heading) + Dp(4) + FontSize(fonts.body)
             + (titled ? Dp(6) + FontSize(fonts.label) : 0.0f);
         const float top = center.y - block * 0.5f;
-        draw->PushClipRect({text_left, at.y}, {text_end - Dp(4), at.y + height}, true);
+        draw->PushClipRect({text_left - TextGlowRoom(fonts.label), at.y}, {text_end - Dp(4), at.y + height}, true);
         DrawLabel(draw, fonts.heading, {text_left, top}, Col(color::text), player.name.c_str());
         {
-            // The flag, then what the player is doing as a pill, after the name.
+            // The flag, then what the player is doing on a leaning tag, after the name.
             float x = text_left + TextSize(fonts.heading, player.name.c_str()).x + Dp(10);
             if (const float flag = DrawFlag(draw, {x, top + FontSize(fonts.heading) * 0.5f}, Dp(18), player.country);
                 flag > 0.0f)
@@ -7767,9 +7627,9 @@ private:
             const auto [word, tint] = PlayerActivity(status.match);
             const ImVec2 size = TextSize(fonts.caption, word);
             const ImVec2 pill{x + Dp(2), top + (FontSize(fonts.heading) - Dp(22)) * 0.5f};
-            draw->AddRectFilled(pill, {pill.x + Dp(26) + size.x, pill.y + Dp(22)}, Col(tint, 0.14f), Dp(11));
-            draw->AddCircleFilled({pill.x + Dp(11), pill.y + Dp(11)}, Dp(3.5f), Col(tint));
-            DrawLabel(draw, fonts.caption, {pill.x + Dp(19), pill.y + (Dp(22) - size.y) * 0.5f}, Col(tint), word);
+            FillLeaning(draw, pill, {pill.x + Dp(40) + size.x, pill.y + Dp(22)}, Col(Mix(color::card, tint, 0.16f)));
+            DrawStatus(draw, {pill.x + Dp(16), pill.y + Dp(11)}, tint);
+            DrawLabel(draw, fonts.caption, {pill.x + Dp(29), pill.y + (Dp(22) - size.y) * 0.5f}, Col(tint), word);
         }
         DrawLabel(draw, fonts.body, {text_left, top + FontSize(fonts.heading) + Dp(4)}, Col(color::muted),
                   under.c_str());
@@ -7783,22 +7643,22 @@ private:
         // Below: the season reward level's label, then at the right the
         // level's icon, its name and its count (during the placement
         // matches, those played).
-        if (const auto& reward = standing.season_reward; ranked && reward)
+        if (const auto& reward = standing.season_reward; ranked && (reward || standing.placement_required > 0))
         {
             ImGui::Dummy({0, Dp(8)});
             const ImVec2 min = ImGui::GetCursorScreenPos(), max{min.x + width, min.y + Dp(40)};
-            draw->AddRectFilled(min, max, Col(color::window, 0.55f), Dp(8));
-            draw->AddRect(min, max, Col(color::border), Dp(8), 0, Dp(1));
+            draw->AddRectFilled(min, max, Col(color::window, 0.55f));
+            draw->AddRect(min, max, Col(color::border), 0.0f, 0, Dp(1));
             const float middle = (min.y + max.y) * 0.5f, line = middle - FontSize(fonts.label) * 0.5f;
             DrawLabel(draw, fonts.label, {min.x + Dp(12), line}, Col(kSeasonColour),
                       texts::T("menus.profile.season_reward_level"));
-            const std::string count = overlay::SeasonRewardCount(standing), name = texts::Upper(reward->name);
+            const std::string count = overlay::SeasonRewardCount(standing), name = texts::Upper(reward ? reward->name : standing.rank);
             float x = max.x - Dp(12) - TextSize(fonts.label, count.c_str()).x;
             DrawLabel(draw, fonts.label, {x, line}, Col(color::text), count.c_str());
             x -= Dp(10) + TextSize(fonts.label, name.c_str()).x;
             DrawLabel(draw, fonts.label, {x, line}, Col(color::muted), name.c_str());
             const float icon = Dp(28);
-            DrawRankIcon(draw, {x - Dp(8) - icon * 0.5f, middle}, icon, overlay::SeasonRewardCell(int(reward->number)));
+            DrawRankIcon(draw, {x - Dp(8) - icon * 0.5f, middle}, icon, overlay::SeasonRewardCell(reward ? int(reward->number) : 0));
             ImGui::Dummy({width, Dp(40)});
         }
         ImGui::Dummy({0, Dp(8)});
@@ -7808,15 +7668,15 @@ private:
             ImGui::Dummy({width, Dp(6)});
         }
 
-        // A row's value: a dot in its colour, then the text.
+        // A row's value: its state's mark, then the text.
         const auto value = [&](const std::string& text, const ImVec4& tint, const ImVec4* dot) {
             const ImVec2 start = ImGui::GetCursorScreenPos();
             const float line = FontSize(fonts.label);
             float x = start.x;
             if (dot)
             {
-                draw->AddCircleFilled({x + Dp(4), start.y + line * 0.5f}, Dp(4), Col(*dot));
-                x += Dp(16);
+                DrawStatus(draw, {x + Dp(8), start.y + line * 0.5f}, *dot);
+                x += Dp(23);
             }
             DrawLabel(draw, fonts.label, {x, start.y}, Col(tint), text.c_str());
             ImGui::Dummy({x - start.x + TextSize(fonts.label, text.c_str()).x, line});
@@ -7853,8 +7713,7 @@ private:
                 // On a button that copies it.
                 const std::string shown =
                     code + (player.wfc.size() > 1 ? "  +" + std::to_string(player.wfc.size() - 1) : std::string());
-                const float copy_width = TextSize(fonts.body, shown.c_str()).x + Dp(18) + Dp(8) + Dp(32);
-                if (SecondaryButton("copy_friend_code", shown.c_str(), {copy_width, Dp(34)}, true, Icon::Copy)
+                if (SecondaryButton("copy_friend_code", shown.c_str(), MinSize{Dp(0, 34)}, true, Icon::Copy)
                     && SDL_SetClipboardText(code.c_str()))
                     Notice(texts::T("match_setup.profile.code_copied", {{"code", code}}), NoticeKind::Success);
                 if (ImGui::IsItemHovered() && !player.wfc.empty())
@@ -7905,7 +7764,7 @@ private:
         // is asked first (their Mii's Continue brings them back).
         {
             const char* switch_label = texts::T("match_setup.profile_page.switch");
-            const ImVec2 sign_out{GhostWidth(switch_label, Icon::Close), Dp(38)};
+            const ImVec2 sign_out{ButtonWidth(switch_label, Icon::Close, Dp(38)), Dp(38)};
             ImGui::Dummy({0, Dp(4)});
             ImGui::SetCursorScreenPos({right - sign_out.x, ImGui::GetCursorScreenPos().y});
             if (GhostButton("sign_out", switch_label, sign_out, !status.busy, Icon::Close))
@@ -7942,13 +7801,15 @@ private:
         {
             const char* save = texts::T("match_setup.buttons.save");
             const char* cancel = texts::T("match_setup.buttons.cancel");
-            const float buttons = ActionWidth(save, Icon::Check) + Dp(8) + GhostWidth(cancel, Icon::None) + Dp(8);
+            const float frame = ImGui::GetFrameHeight();
+            const float buttons =
+                ButtonWidth(save, Icon::Check, frame) + Dp(8) + ButtonWidth(cancel, Icon::None, frame) + Dp(8);
             ImGui::SetNextItemWidth(std::max(Dp(120), ImGui::GetContentRegionAvail().x - buttons));
             ImGui::InputTextWithHint("##rename", texts::T("match_setup.profile_page.create.name_hint"), &rename_text_);
             const std::string name = TrimmedProfileName(rename_text_);
             const bool changed = name != status.player.name;
             ImGui::SameLine(0, Dp(8));
-            if (SecondaryButton("rename_save", save, {ActionWidth(save, Icon::Check), ImGui::GetFrameHeight()},
+            if (SecondaryButton("rename_save", save, MinSize{{0.0f, frame}},
                                 ValidProfileName(rename_text_) && changed && !status.busy, Icon::Check))
             {
                 renaming_to_ = name;
@@ -7956,7 +7817,7 @@ private:
                 competitive_->Rename(name);
             }
             ImGui::SameLine(0, Dp(8));
-            if (GhostButton("rename_cancel", cancel, {GhostWidth(cancel, Icon::None), ImGui::GetFrameHeight()}))
+            if (GhostButton("rename_cancel", cancel, MinSize{{0.0f, frame}}))
                 profile_renaming_ = false;
             if (!ValidProfileName(rename_text_))
                 TextColored(fonts.caption, color::warning, texts::T("match_setup.profile_page.create.name_rule"));
@@ -7970,15 +7831,24 @@ private:
                   Col(color::text), status.player.name.c_str());
         ImGui::Dummy({TextSize(fonts.label, status.player.name.c_str()).x, line});
         if (!status.info.Profiles()) return;
-        ImGui::SameLine(0, 0);
-        ImGui::SetCursorScreenPos({at.x + profile_actions_, at.y + (line - Dp(32)) * 0.5f});
         const char* rename = texts::T("match_setup.profile_page.rows.rename");
-        if (SecondaryButton("profile_rename", rename, {ActionWidth(rename, Icon::Paint), Dp(32)}, !status.busy,
+        PlaceAction(at, line, profile_actions_, ButtonWidth(rename, Icon::Paint, Dp(32)));
+        if (SecondaryButton("profile_rename", rename, MinSize{{0.0f, Dp(32)}}, !status.busy,
                             Icon::Paint))
         {
             profile_renaming_ = true;
             rename_text_ = status.player.name;
         }
+    }
+
+    // Puts the cursor for a row's action, `width` wide and 32 dp tall: `x` after
+    // the start of its value (drawn last, at `at`, `line` high), or under the
+    // value where the row is too narrow for that.
+    static void PlaceAction(ImVec2 at, float line, float x, float width)
+    {
+        if (x + width > ImGui::GetContentRegionAvail().x) return;
+        ImGui::SameLine(0, 0);
+        ImGui::SetCursorScreenPos({at.x + x, at.y + (line - Dp(32)) * 0.5f});
     }
 
     // The row of the profile's face: its Mii (the one chosen with the profile,
@@ -8011,10 +7881,9 @@ private:
         // here yet). The name is the profile's: Rename changes it.
         if (own && (own->here || !chosen_kind) && own->record.size() == platform::mii::kMiiRecordBytes)
         {
-            ImGui::SameLine(0, 0);
-            ImGui::SetCursorScreenPos({at.x + profile_actions_, at.y + (line - Dp(32)) * 0.5f});
             const char* edit = texts::T("match_setup.wizard.edit_face");
-            if (SecondaryButton("own_mii_edit", edit, {ActionWidth(edit, Icon::Paint), Dp(32)}, true, Icon::Paint))
+            PlaceAction(at, line, profile_actions_, ButtonWidth(edit, Icon::Paint, Dp(32)));
+            if (SecondaryButton("own_mii_edit", edit, MinSize{{0.0f, Dp(32)}}, true, Icon::Paint))
                 OpenMiiEditor(false, own->record, !own->here, true);
         }
     }
@@ -8035,13 +7904,13 @@ private:
             const float y = ImGui::GetCursorPosY() - Dp(4);
             ImGui::SetCursorPosY(y);
             const char* again = texts::T("match_setup.profile.open_again");
-            if (GhostButton("connect_again", again, {GhostWidth(again, Icon::Link), Dp(32)}, !status.url.empty(),
+            if (GhostButton("connect_again", again, MinSize{{0.0f, Dp(32)}}, !status.url.empty(),
                             Icon::Link))
                 SDL_OpenURL(status.url.c_str());
             ImGui::SameLine(0, Dp(6));
             ImGui::SetCursorPosY(y);
             const char* cancel = texts::T("match_setup.buttons.cancel");
-            if (GhostButton("connect_stop", cancel, {GhostWidth(cancel, Icon::None), Dp(32)}))
+            if (GhostButton("connect_stop", cancel, MinSize{{0.0f, Dp(32)}}))
                 competitive_->StopSignIn();
             return;
         }
@@ -8066,18 +7935,16 @@ private:
         const ImVec2 at = ImGui::GetCursorScreenPos();
         const float line = std::max(Dp(30), FontSize(fonts.label));
         const std::string as = texts::T("match_setup.profile_page.rows.discord_as", {{"name", player.discord}});
-        draw->AddCircleFilled({at.x + Dp(4), at.y + line * 0.5f}, Dp(4), Col(color::success));
-        DrawLabel(draw, fonts.label, {at.x + Dp(16), at.y + (line - FontSize(fonts.label)) * 0.5f}, Col(color::text),
+        DrawStatus(draw, {at.x + Dp(8), at.y + line * 0.5f}, color::success);
+        DrawLabel(draw, fonts.label, {at.x + Dp(23), at.y + (line - FontSize(fonts.label)) * 0.5f}, Col(color::text),
                   as.c_str());
-        ImGui::Dummy({Dp(16) + TextSize(fonts.label, as.c_str()).x, line});
+        ImGui::Dummy({Dp(23) + TextSize(fonts.label, as.c_str()).x, line});
         if (status.info.Profiles())
         {
-            ImGui::SameLine(0, 0);
-            ImGui::SetCursorScreenPos({at.x + std::max(profile_actions_, Dp(16) + TextSize(fonts.label, as.c_str()).x
-                                                                            + Dp(18)),
-                                       at.y + (line - Dp(32)) * 0.5f});
             const char* off = texts::T("match_setup.profile_page.rows.disconnect");
-            if (GhostButton("discord_disconnect", off, {GhostWidth(off, Icon::Close), Dp(32)}, !status.busy,
+            PlaceAction(at, line, std::max(profile_actions_, Dp(23) + TextSize(fonts.label, as.c_str()).x + Dp(18)),
+                        ButtonWidth(off, Icon::Close, Dp(32)));
+            if (GhostButton("discord_disconnect", off, MinSize{{0.0f, Dp(32)}}, !status.busy,
                             Icon::Close))
                 disconnect_prompt_ = true;
         }
@@ -8168,28 +8035,28 @@ private:
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSizeConstraints({Dp(480), 0}, {Dp(560), FLT_MAX});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
-        if (ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar
-                                                        | ImGuiWindowFlags_NoMove))
+        if (BeginDialog(kTitle))
         {
             if (!status.discord_choice) ImGui::CloseCurrentPopup();
             else
             {
                 const auto& other = status.discord_choice->player;
-                TextColored(fonts.heading, color::text, texts::T("match_setup.profile_page.choice.title"));
+                SectionTitle(texts::T("match_setup.profile_page.choice.title"));
                 ImGui::Dummy({0, Dp(2)});
                 TextWrappedColored(fonts.body, color::muted,
                                    texts::T("match_setup.profile_page.choice.text",
                                             {{"other", other.name}, {"this", status.player.name}})
                                        .c_str());
                 ImGui::Dummy({0, Dp(12)});
-                if (PrimaryButton("choice_take_over", texts::T("match_setup.profile_page.choice.yes"), Dp(180, 42),
+                if (PrimaryButton("choice_take_over", texts::T("match_setup.profile_page.choice.yes"),
+                                  MinSize{Dp(180, 42)},
                                   !status.busy, Icon::Check))
                 {
                     ImGui::CloseCurrentPopup();
                     competitive_->TakeOver();
                 }
                 ImGui::SameLine(0, Dp(10));
-                if (SecondaryButton("choice_keep", texts::T("match_setup.profile_page.choice.no"), Dp(150, 42))
+                if (SecondaryButton("choice_keep", texts::T("match_setup.profile_page.choice.no"), MinSize{Dp(150, 42)})
                     || CancelPressed())
                 {
                     ImGui::CloseCurrentPopup();
@@ -8216,10 +8083,9 @@ private:
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSizeConstraints({Dp(480), 0}, {Dp(600), FLT_MAX});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
-        if (ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar
-                                                        | ImGuiWindowFlags_NoMove))
+        if (BeginDialog(kTitle))
         {
-            TextColored(fonts.heading, color::text, texts::T("match_setup.profile_page.import.title"));
+            SectionTitle(texts::T("match_setup.profile_page.import.title"));
             ImGui::Dummy({0, Dp(2)});
             TextWrappedColored(fonts.body, color::muted, texts::T("match_setup.profile_page.import.about"));
             ImGui::Dummy({0, Dp(10)});
@@ -8245,21 +8111,22 @@ private:
                                    texts::T("match_setup.wizard.found_in", {{"path", PathUtf8(dolphin)}}).c_str());
                 ImGui::Dummy({0, Dp(4)});
                 if (PrimaryButton("import_dolphin_profiles", texts::T("match_setup.profile_page.import.dolphin"),
-                                  Dp(230, 42), config_ok_, Icon::Copy))
+                                  MinSize{Dp(230, 42)}, config_ok_, Icon::Copy))
                 {
                     ImGui::CloseCurrentPopup();
                     ImportProfiles(dolphin);
                 }
                 ImGui::SameLine(0, Dp(10));
             }
-            if (SecondaryButton("import_choose_folder", texts::T("match_setup.wizard.choose_folder"), Dp(190, 42),
+            if (SecondaryButton("import_choose_folder", texts::T("match_setup.wizard.choose_folder"),
+                                MinSize{Dp(190, 42)},
                                 config_ok_ && !browsing, Icon::Folder))
             {
                 ImGui::CloseCurrentPopup();
                 BrowseFolder(FolderPurpose::ProfileImport);
             }
             ImGui::SameLine(0, Dp(10));
-            if (GhostButton("import_profiles_cancel", texts::T("match_setup.buttons.cancel"), Dp(100, 42))
+            if (GhostButton("import_profiles_cancel", texts::T("match_setup.buttons.cancel"), MinSize{Dp(100, 42)})
                 || CancelPressed())
                 ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
@@ -8316,10 +8183,9 @@ private:
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSizeConstraints({Dp(500), 0}, {Dp(620), FLT_MAX});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
-        if (ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar
-                                                        | ImGuiWindowFlags_NoMove))
+        if (BeginDialog(kTitle))
         {
-            TextColored(fonts.heading, color::text, texts::T("match_setup.profile_page.imported.title"));
+            SectionTitle(texts::T("match_setup.profile_page.imported.title"));
             ImGui::Dummy({0, Dp(2)});
             TextWrappedColored(fonts.body, color::muted,
                                texts::T("match_setup.profile_page.imported.text", {{"name", status.player.name}})
@@ -8355,7 +8221,7 @@ private:
                 ImGui::PopID();
             }
             ImGui::Dummy({0, Dp(8)});
-            if (GhostButton("imported_keep", texts::T("match_setup.profile_page.imported.keep"), Dp(160, 42))
+            if (GhostButton("imported_keep", texts::T("match_setup.profile_page.imported.keep"), MinSize{Dp(160, 42)})
                 || CancelPressed())
                 ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
@@ -8377,14 +8243,14 @@ private:
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSizeConstraints({Dp(460), 0}, {Dp(560), FLT_MAX});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
-        if (ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar
-                                                        | ImGuiWindowFlags_NoMove))
+        if (BeginDialog(kTitle))
         {
-            TextColored(fonts.heading, color::text, texts::T("match_setup.profile_page.disconnect.title"));
+            SectionTitle(texts::T("match_setup.profile_page.disconnect.title"));
             ImGui::Dummy({0, Dp(2)});
             TextWrappedColored(fonts.body, color::muted, texts::T("match_setup.profile_page.disconnect.text"));
             ImGui::Dummy({0, Dp(12)});
-            if (PrimaryButton("disconnect_confirm", texts::T("match_setup.profile_page.rows.disconnect"), Dp(160, 42),
+            if (PrimaryButton("disconnect_confirm", texts::T("match_setup.profile_page.rows.disconnect"),
+                              MinSize{Dp(160, 42)},
                               true, Icon::Close))
             {
                 ImGui::CloseCurrentPopup();
@@ -8392,7 +8258,7 @@ private:
                 if (discord_friends_) discord_friends_->Disconnect();
             }
             ImGui::SameLine(0, Dp(10));
-            if (SecondaryButton("disconnect_cancel", texts::T("match_setup.buttons.cancel"), Dp(100, 42))
+            if (SecondaryButton("disconnect_cancel", texts::T("match_setup.buttons.cancel"), MinSize{Dp(100, 42)})
                 || CancelPressed())
                 ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
@@ -8425,11 +8291,10 @@ private:
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSizeConstraints({Dp(460), 0}, {Dp(560), FLT_MAX});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
-        if (ImGui::BeginPopupModal("Sign out?", nullptr, ImGuiWindowFlags_AlwaysAutoResize
-            | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove))
+        if (BeginDialog("Sign out?"))
         {
             const auto own = PlayerOwnMii();
-            TextColored(fonts.heading, color::text, texts::T("match_setup.sign_out.title"));
+            SectionTitle(texts::T("match_setup.sign_out.title"));
             ImGui::Dummy({0, Dp(2)});
             // The game brings a Mii player back by the friend code of the Mii
             // that logged in; before its first online game there is none.
@@ -8443,14 +8308,14 @@ private:
                 TextWrappedColored(fonts.body, color::muted, text.c_str());
             }
             ImGui::Dummy({0, Dp(10)});
-            if (PrimaryButton("sign_out_confirm", texts::T("match_setup.profile.sign_out"), Dp(140, 42), true,
+            if (PrimaryButton("sign_out_confirm", texts::T("match_setup.profile.sign_out"), MinSize{Dp(140, 42)}, true,
                               Icon::Close))
             {
                 ImGui::CloseCurrentPopup();
                 SignOutPlayer();
             }
             ImGui::SameLine(0, Dp(10));
-            if (SecondaryButton("sign_out_cancel", texts::T("match_setup.buttons.cancel"), Dp(100, 42))
+            if (SecondaryButton("sign_out_cancel", texts::T("match_setup.buttons.cancel"), MinSize{Dp(100, 42)})
                 || CancelPressed())
                 ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
@@ -8473,12 +8338,13 @@ private:
         return width;
     }
 
-    // A rank's icon (overlay::RankCell) in a `size` square about `center`:
-    // whether there was one to draw.
+    // A rank's icon (overlay::RankCell) in a `size` square about `center`,
+    // its glow past it: whether there was one to draw.
     bool DrawRankIcon(ImDrawList* draw, ImVec2 center, float size, int cell) const
     {
         if (cell < 0 || !ranks_) return false;
         const auto uv = overlay::RankCellUv(cell);
+        size *= overlay::kRankCellSide;
         draw->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(ranks_)),
                        {center.x - size * 0.5f, center.y - size * 0.5f}, {center.x + size * 0.5f, center.y + size * 0.5f},
                        {uv.u0, uv.v0}, {uv.u1, uv.v1});
@@ -8514,7 +8380,7 @@ private:
         const auto line = [&](ImDrawList* draw, ImVec2 min, ImVec2 max, const std::string& title,
                               const std::string& style) {
             const float top = (min.y + max.y) * 0.5f - FontSize(fonts.label) * 0.5f;
-            draw->PushClipRect(min, max, true);
+            draw->PushClipRect({min.x - TextGlowRoom(fonts.label), min.y}, max, true);
             if (title.empty())
                 DrawLabel(draw, fonts.label, {min.x, top}, Col(color::muted), texts::T("menus.titles.none"));
             else DrawTitle(draw, fonts.label, {min.x, top}, title, style);
@@ -8523,7 +8389,7 @@ private:
         ImGui::SetNextItemWidth(width);
         ImGui::BeginDisabled(status.busy || status.title_picking || trading || locked || !titles);
         const ImGuiComboFlags flags = ImGuiComboFlags(ImGuiComboFlags_CustomPreview) | ImGuiComboFlags_HeightLarge;
-        if (ImGui::BeginCombo("##title", nullptr, flags))
+        if (BeginCombo("##title", nullptr, flags))
         {
             std::optional<std::string> picked;
             const auto option = [&](const char* id, const std::string& code, const std::string& title,
@@ -8597,7 +8463,7 @@ private:
         ImGui::SetNextItemWidth(width);
         ImGui::BeginDisabled(busy);
         const ImGuiComboFlags flags = ImGuiComboFlags(ImGuiComboFlags_CustomPreview) | ImGuiComboFlags_HeightLarge;
-        if (ImGui::BeginCombo("##flag", nullptr, flags))
+        if (BeginCombo("##flag", nullptr, flags))
         {
             std::optional<std::string> picked;
             const auto option = [&](const char* id, std::string_view key, std::string_view country,
@@ -8646,7 +8512,7 @@ private:
     // sets), else the set.
     static std::int64_t GoKey(const platform::ProfileMatch& match) { return match.go_at ? match.go_at : match.id; }
 
-    // What the bar's pill says about the signed-in player: the set's stage.
+    // What the tag by the signed-in player's name says: the set's stage.
     static std::pair<const char*, ImVec4> PlayerActivity(const std::optional<platform::ProfileMatch>& match)
     {
         if (!match || !match->Open()) return {texts::T("match_setup.activity.online"), color::success};
@@ -8759,7 +8625,7 @@ private:
 
     // The twelve captains, each with the sidekicks that start with them: the
     // game's icons from the game image (the captain's head when the card has
-    // room for it), initials without one. A dot marks a lineup that is not
+    // room for it), initials without one. A mark tells a lineup that is not
     // the game's own.
     void CaptainGrid(const mscharged::platform::SidekickLineups& lineups)
     {
@@ -8778,9 +8644,9 @@ private:
             const bool selected = captain == lineup_captain_;
             const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 14.0f);
             const float active = Animate(ImGui::GetID("##selected"), selected, 12.0f);
-            draw->AddRectFilled(min, max, Col(Mix(Mix(color::field, color::card_hover, hover), color::accent_dark, active)),
-                                Dp(10));
-            draw->AddRect(min, max, Col(Mix(color::border, color::accent, active), 0.6f + 0.4f * active), Dp(10), 0,
+            draw->AddRectFilled(min, max, Col(Mix(Mix(color::field, color::card_hover, hover), color::accent_dark,
+                                                  active)));
+            draw->AddRect(min, max, Col(Mix(color::border, color::accent, active), 0.6f + 0.4f * active), 0.0f, 0,
                           Dp(1.0f + 0.5f * active));
             float text_x = min.x + Dp(12);
             SDL_Texture* head = width >= Dp(180) ? CaptainHead(captain, head_size) : nullptr;
@@ -8791,8 +8657,10 @@ private:
                 text_x = at.x + head_size + Dp(8);
             }
             draw->PushClipRect({text_x, min.y}, {max.x - Dp(16), max.y}, true);
-            DrawLabel(draw, fonts.label, {text_x, min.y + Dp(10)}, Col(Mix(color::text, color::accent_hi, active)),
-                      kCaptainNames[captain]);
+            // (A long name in a small window: in smaller letters.)
+            const bool fits = TextSize(fonts.label, kCaptainNames[captain]).x <= max.x - Dp(16) - text_x;
+            DrawLabel(draw, fits ? fonts.label : fonts.caption, {text_x, min.y + Dp(fits ? 10.0f : 12.0f)},
+                      Col(Mix(color::text, color::accent_hi, active)), kCaptainNames[captain]);
             const auto& lineup = lineups[std::size_t(captain)];
             std::array<SDL_Texture*, mscharged::platform::kSidekickSlots> icons{};
             for (std::size_t slot = 0; slot < lineup.size(); ++slot)
@@ -8812,7 +8680,7 @@ private:
             }
             draw->PopClipRect();
             if (lineup != standard[std::size_t(captain)])
-                draw->AddCircleFilled({max.x - Dp(12), min.y + Dp(12)}, Dp(3.5f), Col(color::accent));
+                DrawStatus(draw, {max.x - Dp(13), min.y + Dp(13)}, color::accent);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", SidekickList(lineup).c_str());
             ImGui::PopID();
         }
@@ -8830,8 +8698,7 @@ private:
         const ImVec2 after = ImGui::GetCursorScreenPos();
 
         // The grass, mown in stripes, and its markings.
-        FillGradient(draw, min, max, Col(Mix(color::accent_dark, color::card, 0.25f)), Col(color::accent_dark), Dp(14),
-                     false);
+        draw->AddRectFilled(min, max, Col(ImVec4{0.071f, 0.204f, 0.137f, 1.0f})); // #123423
         const ImU32 line = Col(color::text, 0.24f);
         const float thick = Dp(1.5f), inset = Dp(16);
         const ImVec2 field_min{min.x + inset, min.y + inset}, field_max{max.x - inset, max.y - inset};
@@ -8839,7 +8706,7 @@ private:
         for (int stripe = 1; stripe < 12; stripe += 2)
             draw->AddRectFilled({field_min.x + field_w * float(stripe) / 12, field_min.y},
                                 {field_min.x + field_w * float(stripe + 1) / 12, field_max.y}, Col(color::text, 0.025f));
-        draw->AddRect(field_min, field_max, line, Dp(4), 0, thick);
+        draw->AddRect(field_min, field_max, line, 0.0f, 0, thick);
         const float middle = (field_min.x + field_max.x) * 0.5f, centre = (field_min.y + field_max.y) * 0.5f;
         draw->AddLine({middle, field_min.y}, {middle, field_max.y}, line, thick);
         // AddLine and AddRect draw half a pixel right and down (pixel centres); the circles follow them.
@@ -8901,7 +8768,7 @@ private:
             const float role_w = TrackedWidth(fonts.caption, at.role, Dp(1.4f)), role_h = FontSize(fonts.caption);
             const ImVec2 role{c.x - role_w * 0.5f, c.y - half - Dp(8) - role_h};
             draw->AddRectFilled({role.x - Dp(6), role.y - Dp(2)}, {role.x + role_w + Dp(5), role.y + role_h + Dp(2)},
-                                Col(color::window, 0.6f), Dp(4));
+                                Col(color::window, 0.6f));
             DrawTracked(draw, fonts.caption, role, Col(tint, 0.9f), at.role, Dp(1.4f));
             const ImVec2 label = TextSize(fonts.label, name);
             DrawLabelShadowed(draw, fonts.label, {c.x - label.x * 0.5f, c.y + half + Dp(5)}, Col(color::text), name,
@@ -8946,8 +8813,6 @@ private:
         const float width = Dp(220);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(6, 6));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, Dp(2)});
-        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, Dp(10));
-        ImGui::PushStyleColor(ImGuiCol_PopupBg, Mix(color::card, color::window, 0.25f));
         if (ImGui::BeginPopup("##sidekick_menu"))
         {
             const int current = lineups[std::size_t(lineup_captain_)][slot];
@@ -8959,7 +8824,7 @@ private:
                 const bool pressed = ClickArea("##row", size);
                 const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 14.0f);
                 if (hover > 0.0f)
-                    draw->AddRectFilled(pos, {pos.x + size.x, pos.y + size.y}, Col(color::text, 0.06f * hover), Dp(7));
+                    draw->AddRectFilled(pos, {pos.x + size.x, pos.y + size.y}, Col(color::text, 0.06f * hover));
                 const bool chosen = sidekick == current;
                 const ImU32 ink = Col(chosen ? color::accent : Mix(Mix(color::muted, color::text, 0.7f), color::text, hover));
                 float text_x = pos.x + Dp(12);
@@ -8988,8 +8853,7 @@ private:
             }
             ImGui::EndPopup();
         }
-        ImGui::PopStyleColor();
-        ImGui::PopStyleVar(3);
+        ImGui::PopStyleVar(2);
     }
 
     // Write the lineups into the game save.
@@ -9110,20 +8974,11 @@ private:
         {
             // The title, and New preset at its right.
             const char* label = texts::T("match_setup.rules.new_preset");
-            const float button_w = GhostWidth(label, Icon::Copy) + Dp(24), button_h = Dp(40);
+            const float button_w = ButtonWidth(label, Icon::Copy, Dp(40)), button_h = Dp(40);
             const ImVec2 top = ImGui::GetCursorScreenPos();
             const float right = ImGui::GetContentRegionAvail().x;
-            // As PageHeader, its text beside the button.
-            TextColored(fonts.title, color::text, texts::T("match_setup.rules.title"));
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Dp(4));
-            ImGui::PushFont(fonts.body);
-            ImGui::PushStyleColor(ImGuiCol_Text, color::muted);
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + right - button_w - Dp(24));
-            ImGui::TextUnformatted(texts::T("match_setup.rules.about", {{"key", "F1"}}).c_str());
-            ImGui::PopTextWrapPos();
-            ImGui::PopStyleColor();
-            ImGui::PopFont();
-            ImGui::Dummy({0, Dp(8)});
+            PageHeader(texts::T("match_setup.rules.title"),
+                       texts::T("match_setup.rules.about", {{"key", "F1"}}).c_str(), button_w + Dp(24));
             const ImVec2 after = ImGui::GetCursorScreenPos();
             ImGui::SetCursorScreenPos({top.x + right - button_w, top.y + Dp(2)});
             if (PrimaryButton("new_match_preset", label, {button_w, button_h}, true, Icon::Copy))
@@ -9297,14 +9152,22 @@ private:
         ImGui::PushID(id);
         const float width = ImGui::GetContentRegionAvail().x, pad = Dp(10), gap = Dp(6), height = Dp(30);
         const bool own = kind == PresetKind::Own;
-        const float copy_w = Dp(86), edit_w = Dp(80), delete_w = Dp(96);
+        const auto button_width = [&](const char* text, Icon icon, float least) {
+            return std::max(Dp(least), ButtonWidth(texts::T(text), icon, height));
+        };
+        const float copy_w = button_width("match_setup.buttons.copy", Icon::Copy, 86);
+        const float edit_w = button_width("match_setup.buttons.edit", Icon::Paint, 80);
+        const float delete_w = std::max(button_width("match_setup.buttons.delete", Icon::Close, 96),
+                                        button_width("match_setup.buttons.confirm", Icon::Warning, 96));
         const float buttons = copy_w + (own ? gap + edit_w + gap + delete_w : 0.0f);
         const ImVec2 start = ImGui::GetCursorScreenPos();
         draw->ChannelsSplit(2);
         draw->ChannelsSetCurrent(1);
         // The name, and for rules that stay as they are a padlock: they come
         // with Recharged or from the server, and a copy is the player's.
-        const float text_right = start.x + width - pad - buttons - Dp(16);
+        // (The buttons go under the rules when they leave these too little room.)
+        const bool below = width - 2.0f * pad - buttons - Dp(16) < Dp(220);
+        const float text_right = start.x + width - pad - (below ? 0.0f : buttons + Dp(16));
         ImGui::SetCursorScreenPos({start.x + pad + Dp(4), start.y + pad});
         TextColored(fonts.label, color::text, name.c_str());
         // After the name the official rules' badge, as a social network's
@@ -9328,7 +9191,7 @@ private:
             const ImVec2 tag_at{tag_x, start.y + pad + (FontSize(fonts.label) - tag_h) * 0.5f};
             const ImVec2 tag_end{tag_at.x + Dp(22) + size.x + Dp(8), tag_at.y + tag_h};
             tag_x = tag_end.x + Dp(6);
-            draw->AddRectFilled(tag_at, tag_end, Col(color::text, 0.06f), tag_h * 0.5f);
+            FillLeaning(draw, tag_at, tag_end, Col(color::text, 0.08f));
             DrawIcon(draw, Icon::Lock, {tag_at.x + Dp(12), tag_at.y + tag_h * 0.5f}, Dp(11), Col(color::muted));
             DrawLabel(draw, fonts.caption, {tag_at.x + Dp(22), tag_at.y + (tag_h - size.y) * 0.5f}, Col(color::muted),
                       tag);
@@ -9348,16 +9211,16 @@ private:
                 x = start.x + pad + Dp(4);
                 y += chip_h + Dp(4);
             }
-            draw->AddRectFilled({x, y}, {x + w, y + chip_h}, Col(tint, 0.12f), chip_h * 0.5f);
-            draw->AddRect({x, y}, {x + w, y + chip_h}, Col(tint, 0.35f), chip_h * 0.5f, 0, Dp(1));
+            FillLeaning(draw, {x, y}, {x + w, y + chip_h}, Col(tint, 0.16f));
             DrawLabel(draw, fonts.caption, {x + Dp(8), y + Dp(4)}, Col(plain ? color::text : tint), text.c_str());
             x += w + Dp(6);
         }
-        const float bottom = std::max(y + chip_h, start.y + pad + height) + pad;
+        const float chips_end = std::max(y + chip_h, start.y + pad + height);
+        const float bottom = chips_end + (below ? Dp(10) + height : 0.0f) + pad;
         // The buttons, in the middle at the right.
         int pressed = 0;
         float bx = start.x + width - pad - buttons;
-        const float by = start.y + (bottom - start.y - height) * 0.5f;
+        const float by = below ? chips_end + Dp(10) : start.y + (bottom - start.y - height) * 0.5f;
         ImGui::SetCursorScreenPos({bx, by});
         if (SecondaryButton("copy", texts::T("match_setup.buttons.copy"), {copy_w, height}, !preset_edit_, Icon::Copy))
             pressed = 1;
@@ -9385,8 +9248,8 @@ private:
         }
         // The row's card, under it all.
         draw->ChannelsSetCurrent(0);
-        draw->AddRectFilled(start, {start.x + width, bottom}, Col(color::field, 0.55f), Dp(12));
-        draw->AddRect(start, {start.x + width, bottom}, Col(color::border, 0.9f), Dp(12), 0, Dp(1));
+        draw->AddRectFilled(start, {start.x + width, bottom}, Col(color::field, 0.55f));
+        draw->AddRect(start, {start.x + width, bottom}, Col(color::border, 0.9f), 0.0f, 0, Dp(1));
         draw->ChannelsMerge();
         ImGui::SetCursorScreenPos(start);
         ImGui::Dummy({width, bottom - start.y});
@@ -9509,14 +9372,11 @@ private:
                 const auto found = std::find(preset.tweaks.begin(), preset.tweaks.end(), choice.key);
                 bool on = found != preset.tweaks.end();
                 ImGui::PushID(choice.key);
-                if (Toggle("##preset_tweak", &on))
+                if (Checkbox("##preset_tweak", &on, choice.label))
                 {
                     if (on) preset.tweaks.push_back(choice.key);
                     else preset.tweaks.erase(found);
                 }
-                ImGui::SameLine(0, Dp(12));
-                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (Dp(28) - FontSize(fonts.body)) * 0.5f);
-                TextColored(fonts.body, color::text, choice.label);
                 ImGui::PopID();
             }
             EndRows();
@@ -9566,7 +9426,7 @@ private:
     {
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
         const char* shown = cheat >= 0 && std::size_t(cheat) < names.size() ? names[std::size_t(cheat)] : "?";
-        if (ImGui::BeginCombo(id, shown))
+        if (BeginCombo(id, shown))
         {
             for (std::size_t n = 0; n < names.size(); ++n)
             {
@@ -9756,11 +9616,9 @@ private:
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSizeConstraints({Dp(460), 0}, {Dp(640), FLT_MAX});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
-        if (ImGui::BeginPopupModal("Import from Dolphin?", nullptr, ImGuiWindowFlags_AlwaysAutoResize
-            | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove))
+        if (BeginDialog("Import from Dolphin?"))
         {
-            TextColored(fonts.heading, color::text,
-                        miis ? texts::T("match_setup.import.title_miis") : texts::T("match_setup.import.title_save"));
+            SectionTitle(miis ? texts::T("match_setup.import.title_miis") : texts::T("match_setup.import.title_save"));
             TextWrappedColored(fonts.body, color::muted,
                                texts::T("match_setup.import.from", {{"path", PathUtf8(import_source_)}}).c_str());
             TextWrappedColored(fonts.body, color::muted,
@@ -9769,14 +9627,15 @@ private:
                                miis ? texts::T("match_setup.import.replace_miis")
                                     : texts::T("match_setup.import.replace_save"));
             ImGui::Dummy({0, Dp(8)});
-            if (PrimaryButton("import_confirm", texts::T("match_setup.import.button"), Dp(140, 42), true, Icon::Copy))
+            if (PrimaryButton("import_confirm", texts::T("match_setup.import.button"), MinSize{Dp(140, 42)}, true,
+                              Icon::Copy))
             {
                 ImGui::CloseCurrentPopup();
                 if (miis) ImportDolphinMiis();
                 else ImportDolphinSave();
             }
             ImGui::SameLine(0, Dp(10));
-            if (SecondaryButton("import_cancel", texts::T("match_setup.buttons.cancel"), Dp(100, 42))
+            if (SecondaryButton("import_cancel", texts::T("match_setup.buttons.cancel"), MinSize{Dp(100, 42)})
                 || CancelPressed())
                 ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
@@ -9921,7 +9780,7 @@ private:
             footer += std::string(footer.empty() ? "" : " ") + texts::T("match_setup.images.limited");
         const char* choose = candidate_.Busy() ? texts::T("match_setup.images.checking_file")
                                                 : texts::T("match_setup.images.choose_file");
-        const ImVec2 button{GhostWidth(choose, Icon::Disc), Dp(34)};
+        const ImVec2 button{ButtonWidth(choose, Icon::Disc, Dp(34)), Dp(34)};
         const ImVec2 at = ImGui::GetCursorScreenPos();
         const float width = ImGui::GetContentRegionAvail().x;
         if (!footer.empty())
@@ -9942,7 +9801,7 @@ private:
     }
 
     // The game folder as one picker: click it (or Change...) to select another
-    // folder; it shows what the folder holds, its Subfolders switch and refresh.
+    // folder; it shows what the folder holds, its Subfolders checkbox and refresh.
     void GameFolderPicker()
     {
         const auto& fonts = CurrentFonts();
@@ -9958,24 +9817,23 @@ private:
         // Controls on the right, from the edge inwards.
         const char* change = texts::T("match_setup.images.change_folder");
         const char* subfolders = texts::T("match_setup.images.subfolders");
-        const float change_w = TextSize(fonts.body, change).x + Dp(32);
+        const float change_w = ButtonWidth(change, Icon::None, Dp(34));
         const float change_x = max.x - Dp(12) - change_w;
         const float refresh_x = change_x - Dp(8) - Dp(34);
         const float divider_x = refresh_x - Dp(12);
-        const float toggle_x = divider_x - Dp(12) - Dp(48);
-        const float label_x = toggle_x - Dp(10) - TextSize(fonts.caption, subfolders).x;
+        const float subfolders_x = divider_x - Dp(14) - CheckboxWidth(subfolders, fonts.caption);
 
         // The folder itself is a button too: it opens the folder dialog.
         ImGui::SetCursorScreenPos(pos);
         ImGui::BeginDisabled(!can_select);
-        const bool picked = ClickArea("##game_folder", {label_x - Dp(14) - pos.x, height});
+        const bool picked = ClickArea("##game_folder", {subfolders_x - Dp(14) - pos.x, height});
         ImGui::EndDisabled();
         const float hover = Animate(ImGui::GetID("##folder_hover"), ImGui::IsItemHovered() && can_select, 12.0f);
-        draw->AddRectFilled(pos, max, Col(Mix(Mix(color::field, color::card, 0.45f), color::field, hover)), Dp(12));
-        draw->AddRect(pos, max, Col(Mix(color::border, color::accent, 0.45f * hover)), Dp(12), 0, Dp(1));
+        draw->AddRectFilled(pos, max, Col(Mix(Mix(color::field, color::card, 0.45f), color::field, hover)));
+        draw->AddRect(pos, max, Col(Mix(color::border, color::accent, 0.45f * hover)), 0.0f, 0, Dp(1));
         const ImVec2 box{pos.x + Dp(12), center - Dp(18)};
-        draw->AddRectFilled(box, {box.x + Dp(36), box.y + Dp(36)}, Col(color::accent, 0.12f + 0.06f * hover), Dp(10));
-        DrawIcon(draw, Icon::Folder, {box.x + Dp(18), box.y + Dp(18)}, Dp(18), Col(color::accent));
+        DrawIconTile(draw, {box.x + Dp(18), center}, Dp(38, 36), Icon::Folder, Dp(16),
+                     Mix(color::accent, color::accent_hi, hover));
 
         const fs::path path = GameFolder().path;
         const bool scanned = FolderScanned();
@@ -10000,7 +9858,7 @@ private:
             status = count == 0 ? std::string(texts::T("match_setup.images.no_images"))
                                 : texts::Count("match_setup.images.count", count);
         }
-        const float text_x = box.x + Dp(36 + 14), text_w = std::max(Dp(80), label_x - Dp(18) - text_x);
+        const float text_x = box.x + Dp(36 + 14), text_w = std::max(Dp(80), subfolders_x - Dp(18) - text_x);
         const float lines = FontSize(fonts.label) + Dp(3) + FontSize(fonts.caption);
         const float top = center - lines * 0.5f;
         DrawPath(draw, fonts.label, {text_x, top}, text_w, color::text, PathUtf8(path));
@@ -10009,11 +9867,9 @@ private:
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", texts::T("match_setup.images.folder_tooltip", {{"path", PathUtf8(path)}}).c_str());
 
-        DrawLabel(draw, fonts.caption, {label_x, center - FontSize(fonts.caption) * 0.5f}, Col(color::muted),
-                  subfolders);
-        ImGui::SetCursorScreenPos({toggle_x, center - Dp(14)});
+        ImGui::SetCursorScreenPos({subfolders_x, center - Dp(kCheckbox * 0.5f)});
         const auto before = GameFolder();
-        if (Toggle("subfolders", &draft_.folder_subfolders)) GameFolderChanged(before);
+        if (Checkbox("subfolders", &draft_.folder_subfolders, subfolders, fonts.caption)) GameFolderChanged(before);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", texts::Count("match_setup.images.subfolders_tooltip", kLibraryDepth).c_str());
         draw->AddRectFilled({divider_x, center - Dp(14)}, {divider_x + Dp(1), center + Dp(14)}, Col(color::border));
@@ -10042,7 +9898,7 @@ private:
         const bool narrow = ImGui::GetContentRegionAvail().x < Dp(660);
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, Dp(7, 0));
         ImGui::PushStyleColor(ImGuiCol_TableHeaderBg, ImVec4{0, 0, 0, 0});
-        // Rows draw their own rounded highlight.
+        // Rows draw their own highlight.
         ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4{0, 0, 0, 0});
         ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4{0, 0, 0, 0});
         if (ImGui::BeginTable("##images_table", narrow ? 4 : 5,
@@ -10181,38 +10037,27 @@ private:
         const ImGuiTable* table = ImGui::GetCurrentTable();
         const float left = table ? table->WorkRect.Min.x : cell.x;
         const float right = table ? table->WorkRect.Max.x : cell.x + ImGui::GetContentRegionAvail().x;
-        // A rounded highlight for the chosen row and the one under the mouse,
+        // A frame for the chosen row and the one under the mouse,
         // thin separators elsewhere.
         const ImVec2 box_min{left, cell.y + Dp(3)}, box_max{right, cell.y + height - Dp(3)};
         if (row.chosen)
         {
             const ImVec4 tint = row.missing ? color::warning : color::accent;
-            draw->AddRectFilled(box_min, box_max, Col(tint, 0.08f + 0.04f * hover), Dp(12));
-            draw->AddRect(box_min, box_max, Col(tint, 0.45f), Dp(12), 0, Dp(1.2f));
+            draw->AddRectFilled(box_min, box_max, Col(tint, 0.08f + 0.04f * hover));
+            draw->AddRect(box_min, box_max, Col(tint, 0.45f), 0.0f, 0, Dp(1.2f));
         }
         else
         {
-            if (hover > 0.0f) draw->AddRectFilled(box_min, box_max, Col(color::text, 0.05f * hover), Dp(12));
+            if (hover > 0.0f) draw->AddRectFilled(box_min, box_max, Col(color::text, 0.05f * hover));
             draw->AddRectFilled({left + Dp(12), cell.y + height - Dp(1)}, {right - Dp(12), cell.y + height},
                                 Col(color::border, 0.6f));
         }
         const float middle = cell.y + height * 0.5f;
-        // A radio button: filled for the chosen image, empty for others it could be.
-        {
-            const ImVec2 center{cell.x + Dp(15), middle};
-            const float radius = Dp(8);
-            if (row.chosen)
-            {
-                const ImVec4 tint = row.missing ? color::warning : color::accent;
-                draw->AddCircleFilled(center, radius, Col(tint, 0.18f));
-                draw->AddCircle(center, radius, Col(tint), 0, Dp(1.6f));
-                draw->AddCircleFilled(center, radius * 0.45f, Col(tint));
-            }
-            else
-                draw->AddCircle(center, radius, Col(playable ? Mix(color::muted, color::text, hover) : color::dim,
-                                                    playable ? 1.0f : 0.35f),
-                                0, Dp(1.4f));
-        }
+        // Filled for the chosen image, empty for others it could be.
+        ImVec4 mark = row.missing ? color::warning : color::accent;
+        if (!row.chosen) mark = playable ? Mix(color::muted, color::text, hover) : color::dim;
+        if (!row.chosen && !playable) mark.w = 0.35f;
+        DrawStatus(draw, {cell.x + Dp(15), middle}, mark, row.chosen);
 
         // Game: banner, title, file name and the note.
         ImGui::TableSetColumnIndex(ColumnGame);
@@ -10313,7 +10158,7 @@ private:
         for (const auto& choice : kAntialiasingChoices)
             if (draft_.antialiasing == choice.value) selected = &choice;
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        if (ImGui::BeginCombo("##antialiasing", selected ? AntialiasingName(*selected) : draft_.antialiasing.c_str()))
+        if (BeginCombo("##antialiasing", selected ? AntialiasingName(*selected) : draft_.antialiasing.c_str()))
         {
             for (const auto& choice : kAntialiasingChoices)
                 if (ImGui::Selectable(StableLabel(AntialiasingName(choice), choice.value).c_str(), selected == &choice))
@@ -10415,7 +10260,7 @@ private:
         const std::string preview = listed ? label(draft_.width, draft_.height)
             : texts::T("settings.display.window_size.current", {{"size", label(draft_.width, draft_.height)}});
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        if (ImGui::BeginCombo("##size", preview.c_str(), ImGuiComboFlags_HeightLarge))
+        if (BeginCombo("##size", preview.c_str(), ImGuiComboFlags_HeightLarge))
         {
             if (!listed) ImGui::Selectable(StableLabel(preview.c_str(), "current").c_str(), true);
             for (const auto& size : sizes)
@@ -10496,7 +10341,7 @@ private:
                      : texts::T("settings.display.fullscreen_resolution.not_on_display",
                                 {{"size", SizeLabel(chosen.width, chosen.height, true)}});
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        if (ImGui::BeginCombo("##fullscreen_resolution", preview.c_str(), ImGuiComboFlags_HeightLarge))
+        if (BeginCombo("##fullscreen_resolution", preview.c_str(), ImGuiComboFlags_HeightLarge))
         {
             if (ImGui::Selectable(StableLabel(desktop_label.c_str(), "desktop").c_str(), chosen.width == 0))
             { draft_.fullscreen_resolution = std::string(kDesktopResolution); dirty_ = true; }
@@ -10530,7 +10375,7 @@ private:
                            {{"number", std::to_string(draft_.monitor)}});
         ImGui::SetNextItemWidth(width);
         ImGui::BeginDisabled(displays_.size() <= 1 && draft_.monitor == 0);
-        if (ImGui::BeginCombo("##monitor", preview.c_str()))
+        if (BeginCombo("##monitor", preview.c_str()))
         {
             if (ImGui::Selectable(StableLabel(default_display, "default").c_str(), draft_.monitor == 0))
             { draft_.monitor = 0; dirty_ = true; }
@@ -10541,7 +10386,6 @@ private:
         }
         ImGui::EndDisabled();
     }
-
 
     void PollWiimotes()
     {
@@ -10560,7 +10404,7 @@ private:
             wii_next_probe_ns_ = now + 2000000000ull;
             wii_probe_.Start(250);
             // HID unavailable (the probe did not start): no remotes, and the
-            // Controls page stops looking instead of trying every frame.
+            // Play page stops looking instead of trying every frame.
             if (!wii_probe_.Active())
             {
                 AcceptWiimoteProbe({});
@@ -10569,18 +10413,8 @@ private:
         }
     }
 
-    // GameCube adapters in Wii U mode, for the Controls page: a look at the
-    // USB devices every 2 s (gamecube_adapter.h).
-    void PollGameCubeAdapters()
-    {
-        const Uint64 now = SDL_GetTicksNS();
-        if (now < gc_next_probe_ns_) return;
-        gc_next_probe_ns_ = now + 2000000000ull;
-        gc_adapters_ = platform::ProbeGameCubeAdapters();
-    }
-
     // A remote that is still listed but missed one status answer keeps its
-    // last state, so a flaky Bluetooth link does not flip the Controls page.
+    // last state, so a flaky Bluetooth link does not flip the Play page.
     // It is gone once its device disappears or it misses twice in a row.
     void AcceptWiimoteProbe(platform::WiimoteHidStatus status)
     {
@@ -10631,8 +10465,14 @@ private:
     PlayerLineup StartLineup() const
     {
         return PredictLineup(
-            draft_.players, [this](const std::string& id) { return !wii_known_ || ConnectedRemote(id) != nullptr; },
-            int(gamepad_names_.size()));
+            draft_.players,
+            [this](const std::string& id) {
+                const int slot = GamepadSlotOf(id);
+                if (slot >= 0 && IsGameCubeSlot(std::size_t(slot)))
+                    return gamecube_ports_[std::size_t(slot) - kNumberedGamepads] != 0;
+                return !wii_known_ || ConnectedRemote(id) != nullptr;
+            },
+            numbered_gamepads_);
     }
 
     // The connected remote with this id, or null.
@@ -10641,273 +10481,6 @@ private:
         for (const auto& remote : wii_status_.remotes)
             if (remote.id == id) return &remote;
         return nullptr;
-    }
-
-    // The controllers the launcher finds that need more than a plug: Wii
-    // Remotes (in a DolphinBar, over Bluetooth) and GameCube adapters in Wii U
-    // mode; and what keeps one from playing: a DolphinBar in another mode, a
-    // device this user may not open (Linux: the commands that allow it), an
-    // adapter without the WinUSB driver (Windows).
-    void DevicesCard()
-    {
-        const auto& status = wii_status_;
-        int bluetooth = 0;
-        for (const auto& remote : status.remotes) bluetooth += remote.slot < 0;
-        BeginCard("##devices", texts::T("settings.controls.devices.title"), texts::T("settings.controls.devices.about"),
-                  Icon::Gamepad);
-        bool chip = false;
-        const auto next_chip = [&] { if (chip) ImGui::SameLine(0, Dp(8)); chip = true; };
-        if (status.dolphinbar)
-        {
-            next_chip();
-            Chip("DolphinBar", color::success, Icon::Check);
-        }
-        else if (status.dolphinbar_other_mode)
-        {
-            next_chip();
-            Chip(texts::T("settings.controls.devices.dolphinbar_mode"), color::warning, Icon::Warning);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", texts::T("settings.controls.devices.dolphinbar_mode_tooltip"));
-        }
-        if (bluetooth)
-        {
-            next_chip();
-            const auto text = texts::Count("settings.controls.devices.bluetooth_remotes", bluetooth);
-            Chip(text.c_str(), color::success, Icon::Check);
-        }
-        if (status.no_permission)
-        {
-            next_chip();
-            Chip(texts::T("settings.controls.devices.no_access"), color::warning, Icon::Warning);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", texts::T("settings.controls.devices.no_access_tooltip"));
-        }
-        const auto& adapters = gc_adapters_;
-        const bool adapter = !adapters.adapters.empty();
-        if (!chip)
-        {
-            Chip(wii_known_ ? texts::T("settings.controls.devices.no_remote")
-                            : texts::T("settings.controls.devices.looking"),
-                 color::muted, wii_known_ ? Icon::Info : Icon::None);
-            chip = true;
-            // With a GameCube adapter's chip on the line the hint stays out.
-            if (wii_known_ && !adapter)
-            {
-                ImGui::SameLine(0, Dp(10));
-                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + Dp(5));
-                TextColored(CurrentFonts().caption, color::muted, texts::T("settings.controls.devices.no_remote_hint"));
-            }
-        }
-        // GameCube adapters in Wii U mode: fine, blocked (no access on Linux,
-        // a driver libusb cannot use on Windows) or not usable by this build.
-        if (adapter)
-        {
-            next_chip();
-            const bool fine = !adapters.library.empty() && !adapters.Blocked();
-            const char* label = texts::T("settings.controls.devices.gamecube_adapter");
-            const char* tooltip = texts::T("settings.controls.devices.gamecube_adapter_tooltip");
-            if (adapters.library.empty())
-            {
-                label = texts::T("settings.controls.devices.gamecube_pc_mode");
-                tooltip = texts::T("settings.controls.devices.gamecube_pc_mode_tooltip");
-            }
-            else if (!fine)
-            {
-#if defined(_WIN32)
-                label = texts::T("settings.controls.devices.gamecube_driver");
-                tooltip = texts::T("settings.controls.devices.gamecube_driver_tooltip");
-#else
-                label = texts::T("settings.controls.devices.gamecube_no_access");
-                tooltip = texts::T("settings.controls.devices.gamecube_no_access_tooltip");
-#endif
-            }
-            Chip(label, fine ? color::success : color::warning, fine ? Icon::Check : Icon::Warning);
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tooltip);
-        }
-        if (status.no_permission && BeginRows("##wiimote_access_rows"))
-        {
-#if defined(__linux__)
-            Row(texts::T("settings.controls.devices.access.name"), texts::T("settings.controls.devices.access.udev"));
-            if (SecondaryButton("##copy_udev", texts::T("settings.controls.devices.access.copy_commands"),
-                                {ImGui::GetContentRegionAvail().x, Dp(36)}, true, Icon::Copy))
-            {
-                if (SDL_SetClipboardText(kWiimoteUdevCommands))
-                    Notice(texts::T("settings.controls.devices.access.copied"), NoticeKind::Success);
-            }
-#else
-            Row(texts::T("settings.controls.devices.access.name"), texts::T("settings.controls.devices.access.in_use"));
-            ImGui::Dummy({0, 0});
-#endif
-            EndRows();
-        }
-        if (!adapters.library.empty() && adapters.Blocked() && BeginRows("##gamecube_access_rows"))
-        {
-#if defined(_WIN32)
-            Row(texts::T("settings.controls.devices.gamecube_access.driver_name"),
-                texts::T("settings.controls.devices.gamecube_access.driver"));
-            if (SecondaryButton("##open_zadig", texts::T("settings.controls.devices.gamecube_access.open_zadig"),
-                                {ImGui::GetContentRegionAvail().x, Dp(36)}, true, Icon::Link))
-                SDL_OpenURL("https://zadig.akeo.ie/");
-#else
-            Row(texts::T("settings.controls.devices.gamecube_access.name"),
-                texts::T("settings.controls.devices.gamecube_access.udev"));
-            if (SecondaryButton("##copy_gamecube_udev", texts::T("settings.controls.devices.access.copy_commands"),
-                                {ImGui::GetContentRegionAvail().x, Dp(36)}, true, Icon::Copy))
-            {
-                if (SDL_SetClipboardText(platform::kGameCubeAdapterUdevCommands))
-                    Notice(texts::T("settings.controls.devices.gamecube_access.copied"), NoticeKind::Success);
-            }
-#endif
-            EndRows();
-        }
-        EndCard();
-    }
-
-    // Controls: the Wii Remotes and GameCube adapters the launcher finds,
-    // and the hotkeys. Who plays, the keys and the gamepads' buttons are the
-    // game's OPTIONS > SETTINGS > CONTROLS.
-    void ControlsPage()
-    {
-        PageHeader(texts::T("settings.controls.title"), texts::T("settings.controls.about"));
-        DevicesCard();
-        HotkeysCard();
-    }
-
-    platform::Hotkeys DraftHotkeys() const { return platform::ParseHotkeys(draft_.hotkeys); }
-    // The hotkeys' default keys; one stays unused while a keyboard & mouse
-    // action has its default key, as in a settings file from before it.
-    std::array<std::string, HotkeyCount> DefaultHotkeyNames() const
-    {
-        auto names = Settings::DefaultHotkeys();
-        for (std::size_t n = 0; n < HotkeyCount; ++n)
-        {
-            const auto hotkey = platform::ParseHotkey(kHotkeys[n].defaults);
-            if (hotkey.modifiers != SDL_KMOD_NONE) continue;
-            for (const auto& text : draft_.keys)
-            {
-                const auto binding = platform::ParseKeyBinding(text);
-                if (binding[0] == hotkey.key || binding[1] == hotkey.key) names[n] = kNoHotkey;
-            }
-        }
-        return names;
-    }
-    platform::KeyBindings DraftBindings() const { return platform::ParseKeyBindings(draft_.keys, DraftHotkeys()); }
-
-    // A key pressed while a hotkey's keycaps wait (input_capture_: its
-    // HotkeyIndex), with the Ctrl, Shift and Alt held (`mod`): Escape stops
-    // waiting, Backspace or Delete leaves the hotkey unused, a modifier waits
-    // for the key it goes with. The same keys as another hotkey, the Windows
-    // or Command key, or a keyboard & mouse key pressed alone are refused.
-    void CaptureHotkey(SDL_Scancode code, SDL_Keymod mod)
-    {
-        const int which = input_capture_.Waits(InputCapture::Kind::Hotkey) ? input_capture_.action : -1;
-        if (which < 0 || which >= int(HotkeyCount)) return;
-        if (code >= SDL_SCANCODE_LCTRL && code <= SDL_SCANCODE_RGUI) return;
-        input_capture_.Cancel();
-        const char* label = texts::HotkeyActionName(kHotkeys[std::size_t(which)]);
-        const platform::Hotkey hotkey{code, platform::HotkeyModifiers(mod)};
-        if (hotkey.modifiers == SDL_KMOD_NONE && !(mod & SDL_KMOD_GUI))
-        {
-            if (code == SDL_SCANCODE_ESCAPE) return;
-            if (code == SDL_SCANCODE_BACKSPACE || code == SDL_SCANCODE_DELETE)
-            {
-                if (draft_.hotkeys[std::size_t(which)] == kNoHotkey) return;
-                draft_.hotkeys[std::size_t(which)] = kNoHotkey;
-                dirty_ = true;
-                Notice(texts::T("settings.controls.hotkeys.no_hotkey_now", {{"hotkey", label}}), NoticeKind::Info);
-                return;
-            }
-        }
-        if (mod & SDL_KMOD_GUI)
-        {
-            Notice(texts::T("settings.controls.hotkeys.system_keys"), NoticeKind::Warning);
-            return;
-        }
-        const std::string name = platform::HotkeyLabel(hotkey);
-        if (!platform::HotkeyAllowed(hotkey) || name.empty()) return;
-        const auto hotkeys = DraftHotkeys();
-        for (std::size_t other = 0; other < HotkeyCount; ++other)
-            if (hotkeys.keys[other] == hotkey)
-            {
-                if (int(other) != which)
-                    Notice(texts::T("settings.controls.hotkeys.already",
-                                    {{"key", name}, {"hotkey", texts::HotkeyActionName(kHotkeys[other])}}),
-                           NoticeKind::Warning);
-                return;
-            }
-        // A key pressed alone would also press its keyboard & mouse action.
-        if (hotkey.modifiers == SDL_KMOD_NONE)
-        {
-            const auto bindings = DraftBindings();
-            for (std::size_t action = 0; action < KeyActionCount; ++action)
-                if (bindings[action][0] == code || bindings[action][1] == code)
-                {
-                    Notice(texts::T("settings.controls.hotkeys.key_taken",
-                                    {{"key", name}, {"action", texts::KeyActionName(kKeyActions[action])}}),
-                           NoticeKind::Warning);
-                    return;
-                }
-        }
-        draft_.hotkeys[std::size_t(which)] = platform::HotkeyName(hotkey);
-        dirty_ = true;
-        Notice(texts::T("settings.controls.hotkeys.now_hotkey", {{"key", name}, {"hotkey", label}}), NoticeKind::Info);
-    }
-
-    // [hotkeys]: keys of the game window, whoever plays, each a key alone or
-    // with Ctrl, Shift or Alt. Whether matches start with the HUD is the
-    // game's CONTROLS setting.
-    void HotkeysCard()
-    {
-        BeginCard("##hotkeys", texts::T("settings.controls.hotkeys.title"), texts::T("settings.controls.hotkeys.about"),
-                  Icon::Keyboard);
-        const auto hotkeys = DraftHotkeys();
-        bool clicked = false;
-        const auto hotkey = [&](HotkeyIndex which) {
-            Row(texts::HotkeyActionName(kHotkeys[which]), texts::HotkeyActionAbout(kHotkeys[which]));
-            const bool waiting = input_capture_.WaitsFor(InputCapture::Kind::Hotkey, int(which));
-            std::vector<std::string> keys;
-            if (waiting)
-            {
-                // The modifiers held so far, then the key still to come.
-                const SDL_Keymod held = platform::HotkeyModifiers(SDL_GetModState());
-                keys = platform::HotkeyKeys({SDL_SCANCODE_A, held});
-                keys.back() = keys.size() > 1 ? "..." : texts::T("settings.controls.hotkeys.press_keys");
-            }
-            else if (hotkeys[which].key) keys = platform::HotkeyKeys(hotkeys[which]);
-            else keys = {texts::T("settings.controls.hotkeys.not_set")};
-            ImGui::PushID(int(which));
-            if (KeyComboButton("##hotkey", keys, waiting))
-            {
-                clicked = true;
-                if (waiting) input_capture_.Cancel();
-                else input_capture_.Wait(InputCapture::Kind::Hotkey, int(which));
-            }
-            if (ImGui::IsItemHovered() && !waiting)
-                ImGui::SetTooltip("%s", texts::T("settings.controls.hotkeys.tooltip"));
-            ImGui::PopID();
-        };
-        if (BeginRows("##hotkey_rows"))
-        {
-            hotkey(HotkeyScreenshot);
-            hotkey(HotkeyFullscreen);
-            hotkey(HotkeyStretch);
-            hotkey(HotkeyResolutionUp);
-            hotkey(HotkeyResolutionDown);
-            hotkey(HotkeyPanel);
-            hotkey(HotkeyOptions);
-            hotkey(HotkeyHud);
-            EndRows();
-        }
-        if (SecondaryButton("##reset_hotkeys", texts::T("settings.controls.hotkeys.reset"), Dp(140, 36),
-                            draft_.hotkeys != DefaultHotkeyNames(), Icon::Refresh))
-        {
-            draft_.hotkeys = DefaultHotkeyNames();
-            input_capture_.Cancel();
-            dirty_ = true;
-        }
-        EndCard();
-        // A click anywhere else stops waiting for keys.
-        if (input_capture_.Waits(InputCapture::Kind::Hotkey) && !clicked && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) input_capture_.Cancel();
     }
 
     // The Super Team ([gameplay] super_team, only in the settings file) needs a
@@ -11003,7 +10576,6 @@ private:
             };
             const float line = Dp(46);
             const float height = line * float(std::min<std::size_t>(listings.size(), 6));
-            ImGui::Dummy({0, Dp(6)});
             ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4{0, 0, 0, 0});
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
             ImGui::BeginChild("##replay_list", {width, height}, ImGuiChildFlags_NavFlattened);
@@ -11056,12 +10628,10 @@ private:
                                         Col(color::border, 0.7f));
                 if (hover > 0.0f)
                     list->AddRectFilled({pos.x, pos.y + Dp(2)}, {pos.x + row, pos.y + line - Dp(2)},
-                                        Col(color::card_hover, hover), Dp(8));
-                // A play badge that lights up as the line is pointed at.
+                                        Col(color::card_hover, hover));
+                // A play sign that lights up as the line is pointed at.
                 const ImVec2 badge{std::floor(pos.x + Dp(22)), std::floor(middle)};
-                list->AddCircleFilled(badge, Dp(13), Col(Mix(color::field, color::accent, hover)), 32);
-                DrawIcon(list, Icon::Play, {badge.x + Dp(1.5f), badge.y}, Dp(11),
-                         Col(can ? Mix(color::accent, color::accent_ink, hover) : color::dim));
+                DrawPlaySign(list, badge, hover, can);
                 // The captains' faces, from the game image, overlapping.
                 float text_x = pos.x + Dp(48);
                 if (readable)
@@ -11100,7 +10670,9 @@ private:
                 const float stats_hover = Animate(ImGui::GetItemID(), stats_hovered && has_stats, 14.0f);
                 const ImVec2 stats_center{std::floor(pos.x + row - stats_size * 0.5f - Dp(4)), std::floor(middle)};
                 if (stats_hover > 0.0f)
-                    list->AddCircleFilled(stats_center, stats_size * 0.5f, Col(color::accent, 0.16f * stats_hover), 32);
+                    FillLeaning(list, {stats_center.x - stats_size * 0.5f, stats_center.y - Dp(13)},
+                                {stats_center.x + stats_size * 0.5f, stats_center.y + Dp(13)},
+                                Col(color::accent, 0.16f * stats_hover));
                 DrawIcon(list, Icon::Stats, stats_center, Dp(16),
                          Col(has_stats ? Mix(color::muted, color::accent, stats_hover) : color::dim, has_stats ? 1.0f : 0.5f));
                 if (stats_hovered)
@@ -11123,7 +10695,7 @@ private:
         // Under it: how many there are and where, and the folder's button.
         ImGui::Dummy({0, Dp(6)});
         const char* open = texts::T("settings.replays.open_folder");
-        const float open_width = GhostWidth(open, Icon::Folder);
+        const float open_width = ButtonWidth(open, Icon::Folder, Dp(34));
         const ImVec2 footer = ImGui::GetCursorScreenPos();
         const float button = Dp(34);
         const std::string about = !replays_listed_ ? PathUtf8(folder) : listings.empty()
@@ -11139,6 +10711,16 @@ private:
             OpenPath(folder);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", PathUtf8(folder).c_str());
         EndCard();
+    }
+
+    // The play sign before a replay's or a live game's line, a leaning box
+    // like a button's that fills as the line is pointed at.
+    static void DrawPlaySign(ImDrawList* draw, ImVec2 center, float hover, bool can)
+    {
+        FillLeaning(draw, {center.x - Dp(17), center.y - Dp(13)}, {center.x + Dp(17), center.y + Dp(13)},
+                    Col(Mix(color::raised, color::accent, hover)));
+        DrawIcon(draw, Icon::Play, {center.x + Dp(1), center.y}, Dp(11),
+                 Col(can ? Mix(color::accent, color::text, hover) : color::dim));
     }
 
     // ---------------------------------------------------------- live games
@@ -11331,7 +10913,6 @@ private:
             const auto& list = games->games;
             const float line = Dp(88);
             const float height = line * float(std::min<std::size_t>(list.size(), 6));
-            ImGui::Dummy({0, Dp(4)});
             ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4{0, 0, 0, 0});
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
             ImGui::BeginChild("##live_list", {width, height}, ImGuiChildFlags_NavFlattened);
@@ -11358,16 +10939,12 @@ private:
                                         Col(color::border, 0.7f));
                 if (hover > 0.0f)
                     rows->AddRectFilled({pos.x, pos.y + Dp(2)}, {pos.x + row, pos.y + line - Dp(2)},
-                                        Col(color::card_hover, hover), Dp(8));
-                // A play badge with the red dot of a game on air.
+                                        Col(color::card_hover, hover));
+                // A play sign with the red mark of a game on air.
                 const float middle = pos.y + line * 0.5f;
                 const ImVec2 badge{std::floor(pos.x + Dp(22)), std::floor(middle)};
-                rows->AddCircleFilled(badge, Dp(13), Col(Mix(color::field, color::accent, hover)), 32);
-                DrawIcon(rows, Icon::Play, {badge.x + Dp(1.5f), badge.y}, Dp(11),
-                         Col(can ? Mix(color::accent, color::accent_ink, hover) : color::dim));
-                rows->AddCircleFilled({badge.x + Dp(10), badge.y - Dp(10)}, Dp(4.5f), Col(color::card), 16);
-                rows->AddCircleFilled({badge.x + Dp(10), badge.y - Dp(10)}, Dp(3.2f),
-                                      Col(game.full ? color::dim : color::danger), 16);
+                DrawPlaySign(rows, badge, hover, can);
+                DrawStatus(rows, {badge.x + Dp(13), badge.y - Dp(12)}, game.full ? color::dim : color::danger);
                 const float left = pos.x + Dp(48), right = pos.x + row - Dp(14);
                 // Above: what it is, and how many watch.
                 const float top = pos.y + Dp(17);
@@ -11428,7 +11005,7 @@ private:
         // Under it: everyone watching and the server's seats, and Refresh.
         ImGui::Dummy({0, Dp(6)});
         const char* refresh = texts::T("settings.live.refresh");
-        const float refresh_width = GhostWidth(refresh, Icon::Refresh);
+        const float refresh_width = ButtonWidth(refresh, Icon::Refresh, Dp(34));
         const ImVec2 footer = ImGui::GetCursorScreenPos();
         const float button = Dp(34);
         std::string about;
@@ -11475,8 +11052,7 @@ private:
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSizeConstraints({Dp(460), 0}, {Dp(560), FLT_MAX});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
-        if (ImGui::BeginPopupModal("Tune in?", nullptr, ImGuiWindowFlags_AlwaysAutoResize
-            | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove))
+        if (BeginDialog("Tune in?"))
         {
             if (!tune_in_)
             {
@@ -11486,7 +11062,7 @@ private:
                 return;
             }
             const LiveGame& game = *tune_in_;
-            TextColored(fonts.heading, color::text, texts::T("settings.live.prompt.title"));
+            SectionTitle(texts::T("settings.live.prompt.title"));
             ImGui::Dummy({0, Dp(2)});
             const std::string matchup = texts::T("settings.live.prompt.matchup",
                                                  {{"home", game.home.name}, {"away", game.away.name}});
@@ -11496,13 +11072,14 @@ private:
             TextWrappedColored(fonts.body, color::muted, texts::T("settings.live.prompt.about"));
             ImGui::Dummy({0, Dp(10)});
             const bool can = config_ok_ && !pending_replay_;
-            if (PrimaryButton("tune_in_watch", texts::T("settings.live.prompt.watch"), Dp(140, 42), can, Icon::Play))
+            if (PrimaryButton("tune_in_watch", texts::T("settings.live.prompt.watch"), MinSize{Dp(140, 42)}, can,
+                              Icon::Play))
             {
                 ImGui::CloseCurrentPopup();
                 TuneIn(game);
             }
             ImGui::SameLine(0, Dp(10));
-            if (SecondaryButton("tune_in_cancel", texts::T("match_setup.buttons.cancel"), Dp(100, 42))
+            if (SecondaryButton("tune_in_cancel", texts::T("match_setup.buttons.cancel"), MinSize{Dp(100, 42)})
                 || CancelPressed())
                 ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
@@ -12064,7 +11641,8 @@ private:
         if (auto taken = replay_stats_job_.Take()) replay_stats_ = std::move(*taken);
         const float width = ImGui::GetContentRegionAvail().x;
         const ImVec2 top = ImGui::GetCursorScreenPos();
-        if (SecondaryButton("##stats_back", texts::T("settings.replays.stats.back"), Dp(124, 36), true, Icon::Back)
+        if (SecondaryButton("##stats_back", texts::T("settings.replays.stats.back"), MinSize{Dp(124, 36)}, true,
+                            Icon::Back)
             || (CancelPressed() && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)))
         {
             CloseReplayStats();
@@ -12090,7 +11668,7 @@ private:
         }
         // Watch, at the right of Back.
         const char* watch = texts::T("settings.replays.stats.watch");
-        const float watch_width = TextSize(fonts.body, watch).x + Dp(18 + 8 + 28);
+        const float watch_width = ButtonWidth(watch, Icon::Play, Dp(36));
         const ImVec2 after = ImGui::GetCursorScreenPos();
         ImGui::SetCursorScreenPos({top.x + width - watch_width, top.y});
         if (PrimaryButton("##stats_watch", watch, {watch_width, Dp(36)}, config_ok_ && !pending_replay_, Icon::Play))
@@ -12152,10 +11730,10 @@ private:
                 const ImVec2 min{px, at.y + face + Dp(12)}, max{px + portrait_w, at.y + face + Dp(12) + portrait_h};
                 const int sidekick = team.sidekicks[std::size_t(slot)];
                 if (SDL_Texture* texture = GamePicture(SidekickPicturePath(sidekick, team.captain), true))
-                    draw->AddImageRounded(PictureId(texture), min, max, {0, 0}, {1, 1}, IM_COL32_WHITE, Dp(6));
+                    draw->AddImage(PictureId(texture), min, max);
                 else
                 {
-                    draw->AddRectFilled(min, max, Col(Mix(color::field, SideTint(side), 0.2f)), Dp(6));
+                    draw->AddRectFilled(min, max, Col(Mix(color::field, SideTint(side), 0.2f)));
                     const std::string initials = NameInitials(PlayerName(team, slot + 1));
                     const ImVec2 size = TextSize(fonts.caption, initials.c_str());
                     DrawLabel(draw, fonts.caption, {(min.x + max.x - size.x) * 0.5f, (min.y + max.y - size.y) * 0.5f},
@@ -12260,6 +11838,8 @@ private:
             const char* label = texts::T(text);
             const ImVec2 label_size = TextSize(fonts.body, label);
             DrawLabel(draw, fonts.body, {at.x + half - label_size.x * 0.5f, at.y + Dp(4)}, Col(color::muted), label);
+            const float y = at.y + row_height - bar - Dp(6);
+            draw->AddRectFilled({at.x, y}, {at.x + width, y + bar}, Col(color::field));
             for (int side = 0; side < 2; ++side)
             {
                 const int value = values[std::size_t(side)];
@@ -12271,13 +11851,10 @@ private:
                 // The bar from the middle out, as long as its share of the larger.
                 const float share = most > 0 ? float(value) / float(most) : 0.0f;
                 const float length = (half - Dp(6)) * share;
-                const float y = at.y + row_height - bar - Dp(6);
-                draw->AddRectFilled({at.x + Dp(0), y}, {at.x + width, y + bar}, Col(color::field), bar * 0.5f);
                 if (length > 0.0f)
                 {
                     const ImVec2 min = side == 0 ? ImVec2{at.x + half - Dp(2) - length, y} : ImVec2{at.x + half + Dp(2), y};
-                    draw->AddRectFilled(min, {min.x + length, y + bar}, Col(SideTint(side), leads ? 1.0f : 0.45f),
-                                        bar * 0.5f);
+                    draw->AddRectFilled(min, {min.x + length, y + bar}, Col(SideTint(side), leads ? 1.0f : 0.45f));
                 }
             }
             ImGui::Dummy({width, row_height});
@@ -12308,8 +11885,7 @@ private:
             const ImVec2 time_size = TextSize(fonts.label, time.c_str());
             DrawLabel(draw, fonts.label, {at.x, middle - time_size.y * 0.5f}, Col(color::muted), time.c_str());
             float x = at.x + Dp(56);
-            draw->AddRectFilled({x - Dp(10), middle - Dp(12)}, {x - Dp(7), middle + Dp(12)}, Col(SideTint(goal.side)),
-                                Dp(2));
+            draw->AddRectFilled({x - Dp(10), middle - Dp(12)}, {x - Dp(7), middle + Dp(12)}, Col(SideTint(goal.side)));
             std::string who;
             if (goal.own_goal) who = texts::T("settings.replays.stats.goals.own_goal");
             else
@@ -12545,7 +12121,7 @@ private:
                 {
                     // The most used, on a tinted band.
                     draw->AddRectFilled({x - Dp(6), y - Dp(4)}, {x + column, y + uses_size.y + Dp(4)},
-                                        Col(SideTint(side), 0.12f), Dp(6));
+                                        Col(SideTint(side), 0.12f));
                 }
                 DrawLabel(draw, fonts.body, {x, y}, Col(n == 0 ? color::text : color::muted), name.c_str());
                 DrawLabel(draw, fonts.body, {x + column - uses_size.x - Dp(6), y}, Col(color::muted), uses.c_str());
@@ -12596,7 +12172,7 @@ private:
             {
                 at = ImGui::GetCursorScreenPos();
                 const float middle = at.y + line * 0.5f;
-                if (player % 2 == 0) draw->AddRectFilled(at, {at.x + width, at.y + line}, Col(color::field, 0.5f), Dp(6));
+                if (player % 2 == 0) draw->AddRectFilled(at, {at.x + width, at.y + line}, Col(color::field, 0.5f));
                 DrawPlayerFace(draw, {at.x + Dp(6) + face * 0.5f, middle}, face, team, player, SideTint(side));
                 const std::string name = Elide(fonts.body, PlayerName(team, player), name_w - face - Dp(24));
                 const ImVec2 name_size = TextSize(fonts.body, name.c_str());
@@ -12675,7 +12251,7 @@ private:
         {
             Row(texts::T("settings.gameplay.mods.texture_packs.name"),
                 texts::T("settings.gameplay.mods.texture_packs.about"));
-            if (Toggle("##texture_packs", &draft_.texture_packs)) dirty_ = true;
+            if (Checkbox("##texture_packs", &draft_.texture_packs)) dirty_ = true;
             EndRows();
         }
         ImGui::BeginDisabled(!draft_.texture_packs);
@@ -12715,8 +12291,8 @@ private:
 
         const char* change = texts::T("settings.gameplay.mods.folder.change");
         const char* open = texts::T("settings.gameplay.mods.folder.open");
-        const float change_w = TextSize(fonts.body, change).x + Dp(32);
-        const float open_w = GhostWidth(open, Icon::Folder);
+        const float change_w = ButtonWidth(change, Icon::None, Dp(34));
+        const float open_w = ButtonWidth(open, Icon::Folder, Dp(34));
         const float change_x = max.x - Dp(12) - change_w;
         const float open_x = change_x - Dp(8) - open_w;
         const float refresh_x = open_x - Dp(4) - Dp(34);
@@ -12726,11 +12302,11 @@ private:
         const bool picked = ClickArea("##texture_folder", {refresh_x - Dp(10) - pos.x, height});
         ImGui::EndDisabled();
         const float hover = Animate(ImGui::GetID("##texture_folder_hover"), ImGui::IsItemHovered() && can_select, 12.0f);
-        draw->AddRectFilled(pos, max, Col(Mix(Mix(color::field, color::card, 0.45f), color::field, hover)), Dp(12));
-        draw->AddRect(pos, max, Col(Mix(color::border, color::accent, 0.45f * hover)), Dp(12), 0, Dp(1));
+        draw->AddRectFilled(pos, max, Col(Mix(Mix(color::field, color::card, 0.45f), color::field, hover)));
+        draw->AddRect(pos, max, Col(Mix(color::border, color::accent, 0.45f * hover)), 0.0f, 0, Dp(1));
         const ImVec2 box{pos.x + Dp(12), center - Dp(18)};
-        draw->AddRectFilled(box, {box.x + Dp(36), box.y + Dp(36)}, Col(color::accent, 0.12f + 0.06f * hover), Dp(10));
-        DrawIcon(draw, Icon::Folder, {box.x + Dp(18), box.y + Dp(18)}, Dp(18), Col(color::accent));
+        DrawIconTile(draw, {box.x + Dp(18), center}, Dp(38, 36), Icon::Folder, Dp(16),
+                     Mix(color::accent, color::accent_hi, hover));
 
         const fs::path path = TextureFolder();
         std::error_code error;
@@ -12822,24 +12398,31 @@ private:
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         const float width = ImGui::GetContentRegionAvail().x, height = Dp(104);
         const ImVec2 max{pos.x + width, pos.y + height};
-        draw->AddRectFilled(pos, max, Col(color::field, 0.35f), Dp(14));
+        draw->AddRectFilled(pos, max, Col(color::field, 0.35f));
         // Dashes along the edges, drawn as small rectangles (the software
         // renderer garbles long thin lines).
-        const float dash = Dp(8), gap = Dp(6), thick = Dp(1.2f), inset = Dp(14);
+        const float thick = Dp(2);
         const ImU32 ink = Col(color::border, 1.0f);
-        for (float x = pos.x + inset; x + dash <= max.x - inset; x += dash + gap)
+        // As many as fit, each side beginning and ending with one.
+        const auto spread = [](float length, float& dash) {
+            dash = Dp(10);
+            const int gaps = std::max(1, int((length - dash) / Dp(17)));
+            return (length - dash) / float(gaps);
+        };
+        float dash = 0.0f;
+        const float across = spread(width, dash), down = spread(height, dash);
+        for (float x = pos.x; x <= max.x - dash + 1.0f; x += across)
         {
             draw->AddRectFilled({x, pos.y}, {x + dash, pos.y + thick}, ink);
             draw->AddRectFilled({x, max.y - thick}, {x + dash, max.y}, ink);
         }
-        for (float y = pos.y + inset; y + dash <= max.y - inset; y += dash + gap)
+        for (float y = pos.y; y <= max.y - dash + 1.0f; y += down)
         {
             draw->AddRectFilled({pos.x, y}, {pos.x + thick, y + dash}, ink);
             draw->AddRectFilled({max.x - thick, y}, {max.x, y + dash}, ink);
         }
         const float cx = pos.x + width * 0.5f;
-        draw->AddCircleFilled({cx, pos.y + Dp(30)}, Dp(17), Col(color::accent, 0.12f));
-        DrawIcon(draw, Icon::Download, {cx, pos.y + Dp(30)}, Dp(18), Col(color::accent));
+        DrawIconTile(draw, {cx, pos.y + Dp(31)}, Dp(38, 34), Icon::Download, Dp(16), color::accent);
         const char* title = texts::T("settings.gameplay.mods.drop.title");
         const char* detail = texts::T("settings.gameplay.mods.drop.about");
         DrawLabel(draw, fonts.label, {cx - TextSize(fonts.label, title).x * 0.5f, pos.y + Dp(54)}, Col(color::text), title);
@@ -12932,7 +12515,7 @@ private:
                 {
                     // Where it lands: above this row moving up, below it moving down.
                     const float y = from > n ? box_min.y - Dp(2) : box_max.y + Dp(1);
-                    draw->AddRectFilled({left + Dp(6), y}, {right - Dp(6), y + Dp(2)}, Col(color::accent), Dp(1));
+                    draw->AddRectFilled({left + Dp(6), y}, {right - Dp(6), y + Dp(2)}, Col(color::accent));
                 }
                 if (payload->IsDelivery()) MoveTexturePack(packs, from, n);
             }
@@ -12940,8 +12523,8 @@ private:
         }
         const float hover = Animate(ImGui::GetID("##hover"), hovered || moving, 14.0f);
         if (moving)
-            draw->AddRect(box_min, box_max, Col(color::accent, 0.6f), Dp(12), 0, Dp(1.2f));
-        if (hover > 0.0f) draw->AddRectFilled(box_min, box_max, Col(color::text, 0.05f * hover), Dp(12));
+            draw->AddRect(box_min, box_max, Col(color::accent, 0.6f), 0.0f, 0, Dp(1.2f));
+        if (hover > 0.0f) draw->AddRectFilled(box_min, box_max, Col(color::text, 0.05f * hover));
         if (hovered && !dragging)
             ImGui::SetTooltip("%s%s%s", PathUtf8(pack.path).c_str(), reorder ? "\n" : "",
                               reorder ? texts::T("settings.gameplay.mods.table.drag_tooltip") : "");
@@ -12955,21 +12538,22 @@ private:
                 draw->AddCircleFilled({cell.x + Dp(6 + 5.0f * float(column)), center + Dp(5.0f * float(row))}, Dp(1.5f),
                                       grip);
         const ImVec2 badge{cell.x + Dp(34), center};
-        draw->AddCircleFilled(badge, Dp(12), Col(n == 0 && on ? color::accent : color::border, n == 0 && on ? 0.18f : 0.7f));
+        const bool first = n == 0 && on;
+        FillLeaning(draw, {badge.x - Dp(13), badge.y - Dp(11)}, {badge.x + Dp(13), badge.y + Dp(11)},
+                    Col(first ? color::accent : color::raised));
         const std::string place = std::to_string(n + 1);
         const ImVec2 place_size = TextSize(fonts.caption, place.c_str());
         DrawLabel(draw, fonts.caption, {badge.x - place_size.x * 0.5f, badge.y - place_size.y * 0.5f},
-                  Col(n == 0 && on ? color::accent : color::text), place.c_str());
+                  Col(first ? color::ink : color::text), place.c_str());
 
         // The pack: what it is, its name and its state.
         ImGui::TableSetColumnIndex(1);
         const ImVec2 at = ImGui::GetCursorScreenPos();
         const float column = ImGui::GetContentRegionAvail().x;
         const ImVec4 tint = readable ? color::accent : color::danger;
-        const ImVec2 icon{at.x, center - Dp(17)};
-        draw->AddRectFilled(icon, {icon.x + Dp(34), icon.y + Dp(34)}, Col(tint, 0.12f * fade), Dp(9));
-        DrawIcon(draw, pack.archive ? Icon::Archive : Icon::Folder, {icon.x + Dp(17), icon.y + Dp(17)}, Dp(17),
-                 Col(tint, fade));
+        DrawIconTile(draw, {at.x + Dp(18), center}, Dp(36, 34), pack.archive ? Icon::Archive : Icon::Folder, Dp(15),
+                     tint,
+                     fade);
         const float text_x = at.x + Dp(46), text_w = column - Dp(48);
         const float lines = FontSize(fonts.label) + Dp(3) + FontSize(fonts.caption);
         const float top = center - lines * 0.5f;
@@ -12993,9 +12577,9 @@ private:
         DrawLabel(draw, fonts.body, {ImGui::GetCursorScreenPos().x, center - FontSize(fonts.body) * 0.5f},
                   Col(Mix(color::dim, color::text, fade)), textures.c_str());
         ImGui::TableSetColumnIndex(3);
-        ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, center - Dp(14)});
+        ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, center - Dp(kCheckbox * 0.5f)});
         ImGui::BeginDisabled(!storable || !readable);
-        if (Toggle("##on", &on)) SetTexturePackOn(pack.name, on);
+        if (Checkbox("##on", &on)) SetTexturePackOn(pack.name, on);
         ImGui::EndDisabled();
 
         // Its menu: the same moves without dragging (keyboard, gamepad), and its place on disk.
@@ -13006,8 +12590,6 @@ private:
         const float width = Dp(220);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(6, 6));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, Dp(2)});
-        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, Dp(10));
-        ImGui::PushStyleColor(ImGuiCol_PopupBg, Mix(color::card, color::window, 0.25f));
         if (ImGui::BeginPopup("pack_menu"))
         {
             ImGui::BeginDisabled(!reorder || n == 0);
@@ -13023,8 +12605,7 @@ private:
                 OpenPath(pack.path.parent_path());
             ImGui::EndPopup();
         }
-        ImGui::PopStyleColor();
-        ImGui::PopStyleVar(3);
+        ImGui::PopStyleVar(2);
         ImGui::PopID();
     }
 
@@ -13047,7 +12628,7 @@ private:
             for (const auto& size : kLauncherSizes)
                 if (draft_.ui_scale == size.value) preview = texts::ChoiceLabel("launcher_sizes", size);
             ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-            if (ImGui::BeginCombo("##ui_scale", preview))
+            if (BeginCombo("##ui_scale", preview))
             {
                 for (const auto& size : kLauncherSizes)
                     if (ImGui::Selectable(StableLabel(texts::ChoiceLabel("launcher_sizes", size), size.value).c_str(),
@@ -13065,7 +12646,8 @@ private:
         {
             Row(texts::T("settings.advanced.updates.status"), UpdateSummary().c_str());
             ImGui::BeginDisabled(!updates_ || !config_ok_ || UpdateBusy());
-            if (SecondaryButton("##check_now", texts::T("settings.advanced.updates.check_now"), Dp(150, 38), true,
+            if (SecondaryButton("##check_now", texts::T("settings.advanced.updates.check_now"), MinSize{Dp(150, 38)},
+                                true,
                                 Icon::Refresh))
                 CheckForUpdates(UpdatePrompt::Any, UpdateChannelSetting());
             ImGui::EndDisabled();
@@ -13129,57 +12711,14 @@ private:
         AboutBuild();
     }
 
-    // The page's banner: the name and what it is (the version is in the sidebar).
+    // The page's title and what Recharged is, the logo at their right.
     void AboutBanner()
     {
-        const auto& fonts = CurrentFonts();
-        auto* draw = ImGui::GetWindowDrawList();
         const ImVec2 pos = ImGui::GetCursorScreenPos();
-        const float width = ImGui::GetContentRegionAvail().x;
-        const float pad = Dp(30);
-        const float logo = Dp(88);
-        const float height = pad + FontSize(fonts.caption) + Dp(6) + logo + Dp(6) + FontSize(fonts.heading) + pad;
-        const ImVec2 max{pos.x + width, pos.y + height};
-        const float rounding = Dp(16);
-
-        // An accent wash and, on the right, a lightning bolt in a soft glow.
-        FillGradient(draw, pos, max, Col(Mix(color::card, color::accent_dark, 0.9f)), Col(color::card), rounding, true);
-        draw->PushClipRect(pos, max, true);
-        const ImVec2 glow{max.x - std::min(Dp(140), width * 0.2f), pos.y + height * 0.5f};
-        for (int i = 24; i >= 1; --i)
-            draw->AddCircleFilled(glow, height * 0.035f * float(i), Col(color::accent, 0.007f), 64);
-        if (width >= Dp(520))
-        {
-            const float s = height * 0.72f;
-            auto at = [&](float x, float y) { return ImVec2{glow.x + x * s, glow.y + y * s}; };
-            const ImVec2 bolt[] = {at(-0.05f, -0.50f), at(0.25f, -0.50f), at(0.06f, -0.10f), at(0.30f, -0.10f),
-                                   at(-0.18f, 0.50f),  at(-0.02f, 0.04f), at(-0.27f, 0.04f)};
-            draw->AddConcavePolyFilled(bolt, 7, Col(color::accent, 0.08f));
-            draw->AddPolyline(bolt, 7, Col(color::accent_hi, 0.30f), ImDrawFlags_Closed, Dp(1.5f));
-        }
-        draw->PopClipRect();
-        draw->AddRect(pos, max, Col(color::border), rounding, 0, Dp(1));
-        // A highlight along the top edge, fading out to both sides.
-        const float middle = pos.x + width * 0.5f;
-        const ImU32 clear = Col(color::accent_hi, 0.0f), bright = Col(color::accent_hi, 0.45f);
-        draw->AddRectFilledMultiColor({pos.x + width * 0.12f, pos.y}, {middle, pos.y + Dp(1)}, clear, bright, bright, clear);
-        draw->AddRectFilledMultiColor({middle, pos.y}, {max.x - width * 0.12f, pos.y + Dp(1)}, bright, clear, clear, bright);
-
-        float y = pos.y + pad;
-        const float x = pos.x + pad;
-        DrawTracked(draw, fonts.caption, {x, y}, Col(color::accent, 0.95f), texts::T("settings.about.overline"),
-                    Dp(2.6f));
-        y += FontSize(fonts.caption) + Dp(6);
-        DrawLogo(draw, {x - Dp(5), y}, logo);
-        y += logo + Dp(6);
-        const char* game = "Mario Strikers Charged";
-        DrawLabel(draw, fonts.heading, {x, y}, Col(color::text), game);
-        DrawLabel(draw, fonts.heading, {x + TextSize(fonts.heading, game).x, y}, Col(color::text, 0.72f),
-                  texts::T("settings.about.natively"));
-
-        ImGui::SetCursorScreenPos(pos);
-        ImGui::Dummy({width, height});
-        ImGui::Dummy({0, Dp(8)});
+        const float width = ImGui::GetContentRegionAvail().x, logo = Dp(72), logo_width = logo * logo_aspect_;
+        const std::string about = std::string("Mario Strikers Charged") + texts::T("settings.about.natively");
+        PageHeader(texts::T("settings.about.overline"), about.c_str(), logo_width + Dp(16));
+        DrawLogo(ImGui::GetWindowDrawList(), {pos.x + width - logo_width, pos.y}, logo);
     }
 
     // A small tracked heading inside a card.
@@ -13215,7 +12754,7 @@ private:
         ImVec4 tint;
     };
 
-    // A person: a round badge with the name's first letter, the name and a line under it.
+    // A person: the name's first letter where others have their picture, the name and a line under it.
     void PersonTile(const Person& person, float width)
     {
         const auto& fonts = CurrentFonts();
@@ -13229,16 +12768,11 @@ private:
         const float line_height = fonts.caption->CalcTextSizeA(FontSize(fonts.caption), FLT_MAX, wrap, person.line).y;
         const float height = std::max(badge + Dp(28), FontSize(fonts.label) + Dp(2) + line_height + Dp(28));
         const ImVec2 max{pos.x + width, pos.y + height};
-        draw->AddRectFilled(pos, max, Col(color::field), Dp(14));
-        draw->AddRect(pos, max, Col(tint, 0.28f), Dp(14), 0, Dp(1));
+        draw->AddRectFilled(pos, max, Col(color::field));
+        draw->AddRect(pos, max, Col(tint, 0.28f), 0.0f, 0, Dp(1));
         const ImVec2 center{pos.x + Dp(18) + badge * 0.5f, pos.y + height * 0.5f};
-        draw->AddCircleFilled(center, badge * 0.5f + Dp(4), Col(tint, 0.12f), 40);
-        const int start = draw->VtxBuffer.Size;
-        draw->AddCircleFilled(center, badge * 0.5f, IM_COL32_WHITE, 40);
-        ImGui::ShadeVertsLinearColorGradientKeepAlpha(draw, start, draw->VtxBuffer.Size,
-                                                     {center.x, center.y - badge * 0.5f},
-                                                     {center.x, center.y + badge * 0.5f},
-                                                     Col(Mix(tint, color::text, 0.35f)), Col(tint));
+        draw->AddCircleFilled(center, badge * 0.5f + Dp(3), Col(color::ink), 40);
+        draw->AddCircleFilled(center, badge * 0.5f, Col(tint), 40);
         const ImVec2 size = TextSize(fonts.title, letter);
         DrawLabel(draw, fonts.title, {center.x - size.x * 0.5f, center.y - size.y * 0.5f},
                   Col(Mix(tint, color::window, 0.85f)), letter);
@@ -13263,7 +12797,7 @@ private:
         PersonTile(second, width);
     }
 
-    // Names as pills, flowing over as many lines as they need. With `links`
+    // Names on leaning boxes, flowing over as many lines as they need. With `links`
     // each opens the person's GitHub page.
     void NamePills(const char* id, const char* const* names, std::size_t count, bool links)
     {
@@ -13296,8 +12830,7 @@ private:
             else ImGui::Dummy(size);
             ImGui::PopID();
             const ImVec2 max{at.x + size.x, at.y + size.y};
-            draw->AddRectFilled(at, max, Col(Mix(color::field, color::border, 0.5f * hover)), height * 0.5f);
-            draw->AddRect(at, max, Col(Mix(color::border, color::accent, 0.5f * hover)), height * 0.5f, 0, Dp(1));
+            FillLeaning(draw, at, max, Col(Mix(color::raised, color::accent_dark, hover)));
             const ImU32 ink = Col(Mix(color::text, color::accent_hi, 0.4f * hover));
             DrawLabel(draw, fonts.body, {at.x + Dp(16), at.y + (height - label.y) * 0.5f}, ink, names[i]);
             if (links)
@@ -13341,7 +12874,12 @@ private:
         ImGui::Dummy({0, Dp(6)});
         const BuildIdentity identity = updates_ ? updates_->Build() : CurrentBuild();
         const std::string issues = "https://github.com/" + identity.repository + "/issues/new";
-        const ImVec2 button = Dp(200, 40);
+        const ImVec2 button{std::max({Dp(200),
+                                      ButtonWidth(texts::T("settings.about.thanks.reporters.report"), Icon::Bug,
+                                                  Dp(40)),
+                                      ButtonWidth(texts::T("settings.about.thanks.reporters.suggest"), Icon::Bulb,
+                                                  Dp(40))}),
+                            Dp(40)};
         FlowNext(true, button.x);
         if (SecondaryButton("report_problem", texts::T("settings.about.thanks.reporters.report"), button, true,
                             Icon::Bug))
@@ -13361,58 +12899,19 @@ private:
     }
 
     // The Mario Strikers community's Discord server: what it is, a thank you
-    // and the way in. Drawn like a card, with Discord's colour.
+    // and the way in.
     void AboutCommunity()
     {
         const auto& fonts = CurrentFonts();
-        auto* draw = ImGui::GetWindowDrawList();
-        const char* invite = platform::kCommunityInvite;
-        const char* about = texts::T("settings.about.community.about");
-        const char* thanks = texts::T("settings.about.community.thanks");
-        const ImVec2 pos = ImGui::GetCursorScreenPos();
-        const float width = ImGui::GetContentRegionAvail().x;
-        const float pad = Dp(22), badge = Dp(52), button_height = Dp(40);
-        const float text_x = pos.x + pad + badge + Dp(18);
-        const float wrap = std::max(Dp(120), pos.x + width - pad - text_x);
-        const auto text_height = [&](const char* text) {
-            return fonts.body->CalcTextSizeA(FontSize(fonts.body), FLT_MAX, wrap, text).y;
-        };
-        const float height = pad + FontSize(fonts.caption) + Dp(4) + FontSize(fonts.heading) + Dp(8)
-            + text_height(about) + Dp(4) + text_height(thanks) + Dp(16) + button_height + pad;
-        const ImVec2 max{pos.x + width, pos.y + height};
-        const float rounding = Dp(16);
-        FillGradient(draw, pos, max, Col(Mix(color::card, color::discord, 0.20f)), Col(color::card), rounding, true);
-        draw->AddRect(pos, max, Col(Mix(color::border, color::discord, 0.45f)), rounding, 0, Dp(1));
-        // The badge: Discord's logo on a round blurple badge with a halo.
-        const ImVec2 center{pos.x + pad + badge * 0.5f, pos.y + pad + badge * 0.5f};
-        draw->AddCircleFilled(center, badge * 0.5f + Dp(5), Col(color::discord, 0.16f), 48);
-        const ImVec4 lighter = Mix(color::discord, color::text, 0.25f);
-        const int start = draw->VtxBuffer.Size;
-        draw->AddCircleFilled(center, badge * 0.5f, IM_COL32_WHITE, 48);
-        ImGui::ShadeVertsLinearColorGradientKeepAlpha(draw, start, draw->VtxBuffer.Size,
-                                                     {center.x, center.y - badge * 0.5f},
-                                                     {center.x, center.y + badge * 0.5f}, Col(lighter),
-                                                     Col(color::discord));
-        DrawDiscordMark(draw, center, badge * 0.56f, IM_COL32_WHITE);
-
-        float y = pos.y + pad;
-        DrawTracked(draw, fonts.caption, {text_x, y}, Col(Mix(color::discord, color::text, 0.45f)),
-                    texts::T("settings.about.community.overline"), Dp(1.8f));
-        y += FontSize(fonts.caption) + Dp(4);
-        DrawLabel(draw, fonts.heading, {text_x, y}, Col(color::text), texts::T("settings.about.community.title"));
-        y += FontSize(fonts.heading) + Dp(8);
-        draw->AddText(fonts.body, FontSize(fonts.body), {text_x, y}, Col(color::muted), about, nullptr, wrap);
-        y += text_height(about) + Dp(4);
-        draw->AddText(fonts.body, FontSize(fonts.body), {text_x, y}, Col(color::text), thanks, nullptr, wrap);
-        y += text_height(thanks) + Dp(16);
-        ImGui::SetCursorScreenPos({text_x, y});
-        if (DiscordButton("join_discord", texts::T("settings.about.community.join"), {Dp(200), button_height}))
-            SDL_OpenURL(invite);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", invite);
-
-        ImGui::SetCursorScreenPos(pos);
-        ImGui::Dummy({width, height});
-        ImGui::Dummy({0, Dp(8)});
+        BeginCard("##community", texts::T("settings.about.community.title"), nullptr, Icon::Discord, 0.0f,
+                  color::discord);
+        TextWrappedColored(fonts.body, color::soft, texts::T("settings.about.community.about"));
+        TextWrappedColored(fonts.body, color::text, texts::T("settings.about.community.thanks"));
+        ImGui::Dummy({0, Dp(4)});
+        if (DiscordButton("join_discord", texts::T("settings.about.community.join"), Dp(220, 40)))
+            SDL_OpenURL(platform::kCommunityInvite);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", platform::kCommunityInvite);
+        EndCard();
     }
 
     // What Recharged is built on: the decompilation and Aurora, side by side when they fit.
@@ -13420,12 +12919,12 @@ private:
     {
         const auto& fonts = CurrentFonts();
         BeginCard("##foundations", texts::T("settings.about.foundations.title"), nullptr, Icon::Layers);
-        const float title = Dp(30);
+        const float title = Dp(32);
         auto decomp_heading = [&] {
             const ImVec2 pos = ImGui::GetCursorScreenPos();
             auto* draw = ImGui::GetWindowDrawList();
-            draw->AddRectFilled(pos, {pos.x + title, pos.y + title}, Col(color::accent, 0.12f), Dp(8));
-            DrawIcon(draw, Icon::Disc, {pos.x + title * 0.5f, pos.y + title * 0.5f}, Dp(16), Col(color::accent));
+            DrawIconTile(draw, {pos.x + title * 0.5f, pos.y + title * 0.5f}, {title, Dp(30)}, Icon::Disc, Dp(14),
+                         color::accent);
             DrawLabel(draw, fonts.label, {pos.x + title + Dp(12), pos.y + (title - FontSize(fonts.label)) * 0.5f},
                       Col(color::text), texts::T("settings.about.foundations.decompilation"));
             ImGui::Dummy({title, title + Dp(4)});
@@ -13500,7 +12999,8 @@ private:
         ImGui::Dummy({0, Dp(2)});
         TextWrappedColored(fonts.caption, color::dim,
             "Recharged's original code, tools and documentation: CC0 1.0. Header artwork: the game's key art "
-            "(Nintendo). Font: Roboto (Apache 2.0). Built with SDL3 (zlib), Dear ImGui (MIT), Aurora (MIT), Dawn "
+            "(Nintendo). Fonts: Liberation Sans (SIL OFL), Roboto (Apache 2.0). Built with SDL3 (zlib), Dear ImGui (MIT), "
+            "Aurora (MIT), Dawn "
             "(BSD), nod and its Rust dependencies, and other libraries listed in LICENSES. Each keeps its own "
             "license.");
         EndCard();
@@ -13569,7 +13069,9 @@ private:
         ImGui::PopStyleVar();
         ImGui::Dummy({0, Dp(4)});
 
-        const ImVec2 button = Dp(200, 40);
+        const ImVec2 button{std::max({Dp(200), ButtonWidth(texts::T("settings.about.build.copy"), Icon::Copy, Dp(40)),
+                                      ButtonWidth(texts::T("settings.about.build.open_logs"), Icon::Folder, Dp(40))}),
+                            Dp(40)};
         FlowNext(true, button.x);
         if (SecondaryButton("copy_build", texts::T("settings.about.build.copy"), button, true, Icon::Copy))
         {
@@ -13630,9 +13132,11 @@ private:
     // The titles' glows (DrawLabelGlowing) and their textures.
     std::unique_ptr<ui::TextGlows> title_glows_;
     std::vector<SDL_Texture*> glow_textures_;
-    // Open standard gamepads (gamepad1-4 order).
+    // The open gamepads, and how many of them the game numbers and where the
+    // GameCube adapter ones are (RefreshGamepad).
     std::vector<SDL_Gamepad*> pads_;
-    std::vector<std::string> gamepad_names_;
+    int numbered_gamepads_ = 0;
+    platform::GameCubePorts gamecube_ports_{};
     // Keyboard and gamepad focus (#147, KeepNavFocus): the D-pad direction
     // the left stick presses (left, right, up, down; -1 none), the Play
     // button and each page's sidebar row as drawn this frame (no ID: not
@@ -13656,19 +13160,15 @@ private:
     bool nav_dialog_ = false;
     ImGuiID nav_home_ = 0;
     bool nav_started_ = false;
-    // Wii Remote / DolphinBar detection for the Controls and Play pages (non-blocking).
+    // Wii Remote / DolphinBar detection for the Play page (non-blocking).
     platform::WiimoteHidProbe wii_probe_;
     platform::WiimoteHidStatus wii_status_{};
     // The player each connected remote shows on its lights (-1: none).
     std::map<std::string, int> remote_players_;
     std::unique_ptr<platform::WiimotePlayerLights> remote_lights_;
     std::set<std::string> wii_held_; // remotes kept through one missed status answer
-    // Controls: the hotkey waiting for its keys.
-    InputCapture input_capture_;
     bool wii_known_ = false;
     Uint64 wii_next_probe_ns_ = 0;
-    platform::GameCubeAdapterState gc_adapters_; // GameCube adapters in Wii U mode
-    Uint64 gc_next_probe_ns_ = 0;
     float header_width_ = 1920;
     float header_height_ = 620;
     SDL_FRect hero_{};
@@ -14130,6 +13630,7 @@ int main(int argc, char** argv)
     // --play (#147) starts the game with the settings' disc the same way; with
     // no usable disc set there it opens the launcher, which shows why. (A
     // replay still goes through the launcher: it finds the image it needs.)
+    const bool play_argument = options.play && !launcher_requested;
     if (options.launch.replay) options.play = false;
     if (!runtime_modes && options.play && !options.launch.disc && !launcher_requested)
     {
@@ -14294,11 +13795,14 @@ int main(int argc, char** argv)
             if (launcher.RestartRequested()) restart = launcher.RestartExecutable();
             // A set's game always opens the launcher again, into its lobby;
             // otherwise as [launcher] reopen_after_game says (the game's
-            // Settings can switch it while it runs).
+            // Settings can switch it while it runs). Not after --play, which
+            // opened the launcher only to choose an image: opened again with
+            // it, the launcher would start the game once more.
             else if (frontend_launch)
             {
                 reopen = launcher.RestartExecutable();
-                reopen_on = (frontend_launch->settings.reopen_after_game || frontend_launch->start_competitive)
+                reopen_on = ((frontend_launch->settings.reopen_after_game && !play_argument)
+                             || frontend_launch->start_competitive)
                     && !replay_argument;
             }
         } // Destroy the launcher/ImGui/SDL session before Aurora initializes.

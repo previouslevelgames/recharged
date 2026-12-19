@@ -45,8 +45,9 @@ constexpr const char* kServerPath = "/api/v1/server";
 // Whether the opponent forfeited: asked this often after a lost connection.
 constexpr const char* kForfeitPath = "/api/v1/wfc/forfeit";
 constexpr int kForfeitQuestions = 5;
-// A report not delivered is tried this many times.
-constexpr int kAttempts = 4;
+// A report not delivered is tried this many times: for most of a minute, so
+// that those of a match reach a server that restarts meanwhile.
+constexpr int kAttempts = 12;
 // The desync dossiers kept: the newest ones, for at most as many days as the
 // server keeps them.
 constexpr int kKeptDossiers = 20;

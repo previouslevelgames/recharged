@@ -65,7 +65,7 @@ inline constexpr std::array<KeyAction, HotkeyCount> kHotkeys{{
     {"resolution_down", "Lower 3D resolution", "Lowers the 3D resolution, for this run.", "PageDown"},
     {"fullscreen", "Fullscreen or window", "Switches between fullscreen and window mode, for this run.", "Alt+Return"},
     {"panel", "Recharged Game Menu", "Opens the game menu, as HOME does; Escape closes it.", "F1"},
-    {"game_options", "Game options", "Opens the Recharged Game Menu on its Game options tab.", "F2"},
+    {"game_options", "Gameplay options", "Opens the Recharged Game Menu on OPTIONS > GAMEPLAY.", "F2"},
 }};
 // The value that leaves a hotkey without a key.
 inline constexpr const char* kNoHotkey = "none";

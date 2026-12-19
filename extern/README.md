@@ -43,7 +43,9 @@ launcher-only build). The build then prepares patched copies of them under
 - **FreeType** also needs its recorded `subprojects/dlg` checkout.
 - **libusb** is built only for Windows, as `libusb-1.0.dll` beside the program
   (`cmake/LibUSB.cmake`). SDL loads it at run time, so the DLL can be replaced
-  with another build of the same library.
+  with another build of the same library. Ours asks only the devices SDL reaches
+  through it (`patches/libusb`): a Nacon gamepad that never answers libusb kept
+  the launcher from opening.
 - **SQLite** is generated from its Git source by `tools/prepare_sqlite.py`
   (with Make, Tcl and a C compiler); the result is verified before building.
 - **nod**'s Rust dependencies are pinned by its `Cargo.lock`; the first build

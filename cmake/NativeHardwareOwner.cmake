@@ -93,6 +93,26 @@ if(BUILD_TESTING)
     set_tests_properties(wpad_physical_nunchuk PROPERTIES TIMEOUT 15
         ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software;${MSCHARGED_NO_REAL_REMOTES}")
 
+    # A fake Wii Remote with slow HID calls that comes and goes while the input
+    # service runs. GNU ld, lld and mold hand the driver's SDL_hid calls to it.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_executable(wiimote_search_tests tests/wiimote_search_tests.cpp)
+        target_compile_features(wiimote_search_tests PRIVATE cxx_std_20)
+        target_compile_definitions(wiimote_search_tests PRIVATE
+            MSCHARGED_NATIVE=1 TARGET_PC=1 AURORA_WII_CLOCK=1)
+        target_include_directories(wiimote_search_tests PRIVATE
+            "${MSCHARGED_PREPARED}/include" "${MSCHARGED_PREPARED}/libs/RVL_SDK/include")
+        target_link_libraries(wiimote_search_tests PRIVATE charged_native_hardware_owner)
+        foreach(_call IN ITEMS device_change_count enumerate free_enumeration open_path close set_nonblocking
+                read_timeout write)
+            target_link_options(wiimote_search_tests PRIVATE "LINKER:--wrap=SDL_hid_${_call}")
+        endforeach()
+        add_test(NAME wiimote_search COMMAND wiimote_search_tests)
+        add_test(NAME wiimote_search_beside_sdl COMMAND wiimote_search_tests --sdl-search)
+        set_tests_properties(wiimote_search wiimote_search_beside_sdl PROPERTIES TIMEOUT 90
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software;SDL_JOYSTICK_HIDAPI=0")
+    endif()
+
     add_executable(desktop_dpd_projection_tests tests/desktop_dpd_projection_tests.cpp)
     target_compile_features(desktop_dpd_projection_tests PRIVATE cxx_std_20)
     target_link_libraries(desktop_dpd_projection_tests PRIVATE charged_native_hardware_owner)

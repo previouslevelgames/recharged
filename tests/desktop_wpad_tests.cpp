@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cstdio>
 #include <stdexcept>
+#include <string>
 #include <thread>
 
 namespace aurora { extern AuroraConfig g_config; }
@@ -97,6 +98,7 @@ template<class F> void Until(F fn,const char* message) {
 }
 struct GenericPad {
     SDL_JoystickID id{};SDL_Joystick* joystick{};
+    ~GenericPad() { if(joystick)SDL_CloseJoystick(joystick);if(id)SDL_DetachVirtualJoystick(id); }
     GenericPad() {
         SDL_VirtualJoystickDesc desc;SDL_INIT_INTERFACE(&desc);
         desc.type=SDL_JOYSTICK_TYPE_GAMEPAD;desc.vendor_id=0x1234;desc.product_id=0x4321;
@@ -112,6 +114,138 @@ struct GenericPad {
         Check(SDL_DetachVirtualJoystick(id),"Cannot detach actual generic SDL pad");id=0;
     }
 };
+// controls.mouse_pointer with the players of a lineup (issue #235).
+bool WholeWindow(void*, SDL_Window* target, platform::DesktopDpdProjection* projection) {
+    int w=0,h=0;SDL_GetWindowSize(target,&w,&h);
+    *projection={1,0.0f,0.0f,float(w),float(h)};
+    return true;
+}
+void Click(bool down) {
+    SDL_Event event{};event.type=down?SDL_EVENT_MOUSE_BUTTON_DOWN:SDL_EVENT_MOUSE_BUTTON_UP;
+    event.button.windowID=SDL_GetWindowID(window);event.button.which=1;event.button.button=SDL_BUTTON_LEFT;
+    event.button.down=down;event.button.x=320;event.button.y=224;
+    Check(SDL_PushEvent(&event),"Cannot inject actual SDL mouse event");
+}
+bool PressesA(int channel) { return (Report(channel).button&WPAD_BUTTON_A)!=0; }
+void ServiceFor(int milliseconds) {
+    const auto end=std::chrono::steady_clock::now()+std::chrono::milliseconds(milliseconds);
+    while(std::chrono::steady_clock::now()<end){platform::ServiceNativeHardwareInput();SDL_Delay(2);}
+}
+template<class F> void UntilInput(F fn,const char* message) {
+    const auto end=std::chrono::steady_clock::now()+std::chrono::seconds(2);
+    while(!fn()) {
+        platform::ServiceNativeHardwareInput();
+        if(std::chrono::steady_clock::now()>=end)throw std::runtime_error(message);
+        SDL_Delay(2);
+    }
+    ++checks;
+}
+// The mouse presses A for player `channel` only (-1: for nobody).
+void MouseClicksFor(int channel,int players,const char* message) {
+    Click(true);
+    if(channel>=0)UntilInput([&]{return PressesA(channel);},message);
+    else ServiceFor(40);
+    for(int n=0;n<players;++n)Check(PressesA(n)==(n==channel),message);
+    Click(false);
+    UntilInput([&]{for(int n=0;n<players;++n)if(PressesA(n))return false;return true;},"The mouse kept A");
+}
+void MousePointerPlayersCycle(const platform::StmInput& stm) {
+    using Lineup=std::array<std::string,4>;
+    platform::DesktopWpadSettings desktop{};
+    desktop.keyboard=desktop.mouse=desktop.nunchuk=desktop.share_mouse_with_remotes=true;
+    desktop.pointer_projection=WholeWindow;
+    platform::WpadSDLSettings wpad{0,3,true,false};wpad.physical_wii_remotes=false;
+    platform::NativePlayers players{};
+    players.fixed=players.free_join=players.mouse_with_controller=true;
+    const auto connected=[](int count){WPADDeviceType type{};
+        for(int n=0;n<4;++n)if((WPADProbe(n,&type)==WPAD_ERR_OK)!=(n<count))return false;
+        return true;};
+    const auto start=[&](const Lineup& lineup){
+        players.lineup=lineup;
+        platform::InitializeNativeHardwareInput(window,wpad,stm,desktop,players);
+        WPADInit();
+        WindowEvent(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    };
+    const auto change=[&](const Lineup& lineup,int count){
+        Check(platform::SetNativePlayers(lineup),"The players could not change while the game runs");
+        ServiceFor(30);
+        UntilInput([&]{return connected(count);},"The changed players did not connect");
+    };
+    {
+        GenericPad first;
+        start({"gamepad1","off","off","off"});
+        UntilInput([&]{return connected(1);},"Gamepad 1 did not connect as player 1");
+        MouseClicksFor(0,1,"The mouse does not point for a gamepad playing alone");
+        // A second controller joins freely, then both are the lineup: first in
+        // the order they play, then swapped on the PLAYERS page.
+        GenericPad second;
+        UntilInput([&]{return connected(2);},"The second gamepad did not join as player 2");
+        MouseClicksFor(0,2,"The mouse stopped pointing for player 1 when a second controller joined");
+        change({"gamepad1","gamepad2","off","off"},2);
+        MouseClicksFor(0,2,"The mouse does not point for player 1 with two controllers in the lineup");
+        change({"gamepad2","gamepad1","off","off"},2);
+        Check(platform::DesktopMousePoints(),"The mouse stopped pointing when two controllers swapped players");
+        MouseClicksFor(0,2,"The mouse does not point for player 1 after two controllers swapped players");
+        // Switched off and on again with both playing.
+        Check(platform::SetNativeMousePointer(false),"The mouse pointer could not be switched off");
+        MouseClicksFor(-1,2,"The mouse points although it is switched off");
+        change({"gamepad1","gamepad2","off","off"},2);
+        Check(!platform::DesktopMousePoints(),"A change of the players switched the mouse pointer on");
+        MouseClicksFor(-1,2,"The mouse points after a change of the players although it is switched off");
+        Check(platform::SetNativeMousePointer(true),"The mouse pointer could not be switched on");
+        MouseClicksFor(0,2,"The mouse does not point for player 1 after it was switched on with two controllers");
+        // Keyboard & mouse play: the mouse is theirs alone.
+        change({"gamepad1","keyboard","off","off"},2);
+        MouseClicksFor(1,2,"The mouse is not keyboard & mouse's alone when they play as player 2");
+        Check(platform::SetNativeMousePointer(false)&&platform::SetNativeMousePointer(true),
+            "The mouse pointer could not be switched while keyboard & mouse play");
+        MouseClicksFor(1,2,"Switching the mouse pointer took the mouse from keyboard & mouse");
+        // On a menu only player 1 can use, the mouse is player 1's (and only
+        // once no click is held), and back where every hand counts.
+        const auto tell=[&](unsigned waiting,int milliseconds){
+            platform::MouseHand hand;hand.waiting=waiting;
+            const auto end=std::chrono::steady_clock::now()+std::chrono::milliseconds(milliseconds);
+            while(std::chrono::steady_clock::now()<end){platform::SetNativeMouseHand(hand);ServiceFor(5);}
+        };
+        Check(platform::NativeMouseHandOpen(),"Keyboard & mouse beside a controller do not share the mouse");
+        Click(true);UntilInput([&]{return PressesA(1);},"The click did not reach keyboard & mouse");
+        tell(0b1110,700);
+        Check(PressesA(1)&&!PressesA(0)&&platform::DesktopMouseChannel()==1,"A held click changed players");
+        Click(false);tell(0b1110,700);
+        Check(platform::DesktopMouseChannel()==0,"The mouse is not player 1's on a menu only player 1 can use");
+        MouseClicksFor(0,2,"The mouse does not click for player 1 on a menu only player 1 can use");
+        tell(0,700);
+        Check(platform::DesktopMouseChannel()==1,"The mouse did not return to keyboard & mouse");
+        MouseClicksFor(1,2,"The mouse does not click for keyboard & mouse where every hand counts");
+        // Mouse pointer off: never player 1's. On again: as before.
+        tell(0b1110,700);
+        Check(platform::SetNativeMousePointer(false)&&!platform::NativeMouseHandOpen(),"The mouse is shared while switched off");
+        tell(0b1110,700);
+        MouseClicksFor(1,2,"The mouse clicks for player 1 although the mouse pointer is off");
+        Check(platform::SetNativeMousePointer(true),"The mouse pointer could not be switched on again");
+        tell(0b1110,700);
+        MouseClicksFor(0,2,"The mouse is not player 1's again with the mouse pointer on");
+        // They leave again: it is player 1's once more.
+        change({"gamepad1","gamepad2","off","off"},2);
+        MouseClicksFor(0,2,"The mouse did not return to player 1 when keyboard & mouse stopped playing");
+        platform::ShutdownNativeHardwareInput();
+    }
+    {
+        // Started with both controllers of the lineup off: keyboard & mouse
+        // stand in, then the mouse points for the one that takes player 1.
+        start({"gamepad1","gamepad2","off","off"});
+        UntilInput([&]{return connected(1);},"Keyboard & mouse did not stand in as player 1");
+        MouseClicksFor(0,1,"The mouse is not keyboard & mouse's while they stand in");
+        GenericPad first;
+        UntilInput([&]{return platform::DesktopKeyboardWpadChannel()==-1&&connected(1);},
+            "The gamepad did not take player 1 from keyboard & mouse");
+        MouseClicksFor(0,1,"The mouse does not point for the gamepad that took player 1");
+        GenericPad second;
+        UntilInput([&]{return connected(2);},"The second gamepad did not join as player 2");
+        MouseClicksFor(0,2,"The mouse stopped pointing for player 1 when player 2's controller connected");
+        platform::ShutdownNativeHardwareInput();
+    }
+}
 }
 int main() {
     using namespace mscharged;
@@ -191,6 +325,7 @@ int main() {
             "Desktop profile did not restore prior raw-input policy");
         Check(WPADGetStatus()==WPAD_LIB_STATUS_0&&platform::GetNativeSTMInput().generation==stm.generation,
             "Borrowed input retirement changed STM owner or retained WPAD callbacks");
+        MousePointerPlayersCycle(stm);
         platform::ShutdownNativeSTMDevice();
         Check(aurora_register_hardware_service(Occupied)&&aurora_unregister_hardware_service(Occupied),
             "Input composition left a duplicate SDK owner");

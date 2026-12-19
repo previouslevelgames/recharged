@@ -43,11 +43,11 @@ finds friends by name on **PRIVATE MATCH**.
    draft shows you both by your full Recharged names and, for Discord players,
 your Discord pictures in place of the Miis, with your rank of the
    season (*Unranked (1/5)* while the placement matches are still to be
-   played) and your title (in its colour there) on
+   played) and your title (in its colour and glow there) on
    [mariostrikers.gg](https://mariostrikers.gg) for Discord players who have
    a profile there. In a challenge the
    challenger drafts first (they picked the stadium); in a tournament the
-   player at home, or the player away when the set has no defence priority.
+   player away. Whoever drafts first always plays away.
 5. You play the series under the set's rules, for example best of 3, three
    minutes per game, no Mega Strikes.
 6. The game stays open after the series and shows the result. Ask for a
@@ -58,12 +58,16 @@ your Discord pictures in place of the Miis, with your rank of the
    challenge them again.
 
 A *set* is your series of games against one opponent. Sets are unranked:
-they count in your stats (**MY PLAYER PROFILE**, *Unranked*), not on the
+they count in your stats (**MY PROFILE**, *Unranked*), not on the
 RANKED leaderboards, which only **RANKED MATCH** plays for. In RANKED your
 row shows your mariostrikers.gg rank and title too, in place of the RANKED
 place and record, from the search on, and your opponent's in the draft; the
 rows name you both by your Discord usernames (a player without Discord keeps
-their Mii's name). While you wait or play,
+their Mii's name). With Recharged's menus on, the search and the draft show
+in Recharged's own TV, **DOMINATION DRAFT**: your player card while you
+search (and a row waiting for each opponent still to come), then both players'
+cards; its **BACK** leaves the search while it can. The draft's countdown
+stays in the corner. While you wait or play,
 your Discord status shows it: waiting for an opponent, or in a set against Bob
 with the score.
 
@@ -134,6 +138,32 @@ gave you keeps your title until its date. Needs a server from 1.3.28.
   **Flag**; servers from 1.2.11 on). For the flag the server keeps only the
   country, not the address. RANKED's search and the DOMINATION DRAFT show the
   players' flags after their names too (servers from 1.3.24 on).
+
+## Play 2v2 in a party
+
+Two players form a **party** and play on one team (from 1.2.9; everyone in the
+set needs it).
+
+- **With a friend online:** **INVITE FRIEND** on **PLAY ONLINE** lists your
+  friends; pick one and **INVITE TO PARTY**. They get **ACCEPT** and
+  **DECLINE** on a card over the game's menus.
+- **At the same computer:** on one of the online pages, hold **+** on a second
+  controller. That player needs no profile of their own; holding **−** takes
+  them out again.
+- The party shows at the bottom right of the online pages. Its leader has the
+  crown and starts the matches; pick a player there to make them the leader,
+  take them out, or leave the party.
+- **Against two others:** the leader challenges a friend, who has a party too.
+  The set plays on two, three or four computers. The leaders draft the
+  captains and sidekicks; your party's players are 1 and 2, the others 3
+  and 4, on the pitch and in replays.
+- **Two against one:** a friend without a party can challenge yours, or you
+  them. The set plays on two or three computers.
+- **Against the CPU:** **CO-OP VS CPU** on **QUICK PLAY** is a set for the two
+  of you, at the skill you choose. You draft your team, then the CPU's.
+- A **READY CHECK** comes before a party's set and its rematches: everyone
+  answers within a minute, and the set starts once all are ready.
+- **RANKED** stays one against one, and tournament sets too.
 
 ## Discord friends
 
@@ -220,7 +250,7 @@ already has a Recharged profile can't join another one.
 ## The same rules for both players
 
 Every set has one set of rules, the same for both players: the competitive
-gameplay tweaks (such as defence priority, no Mega Strikes, fast terrain and Thunder Island
+gameplay tweaks (such as no Mega Strikes, fast terrain and Thunder Island
 walls, or mirror match: both players may draft the same captain, and each sees
 their own team in its usual kit and the opponent's in the away kit), the game
 length or goal limit, the number of games, the stadium and the game's stadium,
@@ -235,17 +265,19 @@ rule set's name with a tick, and its help says what the rules are; Match
 Setup's rules list tags it *Official for RANKED*. A RANKED search keeps the
 rules it started with, and the server pairs it only with players who search
 by the same ones, so a game that has not seen new official rules yet never
-meets a game by other rules. Without official rules, RANKED plays by the
-game's own. An older Recharged, which says no rules in its search, never meets
+meets a game by other rules. When the official rules change while you still
+search (a Ranked Rush with rules of its own begins or ends), the game leaves
+the search as its **BACK** would and tells you the new rules: search again to
+play by them. Once an opponent is found, the match keeps the rules it was
+found by. Without official rules, RANKED plays by the game's own. An older Recharged, which says no rules in its search, never meets
 this one in RANKED, whatever rules either plays by.
 
 Who drafts first and who plays at home in a RANKED match outside a set go by
 the players' ELO on mariostrikers.gg, not the game's RANKED points: the lower
-ELO plays at home. They also draft first, unless the official rules have no
-defence priority (the home side then wins the ball contests): the higher ELO
-then drafts first and plays away, as the player with a set's first pick does.
-A player without one there counts as 500, the site's ELO before a first match;
-with the same ELO the game's own order decides.
+ELO plays at home, the side the game favours when both teams reach a ball at
+once. The higher ELO drafts first and plays away, as the player with a set's
+first pick does. A player without one there counts as 500, the site's ELO
+before a first match; with the same ELO the game's own order decides.
 
 No game can tell another ELO than its player's: the Recharged WFC server (from
 1.3.17) signs it. Every 30 seconds in RANKED the game asks for its player's
@@ -262,6 +294,11 @@ never meets an opponent it would leave at the draft. Signed in, the same
 holds for the few seconds after the game logs in to WFC until the server's
 first ticket comes (longer while mariostrikers.gg hasn't answered for a new
 player): *Waiting for the server's RANKED ticket*.
+
+A RANKED match outside a set needs both players' **ACCEPT** on the CONNECTION
+QUALITY screen: without an answer within 30 seconds it is off, the player who
+gave none leaves the search, and the other one's goes on. In a set both have
+agreed already, so the game accepts for them.
 
 Players of different versions (USA, Europe, Japan, Korea) can play each
 other. The versions differ inside, so a set between two versions plays by the

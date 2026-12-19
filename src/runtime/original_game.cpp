@@ -11,6 +11,7 @@
 #include "runtime/original_sh_menu_diagnostic.h"
 #include <charconv>
 #include <atomic>
+#include <limits>
 
 namespace mscharged {
 extern std::atomic<bool> g_dkPerfMode;
@@ -68,6 +69,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "platform/ios_device.h"
 #include "platform/hardware_owner.h"
 #include "platform/start_players.h"
+#include "platform/gamecube_ports.h"
 #include "platform/wiimote_ids.h"
 #include "platform/desktop_presented_dpd.h"
 #include "platform/ai.h"
@@ -98,6 +100,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "platform/online_reports.h"
 #include "platform/online_replays.h"
 #include "launcher/current_build.h"
+#include "launcher/fallback_fonts.h"
 #include "launcher/online_gate.h"
 #include "launcher/server_message.h"
 #include "platform/presence_snapshot.h"
@@ -111,6 +114,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "platform/video_output_device.h"
 #include "platform/desktop_wpad.h"
 #include "platform/gamepad_labels.h"
+#include "platform/gamecube_adapter.h"
 #include "platform/wiimote_hid.h"
 #include "platform/interrupt_controller.h"
 #include "platform/filesystem_boot.h"
@@ -123,6 +127,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "runtime/parallel_jobs.h"
 #include "runtime/menu_input.h"
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
+#include "runtime/draft_cards.h"
 #include "runtime/host_menus.h"
 #include "runtime/mii_heads.h"
 #include "runtime/server_tournament.h"
@@ -147,6 +152,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "runtime/frame_rate.h"
 #include "runtime/host_frame_pacing.h"
 #include "runtime/frame_timing_log.h"
+#include "runtime/netplay_report.h"
 #if defined(MSCHARGED_HAS_ORIGINAL_GAME_AUDIO_INITIALIZE)
 #include "original_game_audio_hardware.h"
 #endif
@@ -228,7 +234,7 @@ mscharged::platform::GamepadProfile GamepadProfileOf(const mscharged::Settings::
 // The log's line about gamepad `pad`'s profile.
 std::string GamepadProfileLine(std::size_t pad, const mscharged::Settings::PadProfile& profile)
 {
-    return "Gamepad " + std::to_string(pad + 1) + ": profile " + profile.name
+    return mscharged::GamepadSlotText(pad) + ": profile " + profile.name
         + (profile.octagon_stick ? ", octagonal Nunchuk stick" : "")
         + ", stick dead zones " + std::to_string(profile.inner_deadzone) + "-"
         + std::to_string(profile.outer_deadzone) + "%, trigger press point "
@@ -527,7 +533,7 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
         r.initials=std::string(1,name[0]);
         r.tint_seed=id*7;
         r.presence=presence;
-        r.status=status;
+        r.state=r.status=status;
         r.tone=tone;
         r.country=country;
         r.is_friend=isFriend;
@@ -554,7 +560,7 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
         auto& rematch=online.rematch;
         rematch.shown=true;
         rematch.match=7;
-        rematch.opponent=row("Mario","IT",ov::Presence::Free,"Main menu",ov::Tone::Good,true,1);
+        rematch.opponent=row("Mario","IT",ov::Presence::Free,"Main Menu",ov::Tone::Good,true,1);
         rematch.title="You won the set";
         rematch.status="Against Mario";
         rematch.rules="Competitive: 3 minutes, best of 3, random stadium";
@@ -567,7 +573,7 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
     } else if(variant=="request") {
         online.set=ov::OnlinePanelSet{};
         online.set.stage=ov::OnlinePanelSet::Stage::Waiting;
-        online.set.opponent=row("Luigi","DE",ov::Presence::Free,"Main menu",ov::Tone::Good,true,2);
+        online.set.opponent=row("Luigi","DE",ov::Presence::Free,"Main Menu",ov::Tone::Good,true,2);
         online.set.title="Your challenge to Luigi";
         online.set.status="Waiting for Luigi to accept";
         online.set.tone=ov::Tone::Busy;
@@ -582,8 +588,8 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
     ov::OnlinePanelSection friends;
     friends.id=ov::OnlinePanelSection::Id::Online;
     friends.aside="2 friends offline";
-    friends.rows={row("Luigi","DE",ov::Presence::Free,"Main menu",ov::Tone::Good,true,2),
-                  row("Peach","FR",ov::Presence::Busy,"Domination: choosing teams",ov::Tone::Busy,true,3)};
+    friends.rows={row("Luigi","DE",ov::Presence::Free,"Main Menu",ov::Tone::Good,true,2),
+                  row("Peach","FR",ov::Presence::Busy,"In a Ranked Match",ov::Tone::Ranked,true,3)};
     friends.rows[0].detail="@luigi";
     // PRIVATE MATCH: a friend request waiting for Yannick's answer, the
     // friends with one he sent (greyed), strangers among the last opponents.
@@ -593,14 +599,14 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
     ov::OnlinePanelSection all;
     all.id=ov::OnlinePanelSection::Id::Friends;
     all.rows={friends.rows[0],friends.rows[1],
-              row("Rosalina","GB",ov::Presence::Offline,"Last online yesterday",ov::Tone::Away,true,8),
+              row("Rosalina","GB",ov::Presence::Offline,"Offline",ov::Tone::Away,true,8),
               row("Yoshi","BR",ov::Presence::Offline,"Friend request sent",ov::Tone::Away,false,9)};
     all.rows[2].blocked="Offline";
     all.rows[3].blocked="Friends only";
     ov::OnlinePanelSection recent;
     recent.id=ov::OnlinePanelSection::Id::Recent;
     recent.rows={row("Waluigi","US",ov::Presence::Free,"In the game",ov::Tone::Good,false,4),
-                 row("Daisy","SE",ov::Presence::Free,"Main menu",ov::Tone::Good,false,5),
+                 row("Daisy","SE",ov::Presence::Free,"Main Menu",ov::Tone::Good,false,5),
                  row("Bowser","JP",ov::Presence::Offline,"Offline",ov::Tone::Away,false,6)};
     recent.rows[1].version="EU";
     recent.rows[2].blocked="Offline";
@@ -1004,6 +1010,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         mscharged::platform::SessionLogLine(std::string("Startup: initializing ")
             +graphics->label+" graphics and the window");
         shaderCacheUse.emplace(mscharged::platform::ShaderCacheDirectory(executableDirectory));
+        // Before SDL's joysticks start: which port of a GameCube adapter each
+        // controller is in.
+        mscharged::platform::WatchGameCubePorts();
         const auto host=aurora_initialize(argc,argv,&config);
         if(!host.window)
             throw std::runtime_error(mscharged::GraphicsStartFailure(*graphics,graphicsFallback));
@@ -1269,14 +1278,16 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         const char* netPair = std::getenv("RECHARGED_NET_PAIR");
         players.free_join = !watcher && !(netPair && std::string(netPair) == "1");
         // [hotkeys]: the host's hotkeys, which the keyboard player never presses.
-        const auto hotkeys=mscharged::platform::ParseHotkeys(launch.settings.hotkeys);
+        // The HOTKEYS page changes them while the game runs (hotkeysChanged).
+        auto hotkeys=mscharged::platform::ParseHotkeys(launch.settings.hotkeys);
         mscharged::platform::SetHotkeys(hotkeys);
         mscharged::platform::DesktopWpadSettings desktop{true,false,true,mscharged::platform::QueryPresentedDesktopDpd,
             nullptr,true,true,-1,mscharged::platform::ParseKeyBindings(launch.settings.keys,hotkeys)};
         // Only the European KPAD keeps its pointer centre at the sensor bar.
         desktop.kpad_sensor_height=release->code!=mscharged::GameCode::Europe;
         desktop.rumble_strength=launch.settings.rumble_strength;
-        // Each gamepad's profile (controls.gamepadN_profile).
+        desktop.pointer_speed=launch.settings.pointer_speed;
+        // Each gamepad's profile (controls.gamepadN_profile, gamecubeN_profile).
         for (std::size_t pad = 0; pad < desktop.gamepad_profiles.size(); ++pad)
             desktop.gamepad_profiles[pad] = GamepadProfileOf(launch.settings.PadProfileOf(pad));
         mscharged::platform::WpadSDLSettings wpad{static_cast<std::uint8_t>(launch.settings.sensor_bar=="top"?1:0),
@@ -1297,7 +1308,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             const auto& s=launch.settings;
             const std::string line="Wii Remote settings: sensor bar "+s.sensor_bar+", sensitivity "
                 +std::to_string(s.ir_sensitivity)+", speaker "+(s.speaker_volume ? std::to_string(s.speaker_volume)+"%" : "off")
-                +", rumble "+(s.rumble ? "on (gamepads "+std::to_string(s.rumble_strength)+"%)" : "off");
+                +", rumble "+(s.rumble ? "on (gamepads "+std::to_string(s.rumble_strength)+"%)" : "off")
+                +", gamepad stick pointer speed "+std::to_string(s.pointer_speed)+"%";
             mscharged::platform::SessionLogLine(line);
             const auto key=[&](mscharged::HotkeyIndex hotkey) { return mscharged::platform::HotkeyName(hotkeys[hotkey]); };
             mscharged::platform::SessionLogLine("Hotkeys: screenshot "+key(mscharged::HotkeyScreenshot)
@@ -1307,10 +1319,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 +", game menu "+key(mscharged::HotkeyPanel)+" (and HOME), game options "
                 +key(mscharged::HotkeyOptions));
             for (const auto& device : s.players) {
-                if (device.rfind("gamepad", 0) != 0) continue;
-                const std::size_t pad = std::size_t(device.back() - '1');
-                const auto& profile = s.PadProfileOf(pad);
-                mscharged::platform::SessionLogLine(GamepadProfileLine(pad, profile));
+                const int pad = mscharged::GamepadSlotOf(device);
+                if (pad >= 0)
+                    mscharged::platform::SessionLogLine(GamepadProfileLine(std::size_t(pad),
+                        s.PadProfileOf(std::size_t(pad))));
             }
         }
 #if defined(MSCHARGED_HAS_ORIGINAL_GAME_AUDIO_INITIALIZE)
@@ -2193,6 +2205,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         }
         if(nativeSend)
             hostOverlay.emplace(executableDirectory/"assets"/"launcher"/"Roboto-Medium.ttf",
+                mscharged::launcher::MenuFont(executableDirectory/"assets"/"launcher"),
                 launch.settings.fps_overlay ? std::optional(mscharged::runtime::ParseOverlayCorner(
                     launch.settings.fps_overlay_corner).value_or(mscharged::runtime::OverlayCorner::TopRight))
                                             : std::nullopt);
@@ -2221,6 +2234,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto configureRankedRules=reinterpret_cast<ChargedConfigureRankedRulesFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_rules"));
         std::optional<mscharged::platform::CompetitiveHost::RankedRules> rankedOfficial;
+        std::optional<unsigned> rankedRulesLeft; // ChargedWfcSnapshot::ranked_rules_left seen
         // And the player's mariostrikers.gg ELO, by which RANKED drafts sort
         // the players (tweak patch 0105).
         auto configureRankedElo=reinterpret_cast<ChargedConfigureRankedEloFunction>(
@@ -2279,18 +2293,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         std::optional<std::pair<std::u16string,std::u16string>> namesGiven;
         // And their rank and title on mariostrikers.gg, in place of RANKED's
         // rank and record: this player's, then the opponent's; and the
-        // titles' colours there.
+        // titles' colours and glows there.
         auto configureStandings=reinterpret_cast<ChargedConfigureDisplayStandingsFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_standings"));
-        using Standings=std::pair<std::array<std::u16string,4>,std::array<std::uint32_t,2>>;
+        using Standings=std::pair<std::array<std::u16string,4>,std::array<std::uint32_t,4>>;
         std::optional<Standings> standingsGiven;
         // Outside a set, a RANKED match's: its opponent's WFC profile.
         auto configureRankedOpponent=reinterpret_cast<ChargedConfigureRankedOpponentFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_opponent"));
         std::optional<unsigned> rankedOpponentGiven;
         // The flags' atlas (assets/flags/flags.png) as RGBA pixels, read the
-        // first time a flag is needed: for the game's RANKED rows and the
-        // menus' texture.
+        // first time a flag is needed, for the game's RANKED rows.
         struct FlagAtlasImage {
             bool read=false;
             int width=0,height=0;
@@ -2338,6 +2351,13 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             return ImTextureID(rowPictures.size());
         },rowPictureLimits);
         std::pair<const std::uint8_t*,const std::uint8_t*> picturesGiven{};
+        // Their rows on the draft screen as Recharged's cards (tweak patch 0136).
+        mscharged::runtime::DraftCards draftCards({
+            reinterpret_cast<ChargedDraftRowsFunction>(
+                mscharged::platform::FindNativeModuleSymbol(module,"charged_draft_rows")),
+            reinterpret_cast<ChargedShowDraftPicturesFunction>(
+                mscharged::platform::FindNativeModuleSymbol(module,"charged_show_draft_pictures")),
+            menuTexture},executableDirectory/"assets");
 #endif
         // A tournament's last game ends with its trophy's ceremony (tweak
         // patch 0076), given for each game of a set that may end it.
@@ -2424,6 +2444,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 SDL_FlashWindow(host.window,SDL_FLASH_UNTIL_FOCUSED);
 #endif
         };
+        auto observeDraft = [&] {
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+            if(competitive && nativeSend) draftCards.Service();
+#endif
+        };
         auto observeCompetitive = [&] {
             if(!competitive)return;
             const auto now=std::chrono::steady_clock::now();
@@ -2441,6 +2466,18 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(onlineMatchSnapshot(&online,sizeof online)) competitive->ObserveOnline(online);
             }
 #endif
+            // A RANKED search the game left for the new official rules
+            // (tweak patch 0141): the player searches again by them. As the
+            // game's own messages, it stays while the game goes back to its
+            // menus (the default time is over before they show).
+            if(rankedRulesLeft && *rankedRulesLeft!=wfc.ranked_rules_left) {
+                mscharged::platform::SessionLogLine("Competitive: the player is told the RANKED rules changed");
+                hostOverlay->ShowMessage(rankedOfficial
+                    ? texts::T("menus.messages.ranked_rules_changed",{{"rules",rankedOfficial->name}})
+                    : std::string(texts::T("menus.messages.ranked_rules_changed_retail")),now,
+                    std::chrono::seconds(8));
+            }
+            rankedRulesLeft=wfc.ranked_rules_left;
             std::optional<ChargedCompetitiveRules> rules;
             if(competitive->Observe(wfc,known ? &game : nullptr,rules))
                 configureCompetitive(rules ? &*rules : nullptr,sizeof(ChargedCompetitiveRules));
@@ -2482,11 +2519,13 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // A set's players, or outside one a RANKED match's.
                 const auto standingsOf=[](const mscharged::platform::MarioStrikersStanding& own,
                                           const mscharged::platform::MarioStrikersStanding& theirs) {
+                    const auto ownLook=mscharged::platform::TitleLookOf(own.title_style);
+                    const auto theirLook=mscharged::platform::TitleLookOf(theirs.title_style);
                     return Standings{{
                         mscharged::platform::ScreenName(own.RankShown()),mscharged::platform::ScreenName(own.title),
                         mscharged::platform::ScreenName(theirs.RankShown()),mscharged::platform::ScreenName(theirs.title)},{
-                        mscharged::platform::TitleLookOf(own.title_style).colour,
-                        mscharged::platform::TitleLookOf(theirs.title_style).colour}};
+                        ownLook.colour,ownLook.glow.value_or(kChargedNoTitleGlow),
+                        theirLook.colour,theirLook.glow.value_or(kChargedNoTitleGlow)}};
                 };
                 std::optional<Standings> standings;
                 std::optional<unsigned> rankedOpponent; // RANKED's outside a set
@@ -2500,9 +2539,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         const std::u16string& text=standings->first[n];
                         return text.empty() ? nullptr : reinterpret_cast<const unsigned short*>(text.c_str());
                     };
-                    if(standings) configureStandings(units(0),units(1),standings->second[0],
-                                                     units(2),units(3),standings->second[1]);
-                    else configureStandings(nullptr,nullptr,0,nullptr,nullptr,0);
+                    if(standings) configureStandings(units(0),units(1),standings->second[0],standings->second[1],
+                                                     units(2),units(3),standings->second[2],standings->second[3]);
+                    else configureStandings(nullptr,nullptr,0,kChargedNoTitleGlow,nullptr,nullptr,0,kChargedNoTitleGlow);
                     if(configureRankedOpponent)
                         configureRankedOpponent(rankedOpponent ? 1 : 0,rankedOpponent.value_or(0));
                     standingsGiven=std::move(standings);
@@ -2557,6 +2596,23 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     picturesGiven=pictures;
                 }
             }
+            {
+                using Cards=mscharged::runtime::DraftCards;
+                const bool avatars=launch.settings.discord_pictures;
+                const auto player=[&](const std::string& name,const std::string& country,const std::string& avatar,
+                                      const mscharged::platform::MarioStrikersStanding& standing) {
+                    return Cards::Player{name,country,avatars ? avatar : std::string(),standing};
+                };
+                if(set)
+                    draftCards.SetPlayers(Cards::Players{
+                        player(competitive->PlayerName(),set->own_country,set->own_avatar,set->own_standing),
+                        player(set->opponent,set->opponent_country,set->opponent_avatar,set->opponent_standing)});
+                else if(const auto ranked=competitive->CurrentRanked(); ranked && configureRankedOpponent)
+                    draftCards.SetPlayers(Cards::Players{
+                        player(ranked->own_name,ranked->own_country,ranked->own_avatar,ranked->own),
+                        player(ranked->their_name,ranked->their_country,ranked->their_avatar,ranked->theirs)});
+                else draftCards.SetPlayers(std::nullopt);
+            }
 #endif
             // A set that went while this game is in its menus: it goes on into
             // RANKED from the main menu or the online menu, without closing.
@@ -2575,7 +2631,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         if(onlineLanding) onlineLanding(start->random);
                     }
                     if(hostOverlay)
-                        hostOverlay->ShowMessage(texts::T("menus.messages.set_start",{{"name",start->opponent}}),now);
+                        hostOverlay->ShowMessage(texts::T(start->coop ? "menus.coop.set_title" : "menus.messages.set_start",
+                                                      {{"name",start->opponent}}),now);
                 } else mscharged::platform::SessionLogLine("Competitive: set "+std::to_string(start->match)
                     +" cannot start here (this build's game module has no sets)");
             }
@@ -2606,6 +2663,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     // A second Recharged of the player's took the set: this game has no part in it.
                     if(hostOverlay)
                         hostOverlay->ShowMessage(texts::T("menus.messages.set_replaced",{{"name",opponent}}),now);
+                } else if(end->coop && (end->how==How::NoResult || end->how==How::Left)) {
+                    // Nobody to play against: the partner is on the same team.
+                    if(hostOverlay) hostOverlay->ShowMessage(texts::T("menus.set_end.stopped"),now);
                 } else if(end->how==How::NoResult) {
                     if(hostOverlay)
                         hostOverlay->ShowMessage(texts::T("menus.messages.set_no_result",{{"name",opponent}}),now);
@@ -2624,8 +2684,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             : gone[std::uint64_t(end->match)%std::size(gone)],now);
                 } else if(end->how!=How::Over && end->how!=How::Forfeited && end->how!=How::OpponentForfeited
                           && !end->can_play_again) {
-                    if(hostOverlay)
-                        hostOverlay->ShowMessage(texts::T("menus.messages.set_stopped",{{"name",opponent}}),now);
+                    // A lost connection ends the match without a word of the
+                    // game's: its message stays while the game goes back to its menus.
+                    if(hostOverlay && end->ConnectionLost())
+                        hostOverlay->ShowMessage(texts::T("menus.messages.set_connection_lost",{{"name",opponent}}),now,
+                            std::chrono::seconds(8));
+                    else if(hostOverlay)
+                        hostOverlay->ShowMessage(end->coop ? std::string(texts::T("menus.set_end.stopped"))
+                            : texts::T("menus.messages.set_stopped",{{"name",opponent}}),now);
                 } else afterSet=std::move(end);
             }
             // The set's game passes its menus unseen: nobody steps into them.
@@ -2644,8 +2710,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
             } else setWaiting={};
         };
+        // A match (not the title screen's demo) is played.
+        auto inMatch=[&] {
+            ChargedPresenceSnapshot game{};
+            return presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.in_match && game.mode!=2;
+        };
         // Play RANKED's way there: the buttons are held while the game passes
-        // its menus unseen, and the player hears where it goes on from.
+        // its menus unseen, and the player hears where it goes on from. Another
+        // match started instead calls it off, as a challenge or a search (its
+        // STOP is under ONLINE, which the menu does not have in a match).
         auto observeRanked = [&] {
             if(!startRanked || !wfcSnapshot)return;
             const auto now=std::chrono::steady_clock::now();
@@ -2662,6 +2735,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(walkHold!=(wfc.set_unseen!=0)) {
                 walkHold=wfc.set_unseen!=0;
                 holdButtons();
+            }
+            if(rankedStage==CHARGED_SET_BOOT && stopRanked && inMatch()) {
+                stopRanked();
+                rankedStage=CHARGED_SET_NONE;
+                mscharged::platform::SessionLogLine("Ranked: the way to RANKED stopped (the player started another match)");
+                if(hostOverlay) hostOverlay->ShowMessage(texts::T("menus.messages.ranked_match_started"),now);
             }
             if(rankedStage==CHARGED_SET_BOOT && hostOverlay && now-rankedSince>=std::chrono::seconds(6)
                && now-rankedReminded>=std::chrono::seconds(15)) {
@@ -2689,6 +2768,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             std::string avatar; // the opponent's Discord picture (URL), or empty
             std::string mii;    // their Mii's record (base64), or empty
             bool random=false;  // a search for a random opponent asks the player
+            bool coop=false;    // a co-op set against the CPU (`opponent` the partner)
             bool hasScore=false;
             int won=0, lost=0, games=0;
             // Whose turn the set is, or its rematch would be: 1 the player's,
@@ -2697,15 +2777,22 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             int turn=-1;
             bool pick=false;
             std::string stadium;
+            // A partner's set (2v2): their leader's name, who answers for
+            // both; the card then has one button and says so.
+            std::string leader;
         } cardPrompt;
         // Counts the prompts asked: the menus get a new one only when it changes.
         int cardPromptVersion=0;
+        // The player's party (2v2) as the feed last had it (see below); in
+        // one, the sets the player starts ask every computer READY first.
+        std::optional<mscharged::platform::ProfileParty> partyNow;
+        auto partyReadyCheck=[&] { return partyNow && partyNow->InParty(); };
         // A rematch the player asks for on the card after a set: the game
         // leaves the online menus for the main menu and waits there; the box
         // in the corner says for whom and how long
         // (CompetitiveHost::PendingRequest), the end comes as a message.
         auto askRematch=[&](std::int64_t match,const std::string& stadium,const std::string& opponent) {
-            competitive->PlayAgain(match,true,stadium,opponent);
+            competitive->PlayAgain(match,true,stadium,opponent,partyReadyCheck());
             if(leaveOnline) leaveOnline();
         };
         // What the player waits for, as the box and QUICK PLAY say it: a
@@ -2819,8 +2906,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         // A set that stopped before its games met and that the
                         // server keeps: it waits, and Not now calls it off.
                         cardPrompt.kind=CardPrompt::Kind::SetStopped;
-                        cardPrompt.title=texts::T("menus.set_end.stopped_title",{{"name",opponent}});
-                        cardPrompt.reason=end.how==How::Failed ? std::string(texts::T("menus.set_end.failed_reason"))
+                        if(!end.coop) cardPrompt.title=texts::T("menus.set_end.stopped_title",{{"name",opponent}});
+                        cardPrompt.reason=end.ConnectionLost() ? texts::T("menus.set_end.connection_lost_reason",{{"name",opponent}})
+                            : end.how==How::Failed ? std::string(texts::T("menus.set_end.failed_reason"))
                             : texts::T("menus.set_end.not_ready_reason",{{"name",opponent}});
                         cardPrompt.primary=texts::T("menus.set_end.play_again");
                         cardPrompt.note=texts::T("menus.set_end.play_again_call_off_note",{{"name",opponent}});
@@ -2832,13 +2920,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     cardPrompt.won=end.won;
                     cardPrompt.lost=end.lost;
                     cardPrompt.games=end.games;
+                    cardPrompt.leader=end.leader;
+                    cardPrompt.coop=end.coop;
                 }
             }
             if(kind==CardKind::None)return;
             // The prompt's buttons (B or BACK: the second).
             if(!cardPrompt.answer)return;
             // Locked, the prompt's one button is its second answer (buildPrompt).
-            const bool accept=cardPrompt.answer==1 && !onlineLocked();
+            const bool accept=cardPrompt.answer==1 && !onlineLocked() && cardPrompt.leader.empty();
             cardPrompt.answer=0;
             if(kind==CardKind::Challenge) {
                 competitive->Answer(cardMatch,accept,cardPrompt.pick ? cardPrompt.stadium : std::string());
@@ -2857,7 +2947,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             else if(accept) {
                 competitive->PlayAgain(cardMatch,false);
                 hostOverlay->ShowMessage(texts::T("menus.messages.ready_again",{{"name",opponent}}),now);
-            } else if(how==How::CalledOff || how==How::Failed) {
+            } else if((how==How::CalledOff || how==How::Failed) && cardPrompt.leader.empty()) {
                 // Not now: the stopped set is called off, so neither player
                 // keeps it and both can take another challenge at once.
                 competitive->CallOff(cardMatch);
@@ -2865,20 +2955,57 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             afterSet.reset();
         };
         bool netplaySession=false;
+        int netplaySilence=0; // how long the other machine is out of reach, in ms, or 0
+        unsigned questions=0, searchesOn=0; // as the snapshot last counted them
+        mscharged::runtime::NetplayReport netplayReport;
         auto observeNetplay = [&] {
             if((!hostOverlay && !framePacing) || !netplaySnapshot)return;
             const auto now=std::chrono::steady_clock::now();
+            netplayReport.Frame(now);
             if(now-lastNetplay<std::chrono::seconds(1))return;
             lastNetplay=now;
             ChargedNetplaySnapshot snapshot{};
             if(!netplaySnapshot(&snapshot,sizeof snapshot))return;
             netplaySession=snapshot.network!=0;
+            if(const auto line=netplayReport.Read(snapshot,now)) mscharged::platform::SessionLogLine(*line);
+            // An opponent is found, and the match needs this player's ACCEPT
+            // (issue #249): who looks elsewhere hears it, and Recharged's
+            // menus make room for the game's question.
+            if(snapshot.questions!=questions) {
+                questions=snapshot.questions;
+                if(closeMenus) closeMenus();
+                alert();
+            }
+            if(snapshot.searches_on!=searchesOn) {
+                searchesOn=snapshot.searches_on;
+                if(hostOverlay) hostOverlay->ShowMessage(texts::T("menus.messages.ranked_not_accepted"),now,
+                    std::chrono::seconds(8));
+            }
             if(framePacing && framePacing->SetRollbackCap(snapshot.rollback!=0)) {
                 const auto line="Frame rate: "+framePacing->Description();
                 mscharged::platform::SessionLogLine(line);
                 std::fprintf(stderr,"%s\n",line.c_str());
             }
+            // The other machine is out of reach (it sends a sign of life each
+            // second): a match waits for it until the connection closes.
+            constexpr int kSilent=3000;
+            const int silence=snapshot.network && snapshot.silence_ms>=kSilent ? snapshot.silence_ms : 0;
+            if((silence!=0)!=(netplaySilence!=0)) {
+                const auto seconds=std::to_string((silence ? silence : netplaySilence)/1000)+" s";
+                const auto line="Network: "+(silence ? "nothing from the other player for "+seconds
+                    : snapshot.network ? "the other player is back after "+seconds
+                    : "the connection closed, the other player silent for "+seconds);
+                mscharged::platform::SessionLogLine(line);
+                std::fprintf(stderr,"%s\n",line.c_str());
+            }
+            netplaySilence=silence;
             if(!hostOverlay)return;
+            if(silence) {
+                const auto set=competitive ? competitive->CurrentSet() : std::nullopt;
+                hostOverlay->ShowMessage(texts::T("menus.messages.connection_waiting",{
+                    {"name",set ? set->opponent : std::string(texts::T("menus.messages.unnamed_opponent"))},
+                    {"seconds",std::to_string(std::max(0,snapshot.silence_limit_ms-silence+999)/1000)}}),now);
+            }
             mscharged::runtime::HostOverlay::Network network;
             network.session=snapshot.network!=0;
             if(snapshot.round_trip_ms>=0)network.latency_ms=snapshot.round_trip_ms;
@@ -2909,11 +3036,6 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 return game.game_state==1 || game.game_state==5 || game.game_state==6; // kick-off, play, overtime
             });
         }
-        // A match (not the title screen's demo) is played.
-        auto inMatch=[&] {
-            ChargedPresenceSnapshot game{};
-            return presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.in_match && game.mode!=2;
-        };
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
         // The menus' online pages (the player's set, friends online, players
         // available, with their data from the server on a thread of its own
@@ -2972,6 +3094,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(auto configureOwnMii=reinterpret_cast<ChargedConfigureOwnMiiFunction>(
                    mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_own_mii")))
                 configureOwnMii(launch.competitive_mii.data(),unsigned(launch.competitive_mii.size()));
+        // The party (2v2): its second player at this computer (P2), by their
+        // controller's channel; the module plays them beside player 1 in the
+        // sets' games. When the server was last told, the invites answered
+        // here (until the server's list drops them) and the last party news
+        // said (the party as the feed last had it: partyNow, above).
+        const auto configureCompetitiveGuest=reinterpret_cast<ChargedConfigureCompetitiveGuestFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_competitive_guest"));
+        int partyGuestPad=-1;
+        std::chrono::steady_clock::time_point partyGuestSentAt{};
+        std::vector<std::int64_t> partyInvitesAnswered;
+        std::int64_t partyPromptFrom=0;
         if(ownMii)
             ownMiiFace=std::async(std::launch::async,
                 [disc=launch.disc_path,id=launch.competitive_mii,
@@ -3137,11 +3270,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // The GAMEPAD pages: by gamepad, the profiles last offered
         // (Settings::PadProfileAt indices), which a choice refers to, and
         // what the latest change did.
-        std::array<std::vector<int>,4> padProfileChoices;
+        std::array<std::vector<int>,mscharged::kGamepadSlots> padProfileChoices;
         std::string padsResult;
         // The profile kind of gamepad `slot`'s controller ("" when it is not
         // connected) and the family its buttons are named and laid out for.
-        auto padKind=[&](std::size_t slot,const std::array<mscharged::platform::DesktopGamepad,4>& pads) {
+        auto padKind=[&](std::size_t slot,
+                         const std::array<mscharged::platform::DesktopGamepad,mscharged::kGamepadSlots>& pads) {
             namespace mp=mscharged::platform;
             return pads[slot].connected
                 ? std::string(mp::GamepadProfileKind(mp::GamepadFamilyOf(SDL_GamepadType(pads[slot].type))))
@@ -3149,7 +3283,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         };
         // The gamepads play with the profiles of launch.settings at once.
         auto padProfilesChanged=[&] {
-            std::array<mscharged::platform::GamepadProfile,4> profiles;
+            std::array<mscharged::platform::GamepadProfile,mscharged::kGamepadSlots> profiles;
             for(std::size_t pad=0;pad<profiles.size();++pad)
                 profiles[pad]=GamepadProfileOf(launch.settings.PadProfileOf(pad));
             mscharged::platform::SetNativeGamepadProfiles(profiles);
@@ -3187,7 +3321,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             s.pad_profiles.push_back(copy);
             s.pad_profile_names[slot]=copy.name;
             padsResult=texts::T("settings.controls.gamepad.copy_made",{{"name",builtin.name},{"copy",copy.name}})
-                +" "+texts::T("settings.controls.gamepad.copy_assigned",{{"number",std::to_string(slot+1)}});
+                +" "+texts::T("settings.controls.gamepad.copy_assigned",{{"gamepad",texts::GamepadName(slot)}});
             return &s.pad_profiles.back();
         };
         // The other actions of `bindings` that `input` presses too, by name.
@@ -3241,7 +3375,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             profile->inputs[action]=mp::FormatGamepadBinding(binding);
             padProfilesChanged();
             padsResult=copied.empty() ? result : copied+" "+result;
-            mp::SessionLogLine("Gamepad "+std::to_string(slot+1)+": "+mscharged::kGamepadActions[action].key+" = "
+            mp::SessionLogLine(mscharged::GamepadSlotText(slot)+": "+mscharged::kGamepadActions[action].key+" = "
                 +profile->inputs[action]+" in "+profile->name+" (BUTTONS page)");
             savePads();
             return true;
@@ -3276,16 +3410,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         };
         // The GAMEPAD rows and pages: the connected gamepads and the
         // lineup's, each with the profiles that fit its controller (all of
-        // them while it is not connected), as the launcher offers them.
+        // them while it is not connected), as the launcher offers them. A
+        // controller in a GameCube adapter only once it is chosen.
         auto buildPads=[&](mscharged::overlay::GameSettingsModel& settings) {
             namespace mp=mscharged::platform;
             const auto& s=launch.settings;
             const auto pads=mp::DesktopGamepads();
             for(std::size_t slot=0;slot<settings.gamepads.size();++slot) {
                 auto& model=settings.gamepads[slot];
-                const std::string id="gamepad"+std::to_string(slot+1);
                 model.connected=pads[slot].connected;
-                model.shown=model.connected || std::find(s.players.begin(),s.players.end(),id)!=s.players.end();
+                model.shown=(model.connected && !mscharged::IsGameCubeSlot(slot))
+                    || std::find(s.players.begin(),s.players.end(),mscharged::GamepadSlotId(slot))!=s.players.end();
                 model.controller=pads[slot].name;
                 const std::string kind=padKind(slot,pads);
                 const int current=s.PadProfileIndex(slot);
@@ -3470,6 +3605,112 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 +keys[action]+(moved ? std::string(", ")+mscharged::kKeyActions[assignment.other].key+" = "
                                        +keys[assignment.other] : std::string())+" (KEYS page)");
         };
+        // The HOTKEYS page: the hotkey that waits for its new keys (-1: none;
+        // the hotkey filter keeps them for TakeKeyCapture), and what the
+        // latest keys pressed there did.
+        int hotkeyWait=-1;
+        std::string hotkeysResult;
+        // The hotkeys changed there: they count at once (a hotkey's key
+        // alone presses no keyboard & mouse action, so the keys follow) and
+        // are saved.
+        auto hotkeysChanged=[&](const std::array<std::string,mscharged::HotkeyCount>& names) {
+            namespace mp=mscharged::platform;
+            launch.settings.hotkeys=names;
+            hotkeys=mp::ParseHotkeys(names);
+            mp::SetHotkeys(hotkeys);
+            mp::SetNativeKeys(mp::ParseKeyBindings(launch.settings.keys,hotkeys));
+            const auto save=[names](mscharged::Settings& s) { s.hotkeys=names; };
+            save(advanced);
+            try {
+                mscharged::SaveSettings(launch.config.path,save);
+            } catch(const std::exception& error) {
+                overlayNotice=texts::T("menus.notices.setting_not_saved",{{"error",error.what()}});
+            }
+        };
+        auto stopHotkeyWait=[&] {
+            if(hotkeyWait<0) return;
+            hotkeyWait=-1;
+            mscharged::platform::SetKeyCapture(false);
+        };
+        // The keys pressed while a hotkey waited, with their Ctrl, Shift and
+        // Alt: they become the hotkey (AssignHotkey). A click stopped the
+        // wait.
+        auto hotkeyPressed=[&](const mscharged::platform::CapturedKey& pressed) {
+            namespace mp=mscharged::platform;
+            const int which=hotkeyWait;
+            stopHotkeyWait();
+            if(which<0 || which>=int(mscharged::HotkeyCount) || pressed.input<=mp::kKeyNone
+               || pressed.input>=mp::kMouseKeyBase)
+                return;
+            const auto index=mscharged::HotkeyIndex(which);
+            const char* hotkeyName=texts::HotkeyActionName(mscharged::kHotkeys[index]);
+            const auto assignment=mp::AssignHotkey(hotkeys,mp::ParseKeyBindings(launch.settings.keys,hotkeys),index,
+                SDL_Scancode(pressed.input),SDL_Keymod(pressed.mod));
+            const std::string keys=mp::HotkeyLabel(assignment.hotkey);
+            using Result=mp::HotkeyAssignment;
+            switch(assignment.result) {
+            case Result::SystemKeys:
+                hotkeysResult=texts::T("menus.hotkeys.system_keys");
+                return;
+            case Result::HotkeyTaken:
+                hotkeysResult=texts::T("menus.hotkeys.already",{{"key",keys},
+                    {"hotkey",texts::HotkeyActionName(mscharged::kHotkeys[assignment.other])}});
+                return;
+            case Result::ActionTaken:
+                hotkeysResult=texts::T("menus.hotkeys.key_taken",{{"key",keys},
+                    {"action",texts::KeyActionName(mscharged::kKeyActions[assignment.action])}});
+                return;
+            case Result::Set:
+            case Result::Cleared:
+                break;
+            default: return; // Escape, an unused hotkey cleared again, a key no hotkey can be
+            }
+            auto names=launch.settings.hotkeys;
+            names[index]=mp::HotkeyName(assignment.hotkeys[index]);
+            hotkeysChanged(names);
+            hotkeysResult=assignment.result==Result::Cleared
+                ? texts::T("menus.hotkeys.cleared",{{"hotkey",hotkeyName}})
+                : texts::T("menus.hotkeys.now_hotkey",{{"key",keys},{"hotkey",hotkeyName}});
+            mscharged::platform::SessionLogLine("Hotkeys: "+std::string(mscharged::kHotkeys[index].key)+" = "
+                +names[index]+" (HOTKEYS page)");
+        };
+        // CONTROLS' help for a controller that can't play: the GameCube
+        // adapters, looked at in the background every 2 s while SETTINGS shows
+        // (gamecube_adapter.h), and what the latest help did.
+        std::future<mscharged::platform::GameCubeAdapterState> adapterScan;
+        mscharged::platform::GameCubeAdapterState adapters;
+        std::chrono::steady_clock::time_point nextAdapterScan{};
+        std::string devicesResult;
+        auto pollAdapters=[&](bool shown,std::chrono::steady_clock::time_point now) {
+            if(adapterScan.valid() && adapterScan.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+                try { adapters=adapterScan.get(); } catch(const std::exception&) { adapters={}; }
+            }
+            if(!shown || adapterScan.valid() || now<nextAdapterScan) return;
+            nextAdapterScan=now+std::chrono::seconds(2);
+            adapterScan=std::async(std::launch::async,mscharged::platform::ProbeGameCubeAdapters);
+        };
+        // What keeps a controller from playing: Wii Remotes the driver can't
+        // open, a DolphinBar in another mode, a GameCube adapter in Wii U mode
+        // the game can't use.
+        auto buildDevices=[&](mscharged::overlay::GameSettingsModel& settings) {
+            using Adapter=mscharged::overlay::GameSettingsModel::Adapter;
+#if defined(__linux__)
+            settings.udev=true;
+#endif
+            const auto status=mscharged::platform::GetWiimoteHidStatus();
+            settings.remotes_blocked=status.no_permission;
+            settings.dolphinbar_mode=status.dolphinbar_other_mode;
+            settings.adapter=Adapter::Fine;
+            if(!adapters.adapters.empty()) {
+                if(adapters.library.empty()) settings.adapter=Adapter::PcMode;
+#if defined(_WIN32)
+                else if(adapters.Blocked()) settings.adapter=Adapter::Driver;
+#else
+                else if(adapters.Blocked()) settings.adapter=Adapter::NoAccess;
+#endif
+            }
+            settings.devices_result=devicesResult;
+        };
         auto buildPlayers=[&](mscharged::overlay::GameSettingsModel& settings) {
             namespace mp=mscharged::platform;
             const auto now=mp::GetNativePlayers();
@@ -3477,11 +3718,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(id=="keyboard") return texts::T("menus.controls.keyboard");
                 if(id.empty() || id=="off") return texts::T("menus.controls.off");
                 if(const int pad=mp::LineupGamepad(id);pad>=0) {
-                    const std::string number=std::to_string(pad+1);
-                    if(device && !device->name.empty())
-                        return texts::T("settings.controls.players.gamepad_named",{{"number",number},
+                    // Those in a GameCube adapter are all one model: by port only.
+                    if(device && !device->name.empty() && !mscharged::IsGameCubeSlot(std::size_t(pad)))
+                        return texts::T("settings.controls.players.gamepad_named",{{"number",std::to_string(pad+1)},
                             {"name",device->name}});
-                    return texts::T("menus.controls.gamepad",{{"number",number}});
+                    return texts::GamepadName(std::size_t(pad));
                 }
                 const std::string model=texts::T(device && device->plus ? "settings.controls.remote.wii_remote_plus"
                                                                           : "settings.controls.remote.wii_remote");
@@ -3532,12 +3773,20 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             settings.controllers.clear();
             playerControllers.clear();
+            bool gamecube=false,gamecubePlays=false;
             for(const auto& device:now.devices) {
+                if(const int slot=mp::LineupGamepad(device.id);
+                   slot>=0 && mscharged::IsGameCubeSlot(std::size_t(slot)) && device.connected) {
+                    gamecube=true;
+                    gamecubePlays=gamecubePlays
+                        || std::find(now.players.begin(),now.players.end(),device.id)!=now.players.end();
+                }
                 const auto* connected=device.connected ? &device : nullptr;
                 settings.controllers.push_back({device.id,name(device.id,connected),battery(connected),device.connected,
                     kindOf(device.id,connected),connected ? device.battery : -1});
                 playerControllers.push_back(device.id);
             }
+            settings.gamecube_unchosen=gamecube && !gamecubePlays;
         };
         // The modern picture to go back to from the TV's.
         std::string modernPicture=launch.settings.picture=="soft" ? std::string("sharp") : launch.settings.picture;
@@ -3595,6 +3844,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         settings.background_rate=int(n)+1;
             settings.rumble=launch.settings.rumble;
             settings.rumble_strength=launch.settings.rumble_strength;
+            settings.pointer_speed=launch.settings.pointer_speed;
             settings.mouse_pointer=launch.settings.mouse_pointer;
             settings.show_hud=launch.settings.show_hud;
             settings.sensor_bar_top=launch.settings.sensor_bar=="top";
@@ -3612,7 +3862,20 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 settings.key_waiting_slot=keyWaitSlot;
                 settings.keys_default=launch.settings.keys==mscharged::Settings::DefaultKeys();
                 settings.keys_result=keysResult;
+                // The HOTKEYS page: each hotkey's keys as the keyboard names
+                // them; while one waits, the Ctrl, Shift and Alt held so far.
+                for(std::size_t n=0;n<mscharged::HotkeyCount;++n) settings.hotkeys[n]=mp::HotkeyLabel(hotkeys.keys[n]);
+                settings.hotkey_waiting=hotkeyWait;
+                settings.hotkey_held.clear();
+                if(hotkeyWait>=0) {
+                    auto held=mp::HotkeyKeys({SDL_SCANCODE_A,mp::HotkeyModifiers(SDL_GetModState())});
+                    held.pop_back();
+                    for(const auto& key:held) settings.hotkey_held+=(settings.hotkey_held.empty() ? "" : "+")+key;
+                }
+                settings.hotkeys_default=launch.settings.hotkeys==mp::DefaultHotkeyNames(launch.settings.keys);
+                settings.hotkeys_result=hotkeysResult;
             }
+            buildDevices(settings);
             buildPads(settings);
             // Windows: the BLUETOOTH page, as the launcher's pairing rows.
             {
@@ -3876,6 +4139,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     s.rumble_strength=strength;
                 };
                 break;
+            case GameSetting::PointerSpeed:
+                launch.settings.pointer_speed=std::clamp(change.value,mscharged::kMinPointerSpeed,
+                    mscharged::kMaxPointerSpeed);
+                mscharged::platform::SetDesktopPointerSpeed(launch.settings.pointer_speed);
+                save=[speed=launch.settings.pointer_speed](mscharged::Settings& s) { s.pointer_speed=speed; };
+                break;
             case GameSetting::MousePointer:
                 launch.settings.mouse_pointer=on;
                 if(!watcher) mscharged::platform::SetNativeMousePointer(on);
@@ -3946,6 +4215,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // host frame, keyPressed), the second key goes, all reset.
             case GameSetting::KeyWait:
                 stopKeyWait();
+                stopHotkeyWait();
                 if(change.value<0 || change.value>1 || change.group<0
                    || std::size_t(change.group)>=mscharged::KeyActionCount)
                     break;
@@ -3976,6 +4246,37 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 keysResult=texts::T("menus.keys.reset_done");
                 mscharged::platform::SessionLogLine("Keys: the defaults (KEYS page)");
                 break;
+            // The HOTKEYS page: a hotkey waits for its new keys (taken in
+            // the host frame, hotkeyPressed), or all go back to the defaults.
+            case GameSetting::HotkeyWait:
+                stopKeyWait();
+                stopHotkeyWait();
+                if(change.value<0 || change.group<0 || std::size_t(change.group)>=mscharged::HotkeyCount) break;
+                hotkeyWait=change.group;
+                hotkeysResult.clear();
+                mscharged::platform::SetKeyCapture(true,true);
+                break;
+            case GameSetting::ResetHotkeys:
+                stopHotkeyWait();
+                hotkeysChanged(mscharged::platform::DefaultHotkeyNames(launch.settings.keys));
+                hotkeysResult=texts::T("menus.hotkeys.reset_done");
+                mscharged::platform::SessionLogLine("Hotkeys: the defaults (HOTKEYS page)");
+                break;
+            // CONTROLS' help for a controller that can't play: the udev
+            // rule's commands to the clipboard (Linux), Zadig's website for
+            // the GameCube adapter's driver (Windows).
+            case GameSetting::CopyUdevRule:
+#if defined(__linux__)
+                if(SDL_SetClipboardText(change.value==1 ? mscharged::platform::kGameCubeAdapterUdevCommands
+                                                        : mscharged::platform::kWiimoteUdevCommands))
+                    devicesResult=texts::T("menus.devices.copied");
+                else devicesResult=texts::T("menus.devices.not_copied",{{"error",SDL_GetError()}});
+#endif
+                break;
+            case GameSetting::OpenZadig:
+                if(!SDL_OpenURL("https://zadig.akeo.ie/"))
+                    devicesResult=texts::T("menus.devices.not_opened",{{"error",SDL_GetError()}});
+                break;
             // The GAMEPAD pages: the profile a gamepad plays with, and that
             // profile's sticks, dead zones and gyro (a built-in one's change
             // goes into an own copy); at once, and saved.
@@ -3987,7 +4288,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             case GameSetting::PadTriggerPress:
             case GameSetting::PadGyro:
             case GameSetting::PadGyroSpeed: {
-                if(change.group<0 || change.group>3) break;
+                if(change.group<0 || std::size_t(change.group)>=mscharged::kGamepadSlots) break;
                 const std::size_t slot=std::size_t(change.group);
                 if(change.setting==GameSetting::PadProfile) {
                     const auto& choices=padProfileChoices[slot];
@@ -4037,7 +4338,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // Default); at once, and saved.
             case GameSetting::PadProfileRename:
             case GameSetting::PadProfileDelete: {
-                if(change.group<0 || change.group>3) break;
+                if(change.group<0 || std::size_t(change.group)>=mscharged::kGamepadSlots) break;
                 const std::size_t slot=std::size_t(change.group);
                 auto& s=launch.settings;
                 const int index=s.PadProfileIndex(slot);
@@ -4083,11 +4384,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 stopPadWait();
                 const int slot=change.group/mscharged::overlay::kPadActionGroup;
                 const int action=change.group%mscharged::overlay::kPadActionGroup;
-                if(change.value<0 || change.value>2 || change.group<0 || slot>3
+                if(change.value<0 || change.value>2 || change.group<0 || std::size_t(slot)>=mscharged::kGamepadSlots
                    || std::size_t(action)>=mscharged::GamepadActionCount)
                     break;
                 if(!mscharged::platform::DesktopGamepads()[std::size_t(slot)].connected) {
-                    padsResult=texts::T("menus.pad_buttons.not_connected",{{"number",std::to_string(slot+1)}});
+                    padsResult=texts::T("menus.pad_buttons.not_connected",
+                        {{"gamepad",texts::GamepadName(std::size_t(slot))}});
                     break;
                 }
                 mscharged::platform::SetDesktopGamepadCapture(slot);
@@ -4103,7 +4405,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 stopPadWait();
                 const int slot=change.group/mscharged::overlay::kPadActionGroup;
                 const int action=change.group%mscharged::overlay::kPadActionGroup;
-                if(change.group<0 || slot>3 || std::size_t(action)>=mscharged::GamepadActionCount) break;
+                if(change.group<0 || std::size_t(slot)>=mscharged::kGamepadSlots
+                   || std::size_t(action)>=mscharged::GamepadActionCount)
+                    break;
                 auto binding=mp::ParseGamepadBindings(launch.settings.PadProfileOf(std::size_t(slot)).inputs)
                     [std::size_t(action)];
                 const auto used=mp::GamepadBindingSize(binding);
@@ -4203,45 +4507,67 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // Recharged's menus' players' pictures (the player's own Mii, the
         // others' Miis), and their Online, Ranked and prompt: the model as it
         // is now and what the player did.
-        // The flags' atlas (assets/flags/flags.png), made the first time a
-        // menu or the scorebug shows a flag (the overlay cannot free a texture).
-        ImTextureID flagAtlas{};
-        bool flagAtlasMade=false;
-        auto flagAtlasTexture=[&]()->ImTextureID {
-            if(flagAtlasMade) return flagAtlas;
-            flagAtlasMade=true;
-            const FlagAtlasImage& atlas=readFlagAtlas();
-            if(!atlas.rgba.empty())
-                flagAtlas=aurora_imgui_add_texture(std::uint32_t(atlas.width),std::uint32_t(atlas.height),atlas.rgba.data());
-            return flagAtlas;
-        };
-        // The ranks' atlas (assets/ranks/ranks.png), made the first time
-        // the player's profile shows a rank.
-        ImTextureID rankAtlas{};
-        bool rankAtlasMade=false;
-        auto rankAtlasTexture=[&]()->ImTextureID {
-            if(rankAtlasMade) return rankAtlas;
-            rankAtlasMade=true;
-            const auto path=mscharged::PathUtf8(executableDirectory/"assets"/"ranks"/"ranks.png");
+        // A picture of the program's as a menu's texture (the overlay cannot
+        // free one), or none.
+        auto assetTexture=[&](const std::filesystem::path& file,const char* what)->ImTextureID {
+            const auto path=mscharged::PathUtf8(executableDirectory/"assets"/file);
             SDL_Surface* png=SDL_LoadPNG(path.c_str());
             SDL_Surface* rgba=png ? SDL_ConvertSurface(png,SDL_PIXELFORMAT_RGBA32) : nullptr;
             if(png) SDL_DestroySurface(png);
+            ImTextureID texture{};
             if(rgba && rgba->w>0 && rgba->h>0) {
                 std::vector<unsigned char> pixels(std::size_t(rgba->w)*std::size_t(rgba->h)*4);
                 for(int row=0;row<rgba->h;++row)
                     std::memcpy(pixels.data()+std::size_t(row)*std::size_t(rgba->w)*4,
                                 static_cast<const unsigned char*>(rgba->pixels)+std::size_t(row)*std::size_t(rgba->pitch),
                                 std::size_t(rgba->w)*4);
-                rankAtlas=aurora_imgui_add_texture(std::uint32_t(rgba->w),std::uint32_t(rgba->h),pixels.data());
+                texture=aurora_imgui_add_texture(std::uint32_t(rgba->w),std::uint32_t(rgba->h),pixels.data());
             } else
-                mscharged::platform::SessionLogLine("Menus: no rank icons ("+path+" cannot be read): "+SDL_GetError());
+                mscharged::platform::SessionLogLine(std::string("Menus: no ")+what+" ("+path+" cannot be read): "
+                    +SDL_GetError());
             if(rgba) SDL_DestroySurface(rgba);
-            return rankAtlas;
+            return texture;
+        };
+        // The flags' atlas, the large one (the menus draw flags taller than
+        // the game's rows), made the first time a menu or the scorebug shows
+        // a flag, and the ranks', made the first time one shows a rank.
+        std::optional<ImTextureID> flagAtlas, rankAtlas;
+        auto flagAtlasTexture=[&]()->ImTextureID {
+            if(!flagAtlas) flagAtlas=assetTexture(std::filesystem::path("flags")/"flags_large.png","flags");
+            return *flagAtlas;
+        };
+        auto rankAtlasTexture=[&]()->ImTextureID {
+            if(!rankAtlas) rankAtlas=assetTexture(std::filesystem::path("ranks")/"ranks.png","rank icons");
+            return *rankAtlas;
+        };
+        // The season's logo on PLAY ONLINE and a Ranked Rush's, each made
+        // when its name changes; none for a name without one (it stands in).
+        struct NamedLogo {
+            std::string_view prefix;
+            std::string (*file)(std::string_view);
+            const char* folder;
+            const char* label;
+            std::string key{};
+            ImTextureID texture{};
+        };
+        NamedLogo namedLogos[]={
+            {mscharged::overlay::kSeasonLogo,mscharged::overlay::SeasonLogoFile,"seasons","season logo"},
+            {mscharged::overlay::kRushLogo,mscharged::overlay::RushLogoFile,"rushes","Ranked Rush logo"},
+        };
+        auto namedLogoTexture=[&](NamedLogo& logo,const std::string& key)->ImTextureID {
+            if(key==logo.key) return logo.texture;
+            logo.key=key;
+            logo.texture={};
+            const std::string file=logo.file(std::string_view(key).substr(logo.prefix.size()));
+            if(!file.empty()) logo.texture=assetTexture(std::filesystem::path(logo.folder)/file,logo.label);
+            return logo.texture;
         };
         auto overlayImage=[&](const std::string& key)->ImTextureID {
             if(key=="mii:own") return ownMiiTexture;
             if(key==mscharged::overlay::kFlagAtlas) return flagAtlasTexture();
             if(key==mscharged::overlay::kRankAtlas) return rankAtlasTexture();
+            for(NamedLogo& logo:namedLogos)
+                if(key.rfind(logo.prefix,0)==0) return namedLogoTexture(logo,key);
             if(key.rfind("miidata:",0)==0) return ImTextureID(miiHeads.Head(key));
             return overlayPictures.Images()(key);
         };
@@ -4257,6 +4583,28 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             int you=-1;
             std::optional<ChargedHubStanding> hub;
         } gameLadder;
+        // The server's clock now, from what it said (`now`) when the feed
+        // had it (`fetched`).
+        auto serverNow=[](std::int64_t now,std::chrono::steady_clock::time_point fetched) {
+            return now+std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now()-fetched).count();
+        };
+        // The Ranked Rush to show from the feed's answer (`rush`, which came
+        // `fetched`): one to come or running, its seconds left by the server's
+        // clock (a start passed meanwhile: running).
+        auto rushShown=[&](const std::optional<mscharged::platform::RankedRush>& rush,
+                           std::chrono::steady_clock::time_point fetched)
+            -> std::optional<mscharged::overlay::RankedModel::Rush> {
+            if(!rush || (rush->stage!="scheduled" && rush->stage!="running")) return std::nullopt;
+            const std::int64_t now=serverNow(rush->now,fetched);
+            mscharged::overlay::RankedModel::Rush shown;
+            shown.name=rush->name;
+            shown.running=now>=rush->starts_at;
+            shown.left=(shown.running ? rush->ends_at : rush->starts_at)-now;
+            if(shown.left<=0) return std::nullopt;
+            shown.me=rush->me;
+            shown.players=rush->players;
+            return shown;
+        };
         // `online` and `settings`: those parts are built (they cost; the rest
         // of the model stays as made); `leaderboard`: it shows, its data is
         // fetched; `find`: FIND A PLAYER looks for players by that part of a
@@ -4314,6 +4662,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         +std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now()
                             -snapshot.fetched).count());
                 context.loading=panelFeed && !snapshot.loaded;
+                if(!snapshot.party_missing) context.party=snapshot.party;
+                context.guest_here=partyGuestPad>=0;
                 // FIND A PLAYER's players, once the answer is for its name.
                 context.find_name=find;
                 context.found_missing=snapshot.found_missing;
@@ -4399,6 +4749,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     else if(competitive && competitive->CurrentSet())
                         ranked.blocked=texts::T("menus.ranked.blocked_set");
                     else if(snapshot.search) ranked.blocked=texts::T("menus.ranked.blocked_search");
+                    // RANKED is one against one: not with a party (2v2 sets are).
+                    else if(model.online.party.full()) ranked.blocked=texts::T("menus.ranked.blocked_party");
                     // A RANKED draft goes by the server's tickets, which only
                     // competitive play asks for (the launcher signed in as the
                     // game started): without it every draft would end at once.
@@ -4421,7 +4773,23 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     ranked.official_rules=rankedOfficial ? rankedOfficial->about : std::string();
                     ranked.signed_out=!panelFeed;
                     ranked.boards=snapshot.leaderboard;
+                    ranked.season_left.reset();
+                    if(const auto& boards=ranked.boards; boards && boards->mariostrikers
+                       && !boards->mariostrikers->season.empty())
+                        if(const auto end=mscharged::launcher::ParseRfc3339(boards->mariostrikers->ends_at))
+                            if(const auto left=*end-std::int64_t(std::time(nullptr)); left>0) ranked.season_left=left;
                     ranked.missing=snapshot.leaderboard_missing;
+                    ranked.rush=rushShown(snapshot.rush,snapshot.rush_fetched);
+                    // The Rushes beside RANKED's own on the LEADERBOARD,
+                    // each one's time left by the server's clock.
+                    ranked.board_rushes.clear();
+                    for(const auto& rush:snapshot.board_rushes) {
+                        const std::int64_t now=serverNow(rush.now,snapshot.board_rushes_fetched);
+                        const std::string stage=rush.stage=="running" && now>=rush.ends_at ? "settling" : rush.stage;
+                        ranked.board_rushes.push_back({rush.id,rush.name,stage,std::max<std::int64_t>(0,rush.ends_at-now),
+                                                       rush.published});
+                    }
+                    ranked.rush_standings=snapshot.rush_standings;
                 }
                 // The player's records, for their profile.
                 model.online.stats=snapshot.stats;
@@ -4442,10 +4810,28 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // Without a Discord picture the player is their Mii: the one drawn here.
             if(online && ownMiiTexture && model.online.me.image.rfind("http",0)!=0) model.online.me.image="mii:own";
             model.options.tweaks=optionTweaks;
-            model.options.in_match=inMatchNow;
             // Settings: the display and sound as they are now.
             if(settings) buildSettings(model.settings);
             else pollGraphicsCards();
+        };
+        // P2 joins (their controller's channel) or leaves (-1): the module
+        // plays them beside player 1, the server pairs the sets by it (a pair
+        // at one computer meets another pair); `tell`: the server hears it
+        // (not when it refused P2 itself).
+        auto setPartyGuest=[&](int pad,std::chrono::steady_clock::time_point now,bool tell=true) {
+            if(pad==partyGuestPad)return;
+            partyGuestPad=pad;
+            if(configureCompetitiveGuest) configureCompetitiveGuest(pad);
+            if(tell && panelFeed) {
+                panelFeed->SetPartyGuest(pad>=0);
+                partyGuestSentAt=now;
+            }
+            mscharged::platform::SessionLogLine(pad>=0 ? "Party: player 2 joined on controller "+std::to_string(pad+1)
+                                                       : std::string("Party: player 2 left"));
+            if(hostOverlay)
+                hostOverlay->ShowMessage(pad>=0 ? texts::T("menus.party.messages.guest_joined",
+                                                           {{"number",std::to_string(pad+1)}})
+                                                : texts::T("menus.party.messages.guest_left"),now);
         };
         auto applyOnline=[&](const mscharged::overlay::OnlinePanelActions& online,
                              const mscharged::overlay::RankedActions& ranked,
@@ -4485,14 +4871,33 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(online.challenge && !locked) {
                     const auto& challenge=*online.challenge;
                     if(competitive) {
-                        competitive->Challenge({challenge.player,challenge.rule_set,challenge.rules,challenge.name,
-                                                challenge.discord_friend,challenge.opponent});
+                        mscharged::platform::CompetitiveHost::ChallengeRequest request{challenge.player,
+                            challenge.rule_set,challenge.rules,challenge.name,challenge.discord_friend,
+                            challenge.opponent};
+                        // A party's set (either side's): every computer says READY first.
+                        const auto* row=mscharged::overlay::FindRow(model.online,"p"+std::to_string(challenge.player));
+                        request.ready_check=partyReadyCheck() || (row && row->in_party);
+                        competitive->Challenge(std::move(request));
                         sent=true;
                     } else {
                         panelFeed->Challenge(challenge.player,challenge.rule_set,challenge.rules,challenge.name,
                                              challenge.discord_friend);
                         overlayNotice=texts::T("menus.notices.challenge_sent");
                     }
+                }
+                // A co-op set against the CPU with the party's partner: it
+                // goes at once (the game moves on to it like any set).
+                if(online.coop && !locked && competitive) {
+                    const auto& coop=*online.coop;
+                    mscharged::platform::CompetitiveHost::ChallengeRequest request;
+                    request.rule_set=coop.rule_set;
+                    request.rules=coop.rules;
+                    request.name=coop.name;
+                    request.opponent=coop.opponent;
+                    request.coop=true;
+                    request.ready_check=true;
+                    competitive->Challenge(std::move(request));
+                    sent=true;
                 }
                 // Do not disturb stops a search first; a search makes the
                 // player available first (give and take).
@@ -4516,6 +4921,18 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         overlayNotice=texts::T("menus.notices.searching");
                     }
                 }
+                // The party (2v2).
+                if(online.party_invite && !locked) {
+                    panelFeed->InviteToParty(*online.party_invite);
+                    if(const auto* row=mscharged::overlay::FindRow(model.online,"p"+std::to_string(*online.party_invite)))
+                        overlayNotice=texts::T("menus.party.messages.invite_sent",{{"name",row->name}});
+                }
+                if(online.party_accept && !locked) panelFeed->AnswerPartyInvite(*online.party_accept,true);
+                if(online.party_decline) panelFeed->AnswerPartyInvite(*online.party_decline,false);
+                if(online.party_withdraw) panelFeed->WithdrawPartyInvite(*online.party_withdraw);
+                if(online.party_leader) panelFeed->MakePartyLeader(*online.party_leader);
+                if(online.party_kick) panelFeed->KickFromParty(*online.party_kick);
+                if(online.party_leave) panelFeed->LeaveParty();
                 if(online.add_friend) panelFeed->AddFriend(*online.add_friend);
                 if(online.remove_friend) panelFeed->RemoveFriend(*online.remove_friend);
                 if(online.add_mii_friend) panelFeed->AddMiiFriend(*online.add_mii_friend);
@@ -4532,6 +4949,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     else panelFeed->Cancel(set);
                 }
             }
+            if(online.party_guest_out) setPartyGuest(-1,std::chrono::steady_clock::now());
             if(competitive) {
                 // An accept starts the set in this game; a rematch (QUICK
                 // PLAY's, of the last set played here) asks the opponent.
@@ -4539,7 +4957,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     competitive->Answer(set,online.accept && !locked,online.accept ? online.stadium : std::string());
                 const auto& rematch=model.online.rematch;
                 if(online.rematch && !locked && rematch.shown && rematch.can) {
-                    competitive->PlayAgain(rematch.match,true,online.stadium,rematch.opponent.name);
+                    competitive->PlayAgain(rematch.match,true,online.stadium,rematch.opponent.name,
+                                           partyReadyCheck());
                     sent=true;
                 }
             }
@@ -4596,6 +5015,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 prompt.primary=texts::T("menus.set_end.rematch");
                 prompt.secondary=texts::T("menus.set_end.not_now");
                 prompt.note=texts::T("menus.set_end.rematch_asks_note",{{"name",who}});
+                // Together against the CPU: the rematch goes at once.
+                if(cardPrompt.coop) {
+                    prompt.kicker=texts::T("menus.coop.kicker");
+                    prompt.note=texts::T("menus.coop.rematch_note",{{"name",who}});
+                }
                 break;
             case Kind::SetStopped:
                 prompt.kind=ov::OverlayPrompt::Kind::SetStopped;
@@ -4615,11 +5039,21 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(cardPrompt.kind==Kind::SetOver || cardPrompt.kind==Kind::SetStopped)
                 prompt.turn=cardPrompt.turn==1 ? std::string(texts::T("menus.set_end.rematch_your_pick"))
                     : cardPrompt.turn==0 ? texts::T("menus.set_end.rematch_their_pick",{{"name",who}}) : std::string();
+            // Together against the CPU: no turns, the leader always picks.
+            if(cardPrompt.coop && cardPrompt.kind==Kind::SetOver) prompt.turn=prompt.note;
             if(cardPrompt.pick) prompt.stadium=cardPrompt.stadium.empty() ? std::string("random") : cardPrompt.stadium;
             prompt.has_score=cardPrompt.hasScore;
             prompt.won=cardPrompt.won;
             prompt.lost=cardPrompt.lost;
             prompt.games=cardPrompt.games;
+            // A partner's set: their leader answers for both.
+            if(!cardPrompt.leader.empty() && (cardPrompt.kind==Kind::SetOver || cardPrompt.kind==Kind::SetStopped)) {
+                prompt.primary=texts::T("menus.set_end.close");
+                prompt.secondary.clear();
+                prompt.stadium.clear();
+                prompt.turn.clear();
+                prompt.note=texts::T("menus.set_end.leader_decides",{{"name",cardPrompt.leader}});
+            }
             // Online play waits for an update: every first answer here would
             // start a set, so only the second one is offered, and why.
             if(onlineLocked()) {
@@ -4632,6 +5066,221 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 prompt.note=ov::UpdateLockNote(gate==Gate::Checking ? Lock::Checking
                     : gate==Gate::Outdated ? Lock::Outdated : Lock::Unchecked);
             }
+        };
+        // A ready check (a party's set: every computer says READY before it
+        // goes): its card comes before the other prompts while it waits and a
+        // moment after it ended. The one hidden with BACK (its match), the
+        // stadium picked on it, the last one seen (its end's message once it
+        // goes) and the last one alerted.
+        using ReadyCheck=mscharged::platform::CompetitiveHost::ReadyCheck;
+        std::int64_t readyHidden=0, readyAlerted=0, readyStadiumOf=0;
+        std::string readyStadium, readyShownKey;
+        std::optional<ReadyCheck> readyLast;
+        auto readyName=[&](const std::string& name) {
+            return name.empty() ? std::string(texts::T("menus.messages.unnamed_opponent")) : name;
+        };
+        auto readySecondsLeft=[](const ReadyCheck& check,std::chrono::steady_clock::time_point now) {
+            return std::max<long long>(0,std::chrono::ceil<std::chrono::seconds>(check.deadline-now).count());
+        };
+        // Who it ran out waiting for (the first but the player still waiting).
+        auto readyMissing=[&](const ReadyCheck& check) {
+            for(const auto* side:{&check.top,&check.bottom})
+                for(const auto& computer:*side)
+                    if(!computer.you && computer.answer=="waiting") return readyName(computer.name);
+            return std::string();
+        };
+        // The stadium of a rematch the player's READY picks: picked here, else the set's.
+        auto readyPick=[&](const ReadyCheck& check) {
+            if(!check.pick) return std::string();
+            if(readyStadiumOf==check.match && !readyStadium.empty()) return readyStadium;
+            return check.stadium.empty() ? std::string("random") : check.stadium;
+        };
+        // What the card shows changes: a second gone, an answer, its end.
+        auto readyPromptKey=[&](const ReadyCheck& check,std::chrono::steady_clock::time_point now) {
+            std::string key=std::to_string(check.match)+"/"+check.ended+"/"+check.ended_by+"/"
+                +std::to_string(check.ended.empty() ? readySecondsLeft(check,now) : 0)+"/"+readyPick(check)
+                +(check.you_answer ? "/a" : "/-")+(onlineLocked() ? "/l" : "/-");
+            for(const auto* side:{&check.top,&check.bottom})
+                for(const auto& computer:*side) key+="/"+computer.answer;
+            return key;
+        };
+        auto buildReadyPrompt=[&](const ReadyCheck& check,std::chrono::steady_clock::time_point now,
+                                  mscharged::overlay::OverlayPrompt& prompt) {
+            namespace ov=mscharged::overlay;
+            using Side=ov::OverlayPrompt::ReadySide;
+            using Player=ov::OverlayPrompt::ReadyPlayer;
+            prompt.kind=ov::OverlayPrompt::Kind::ReadyCheck;
+            prompt.kicker=texts::T("menus.ready_check.title");
+            auto& card=prompt.ready;
+            const auto row=[&](const ReadyCheck::Computer& computer) {
+                ov::OnlinePanelRow made;
+                made.name=readyName(computer.name);
+                made.image=ov::PictureKey(computer.avatar,computer.mii);
+                made.initials=ov::Initials(made.name);
+                made.tint_seed=computer.player;
+                made.country=computer.country;
+                return made;
+            };
+            int players=0,yourPlayers=0;
+            for(const auto* side:{&check.top,&check.bottom})
+                for(const auto& computer:*side) {
+                    players+=computer.players;
+                    if((side==&check.top)==check.top_yours) yourPlayers+=computer.players;
+                }
+            card.mode=check.coop ? std::string(texts::T("menus.coop.kicker"))
+                : check.rematch  ? std::string(texts::T("menus.prompt.rematch"))
+                : check.random   ? std::string(texts::T("menus.prompt.random_challenge"))
+                : players>=4     ? std::string(texts::T("menus.ready_check.friendly"))
+                                 : std::string(texts::T("menus.prompt.challenge"));
+            // Who started it (first on top).
+            if(!check.top.empty()) prompt.opponent=row(check.top.front());
+            const std::string starter=readyName(check.starter);
+            prompt.title=check.you_started ? std::string(texts::T("menus.ready_check.you_started"))
+                : check.rematch            ? texts::T("menus.ready_check.wants_rematch",{{"name",starter}})
+                : !check.top_yours         ? texts::T(yourPlayers>=2 ? "menus.ready_check.challenges_party"
+                                                                     : "menus.ready_check.challenges_you",
+                                                          {{"name",starter}})
+                                           : texts::T("menus.ready_check.wants_to_play",{{"name",starter}});
+            const std::string skill=mscharged::platform::RuleChoiceLabel(mscharged::platform::CpuSkillChoices(),
+                                                                         check.cpu_skill);
+            prompt.detail=check.coop ? texts::T("menus.coop.rules",{{"rules",check.rules},{"skill",skill}})
+                : check.rules;
+            if(check.ended.empty()) {
+                const long long seconds=readySecondsLeft(check,now);
+                card.clock_label=texts::T("menus.ready_check.cancels_in");
+                card.clock=std::to_string(seconds/60)+(seconds%60<10 ? ":0" : ":")+std::to_string(seconds%60);
+                card.left=std::clamp(float(seconds)/60.0f,0.0f,1.0f);
+            }
+            card.versus=texts::T("menus.ready_check.versus");
+            const auto fill=[&](const std::vector<ReadyCheck::Computer>& computers,bool yours,Side& side) {
+                int count=0;
+                for(const auto& computer:computers) count+=computer.players;
+                side.label=yours ? std::string(texts::T(count>=2 ? "menus.ready_check.your_party"
+                                                                  : "menus.ready_check.your_side"))
+                    : count>=2 && !computers.empty()
+                    ? mscharged::texts::Upper(texts::T("menus.ready_check.their_party",
+                                                       {{"name",readyName(computers.front().name)}}))
+                    : std::string(texts::T("menus.ready_check.opponent"));
+                if(computers.size()>=2) side.aside=texts::Count("menus.ready_check.computers",
+                                                                 static_cast<long long>(computers.size()));
+                for(const auto& computer:computers) {
+                    Player player;
+                    player.person=row(computer);
+                    player.name=player.person.name;
+                    player.you=computer.you;
+                    if(computer.you) player.note=texts::T("menus.ready_check.you");
+                    // One that never answered, once it ran out; who called it off.
+                    const bool missed=check.ended=="expired" && computer.answer=="waiting";
+                    const bool calledOff=check.ended=="cancelled" && check.ended_by_id==computer.player;
+                    player.tag=missed ? texts::T("menus.ready_check.tag_no_answer")
+                        : calledOff                  ? texts::T("menus.ready_check.tag_called_off")
+                        : computer.answer=="ready"   ? texts::T("menus.ready_check.tag_ready")
+                        : computer.answer=="not_now" ? texts::T("menus.ready_check.tag_not_now")
+                                                     : texts::T("menus.ready_check.tag_waiting");
+                    player.tone=missed ? ov::Tone::Away
+                        : calledOff                  ? ov::Tone::Bad
+                        : computer.answer=="ready"   ? ov::Tone::Good
+                        : computer.answer=="not_now" ? ov::Tone::Bad
+                                                     : ov::Tone::Neutral;
+                    side.players.push_back(player);
+                    // Their player 2 at that computer: its answer is theirs.
+                    if(computer.players>=2) {
+                        Player guest=player;
+                        guest.person=ov::OnlinePanelRow{};
+                        guest.person.initials=texts::T("menus.party.guest_initials");
+                        guest.person.tint_seed=computer.player+1;
+                        guest.name=texts::T("menus.party.guest_name");
+                        guest.note=texts::T("menus.ready_check.one_answer");
+                        guest.you=false;
+                        side.players.push_back(std::move(guest));
+                    }
+                }
+            };
+            fill(check.top,check.top_yours,card.top);
+            // Co-op: the party together, the CPU below.
+            if(check.coop) {
+                card.bottom.label=texts::T("menus.coop.cpu");
+                card.bottom.cpu=texts::T("menus.ready_check.cpu",{{"skill",mscharged::texts::Upper(skill)}});
+            } else fill(check.bottom,!check.top_yours,card.bottom);
+            if(check.ended=="declined") {
+                card.banner=check.ended_by_you
+                    ? texts::T("menus.ready_check.ended_you_not_now",{{"name",mscharged::texts::Upper(starter)}})
+                    : texts::T("menus.ready_check.ended_not_ready",
+                               {{"name",mscharged::texts::Upper(readyName(check.ended_by))}});
+                card.banner_tone=ov::Tone::Bad;
+            } else if(check.ended=="expired") {
+                card.banner=texts::T("menus.ready_check.ended_time");
+                card.banner_tone=ov::Tone::Away;
+            } else if(!check.ended.empty()) {
+                card.banner=check.ended_by.empty() ? std::string(texts::T("menus.ready_check.ended_party_changed"))
+                    : check.ended_by_you ? std::string(texts::T("menus.ready_check.ended_you_called_off"))
+                    : texts::T("menus.ready_check.ended_called_off",
+                               {{"name",mscharged::texts::Upper(check.ended_by)}});
+                card.banner_tone=ov::Tone::Bad;
+            }
+            if(!check.ended.empty()) return; // its banner only; BACK closes it
+            if(check.you_started) {
+                prompt.primary=texts::T("menus.ready_check.cancel");
+                prompt.note=texts::T("menus.ready_check.note_starter");
+            } else if(check.you_answer) {
+                prompt.primary=texts::T("menus.ready_check.ready");
+                prompt.secondary=texts::T("menus.ready_check.not_now");
+                prompt.stadium=readyPick(check);
+                prompt.note=check.pick ? std::string(texts::T("menus.prompt.your_pick"))
+                    : std::string(texts::T("menus.ready_check.note"));
+                // Online play waits for an update: READY would start a set.
+                if(onlineLocked()) {
+                    using Gate=mscharged::launcher::OnlineGateState;
+                    using Lock=ov::UpdateLock;
+                    const auto gate=static_cast<Gate>(onlineGateState.load());
+                    prompt.primary=prompt.secondary;
+                    prompt.secondary.clear();
+                    prompt.stadium.clear();
+                    prompt.note=ov::UpdateLockNote(gate==Gate::Checking ? Lock::Checking
+                        : gate==Gate::Outdated ? Lock::Outdated : Lock::Unchecked);
+                }
+            } else prompt.note=texts::T("menus.ready_check.note_ready");
+        };
+        // How a ready check that went ended, as a message (none for the
+        // player's own NOT NOW or call-off, nor for one that went on to its
+        // set: the set's start says that).
+        auto readyEndMessage=[&](const ReadyCheck& check) {
+            if(check.ended=="declined" && !check.ended_by_you)
+                return texts::T("menus.messages.ready_check_not_ready",{{"name",readyName(check.ended_by)}});
+            if(check.ended=="expired") {
+                const std::string missing=readyMissing(check);
+                return missing.empty() ? std::string(texts::T("menus.messages.ready_check_time_up"))
+                    : texts::T("menus.messages.ready_check_no_answer",{{"name",missing}});
+            }
+            if(check.ended=="cancelled" && !check.ended_by_you)
+                return check.ended_by.empty() ? std::string(texts::T("menus.messages.ready_check_party_changed"))
+                    : texts::T("menus.messages.ready_check_called_off",{{"name",check.ended_by}});
+            return std::string();
+        };
+        // The card's answer (1 its first button, 2 the second, B or BACK).
+        auto answerReadyCheck=[&](const ReadyCheck& check,int answer) {
+            // Ended, or already answered here: BACK hides it.
+            if(!check.ended.empty() || (!check.you_started && !check.you_answer)) {
+                if(answer==2 || !check.ended.empty()) readyHidden=check.match;
+                return;
+            }
+            // The starter: CANCEL calls it off; BACK hides the card (the box
+            // in the corner keeps its CANCEL).
+            if(check.you_started) {
+                if(answer==1) {
+                    // Not asked by this game (asked before a restart): the
+                    // match itself is called off.
+                    const auto asked=competitive->PendingRequest();
+                    if(asked && asked->match==check.match) competitive->CancelRequest();
+                    else competitive->CallOff(check.match);
+                }
+                else readyHidden=check.match;
+                mscharged::platform::SessionLogLine(std::string("Competitive: the ready check of match ")
+                    +std::to_string(check.match)+(answer==1 ? " called off" : " hidden"));
+                return;
+            }
+            const bool ready=answer==1 && !onlineLocked();
+            competitive->AnswerReadyCheck(check.match,ready,ready ? readyPick(check) : std::string());
         };
         if(menuInput && !watcher) {
             std::string off;
@@ -4708,6 +5357,19 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             menusHost.model=[&](mscharged::ui::PageModel& model,const mscharged::runtime::HostMenus::ModelNeeds& needs) {
                 buildOverlayModel(model.overlay,needs.leaderboard,needs.online,needs.settings,needs.stats,
                                   needs.find_players,needs.titles);
+                // DOMINATION DRAFT's cards (the game's draft screen's rows).
+                if(needs.draft) model.draft.cards=draftCards.MenuCards(overlayImage);
+                // PLAY ONLINE's Rush and DOMINATION DRAFT's: asked while they show.
+                if(panelFeed) panelFeed->WantRush(needs.online || needs.draft);
+                if(panelFeed) panelFeed->WantRushStandings(needs.rush_standings);
+                // DOMINATION DRAFT: the running Rush its match counts for. A
+                // RANKED search is by the official rules there are (it leaves
+                // when they change, tweak patch 0141), the Rush's while it
+                // runs; a set's match counts for none.
+                if(needs.draft && panelFeed && !(competitive && competitive->CurrentSet())) {
+                    const auto [latest,fetched]=panelFeed->LatestRush();
+                    if(auto rush=rushShown(latest,fetched); rush && rush->running) model.draft.rush=std::move(rush);
+                }
                 if(menuSamples.online) SampleOnline(model.overlay,menuSamples.variant);
                 if(menuSamples.bluetooth && needs.settings) {
                     auto& settings=model.overlay.settings;
@@ -4806,6 +5468,21 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             menusHost.online=applyOnline;
             menusHost.setting=applySetting;
+            menusHost.game_volumes=[&](const mscharged::GameVolumes& game) {
+                const auto volumes=mscharged::TakeGameVolumes(launch.settings.sound_volumes,game);
+                if(volumes==launch.settings.sound_volumes) return;
+                launch.settings.sound_volumes=volumes;
+                if(configureSoundVolumes) configureSoundVolumes(volumes.data(),int(volumes.size()));
+                mscharged::platform::SessionLogLine("Sound levels: "+mscharged::DescribeSoundVolumes(volumes)
+                    +" (from the save: the game's music "+std::to_string(game.music)+", effects "
+                    +std::to_string(game.effects)+", voices "+std::to_string(game.voices)+" of 10)");
+                try {
+                    mscharged::SaveSettings(launch.config.path,
+                        [volumes](mscharged::Settings& s) { s.sound_volumes=volumes; });
+                } catch(const std::exception& error) {
+                    overlayNotice=texts::T("menus.notices.setting_not_saved",{{"error",error.what()}});
+                }
+            };
             menusHost.option=applyOption;
             // A set's forfeit goes to the server first (the match plays on
             // meanwhile); the game then leaves the match.
@@ -4991,7 +5668,21 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // asked every few seconds for a while (its reports come after it).
             int want=0;
             std::chrono::steady_clock::time_point wantSince{};
+            // Each side (home, away) of the game playing: a player and their
+            // guest at one computer.
+            std::array<bool,2> guests{};
         } players;
+        // A side's second player for the overlay: the server's online
+        // partner, else a guest the game shows at the first's computer.
+        auto addPartner=[&](auto& side,const mscharged::platform::WatchedMatch::Side* of,int gameSide) {
+            if(of && !of->partner.empty()) {
+                side.partner=of->partner;
+                side.partner_country=of->partner_country;
+            } else if(players.guests[std::size_t(gameSide)]) {
+                side.partner=std::string(texts::T("menus.messages.watch_guest"));
+                side.partner_guest=true;
+            }
+        };
         // A watched match between its games and after its last (the module
         // plays a set's next game in this window, charged_next_live_replay):
         // the results screen over the finished game, until the next one's
@@ -5040,11 +5731,19 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     const auto& match=*answer.match;
                     mscharged::platform::NoteNameGlyphs(match.home.name);
                     mscharged::platform::NoteNameGlyphs(match.away.name);
+                    mscharged::platform::NoteNameGlyphs(match.home.partner);
+                    mscharged::platform::NoteNameGlyphs(match.away.partner);
+                    const auto named=[](const mscharged::platform::WatchedMatch::Side& side) {
+                        std::string text=side.name+" ("+(side.country.empty() ? "no flag" : side.country)+")";
+                        if(!side.partner.empty())
+                            text+=" & "+side.partner+" ("
+                                +(side.partner_country.empty() ? "no flag" : side.partner_country)+")";
+                        return text;
+                    };
                     if(!players.known)
-                        mscharged::platform::SessionLogLine("Watching: "+match.home.name+" ("
-                            +(match.home.country.empty() ? "no flag" : match.home.country)+") against "
-                            +match.away.name+" ("+(match.away.country.empty() ? "no flag" : match.away.country)
-                            +"), game "+std::to_string(playersGame)+" of a best of "+std::to_string(match.best_of));
+                        mscharged::platform::SessionLogLine("Watching: "+named(match.home)+" against "
+                            +named(match.away)+", game "+std::to_string(playersGame)+" of a best of "
+                            +std::to_string(match.best_of));
                     players.known=std::move(answer.match);
                 } else {
                     players.absent=answer.absent;
@@ -5097,6 +5796,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::runtime::HostOverlay::Scorebug scorebug;
             scorebug.home={match.home.name,match.home.country,homeWins};
             scorebug.away={match.away.name,match.away.country,awayWins};
+            addPartner(scorebug.home,&match.home,0);
+            addPartner(scorebug.away,&match.away,1);
             scorebug.set=match.best_of>1;
             if(scorebug.set)
                 scorebug.caption=texts::T("menus.messages.watch_set_game",
@@ -5167,6 +5868,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             results.score=false;
             results.home={match ? match->home.name : "",match ? match->home.country : "","",0,wins.first};
             results.away={match ? match->away.name : "",match ? match->away.country : "","",0,wins.second};
+            addPartner(results.home,match ? &match->home : nullptr,0);
+            addPartner(results.away,match ? &match->away : nullptr,1);
             // The tournament and the set's round ("Grand Final").
             std::string round;
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
@@ -5269,6 +5972,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                           match ? captainName(captains[0]) : "",goals[0],wins.first};
             results.away={match ? match->away.name : captainName(captains[1]),match ? match->away.country : "",
                           match ? captainName(captains[1]) : "",goals[1],wins.second};
+            if(match) {
+                addPartner(results.home,&match->home,0);
+                addPartner(results.away,&match->away,1);
+            }
             const std::string game=std::to_string(between.game);
             const std::string bestOf=match ? std::to_string(match->best_of) : "1";
             results.title=decided ? (set ? texts::T("menus.messages.watch_results_final_set",{{"best_of",bestOf}})
@@ -5278,10 +5985,18 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(decided && match && wins.first!=wins.second) {
                 const bool home=wins.first>wins.second;
                 const std::string& name=home ? match->home.name : match->away.name;
-                results.headline=set ? texts::T("menus.messages.watch_results_set_won",{{"name",name},
-                        {"wins",std::to_string(std::max(wins.first,wins.second))},
-                        {"other",std::to_string(std::min(wins.first,wins.second))}})
-                    : texts::T("menus.messages.watch_results_won",{{"name",name}});
+                // A party's: both its players.
+                const std::string& partner=home ? match->home.partner : match->away.partner;
+                const std::string wonWins=std::to_string(std::max(wins.first,wins.second));
+                const std::string wonOther=std::to_string(std::min(wins.first,wins.second));
+                if(!partner.empty())
+                    results.headline=set ? texts::T("menus.messages.watch_results_set_won_team",{{"name",name},
+                            {"partner",partner},{"wins",wonWins},{"other",wonOther}})
+                        : texts::T("menus.messages.watch_results_won_team",{{"name",name},{"partner",partner}});
+                else
+                    results.headline=set ? texts::T("menus.messages.watch_results_set_won",{{"name",name},
+                            {"wins",wonWins},{"other",wonOther}})
+                        : texts::T("menus.messages.watch_results_won",{{"name",name}});
             }
             results.status=between.failed || (liveWatch->Failed() && !between.handed)
                 ? std::string(texts::T("menus.messages.watch_broke_off"))
@@ -5335,6 +6050,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             ChargedReplayStatus status{};
             if(!replayStatus(&status,sizeof status))return;
             const auto now=std::chrono::steady_clock::now();
+            // The game playing's (between games and after the last, the last's).
+            if(status.side_players[0]+status.side_players[1]>0)
+                for(std::size_t side=0;side<2;++side)
+                    players.guests[side]=status.side_players[side]==2 && status.side_computers[side]==1;
             // M: the sound off, or on again; a message says which.
             if(const int toggles=sSoundToggles.load(); toggles!=replaySoundToggles) {
                 const bool flip=((toggles-replaySoundToggles)&1)!=0;
@@ -5783,7 +6502,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         mscharged::platform::TerminateProcessNow(3);
                     }
                 }
-                if(known && menuSamples.match) menu.network_match=CHARGED_NETWORK_ONLINE;
+                if(known && menuSamples.match) {
+                    menu.network_match=CHARGED_NETWORK_ONLINE;
+                    menu.match=1;
+                }
                 hostMenus->Service(known ? &menu : nullptr,now);
                 // The BLUETOOTH page scans while it shows (Windows).
                 mscharged::platform::SetWiimoteHidBluetoothPage(hostMenus->IsShown()
@@ -5792,12 +6514,26 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // pressed takes its place.
                 if(keyWaitAction>=0) {
                     if(!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Key)) stopKeyWait();
-                    else if(const auto pressed=mscharged::platform::TakeKeyCapture()) keyPressed(*pressed);
+                    else if(const auto pressed=mscharged::platform::TakeKeyCapture()) keyPressed(pressed->input);
+                }
+                // A hotkey of the HOTKEYS page waits while it shows; the keys
+                // pressed become it.
+                if(hotkeyWait>=0) {
+                    if(!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Hotkeys)) stopHotkeyWait();
+                    else if(const auto pressed=mscharged::platform::TakeKeyCapture()) hotkeyPressed(*pressed);
                 }
                 // Their LAST CHANGE goes with them, as a GAMEPAD page's note.
                 if(!keysResult.empty()
                    && (!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Keys)))
                     keysResult.clear();
+                if(!hotkeysResult.empty()
+                   && (!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Hotkeys)))
+                    hotkeysResult.clear();
+                // CONTROLS' help: the GameCube adapters looked at while
+                // SETTINGS shows, its note forgotten once it closes.
+                const bool settingsShown=hostMenus->IsShown() && hostMenus->HasPage(mscharged::ui::PageId::Settings);
+                pollAdapters(settingsShown,now);
+                if(!settingsShown) devicesResult.clear();
                 if(!padsResult.empty()
                    && (!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::Gamepad)))
                     padsResult.clear();
@@ -5809,7 +6545,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     if(!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::PadAction)) stopPadWait();
                     else if(const auto pressed=mp::TakeDesktopGamepadCapture()) padPressed(*pressed);
                     else if(mp::DesktopGamepadCaptureSlot()!=padWait) {
-                        padsResult=texts::T("menus.pad_buttons.not_connected",{{"number",std::to_string(padWait+1)}});
+                        padsResult=texts::T("menus.pad_buttons.not_connected",
+                            {{"gamepad",texts::GamepadName(std::size_t(padWait))}});
                         stopPadWait();
                     } else if(now-padWaitSince>std::chrono::seconds(10)) {
                         padsResult=texts::T("menus.pad_buttons.timed_out",
@@ -5821,7 +6558,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     int tested=-1;
                     if(hostMenus->IsShown())
                         if(const auto key=hostMenus->TopPageKey(mscharged::ui::PageId::Gamepad);
-                           key && key->size()==1 && (*key)[0]>='0' && (*key)[0]<='3')
+                           key && key->size()==1 && (*key)[0]>='0'
+                           && std::size_t((*key)[0]-'0')<mscharged::kGamepadSlots)
                             tested=(*key)[0]-'0';
                     if(tested!=padTested) mscharged::platform::SetDesktopGamepadTest(padTested=tested);
                 }
@@ -5945,17 +6683,97 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     hostOverlay->ShowMessage(mscharged::texts::T("menus.messages.opponent_forfeited",
                         {{"name",by->empty() ? std::string(mscharged::texts::T("menus.messages.your_opponent")) : *by}}),now);
 #endif
+            // The party (2v2): P2's hold of + or - on the party bar, what the
+            // server answered about P2, and P2 the server still has after this
+            // game lost them (a restart, a refusal): out there too.
+            if(hostMenus) {
+                if(const auto taken=hostMenus->TakePartyGuest()) setPartyGuest(*taken,now);
+                hostMenus->SetPartyGuest(partyGuestPad);
+            }
+            if(panelFeed) {
+                if(const auto answer=panelFeed->TakeGuestAnswer(); answer && !*answer && partyGuestPad>=0)
+                    setPartyGuest(-1,now,false);
+                if(partyNow && partyNow->guest && partyGuestPad<0 && now-partyGuestSentAt>std::chrono::seconds(5)) {
+                    panelFeed->SetPartyGuest(false);
+                    partyGuestSentAt=now;
+                }
+            }
+            // A party invite to answer (when no challenge asks): the newest not
+            // answered here yet.
+            std::optional<mscharged::platform::PartyInvite> partyInvite;
+            if(partyNow)
+                for(const auto& invite:partyNow->invites)
+                    if(std::find(partyInvitesAnswered.begin(),partyInvitesAnswered.end(),invite.player.id)
+                       ==partyInvitesAnswered.end()) {
+                        partyInvite=invite;
+                        break;
+                    }
             // A challenge or the last set again: the menus' prompt page, over
             // whatever shows; B or BACK is its second answer.
             if(hostMenus) {
-                const bool want=cardPrompt.shown;
+                // A ready check (a party's set) comes first; once it went,
+                // how it ended as a message.
+                const auto readyCheck=competitive ? competitive->CurrentReadyCheck() : std::nullopt;
+                if(readyLast && (!readyCheck || readyCheck->match!=readyLast->match)) {
+                    if(const std::string said=readyEndMessage(*readyLast); hostOverlay && !said.empty())
+                        hostOverlay->ShowMessage(said,now);
+                    readyLast.reset();
+                }
+                if(readyCheck) {
+                    if(readyCheck->match!=readyAlerted) {
+                        readyAlerted=readyCheck->match;
+                        mscharged::platform::SessionLogLine("Competitive: a ready check (match "
+                            +std::to_string(readyCheck->match)+") started by "
+                            +(readyCheck->you_started ? std::string("this player") : readyName(readyCheck->starter)));
+                        // It takes the place of the card that offers the last set again.
+                        if(!readyCheck->you_started) {
+                            afterSet.reset();
+                            if(readyCheck->ended.empty()) alert();
+                        }
+                    }
+                    readyLast=readyCheck;
+                }
+                if(readyStadiumOf && (!readyCheck || readyCheck->match!=readyStadiumOf)) {
+                    readyStadium.clear();
+                    readyStadiumOf=0;
+                }
+                const bool readyAsk=readyCheck && readyCheck->match!=readyHidden;
+                const std::string readyKey=readyAsk ? readyPromptKey(*readyCheck,now) : std::string();
+                const bool want=!readyAsk && cardPrompt.shown;
+                const bool partyAsk=!readyAsk && !want && partyInvite && !inMatch();
                 // The prompt as it is now: built again only when it changes
                 // (or the update lock does).
-                const int promptKey=want ? cardPromptVersion*2+int(onlineLocked()) : menuSamples.prompt ? -1 : 0;
-                if(promptKey!=shownPromptKey) {
-                    if(want) {
+                const int promptKey=readyAsk ? std::numeric_limits<int>::min()
+                    : want ? cardPromptVersion*2+int(onlineLocked())
+                    : partyAsk ? -2-int(partyInvite->player.id%1000000000)
+                    : menuSamples.prompt ? -1 : 0;
+                if(promptKey!=shownPromptKey || readyKey!=readyShownKey) {
+                    partyPromptFrom=partyAsk ? partyInvite->player.id : 0;
+                    readyShownKey=readyKey;
+                    if(readyAsk) {
+                        mscharged::overlay::OverlayPrompt prompt;
+                        buildReadyPrompt(*readyCheck,now,prompt);
+                        hostMenus->SetPrompt(std::move(prompt));
+                    } else if(want) {
                         mscharged::overlay::OverlayPrompt prompt;
                         buildPrompt(prompt);
+                        hostMenus->SetPrompt(std::move(prompt));
+                    } else if(partyAsk) {
+                        namespace ov=mscharged::overlay;
+                        const auto& from=partyInvite->player;
+                        const std::string name=from.name.empty() ? from.discord : from.name;
+                        ov::OverlayPrompt prompt;
+                        prompt.kind=ov::OverlayPrompt::Kind::PartyInvite;
+                        prompt.kicker=texts::T("menus.party.prompt.kicker");
+                        prompt.title=texts::T("menus.party.prompt.title",{{"name",name}});
+                        prompt.detail=texts::T("menus.party.prompt.detail",{{"name",name}});
+                        prompt.opponent.name=name;
+                        prompt.opponent.image=ov::PictureKey(from.avatar_url,from.mii_data);
+                        prompt.opponent.initials=ov::Initials(name);
+                        prompt.opponent.tint_seed=from.id;
+                        prompt.opponent.country=from.country;
+                        prompt.primary=texts::T("menus.party.prompt.accept");
+                        prompt.secondary=texts::T("menus.party.prompt.decline");
                         hostMenus->SetPrompt(std::move(prompt));
                     } else if(menuSamples.prompt) {
                         mscharged::overlay::OverlayPrompt prompt;
@@ -5973,11 +6791,27 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     } else hostMenus->SetPrompt(std::nullopt);
                     shownPromptKey=promptKey;
                 }
-                if(const auto stadium=hostMenus->TakePromptStadium(); stadium && want && cardPrompt.pick)
-                    cardPrompt.stadium=*stadium;
+                if(const auto stadium=hostMenus->TakePromptStadium()) {
+                    if(readyAsk && readyCheck->pick) {
+                        readyStadium=*stadium;
+                        readyStadiumOf=readyCheck->match;
+                    } else if(want && cardPrompt.pick) cardPrompt.stadium=*stadium;
+                }
                 if(const auto answer=hostMenus->TakePromptAnswer()) {
-                    if(want && !cardPrompt.answer) cardPrompt.answer=*answer;
-                    else if(!want) menuSamples.prompt=false;
+                    if(readyAsk) answerReadyCheck(*readyCheck,*answer);
+                    else if(want && !cardPrompt.answer) cardPrompt.answer=*answer;
+                    else if(!want && partyPromptFrom) {
+                        // The party invite: joined (its leader starts the
+                        // matches) or declined; not asked again.
+                        partyInvitesAnswered.push_back(partyPromptFrom);
+                        const bool join=*answer==1 && !onlineLocked();
+                        if(panelFeed) panelFeed->AnswerPartyInvite(partyPromptFrom,join);
+                        // Joined: ONLINE shows, the party in its bar.
+                        if(join) hostMenus->ShowParty();
+                        mscharged::platform::SessionLogLine(std::string("Party: the invite ")
+                            +(*answer==1 ? "accepted" : "declined"));
+                        partyPromptFrom=0;
+                    } else if(!want) menuSamples.prompt=false;
                 }
             }
             // The online pages' data comes while the menus show.
@@ -6016,6 +6850,43 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     friendNewsVersion=version;
                     const auto snapshot=panelFeed->Latest();
                     if(snapshot.loaded) friendNews.Update(snapshot.lists);
+                    // The party's news: a partner in or out, a new leader.
+                    const auto& party=snapshot.party;
+                    const auto partnerOf=[&](const std::optional<mscharged::platform::ProfileParty>& of)
+                        -> const mscharged::platform::ProfilePlayer* {
+                        if(of) for(const auto& member:of->members) if(member.id!=snapshot.me.id) return &member;
+                        return nullptr;
+                    };
+                    const auto nameOf=[](const mscharged::platform::ProfilePlayer& player) {
+                        return player.name.empty() ? player.discord : player.name;
+                    };
+                    const auto* before=partnerOf(partyNow);
+                    const auto* after=partnerOf(party);
+                    std::string news;
+                    if(after && (!before || before->id!=after->id))
+                        news=party->leader==snapshot.me.id
+                            ? texts::T("menus.party.messages.joined",{{"name",nameOf(*after)}})
+                            : texts::T("menus.party.messages.you_joined",{{"name",nameOf(*after)}});
+                    else if(before && !after && party && party->ended) {
+                        const auto& ended=*party->ended;
+                        const std::string by=nameOf(ended.by);
+                        if(ended.by.id!=snapshot.me.id)
+                            news=ended.why=="kicked" ? texts::T("menus.party.messages.kicked",{{"name",by}})
+                                : ended.why=="offline" ? texts::T("menus.party.messages.offline",{{"name",by}})
+                                : texts::T("menus.party.messages.left",{{"name",by}});
+                    } else if(before && after && partyNow->leader!=party->leader)
+                        news=party->leader==snapshot.me.id ? texts::T("menus.party.messages.you_leader")
+                            : texts::T("menus.party.messages.leader",{{"name",nameOf(*after)}});
+                    if(!news.empty()) {
+                        mscharged::platform::SessionLogLine("Party: "+news);
+                        if(hostOverlay) hostOverlay->ShowMessage(news,now);
+                    }
+                    partyNow=party;
+                    // Answered invites the server no longer lists are forgotten.
+                    std::erase_if(partyInvitesAnswered,[&](std::int64_t id) {
+                        return !party || std::none_of(party->invites.begin(),party->invites.end(),
+                            [&](const auto& invite) { return invite.player.id==id; });
+                    });
                 }
                 if(hostMenus && hostMenus->HasPage(mscharged::ui::PageId::Friends)) friendNews.Seen();
                 const auto news=friendNews.Shown();
@@ -6052,6 +6923,16 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     if(hostOverlay) hostOverlay->SetHint(replayHint);
                 }
             }
+            // A controller in a GameCube adapter plays only once it is chosen
+            // for a player (#243): pressing a button on it says so.
+            if(hostOverlay && !spectating)
+                if(const auto port=mscharged::platform::TakeDesktopIdleGameCubePress()) {
+                    const std::size_t slot=mscharged::GameCubePortSlot(std::size_t(*port));
+                    mscharged::platform::SessionLogLine(mscharged::GamepadSlotText(slot)
+                        +": a button was pressed, but it plays for nobody (OPTIONS > SETTINGS > CONTROLS chooses its player)");
+                    hostOverlay->ShowMessage(texts::T("menus.messages.gamecube_not_playing",
+                        {{"gamepad",texts::GamepadName(slot)}}),now,std::chrono::seconds(8));
+                }
             // The panel's keys in the corner while the game is in its menus
             // (the title's demo matches count as menus), a few times a second:
             // for a few seconds from the first menu past the start's screens
@@ -6260,6 +7141,20 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 matchChecked=now;
                 mscharged::platform::SetNativeMatchRunning(inMatch());
             }
+            // Whose hand the mouse moves while keyboard & mouse play beside
+            // player 1's controller: what the game's screen takes.
+            if(presenceSnapshot && mscharged::platform::NativeMouseHandOpen()) {
+                ChargedPresenceSnapshot game{};
+                if(presenceSnapshot(&game,sizeof game)) {
+                    mscharged::platform::MouseHand hand;
+                    hand.match=game.in_match && game.mode!=2;
+                    hand.match_menu=game.match_menu!=0;
+                    hand.choosing_sides=game.choosing_sides!=0;
+                    std::copy(std::begin(game.pad_sides),std::end(game.pad_sides),hand.sides.begin());
+                    hand.waiting=game.hands_waiting;
+                    mscharged::platform::SetNativeMouseHand(hand);
+                }
+            }
 #if defined(__SWITCH__)
             // The CPU's boost clock while the game only loads (nx_init.cpp).
             if(presenceSnapshot && now-loadingChecked>=std::chrono::milliseconds(250)) {
@@ -6286,7 +7181,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 aurora::gx::fifo::rebase_if_caught_up();
                 if(frameTiming)frameTiming->BeginFrame();
                 frame(delta);
-                observeOptions(); observeBoot(); observePresence(); observeCompetitive(); observeRanked(); observeNetplay(); observeOnlineMatch(); observeReplays(); AuroraGXEndDrawReceipt(); ++frames;
+                observeOptions(); observeBoot(); observePresence(); observeCompetitive(); observeDraft(); observeRanked(); observeNetplay(); observeOnlineMatch(); observeReplays(); AuroraGXEndDrawReceipt(); ++frames;
                 mscharged::platform::FrameFinished(); // the freeze watch (#121)
                 if(frameTiming){ if(takeStadium)frameTiming->SetArena(takeStadium()); frameTiming->EndFrame(ReadFrameTimingCounters()); }
                 // Nothing else drains once no host observation is due: without

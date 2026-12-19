@@ -1,0 +1,29 @@
+From: mscharged-port
+Subject: Idle texture workers take no job from an empty queue
+Upstream-base: d664382f57002fbff143911c81b06b7e7a4b3ab4
+Classification: crash fix (texture packs). Apply after 0137.
+
+Since 0136 a draw that unpacks a prefetched image wakes the idle texture
+workers to help. The parts are handed out without the workers' lock, so the
+draw can take the last one between a worker's wait and its second look: that
+worker then took a job from its empty queue and crashed (issue #252). It
+waits again now.
+
+diff --git a/lib/gfx/texture_replacement.cpp b/lib/gfx/texture_replacement.cpp
+index bcff14e..7692f9d 100644
+--- a/lib/gfx/texture_replacement.cpp
++++ b/lib/gfx/texture_replacement.cpp
+@@ -1051,9 +1051,12 @@ void worker_main(std::stop_token token) {
+         job = {.tier = Tier::Full, .entry = std::move(s_prefetch.jobs.front()), .prefetch = true};
+         s_prefetch.jobs.pop_front();
+         ++s_prefetch.loading;
+-      } else {
++      } else if (!s_lowPriorityJobs.empty()) {
+         job = std::move(s_lowPriorityJobs.front());
+         s_lowPriorityJobs.pop_front();
++      } else {
++        // Woken to help unpack an image whose last part was taken since: the parts are counted without the lock.
++        continue;
+       }
+     }
+ 

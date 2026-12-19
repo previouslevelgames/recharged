@@ -31,9 +31,11 @@ public:
     using Clock = std::chrono::steady_clock;
 
     // font: a TrueType file (the launcher's Roboto); without it the overlay
-    // falls back to ImGui's built-in font. performance: the performance
-    // overlay's corner, or none for messages only.
-    HostOverlay(const std::filesystem::path& font, std::optional<OverlayCorner> performance);
+    // falls back to ImGui's built-in font. menuFont: the menus' (Arial Bold),
+    // `font` without it. performance: the performance overlay's corner, or
+    // none for messages only.
+    HostOverlay(const std::filesystem::path& font, const std::filesystem::path& menuFont,
+                std::optional<OverlayCorner> performance);
     ~HostOverlay();
     HostOverlay(const HostOverlay&) = delete;
     HostOverlay& operator=(const HostOverlay&) = delete;
@@ -52,8 +54,10 @@ public:
         std::optional<double> rollback_frames;
     };
     void SetNetwork(const Network& network);
-    // Shows `text` for a moment, replacing the message shown before.
-    void ShowMessage(std::string text, Clock::time_point now);
+    // Shows `text` for a moment (kMessageTime, or `time`), replacing the
+    // message shown before.
+    static constexpr Clock::duration kMessageTime = std::chrono::milliseconds(2500);
+    void ShowMessage(std::string text, Clock::time_point now, Clock::duration time = kMessageTime);
     // A lasting hint in the top-left corner (the menus' key while the game is
     // in its menus): its keys as keycaps, then `text`. Hidden while the menus
     // show; messages show below it. None hides it. With `until` it shows until
@@ -116,14 +120,20 @@ public:
     };
     void SetCatchUp(std::optional<CatchUp> catchUp);
     // A watched match's players and how far its set is: a bar at the bottom,
-    // each side's flag and name in the middle of its half, the games each
-    // side won between them and above them which game of how many it is.
-    // Hidden while the menus or the catch-up screen show. None hides it.
+    // each side's flag and name in the middle of its half (a team's two
+    // players one above the other), the games each side won between them
+    // and above them which game of how many it is. Hidden while the menus or
+    // the catch-up screen show. None hides it.
     struct Scorebug {
         struct Side {
             std::string name;
             std::string country; // two capital letters, or empty
             int wins = 0;
+            // A team's second player, under the first: an online partner,
+            // or a guest at the first's computer (no flag, a lighter grey).
+            std::string partner;
+            std::string partner_country;
+            bool partner_guest = false;
             bool operator==(const Side&) const = default;
         };
         Side home, away;
@@ -146,6 +156,10 @@ public:
             std::string captain; // the last game's captain, or empty
             int goals = 0;       // in the last game
             int wins = 0;        // games won in the set
+            // A team's second player, as the scorebug's.
+            std::string partner;
+            std::string partner_country;
+            bool partner_guest = false;
             bool operator==(const Side&) const = default;
         };
         Side home, away;
@@ -196,7 +210,7 @@ private:
 
     std::optional<OverlayCorner> performance_;
     std::optional<platform::SystemUsageMonitor> usage_;
-    std::vector<unsigned char> fontData_;
+    std::vector<unsigned char> fontData_, menuFontData_;
     std::optional<int> value_;
     Network network_;
     std::string message_;
@@ -219,6 +233,7 @@ private:
     HostMenus* menus_ = nullptr;
     bool shownMenus_ = false;
     Clock::time_point messageShown_{};
+    Clock::duration messageTime_ = kMessageTime;
     std::array<std::optional<int>, kMaxPerformanceMetrics> shownValues_{};
     std::size_t shownCount_ = 0;
     std::string shownMessage_;

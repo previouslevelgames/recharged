@@ -194,7 +194,6 @@
     "filter_all_files": "All files"
   },
   "devices": {
-    "unnamed_controller": "Controller",
     "unnamed_display": "Display",
     "primary_display": "primary"
   },
@@ -272,7 +271,6 @@
     "live": "Live",
     "replays": "Replays",
     "graphics": "Graphics",
-    "controls": "Controls",
     "extras": "Extras",
     "advanced": "Advanced",
     "about": "About",

@@ -19,7 +19,7 @@
 0020-sound-group-volumes.patch
 0021-tweak-no-hud.patch
 0022-recharged-title-logo.patch
-0023-tweak-feders-fair-ball-contests.patch
+0023-replays-with-defence-priority.patch
 0024-fix-hud-out-placeholders.patch
 0025-tweak-robot-goalies.patch
 0026-tweak-super-team.patch
@@ -79,7 +79,6 @@
 0080-tournament-game-goes-on.patch
 0081-competitive-set-home-drafts-first.patch
 0082-competitive-set-game-no-ranked-points.patch
-0083-competitive-set-fair-ball-contests.patch
 0084-competitive-set-away-drafts-first.patch
 0085-tweak-match-stats.patch
 0086-tweak-replay-turbo.patch
@@ -113,7 +112,6 @@
 0114-competitive-ranked-draft-tickets.patch
 0115-rollback-goal-emblem-read-before-the-match.patch
 0116-loading-screen-says-the-played-series.patch
-0117-competitive-set-draft-order-by-the-sent-draft.patch
 0118-competitive-ranked-draft-home-away.patch
 0119-competitive-ranked-row-flags.patch
 0120-fix-outline-over-the-letter-before.patch
@@ -125,6 +123,19 @@
 0126-fix-hit-switching-shake.patch
 0127-competitive-row-discord-pictures.patch
 0128-tweak-replay-turbo-no-cutscene-cues.patch
+0134-online-outlast-short-outages.patch
+0135-competitive-row-titles-as-on-the-site.patch
+0136-online-draft-player-cards.patch
+0137-online-match-needs-both-accepts.patch
+0138-network-match-stalls-less.patch
+0139-ranked-search-announces-once-a-second.patch
+0140-online-draft-stood-in-by-recharged.patch
 0118-switch-keep-fe-particles-in-perf-mode.patch
 0119-switch-optimized-crowd.patch
 0121-switch-crowd-capture-opt.patch
+0129-competitive-party-local-player-2.patch
+0130-rollback-sync-per-pair.patch
+0131-competitive-team-sets.patch
+0132-competitive-coop-sets.patch
+0133-competitive-party-player-numbers.patch
+0141-ranked-search-leaves-when-rules-change.patch

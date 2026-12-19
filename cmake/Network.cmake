@@ -10,6 +10,7 @@ set(MSCHARGED_NETWORK_SOURCES
     src/net/so.c
     ${_mscharged_so_host}
     src/net/so_state.c
+    src/net/so_gpcm.c
     src/net/ncd.c)
 
 function(mscharged_configure_network_target target scope)
@@ -46,6 +47,12 @@ if(BUILD_TESTING)
     target_link_libraries(so_backend_tests PRIVATE charged_network)
     add_test(NAME so_backend COMMAND so_backend_tests)
     set_tests_properties(so_backend PROPERTIES TIMEOUT 30)
+
+    add_executable(so_gpcm_tests tests/so_gpcm.cpp tests/so_test_peer.cpp)
+    target_compile_features(so_gpcm_tests PRIVATE cxx_std_20)
+    target_link_libraries(so_gpcm_tests PRIVATE charged_network)
+    add_test(NAME so_gpcm COMMAND so_gpcm_tests)
+    set_tests_properties(so_gpcm PROPERTIES TIMEOUT 60)
 
     add_executable(so_backend_threads_tests tests/so_backend_threads.cpp tests/so_test_peer.cpp)
     target_compile_features(so_backend_threads_tests PRIVATE cxx_std_20)

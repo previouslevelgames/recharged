@@ -1,4 +1,7 @@
 #include "platform/wpad_sdl.h"
+#if !defined(__SWITCH__)
+#include "platform/controller_updates.h"
+#endif
 #include "platform/desktop_nunchuk.h"
 #include "platform/interrupts.h"
 #include "platform/wiimote_hid.h"
@@ -80,6 +83,9 @@ struct Channel {
     bool still_known = false;
     bool disconnected_this_service = false;
     bool motor_running = false;
+#if !defined(__SWITCH__)
+    bool motor_waits = false; // switched while the search for controllers ran
+#endif
     bool rumble_failure_logged = false;
     // Original info.speaker: on once an ON sequence completed, off after OFF.
     bool speaker = false;
@@ -240,6 +246,9 @@ void ClearReports(Channel& channel) {
     channel.buttons = 0;
     channel.device = WPAD_DEV_CORE;
     channel.motor_running = false;
+#if !defined(__SWITCH__)
+    channel.motor_waits = false;
+#endif
     channel.physical_nunchuk = false;
     channel.nunchuk = {};
     channel.head = channel.count = 0;
@@ -276,6 +285,27 @@ std::int16_t NunchukAccel(float value) {
     const double counts = std::isfinite(value) ? double(value) * 200.0 / double(kGravity) : 0.0;
     return static_cast<std::int16_t>(std::lround(std::clamp(counts, -512.0, 511.0)));
 }
+// For the game's calls at any time: while the search for controllers runs
+// (controller_updates.h) SDL would answer only once it is over, and what was
+// connected still is, as far as the game knows.
+#if defined(__SWITCH__)
+#define PadConnected SDL_GamepadConnected
+#else
+bool PadConnected(SDL_Gamepad* pad) {
+    return mscharged::platform::ControllerSearchRuns() || SDL_GamepadConnected(pad);
+}
+// Motors the game switched while the search ran, switched now as if it asked
+// again.
+void SwitchWaitingMotors(Hardware& state) {
+    for (s32 index = 0; index < WPAD_MAX_CONTROLLERS; ++index) {
+        auto& channel = state.channels[index];
+        if (!std::exchange(channel.motor_waits, false) || !channel.pad) continue;
+        const u32 command = channel.motor_running ? WPAD_MOTOR_RUMBLE : WPAD_MOTOR_STOP;
+        channel.motor_running = !channel.motor_running;
+        WPADControlMotor(index, command);
+    }
+}
+#endif
 bool SDLCALL Watch(void*, SDL_Event* event) {
     auto& state = State();
     std::lock_guard lock(state.reports);
@@ -558,6 +588,15 @@ void SetNativeWpadMousePlayer(int channel, const NativeDpdObservation* observati
     state.mouse_a = channel >= 0 && a;
     state.mouse_b = channel >= 0 && b;
 }
+bool NativeWpadCameraSees(int channel) {
+    if (channel < 0 || channel >= WPAD_MAX_CONTROLLERS) return false;
+    auto& state = State();
+    std::lock_guard lock(state.reports);
+    const auto id = state.channels[std::size_t(channel)].id;
+    const auto* producer = id ? FindDpdProducer(id) : nullptr;
+    return producer && std::any_of(producer->observation.begin(), producer->observation.end(),
+                                   [](const auto& object) { return object.size != 0; });
+}
 void SetNativeWpadSharedPointer(const NativeDpdObservation* observation) {
     RequireOwner();
     if (observation)
@@ -833,7 +872,11 @@ void ServiceWpadSDL() {
         ~ServiceGuard() { active = false; }
     } guard(state.servicing);
     const auto generation = state.generation;
+#if defined(__SWITCH__)
     SDL_UpdateGamepads();
+#else
+    UpdateVirtualControllers();
+#endif
     for (s32 index = 0; index < WPAD_MAX_CONTROLLERS; ++index) {
         auto& channel = state.channels[index];
         channel.disconnected_this_service = false;
@@ -883,6 +926,9 @@ void ServiceWpadSDL() {
             if (!state.initialized || state.generation != generation) return;
         }
     }
+#if !defined(__SWITCH__)
+    SwitchWaitingMotors(state);
+#endif
     int count = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
     if (!ids) throw std::runtime_error(SDL_GetError());
@@ -1145,7 +1191,7 @@ WPADResult WPADControlSpeaker(WPADChannel index, u32 command, WPADCallback callb
     WPADResult result = WPAD_ERR_NO_CONTROLLER;
     using mscharged::platform::WiimoteSpeakerCommand;
     const bool known = command <= WPAD_SPEAKER_5;
-    if (channel.pad && SDL_GamepadConnected(channel.pad) && known &&
+    if (channel.pad && PadConnected(channel.pad) && known &&
             mscharged::platform::WiimoteHidHasSpeaker(channel.id)) {
         // Original WPAD: OFF for a speaker that is off succeeds at once; the
         // other commands queue their reports and call back once they went out.
@@ -1167,7 +1213,7 @@ WPADResult WPADControlSpeaker(WPADChannel index, u32 command, WPADCallback callb
             channel.speaker_requests.pop_back();
             result = WPAD_ERR_COMMUNICATION_ERROR;
         }
-    } else if (channel.pad && SDL_GamepadConnected(channel.pad)) {
+    } else if (channel.pad && PadConnected(channel.pad)) {
         // Original WPAD returns its current status for an unknown command and
         // immediately succeeds when OFF is requested for an already off
         // speaker. Neither branch submits a physical operation.
@@ -1191,12 +1237,12 @@ WPADResult WPADControlSpeaker(WPADChannel index, u32 command, WPADCallback callb
 }
 BOOL WPADCanSendStreamData(s32 index) {
     auto& channel = GetChannel(index);
-    return channel.pad && SDL_GamepadConnected(channel.pad) &&
+    return channel.pad && PadConnected(channel.pad) &&
         mscharged::platform::WiimoteHidCanStreamSpeaker(channel.id) ? TRUE : FALSE;
 }
 s32 WPADSendStreamData(s32 index, void* data, u16 length) {
     auto& channel = GetChannel(index);
-    if (!channel.pad || !SDL_GamepadConnected(channel.pad)) return WPAD_ERR_NO_CONTROLLER;
+    if (!channel.pad || !PadConnected(channel.pad)) return WPAD_ERR_NO_CONTROLLER;
     // Busy (the previous frame still goes out) like original IsBusyStream.
     return mscharged::platform::WiimoteHidStreamSpeaker(channel.id, data, length)
         ? WPAD_ERR_OK : WPAD_ERR_COMMUNICATION_ERROR;
@@ -1207,7 +1253,7 @@ s32 WPADGetInfoAsync(s32 index, WPADInfo*, WPADCallback callback) {
     // particular, a desktop keyboard has no battery, LED, protocol or firmware
     // report; SDL's coarse power percentage cannot reconstruct the original
     // HID battery thresholds. Leave the caller's info untouched on failure.
-    const WPADResult result = channel.pad && SDL_GamepadConnected(channel.pad)
+    const WPADResult result = channel.pad && PadConnected(channel.pad)
         ? WPAD_ERR_COMMUNICATION_ERROR : WPAD_ERR_NO_CONTROLLER;
     // Original WPADGetInfoAsync invokes failed-request callbacks immediately
     // after restoring the caller's interrupt state. No hardware operation or
@@ -1323,6 +1369,12 @@ void WPADControlMotor(s32 index, u32 command) {
     if (!State().motor_enabled && (command != WPAD_MOTOR_STOP || !channel.motor_running)) return;
     if ((command == WPAD_MOTOR_STOP) == !channel.motor_running) return;
     channel.motor_running = command == WPAD_MOTOR_RUMBLE;
+#if !defined(__SWITCH__)
+    // SDL would answer only once its search for controllers is over: the next
+    // service switches the motor (SwitchWaitingMotors).
+    channel.motor_waits = mscharged::platform::ControllerSearchRuns();
+    if (channel.motor_waits) return;
+#endif
     if (!SDL_GamepadConnected(channel.pad) ||
             !SDL_GetBooleanProperty(SDL_GetGamepadProperties(channel.pad), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false))
         return;

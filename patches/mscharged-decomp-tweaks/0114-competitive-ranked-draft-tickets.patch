@@ -46,11 +46,11 @@ index d874a46..2b7df26 100644
  }; // size: 0x80
  
 diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
-index 122a13f..5035fb7 100644
+index cee003c..08c31fb 100644
 --- a/include/mscharged_competitive.h
 +++ b/include/mscharged_competitive.h
-@@ -180,6 +180,15 @@ int mscharged_competitive_draft_score(void);
- bool mscharged_competitive_draft_away_first(void);
+@@ -170,6 +170,15 @@ int mscharged_competitive_draft_score(void);
+ int mscharged_competitive_ranked_search(void);
  #endif
  
 +#if defined(MSCHARGED_TWEAKS)
@@ -63,10 +63,10 @@ index 122a13f..5035fb7 100644
 +#endif
 +
  #if defined(MSCHARGED_TWEAKS)
- // A RANKED match outside a set by official rules without Defence priority
- // (the home side wins the ball contests): the higher ELO drafts first and
+ // A RANKED match: the home side wins ball contests, so the higher ELO drafts
+ // first and plays away, as the player with a set's first pick does, and the
 diff --git a/src/Game/NetworkDraft.cpp b/src/Game/NetworkDraft.cpp
-index 9aff1c7..7ad096c 100644
+index 4a253e7..c1ded6b 100644
 --- a/src/Game/NetworkDraft.cpp
 +++ b/src/Game/NetworkDraft.cpp
 @@ -26,6 +26,11 @@

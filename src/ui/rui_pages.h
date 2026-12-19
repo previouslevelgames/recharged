@@ -2,6 +2,7 @@
 
 #include "overlay/game_overlay.h"
 #include "overlay/overlay_prompt.h"
+#include "ui/draft_card.h"
 #include "ui/rui_kit.h"
 
 #include <functional>
@@ -23,7 +24,7 @@ namespace mscharged::ui
 {
 enum class PageId
 {
-    Menu,        // the Recharged menu: ONLINE, OPTIONS, QUIT RECHARGED
+    Menu,        // the Recharged menu: ONLINE, OPTIONS, QUIT RECHARGED; in a match SETTINGS, QUIT RECHARGED
     Options,     // the hub: GAMEPLAY, SETTINGS (and the game's CREDITS in the menus)
     Gameplay,    // Recharged's gameplay options, by category
     Settings,    // the display (the game's match camera first), the sound, the controllers, the rest
@@ -50,11 +51,14 @@ enum class PageId
     Bluetooth,   // Wii Remotes over Bluetooth (Windows): Sync, search, forget
     Keys,        // the keyboard & mouse keys, by action, each to its own page
     Key,         // an action's keys (key: its kKeyActions index): each waits for a new one
+    Hotkeys,     // the hotkeys of the game window: each waits for its new keys
     Gamepad,     // a gamepad's profile (key: the gamepad, "0"-"3"): sticks, dead zones, gyro
     PadProfile,  // its own profile (key: the gamepad): rename, delete
     PadButtons,  // a gamepad's buttons (key: the gamepad), by Wii action, each to its own page
     PadAction,   // an action's gamepad inputs (key: gamepad * kPadActionGroup + action): each waits for a press
     Titles,      // the player's title on mariostrikers.gg: those they can pick
+    Party,       // one of the player's party (key: "me", "guest" or a player's row): from the party bar
+    Draft,       // DOMINATION DRAFT: a RANKED search and its draft, in place of the game's screen
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual
@@ -69,6 +73,10 @@ enum SettingsCategory
 
 // The search setup's key (PageId::Setup).
 inline constexpr const char* kSearchKey = overlay::kOnlinePanelSearchKey;
+inline constexpr const char* kCoopKey = overlay::kOnlinePanelCoopKey;
+// FRIENDS from the ONLINE hub (PageId::Friends): every friend to their page,
+// with the party invites first; PRIVATE MATCH's key is empty.
+inline constexpr const char* kFriendsKey = "friends";
 
 // The tournament over the trophy room: its name and event, and the
 // player's next set in it.
@@ -114,11 +122,27 @@ struct TournamentListModel
     std::vector<TournamentEntry> others, past;
 };
 
+// DOMINATION DRAFT (PageId::Draft): it stands in for the game's online draft
+// screen of a RANKED search and its draft, which runs undrawn (tweak patch
+// 0140); its countdown stays the game's, in the corner.
+struct DraftModel
+{
+    std::string title; // the screen's, as the game says it (DOMINATION DRAFT)
+    // The players' cards as the screen has its rows: in a search the
+    // player's own alone, in the draft each player's.
+    std::vector<DraftCardPaint> cards;
+    // In a search: the rows still to come (the match's other players), and
+    // how many of them are connecting already.
+    int waiting = 0, connecting = 0;
+    // The running Ranked Rush the match counts for (none: none), as PLAY
+    // ONLINE shows it.
+    std::optional<overlay::RankedModel::Rush> rush;
+};
+
 // The game's own options, as its save holds them.
 struct GameValues
 {
-    bool known = false;                         // read from the game (else not shown)
-    int music = 10, effects = 10, voices = 10;  // its volume bars, 0-10
+    bool known = false; // read from the game (else not shown)
     bool auto_zoom = true;
     int zoom = 0; // the camera's zoom level, 0-4
 };
@@ -129,6 +153,9 @@ struct PageModel
     overlay::GameOverlayModel overlay;
     GameValues game;
     bool front_end = false;  // the game's menus, not a match
+    // A match is played (not the title screen's demo): the Recharged menu
+    // has only what a match can use.
+    bool in_match = false;
     bool credits = false;    // the game's Credits can be reached (its Options or its main menu shown)
     // Where TOURNAMENT (and a tournament set's TROPHY ROOM) goes from where
     // the game is now, the same whichever way the ONLINE hub opened (the
@@ -160,6 +187,8 @@ struct PageModel
     const std::function<ImTextureID(const std::string&)>* image = nullptr;
     // The question the prompt page asks (the host's, for this frame).
     const overlay::OverlayPrompt* prompt = nullptr;
+    // DOMINATION DRAFT, while it stands in for the game's draft screen.
+    DraftModel draft;
 };
 
 // What the pages keep between frames besides their lists: the challenge
@@ -183,6 +212,9 @@ struct PageState
         int drawn = -1;
         bool confirm = false;
     } pad_profile;
+    // The Ranked Rush whose standings the LEADERBOARD shows (its id; 0:
+    // RANKED's own board), as it was drawn last.
+    std::int64_t leaderboard_rush = 0;
 };
 
 // What the player did on a page this frame.
@@ -190,7 +222,6 @@ struct PageActions
 {
     std::optional<overlay::GameSettingChange> setting;
     std::optional<overlay::GameOptionChange> option;
-    std::optional<int> music, effects, voices; // the game's bars, 0-10
     std::optional<bool> auto_zoom;
     std::optional<int> zoom;
     std::optional<PageId> open; // a page over this one

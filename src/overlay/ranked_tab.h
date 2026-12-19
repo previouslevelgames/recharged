@@ -2,8 +2,10 @@
 
 #include "platform/profile_service.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 // The menus' RANKED and LEADERBOARD pages (src/ui/rui_pages.cpp): the game's
 // online RANKED, as its online menu has it, from anywhere in its menus. Play RANKED sends the game
@@ -27,6 +29,34 @@ struct RankedModel
     // none on this server (before 1.2.1).
     bool signed_out = false, loading = false, missing = false;
     std::optional<platform::Leaderboard> boards;
+    // The seconds until mariostrikers.gg's season (the boards' ladder) ends;
+    // none between two seasons.
+    std::optional<std::int64_t> season_left;
+    // The Ranked Rush to show: one to come or running (none otherwise), the
+    // seconds to its start or its end, and the player's row of its standings
+    // (none before their first result in it).
+    struct Rush
+    {
+        std::string name;
+        bool running = false;
+        std::int64_t left = 0;
+        std::optional<platform::RushRow> me;
+        int players = 0;
+    };
+    std::optional<Rush> rush;
+    // The Rushes the LEADERBOARD lists beside RANKED's own (each from its
+    // start to a day past its end, or past when its standings were
+    // published): the seconds to the end of one running.
+    struct BoardRush
+    {
+        std::int64_t id = 0;
+        std::string name, stage; // running, settling or finished
+        std::int64_t left = 0;
+        bool published = true; // its standings (platform::RankedRush)
+    };
+    std::vector<BoardRush> board_rushes;
+    // The standings of the one it shows (none until they came).
+    std::optional<platform::RankedRush> rush_standings;
 };
 
 struct RankedActions

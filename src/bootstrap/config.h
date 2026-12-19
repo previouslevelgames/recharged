@@ -118,8 +118,10 @@ struct Settings
     bool mute = false;
     // controls.player1-4: keyboard, remote1-remote4 (Wii Remote in that
     // DolphinBar slot), remote-<Bluetooth address> (a Wii Remote paired over
-    // Bluetooth, e.g. remote-9ce635c69076), gamepad1-gamepad4 or off.
-    // Players fill in order; each device plays once.
+    // Bluetooth, e.g. remote-9ce635c69076), gamepad1-gamepad4, gamecube1-
+    // gamecube4 (the controller in that port of a GameCube adapter in Wii U
+    // mode, gamepad_slots.h) or off. Players fill in order; each device plays
+    // once.
 #if defined(__SWITCH__)
     // The Switch has no keyboard: its controllers play, in the console's player order.
     std::array<std::string, 4> players{"gamepad1", "gamepad2", "gamepad3", "gamepad4"};
@@ -195,11 +197,18 @@ struct Settings
         bool operator!=(const PadProfile& other) const { return !(*this == other); }
     };
     std::vector<PadProfile> pad_profiles;
-    // controls.gamepad1_profile-gamepad4_profile: the profile each gamepad
+    // controls.gamepad1_profile-gamepad4_profile and gamecube1_profile-
+    // gamecube4_profile (by slot, gamepad_slots.h): the profile each gamepad
     // plays with; "Default" or a missing profile is the built-in one, which
     // follows the layout of the connected controller's family (Xbox,
     // PlayStation, Nintendo, GameCube).
-    std::array<std::string, kGamepadSlots> pad_profile_names{"Default", "Default", "Default", "Default"};
+    std::array<std::string, kGamepadSlots> pad_profile_names = DefaultPadProfileNames();
+    static std::array<std::string, kGamepadSlots> DefaultPadProfileNames()
+    {
+        std::array<std::string, kGamepadSlots> names;
+        names.fill(kDefaultGamepadProfile);
+        return names;
+    }
     // A layout's inputs for Xbox controllers.
     static PadInputs DefaultPadInputs(GamepadLayout layout = GamepadLayout::Default)
     {
@@ -212,7 +221,7 @@ struct Settings
     // Default, -2 and down the other built-in profiles (BuiltinPadProfiles,
     // -2 being the first).
     const PadProfile& PadProfileAt(int index) const;
-    // The profile gamepad `slot` (0-3) plays with: its named profile, else
+    // The profile gamepad `slot` (0-7) plays with: its named profile, else
     // the built-in profile of that name, else Default (-1).
     int PadProfileIndex(std::size_t slot) const;
     const PadProfile& PadProfileOf(std::size_t slot) const;
@@ -225,17 +234,20 @@ struct Settings
     // Wii Remote's motor is either on or off.
     bool rumble = true;
     int rumble_strength = 100;
+    // controls.pointer_speed (percent): how fast a gamepad's stick moves the
+    // pointer, with every profile (issue #244).
+    int pointer_speed = kDefaultPointerSpeed;
     // controls.ir_sensitivity: the Wii's sensor bar sensitivity (1-5), the
     // camera settings a Wii Remote gets.
     int ir_sensitivity = 3;
     // controls.speaker_volume: Wii Remote speaker volume (0-100 %, 70 = the
     // Wii's default); 0 sends no sound to the Remotes.
     int speaker_volume = 70;
-    // The mouse also points for player 1 on a Wii Remote or gamepad playing alone.
+    // The mouse also points for player 1 on a Wii Remote or gamepad.
     bool mouse_pointer = true;
-    // controls.bluetooth_search (continuous scanning): on Windows the
-    // launcher's Controls page, and a game while a player's Remote is missing,
-    // connect Wii Remotes over Bluetooth when 1+2 or SYNC is pressed.
+    // controls.bluetooth_search (continuous scanning): on Windows a game
+    // while a player's Remote is missing connects Wii Remotes over Bluetooth
+    // when 1+2 or SYNC is pressed.
     bool bluetooth_search = true;
     std::string sensor_bar = "bottom"; // controls.sensor_bar: bottom | top (sensor bar / DolphinBar position)
     // Host presentation and diagnostics (never game behaviour).
@@ -256,7 +268,7 @@ struct Settings
     std::string interface_language = "auto";
     // launcher.reopen_after_game: open the launcher again when a game started
     // from it closes normally.
-    bool reopen_after_game = false;
+    bool reopen_after_game = true;
     // launcher.show_welcome: the welcome guide (assets/launcher/welcome.md)
     // opens at the next start; closing it switches this off.
     bool show_welcome = true;

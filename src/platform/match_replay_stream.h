@@ -135,6 +135,19 @@ struct MatchStats
     StatEvent events[kMaxStatEvents] = {};
 };
 
+// What the games before a set's later one may leave in the match they share,
+// and the game never takes away (Setup::left).
+// A Chain Chomp's obstacle: the game makes it where a Chomp lands and takes it
+// away as the Chomp leaves the field, but not when a goal or the game's end
+// cuts it short (ChainChomp::Hide). It stays at the centre spot, and the
+// computer's players walk around it.
+constexpr int kLeftChomp = 1;
+// The predicted ball had reached the goal line (FakeBallWorld), which only the
+// European releases keep after the prediction it was true for: the goalies'
+// next look at their own planes then predicts the ball anew.
+constexpr int kLeftGoalLine = 2;
+constexpr int kLeftAll = kLeftChomp | kLeftGoalLine;
+
 // What the match starts from: the game's own recorded configuration
 // (RecordedGameConfig) and what the port adds so that the match is the same
 // again: the whole gameplay settings and cheats, the mode, the tweaks and
@@ -226,7 +239,25 @@ struct Setup
     // series): a replay starts its series there, so the game's own screens
     // say the same. -1 not known (replays before them).
     std::int8_t series_won[2] = {-1, -1};
+    // What the match had left from its set's games before it (kLeft's bits):
+    // a set's games share one loaded match, a replay loads its own. -1 not
+    // known (replays before it).
+    std::int16_t left = -1;
+    // A set with a party numbered its players by party (tweak patch 0133):
+    // 1 then, and the machines whose first player leads their party (a bit
+    // each). Every machine of the match writes the same bytes: the numbers
+    // themselves follow from the players' sides (PartyPlayerNumber). Replays
+    // before them (0) keep the game's own numbers.
+    std::uint8_t party_numbers = 0;
+    std::uint8_t party_leaders = 0;
 };
+
+// A player's number in a replay of a set numbered by party, 0 to 3 for P1 to
+// P4, by their machine and their channel there: the recording machine's
+// side P1 and P2, the other side P3 and P4, each party's leader first (a
+// machine with two players: its first, then its second). -1 for none: the
+// game's own number.
+int PartyPlayerNumber(const Setup& setup, int machine, int channel);
 
 // One machine's packet of a step, as the recorder reads it back.
 struct PacketHeader
@@ -266,8 +297,11 @@ public:
     // live stream sends while the match is played.
     // `live`: no steps counted (a live stream's start comes after its first
     // step; its count and score come only with the replay's file), no skips
-    // (they go beside the stream, as they happen) and no stats (both players
-    // send the same bytes).
+    // (they go beside the stream, as they happen) and no stats. Both players
+    // send the stream and the WFC server puts their bytes together by offset,
+    // whatever versions they run: a live start has the same size in every
+    // version, for good. What a later one adds goes into bits the older ones
+    // do not look at.
     void StartBytes(Bytes& out, bool live = false) const;
     const Bytes& StepBytes() const { return steps_; }
     // The stream (setup, then the steps); the writer is empty again.

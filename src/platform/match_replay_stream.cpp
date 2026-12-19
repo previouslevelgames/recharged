@@ -16,6 +16,19 @@ constexpr std::uint8_t kEvents = 0x08;     // u8 count; each: u8 size, its bytes
 constexpr std::uint8_t kData = 0x10;       // u16 size; its bytes
 constexpr std::uint8_t kRecords = 0x20;    // per player: 3-byte mask of the 17 bytes changed, those bytes
 constexpr std::uint8_t kKnownFlags = 0x3F;
+constexpr std::uint8_t kLeftUnknown = 0xFF;
+// The setup's `online` byte, which every version reads as "not 0". A live
+// stream's start has Setup::left in its upper bits instead of in a byte at the
+// setup's end: its size never changes (StreamWriter::StartBytes).
+constexpr std::uint8_t kOnline = 0x01;
+constexpr std::uint8_t kOnlineLeftKnown = 0x02;
+constexpr int kOnlineLeftShift = 2;
+// Then Setup::party_leaders, which a set numbered by party always has (0: not
+// numbered by party).
+constexpr int kOnlineLeadersShift = 4;
+constexpr std::uint8_t kAllLeaders = 0x0F;
+static_assert(kLeftAll << kOnlineLeftShift < 1 << kOnlineLeadersShift && kAllLeaders << kOnlineLeadersShift <= 0xFF,
+              "Setup::left and Setup::party_leaders fit into the `online` byte");
 constexpr int kRecordBytes = kRecordSize + 1; // the record and its connection state
 
 void Put8(Bytes& out, std::uint8_t value) { out.push_back(value); }
@@ -90,7 +103,8 @@ void PutStats(Bytes& out, const MatchStats& s)
     }
 }
 
-void PutSetup(Bytes& out, const Setup& s)
+// `live`: a live stream's start, whose size stays as 1.2.8's.
+void PutSetup(Bytes& out, const Setup& s, bool live)
 {
     const auto i32 = [&](std::int32_t value) { Put32(out, std::uint32_t(value)); };
     i32(s.stadium);
@@ -126,7 +140,12 @@ void PutSetup(Bytes& out, const Setup& s)
     Put32(out, s.steps);
     for (const auto value : s.score) i32(value);
     // Network matches (later replays): read only when the setup has them.
-    Put8(out, s.online);
+    std::uint8_t online = s.online ? kOnline : 0;
+    if (live && online && s.left >= 0)
+        online |= std::uint8_t(kOnlineLeftKnown | (s.left & kLeftAll) << kOnlineLeftShift);
+    if (live && online && s.party_numbers)
+        online |= std::uint8_t((s.party_leaders & kAllLeaders) << kOnlineLeadersShift);
+    Put8(out, online);
     Put32(out, s.set_tweaks);
     Put32(out, s.sim_profile);
     Put32(out, std::uint32_t(std::uint64_t(s.series)));
@@ -151,6 +170,13 @@ void PutSetup(Bytes& out, const Setup& s)
     // The series' games won when the match began (-1 not known).
     Put8(out, std::uint8_t(s.series_won[0]));
     Put8(out, std::uint8_t(s.series_won[1]));
+    // A file's only, like all that will come after it (a live start has them in
+    // its `online` byte): what the set's games before it left in the match (0xFF
+    // not known), then the players' numbers by party (0: the game's own).
+    if (live) return;
+    Put8(out, s.left < 0 ? kLeftUnknown : std::uint8_t(s.left));
+    Put8(out, s.party_numbers);
+    Put8(out, s.party_leaders);
 }
 
 // Reads from a bounded buffer; a read past its end fails and stays failed.
@@ -293,7 +319,11 @@ void GetSetup(Cursor& in, Setup& s)
     for (auto& value : s.score) value = i32();
     // A replay from before network matches stops here: an offline match.
     if (in.failed || in.at == in.size) return;
-    s.online = in.Get8();
+    const std::uint8_t online = in.Get8();
+    s.online = online ? 1 : 0;
+    if (online & kOnlineLeftKnown) s.left = std::int16_t((online >> kOnlineLeftShift) & kLeftAll);
+    s.party_leaders = std::uint8_t(online >> kOnlineLeadersShift);
+    s.party_numbers = s.party_leaders ? 1 : 0;
     s.set_tweaks = in.Get32();
     s.sim_profile = in.Get32();
     const std::uint64_t low = in.Get32();
@@ -330,6 +360,16 @@ void GetSetup(Cursor& in, Setup& s)
         won = std::int8_t(in.Get8());
         if (won < -1 || won > 9) won = -1;
     }
+    // A replay from before what the set's games left stops here: not known,
+    // but for a live stream's start, which said it above.
+    if (in.failed || in.at == in.size) return;
+    const std::uint8_t left = in.Get8();
+    s.left = left == kLeftUnknown ? std::int16_t(-1) : std::int16_t(left & kLeftAll);
+    // A replay from before the numbers by party stops here: the game's own.
+    if (in.failed || in.size - in.at < 2) return;
+    s.party_numbers = in.Get8();
+    s.party_leaders = in.Get8();
+    if (s.party_numbers != 1 || s.party_leaders > kAllLeaders) s.party_numbers = s.party_leaders = 0;
 }
 
 bool ValidCounts(const Setup& s)
@@ -548,7 +588,7 @@ void StreamWriter::StartBytes(Bytes& out, bool live) const
         start.skip_count = 0;
         start.stats.kept = 0;
     }
-    PutSetup(setup, start);
+    PutSetup(setup, start, live);
     Put32(out, kStreamVersion);
     Put32(out, std::uint32_t(setup.size()));
     out.insert(out.end(), setup.begin(), setup.end());
@@ -558,7 +598,7 @@ Bytes StreamWriter::Finish()
 {
     Flush();
     Bytes setup;
-    PutSetup(setup, setup_);
+    PutSetup(setup, setup_, false);
     Bytes out;
     out.reserve(8 + setup.size() + steps_.size());
     Put32(out, kStreamVersion);
@@ -573,6 +613,21 @@ bool ReadSetup(const std::uint8_t* data, std::size_t size, Setup& setup, std::st
 {
     Cursor in{data, data ? size : 0};
     return ParseStart(in, setup, error);
+}
+
+int PartyPlayerNumber(const Setup& setup, int machine, int channel)
+{
+    if (setup.party_numbers != 1 || machine < 0 || machine >= setup.machine_count || machine >= kMaxMachines
+        || channel < 0 || channel >= setup.player_counts[machine] || setup.player_counts[machine] > 2)
+        return -1;
+    // A party's players are on one side; the sides by network player
+    // (machine * 4 + player), the recording machine's own first.
+    const int own = setup.playing_sides[setup.local_machine * kMaxPlayers];
+    const int side = setup.playing_sides[machine * kMaxPlayers];
+    if ((own != 0 && own != 1) || (side != 0 && side != 1)) return -1;
+    const int first = side == own ? 0 : 2;
+    if (setup.player_counts[machine] == 2) return first + channel;
+    return (setup.party_leaders >> machine & 1) ? first : first + 1;
 }
 
 bool StreamReader::Open(const std::uint8_t* data, std::size_t size, std::string& error)

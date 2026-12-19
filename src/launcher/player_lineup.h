@@ -22,13 +22,14 @@ struct PlayerLineup
     bool keyboard_stands_in = false;          // keyboard & mouse play as player 1 until its controller connects
 };
 
-// players: controls.player1-4. remote_connected(id): whether that Wii Remote
-// answers (true while nobody has checked yet). gamepads: standard gamepads
-// connected, which the game numbers gamepad1-4 in that order.
-template <typename RemoteConnected>
-PlayerLineup PredictLineup(const std::array<std::string, 4>& players, RemoteConnected remote_connected, int gamepads)
+// players: controls.player1-4. connected(id): whether that Wii Remote
+// answers (true while nobody has checked yet), or that GameCube adapter port
+// has a controller. gamepads: the other gamepads connected, which the game
+// numbers gamepad1-4 in that order.
+template <typename Connected>
+PlayerLineup PredictLineup(const std::array<std::string, 4>& players, Connected connected, int gamepads)
 {
-    const auto plan = platform::PlanStartPlayers(players, remote_connected, gamepads);
+    const auto plan = platform::PlanStartPlayers(players, connected, gamepads);
     PlayerLineup lineup;
     lineup.missing = plan.waiting;
     lineup.player = plan.channel;
@@ -39,7 +40,11 @@ PlayerLineup PredictLineup(const std::array<std::string, 4>& players, RemoteConn
 inline std::string ShortDeviceName(const std::string& device)
 {
     if (device == "keyboard") return "keyboard & mouse";
-    if (device.compare(0, 7, "gamepad") == 0) return "gamepad " + device.substr(7);
+    if (const int slot = GamepadSlotOf(device); slot >= 0)
+    {
+        const std::string number = std::to_string(GamepadSlotNumber(std::size_t(slot)));
+        return IsGameCubeSlot(std::size_t(slot)) ? "GameCube controller (port " + number + ")" : "gamepad " + number;
+    }
     return "Wii Remote";
 }
 

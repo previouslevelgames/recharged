@@ -1,4 +1,7 @@
 #include "platform/wiimote_hid.h"
+#if !defined(__SWITCH__)
+#include "platform/controller_updates.h"
+#endif
 #include "platform/desktop_dpd.h"
 #include "platform/desktop_nunchuk.h"
 #include "platform/wiimote_bluetooth.h"
@@ -23,6 +26,21 @@
 #include <string>
 #include <thread>
 #include <vector>
+#if !defined(__SWITCH__)
+#include <utility>
+#endif
+
+// Listing the system's HID devices, opening a remote and closing a lost one can
+// each take 20 to 200 ms on Windows. In a match that froze the game for a moment
+// whenever a remote connected or dropped out, so a thread of the driver does
+// them (Search). Not on macOS, whose HID API belongs to one thread, and not on
+// the Nintendo Switch, which has no Wii Remotes: both keep the plain scan.
+#if !defined(__SWITCH__) && !defined(__APPLE__)
+#define MSCHARGED_WIIMOTE_SEARCH_THREAD 1
+#include <functional>
+#include <optional>
+#include <set>
+#endif
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -131,6 +149,7 @@ struct Remote {
     bool plus = false;    // Wii Remote Plus
     int slot = -1;
     SDL_hid_device* hid = nullptr;
+    bool open_failed = false; // the last try to open it failed (no permission, another program has it)
     bool present = false, probing = false, ready = false;
     Clock::time_point next_probe{}, probe_deadline{}, last_report{};
     std::deque<Command> queue;
@@ -171,6 +190,10 @@ struct Remote {
     bool waiting_player = false;
     Clock::time_point next_mode_restore{}, last_data{}, next_data_restore{};
     bool sensors = false;
+#if !defined(__SWITCH__)
+    unsigned buttons = 0; // last published, bit n the n-th in WPAD order
+    bool change_waits = false;
+#endif
     SDL_JoystickID virtual_id = 0;
     SDL_Joystick* joystick = nullptr;
     mscharged::platform::NativeDpdSource dpd{};
@@ -182,6 +205,119 @@ std::string Time() { return mscharged::platform::WiimoteLogTime(); }
 std::string Battery(const Remote& remote) {
     return mscharged::platform::WiimoteBatteryText(remote.battery, remote.battery_low);
 }
+
+#if defined(MSCHARGED_WIIMOTE_SEARCH_THREAD)
+// A Wii Remote the system lists; `hid` when the search opened it just now.
+struct Listed {
+    std::string path, id;
+    bool adapter = false, plus = false;
+    SDL_hid_device* hid = nullptr;
+    std::string error; // why it could not be opened
+};
+struct Found {
+    bool whole = false; // every remote the system lists, not only some opened again
+    std::vector<Listed> remotes;
+    bool other_mode = false; // a DolphinBar in a mode without remotes
+    std::chrono::milliseconds took{};
+};
+
+void OpenListed(Listed& listed) {
+    listed.hid = SDL_hid_open_path(listed.path.c_str());
+    if (listed.hid) SDL_hid_set_nonblocking(listed.hid, 1);
+    else listed.error = SDL_GetError();
+}
+// Lists the remotes and opens those that are not among `open`. One product at a
+// time: SDL's own search may list the devices at the same time, and a
+// GameCube adapter, which is Nintendo's too, must not be read by both at once.
+Found ListRemotes(const std::set<std::string>& open) {
+    const auto start = Clock::now();
+    Found found;
+    found.whole = true;
+    int adapter_index = 0;
+    for (const auto product : {kRemote, kRemotePlus}) {
+        SDL_hid_device_info* devices = SDL_hid_enumerate(kNintendo, product);
+        for (auto* info = devices; info; info = info->next) {
+            if (!mscharged::platform::IsWiimoteHid(info) || !info->path) continue;
+            Listed listed{info->path, {}, mscharged::platform::IsDolphinBarHid(info), product == kRemotePlus};
+            listed.id = mscharged::platform::WiimoteHidId(info, adapter_index);
+            if (!open.count(listed.path)) OpenListed(listed);
+            found.remotes.push_back(std::move(listed));
+        }
+        SDL_hid_free_enumeration(devices);
+    }
+    found.other_mode = !adapter_index && mscharged::platform::DolphinBarInOtherMode();
+    found.took = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start);
+    return found;
+}
+Found OpenAgain(const std::vector<std::string>& paths) {
+    Found found;
+    for (const auto& path : paths) {
+        Listed listed{path};
+        OpenListed(listed);
+        found.remotes.push_back(std::move(listed));
+    }
+    return found;
+}
+
+// The thread for the slow part. Its jobs run one after the other, so a lost
+// remote is closed before the next search opens it again.
+class Search {
+public:
+    Search() : thread_([this] { Run(); SDL_CleanupTLS(); }) {}
+    // Finishes what it was given.
+    ~Search() {
+        {
+            std::lock_guard lock(mutex_);
+            stop_ = true;
+        }
+        wake_.notify_one();
+        thread_.join();
+        if (found_)
+            for (auto& listed : found_->remotes)
+                if (listed.hid) SDL_hid_close(listed.hid);
+    }
+    void Do(std::function<void()> job) {
+        {
+            std::lock_guard lock(mutex_);
+            jobs_.push_back(std::move(job));
+        }
+        wake_.notify_one();
+    }
+    // Take() has its result once it is done; one at a time.
+    void Find(std::function<Found()> job) {
+        Do([this, job = std::move(job)] {
+            auto found = job();
+            std::lock_guard lock(mutex_);
+            found_ = std::move(found);
+        });
+    }
+    std::optional<Found> Take() {
+        std::lock_guard lock(mutex_);
+        return std::exchange(found_, std::nullopt);
+    }
+
+private:
+    void Run() {
+        std::unique_lock lock(mutex_);
+        for (;;) {
+            wake_.wait(lock, [&] { return stop_ || !jobs_.empty(); });
+            if (jobs_.empty()) return;
+            auto job = std::move(jobs_.front());
+            jobs_.pop_front();
+            lock.unlock();
+            job();
+            job = nullptr; // what it held goes here, not under the lock
+            lock.lock();
+        }
+    }
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    std::deque<std::function<void()>> jobs_;
+    std::optional<Found> found_;
+    bool stop_ = false;
+    std::thread thread_; // last: it uses the others
+};
+#endif
 
 struct Driver {
     bool initialized = false;
@@ -195,6 +331,11 @@ struct Driver {
     // Windows: scans over Bluetooth while a player's remote is missing or
     // the game's BLUETOOTH page is open; its Sync, Refresh and Reset too.
     std::unique_ptr<mscharged::platform::WiimoteBluetoothSearch> bluetooth;
+#if defined(MSCHARGED_WIIMOTE_SEARCH_THREAD)
+    std::unique_ptr<Search> search; // made when it is first needed
+    bool searching = false;         // its result is still to come
+    bool search_again = false;      // a device changed since it began
+#endif
     bool bluetooth_active = false;
     bool bluetooth_page = false;
     Clock::time_point next_bluetooth_check{};
@@ -213,8 +354,14 @@ bool Write(const Remote& remote, SDL_hid_device* hid, std::uint8_t* report, std:
     return mscharged::platform::WriteWiimoteReport(hid, report, size);
 }
 
+#if defined(MSCHARGED_WIIMOTE_SEARCH_THREAD)
+// The remote outlives its writer, but may have let go of it (CloseHid).
+void RunWriter(Remote* remote, Writer* own, SDL_hid_device* hid) {
+    auto& writer = *own;
+#else
 void RunWriter(Remote* remote, SDL_hid_device* hid) {
     auto& writer = *remote->writer;
+#endif
     std::unique_lock lock(writer.mutex);
     const auto busy = [&] {
         return writer.stop || !writer.reports.empty() || !writer.frames.empty() || writer.rumble_due;
@@ -291,7 +438,14 @@ void RunWriter(Remote* remote, SDL_hid_device* hid) {
 void StartWriter(Remote& remote) {
     if (remote.writer || !remote.hid) return;
     remote.writer = std::make_unique<Writer>();
+#if defined(MSCHARGED_WIIMOTE_SEARCH_THREAD)
+    remote.writer->thread = std::thread([remote = &remote, own = remote.writer.get(), hid = remote.hid] {
+        RunWriter(remote, own, hid);
+        SDL_CleanupTLS(); // its SDL error text
+    });
+#else
     remote.writer->thread = std::thread(RunWriter, &remote, remote.hid);
+#endif
 }
 // Before the HID device closes: waits for the write in progress. With `drain`
 // the reports still waiting go out first (rumble off at shutdown), frames not.
@@ -306,6 +460,30 @@ void StopWriter(Remote& remote, bool drain) {
     remote.writer->thread.join();
     remote.writer.reset();
 }
+#if defined(MSCHARGED_WIIMOTE_SEARCH_THREAD)
+Search& SearchThread() {
+    auto& search = State().search;
+    if (!search) search = std::make_unique<Search>();
+    return *search;
+}
+// A lost remote: its last write can take its time to fail, so the search
+// thread waits for it and closes the device.
+void CloseLost(Remote& remote) {
+    if (!remote.hid) return;
+    std::shared_ptr<Writer> writer = std::move(remote.writer);
+    if (writer) {
+        {
+            std::lock_guard lock(writer->mutex);
+            writer->stop = true;
+        }
+        writer->wake.notify_one();
+    }
+    SearchThread().Do([writer, hid = std::exchange(remote.hid, nullptr)] {
+        if (writer) writer->thread.join();
+        SDL_hid_close(hid);
+    });
+}
+#endif
 void CloseHid(Remote& remote, bool drain = false) {
     StopWriter(remote, drain);
     if (remote.hid) SDL_hid_close(remote.hid);
@@ -529,6 +707,9 @@ void AttachVirtual(Remote& remote) {
         remote.virtual_id = 0;
         return;
     }
+#if !defined(__SWITCH__)
+    remote.buttons = 0;
+#endif
     if (channel >= 0) mscharged::platform::SetNativeWpadFixedChannel(remote.virtual_id, channel);
     remote.dpd = mscharged::platform::AttachNativeWpadDpdSource(remote.virtual_id);
     if (remote.nunchuk)
@@ -690,9 +871,19 @@ void Publish(Remote& remote, const std::uint8_t* report) {
         nunchuk.c = (ext[5] & 0x02) == 0;
         mscharged::platform::SubmitNativeWpadNunchukObservation(remote.nunchuk_source, nunchuk);
     }
+#if defined(__SWITCH__)
     for (int n = 0; n < 11; ++n)
         SDL_SetJoystickVirtualButton(remote.joystick, int(SDL_GAMEPAD_BUTTON_MISC1) + n, buttons[n]);
     SDL_UpdateJoysticks();
+#else
+    unsigned down = 0;
+    for (int n = 0; n < 11; ++n) {
+        if (buttons[n]) down |= 1u << n;
+        SDL_SetJoystickVirtualButton(remote.joystick, int(SDL_GAMEPAD_BUTTON_MISC1) + n, buttons[n]);
+    }
+    const bool changed = down != std::exchange(remote.buttons, down);
+    remote.change_waits = !mscharged::platform::UpdateVirtualControllers() && changed;
+#endif
     if (remote.sensors) {
         const int raw[3]{(report[3] << 2) | ((b0 >> 5) & 3), (report[4] << 2) | ((b1 >> 4) & 2),
                          (report[5] << 2) | ((b1 >> 5) & 2)};
@@ -870,7 +1061,11 @@ void ReadAll(Remote& remote, Clock::time_point now) {
         if (size < 0) {
             // The adapter or Bluetooth link went away.
             Lost(remote, "device removed");
+#if defined(MSCHARGED_WIIMOTE_SEARCH_THREAD)
+            CloseLost(remote);
+#else
             CloseHid(remote);
+#endif
             return;
         }
         if (Verbose() && buffer[0] < 0x30)
@@ -878,6 +1073,11 @@ void ReadAll(Remote& remote, Clock::time_point now) {
                     size, size > 1 ? buffer[1] : 0, size > 2 ? buffer[2] : 0, size > 3 ? buffer[3] : 0,
                     size > 4 ? buffer[4] : 0, size > 5 ? buffer[5] : 0);
         HandleReport(remote, buffer, size, now);
+#if !defined(__SWITCH__)
+        // A button changed and waits for the next controller update: so does
+        // the next report, which could change it back.
+        if (std::exchange(remote.change_waits, false)) return;
+#endif
     }
 }
 
@@ -893,8 +1093,96 @@ void UpdateLeds(Remote& remote, Clock::time_point now) {
         SDL_Log("Wii Remote (%s) plays as player %d", Describe(remote).c_str(), channel + 1);
 }
 
+#if defined(MSCHARGED_WIIMOTE_SEARCH_THREAD)
+// Takes over what the search found: the remotes it opened, new ones, and those
+// that are no longer listed.
+void Apply(Driver& driver, Found found) {
+    const auto use = [](Remote& remote, Listed& listed) {
+        remote.hid = std::exchange(listed.hid, nullptr);
+        remote.open_failed = !remote.hid;
+        StartWriter(remote);
+    };
+    for (auto& listed : found.remotes) {
+        const bool tried = listed.hid || !listed.error.empty();
+        const auto known = std::find_if(driver.remotes.begin(), driver.remotes.end(),
+                                        [&](const auto& remote) { return remote->path == listed.path; });
+        if (known != driver.remotes.end()) {
+            if (tried && !(*known)->hid) use(**known, listed);
+        } else if (found.whole) {
+            auto remote = std::make_unique<Remote>();
+            remote->path = listed.path;
+            remote->id = listed.id;
+            remote->adapter = listed.adapter;
+            remote->plus = listed.plus;
+            remote->slot = mscharged::platform::WiimoteDolphinBarSlot(listed.id);
+            use(*remote, listed);
+            if (!remote->hid)
+                SDL_Log("Wii Remote HID %s could not be opened: %s%s", listed.path.c_str(), listed.error.c_str(),
+#if defined(__linux__)
+                        " (no permission? Install the udev rule from docs/SETTINGS.md, Wii Remotes)"
+#else
+                        ""
+#endif
+                        );
+            driver.remotes.push_back(std::move(remote));
+        }
+        // It left the list in the meantime.
+        if (listed.hid) SearchThread().Do([hid = listed.hid] { SDL_hid_close(hid); });
+    }
+    if (!found.whole) return;
+    if (found.other_mode && !driver.reported_other_mode)
+        SDL_Log("The DolphinBar is in a mouse or gamepad mode; press its MODE button until light 4 is on");
+    driver.reported_other_mode = found.other_mode;
+    // Retire paths that disappeared (adapter unplugged, Bluetooth link gone).
+    for (auto it = driver.remotes.begin(); it != driver.remotes.end();) {
+        if (std::any_of(found.remotes.begin(), found.remotes.end(),
+                        [&](const auto& listed) { return listed.path == (*it)->path; })) { ++it; continue; }
+        Lost(**it, "device removed");
+        CloseLost(**it);
+        // Its writer still uses it until it is closed: it goes after that.
+        SearchThread().Do([gone = std::shared_ptr<Remote>(std::move(*it))] {});
+        it = driver.remotes.erase(it);
+    }
+    // Remotes take players in slot order: adapter slots first, then directly
+    // connected remotes by address.
+    std::stable_sort(driver.remotes.begin(), driver.remotes.end(), [](const auto& a, const auto& b) {
+        const int sa = a->slot < 0 ? 100 : a->slot, sb = b->slot < 0 ? 100 : b->slot;
+        return sa != sb ? sa < sb : a->id < b->id;
+    });
+    if (Verbose() || found.took >= kSlowScan)
+        SDL_Log("Wii Remote: scanning the HID devices took %d ms%s", static_cast<int>(found.took.count()),
+                driver.search ? " (beside the game)" : "");
+}
+
+// Asks the search thread for the whole list, or only to open again the listed
+// remotes that could not be opened.
+void StartSearch(Driver& driver, bool whole) {
+    if (driver.searching) {
+        driver.search_again |= whole;
+        return;
+    }
+    std::set<std::string> open;
+    std::vector<std::string> closed;
+    for (const auto& remote : driver.remotes)
+        if (remote->hid) open.insert(remote->path);
+        else closed.push_back(remote->path);
+    if (!whole && closed.empty()) return;
+    driver.searching = true;
+    if (whole) SearchThread().Find([open] { return ListRemotes(open); });
+    else SearchThread().Find([closed] { return OpenAgain(closed); });
+}
+void TakeSearch(Driver& driver) {
+    if (!driver.searching) return;
+    auto found = driver.search->Take();
+    if (!found) return;
+    driver.searching = false;
+    Apply(driver, std::move(*found));
+    if (std::exchange(driver.search_again, false)) StartSearch(driver, true);
+}
+#else
 bool Open(Remote& remote) {
     remote.hid = SDL_hid_open_path(remote.path.c_str());
+    remote.open_failed = !remote.hid;
     if (!remote.hid) return false;
     SDL_hid_set_nonblocking(remote.hid, 1);
     StartWriter(remote);
@@ -956,6 +1244,7 @@ void Enumerate(Driver& driver) {
     if (Verbose() || took >= kSlowScan)
         SDL_Log("Wii Remote: scanning the HID devices took %d ms", static_cast<int>(took.count()));
 }
+#endif
 
 // Linux's hid-wiimote driver, bound to Remotes connected directly over
 // Bluetooth, answers every status report by switching the Remote to buttons
@@ -1079,7 +1368,13 @@ void InitializeWiimoteHid(WiimoteHidSettings settings) {
     driver.initialized = true;
     driver.scans = 0;
     driver.device_changes = SDL_hid_device_change_count();
+#if defined(MSCHARGED_WIIMOTE_SEARCH_THREAD)
+    // The game has not started: here nobody waits for it.
+    ++driver.scans;
+    Apply(driver, ListRemotes({}));
+#else
     Enumerate(driver);
+#endif
     driver.next_open_retry = Clock::now() + kOpenRetry;
     // Remotes that are already on answer within a few milliseconds and take
     // the first players before the keyboard device is created.
@@ -1104,15 +1399,27 @@ void ServiceWiimoteHid() {
     if (!driver.initialized) return;
     RequireOwner();
     const auto now = Clock::now();
+#if defined(MSCHARGED_WIIMOTE_SEARCH_THREAD)
+    TakeSearch(driver);
+#endif
     // Read before the scan, so a device that arrives during it brings another.
     const std::uint32_t changes = SDL_hid_device_change_count();
     if (changes != driver.device_changes) {
         driver.device_changes = changes;
+#if defined(MSCHARGED_WIIMOTE_SEARCH_THREAD)
+        ++driver.scans;
+        StartSearch(driver, true);
+#else
         Enumerate(driver);
+#endif
     } else if (now >= driver.next_open_retry) {
         driver.next_open_retry = now + kOpenRetry;
+#if defined(MSCHARGED_WIIMOTE_SEARCH_THREAD)
+        StartSearch(driver, false);
+#else
         for (auto& remote : driver.remotes)
             if (!remote->hid) Open(*remote);
+#endif
     }
     for (auto& remote : driver.remotes) ServiceRemote(*remote, now);
     for (auto& remote : driver.remotes)
@@ -1214,6 +1521,10 @@ void ShutdownWiimoteHid() {
     auto& driver = State();
     if (!driver.initialized) return;
     RequireOwner();
+#if defined(MSCHARGED_WIIMOTE_SEARCH_THREAD)
+    driver.search.reset();
+    driver.searching = driver.search_again = false;
+#endif
     for (auto& remote : driver.remotes) {
         ClearWriter(*remote);
         if (remote->rumble || remote->pulse) {
@@ -1358,8 +1669,10 @@ unsigned WiimoteHidScans() { return State().scans; }
 
 WiimoteHidStatus GetWiimoteHidStatus() {
     WiimoteHidStatus status{};
+    status.dolphinbar_other_mode = State().reported_other_mode;
     for (const auto& remote : State().remotes) {
         if (remote->adapter) { status.dolphinbar = true; ++status.adapter_slots; }
+        status.no_permission += remote->open_failed;
         if (!remote->ready) continue;
         status.remotes.push_back({remote->path, remote->id, remote->slot, remote->plus,
                                   remote->led_channel >= 0 ? remote->led_channel : -1, remote->nunchuk,

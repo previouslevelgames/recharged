@@ -417,6 +417,22 @@ void TestSet()
     CHECK(OnlinePanelWaiting(model) == 0);
     CHECK(model.set.can_cancel && model.set.cancel_label == "Withdraw" && !model.set.can_accept);
 
+    // A partner's view of their party's set: its leaders answer (or its ready
+    // check asks every computer, on its card), so no buttons here.
+    auto partner = Set("challenged", "challenged", "invited");
+    partner.team.you = "partner";
+    model = MakeOnlinePanelModel({}, partner, context);
+    CHECK(model.set.stage == Stage::Waiting && !model.set.can_accept && !model.set.can_decline);
+    CHECK(!model.set.can_cancel && model.set.status == "Your party's leader answers");
+    partner.side = "challenger";
+    partner.ready_check.shown = true;
+    model = MakeOnlinePanelModel({}, partner, context);
+    CHECK(!model.set.can_cancel && model.set.status == "Answer the ready check");
+    auto coop = Set("challenged", "challenged", "invited");
+    coop.coop = true;
+    model = MakeOnlinePanelModel({}, coop, context);
+    CHECK(!model.set.can_accept && !model.set.can_decline && model.set.title == "Co-op with Mario");
+
     // Accepted: Ready to play!, then waiting for the opponent.
     auto set = Set("accepted", "challenger", "open");
     model = MakeOnlinePanelModel({}, set, context);
@@ -734,6 +750,13 @@ void TestMatchKinds()
     {
         const auto* row = Row(online, (std::string("P") + std::to_string(id++)).c_str());
         CHECK(row && row->status == text && row->presence == Presence::Busy && row->blocked == "In a match");
+        const bool ranked = std::string_view(kind) == "ranked";
+        const bool friendly = std::string_view(kind) == "friends" || std::string_view(kind) == "tournament";
+        const bool known = row && row->status != "Playing a match";
+        CHECK(row && row->state == (ranked ? "In a Ranked Match" : friendly ? "In a Private Match"
+                                        : known                             ? "Playing Offline"
+                                                                            : "Playing a match"));
+        CHECK(row && row->tone == (ranked ? Tone::Ranked : friendly ? Tone::Private : known ? Tone::Solo : Tone::Busy));
     }
     profile = 600;
     for (const auto& [status, kind, text] : miis)
@@ -850,6 +873,18 @@ void TestScreensAndSets()
         CHECK(row && row->status == text && row->presence == Presence::Free && row->can_challenge);
         if (row && row->status != text) std::fprintf(stderr, "  %s: %s\n", screen, row->status.c_str());
     }
+    // The lists say it in one of a few words, each in its colour.
+    const auto state_of = [&](const std::string& name) {
+        const auto* row = Row(online, name);
+        return row ? std::make_pair(row->state, row->tone) : std::make_pair(std::string("-"), Tone::Neutral);
+    };
+    CHECK(state_of("S101") == std::make_pair(std::string("Main Menu"), Tone::Good));
+    CHECK(state_of("S102") == std::make_pair(std::string("Playing Offline"), Tone::Solo));
+    CHECK(state_of("S109") == std::make_pair(std::string("Main Menu"), Tone::Good)); // looking for a RANKED match
+    CHECK(state_of("S111") == std::make_pair(std::string("In the game"), Tone::Good));
+    CHECK(state_of("T300") == std::make_pair(std::string("Main Menu"), Tone::Good)); // asked for a set
+    CHECK(state_of("T301") == std::make_pair(std::string("In the launcher"), Tone::Good));
+    CHECK(state_of("T306") == std::make_pair(std::string("In a Private Match"), Tone::Private));
     const auto* drafting = Row(online, "Drafting");
     CHECK(drafting && drafting->status == "Online match" + dot + "choosing teams");
     CHECK(drafting && drafting->presence == Presence::Busy && drafting->blocked == "In an online match");
@@ -910,24 +945,45 @@ void TestRanks()
     CHECK(RankCell("Master III", "Master") == 18);
     CHECK(RankCell("Strikers Titan", "Strikers Titan") == 19 && RankCell("Strikers Titan") == 19);
     for (const char* none : {"", "Silver", "Silver IV", "Wood II"}) CHECK(RankCell(none) == -1);
+    // The season's logo by its word in the name, whatever the year.
+    CHECK(SeasonLogoFile("Chill Season 2026") == "chill.png" && SeasonLogoFile("Chill Season 2027") == "chill.png");
+    CHECK(SeasonLogoFile("Dusk Season 2026") == "dusk.png" && SeasonLogoFile("BURST") == "burst.png");
+    CHECK(SeasonLogoFile("Rise Season 2027") == "rise.png");
+    for (const char* none : {"", "Season 5", "Sunrise Season", "Chilly", "../../x"}) CHECK(SeasonLogoFile(none).empty());
+    // A Ranked Rush's logo by the words of its name, whatever is between.
+    CHECK(RushLogoFile("Hot Saturday") == "hot_saturday.png" && RushLogoFile("HOT SATURDAY #3") == "hot_saturday.png");
+    CHECK(RushLogoFile("Hot Saturday Test") == "hot_saturday.png" && RushLogoFile("Hot-Saturday") == "hot_saturday.png");
+    for (const char* none : {"", "asdf", "Saturday Hot", "Hot Sunday"}) CHECK(RushLogoFile(none).empty());
     CHECK(SeasonRewardCell(1) == 20 && SeasonRewardCell(7) == 26);
     CHECK(SeasonRewardCell(0) == 0); // during the placement matches: Unranked's
     CHECK(SeasonRewardCell(-1) == -1 && SeasonRewardCell(8) == -1);
-    // Cells run 8 to a row, 128 pixels, in an atlas 1024 x 512.
+    // Cells run 8 to a row in an atlas of 4 rows: the icon's 128 pixels, with
+    // the same room on every side for its glow.
+    CHECK(kRankCell == 168 && kRankCellSide == 168.0f / 128.0f);
     const RankUv first = RankCellUv(0), ninth = RankCellUv(9);
-    CHECK(first.u0 == 0.0f && first.v0 == 0.0f && first.u1 == 128.0f / 1024.0f && first.v1 == 128.0f / 512.0f);
-    CHECK(ninth.u0 == 128.0f / 1024.0f && ninth.v0 == first.v1);
+    CHECK(first.u0 == 0.0f && first.v0 == 0.0f && first.u1 == 0.125f && first.v1 == 0.25f);
+    CHECK(ninth.u0 == 0.125f && ninth.v0 == first.v1);
     // The card's texts: the placement matches played while unranked.
     platform::MarioStrikersStanding standing;
     standing.rank = "Unranked";
     standing.placement_played = 1;
     standing.placement_required = 5;
     standing.season_reward = platform::MarioStrikersSeasonReward{0, "Unranked", 0, 5};
-    CHECK(RankBoxText(standing) == "1/5 MATCHES PLAYED" && SeasonRewardCount(standing) == "1/5 MATCHES PLAYED");
+    CHECK(SeasonRewardCount(standing) == "1/5 MATCHES PLAYED");
+    standing.season_reward.reset(); // no level yet
+    CHECK(SeasonRewardCount(standing) == "1/5 MATCHES PLAYED");
     standing.rank = "Diamond I";
     standing.placement_required = 0;
     standing.season_reward = platform::MarioStrikersSeasonReward{5, "Diamond", 3, 5};
-    CHECK(RankBoxText(standing) == "DIAMOND I" && SeasonRewardCount(standing) == "3/5 WINS");
+    CHECK(SeasonRewardCount(standing) == "3/5 WINS");
+    // A cell's tier: its colour, and where its picture is in the cell.
+    CHECK(RankTierColour(RankCell("Diamond I")) == 0x82D8FF && RankTierColour(SeasonRewardCell(5)) == 0x82D8FF);
+    CHECK(RankTierColour(RankCell("Strikers Titan")) == 0xFF0000 && RankTierColour(-1) == RankTierColour(0));
+    for (int cell = 0; cell < kRankCells + kSeasonRewardCells; ++cell)
+    {
+        const RankInk ink = RankCellInk(cell);
+        CHECK(ink.left >= float(kRankRoom) && ink.right <= float(kRankCell - kRankRoom) && ink.Height() > 80.0f);
+    }
 }
 
 void TestFlags()
@@ -1186,6 +1242,110 @@ void TestFriendNews()
     CHECK(box && !box->accepted && box->text == "Boo wants to be your friend");
 }
 
+// The party (2v2): who can be invited and why not, the party as the bar shows
+// it with a partner or a second player at this computer, and who starts its
+// matches.
+void TestParty()
+{
+    platform::PlayerLists lists;
+    lists.friends = {Online(10, "Mario", "launcher"), Online(11, "Luigi", "game"), Online(12, "Peach", "game", true),
+                     Online(13, "Daisy", "game"), Player(14, "Wario")};
+    for (auto& player : lists.friends) player.is_friend = true;
+    lists.friends[3].party = true;
+    lists.recent = {Online(40, "Boo", "game")};
+    auto context = Context();
+
+    // A server without parties: no bar, no party buttons.
+    auto model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    const auto* online = Section(model, OnlinePanelSection::Id::Online);
+    const auto* mario = Row(online, "Mario");
+    CHECK(!model.party.known && mario && !mario->can_party_invite && mario->party_blocked.empty());
+
+    // No party yet: free friends can be invited, the others say why not.
+    context.party = platform::ProfileParty{};
+    context.party->leader = context.me.id;
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    online = Section(model, OnlinePanelSection::Id::Online);
+    mario = Row(online, "Mario");
+    CHECK(model.party.known && model.party.members.size() == 1 && model.party.members[0].you);
+    CHECK(!model.party.members[0].leader && model.party.can_guest && !model.party.two_vs_two);
+    CHECK(model.party.start_blocked.empty() && model.party.you_lead);
+    CHECK(!model.party.coop && !model.party.can_coop);
+    CHECK(mario && mario->can_party_invite && mario->party_blocked.empty());
+    const auto* peach = Row(online, "Peach");
+    CHECK(peach && !peach->can_party_invite && peach->party_blocked == "In a match");
+    const auto* daisy = Row(online, "Daisy");
+    CHECK(daisy && daisy->in_party && daisy->party_blocked == "In another party");
+    CHECK(daisy && daisy->status == "In a party" && daisy->tone == Tone::Party);
+    const auto* wario = FindRow(model, "p14");
+    CHECK(wario && wario->party_blocked == "Offline");
+    const auto* boo = FindRow(model, "p40");
+    CHECK(boo && boo->party_blocked == "Only friends");
+
+    // P2 at this computer: a party of two, no online invites.
+    context.guest_here = true;
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    CHECK(model.party.members.size() == 2 && model.party.members[1].guest && model.party.full());
+    CHECK(model.party.members[0].leader && model.party.two_vs_two && !model.party.can_guest);
+    CHECK(model.party.start_blocked.empty() && !model.party.coop);
+    mario = Row(Section(model, OnlinePanelSection::Id::Online), "Mario");
+    CHECK(mario && !mario->can_party_invite && mario->party_blocked == "Not with a local player in your party");
+    CHECK(mario && mario->can_challenge);
+    context.guest_here = false;
+
+    // An online partner the player leads: Mario in the party, the party full,
+    // no P2; the player challenges others, not Mario.
+    context.party->id = 5;
+    context.rule_sets = {platform::RuleSet{1, "Competitive", {}, "h", false}};
+    context.party->members = {context.me, lists.friends[0]};
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    online = Section(model, OnlinePanelSection::Id::Online);
+    mario = Row(online, "Mario");
+    CHECK(mario && mario->party_member && !mario->can_party_invite && mario->party_blocked.empty());
+    CHECK(mario && !mario->can_challenge);
+    const auto* luigi = Row(online, "Luigi");
+    CHECK(luigi && luigi->party_blocked == "Your party is full");
+    CHECK(luigi && luigi->can_challenge);
+    CHECK(model.party.members.size() == 2 && model.party.members[1].row.name == "Mario");
+    CHECK(model.party.members[0].leader && !model.party.members[1].leader && model.party.you_lead);
+    CHECK(!model.party.can_guest && !model.party.guest_blocked.empty());
+    // The player leads: they challenge; the search is for one player or a pair
+    // at one computer.
+    CHECK(model.party.start_blocked.empty() && !model.can_search);
+    CHECK(model.search_blocked == "Not with a partner online yet");
+    // CO-OP VS CPU with Mario, the player's to start.
+    CHECK(model.party.coop && model.party.can_coop && model.party.coop_partner == "Mario");
+    CHECK(model.party.coop_blocked.empty());
+    // Mario offline: no co-op set until he is back.
+    context.party->members[1].online = false;
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    CHECK(model.party.coop && !model.party.can_coop && model.party.coop_blocked == "Mario is offline");
+    context.party->members[1] = lists.friends[0];
+
+    // Mario leads: only he starts its matches.
+    context.party->leader = 10;
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    CHECK(!model.party.you_lead && !model.party.members[0].leader && model.party.members[1].leader);
+    CHECK(model.party.start_blocked == "The leader starts matches");
+    CHECK(model.party.coop && !model.party.can_coop && model.party.coop_blocked == "The leader starts matches");
+    luigi = Row(Section(model, OnlinePanelSection::Id::Online), "Luigi");
+    CHECK(luigi && !luigi->can_challenge && luigi->blocked == "The leader starts matches");
+
+    // Invites either way: Luigi's to the player, the player's to Mario.
+    context.party = platform::ProfileParty{};
+    context.party->leader = context.me.id;
+    context.party->invites = {{lists.friends[1], 50}};
+    context.party->invites_sent = {{lists.friends[0], 40}};
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    online = Section(model, OnlinePanelSection::Id::Online);
+    luigi = Row(online, "Luigi");
+    mario = Row(online, "Mario");
+    CHECK(luigi && luigi->party_invites_you && !luigi->can_party_invite && luigi->party_blocked.empty());
+    CHECK(mario && mario->party_invited && !mario->can_party_invite);
+    CHECK(model.party.invites.size() == 1 && model.party.invites[0].name == "Luigi");
+    CHECK(model.party.invites_sent.size() == 1 && model.party.invites_sent[0].name == "Mario");
+}
+
 int main()
 {
     TestPlayer();
@@ -1205,6 +1365,7 @@ int main()
     TestFound();
     TestFriendRequests();
     TestFriendNews();
+    TestParty();
     if (failures)
     {
         std::fprintf(stderr, "%d online panel checks failed\n", failures);
