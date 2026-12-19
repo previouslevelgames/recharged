@@ -135,6 +135,30 @@ gave you keeps your title until its date. Needs a server from 1.3.28.
   country, not the address. RANKED's search and the DOMINATION DRAFT show the
   players' flags after their names too (servers from 1.3.24 on).
 
+## Play 2v2 in a party
+
+Two players form a **party** and play on one team (from 1.2.9; everyone in the
+set needs it).
+
+- **With a friend online:** **INVITE FRIEND** on **PLAY ONLINE** lists your
+  friends; pick one and **INVITE TO PARTY**. They get **ACCEPT** and
+  **DECLINE** on a card over the game's menus.
+- **At the same computer:** on one of the online pages, hold **+** on a second
+  controller. That player needs no profile of their own; holding **−** takes
+  them out again.
+- The party shows at the bottom right of the online pages. Its leader has the
+  crown and starts the matches; pick a player there to make them the leader,
+  take them out, or leave the party.
+- **Against two others:** the leader challenges a friend, who has a party too.
+  The set plays on two, three or four computers. The leaders draft the
+  captains and sidekicks; your party's players are 1 and 2, the others 3
+  and 4, on the pitch and in replays.
+- **Against the CPU:** **CO-OP VS CPU** on **QUICK PLAY** is a set for the two
+  of you, at the skill you choose. You draft your team, then the CPU's.
+- A **READY CHECK** comes before a party's set and its rematches: everyone
+  answers within a minute, and the set starts once all are ready.
+- **RANKED** stays one against one.
+
 ## Discord friends
 
 Recharged's own friends list follows you everywhere, but your friends are
