@@ -223,13 +223,15 @@ void TestCard(const std::vector<unsigned char>& font, const Picture& flags, cons
     CHECK(At(theirs, 259, 120).r < 40 && At(theirs, 259, 172).r < 40);
 
     // A name and a title that would not fit get smaller: nothing in front of
-    // the icon.
+    // the icon, in the room the card keeps before it (from 24 px before its
+    // box, width - 165.5). How close they come depends on the rasterizer:
+    // FreeType's glyphs (the game's build) are narrower than stb_truetype's.
     ui::DraftCard wide = card;
     wide.name = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";
     wide.title = std::string(80, 'W');
     const Picture fitted = ui::DrawDraftCard(wide, font, width, height);
     Write(fitted, "long");
-    CHECK(Count(fitted, width - 168, 10, width - 150, 115, [](const Rgba& c) { return c.r > 100; }) == 0);
+    CHECK(Count(fitted, width - 165, 10, width - 150, 115, [](const Rgba& c) { return c.r > 100; }) == 0);
     CHECK(Count(fitted, 1100, 18, 1500, 66, White) > 500);
 
     // A small window: the same card at a third, and none without pixels.
