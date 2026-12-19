@@ -12838,8 +12838,8 @@ private:
         PersonTile(second, width);
     }
 
-    // Names on leaning boxes, flowing over as many lines as they need. With `links`
-    // each opens the person's GitHub page.
+    // Names on small leaning boxes, flowing over as many lines as they need. With
+    // `links` each opens the person's GitHub page.
     void NamePills(const char* id, const char* const* names, std::size_t count, bool links)
     {
         const auto& fonts = CurrentFonts();
@@ -12847,14 +12847,16 @@ private:
         ImGui::PushID(id);
         const float left = ImGui::GetCursorScreenPos().x;
         const float right = left + ImGui::GetContentRegionAvail().x;
-        const float gap = Dp(8);
-        const float height = Dp(32);
+        const float gap = Dp(6);
+        const float height = Dp(26);
+        const float pad = Dp(12);
+        const float link = Dp(10);
         ImVec2 at = ImGui::GetCursorScreenPos();
         for (std::size_t i = 0; i < count; ++i)
         {
-            const ImVec2 label = TextSize(fonts.body, names[i]);
-            const float icon = links ? Dp(12) + Dp(8) : 0.0f;
-            const ImVec2 size{Dp(16) + label.x + icon + Dp(16), height};
+            const ImVec2 label = TextSize(fonts.caption, names[i]);
+            const float icon = links ? link + Dp(6) : 0.0f;
+            const ImVec2 size{pad + label.x + icon + pad, height};
             if (i && at.x + size.x > right)
                 at = {left, at.y + height + gap};
             ImGui::SetCursorScreenPos(at);
@@ -12873,9 +12875,9 @@ private:
             const ImVec2 max{at.x + size.x, at.y + size.y};
             FillLeaning(draw, at, max, Col(Mix(color::raised, color::accent_dark, hover)));
             const ImU32 ink = Col(Mix(color::text, color::accent_hi, 0.4f * hover));
-            DrawLabel(draw, fonts.body, {at.x + Dp(16), at.y + (height - label.y) * 0.5f}, ink, names[i]);
+            DrawLabel(draw, fonts.caption, {at.x + pad, at.y + (height - label.y) * 0.5f}, ink, names[i]);
             if (links)
-                DrawIcon(draw, Icon::Link, {max.x - Dp(16) - Dp(6), at.y + height * 0.5f}, Dp(12),
+                DrawIcon(draw, Icon::Link, {max.x - pad - link * 0.5f, at.y + height * 0.5f}, link,
                          Col(Mix(color::muted, color::accent_hi, hover)));
             at.x += size.x + gap;
         }
@@ -12884,14 +12886,21 @@ private:
         ImGui::PopID();
     }
 
-    // Who writes Recharged, as the commits show. tools/update_issue_reporters.py
-    // leaves the developers and the special thanks out of the issue reporters.
+    // Who writes Recharged: the developers, then everyone else whose pull request
+    // was merged (kContributors). tools/update_issue_reporters.py lists those and
+    // knows the developers and the special thanks named here.
     void AboutDevelopers()
     {
         BeginCard("##developers", texts::T("settings.about.developers.title"),
                   texts::T("settings.about.developers.about"), Icon::Code);
         PeopleTiles({"Yannick Suter", texts::T("settings.about.developers.yannick"), color::accent_hi},
                     {"GoldenPalazzo", texts::T("settings.about.developers.goldenpalazzo"), color::info});
+
+        AboutDivider();
+        AboutOverline(texts::T("settings.about.developers.contributors.overline"));
+        TextWrappedColored(CurrentFonts().body, color::text, texts::T("settings.about.developers.contributors.about"));
+        ImGui::Dummy({0, Dp(4)});
+        NamePills("##contributors", kContributors, std::size(kContributors), true);
         EndCard();
     }
 
@@ -12904,8 +12913,8 @@ private:
         AboutOverline(texts::T("settings.about.thanks.special.overline"));
         TextWrappedColored(fonts.body, color::text, texts::T("settings.about.thanks.special.about"));
         ImGui::Dummy({0, Dp(4)});
-        PeopleTiles({"einBirnenbaum", texts::T("settings.about.thanks.special.tester"), color::accent},
-                    {"GoldCobra", texts::T("settings.about.thanks.special.tester"), color::warning});
+        static constexpr const char* testers[] = {"einBirnenbaum", "GoldCobra"};
+        NamePills("##testers", testers, std::size(testers), true);
 
         AboutDivider();
         AboutOverline(texts::T("settings.about.thanks.reporters.overline"));
@@ -12934,8 +12943,8 @@ private:
         AboutOverline(texts::T("settings.about.thanks.decompilation.overline"));
         TextWrappedColored(fonts.body, color::text, texts::T("settings.about.thanks.decompilation.about"));
         ImGui::Dummy({0, Dp(4)});
-        static constexpr const char* contributors[] = {"Jasu14", "vZylev", "GoldenPalazzo"};
-        NamePills("##contributors", contributors, std::size(contributors), true);
+        static constexpr const char* decompilers[] = {"Jasu14", "vZylev", "GoldenPalazzo"};
+        NamePills("##decompilers", decompilers, std::size(decompilers), true);
         EndCard();
     }
 
