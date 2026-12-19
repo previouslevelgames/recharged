@@ -71,8 +71,9 @@ come from the reconstructed source, unchanged.
   sensitivity and speaker volume settings
   ([#60](https://github.com/previouslevelgames/recharged/issues/60)).
 - **Mouse beside a controller**: player 1 on a Wii Remote or gamepad can
-  also point and press A/B with the mouse, unless somebody plays with
-  keyboard & mouse.
+  also point and press A/B with the mouse. With keyboard & mouse as another
+  player, it stays theirs where they use it: choosing teams and sides, and in
+  a match they play.
 - **Controllers join while the game runs**, as on a Wii: one switched on
   later takes its player or the next free one (player 1 while keyboard &
   mouse play alone, so a Steam Deck needs no setup), and **SETTINGS →

@@ -73,6 +73,8 @@ public:
     // in the game, only for the keyboard & mouse player or, with
     // controls.mouse_pointer, beside player 1's controller.
     bool MousePoints() const { return mousePoints_; }
+    // The player (WPAD channel) whose hand the mouse moves in the game; -1: none.
+    int MouseChannel() const;
     // The players or controls.mouse_pointer changed while the pages are open:
     // KeyboardChannel and MousePoints follow at once.
     void PlayersChanged();

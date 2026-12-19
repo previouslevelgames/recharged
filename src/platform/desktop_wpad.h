@@ -143,6 +143,15 @@ void SetDesktopPlayers(const DesktopWpadSettings& players);
 // & mouse do not play; while they stand in, once they stop. Nothing changes
 // while they play.
 void SetDesktopMousePlayer(int channel);
+// Keyboard & mouse play beside player 1's controller (owner thread): while
+// `lend`, the mouse points and clicks for player 1 as SetDesktopMousePlayer's
+// does, and keyboard & mouse keep only their keys. It changes hands once the
+// mouse buttons have been up for half a second, so a click never ends (nor a
+// double click goes on) as another player's. Without keyboard & mouse, or with
+// them as player 1, it has no effect.
+void LendDesktopMouse(bool lend);
+// The WPAD channel whose hand the mouse moves; -1: none.
+int DesktopMouseChannel();
 // The open gamepads by slot (gamepad_slots.h; owner thread): a pad that sits
 // out is connected with channel -1; a free pad plays on the channel WPAD gave
 // it.

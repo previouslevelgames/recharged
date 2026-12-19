@@ -7141,6 +7141,20 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 matchChecked=now;
                 mscharged::platform::SetNativeMatchRunning(inMatch());
             }
+            // Whose hand the mouse moves while keyboard & mouse play beside
+            // player 1's controller: what the game's screen takes.
+            if(presenceSnapshot && mscharged::platform::NativeMouseHandOpen()) {
+                ChargedPresenceSnapshot game{};
+                if(presenceSnapshot(&game,sizeof game)) {
+                    mscharged::platform::MouseHand hand;
+                    hand.match=game.in_match && game.mode!=2;
+                    hand.match_menu=game.match_menu!=0;
+                    hand.choosing_sides=game.choosing_sides!=0;
+                    std::copy(std::begin(game.pad_sides),std::end(game.pad_sides),hand.sides.begin());
+                    hand.waiting=game.hands_waiting;
+                    mscharged::platform::SetNativeMouseHand(hand);
+                }
+            }
 #if defined(__SWITCH__)
             // The CPU's boost clock while the game only loads (nx_init.cpp).
             if(presenceSnapshot && now-loadingChecked>=std::chrono::milliseconds(250)) {

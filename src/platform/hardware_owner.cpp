@@ -74,6 +74,11 @@ struct Owner {
     // A match is played (SetNativeMatchRunning): keyboard & mouse that play
     // as another player do not move to player 1 meanwhile.
     bool match_running{};
+    // SetNativeMouseHand: whether the mouse is player 1's while keyboard &
+    // mouse play beside that player, and when player 1's controller last
+    // pointed by itself.
+    bool mouse_player1 = true;
+    std::chrono::steady_clock::time_point player1_pointed{};
 };
 Owner& State() { static Owner owner; return owner; }
 
@@ -153,6 +158,8 @@ void ClearInputState(Owner& state) {
     state.live_players = false;
     state.player1_gone = {};
     state.match_running = false;
+    state.mouse_player1 = true;
+    state.player1_pointed = {};
     state.pending_power = 0;
     state.window = 0;
     state.stm = {};
@@ -745,8 +752,34 @@ bool SetNativeMousePointer(bool on) {
     if (!OnOwnerThread(state) || !state.players.fixed) return false;
     state.players.mouse_with_controller = on;
     SetDesktopMousePlayer(on ? MousePointerChannel(state.by_channel) : -1); // as Place
+    if (!on) LendDesktopMouse(false);
     SDL_Log("Mouse pointer beside a controller: %s", on ? "on" : "off");
     return true;
+}
+
+bool NativeMouseHandOpen() {
+    auto& state = State();
+    return OnOwnerThread(state) && state.players.fixed && state.players.mouse_with_controller &&
+        DesktopKeyboardWpadChannel() > 0;
+}
+
+void SetNativeMouseHand(MouseHand hand) {
+    auto& state = State();
+    if (!OnOwnerThread(state)) return;
+    if (!NativeMouseHandOpen()) {
+        state.mouse_player1 = true;
+        LendDesktopMouse(false);
+        return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (NativeWpadCameraSees(0)) state.player1_pointed = now;
+    hand.keyboard = DesktopKeyboardWpadChannel();
+    hand.player1 = !WpadSDLChannelEmpty(0);
+    // (A Remote turned away for a moment still points by itself.)
+    hand.player1_points = state.player1_pointed != std::chrono::steady_clock::time_point{} &&
+        now - state.player1_pointed < std::chrono::seconds(3);
+    state.mouse_player1 = MouseMovesPlayer1(hand, state.mouse_player1);
+    LendDesktopMouse(state.mouse_player1);
 }
 
 void InitializeNativeHardwareOwner(SDL_Window* window, WpadSDLSettings settings) {

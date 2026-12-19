@@ -30,6 +30,15 @@ struct ChargedPresenceSnapshot
     // A match's own menu is open: its pause menu, or a network error over it
     // (FrontEnd::m_bInPauseMenuState). The scenes above do not show it.
     int match_menu;
+    // Each controller of this computer (WPAD channel): the side its player
+    // plays in the match, or has joined on a Choose Sides screen on top; -1
+    // for none.
+    int pad_sides[4];
+    // A Choose Sides screen is on top, before a match or in its pause menu.
+    int choosing_sides;
+    // The players' hands that wait (bit n: controller n's): the menu on top
+    // does not take that player's pointer.
+    unsigned hands_waiting;
     // The task manager's state (Game/Task/GameTaskState.h): the loading ones
     // (TASK_BOOT_TO_FE, TASK_FE_TO_GAME...) run only a loading screen.
     unsigned task_state;

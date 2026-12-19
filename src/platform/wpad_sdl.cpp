@@ -588,6 +588,15 @@ void SetNativeWpadMousePlayer(int channel, const NativeDpdObservation* observati
     state.mouse_a = channel >= 0 && a;
     state.mouse_b = channel >= 0 && b;
 }
+bool NativeWpadCameraSees(int channel) {
+    if (channel < 0 || channel >= WPAD_MAX_CONTROLLERS) return false;
+    auto& state = State();
+    std::lock_guard lock(state.reports);
+    const auto id = state.channels[std::size_t(channel)].id;
+    const auto* producer = id ? FindDpdProducer(id) : nullptr;
+    return producer && std::any_of(producer->observation.begin(), producer->observation.end(),
+                                   [](const auto& object) { return object.size != 0; });
+}
 void SetNativeWpadSharedPointer(const NativeDpdObservation* observation) {
     RequireOwner();
     if (observation)

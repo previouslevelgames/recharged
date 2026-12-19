@@ -1476,7 +1476,7 @@ void HostMenus::DrawPauseButtons(const Frame& frame, const Tv& tv, const ui::Fon
 
 const std::vector<ChargedMenuSnapshot::Quad>& HostMenus::MouseHand() const
 {
-    int pad = input_.KeyboardChannel();
+    int pad = input_.MouseChannel();
     if (pad < 0 || pad > 3 || hands_[std::size_t(pad)].empty()) pad = menu_.controller;
     if (pad < 0 || pad > 3 || hands_[std::size_t(pad)].empty())
         for (pad = 0; pad < 3 && hands_[std::size_t(pad)].empty(); ++pad) {}

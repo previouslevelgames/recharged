@@ -457,7 +457,10 @@ gamepad's pointer stick or gyro (not a stick shared with the Nunchuk stick):
 the player's hand shows once it moves, and A presses what it points at; after
 the D-pad, A presses the lit item until the hand moves again. The mouse points
 only as in the game: for the keyboard & mouse player, or with **Mouse pointer**
-on for player 1's controller (Settings → Controls, at once). When the game's menus first show
+on for player 1's controller (Settings → Controls, at once). With both, the mouse
+is player 1's on the menus that listen to player 1 only and in a match that
+keyboard & mouse do not play. A Wii Remote without a sensor bar joins a side
+with the mouse first, then keyboard & mouse can. When the game's menus first show
 after the start, the top-left corner shows the menu's keys (F1 or HOME) for a
 few seconds, until you have opened the menu once (`panel_hint` in
 `[hotkeys]`; set it to `true` to see it again). A challenge you sent from the

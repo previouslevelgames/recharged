@@ -117,6 +117,10 @@ struct State {
     float mouse_x{}, mouse_y{};
     Uint32 mouse_buttons{};
     Clock::time_point mouse_used{};
+    // LendDesktopMouse: what was asked, whether the mouse is player 1's now,
+    // and when one of its buttons was last down (owner thread).
+    bool mouse_lend{}, mouse_lent{};
+    Clock::time_point mouse_pressed{};
     bool owns_background_hint{}, had_background_hint{};
     std::string background_hint;
     // SetDesktopGamepadCapture: the pad waited on (-1: none), the pad kept
@@ -797,6 +801,7 @@ void InitializeDesktopWpad(SDL_Window* window, DesktopWpadSettings settings) {
         state.focused = SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS;
         ClearKeyboard(state);
         ClearMouse(state);
+        state.mouse_lend = state.mouse_lent = false;
         state.event_memory_failed = false;
         state.ready = true;
     }
@@ -1048,16 +1053,32 @@ void ServiceDesktopWpad() {
             projection.width > 0 && projection.height > 0)
             state.picture_aspect = projection.height / projection.width;
     }
-    if (state.settings.mouse_player_channel >= 0) {
+    const Uint32 clicks = mouse_buttons & (SDL_BUTTON_LMASK | SDL_BUTTON_RMASK);
+    if (clicks) state.mouse_pressed = now;
+    const bool can_lend = state.keyboard && state.settings.mouse && DesktopKeyboardWpadChannel() > 0;
+    const bool lend = can_lend && state.mouse_lend;
+    if (lend != state.mouse_lent && (!can_lend || now - state.mouse_pressed >= std::chrono::milliseconds(500))) {
+        state.mouse_lent = lend;
+        if (!lend) SetNativeWpadMousePlayer(-1, nullptr, false, false);
+    }
+    const int mouse_player = state.mouse_lent ? 0 : state.settings.mouse_player_channel;
+    if (mouse_player >= 0) {
         // The mouse points while it is in use; otherwise the controller does.
-        const bool held = focused && (mouse_buttons & (SDL_BUTTON_LMASK | SDL_BUTTON_RMASK));
+        const bool held = focused && clicks;
         const bool active = held || (focused && mouse_used != Clock::time_point{} &&
                                      now - mouse_used < std::chrono::seconds(3));
-        SetNativeWpadMousePlayer(state.settings.mouse_player_channel, active ? &observation : nullptr,
+        SetNativeWpadMousePlayer(mouse_player, active ? &observation : nullptr,
                                  focused && (mouse_buttons & SDL_BUTTON_LMASK),
                                  focused && (mouse_buttons & SDL_BUTTON_RMASK));
     }
     if (state.keyboard) {
+        // Lent to player 1, the mouse has no left and right click here and
+        // points nowhere.
+        if (state.mouse_lent) {
+            mouse_buttons &= ~Uint32(SDL_BUTTON_LMASK | SDL_BUTTON_RMASK);
+            observation = MakeDesktopDpdObservation(0, 0, WPADGetSensorBarPosition(), false,
+                                                    state.settings.kpad_sensor_height);
+        }
         const KeyboardInput keyboard_keys{keys, mouse_buttons};
         auto buttons = focused && state.settings.keyboard ? KeyboardButtons(keyboard_keys, state.settings.keys)
                                                           : std::array<bool, 11>{};
@@ -1146,6 +1167,19 @@ void SetDesktopMousePlayer(int channel) {
         if (!settings.mouse) ReleaseMouseButtons(state);
     }
     if (before >= 0 && channel != before) mscharged::platform::SetNativeWpadMousePlayer(-1, nullptr, false, false);
+}
+void LendDesktopMouse(bool lend) {
+    auto& state = Get();
+    if (!state.ready) return;
+    RequireOwner();
+    state.mouse_lend = lend;
+}
+int DesktopMouseChannel() {
+    auto& state = Get();
+    if (!state.ready || !state.settings.mouse) return -1;
+    if (state.mouse_lent) return 0;
+    return state.settings.mouse_player_channel >= 0 ? state.settings.mouse_player_channel
+                                                    : DesktopKeyboardWpadChannel();
 }
 bool DesktopMousePoints() {
     auto& state = Get();
@@ -1398,7 +1432,8 @@ void ShutdownDesktopWpad() {
     }
     SDL_RemoveEventWatch(Watch, nullptr);
     if (state.settings.share_mouse_with_remotes) SetNativeWpadSharedPointer(nullptr);
-    if (state.settings.mouse_player_channel >= 0) SetNativeWpadMousePlayer(-1, nullptr, false, false);
+    if (state.settings.mouse_player_channel >= 0 || state.mouse_lent) SetNativeWpadMousePlayer(-1, nullptr, false, false);
+    state.mouse_lend = state.mouse_lent = false;
     Retire(state.keyboard);
     for (auto& pad : state.pads) Retire(pad);
     state.gamecube_ports = {};

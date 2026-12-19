@@ -200,6 +200,31 @@ void MousePointerPlayersCycle(const platform::StmInput& stm) {
         Check(platform::SetNativeMousePointer(false)&&platform::SetNativeMousePointer(true),
             "The mouse pointer could not be switched while keyboard & mouse play");
         MouseClicksFor(1,2,"Switching the mouse pointer took the mouse from keyboard & mouse");
+        // On a menu only player 1 can use, the mouse is player 1's (and only
+        // once no click is held), and back where every hand counts.
+        const auto tell=[&](unsigned waiting,int milliseconds){
+            platform::MouseHand hand;hand.waiting=waiting;
+            const auto end=std::chrono::steady_clock::now()+std::chrono::milliseconds(milliseconds);
+            while(std::chrono::steady_clock::now()<end){platform::SetNativeMouseHand(hand);ServiceFor(5);}
+        };
+        Check(platform::NativeMouseHandOpen(),"Keyboard & mouse beside a controller do not share the mouse");
+        Click(true);UntilInput([&]{return PressesA(1);},"The click did not reach keyboard & mouse");
+        tell(0b1110,700);
+        Check(PressesA(1)&&!PressesA(0)&&platform::DesktopMouseChannel()==1,"A held click changed players");
+        Click(false);tell(0b1110,700);
+        Check(platform::DesktopMouseChannel()==0,"The mouse is not player 1's on a menu only player 1 can use");
+        MouseClicksFor(0,2,"The mouse does not click for player 1 on a menu only player 1 can use");
+        tell(0,700);
+        Check(platform::DesktopMouseChannel()==1,"The mouse did not return to keyboard & mouse");
+        MouseClicksFor(1,2,"The mouse does not click for keyboard & mouse where every hand counts");
+        // Mouse pointer off: never player 1's. On again: as before.
+        tell(0b1110,700);
+        Check(platform::SetNativeMousePointer(false)&&!platform::NativeMouseHandOpen(),"The mouse is shared while switched off");
+        tell(0b1110,700);
+        MouseClicksFor(1,2,"The mouse clicks for player 1 although the mouse pointer is off");
+        Check(platform::SetNativeMousePointer(true),"The mouse pointer could not be switched on again");
+        tell(0b1110,700);
+        MouseClicksFor(0,2,"The mouse is not player 1's again with the mouse pointer on");
         // They leave again: it is player 1's once more.
         change({"gamepad1","gamepad2","off","off"},2);
         MouseClicksFor(0,2,"The mouse did not return to player 1 when keyboard & mouse stopped playing");
