@@ -1015,6 +1015,10 @@ RankedRush ParseRush(const JsonValue& rush)
     result.starts_at = rush["starts_at"].Integer().value_or(0);
     result.ends_at = rush["ends_at"].Integer().value_or(0);
     result.rule_set = rush["rule_set"]["name"].Text();
+    // A server before 1.3.38 doesn't say: it shows every Rush's standings.
+    const auto& names = rush.Names();
+    result.published = std::find(names.begin(), names.end(), "published_at") == names.end()
+        || !rush["published_at"].IsNull();
     return result;
 }
 

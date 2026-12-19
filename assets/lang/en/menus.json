@@ -387,6 +387,7 @@
     "rush_starts": "RUSH STARTS IN",
     "rush_ends": "RUSH ENDS IN",
     "rush_place": "#{{place}} OF {{players}} · {{wins}} W {{losses}} L",
+    "rush_record": "{{wins}} W {{losses}} L",
     "rush_no_place": "NO RESULTS YET: PLAY RANKED",
     "tournament_main_menu": "From the main menu",
     "friends": "INVITE FRIEND"
@@ -560,6 +561,8 @@
     "one_v_one": "1V1",
     "rush_over": "RUSH OVER: LAST MATCHES BEING PLAYED",
     "rush_final": "FINAL STANDINGS",
+    "rush_waiting": "RUSH OVER: STANDINGS TO COME",
+    "rush_unpublished": "The standings come after the Rush.",
     "rush_nobody": "Nobody has a result in this Rush yet.",
     "title": "LEADERBOARD",
     "season": "SEASON",

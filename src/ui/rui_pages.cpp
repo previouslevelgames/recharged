@@ -1211,11 +1211,15 @@ std::vector<std::pair<std::string, std::string>> RushLeft(std::int64_t seconds)
     return left;
 }
 
-// The player's place `me` among a running Rush's `players` ("#3 OF 12 ·
-// 5 W 2 L"), or that they have none yet.
+// The player's place `me` among a Rush's `players` ("#3 OF 12 · 5 W 2 L"),
+// their wins and losses alone while its standings aren't published, or that
+// they have no result yet.
 std::string RushPlace(const std::optional<platform::RushRow>& me, int players)
 {
     if (!me) return T("menus.online.rush_no_place");
+    if (!me->place)
+        return T("menus.online.rush_record",
+                 {{"wins", std::to_string(me->wins)}, {"losses", std::to_string(me->losses)}});
     return T("menus.online.rush_place", {{"place", std::to_string(me->place)},
                                          {"players", std::to_string(players)},
                                          {"wins", std::to_string(me->wins)},
@@ -2156,25 +2160,27 @@ std::size_t OwnBoards(const PageModel& model)
 }
 
 // A Ranked Rush's standings on the LEADERBOARD: its logo with its time left
-// (or that it is over), then its players by place, the player's own row also
-// in the footer.
+// (or that it is over), then its players by place once they are published,
+// the player's own row also in the footer.
 void DrawRushBoard(const PageModel& model, const overlay::RankedModel::BoardRush& rush, List& list)
 {
     const auto& standings = model.overlay.ranked.rush_standings;
     const bool known = standings && standings->id == rush.id;
-    const bool running = rush.stage == "running";
+    const bool running = rush.stage == "running", published = known ? standings->published : rush.published;
     const std::string place = known && standings->me ? RushPlace(standings->me, standings->players) : std::string();
     list.RushLine(Upper(rush.name.c_str()), RushLogo(model, rush.name),
                   running ? T("menus.online.rush_ends")
                   : rush.stage == "settling" ? T("menus.leaderboard.rush_over")
-                                             : T("menus.leaderboard.rush_final"),
+                  : published ? T("menus.leaderboard.rush_final")
+                              : T("menus.leaderboard.rush_waiting"),
                   running ? RushLeft(rush.left) : std::vector<std::pair<std::string, std::string>>{}, place);
     if (!known)
     {
         list.Note(T("menus.common.loading"));
         return;
     }
-    if (standings->standings.empty()) list.Note(T("menus.leaderboard.rush_nobody"));
+    if (!published) list.Note(T("menus.leaderboard.rush_unpublished"));
+    else if (standings->standings.empty()) list.Note(T("menus.leaderboard.rush_nobody"));
     for (const auto& row : standings->standings)
     {
         BoardEntry entry;
@@ -2512,8 +2518,7 @@ std::vector<std::string> PageCategories(PageId id, const PageModel& model)
     case PageId::Leaderboard:
     {
         // RANKED's own (mariostrikers.gg's ladder, 1V1; else the game's two
-        // boards), always, then each Ranked Rush's from its start to a day
-        // past its end.
+        // boards), always, then each Ranked Rush's (RankedModel::board_rushes).
         std::vector<std::string> names;
         const auto& boards = model.overlay.ranked.boards;
         if (boards && boards->mariostrikers) names.push_back(T("menus.leaderboard.one_v_one"));

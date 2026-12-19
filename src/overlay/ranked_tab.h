@@ -45,12 +45,14 @@ struct RankedModel
     };
     std::optional<Rush> rush;
     // The Rushes the LEADERBOARD lists beside RANKED's own (each from its
-    // start to a day past its end): the seconds to the end of one running.
+    // start to a day past its end, or past when its standings were
+    // published): the seconds to the end of one running.
     struct BoardRush
     {
         std::int64_t id = 0;
         std::string name, stage; // running, settling or finished
         std::int64_t left = 0;
+        bool published = true; // its standings (platform::RankedRush)
     };
     std::vector<BoardRush> board_rushes;
     // The standings of the one it shows (none until they came).

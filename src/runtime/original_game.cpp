@@ -4786,7 +4786,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     for(const auto& rush:snapshot.board_rushes) {
                         const std::int64_t now=serverNow(rush.now,snapshot.board_rushes_fetched);
                         const std::string stage=rush.stage=="running" && now>=rush.ends_at ? "settling" : rush.stage;
-                        ranked.board_rushes.push_back({rush.id,rush.name,stage,std::max<std::int64_t>(0,rush.ends_at-now)});
+                        ranked.board_rushes.push_back({rush.id,rush.name,stage,std::max<std::int64_t>(0,rush.ends_at-now),
+                                                       rush.published});
                     }
                     ranked.rush_standings=snapshot.rush_standings;
                 }

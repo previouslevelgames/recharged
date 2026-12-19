@@ -296,7 +296,7 @@ struct Leaderboard
 
 // A Ranked Rush (GET /api/v1/rushes/current, servers from 1.3.37): a span of
 // time in which RANKED makes a standings table of its own. A player's row:
-// their place, name, wins and losses.
+// their place (0 while the standings aren't published), name, wins and losses.
 struct RushRow
 {
     int place = 0;
@@ -307,12 +307,15 @@ struct RushRow
 // The Rush to show: `stage` scheduled (to start), running, settling (ended,
 // its last matches still played) or finished. Times are Unix seconds, `now`
 // the server's clock then; `rule_set` its own rules' name, empty for the
-// official ones. Its first places, how many have a row, and the player's own.
+// official ones. Its first places, how many have a row, and the player's own:
+// until an admin published its standings, servers from 1.3.38 give the
+// player's own row alone, without its place.
 struct RankedRush
 {
     std::int64_t id = 0;
     std::string name, stage, rule_set;
     std::int64_t starts_at = 0, ends_at = 0, now = 0;
+    bool published = true;
     std::vector<RushRow> standings;
     int players = 0;
     std::optional<RushRow> me;
@@ -1005,7 +1008,8 @@ public:
     // before 1.3.37.
     std::optional<RankedRush> CurrentRush();
     // The Rushes the LEADERBOARD shows beside RANKED's own (each from its
-    // start to a day past its end), without standings; 404 from a server
+    // start to a day past its end, or past when its standings were
+    // published), without standings; 404 from a server
     // before 1.3.37.
     std::vector<RankedRush> BoardRushes();
     // Rush `id` with its whole standings; 404 for none.
