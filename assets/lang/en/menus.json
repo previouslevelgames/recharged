@@ -383,6 +383,11 @@
     "days": "D",
     "hours": "H",
     "minutes": "M",
+    "seconds": "S",
+    "rush_starts": "RUSH STARTS IN",
+    "rush_ends": "RUSH ENDS IN",
+    "rush_place": "#{{place}} OF {{players}} · {{wins}} W {{losses}} L",
+    "rush_no_place": "NO RESULTS YET: PLAY RANKED",
     "tournament_main_menu": "From the main menu"
   },
   "play": {
@@ -550,6 +555,10 @@
     "ladder_not_placed": "Not on the mariostrikers.gg ladder yet"
   },
   "leaderboard": {
+    "one_v_one": "1V1",
+    "rush_over": "RUSH OVER: LAST MATCHES BEING PLAYED",
+    "rush_final": "FINAL STANDINGS",
+    "rush_nobody": "Nobody has a result in this Rush yet.",
     "title": "LEADERBOARD",
     "season": "SEASON",
     "today": "TODAY",
@@ -759,10 +768,15 @@
     "tournament_opponent_ready": "{{name}} is READY in the trophy room ({{tournament}})."
   },
   "draft": {
+    "title": "DOMINATION DRAFT",
+    "looking": "LOOKING FOR AN OPPONENT",
+    "searching": "Searching…",
+    "connecting": "Connecting…",
     "choosing": "CHOOSING CAPTAIN",
     "home": "HOME",
     "away": "AWAY",
-    "offline": "OFFLINE"
+    "offline": "OFFLINE",
+    "rush_counts": "COUNTS FOR THE RUSH · ENDS IN"
   },
   "presence": {
     "online": "Online",
@@ -869,6 +883,8 @@
     "search_not_started": "The search for an opponent didn't start: {{error}}",
     "set_gone": "The set is no longer open.",
     "off_to_ranked": "Off to RANKED",
+    "ranked_rules_changed": "The RANKED rules are now {{rules}}: search again to play by them",
+    "ranked_rules_changed_retail": "The RANKED rules changed: search again to play by them",
     "ranked_not_accepted": "Your opponent didn't accept in time: the search goes on",
     "ranked_waits": "RANKED waits: go back to the main menu or the online menu, and the game takes you there",
     "ranked_match_started": "RANKED is called off: you started another match",

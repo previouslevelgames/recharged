@@ -54,6 +54,13 @@ public:
     // The player's profile is shown: their records come with the lists (at
     // once when it opens).
     void WantStats(bool want);
+    // PLAY ONLINE or the RANKED search is shown: the Ranked Rush to show comes
+    // with the lists (at once when they open, when it is more than 30 seconds
+    // old).
+    void WantRush(bool want);
+    // The LEADERBOARD shows Rush `id`'s standings (0: none): they come with
+    // the lists, at once when it changes and every 30 seconds.
+    void WantRushStandings(std::int64_t id);
     // The TITLE page is shown: the titles the player can pick on
     // mariostrikers.gg come with the lists (once each time it opens).
     void WantTitles(bool want);
@@ -103,6 +110,19 @@ public:
         std::optional<PlayerStats> stats;
         bool stats_missing = false;
         std::chrono::steady_clock::time_point stats_fetched{};
+        // The Ranked Rush to show (none: none now), while WantRush; `rush_missing` for a server without Rushes
+        // (before 1.3.37). `rush_fetched`: when, by the feed's clock, the
+        // server's was its `now`.
+        std::optional<RankedRush> rush;
+        bool rush_missing = false;
+        std::chrono::steady_clock::time_point rush_fetched{};
+        // The Rushes the LEADERBOARD shows beside RANKED's own, with the
+        // leaderboards (at most once a minute), and the one it shows with
+        // its whole standings (WantRushStandings).
+        std::vector<RankedRush> board_rushes;
+        std::chrono::steady_clock::time_point board_rushes_fetched{};
+        std::optional<RankedRush> rush_standings;
+        std::chrono::steady_clock::time_point rush_standings_fetched{};
         // FindPlayers' players and the name they were found by (empty before
         // the first answer); `found_missing` for a server that can't find
         // players (before 1.3.8).
@@ -117,6 +137,9 @@ public:
         bool title_picking = false;
     };
     Snapshot Latest();
+    // Latest()'s Ranked Rush to show and when it came (Snapshot::rush,
+    // rush_fetched), without copying the rest: asked each frame.
+    std::pair<std::optional<RankedRush>, std::chrono::steady_clock::time_point> LatestRush();
     // The last answers' version alone (Snapshot::version).
     std::uint64_t Version();
 
@@ -167,8 +190,9 @@ private:
     bool discord_failed_ = false; // the feed's thread only
     std::mutex mutex_;
     std::condition_variable wake_;
-    bool stop_ = false, open_ = false, due_ = false, want_leaderboard_ = false, want_stats_ = false;
+    bool stop_ = false, open_ = false, due_ = false, want_leaderboard_ = false, want_stats_ = false, want_rush_ = false;
     bool want_titles_ = false, titles_due_ = false;
+    std::int64_t want_rush_standings_ = 0;
     // The player's Miis to send, until sent (or the server has no Miis).
     std::vector<UploadedMii> own_miis_;
     std::string activity_ = "game", match_kind_;

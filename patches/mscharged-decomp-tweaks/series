@@ -131,6 +131,8 @@
 0137-online-match-needs-both-accepts.patch
 0138-network-match-stalls-less.patch
 0139-ranked-search-announces-once-a-second.patch
+0140-online-draft-stood-in-by-recharged.patch
 0118-switch-keep-fe-particles-in-perf-mode.patch
 0119-switch-optimized-crowd.patch
 0121-switch-crowd-capture-opt.patch
+0141-ranked-search-leaves-when-rules-change.patch

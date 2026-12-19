@@ -30,6 +30,14 @@ inline constexpr std::string_view kSeasonLogo = "season:";
 std::string SeasonLogoFile(std::string_view season);
 inline constexpr float kSeasonLogoSide = 2.1f;
 
+// A Ranked Rush's logo for overlay images: kRushLogo + its name. The file of
+// assets/rushes/ the name's words choose ("Hot Saturday #3": the Hot Saturday
+// logo), empty for none. Each is kRushLogoAspect times as wide as it is tall,
+// its logo in the middle.
+inline constexpr std::string_view kRushLogo = "rush:";
+std::string RushLogoFile(std::string_view rush);
+inline constexpr float kRushLogoAspect = 1.25f;
+
 // The cell of a rank as the site names it ("Silver II", "Unranked",
 // "Strikers Titan"), by its tier ("Silver") when that is given; -1 for a
 // name it doesn't know.

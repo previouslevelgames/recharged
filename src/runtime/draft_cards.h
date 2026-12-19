@@ -4,6 +4,7 @@
 #include "platform/draft_rows.h"
 #include "platform/menu_snapshot.h"
 #include "platform/profile_service.h"
+#include "ui/draft_card.h"
 #include "ui/draw_raster.h"
 
 #include <dolphin/gx.h>
@@ -12,6 +13,7 @@
 #include <array>
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -60,6 +62,12 @@ public:
     void SetPlayers(std::optional<Players> players);
     // After each of the game's frames.
     void Service();
+    // Recharged's DOMINATION DRAFT stands in for the screen (Recharged's
+    // menus on): its rows as the page's cards, the player's own alone in a
+    // search, their pictures from `image` (a picture's URL, "miidata:<record>",
+    // the flags' and the ranks' atlases: the menus' textures) and the
+    // captains' heads made here. Empty while it doesn't.
+    std::vector<ui::DraftCardPaint> MenuCards(const std::function<ImTextureID(const std::string&)>& image);
 
 private:
     // One of the module's pictures: what it shows, and the one before it,
@@ -83,6 +91,15 @@ private:
     void Search(ChargedDraftPictures& pictures, float across, float up);
     const ui::Picture* Avatar(const std::string& url, std::size_t& key);
     const ui::Picture* CaptainHead(int captain);
+    // A captain's head as a menus' texture, with the part of it that is the
+    // head (made once: they stay).
+    struct HeadTexture
+    {
+        ImTextureID texture = 0;
+        ImVec2 uv0{0.0f, 0.0f}, uv1{1.0f, 1.0f};
+        float aspect = 1.0f;
+    };
+    const HeadTexture* MenuHead(int captain);
 
     Game game_;
     std::filesystem::path assets_;
@@ -96,6 +113,7 @@ private:
     std::deque<ui::Picture> avatars_;
     overlay::OverlayImageCache avatarCache_;
     std::array<std::optional<ui::Picture>, 12> heads_;
+    std::array<std::optional<HeadTexture>, 12> menuHeads_;
     std::array<Shown, CHARGED_DRAFT_PICTURES> shown_;
 };
 } // namespace mscharged::runtime

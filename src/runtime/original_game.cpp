@@ -2233,6 +2233,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto configureRankedRules=reinterpret_cast<ChargedConfigureRankedRulesFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_rules"));
         std::optional<mscharged::platform::CompetitiveHost::RankedRules> rankedOfficial;
+        std::optional<unsigned> rankedRulesLeft; // ChargedWfcSnapshot::ranked_rules_left seen
         // And the player's mariostrikers.gg ELO, by which RANKED drafts sort
         // the players (tweak patch 0105).
         auto configureRankedElo=reinterpret_cast<ChargedConfigureRankedEloFunction>(
@@ -2464,6 +2465,18 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(onlineMatchSnapshot(&online,sizeof online)) competitive->ObserveOnline(online);
             }
 #endif
+            // A RANKED search the game left for the new official rules
+            // (tweak patch 0141): the player searches again by them. As the
+            // game's own messages, it stays while the game goes back to its
+            // menus (the default time is over before they show).
+            if(rankedRulesLeft && *rankedRulesLeft!=wfc.ranked_rules_left) {
+                mscharged::platform::SessionLogLine("Competitive: the player is told the RANKED rules changed");
+                hostOverlay->ShowMessage(rankedOfficial
+                    ? texts::T("menus.messages.ranked_rules_changed",{{"rules",rankedOfficial->name}})
+                    : std::string(texts::T("menus.messages.ranked_rules_changed_retail")),now,
+                    std::chrono::seconds(8));
+            }
+            rankedRulesLeft=wfc.ranked_rules_left;
             std::optional<ChargedCompetitiveRules> rules;
             if(competitive->Observe(wfc,known ? &game : nullptr,rules))
                 configureCompetitive(rules ? &*rules : nullptr,sizeof(ChargedCompetitiveRules));
@@ -4500,24 +4513,34 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(!rankAtlas) rankAtlas=assetTexture(std::filesystem::path("ranks")/"ranks.png","rank icons");
             return *rankAtlas;
         };
-        // The season's logo on PLAY ONLINE, made when it changes; none for a
-        // season without one (its name stands in for it).
-        std::string seasonLogoKey;
-        ImTextureID seasonLogo{};
-        auto seasonLogoTexture=[&](const std::string& key)->ImTextureID {
-            if(key==seasonLogoKey) return seasonLogo;
-            seasonLogoKey=key;
-            seasonLogo={};
-            const std::string file=mscharged::overlay::SeasonLogoFile(
-                std::string_view(key).substr(mscharged::overlay::kSeasonLogo.size()));
-            if(!file.empty()) seasonLogo=assetTexture(std::filesystem::path("seasons")/file,"season logo");
-            return seasonLogo;
+        // The season's logo on PLAY ONLINE and a Ranked Rush's, each made
+        // when its name changes; none for a name without one (it stands in).
+        struct NamedLogo {
+            std::string_view prefix;
+            std::string (*file)(std::string_view);
+            const char* folder;
+            const char* label;
+            std::string key{};
+            ImTextureID texture{};
+        };
+        NamedLogo namedLogos[]={
+            {mscharged::overlay::kSeasonLogo,mscharged::overlay::SeasonLogoFile,"seasons","season logo"},
+            {mscharged::overlay::kRushLogo,mscharged::overlay::RushLogoFile,"rushes","Ranked Rush logo"},
+        };
+        auto namedLogoTexture=[&](NamedLogo& logo,const std::string& key)->ImTextureID {
+            if(key==logo.key) return logo.texture;
+            logo.key=key;
+            logo.texture={};
+            const std::string file=logo.file(std::string_view(key).substr(logo.prefix.size()));
+            if(!file.empty()) logo.texture=assetTexture(std::filesystem::path(logo.folder)/file,logo.label);
+            return logo.texture;
         };
         auto overlayImage=[&](const std::string& key)->ImTextureID {
             if(key=="mii:own") return ownMiiTexture;
             if(key==mscharged::overlay::kFlagAtlas) return flagAtlasTexture();
             if(key==mscharged::overlay::kRankAtlas) return rankAtlasTexture();
-            if(key.rfind(mscharged::overlay::kSeasonLogo,0)==0) return seasonLogoTexture(key);
+            for(NamedLogo& logo:namedLogos)
+                if(key.rfind(logo.prefix,0)==0) return namedLogoTexture(logo,key);
             if(key.rfind("miidata:",0)==0) return ImTextureID(miiHeads.Head(key));
             return overlayPictures.Images()(key);
         };
@@ -4533,6 +4556,28 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             int you=-1;
             std::optional<ChargedHubStanding> hub;
         } gameLadder;
+        // The server's clock now, from what it said (`now`) when the feed
+        // had it (`fetched`).
+        auto serverNow=[](std::int64_t now,std::chrono::steady_clock::time_point fetched) {
+            return now+std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now()-fetched).count();
+        };
+        // The Ranked Rush to show from the feed's answer (`rush`, which came
+        // `fetched`): one to come or running, its seconds left by the server's
+        // clock (a start passed meanwhile: running).
+        auto rushShown=[&](const std::optional<mscharged::platform::RankedRush>& rush,
+                           std::chrono::steady_clock::time_point fetched)
+            -> std::optional<mscharged::overlay::RankedModel::Rush> {
+            if(!rush || (rush->stage!="scheduled" && rush->stage!="running")) return std::nullopt;
+            const std::int64_t now=serverNow(rush->now,fetched);
+            mscharged::overlay::RankedModel::Rush shown;
+            shown.name=rush->name;
+            shown.running=now>=rush->starts_at;
+            shown.left=(shown.running ? rush->ends_at : rush->starts_at)-now;
+            if(shown.left<=0) return std::nullopt;
+            shown.me=rush->me;
+            shown.players=rush->players;
+            return shown;
+        };
         // `online` and `settings`: those parts are built (they cost; the rest
         // of the model stays as made); `leaderboard`: it shows, its data is
         // fetched; `find`: FIND A PLAYER looks for players by that part of a
@@ -4703,6 +4748,16 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         if(const auto end=mscharged::launcher::ParseRfc3339(boards->mariostrikers->ends_at))
                             if(const auto left=*end-std::int64_t(std::time(nullptr)); left>0) ranked.season_left=left;
                     ranked.missing=snapshot.leaderboard_missing;
+                    ranked.rush=rushShown(snapshot.rush,snapshot.rush_fetched);
+                    // The Rushes beside RANKED's own on the LEADERBOARD,
+                    // each one's time left by the server's clock.
+                    ranked.board_rushes.clear();
+                    for(const auto& rush:snapshot.board_rushes) {
+                        const std::int64_t now=serverNow(rush.now,snapshot.board_rushes_fetched);
+                        const std::string stage=rush.stage=="running" && now>=rush.ends_at ? "settling" : rush.stage;
+                        ranked.board_rushes.push_back({rush.id,rush.name,stage,std::max<std::int64_t>(0,rush.ends_at-now)});
+                    }
+                    ranked.rush_standings=snapshot.rush_standings;
                 }
                 // The player's records, for their profile.
                 model.online.stats=snapshot.stats;
@@ -4988,6 +5043,19 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             menusHost.model=[&](mscharged::ui::PageModel& model,const mscharged::runtime::HostMenus::ModelNeeds& needs) {
                 buildOverlayModel(model.overlay,needs.leaderboard,needs.online,needs.settings,needs.stats,
                                   needs.find_players,needs.titles);
+                // DOMINATION DRAFT's cards (the game's draft screen's rows).
+                if(needs.draft) model.draft.cards=draftCards.MenuCards(overlayImage);
+                // PLAY ONLINE's Rush and DOMINATION DRAFT's: asked while they show.
+                if(panelFeed) panelFeed->WantRush(needs.online || needs.draft);
+                if(panelFeed) panelFeed->WantRushStandings(needs.rush_standings);
+                // DOMINATION DRAFT: the running Rush its match counts for. A
+                // RANKED search is by the official rules there are (it leaves
+                // when they change, tweak patch 0141), the Rush's while it
+                // runs; a set's match counts for none.
+                if(needs.draft && panelFeed && !(competitive && competitive->CurrentSet())) {
+                    const auto [latest,fetched]=panelFeed->LatestRush();
+                    if(auto rush=rushShown(latest,fetched); rush && rush->running) model.draft.rush=std::move(rush);
+                }
                 if(menuSamples.online) SampleOnline(model.overlay,menuSamples.variant);
                 if(menuSamples.bluetooth && needs.settings) {
                     auto& settings=model.overlay.settings;

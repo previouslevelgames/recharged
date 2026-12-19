@@ -322,6 +322,8 @@ struct ListState
     float own_x0 = 0.0f, own_x1 = 0.0f;
 };
 
+struct DraftCardPaint; // ui/draft_card.h
+
 // A page's items on the TV's screen, immediate mode, top to bottom: section
 // captions, plates and rows with a value (bars with their arrow buttons, a
 // switch, a choice). One item is lit (the D-pad moves it; the hand lights
@@ -434,6 +436,12 @@ public:
     // place free.
     void SeasonLine(const std::string& name, ImTextureID logo, const char* ends,
                     const std::vector<std::pair<std::string, std::string>>& left);
+    // A Ranked Rush as the season, a little taller: its `logo` at the left
+    // (kRushLogoAspect; its name as one without a picture), at the right
+    // `label` and the time `left` (as SeasonLine's), and under them `detail`
+    // (the player's place in it; empty: none).
+    void RushLine(const std::string& name, ImTextureID logo, const char* label,
+                  const std::vector<std::pair<std::string, std::string>>& left, const std::string& detail);
     // A bracket (LayOutBracket): the winners' section under `winners`, the
     // losers' under `losers`, wider than the screen scrolled sideways by left
     // and right, its arrow buttons or the hand's drag; the player's set
@@ -445,6 +453,13 @@ public:
     // A leaderboard's row, ten of them on the screen; the player's own with
     // a gold edge.
     void BoardRow(const BoardEntry& entry);
+    // A player's card of DOMINATION DRAFT (ui/draft_card.h: PaintDraftCard)
+    // across the list, as tall as the game's rows are for their width. Not
+    // lit.
+    void DraftCard(const DraftCardPaint& card);
+    // A row of DOMINATION DRAFT's search still to come, in a card's place:
+    // its empty picture and `text` ("Searching…"), dim, breathing. Not lit.
+    void DraftSlot(const char* text);
     // The player's own row in the footer, beside BACK (DrawBoardFooter).
     void OwnBoardRow(BoardEntry entry);
     // Whether the hand is over an item that can be pressed (for its A).

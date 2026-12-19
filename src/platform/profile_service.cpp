@@ -919,6 +919,67 @@ ProfileSearch ProfileService::StartSearch(std::int64_t rule_set, const MatchRule
 
 void ProfileService::StopSearch() { Call("DELETE", "/api/v1/search", nullptr); }
 
+namespace
+{
+// A Rush as the server says it (its "rush"), and an answer's standings.
+RankedRush ParseRush(const JsonValue& rush)
+{
+    RankedRush result;
+    result.id = rush["id"].Integer().value_or(0);
+    result.name = rush["name"].Text();
+    result.stage = rush["stage"].Text();
+    result.starts_at = rush["starts_at"].Integer().value_or(0);
+    result.ends_at = rush["ends_at"].Integer().value_or(0);
+    result.rule_set = rush["rule_set"]["name"].Text();
+    return result;
+}
+
+RushRow ParseRushRow(const JsonValue& value)
+{
+    RushRow result;
+    result.place = int(value["place"].Integer().value_or(0));
+    result.name = value["name"].Text();
+    result.wins = int(value["wins"].Integer().value_or(0));
+    result.losses = int(value["losses"].Integer().value_or(0));
+    return result;
+}
+
+std::optional<RankedRush> ParseRushAnswer(const JsonValue& body)
+{
+    if (!body["rush"].IsObject()) return std::nullopt;
+    RankedRush result = ParseRush(body["rush"]);
+    result.now = body["now"].Integer().value_or(0);
+    result.players = int(body["players"].Integer().value_or(0));
+    for (const auto& value : body["standings"].Items()) result.standings.push_back(ParseRushRow(value));
+    if (body["me"].IsObject()) result.me = ParseRushRow(body["me"]);
+    return result;
+}
+} // namespace
+
+std::optional<RankedRush> ProfileService::CurrentRush()
+{
+    return ParseRushAnswer(Call("GET", "/api/v1/rushes/current", nullptr).body);
+}
+
+std::vector<RankedRush> ProfileService::BoardRushes()
+{
+    const auto answer = Call("GET", "/api/v1/rushes", nullptr);
+    std::vector<RankedRush> rushes;
+    for (const auto& value : answer.body["rushes"].Items())
+    {
+        rushes.push_back(ParseRush(value));
+        rushes.back().now = answer.body["now"].Integer().value_or(0);
+    }
+    return rushes;
+}
+
+RankedRush ProfileService::RushStandings(std::int64_t id)
+{
+    auto rush = ParseRushAnswer(Call("GET", "/api/v1/rushes/" + std::to_string(id), nullptr).body);
+    if (!rush) throw std::runtime_error("The server answered with no Ranked Rush.");
+    return std::move(*rush);
+}
+
 Leaderboard ProfileService::RankedLeaderboard()
 {
     const auto answer = Call("GET", "/api/v1/leaderboard", nullptr);

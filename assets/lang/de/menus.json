@@ -383,6 +383,11 @@
     "days": "T",
     "hours": "H",
     "minutes": "M",
+    "seconds": "S",
+    "rush_starts": "RUSH BEGINNT IN",
+    "rush_ends": "RUSH ENDET IN",
+    "rush_place": "PLATZ {{place}} VON {{players}} · {{wins}} S {{losses}} N",
+    "rush_no_place": "NOCH KEINE ERGEBNISSE: SPIEL PUNKTSPIEL",
     "tournament_main_menu": "Aus dem Hauptmenü"
   },
   "play": {
@@ -550,6 +555,10 @@
     "ladder_not_placed": "Noch nicht in der Rangliste von mariostrikers.gg"
   },
   "leaderboard": {
+    "one_v_one": "1V1",
+    "rush_over": "RUSH VORBEI: LETZTE SPIELE LAUFEN",
+    "rush_final": "ENDSTAND",
+    "rush_nobody": "In diesem Rush hat noch niemand ein Ergebnis.",
     "title": "RANGLISTE",
     "season": "SAISON",
     "today": "HEUTE",
@@ -759,10 +768,15 @@
     "tournament_opponent_ready": "{{name}} ist BEREIT im Trophäenraum ({{tournament}})."
   },
   "draft": {
+    "title": "DOMINATION DRAFT",
+    "looking": "SUCHT EINEN GEGNER",
+    "searching": "Suche läuft…",
+    "connecting": "Verbindet…",
     "choosing": "WÄHLT KAPITÄN",
     "home": "HEIM",
     "away": "GAST",
-    "offline": "OFFLINE"
+    "offline": "OFFLINE",
+    "rush_counts": "ZÄHLT FÜR DEN RUSH · ENDET IN"
   },
   "presence": {
     "online": "Online",
@@ -869,6 +883,8 @@
     "search_not_started": "Die Gegnersuche hat nicht begonnen: {{error}}",
     "set_gone": "Das Set ist nicht mehr offen.",
     "off_to_ranked": "Auf zum PUNKTSPIEL",
+    "ranked_rules_changed": "Die PUNKTSPIEL-Regeln sind jetzt {{rules}}: Suche erneut, um nach ihnen zu spielen",
+    "ranked_rules_changed_retail": "Die PUNKTSPIEL-Regeln haben sich geändert: Suche erneut, um nach ihnen zu spielen",
     "ranked_not_accepted": "Dein Gegner hat nicht rechtzeitig angenommen: Die Suche geht weiter",
     "ranked_waits": "PUNKTSPIEL wartet: Geh zurück ins Hauptmenü oder ins Online-Menü, und das Spiel bringt dich hin",
     "ranked_match_started": "PUNKTSPIEL abgesagt: Du hast ein anderes Spiel gestartet",

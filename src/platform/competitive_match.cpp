@@ -131,6 +131,9 @@ bool sStartedInGame = false;
 // The set ended while its game still searched RANKED: the search screen leaves
 // the search (tweak patch 0058), and nobody is met until it has.
 bool sLeaveSearch = false;
+// RANKED searches left because the official rules changed during them
+// (mscharged_competitive_rules_changed).
+unsigned sRulesLeft = 0;
 // The RANKED search under way (or made last) is one the walk went into, a
 // set's or Play RANKED's, from the login or the online menu: it passed by the
 // RANKED screen (one player or two), so the search's Back and its errors go
@@ -1008,6 +1011,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_wfc_snapshot(Char
     s.local_side = LocalSide();
     s.ranked_online = RankedOnline() ? 1 : 0;
     s.ranked_opponent = DraftOpponent();
+    s.ranked_rules_left = sRulesLeft;
     *snapshot = s;
     return true;
 }
@@ -1241,8 +1245,14 @@ extern "C" bool mscharged_competitive_row_picture(const unsigned short* mii_name
     miis->mIconTextures[slot]->Prepare();
     icon.who = who;
     icon.version = sPictureVersion[who];
-    std::fprintf(stderr, "Competitive: a RANKED row shows %s Discord picture\n",
-                 who == 0 ? "this player's" : "the opponent's");
+    // Said once for each picture given, not each time an icon is made again.
+    static unsigned said[2] = {~0u, ~0u};
+    if (said[who] != sPictureVersion[who])
+    {
+        said[who] = sPictureVersion[who];
+        std::fprintf(stderr, "Competitive: a RANKED row shows %s Discord picture\n",
+                     who == 0 ? "this player's" : "the opponent's");
+    }
     return true;
 }
 
@@ -1702,6 +1712,25 @@ extern "C" bool mscharged_competitive_leave_search(void)
 {
     if (!sLeaveSearch) return false;
     sLeaveSearch = false;
+    return true;
+}
+
+// Tweak patch 0141, the RANKED search screen while its search can be
+// cancelled: the official rules changed since the search began (a Ranked
+// Rush began or ended), and nobody was met yet. The search leaves as its BACK
+// does, the player searches again by the new ones (the host says so): a
+// search keeps its rules, and the server pairs it only with searches by the
+// same, so it would meet nobody who searches now, and its match would not be
+// the Rush's. A set's search plays by the set's rules.
+extern "C" bool mscharged_competitive_rules_changed(void)
+{
+    if (sSetStage == CHARGED_SET_SEARCH || !RankedOnline() || DraftOpponent()) return false;
+    const int now = sOfficialGiven ? sOfficialKey : 0;
+    if (sSearchKey < 0 || sSearchKey == now) return false;
+    std::fprintf(stderr, "Competitive: the official RANKED rules changed during the search (RR %d to %d); the game "
+                         "leaves it\n",
+                 sSearchKey, now);
+    ++sRulesLeft;
     return true;
 }
 
