@@ -447,15 +447,17 @@ public:
     // The season in a plate's place, without one: its `logo` at the left (its
     // name as one without a picture), at the right `ends` and the time left,
     // each number (first) with its unit (second). An empty name keeps the
-    // place free.
+    // place free. `small`: less tall, for a page with a Ranked Rush's too.
     void SeasonLine(const std::string& name, ImTextureID logo, const char* ends,
-                    const std::vector<std::pair<std::string, std::string>>& left);
+                    const std::vector<std::pair<std::string, std::string>>& left, bool small = false);
     // A Ranked Rush as the season, a little taller: its `logo` at the left
     // (kRushLogoAspect; its name as one without a picture), at the right
     // `label` and the time `left` (as SeasonLine's), and under them `detail`
-    // (the player's place in it; empty: none).
+    // (the player's place in it; empty: none). `small`: less tall, for a page
+    // with the season's too.
     void RushLine(const std::string& name, ImTextureID logo, const char* label,
-                  const std::vector<std::pair<std::string, std::string>>& left, const std::string& detail);
+                  const std::vector<std::pair<std::string, std::string>>& left, const std::string& detail,
+                  bool small = false);
     // A bracket (LayOutBracket): the winners' section under `winners`, the
     // losers' under `losers`, wider than the screen scrolled sideways by left
     // and right, its arrow buttons or the hand's drag; the player's set

@@ -1172,29 +1172,36 @@ const overlay::OnlinePanelPreset* ChosenPreset(const overlay::OnlinePanelModel& 
     return online.presets.empty() ? nullptr : &online.presets[std::size_t(overlay::ChosenOnlinePanelPreset(online))];
 }
 
-// ONLINE: the set going on first, then where to go, the same whichever way it
-// opened (TOURNAMENT greyed where it can't go from, issue #192). While online
-// play waits for an update, why first. (The game's own online menu, WII ONLINE
-// (LEGACY), is gone: these pages stand in for it, issue #219.)
+// PLAY ONLINE has the season's line: its place until the ladder came, then
+// while there is a season.
+bool HasSeasonLine(const overlay::RankedModel& ranked)
+{
+    if (ranked.signed_out || ranked.missing) return false;
+    return !ranked.boards || (ranked.season_left && ranked.boards->mariostrikers);
+}
+
 // The season of mariostrikers.gg's ladder and when it ends, in a button's
 // place: kept free until the ladder came; nothing between two seasons.
 void DrawSeasonLine(const PageModel& model, List& list)
 {
     const overlay::RankedModel& ranked = model.overlay.ranked;
-    if (ranked.signed_out || ranked.missing) return;
+    if (!HasSeasonLine(ranked)) return;
+    // With a Ranked Rush's line over it, both are less tall: the page's plates
+    // stay in view.
+    const bool small = ranked.rush.has_value();
     if (!ranked.boards)
     {
-        list.SeasonLine({}, {}, "", {});
+        list.SeasonLine({}, {}, "", {}, small);
         return;
     }
-    if (!ranked.season_left || !ranked.boards->mariostrikers) return;
     const std::int64_t minutes = *ranked.season_left / 60;
     const std::string& season = ranked.boards->mariostrikers->season;
     const ImTextureID logo = model.image ? (*model.image)(std::string(overlay::kSeasonLogo) + season) : ImTextureID(0);
     list.SeasonLine(Upper(season.c_str()), logo, T("menus.online.season_ends"),
                     {{std::to_string(minutes / (24 * 60)), T("menus.online.days")},
                      {std::to_string(minutes / 60 % 24), T("menus.online.hours")},
-                     {std::to_string(minutes % 60), T("menus.online.minutes")}});
+                     {std::to_string(minutes % 60), T("menus.online.minutes")}},
+                    small);
 }
 
 // A Ranked Rush's time left, each number with its unit: its days, hours
@@ -1239,9 +1246,14 @@ void DrawRushLine(const PageModel& model, List& list)
     if (!rush) return;
     list.RushLine(Upper(rush->name.c_str()), RushLogo(model, rush->name),
                   rush->running ? T("menus.online.rush_ends") : T("menus.online.rush_starts"), RushLeft(rush->left),
-                  rush->running ? RushPlace(rush->me, rush->players) : std::string());
+                  rush->running ? RushPlace(rush->me, rush->players) : std::string(),
+                  HasSeasonLine(model.overlay.ranked));
 }
 
+// ONLINE: the set going on first, then where to go, the same whichever way it
+// opened (TOURNAMENT greyed where it can't go from, issue #192). While online
+// play waits for an update, why first. (The game's own online menu, WII ONLINE
+// (LEGACY), is gone: these pages stand in for it, issue #219.)
 void DrawOnline(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;

@@ -996,11 +996,13 @@ void SeasonLogo(const Painter& p, ImFont* font, float x0, float mid, float heigh
 }
 // A season's or a Ranked Rush's time left, ending at `right` on `y`:
 // `label`, then each number and its unit, in one piece: its outline first,
-// then each part's colour.
-void TimeLeft(const Painter& p, ImFont* font, float right, float y, const char* label,
+// then each part's colour. One wider than `room` (beside the logo, kLogoGap
+// from it) shrinks to it.
+constexpr float kLogoGap = 24.0f;
+void TimeLeft(const Painter& p, ImFont* font, float right, float y, float room, const char* label,
               const std::vector<std::pair<std::string, std::string>>& left)
 {
-    constexpr float kSize = 43.8f;
+    float size = 43.8f;
     struct Part
     {
         std::string text;
@@ -1013,46 +1015,52 @@ void TimeLeft(const Painter& p, ImFont* font, float right, float y, const char* 
         parts.push_back({" " + number, false, 0.0f});
         parts.push_back({unit, true, 0.0f});
     }
+    float width = 0.0f;
+    for (const auto& part : parts) width += p.TextWidth(font, size, part.text.c_str());
+    if (width > room && room > 0.0f) size *= room / width;
     float x = right;
     for (auto part = parts.rbegin(); part != parts.rend(); ++part)
-        part->x = x -= p.TextWidth(font, kSize, part->text.c_str());
-    for (const auto& part : parts) p.Text(font, kSize, part.x, y, part.text.c_str(), p.Col(0, 0, 0), 0.0f);
+        part->x = x -= p.TextWidth(font, size, part->text.c_str());
+    for (const auto& part : parts) p.Text(font, size, part.x, y, part.text.c_str(), p.Col(0, 0, 0), 0.0f);
     for (const auto& part : parts)
-        p.Text(font, kSize, part.x, y, part.text.c_str(), part.unit ? p.Col(192, 198, 202) : p.Col(255, 255, 255),
+        p.Text(font, size, part.x, y, part.text.c_str(), part.unit ? p.Col(192, 198, 202) : p.Col(255, 255, 255),
                0.0f, false);
 }
 } // namespace
 
 void List::SeasonLine(const std::string& name, ImTextureID logo, const char* ends,
-                      const std::vector<std::pair<std::string, std::string>>& left)
+                      const std::vector<std::pair<std::string, std::string>>& left, bool small)
 {
-    const Slot slot = Place(kPlateHeight, false);
+    const float height = small ? kPlateHeight * 0.73f : kPlateHeight;
+    const Slot slot = Place(height, false);
     if (name.empty() || !fonts_.name) return;
     const float mid = (slot.top + slot.bottom) * 0.5f;
     const float cx = (rows_.x0 + rows_.x1) * 0.5f, half = (rows_.x1 - rows_.x0) * 0.5f - 30.0f;
     if (logo)
-        p_.draw->AddImage(logo, p_.At(cx - half, mid - kPlateHeight * 0.5f),
-                          p_.At(cx - half + kPlateHeight * overlay::kSeasonLogoSide, mid + kPlateHeight * 0.5f),
+        p_.draw->AddImage(logo, p_.At(cx - half, mid - height * 0.5f),
+                          p_.At(cx - half + height * overlay::kSeasonLogoSide, mid + height * 0.5f),
                           {0.0f, 0.0f}, {1.0f, 1.0f}, p_.Col(255, 255, 255));
-    else SeasonLogo(p_, fonts_.name, cx - half + 4.0f, mid, kPlateHeight - 8.0f, name);
-    TimeLeft(p_, fonts_.name, cx + half, mid, ends, left);
+    else SeasonLogo(p_, fonts_.name, cx - half + 4.0f, mid, height - 8.0f, name);
+    TimeLeft(p_, fonts_.name, cx + half, mid, 2.0f * half - height * overlay::kSeasonLogoSide - kLogoGap, ends, left);
 }
 
 void List::RushLine(const std::string& name, ImTextureID logo, const char* label,
-                    const std::vector<std::pair<std::string, std::string>>& left, const std::string& detail)
+                    const std::vector<std::pair<std::string, std::string>>& left, const std::string& detail,
+                    bool small)
 {
-    constexpr float kHeight = kPlateHeight * 1.4f;
-    const Slot slot = Place(kHeight, false);
+    const float height = kPlateHeight * (small ? 1.1f : 1.4f);
+    const Slot slot = Place(height, false);
     if (name.empty() || !fonts_.name) return;
     const float mid = (slot.top + slot.bottom) * 0.5f;
     const float cx = (rows_.x0 + rows_.x1) * 0.5f, half = (rows_.x1 - rows_.x0) * 0.5f - 30.0f;
     if (logo)
-        p_.draw->AddImage(logo, p_.At(cx - half, slot.top), p_.At(cx - half + kHeight * overlay::kRushLogoAspect, slot.bottom),
+        p_.draw->AddImage(logo, p_.At(cx - half, slot.top), p_.At(cx - half + height * overlay::kRushLogoAspect, slot.bottom),
                           {0.0f, 0.0f}, {1.0f, 1.0f}, p_.Col(255, 255, 255));
     else SeasonLogo(p_, fonts_.name, cx - half + 4.0f, mid, kPlateHeight - 8.0f, name);
     // The time left as the season's, over the detail.
     const bool two = !detail.empty() && fonts_.row;
-    TimeLeft(p_, fonts_.name, cx + half, two ? mid - 22.0f : mid, label, left);
+    TimeLeft(p_, fonts_.name, cx + half, two ? mid - 22.0f : mid,
+             2.0f * half - height * overlay::kRushLogoAspect - kLogoGap, label, left);
     if (two) p_.Text(fonts_.row, kRowSize, cx + half, mid + 26.0f, detail.c_str(), p_.Col(255, 216, 184), 1.0f);
 }
 
