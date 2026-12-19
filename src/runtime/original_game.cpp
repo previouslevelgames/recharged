@@ -280,6 +280,26 @@ void ConfigureTraining(void* module,const mscharged::Settings& s)
         configureOpponent(-1,s.training_away_fielders,s.training_away_goalie,s.training_skip_goals,
             mscharged::TrainingIndex(mscharged::kTrainingSkills,s.training_away_skill),false);
 }
+// Training's buttons' texts in the game (Strikers 101's TRAINING, the pause
+// menu's TRAINING OPTIONS), in the loaded language.
+void ConfigureTrainingTexts(void* module,std::string_view gameId)
+{
+    auto* configureTrainingTexts=reinterpret_cast<void(*)(const unsigned short*,const unsigned short*)>(
+        mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_training_texts"));
+    if(!configureTrainingTexts) return;
+    // The game draws them in its disc's font. The Japanese and Korean games
+    // always play in their own language (main.cpp picks it by region) and
+    // their fonts hold that language's letters, but not every Recharged
+    // language's: theirs is the game's own word (both fonts have these
+    // letters).
+    std::u16string freePlay;
+    if(gameId.substr(0,4)=="R4QJ") freePlay=u"トレーニング";
+    else if(gameId.substr(0,4)=="R4QK") freePlay=u"연습";
+    else freePlay=mscharged::platform::ScreenName(mscharged::texts::T("menus.training.free_play"));
+    const std::u16string options=mscharged::platform::ScreenName(mscharged::texts::T("menus.training.options"));
+    configureTrainingTexts(reinterpret_cast<const unsigned short*>(freePlay.c_str()),
+                           reinterpret_cast<const unsigned short*>(options.c_str()));
+}
 // The tweaks that change only the menus, the HUD and how fast the title is
 // passed: a replay keeps the viewer's (as the module does, match_replay.cpp).
 constexpr unsigned kReplayViewerTweaks=mscharged::GameTweakBit(mscharged::GameTweak::SkipIntro)
@@ -1468,25 +1488,6 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     mscharged::platform::FindNativeModuleSymbol(module,"charged_presence_snapshot"))));
             // Training: the item of the team that trains and its opponent.
             ConfigureTraining(module,launch.settings);
-            // And its buttons' texts in the game (Strikers 101's TRAINING).
-            if(auto* configureTrainingTexts=reinterpret_cast<void(*)(const unsigned short*,const unsigned short*)>(
-                   mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_training_texts"))) {
-                // The game draws them in its disc's font. The Japanese and
-                // Korean games always play in their own language (main.cpp
-                // picks it by region) and their fonts hold that language's
-                // letters, but not every Recharged language's: theirs is the
-                // game's own word (both fonts have these letters).
-                std::u16string freePlay;
-                if(std::strncmp(release->game_id,"R4QJ",4)==0)
-                    freePlay=u"トレーニング"; // トレーニング
-                else if(std::strncmp(release->game_id,"R4QK",4)==0)
-                    freePlay=u"연습"; // 연습
-                else
-                    freePlay=mscharged::platform::ScreenName(texts::T("menus.training.free_play"));
-                const std::u16string options=mscharged::platform::ScreenName(texts::T("menus.training.options"));
-                configureTrainingTexts(reinterpret_cast<const unsigned short*>(freePlay.c_str()),
-                                       reinterpret_cast<const unsigned short*>(options.c_str()));
-            }
             // No HUD (issue #58): the HUD key shows or hides the match HUD, whatever show_hud says.
             mscharged::platform::SetHudKey(reinterpret_cast<void(*)()>(
                 mscharged::platform::FindNativeModuleSymbol(module,"charged_toggle_hud")));
@@ -2263,9 +2264,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // The host overlay: the performance overlay (display.fps_overlay) and
         // the messages of the display hotkeys.
         std::optional<mscharged::runtime::HostOverlay> hostOverlay;
-        if(nativeSend) {
-            // Recharged's own texts in the player's language ([interface]
-            // language), their characters noted for the fonts.
+        // Recharged's own texts in the player's language ([interface]
+        // language), their characters noted for the fonts: now, and again when
+        // the menus' SETTINGS change it.
+        const auto loadTexts=[&] {
             const auto language=mscharged::texts::Load(executableDirectory/"assets"/"lang",
                 launch.settings.interface_language,mscharged::platform::PcLanguages());
             mscharged::platform::NoteNameGlyphs(mscharged::texts::AllTexts());
@@ -2279,13 +2281,16 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 : !launch.replay_path.empty() ? mscharged::texts::T("common.window.replay") : nullptr;
             if(kind && !SDL_SetWindowTitle(host.window,(windowTitle+" - "+kind).c_str()))
                 mscharged::platform::SessionLogLine(std::string("Window title: ")+SDL_GetError());
-        }
-        if(nativeSend)
+            ConfigureTrainingTexts(module,release->game_id);
+        };
+        if(nativeSend) {
+            loadTexts();
             hostOverlay.emplace(executableDirectory/"assets"/"launcher"/"Roboto-Medium.ttf",
                 mscharged::launcher::MenuFont(executableDirectory/"assets"/"launcher"),
                 launch.settings.fps_overlay ? std::optional(mscharged::runtime::ParseOverlayCorner(
                     launch.settings.fps_overlay_corner).value_or(mscharged::runtime::OverlayCorner::TopRight))
                                             : std::nullopt);
+        }
         // display.remember_window: not in Steam's Game Mode, for a window size
         // from the command line or without a settings file.
         std::optional<mscharged::runtime::WindowMemory> windowMemory;
@@ -3233,8 +3238,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // The launcher's Advanced settings the menus show: as saved (most
         // count from the next start; the running game keeps its own).
         mscharged::Settings advanced=launch.settings;
-        std::vector<std::string> graphicsApis; // the choices' settings, as the menus list them
+        std::vector<std::string> menuLanguages; // the choices' settings, as the menus list them
+        std::vector<std::string> graphicsApis;
         std::vector<std::string> graphicsCards;
+        std::optional<std::vector<texts::LanguageChoice>> languagesFound;
 #if defined(MSCHARGED_HAS_GRAPHICS_CARDS)
         std::future<std::vector<mscharged::platform::GraphicsCard>> cardScan;
         std::optional<std::vector<mscharged::platform::GraphicsCard>> cardsFound;
@@ -3253,6 +3260,25 @@ int mscharged::RunOriginalGame(int argc, char** argv,
 #endif
         };
         auto buildAdvanced=[&](mscharged::overlay::GameSettingsModel& settings) {
+            // The languages there are, each by its own name (read once: a new
+            // folder shows at the next start).
+            if(!languagesFound) {
+                languagesFound=texts::Languages(executableDirectory/"assets"/"lang");
+                for(const auto& choice:*languagesFound) mscharged::platform::NoteNameGlyphs(choice.name);
+            }
+            menuLanguages.assign(1,"auto");
+            settings.menu_languages.assign(1,texts::T("settings.advanced.interface.menu_language.automatic"));
+            for(const auto& choice:*languagesFound) {
+                menuLanguages.push_back(choice.code);
+                settings.menu_languages.push_back(choice.name);
+            }
+            auto language=std::find(menuLanguages.begin(),menuLanguages.end(),advanced.interface_language);
+            if(language==menuLanguages.end()) {
+                // Its folder is gone: kept as it is.
+                language=menuLanguages.insert(language,advanced.interface_language);
+                settings.menu_languages.push_back(advanced.interface_language);
+            }
+            settings.menu_language=int(language-menuLanguages.begin());
             settings.launcher_sizes.clear();
             settings.launcher_size=0;
             for(std::size_t n=0;n<mscharged::kLauncherSizes.size();++n) {
@@ -4086,6 +4112,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     const auto& volumes=launch.settings.sound_volumes;
                     if(configureSoundVolumes) configureSoundVolumes(volumes.data(),int(volumes.size()));
                     save=[volumes](mscharged::Settings& s) { s.sound_volumes=volumes; };
+                }
+                break;
+            case GameSetting::MenuLanguage:
+                if(change.value>=0 && std::size_t(change.value)<menuLanguages.size()) {
+                    const std::string language=menuLanguages[std::size_t(change.value)];
+                    launch.settings.interface_language=language;
+                    loadTexts();
+                    save=[language](mscharged::Settings& s) { s.interface_language=language; };
                 }
                 break;
             case GameSetting::ReopenLauncher:

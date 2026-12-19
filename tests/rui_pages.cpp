@@ -1,7 +1,7 @@
 // The Recharged menu (src/ui/rui_pages): ONLINE, OPTIONS and QUIT RECHARGED,
 // and in a match only what it can use, SETTINGS and QUIT RECHARGED (issue
-// #259). Its plates are pressed as a player does, in an ImGui frame that
-// nothing draws.
+// #259); and SETTINGS' menu language. Its plates and rows are pressed as a
+// player does, in an ImGui frame that nothing draws.
 
 #include "ui/rui_pages.h"
 
@@ -27,7 +27,8 @@ void Check(bool ok, const char* what, int line)
 #define CHECK(x) Check((x), #x, __LINE__)
 
 // One frame of a page with a wide screen to draw on; what the player did.
-ui::PageActions Frame(PageId id, const ui::PageModel& model, ui::ListState& list, const ui::Input& input)
+ui::PageActions Frame(PageId id, const ui::PageModel& model, ui::ListState& list, const ui::Input& input,
+                      int category = 0)
 {
     ImGui::NewFrame();
     ImFont* font = ImGui::GetFont();
@@ -39,7 +40,7 @@ ui::PageActions Frame(PageId id, const ui::PageModel& model, ui::ListState& list
     ui::PageActions actions;
     {
         ui::List items(painter, fonts, input, list, nullptr, ui::Area{-400.0f, 400.0f, -350.0f, 350.0f});
-        ui::DrawPage(id, 0, {}, model, state, items, actions);
+        ui::DrawPage(id, category, {}, model, state, items, actions);
     }
     ImGui::EndFrame();
     return actions;
@@ -247,6 +248,20 @@ int main()
     model = {};
     model.front_end = true;
     CHECK((Opens(PageId::Options, model) == std::vector<PageId>{PageId::Gameplay, PageId::Settings}));
+
+    // SETTINGS, ADVANCED: the menu language first, round its choices.
+    auto& settings = model.overlay.settings;
+    settings.menu_languages = {"Automatic", "English", "Deutsch"};
+    settings.menu_language = 2;
+    ui::ListState advanced;
+    Frame(PageId::Settings, model, advanced, {}, ui::kSettingsAdvanced); // counts the items
+    advanced.lit = 0;
+    ui::Input right, left;
+    right.right = left.left = true;
+    const auto next = Frame(PageId::Settings, model, advanced, right, ui::kSettingsAdvanced).setting;
+    CHECK(next && next->setting == overlay::GameSetting::MenuLanguage && next->value == 0);
+    const auto previous = Frame(PageId::Settings, model, advanced, left, ui::kSettingsAdvanced).setting;
+    CHECK(previous && previous->setting == overlay::GameSetting::MenuLanguage && previous->value == 1);
 
     ImGui::DestroyContext();
     if (failures) return 1;

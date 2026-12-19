@@ -1316,19 +1316,10 @@ private:
         notice_kind_ = kind;
     }
 
-    // A language folder's name the settings take ([interface] language, as
-    // bootstrap/config.cpp checks it): letters, digits and hyphens, at most 16.
-    static bool MenuLanguageCode(const std::string& code)
-    {
-        return !code.empty() && code.size() <= 16
-            && code.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-")
-            == std::string::npos;
-    }
-
     // Recharged's texts in the menu language ([interface] language): at the
     // start, before the fonts are built, and again when the setting changes
-    // (the Game page, Revert). Their characters are noted for the fonts, which
-    // the next frame builds again when some are new to them.
+    // (the Advanced page, Revert). Their characters are noted for the fonts,
+    // which the next frame builds again when some are new to them.
     void LoadTexts()
     {
         if (texts_language_ == draft_.interface_language) return;
@@ -1337,12 +1328,10 @@ private:
         // The languages there are, each by its own name (read once: a new
         // folder shows at the next start).
         if (first)
-            for (auto& choice : texts::Languages(folder))
-                if (MenuLanguageCode(choice.code))
-                {
-                    platform::NoteNameGlyphs(choice.name);
-                    menu_languages_.push_back(std::move(choice));
-                }
+        {
+            menu_languages_ = texts::Languages(folder);
+            for (const auto& choice : menu_languages_) platform::NoteNameGlyphs(choice.name);
+        }
         texts_language_ = draft_.interface_language;
         const std::string loaded = texts::Load(folder, *texts_language_, pc_languages_);
         platform::NoteNameGlyphs(texts::AllTexts());

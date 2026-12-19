@@ -875,8 +875,9 @@ in the original. The log's `Competitive:` lines tell what it did.
 
 ## The launcher
 
-**Menu language** (Advanced → Interface, `[interface] language`, `auto` by default) is the
-language of Recharged's own menus and messages, in the launcher and in the game:
+**Menu language** (Advanced → Interface, also in the game's Settings → Advanced,
+`[interface] language`, `auto` by default) is the language of Recharged's own
+menus and messages, in the launcher and in the game, and changes at once:
 `auto` follows the PC's language when Recharged has it, else English. The game's
 own texts follow its text language. The translations are files in
 `assets/lang` beside the program (one folder per language); `assets/lang/README.md`

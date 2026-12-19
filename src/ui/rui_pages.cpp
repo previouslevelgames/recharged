@@ -981,6 +981,10 @@ void DrawAdvanced(const PageModel& model, List& list, PageActions& actions)
     const auto& settings = model.overlay.settings;
     const auto cycle = [&](const char* label, const std::vector<std::string>& names, int chosen, const char* about,
                            GameSetting setting) { CycleSetting(list, actions, label, names, chosen, about, setting); };
+    // First, to be found in a language the player cannot read.
+    list.Caption(Upper(T("settings.advanced.interface.title")).c_str());
+    cycle(T("settings.advanced.interface.menu_language.name"), settings.menu_languages, settings.menu_language,
+          T("settings.advanced.interface.menu_language.about"), GameSetting::MenuLanguage);
     list.Caption(T("menus.advanced.discord"));
     if (settings.discord_available)
         SettingSwitch(list, actions, T("menus.advanced.discord_status"), settings.discord_status,
