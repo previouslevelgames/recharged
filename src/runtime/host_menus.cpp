@@ -113,6 +113,7 @@ bool OnlinePage(ui::PageId id)
     case ui::PageId::Online:
     case ui::PageId::Play:
     case ui::PageId::Rematch:
+    case ui::PageId::PrivateMatch:
     case ui::PageId::Friends:
     case ui::PageId::Random:
     case ui::PageId::FindPlayer:
@@ -286,11 +287,10 @@ void HostMenus::CloseAll()
 void HostMenus::OpenFriends()
 {
     if (!pages_.empty() || prompt_) return;
-    platform::SessionLogLine("Menus: PRIVATE MATCH from the corner's box");
+    platform::SessionLogLine("Menus: FRIEND LIST from the corner's box");
     channel_ = -1;
     Push(ui::PageId::Menu, 0, {}, Origin::Recharged);
     Push(ui::PageId::Online);
-    Push(ui::PageId::Play);
     Push(ui::PageId::Friends);
     // Over a match in play the game pauses (not a network match: it can't).
     pausePress_ = !menu_.network_match;
@@ -380,7 +380,7 @@ bool HostMenus::InTrophyRoom() const { return menu_.trophy_room == CHARGED_TROPH
 
 void HostMenus::SetOnlineLanding(ui::PageId page)
 {
-    onlineLanding_ = page == ui::PageId::Play || page == ui::PageId::Friends ? page : ui::PageId::Online;
+    onlineLanding_ = page == ui::PageId::Play || page == ui::PageId::PrivateMatch ? page : ui::PageId::Online;
 }
 
 void HostMenus::ServiceOnlineMenu(Clock::time_point now)
@@ -404,13 +404,14 @@ void HostMenus::ServiceOnlineMenu(Clock::time_point now)
     if (now - *onlineRestSince_ < kOnlineMenuSettle) return;
     onlineRestSince_.reset();
     const ui::PageId landing = std::exchange(onlineLanding_, ui::PageId::Online);
-    platform::SessionLogLine(landing == ui::PageId::Friends ? "Menus: the game's online menu; PRIVATE MATCH in its place"
-                             : landing == ui::PageId::Play  ? "Menus: the game's online menu; QUICK PLAY in its place"
-                                                            : "Menus: the game's online menu; ONLINE in its place");
+    platform::SessionLogLine(landing == ui::PageId::PrivateMatch
+                                 ? "Menus: the game's online menu; PRIVATE MATCH in its place"
+                             : landing == ui::PageId::Play ? "Menus: the game's online menu; QUICK PLAY in its place"
+                                                           : "Menus: the game's online menu; ONLINE in its place");
     channel_ = -1;
     Push(ui::PageId::Online, 0, {}, Origin::OnlineMenu);
     if (landing != ui::PageId::Online) Push(ui::PageId::Play);
-    if (landing == ui::PageId::Friends) Push(ui::PageId::Friends);
+    if (landing == ui::PageId::PrivateMatch) Push(ui::PageId::PrivateMatch);
 }
 
 void HostMenus::ServiceDraft()
@@ -482,9 +483,9 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
     // Development captures: RECHARGED_CAPTURE_PAGE=settings:N or gameplay:N
     // opens that category of the page under the menu the first time it opens
     // (with RECHARGED_CAPTURE_PANEL, without any key); play ONLINE → PLAY,
-    // friends, random or rematch that page of it (with
-    // RECHARGED_CAPTURE_ONLINE's sample); find:NAME FIND A PLAYER with NAME typed;
-    // draft DOMINATION DRAFT's search with made-up players, draft:1 its draft.
+    // private, random or rematch that page of it, friends ONLINE → FRIEND LIST
+    // (with RECHARGED_CAPTURE_ONLINE's sample); find:NAME FIND A PLAYER with
+    // NAME typed; draft DOMINATION DRAFT's search with made-up players, draft:1 its draft.
     else if (const char* page = std::getenv("RECHARGED_CAPTURE_PAGE"); page && *page && !capturePageShown_) {
         capturePageShown_ = true;
         const std::string_view text(page);
@@ -496,13 +497,17 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
             Push(ui::PageId::Options);
             Push(name == "settings" ? ui::PageId::Settings : ui::PageId::Gameplay, category);
         }
-        else if (name == "play" || name == "friends" || name == "random" || name == "rematch") {
+        else if (name == "play" || name == "private" || name == "random" || name == "rematch") {
             Push(ui::PageId::Online);
             Push(ui::PageId::Play);
             if (name != "play")
-                Push(name == "friends" ? ui::PageId::Friends
+                Push(name == "private" ? ui::PageId::PrivateMatch
                      : name == "random" ? ui::PageId::Random
                                         : ui::PageId::Rematch);
+        }
+        else if (name == "friends") {
+            Push(ui::PageId::Online);
+            Push(ui::PageId::Friends);
         }
         else if (name == "draft") {
             draftSample_ = category;
@@ -510,7 +515,6 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
         }
         else if (name == "find") {
             Push(ui::PageId::Online);
-            Push(ui::PageId::Play);
             Push(ui::PageId::Friends);
             Push(ui::PageId::FindPlayer);
             pageState_.find = {};
@@ -1129,8 +1133,8 @@ HostMenus::ModelNeeds HostMenus::Needs() const
 {
     ModelNeeds needs;
     const ui::PageId top = pages_.empty() ? ui::PageId::Menu : pages_.back().id;
-    // The menu too: its ONLINE says how many friend requests wait (in a match
-    // it has none).
+    // The menu too: its ONLINE says what waits on FRIEND LIST (in a match it
+    // has none).
     needs.online = (top == ui::PageId::Menu && !inMatch_)
         || std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return OnlinePage(page.id); });
     needs.leaderboard = top == ui::PageId::Online || top == ui::PageId::Leaderboard || top == ui::PageId::Ranked

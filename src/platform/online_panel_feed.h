@@ -162,6 +162,9 @@ public:
     // once, as the server will (for a player they or FIND A PLAYER name).
     void AddFriend(std::int64_t player);
     void RemoveFriend(std::int64_t player);
+    // Blocks a player (or no longer): their friendship, requests and party
+    // with the player end.
+    void Block(std::int64_t player, bool block);
     void AddMiiFriend(std::int32_t profile);
     void RemoveMiiFriend(std::int32_t profile);
     void SetAvailable(bool available);

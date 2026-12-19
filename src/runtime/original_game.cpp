@@ -622,8 +622,10 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
     friends.rows={row("Luigi","DE",ov::Presence::Free,"Main Menu",ov::Tone::Good,true,2),
                   row("Peach","FR",ov::Presence::Busy,"In a Ranked Match",ov::Tone::Ranked,true,3)};
     friends.rows[0].detail="@luigi";
-    // PRIVATE MATCH: a friend request waiting for Yannick's answer, the
-    // friends with one he sent (greyed), strangers among the last opponents.
+    // FRIEND LIST: a friend request waiting for Yannick's answer, the friends
+    // with one he sent (greyed), strangers among the last opponents, a
+    // blocked player; RECHARGED_CAPTURE_ONLINE=party a party with Luigi and
+    // Peach's invite to hers, =challenged Luigi's challenge to answer.
     ov::OnlinePanelSection requests;
     requests.id=ov::OnlinePanelSection::Id::Requests;
     requests.rows={row("Toad","NL",ov::Presence::Free,"Wants to be your friend",ov::Tone::Good,false,7)};
@@ -648,8 +650,40 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
         r->can_challenge=false;
         if(r->blocked.empty()) r->blocked="Friends only";
     }
-    online.sections={friends,requests,all,recent};
+    ov::OnlinePanelSection blocked;
+    blocked.id=ov::OnlinePanelSection::Id::Blocked;
+    blocked.rows={row("Wario","IT",ov::Presence::Offline,"Blocked",ov::Tone::Away,false,10)};
+    blocked.rows[0].is_blocked=true;
+    blocked.rows[0].can_befriend=false;
+    online.sections={friends,requests,all,recent,blocked};
+    for(auto& section:online.sections)
+        for(auto& r:section.rows) r.can_block=!r.is_blocked;
     online.friend_requests=1;
+    if(variant=="party" || variant=="challenged") online.set=ov::OnlinePanelSet{};
+    if(variant=="party") {
+        auto& party=online.party;
+        party.known=true;
+        ov::OnlinePanelParty::Member you,luigi;
+        you.you=you.leader=true;
+        you.row.key="me";
+        you.row.name=online.me.name;
+        you.row.initials=online.me.initials;
+        you.row.tint_seed=online.me.tint_seed;
+        luigi.row=friends.rows[0];
+        luigi.row.party_member=luigi.row.in_party=true;
+        party.members={you,luigi};
+        party.two_vs_two=true;
+        party.invites={friends.rows[1]};
+        party.invites[0].party_invites_you=true;
+    } else if(variant=="challenged") {
+        auto& set=online.set;
+        set.stage=ov::OnlinePanelSet::Stage::Challenged;
+        set.opponent=friends.rows[0];
+        set.title="Luigi challenges you";
+        set.status="Accept to start the set";
+        set.rules="Competitive: 3 minutes, best of 3, random stadium";
+        set.can_accept=set.can_decline=true;
+    }
     online.available_count=3;
     ov::OnlinePanelPreset competitive;
     competitive.name="Competitive";
@@ -2865,7 +2899,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         };
         std::chrono::steady_clock::time_point rematchShown{};
         // The box about friends when nothing waits (FriendNews: requests to
-        // answer, the player's accepted), its SHOW opening PRIVATE MATCH; and
+        // answer, the player's accepted), its SHOW opening FRIEND LIST; and
         // whether the box shown is it.
         std::optional<mscharged::runtime::HostOverlay::Status> friendBox;
         bool friendBoxShown=false;
@@ -4978,6 +5012,13 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(online.party_leave) panelFeed->LeaveParty();
                 if(online.add_friend) panelFeed->AddFriend(*online.add_friend);
                 if(online.remove_friend) panelFeed->RemoveFriend(*online.remove_friend);
+                for(const auto& [player,block]:{std::pair(online.block,true),std::pair(online.unblock,false)}) {
+                    if(!player) continue;
+                    panelFeed->Block(*player,block);
+                    if(const auto* row=mscharged::overlay::FindRow(model.online,"p"+std::to_string(*player)))
+                        overlayNotice=texts::T(block ? "menus.notices.blocked" : "menus.notices.unblocked",
+                            {{"name",row->name}});
+                }
                 if(online.add_mii_friend) panelFeed->AddMiiFriend(*online.add_mii_friend);
                 if(online.remove_mii_friend) panelFeed->RemoveMiiFriend(*online.remove_mii_friend);
                 // The pick's Discord token comes from the link the launcher
@@ -5545,7 +5586,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             hostOverlay->SetMenus(&*hostMenus);
             closeMenus=[&] { hostMenus->CloseAll(); };
             onlineLanding=[&](bool quickPlay) {
-                hostMenus->SetOnlineLanding(quickPlay ? mscharged::ui::PageId::Play : mscharged::ui::PageId::Friends);
+                hostMenus->SetOnlineLanding(quickPlay ? mscharged::ui::PageId::Play : mscharged::ui::PageId::PrivateMatch);
             };
             if(tournamentFeed) {
                 tournamentSetStarts=[&](std::int64_t match) {
@@ -6984,7 +7025,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // A few times a second: what the game does, for the feed's asks
             // (the lists' too while the menus are closed), and the corner's
             // box about friends, from each new answer of the lists: seen once
-            // PRIVATE MATCH shows, only on the main menu (issue #218: on
+            // FRIEND LIST shows, only on the main menu (issue #218: on
             // other screens it stood in the way, and there only the mouse
             // could press its SHOW).
             if(panelFeed && now-feedActivityAt>=std::chrono::milliseconds(250)) {
@@ -7131,7 +7172,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // What the player asked for and waits for (a rematch, a challenge,
             // a search): for whom, and the seconds until the game calls it off
             // (a search: how long it runs); CANCEL under it, and where else.
-            // Else the friend news, its SHOW opening PRIVATE MATCH.
+            // Else the friend news, its SHOW opening FRIEND LIST.
             if(hostOverlay && now-rematchShown>=std::chrono::milliseconds(250)) {
                 rematchShown=now;
                 std::optional<mscharged::runtime::HostOverlay::Status> status;
@@ -7175,7 +7216,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
 #endif
             }
-            // A click on the friend news's SHOW: PRIVATE MATCH.
+            // A click on the friend news's SHOW: FRIEND LIST.
             if(sStatusFriends.exchange(0)>0) {
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
                 if(hostMenus) hostMenus->OpenFriends();

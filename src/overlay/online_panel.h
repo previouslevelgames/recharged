@@ -36,6 +36,7 @@ struct OnlinePanelActions
     std::optional<OnlinePanelChallenge> coop;
     std::optional<std::int64_t> add_friend;    // a player's id
     std::optional<std::int64_t> remove_friend; // a player's id
+    std::optional<std::int64_t> block, unblock; // a player's id
     std::optional<std::int32_t> add_mii_friend;    // a Mii profile
     std::optional<std::int32_t> remove_mii_friend; // a Mii profile
     std::optional<bool> set_available; // open to challenges, or not
@@ -61,8 +62,8 @@ struct OnlinePanelActions
 
     bool Any() const
     {
-        return challenge || search || stop_search || coop || add_friend || remove_friend || add_mii_friend
-            || remove_mii_friend || set_available || set_challenge_rules || accept || decline || ready || cancel
+        return challenge || search || stop_search || coop || add_friend || remove_friend || block || unblock
+            || add_mii_friend || remove_mii_friend || set_available || set_challenge_rules || accept || decline || ready || cancel
             || rematch || cancel_request || pick_title || party_invite || party_accept || party_decline
             || party_withdraw || party_leader || party_kick || party_leave || party_guest_out;
     }

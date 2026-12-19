@@ -1093,6 +1093,51 @@ void FeedChallengeRules()
     }
 }
 
+// Blocked players (servers from 1.3.41): the lists name them, none from an
+// older server (which can't block); a block and its end by the player's id,
+// and a refusal with its code.
+void Blocks()
+{
+    if (!HttpUnavailable().empty()) return;
+    const std::vector<Exchange> exchanges{
+        {"GET /api/v1/players", 200, R"({"recent":[],"friends":[{"id":9,"name":"Bo","friend":true}]})"},
+        {"GET /api/v1/players", 200, R"({"recent":[],"friends":[],"blocked":[]})"},
+        {"POST /api/v1/blocks", 200, R"({"blocked":[{"id":9,"name":"Bo"}]})"},
+        {"GET /api/v1/players", 200, R"({"recent":[],"friends":[],"blocked":[{"id":9,"name":"Bo"}]})"},
+        {"DELETE /api/v1/blocks/9", 200, R"({"blocked":[]})"},
+        {"POST /api/v1/blocks", 409, R"({"error":"not while your party's set goes on","code":"in_set"})"},
+    };
+    std::vector<Sent> sent;
+    {
+        Server server(exchanges, sent);
+        ProfileService api(server.Url(), "t0k3n");
+        CHECK(!api.Players().blocked);
+        const auto nobody = api.Players();
+        CHECK(nobody.blocked && nobody.blocked->empty());
+        api.BlockPlayer(9);
+        const auto lists = api.Players();
+        CHECK(lists.blocked && lists.blocked->size() == 1 && lists.blocked->front().id == 9
+              && lists.blocked->front().name == "Bo");
+        api.UnblockPlayer(9);
+        try
+        {
+            api.BlockPlayer(9);
+            CHECK(false);
+        }
+        catch (const ProfileError& e)
+        {
+            CHECK(e.Status() == 409 && e.Code() == "in_set");
+        }
+    }
+    CHECK(sent.size() == exchanges.size());
+    for (const auto& request : sent) CHECK(request.expected);
+    if (sent.size() == exchanges.size())
+    {
+        CHECK(sent[2].body == R"({"player_id":9})" && sent[2].content_type == "application/json");
+        CHECK(sent[4].body.empty() && sent[4].authorization == "Bearer t0k3n");
+    }
+}
+
 // A friend request sent or accepted shows in the lists at once, as the
 // server will list it: one sent among the requests sent (FIND A PLAYER's
 // answer too), one of theirs accepted among the friends; the server's next
@@ -2088,6 +2133,7 @@ int main()
     Profiles();
     FeedDiscordFriends();
     FeedChallengeRules();
+    Blocks();
     FeedFriendRequests();
     FeedLeaderboard();
     HostCountsSetSeries();

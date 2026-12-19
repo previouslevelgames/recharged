@@ -13,7 +13,7 @@ its online menu (after an online match or a set, a search left with
 match or a set against a random opponent, **PRIVATE MATCH** after a friend's
 set, else **PLAY ONLINE**. Their **BACK** leads to the main menu. The game's
 friend matches, friend roster, invitations and rankings are closed; Recharged
-finds friends by name on **PRIVATE MATCH**.
+finds friends by name on **FRIEND LIST**.
 
 ## How a match feels
 
@@ -30,9 +30,9 @@ finds friends by name on **PRIVATE MATCH**.
    site's rating in place of the points; that online menu shows your rank and
    rating under your Mii, and the time left of the site's season.
 2. In the game, press **F1** (or HOME) for the **Recharged Game Menu**: its
-   **ONLINE** has your set; its **QUICK PLAY** → **PRIVATE MATCH** has
-   your friends and your recent opponents, and **FIND A PLAYER** finds anyone
-   else by name. Challenge one there. The game shows the key in the
+   **ONLINE** has your set; its **QUICK PLAY** → **PRIVATE MATCH** lists the
+   friends to challenge, and its **FRIEND LIST** has all of your friends and
+   finds anyone else by name (**ADD FRIEND**). The game shows the key in the
    corner while it is in its menus.
 3. They accept on a card over their game, or, with only the launcher open,
    in a dialog there.
@@ -105,9 +105,9 @@ gave you keeps your title until its date. Needs a server from 1.3.28.
   playing a match; Discord friends count as friends.
 - To make a friend, send them a friend request from their screen in the
   Recharged Game Menu (**SEND FRIEND REQUEST**). They find it under
-  **REQUESTS** in **PRIVATE MATCH**, even if they were offline when you sent
-  it, and **ACCEPT** or **DECLINE** it there; the count on **ONLINE**,
-  **QUICK PLAY** and **PRIVATE MATCH** says how many wait. Accepted, you are
+  **REQUESTS** in **FRIEND LIST**, even if they were offline when you sent
+  it, and **ACCEPT** or **DECLINE** it there; the count on **ONLINE** and
+  **FRIEND LIST** says how many wait. Accepted, you are
   each other's friends. Your own requests show greyed at the end of your
   friends, *Friend request sent*, until they are answered (**WITHDRAW
   REQUEST** takes one back); one nobody answers ends after 30 days. **REMOVE
@@ -115,19 +115,29 @@ gave you keeps your title until its date. Needs a server from 1.3.28.
 - On the main menu, a box in the bottom-right corner tells you about friend
   requests waiting for your answer (also right after the game starts) and
   about your requests accepted while the game runs; its **SHOW** (point at it
-  and press A, or click it) opens **PRIVATE MATCH**. Once **PRIVATE MATCH**
-  has shown them, the box goes until something new comes.
-- **PRIVATE MATCH** lists the requests to you, then your friends (those
-  online first), then **FIND A PLAYER** and, under it, the last five players
-  you played a set against who aren't friends yet, online or not: send them a
-  request.
-- **FIND A PLAYER** finds anyone who has signed in to Recharged: type their
-  name, a part of it, their Discord username or their whole friend code
-  (with a keyboard). Letter case, accents, spaces and marks don't count
-  ("mario bros" finds "Mário_Bros"), and from four letters on a typo or two
-  is forgiven ("mairo" finds "Mario"). The players found show whether they
-  are online; their screen sends them a friend request, or challenges a
-  friend. Nobody is listed without a search.
+  and press A, or click it) opens **FRIEND LIST**. Once **FRIEND LIST** has
+  shown them, the box goes until something new comes.
+- **FRIEND LIST** (on **PLAY ONLINE**) is for your friends and your party: the
+  party invites and friend requests to you, your friends (those online
+  first), **ADD FRIEND**, the last five players you played a set against who
+  aren't friends yet, and the players you blocked. Pick a player to send them
+  a request, invite them to your party, remove or block them.
+- **PRIVATE MATCH** (in **QUICK PLAY**) is for challenges: a challenge to
+  answer, then your friends online and your recent opponents. Pick one,
+  choose the rules and **SEND CHALLENGE**; an opponent who isn't your friend
+  yet shows *Friends only*.
+- **BLOCK PLAYER** on a player's screen (press it twice) stops their friend
+  requests, party invites and challenges to you, and ends a friendship or a
+  party between you. Nobody tells them. **BLOCKED PLAYERS** at the end of
+  **FRIEND LIST** has them all; **UNBLOCK PLAYER** takes it back (servers from
+  1.3.41 on).
+- **ADD FRIEND** opens **FIND A PLAYER**, which finds anyone who has signed in
+  to Recharged: type their name, a part of it, their Discord username or their
+  whole friend code (with a keyboard). Letter case, accents, spaces and marks
+  don't count ("mario bros" finds "Mário_Bros"), and from four letters on a
+  typo or two is forgiven ("mairo" finds "Mario"). The players found show
+  whether they are online; their screen sends them a friend request, or
+  challenges a friend. Nobody is listed without a search.
 - A chime plays when someone challenges you or accepts your challenge, and
   the window flashes while it is in the background, so a challenge isn't
   missed.
@@ -144,7 +154,7 @@ gave you keeps your title until its date. Needs a server from 1.3.28.
 Two players form a **party** and play on one team (from 1.2.9; everyone in the
 set needs it).
 
-- **With a friend online:** **INVITE FRIEND** on **PLAY ONLINE** lists your
+- **With a friend online:** **FRIEND LIST** on **PLAY ONLINE** lists your
   friends; pick one and **INVITE TO PARTY**. They get **ACCEPT** and
   **DECLINE** on a card over the game's menus.
 - **At the same computer:** on one of the online pages, hold **+** on a second

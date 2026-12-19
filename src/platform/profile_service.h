@@ -386,6 +386,9 @@ struct PlayerLists
     // Friend requests waiting for an answer, the latest first: sent to the
     // player, and sent by them (servers from 1.3.12).
     std::vector<ProfilePlayer> requests, requests_sent;
+    // The players the player blocked, by name; none from a server that can't
+    // block (before 1.3.41).
+    std::optional<std::vector<ProfilePlayer>> blocked;
     // The Mii profiles the player keeps as friends (servers from 1.2.1).
     std::vector<MiiProfile> mii_friends;
     // How many others are open to challenges or search (servers from 1.3.3;
@@ -988,6 +991,12 @@ public:
     std::vector<MiiProfile> RemoveMiiFriend(std::int32_t profile_id);
     std::vector<ProfilePlayer> AddFriend(const std::string& name);
     std::vector<ProfilePlayer> RemoveFriend(std::int64_t player_id);
+    // Blocks a player, or no longer (servers from 1.3.41): no friend requests,
+    // party invites or challenges from them. A block ends what is between the
+    // two, the friendship and the party too; a ProfileError with the code
+    // "in_set" while their party's set goes on.
+    void BlockPlayer(std::int64_t player_id);
+    void UnblockPlayer(std::int64_t player_id);
     // The messages with `player_id`, those after message `after` (0: the
     // latest 50); a message to them.
     ChatPage Chat(std::int64_t player_id, std::int64_t after);

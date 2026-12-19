@@ -1180,6 +1180,7 @@ PlayerLists ProfileService::Players()
     lists.friends = ParsePlayers(answer.body["friends"]);
     lists.requests = ParsePlayers(answer.body["requests"]);
     lists.requests_sent = ParsePlayers(answer.body["requests_sent"]);
+    if (answer.body["blocked"].IsArray()) lists.blocked = ParsePlayers(answer.body["blocked"]);
     lists.mii_friends = ParseMiis(answer.body["mii_friends"]);
     if (const auto count = answer.body["available_count"].Integer()) lists.available_count = int(*count);
     else if (answer.body["available"].IsArray()) lists.available_count = int(answer.body["available"].Items().size());
@@ -1279,6 +1280,17 @@ std::vector<ProfilePlayer> ProfileService::AddFriend(const std::string& name)
 std::vector<ProfilePlayer> ProfileService::RemoveFriend(std::int64_t player_id)
 {
     return ParsePlayers(Call("DELETE", "/api/v1/friends/" + Integer(player_id), nullptr).body["friends"]);
+}
+
+void ProfileService::BlockPlayer(std::int64_t player_id)
+{
+    const std::string body = "{\"player_id\":" + Integer(player_id) + "}";
+    Call("POST", "/api/v1/blocks", &body);
+}
+
+void ProfileService::UnblockPlayer(std::int64_t player_id)
+{
+    Call("DELETE", "/api/v1/blocks/" + Integer(player_id), nullptr);
 }
 
 namespace

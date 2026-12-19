@@ -390,7 +390,7 @@
     "rush_record": "{{wins}} S {{losses}} N",
     "rush_no_place": "NOCH KEINE ERGEBNISSE: SPIEL PUNKTSPIEL",
     "tournament_main_menu": "Aus dem Hauptmenü",
-    "friends": "FREUND EINLADEN"
+    "friends": "FREUNDESLISTE"
   },
   "play": {
     "title": "ONLINE MATCH",
@@ -415,14 +415,19 @@
     "offline": "{{name}} ist offline",
     "gone": "Kein Set zum erneuten Spielen."
   },
+  "private_match": {
+    "title": "PRIVATES SPIEL"
+  },
   "friends": {
-    "title": "PRIVATES SPIEL",
+    "title": "FREUNDESLISTE",
     "requests": "ANFRAGEN",
     "friends": "FREUNDE",
     "recent": "LETZTE GEGNER",
     "no_recent": "Noch niemand: Die Spieler, gegen die du ein Set spielst, erscheinen hier.",
     "request_sent": "Freundschaftsanfrage gesendet",
-    "request_received": "Will dein Freund sein"
+    "request_received": "Will dein Freund sein",
+    "blocked": "BLOCKIERTE SPIELER",
+    "is_blocked": "Blockiert"
   },
   "find": {
     "title": "SPIELER SUCHEN",
@@ -507,7 +512,11 @@
     "accept_request": "ANNEHMEN",
     "decline_request": "ABLEHNEN",
     "withdraw_request": "ANFRAGE ZURÜCKZIEHEN",
-    "challenge": "HERAUSFORDERN"
+    "challenge": "HERAUSFORDERN",
+    "block": "SPIELER BLOCKIEREN",
+    "really_block": "BLOCKIEREN: BIST DU SICHER?",
+    "block_note": "Dieser Spieler kann dir keine Freundschaftsanfragen, Gruppeneinladungen oder Herausforderungen mehr senden. Eine Freundschaft zwischen euch endet.",
+    "unblock": "BLOCKIERUNG AUFHEBEN"
   },
   "setup": {
     "title_challenge": "HERAUSFORDERUNG",
@@ -1002,6 +1011,8 @@
     "challenge_sent": "Herausforderung gesendet",
     "searching": "Suche nach einem Gegner",
     "search_stopped": "Die Suche wurde beendet",
+    "blocked": "{{name}} ist blockiert",
+    "unblocked": "{{name}} ist nicht mehr blockiert",
     "ranked_cannot_start": "PUNKTSPIEL kann gerade nicht starten",
     "option_not_saved": "Die Option wurde nicht gespeichert: {{error}}",
     "setting_not_saved": "Die Einstellung wurde nicht gespeichert: {{error}}",
@@ -1030,7 +1041,7 @@
     "friends_accepted_one": "{{count}} Spieler hat deine Freundschaftsanfrage angenommen",
     "friends_accepted_other": "{{count}} Spieler haben deine Freundschaftsanfragen angenommen",
     "show": "ANZEIGEN",
-    "friends_hint": "oder unter PRIVATES SPIEL ({{keys}})"
+    "friends_hint": "oder unter FREUNDESLISTE ({{keys}})"
   },
   "community": {
     "text": "Tritt dem Mario Strikers Discord bei",
@@ -1074,7 +1085,7 @@
     "invites_waiting_one": "{{count}} Gruppeneinladung",
     "invites_waiting_other": "{{count}} Gruppeneinladungen",
     "gone": "Nicht mehr in deiner Gruppe.",
-    "how_to": "Lade jemanden unter FREUND EINLADEN ein, oder halte + auf einem zweiten Controller, um an diesem Computer zusammen zu spielen.",
+    "how_to": "Lade jemanden unter FREUNDESLISTE ein, oder halte + auf einem zweiten Controller, um an diesem Computer zusammen zu spielen.",
     "you_lead": "Du leitest die Gruppe: Du startest ihre Spiele.",
     "they_lead": "Dein Partner leitet die Gruppe und startet ihre Spiele.",
     "guest_name": "Spieler 2",
