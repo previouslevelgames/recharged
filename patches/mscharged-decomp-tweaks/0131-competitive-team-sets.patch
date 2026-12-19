@@ -21,7 +21,8 @@ bytes it is sent in and a transport packet's payload. The game start gives
 each machine its players by its draft entry, and the party that drafted
 first plays away, as in every set (tweak patch 0084): every machine swaps the
 draft's teams, their players' sides and the lineups (as tweak patch 0079 does
-for one against one). Outside such a set nothing changes.
+for one against one); the draft's screen names each player's side by that.
+Outside such a set nothing changes.
 
 diff --git a/include/Game/SH/SHOnlineConnectionQuality.h b/include/Game/SH/SHOnlineConnectionQuality.h
 --- a/include/Game/SH/SHOnlineConnectionQuality.h
@@ -266,3 +267,30 @@ diff --git a/src/Game/SH/SHOnlineConnectionQuality.cpp b/src/Game/SH/SHOnlineCon
  #if defined(MSCHARGED_TWEAKS)
      mSetAnswered = false;
      mTimedOut = false;
+diff --git a/src/Game/SH/SHOnlineFriendsDraft.cpp b/src/Game/SH/SHOnlineFriendsDraft.cpp
+--- a/src/Game/SH/SHOnlineFriendsDraft.cpp
++++ b/src/Game/SH/SHOnlineFriendsDraft.cpp
+@@ -22,6 +22,9 @@
+ #include "NL/nlLocalizationLookup.h"
+ #include "NL/nlPrint.h"
+ #include "NL/nlString.h"
++#if defined(MSCHARGED_TWEAKS)
++#include "mscharged_competitive.h"
++#endif
+ 
+ SHOnlineFriendsDraft::SHOnlineFriendsDraft()
+     : mIntroComplete(false)
+@@ -119,6 +122,13 @@ void SHOnlineFriendsDraft::InitializePlayerRows()
+         if (mDraftPlayers[i].mTeamIndex == 0)
+             side = 1;
+         row.mSide = side;
++#if defined(MSCHARGED_TWEAKS)
++        // Tweak patch 0131: a set's parties show the side they will play on,
++        // not the draft order's (the game start swaps them).
++        const int plays = mscharged_competitive_draft_team_side(mDraftPlayers[i].mTeamIndex);
++        if (plays >= 0)
++            row.mSide = plays == 0 ? ONLINE_ROW_HOME : ONLINE_ROW_AWAY;
++#endif
+         row.mVisible = true;
+         row.mGuest = mDraftPlayers[i].mIsGuest;
+     }

@@ -417,21 +417,21 @@ int SetPlayer(const unsigned short* name, const unsigned char* mii)
     if (sSetStage != CHARGED_SET_SEARCH && sSetStage != CHARGED_SET_PLAYING) return -1;
     if (!RankedOnline()) return -1;
     const bool own = SameMii(name, mii, gNetworkMiiNameWide, &gNetworkMiiData);
-    bool opponent = false;
+    bool opponent = false, partner = false;
     NetworkDraft* draft = NetworkDraft::Instance();
     if (draft && draft->mState != NET_DRAFT_IDLE)
     {
         const NetMessageDraft& message = draft->GetDraftMessage();
-        if (message.mMachineCount == 2)
-            for (int machine = 0; machine < 2; ++machine)
-            {
-                const NetworkDraftMachineInfo& entry = message.mEntries[machine];
-                if (entry.mMachineIndex != message.mMachineIndex && IsOpponent(entry.mProfileId)
-                    && SameMii(name, mii, entry.mName, entry.mMiiData))
-                    opponent = true;
-            }
+        for (int machine = 0; machine < message.mMachineCount && machine < 4; ++machine)
+        {
+            const NetworkDraftMachineInfo& entry = message.mEntries[machine];
+            if (entry.mMachineIndex == message.mMachineIndex || !SameMii(name, mii, entry.mName, entry.mMiiData))
+                continue;
+            (IsOpponent(entry.mProfileId) ? opponent : partner) = true;
+        }
     }
-    if (own == opponent) return -1;
+    // A party's other players go by their Mii's name.
+    if (partner || own == opponent) return -1;
     const int who = own ? 0 : 1;
     return sNames[who][0] ? who : -1;
 }
@@ -2500,6 +2500,9 @@ extern "C" int mscharged_competitive_draft_team_side(int team)
     // Before the game start: StartNetworkedGame then puts the teams in the
     // sides' order.
     if (draft->mState < NET_DRAFT_CAPTAINS || draft->mState > NET_DRAFT_FINAL_COUNTDOWN) return -1;
+    // Two parties: the one that drafts first plays away; a co-op set's
+    // players stay at home (mscharged_competitive_team_game_start).
+    if (mscharged_competitive_team_draft(&draft->GetDraftMessage())) return Coop() ? team : 1 - team;
     const int own = draft->mMyTeamIndex;
     if (own != 0 && own != 1) return -1;
     bool swap = false;
