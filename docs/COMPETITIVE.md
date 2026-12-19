@@ -63,7 +63,11 @@ RANKED leaderboards, which only **RANKED MATCH** plays for. In RANKED your
 row shows your mariostrikers.gg rank and title too, in place of the RANKED
 place and record, from the search on, and your opponent's in the draft; the
 rows name you both by your Discord usernames (a player without Discord keeps
-their Mii's name). While you wait or play,
+their Mii's name). With Recharged's menus on, the search and the draft show
+in Recharged's own TV, **DOMINATION DRAFT**: your player card while you
+search (and a row waiting for each opponent still to come), then both players'
+cards; its **BACK** leaves the search while it can. The draft's countdown
+stays in the corner. While you wait or play,
 your Discord status shows it: waiting for an opponent, or in a set against Bob
 with the score.
 
@@ -259,8 +263,11 @@ rule set's name with a tick, and its help says what the rules are; Match
 Setup's rules list tags it *Official for RANKED*. A RANKED search keeps the
 rules it started with, and the server pairs it only with players who search
 by the same ones, so a game that has not seen new official rules yet never
-meets a game by other rules. Without official rules, RANKED plays by the
-game's own. An older Recharged, which says no rules in its search, never meets
+meets a game by other rules. When the official rules change while you still
+search (a Ranked Rush with rules of its own begins or ends), the game leaves
+the search as its **BACK** would and tells you the new rules: search again to
+play by them. Once an opponent is found, the match keeps the rules it was
+found by. Without official rules, RANKED plays by the game's own. An older Recharged, which says no rules in its search, never meets
 this one in RANKED, whatever rules either plays by.
 
 Who drafts first and who plays at home in a RANKED match outside a set go by

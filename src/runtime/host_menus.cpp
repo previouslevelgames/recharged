@@ -1,6 +1,8 @@
 #include "runtime/host_menus.h"
 
 #include "bootstrap/texts.h"
+#include "overlay/flags.h"
+#include "overlay/ranks.h"
 #include "platform/name_glyphs.h"
 #include "platform/session_log.h"
 
@@ -411,6 +413,20 @@ void HostMenus::ServiceOnlineMenu(Clock::time_point now)
     if (landing == ui::PageId::Friends) Push(ui::PageId::Friends);
 }
 
+void HostMenus::ServiceDraft()
+{
+    // The screen gone (into the match, back from the search, an error over
+    // it): the page in its place goes too.
+    if (!menu_.draft) {
+        if (Opened(Origin::Draft)) ClearPages();
+        return;
+    }
+    if (Opened(Origin::Draft) || !pages_.empty() || prompt_) return;
+    platform::SessionLogLine("Menus: the game's online draft screen; DOMINATION DRAFT in its place");
+    channel_ = -1;
+    Push(ui::PageId::Draft, 0, {}, Origin::Draft);
+}
+
 void HostMenus::LeaveMatch() { Command(CHARGED_MENU_FORFEIT); }
 
 void HostMenus::CloseRecharged()
@@ -467,7 +483,8 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
     // opens that category of the page under the menu the first time it opens
     // (with RECHARGED_CAPTURE_PANEL, without any key); play ONLINE → PLAY,
     // friends, random or rematch that page of it (with
-    // RECHARGED_CAPTURE_ONLINE's sample); find:NAME FIND A PLAYER with NAME typed.
+    // RECHARGED_CAPTURE_ONLINE's sample); find:NAME FIND A PLAYER with NAME typed;
+    // draft DOMINATION DRAFT's search with made-up players, draft:1 its draft.
     else if (const char* page = std::getenv("RECHARGED_CAPTURE_PAGE"); page && *page && !capturePageShown_) {
         capturePageShown_ = true;
         const std::string_view text(page);
@@ -486,6 +503,10 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
                 Push(name == "friends" ? ui::PageId::Friends
                      : name == "random" ? ui::PageId::Random
                                         : ui::PageId::Rematch);
+        }
+        else if (name == "draft") {
+            draftSample_ = category;
+            Push(ui::PageId::Draft);
         }
         else if (name == "find") {
             Push(ui::PageId::Online);
@@ -596,6 +617,16 @@ void HostMenus::PushRoomPages(bool own)
 void HostMenus::Back()
 {
     if (pages_.empty() || Leaving()) return;
+    // DOMINATION DRAFT: out of the search, as the game's screen's own BACK,
+    // once it can (not while it connects, nor in the draft); the page goes
+    // with the screen.
+    if (pages_.size() == 1 && pages_.front().origin == Origin::Draft) {
+        if (!menu_.draft_can_cancel) return;
+        Play(ui::Sound::Back);
+        platform::SessionLogLine("Menus: BACK from DOMINATION DRAFT; the game leaves the search");
+        Command(CHARGED_MENU_DRAFT_BACK);
+        return;
+    }
     Play(ui::Sound::Back);
     // TOURNAMENT: back out of the trophy room; the page goes with the camera
     // leaving, the game's online menu shows again once it is back.
@@ -879,6 +910,8 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
             creditsWalk_.reset();
         } else if (now > *creditsWalk_) creditsWalk_.reset();
     }
+    if (menu_.draft) platform::NoteNameGlyphs(menu_.draft_title);
+    ServiceDraft();
     ServiceTournament(now);
     ServiceOnlineMenu(now);
     if (host_.tournament) {
@@ -1104,6 +1137,8 @@ HostMenus::ModelNeeds HostMenus::Needs() const
         || top == ui::PageId::Profile;
     needs.stats = top == ui::PageId::Profile;
     needs.titles = top == ui::PageId::Titles;
+    needs.draft = top == ui::PageId::Draft;
+    if (top == ui::PageId::Leaderboard) needs.rush_standings = pageState_.leaderboard_rush;
     if (std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return page.id == ui::PageId::FindPlayer; }))
         needs.find_players = pageState_.find.looked_for;
     needs.settings = !pages_.empty()
@@ -1138,6 +1173,58 @@ void HostMenus::BuildModel(ui::PageModel& model)
     model.game.known = known_;
     model.game.auto_zoom = menu_.auto_zoom != 0;
     model.game.zoom = menu_.zoom_level;
+    // RECHARGED_CAPTURE_PAGE=draft: made-up players, as in a search or a draft.
+    if (!menu_.draft && draftSample_ && !pages_.empty() && pages_.back().id == ui::PageId::Draft) {
+        const auto image = [&](std::string_view key) {
+            return host_.image ? host_.image(std::string(key)) : ImTextureID(0);
+        };
+        const auto card = [&](const char* name, const char* country, const char* title, std::uint32_t colour,
+                              const char* rank, const char* tier, const char* status, const char* elo) {
+            ui::DraftCardPaint card;
+            card.name = name;
+            card.title = title;
+            card.title_colour = colour;
+            card.title_glow = colour;
+            card.status = status;
+            card.elo = elo;
+            if (const ImTextureID flags = image(overlay::kFlagAtlas); flags && overlay::FlagCell(country) >= 0) {
+                const overlay::FlagUv uv = overlay::FlagCellUv(overlay::FlagCell(country));
+                card.flag = flags;
+                card.flag_uv0 = {uv.u0, uv.v0};
+                card.flag_uv1 = {uv.u1, uv.v1};
+            }
+            if (const ImTextureID ranks = image(overlay::kRankAtlas))
+                card.rank = [ranks, cell = overlay::RankCell(rank, tier)](const ui::Painter& p, float x, float y,
+                                                                         float height) {
+                    ui::DrawRankIcon(p, ranks, cell, x, y, height);
+                };
+            card.avatar = image("mii:own");
+            return card;
+        };
+        ui::DraftModel& draft = model.draft;
+        draft = {};
+        draft.title = texts::T("menus.draft.title");
+        const bool teams = *draftSample_ != 0;
+        draft.cards.push_back(card("Yannick", "CH", "TOURNAMENT WINNER", 0xFFC94A, "Gold II", "Gold",
+                                   teams ? texts::T("menus.draft.home") : texts::T("menus.draft.looking"), "1312"));
+        if (teams)
+            draft.cards.push_back(card("Birnen", "IT", "RECHARGED DEV", 0x7FD8FF, "Diamond I", "Diamond",
+                                       texts::T("menus.draft.choosing"), ""));
+        else draft.waiting = 1;
+    }
+    // DOMINATION DRAFT: the screen's title, and in a search its rows still to
+    // come (the cards are the host's, Host::model).
+    if (menu_.draft) {
+        ui::DraftModel& draft = model.draft;
+        draft.title = menu_.draft_title;
+        const int cards = int(draft.cards.size());
+        draft.waiting = std::max(0, menu_.draft_slots - cards);
+        draft.connecting = std::max(0, menu_.draft_connected - cards);
+        for (const ui::DraftCardPaint& card : draft.cards) {
+            platform::NoteNameGlyphs(card.name.c_str());
+            platform::NoteNameGlyphs(card.title.c_str());
+        }
+    }
 }
 
 ui::Input HostMenus::ReadInput()
@@ -1264,6 +1351,9 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
     Page& page = pages_.back();
     const bool pauseUnder = PauseUnder();
     const auto categories = ui::PageCategories(page.id, model);
+    // Fewer categories than before (a Ranked Rush's board gone from the
+    // LEADERBOARD): back to the first.
+    if (page.category >= int(categories.size()) && !categories.empty()) page.category = 0;
     const float iw = tv.half - ui::kBezel;
     const float top = tv.contentTop, bottom = tv.screenBottom - 14.0f;
     ui::Area rows{-iw + 24.0f, iw - 24.0f, top, bottom};
@@ -1296,7 +1386,8 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
     float footerRight = tv.half - 40.0f;
     if (!tv.compact) {
         ui::FooterButton buttons[2] = {{texts::T("menus.footer.back"), false}};
-        int count = 1;
+        // (DOMINATION DRAFT's BACK only while the search can be left.)
+        int count = page.id == ui::PageId::Draft && !menu_.draft_can_cancel ? 0 : 1;
         if (page.list.own)
             ui::DrawBoardFooter(tv.screen, fonts, tv.half, page.list.own_x0, page.list.own_x1, *page.list.own,
                                 buttons[0].label);

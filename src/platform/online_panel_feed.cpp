@@ -151,6 +151,28 @@ void OnlinePanelFeed::WantLeaderboard(bool want)
     if (want) wake_.notify_all();
 }
 
+void OnlinePanelFeed::WantRush(bool want)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (want == want_rush_) return;
+        want_rush_ = want;
+        if (want) due_ = true;
+    }
+    if (want) wake_.notify_all();
+}
+
+void OnlinePanelFeed::WantRushStandings(std::int64_t id)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (id == want_rush_standings_) return;
+        want_rush_standings_ = id;
+        if (id) due_ = true;
+    }
+    if (id) wake_.notify_all();
+}
+
 void OnlinePanelFeed::WantStats(bool want)
 {
     {
@@ -244,6 +266,12 @@ OnlinePanelFeed::Snapshot OnlinePanelFeed::Latest()
 {
     std::lock_guard<std::mutex> lock(mutex_);
     return snapshot_;
+}
+
+std::pair<std::optional<RankedRush>, std::chrono::steady_clock::time_point> OnlinePanelFeed::LatestRush()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return {snapshot_.rush, snapshot_.rush_fetched};
 }
 
 std::uint64_t OnlinePanelFeed::Version()
@@ -463,7 +491,8 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
 {
     Snapshot fresh;
     fresh.me = api.Me();
-    bool leaderboard = false, stats = false, titles = false, first = false;
+    bool leaderboard = false, stats = false, rush = false, titles = false, first = false;
+    std::int64_t standings = 0;
     std::vector<UploadedMii> miis;
     std::string find;
     {
@@ -480,6 +509,13 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
         fresh.stats = snapshot_.stats;
         fresh.stats_missing = snapshot_.stats_missing;
         fresh.stats_fetched = snapshot_.stats_fetched;
+        fresh.rush = snapshot_.rush;
+        fresh.rush_missing = snapshot_.rush_missing;
+        fresh.rush_fetched = snapshot_.rush_fetched;
+        fresh.board_rushes = snapshot_.board_rushes;
+        fresh.board_rushes_fetched = snapshot_.board_rushes_fetched;
+        fresh.rush_standings = snapshot_.rush_standings;
+        fresh.rush_standings_fetched = snapshot_.rush_standings_fetched;
         fresh.found_missing = snapshot_.found_missing;
         fresh.titles = snapshot_.titles;
         fresh.titles_error = snapshot_.titles_error;
@@ -497,6 +533,8 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
         }
         leaderboard = want_leaderboard_;
         stats = want_stats_;
+        rush = want_rush_;
+        standings = want_rush_standings_;
         miis = std::move(own_miis_);
         own_miis_.clear();
         first = !snapshot_.loaded;
@@ -613,6 +651,52 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
             fresh.stats_missing = true;
         }
     }
+    // The Ranked Rush to show, every 30 seconds while a page shows it (its
+    // standings change with the RANKED games, its stage with the clock); the
+    // Rushes beside RANKED's own on the LEADERBOARD, with its boards (once a
+    // minute), and the standings of the one it shows (at once for another,
+    // every 30 seconds). A failure keeps the last ones. (`list`: a 404 is a
+    // server without Rushes, before 1.3.37; for one Rush's standings, a Rush
+    // gone.)
+    const auto ask_rush = [&](bool list, const auto& call) {
+        try
+        {
+            call();
+        }
+        catch (const ProfileError& e)
+        {
+            if (e.Cancelled()) throw;
+            if (e.Status() == 404)
+            {
+                if (list) fresh.rush_missing = true;
+                else fresh.rush_standings.reset();
+            }
+        }
+        catch (const std::exception&)
+        {
+            // An answer the feed cannot read: asked again with the next.
+        }
+    };
+    const auto due = [&](std::chrono::steady_clock::time_point fetched, std::chrono::steady_clock::duration every) {
+        return fetched == std::chrono::steady_clock::time_point{} || now - fetched >= every;
+    };
+    if (rush && !fresh.rush_missing && due(fresh.rush_fetched, std::chrono::seconds(30)))
+        ask_rush(true, [&] {
+            fresh.rush = api.CurrentRush();
+            fresh.rush_fetched = std::chrono::steady_clock::now();
+        });
+    if (leaderboard && !fresh.rush_missing && due(fresh.board_rushes_fetched, std::chrono::minutes(1)))
+        ask_rush(true, [&] {
+            fresh.board_rushes = api.BoardRushes();
+            fresh.board_rushes_fetched = std::chrono::steady_clock::now();
+        });
+    if (standings && !fresh.rush_missing
+        && (!fresh.rush_standings || fresh.rush_standings->id != standings
+            || due(fresh.rush_standings_fetched, std::chrono::seconds(30))))
+        ask_rush(false, [&] {
+            fresh.rush_standings = api.RushStandings(standings);
+            fresh.rush_standings_fetched = std::chrono::steady_clock::now();
+        });
     // The titles to pick, once each time their page opens.
     if (titles)
     {

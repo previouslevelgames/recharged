@@ -1959,6 +1959,108 @@ void TournamentFeedRounds()
               && sent[10].body == R"({"ready":false})");
 }
 
+// GET /api/v1/rushes/current: the Ranked Rush to show, its first places and
+// the player's own row; none when the server has none to show.
+void CurrentRush()
+{
+    if (!HttpUnavailable().empty()) return;
+    std::atomic<bool> none{false}, line_was_whole{false};
+    RoutedServer server([&](const std::string& line, const std::string&) -> std::pair<int, std::string> {
+        if (line == "GET /api/v1/rushes")
+            return {200, R"({"rushes":[{"id":2,"name":"Friday","stage":"settling","starts_at":1796900000,)"
+                         R"("ends_at":1796950000,"settled_at":null,"rule_set":null},{"id":3,)"
+                         R"("name":"Hot Saturday #3","stage":"running","starts_at":1797000000,)"
+                         R"("ends_at":1797172800,"settled_at":null,"rule_set":null}],"now":1797100000})"};
+        if (line == "GET /api/v1/rushes/3") line_was_whole = true;
+        if (line != "GET /api/v1/rushes/current" && line != "GET /api/v1/rushes/3")
+            return {404, R"({"error":"not here"})"};
+        if (none) return {200, R"({"rush":null,"standings":[],"players":0,"me":null,"now":1797100000})"};
+        return {200, R"({"rush":{"id":3,"name":"Hot Saturday #3","stage":"running","starts_at":1797000000,)"
+                     R"("ends_at":1797172800,"settled_at":null,"rule_set":{"id":4,"name":"Provolone"}},)"
+                     R"("standings":[{"place":1,"player_id":12,"name":"Birnen","wins":7,"losses":1,)"
+                     R"("opponents_elo":1093.5,"last_win_at":1797090000}],"players":23,)"
+                     R"("me":{"place":4,"player_id":7,"name":"Nelly","wins":3,"losses":2,"opponents_elo":990.0,)"
+                     R"("last_win_at":null},"now":1797100000})"};
+    });
+    ProfileService api(server.Url(), "t0k3n");
+    const auto rush = api.CurrentRush();
+    CHECK(rush && rush->id == 3 && rush->name == "Hot Saturday #3" && rush->stage == "running"
+          && rush->starts_at == 1797000000 && rush->ends_at == 1797172800 && rush->now == 1797100000
+          && rush->rule_set == "Provolone" && rush->players == 23);
+    CHECK(rush && rush->standings.size() == 1 && rush->standings[0].name == "Birnen" && rush->standings[0].wins == 7
+          && rush->standings[0].losses == 1 && rush->standings[0].place == 1);
+    CHECK(rush && rush->me && rush->me->place == 4 && rush->me->wins == 3 && rush->me->losses == 2);
+    // The LEADERBOARD's: the Rushes beside RANKED's own, and one's standings.
+    const auto boards = api.BoardRushes();
+    CHECK(boards.size() == 2 && boards[0].name == "Friday" && boards[0].stage == "settling" && boards[1].id == 3
+          && boards[1].ends_at == 1797172800 && boards[1].now == 1797100000 && boards[1].standings.empty());
+    const auto whole = api.RushStandings(3);
+    CHECK(line_was_whole && whole.id == 3 && whole.standings.size() == 1 && whole.me && whole.me->place == 4);
+    none = true;
+    CHECK(!api.CurrentRush());
+}
+
+// RANKED from the main menu: the game is in RANKED a moment before its WFC
+// login (it logs in again on the way). The host asks the player's standing
+// (their Discord name and picture, their rank) once the login comes, and
+// never for no profile.
+void HostAsksRankedAfterLogin()
+{
+    if (!HttpUnavailable().empty()) return;
+    using namespace std::chrono_literals;
+    std::mutex mutex;
+    std::vector<std::string> asked;
+    RoutedServer server([&](const std::string& line, const std::string&) -> std::pair<int, std::string> {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (line.rfind("GET /api/v1/wfc/", 0) == 0)
+        {
+            asked.push_back(line);
+            return {200, R"({"mariostrikers":{"rank":"Silver III","tier":"Silver","elo":871},"country":"IT",)"
+                         R"("avatar_url":"https://cdn.discordapp.com/avatars/1/a.png","name":"Kiki"})"};
+        }
+        return {404, R"({"error":"not here"})"};
+    });
+    const auto folder = std::filesystem::temp_directory_path()
+        / ("recharged-ranked-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::remove_all(folder);
+    const auto session = ProfileSessionFile(folder, "host.ini");
+    SaveProfileSession(session, {server.Url(), "t0k3n", "Virt"});
+    {
+        std::string off;
+        auto host = CompetitiveHost::Start(server.Url(), session, [](const std::string&) {}, &off);
+        CHECK(host && off.empty());
+        if (!host)
+        {
+            std::filesystem::remove_all(folder);
+            return;
+        }
+        std::optional<ChargedCompetitiveRules> rules;
+        ChargedWfcSnapshot wfc{};
+        wfc.set_popup = -1;
+        wfc.ranked_online = 1; // in RANKED, not logged in yet
+        host->Observe(wfc, nullptr, rules);
+        std::this_thread::sleep_for(200ms);
+        CHECK(!host->CurrentRanked() || host->CurrentRanked()->own_name.empty());
+        wfc.logged_in = 1;
+        wfc.profile_id = 1000000005;
+        std::snprintf(wfc.login_ticket, sizeof wfc.login_ticket, "lt");
+        host->Observe(wfc, nullptr, rules);
+        std::optional<CompetitiveHost::RankedStandings> ranked;
+        for (int wait = 0; wait < 100; ++wait)
+        {
+            ranked = host->CurrentRanked();
+            if (ranked && !ranked->own_name.empty()) break;
+            std::this_thread::sleep_for(20ms);
+        }
+        CHECK(ranked && ranked->own_name == "Kiki" && ranked->own.rank == "Silver III"
+              && ranked->own_avatar == "https://cdn.discordapp.com/avatars/1/a.png");
+    }
+    std::filesystem::remove_all(folder);
+    std::lock_guard<std::mutex> lock(mutex);
+    CHECK(!asked.empty());
+    for (const auto& line : asked) CHECK(line == "GET /api/v1/wfc/1000000005/mariostrikers");
+}
+
 int main()
 {
     Addresses();
@@ -1975,6 +2077,8 @@ int main()
     FeedFriendRequests();
     FeedLeaderboard();
     HostCountsSetSeries();
+    HostAsksRankedAfterLogin();
+    CurrentRush();
     Tournaments();
 #endif
     Turns();

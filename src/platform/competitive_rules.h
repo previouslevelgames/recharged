@@ -79,6 +79,9 @@ struct ChargedWfcSnapshot
     // too), and the other machine's WFC profile in the draft, 0 none.
     int ranked_online;
     unsigned ranked_opponent;
+    // RANKED searches the game left because the official rules changed while
+    // they still searched (a new value: another one; tweak patch 0141).
+    unsigned ranked_rules_left;
 };
 
 // How far a set's game got: booting (title, main menu), choosing the Mii and

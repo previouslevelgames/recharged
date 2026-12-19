@@ -950,6 +950,10 @@ void TestRanks()
     CHECK(SeasonLogoFile("Dusk Season 2026") == "dusk.png" && SeasonLogoFile("BURST") == "burst.png");
     CHECK(SeasonLogoFile("Rise Season 2027") == "rise.png");
     for (const char* none : {"", "Season 5", "Sunrise Season", "Chilly", "../../x"}) CHECK(SeasonLogoFile(none).empty());
+    // A Ranked Rush's logo by the words of its name, whatever is between.
+    CHECK(RushLogoFile("Hot Saturday") == "hot_saturday.png" && RushLogoFile("HOT SATURDAY #3") == "hot_saturday.png");
+    CHECK(RushLogoFile("Hot Saturday Test") == "hot_saturday.png" && RushLogoFile("Hot-Saturday") == "hot_saturday.png");
+    for (const char* none : {"", "asdf", "Saturday Hot", "Hot Sunday"}) CHECK(RushLogoFile(none).empty());
     CHECK(SeasonRewardCell(1) == 20 && SeasonRewardCell(7) == 26);
     CHECK(SeasonRewardCell(0) == 0); // during the placement matches: Unranked's
     CHECK(SeasonRewardCell(-1) == -1 && SeasonRewardCell(8) == -1);

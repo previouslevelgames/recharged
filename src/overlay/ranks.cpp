@@ -6,6 +6,7 @@
 #include <array>
 #include <cctype>
 #include <string>
+#include <utility>
 
 namespace mscharged::overlay
 {
@@ -27,6 +28,15 @@ std::string SeasonLogoFile(std::string_view season)
     for (const std::string_view known : {"rise", "burst", "dusk", "chill"})
         for (std::size_t at = name.find(known); at != std::string::npos; at = name.find(known, at + 1))
             if ((at == 0 || !letter(at - 1)) && !letter(at + known.size())) return std::string(known) + ".png";
+    return {};
+}
+
+std::string RushLogoFile(std::string_view rush)
+{
+    // Its words in order, whatever comes between them (a number, a dash).
+    const std::string name = Lower(rush);
+    const std::size_t hot = name.find("hot");
+    if (hot != std::string::npos && name.find("saturday", hot + 3) != std::string::npos) return "hot_saturday.png";
     return {};
 }
 

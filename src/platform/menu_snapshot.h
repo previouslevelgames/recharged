@@ -145,6 +145,20 @@ struct ChargedMenuSnapshot
     // matches, FRIEND ROSTER, friends' invitations or LEADERBOARD. It only
     // grows; the module logs each, a development build stops (the host).
     unsigned legacy_refused;
+    // Recharged's DOMINATION DRAFT stands in for the game's online draft
+    // screen, a RANKED search and its draft (Recharged's menus on, tweak
+    // patch 0140): the screen is on top, undrawn, and the page draws its
+    // rows (charged_draft_rows) in the menus' TV. The game's countdown stays
+    // where it is (the navigation's).
+    int draft;
+    // Its BACK leaves the search now (CHARGED_MENU_DRAFT_BACK), as the
+    // screen's own would.
+    int draft_can_cancel;
+    // The screen's rows: the match's players (two in RANKED); in a search,
+    // how many of them are connecting already (the player's own counts).
+    int draft_slots, draft_connected;
+    // Its title as the game says it (DOMINATION DRAFT, CUP DRAFT), UTF-8.
+    char draft_title[64];
 };
 
 // A row of mariostrikers.gg's ladder for the game's LEADERBOARD: its place,
@@ -224,6 +238,8 @@ enum ChargedMenuCommandKind
     CHARGED_MENU_GAME_STATS = 18, // before CHARGED_MENU_GAME_RESULTS: a team's stats for its results screen,
                                   // side and part in `which` (side * 2 + part), the part in `value`
                                   // (ChargedMenuGameStatsPart0/1); without all four parts it shows noughts
+    CHARGED_MENU_DRAFT_BACK = 19, // Recharged's DOMINATION DRAFT's BACK: the search is left, as the online
+                                  // draft screen's own BACK leaves it (when it can: draft_can_cancel)
 };
 
 #ifdef __cplusplus

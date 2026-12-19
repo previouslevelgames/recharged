@@ -10,6 +10,7 @@
 #error The menu snapshot belongs to the isolated original game module
 #endif
 #include "platform/menu_snapshot.h"
+#include "platform/draft_rows.h"
 #include "platform/online_match_snapshot.h"
 #include "platform/trophy_room.h"
 
@@ -42,6 +43,7 @@
 #include "Game/SH/SHGameResults.h"
 #include "Game/SH/SHNavigation.h"
 #include "Game/SH/SHOnlineHub.h"
+#include "Game/SH/SHOnlineMatchmakingDraft.h"
 #include "Game/SH/SHOptions.h"
 #include "Game/SH/SHPause.h"
 #include "Game/Team.h"
@@ -58,6 +60,7 @@
 #include <iterator>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <cstring>
 #include <ctime>
 #include <vector>
@@ -244,6 +247,21 @@ SHOnlineHub* StoodInOnlineMenu()
     auto* hub = static_cast<SHOnlineHub*>(TopScene(GameSceneManager::Instance(), SCENE_ONLINE_MENU));
     return hub && hub->mState == ONLINE_HUB_READY ? hub : nullptr;
 }
+
+// The online draft screen (a RANKED search and its draft) on top, its scene
+// created, where Recharged's DOMINATION DRAFT stands in for it (tweak patch
+// 0140); null otherwise.
+SHOnlineMatchmakingDraft* StoodInDraft()
+{
+    if (!mscharged::platform::DraftStandsIn()) return nullptr;
+    auto* scene = static_cast<SHOnlineMatchmakingDraft*>(
+        TopScene(GameSceneManager::Instance(), SCENE_ONLINE_MATCHMAKING_DRAFT));
+    return scene && scene->IsSceneReady() ? scene : nullptr;
+}
+
+// DOMINATION DRAFT's BACK, for the draft screen's next update (it takes it,
+// mscharged_tweak_draft_back_taken).
+bool sDraftBack = false;
 
 // The match against another machine running (ChargedNetworkMatch).
 ChargedNetworkMatch NetworkMatch()
@@ -532,6 +550,24 @@ void ReadPausePresentation(PauseMenuScene* scene, ChargedMenuSnapshot& s)
     }
 }
 
+// What DOMINATION DRAFT shows of the draft screen besides its rows.
+void ReadDraft(SHOnlineMatchmakingDraft* scene, ChargedMenuSnapshot& s)
+{
+    s.draft = 1;
+    // As the screen's own BACK: once its rows came in, no error over them.
+    s.draft_can_cancel = scene->mCanCancel && scene->mIntroFinished && !scene->mErrorPopupOpen ? 1 : 0;
+    s.draft_slots = std::clamp(scene->mPlayerCount, 0, 4);
+    s.draft_connected = scene->mDraftStarted ? s.draft_slots : std::clamp(scene->mConnectionCount, 0, 4);
+    if (!scene->mFEScene || !scene->mFEScene->m_pFEPackage) return;
+    FEPresentation* presentation = scene->mFEScene->m_pFEPackage->GetPresentation();
+    if (!presentation) return;
+    TLComponentInstance* heading = FEFinder<TLComponentInstance, 4>::Find(
+        presentation->m_currentSlide, InlineHasher("Layer"), InlineHasher("Title2"));
+    if (TLSlide* slide = heading ? heading->GetActiveSlide() : nullptr)
+        if (TLTextInstance* text = FEFinder<TLTextInstance, 2>::Find(slide, InlineHasher("Title")))
+            CopyUtf8(text->GetString(), s.draft_title, sizeof s.draft_title);
+}
+
 void ReadPause(PauseMenuScene* scene, ChargedMenuSnapshot& s)
 {
     s.menu = CHARGED_MENU_PAUSE;
@@ -746,6 +782,9 @@ void Run(const ChargedMenuCommand& command)
         ShowGameResults(command.which & 0xFF, (command.which >> 8) & 0xFF, command.value & 0xFFFF,
                         (command.value >> 16) & 0xFFFF);
         break;
+    case CHARGED_MENU_DRAFT_BACK:
+        sDraftBack = StoodInDraft() != nullptr;
+        break;
     default: break;
     }
 }
@@ -831,6 +870,12 @@ void mscharged_tweak_main_menu_pointer(int pad, float x, float y, bool valid, bo
     sMainPressY = y;
 }
 
+// Tweak patch 0140: Recharged's DOMINATION DRAFT stands in for the online
+// draft screen (its navigation's BACK stays hidden), and its BACK is the
+// screen's.
+bool mscharged_tweak_draft_stood_in(void) { return mscharged::platform::DraftStandsIn(); }
+bool mscharged_tweak_draft_back_taken(void) { return std::exchange(sDraftBack, false); }
+
 // Tweak patch 0122: the game's online menu waits, undrawn, under Recharged's
 // ONLINE (StoodInOnlineMenu: the pages show once it is at rest).
 bool mscharged_tweak_online_menu_stood_in(void) { return OnlineMenuStoodIn(); }
@@ -884,6 +929,14 @@ bool mscharged_tweak_menu_scene_hidden(unsigned long scene)
     // drawn where Recharged's ONLINE stands in for it.
     static const unsigned long onlineMenu = nlStringLowerHash("art/fe/online_menu.fen");
     if (scene == onlineMenu && (OnlineMenuStoodIn() || ChargedTrophyRoomHidesOnlineMenu())) return true;
+    // A RANKED search and its draft: Recharged's DOMINATION DRAFT draws them
+    // (tweak patch 0140). The friends' draft has the same file and shows: a
+    // set with a party drafts there (tweak patches 0131 and 0132).
+    static const unsigned long draft = nlStringLowerHash("art/fe/online_draft_screen.fen");
+    if (scene == draft && mscharged::platform::DraftStandsIn()) {
+        BaseGameSceneManager* manager = GameSceneManager::Instance();
+        return !manager || !manager->IsOnStack(SCENE_ONLINE_FRIENDS_DRAFT);
+    }
     return (scene == pauseMenu || scene == options) && Replaced();
 }
 
@@ -1093,6 +1146,8 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_snapshot(Cha
         : 0;
     s.online_stand_in = StoodInOnlineMenu() ? 1 : 0;
     s.legacy_refused = sLegacyRefused;
+    if (SHOnlineMatchmakingDraft* draft = StoodInDraft()) ReadDraft(draft, s);
+    else sDraftBack = false;
     s.taken_button = sTakenButton;
     s.taken_pad = sTakenPad;
     ReadGameOptions(s);

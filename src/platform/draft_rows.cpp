@@ -109,11 +109,14 @@ bool MiiShows(TLComponentInstance* instance)
     return mii && mii->m_bVisible;
 }
 
-// What the screen shows: CHARGED_DRAFT_NONE unless the host knows all of its
-// players.
+// What the screen shows: where Recharged's DOMINATION DRAFT stands in for it,
+// whoever its players are; else CHARGED_DRAFT_NONE unless the host knows all
+// of them (its pictures go in the game's rows).
 void Read(bool draft, TLComponentInstance* const* instances, const FEOnlinePlayerRow* rows)
 {
+    const bool standIn = mscharged::platform::DraftStandsIn();
     sRows.phase = CHARGED_DRAFT_NONE;
+    sRows.stand_in = standIn ? 1 : 0;
     sRows.count = 0;
     for (int n = 0; n < kChargedDraftRows; ++n)
     {
@@ -121,9 +124,10 @@ void Read(bool draft, TLComponentInstance* const* instances, const FEOnlinePlaye
         const bool player = row.mVisible && row.mSearchState == ONLINE_ROW_SEARCH_OFF;
         if (!player && (draft || n == 0)) break;
         if (!player) continue;
-        if (row.mGuest || row.mSide == ONLINE_ROW_GUEST) return;
+        const bool guest = row.mGuest || row.mSide == ONLINE_ROW_GUEST;
+        if (guest && !standIn) return;
         const int who = mscharged::platform::DraftPlayer(row.mName, row.mMiiData);
-        if (who < 0) return;
+        if (who < 0 && !standIn) return;
         ChargedDraftRow& to = sRows.rows[n];
         to.who = who;
         to.side = row.mSide == ONLINE_ROW_HOME ? 0 : row.mSide == ONLINE_ROW_AWAY ? 1 : -1;
@@ -133,10 +137,12 @@ void Read(bool draft, TLComponentInstance* const* instances, const FEOnlinePlaye
         static_assert(sizeof to.name == sizeof row.mName);
         std::memcpy(to.name, row.mName, sizeof to.name);
         to.name[std::size(to.name) - 1] = 0;
+        static_assert(sizeof to.mii_data == sizeof row.mMiiData);
+        std::memcpy(to.mii_data, row.mMiiData, sizeof to.mii_data);
         sRows.count = n + 1;
     }
     // A search shows this player's row first, and only theirs.
-    if (sRows.count > 0 && (draft || (sRows.count == 1 && sRows.rows[0].who == 0)))
+    if (sRows.count > 0 && (draft || standIn || (sRows.count == 1 && sRows.rows[0].who == 0)))
         sRows.phase = draft ? CHARGED_DRAFT_TEAMS : CHARGED_DRAFT_SEARCH;
 }
 
@@ -285,13 +291,22 @@ void mscharged::platform::DropDraftTextures()
     mscharged_competitive_draft_rows_gone();
 }
 
+bool mscharged::platform::DraftStandsIn() { return sHost && mscharged_tweak_pause_menu_replaced(); }
+
 extern "C" void mscharged_competitive_draft_rows(bool draft, const void* instances, const void* rows, void* scrollbar)
 {
     const auto* row = static_cast<TLComponentInstance* const*>(instances);
     const int was = sRows.phase;
     Read(draft, row, static_cast<const FEOnlinePlayerRow*>(rows));
-    if (!sMade) sRows.phase = CHARGED_DRAFT_NONE;
+    if (!sMade && !sRows.stand_in) sRows.phase = CHARGED_DRAFT_NONE;
     std::copy(row, row + kChargedDraftRows, sInstances);
+    // Recharged's DOMINATION DRAFT draws the rows: the screen is undrawn.
+    if (sRows.stand_in)
+    {
+        sShown = sUnseen = false;
+        sStatuses[0] = sStatuses[1] = sScanlines = nullptr;
+        return;
+    }
     if (sRows.phase != was)
     {
         sShown = false;
@@ -327,7 +342,7 @@ extern "C" void mscharged_competitive_draft_rows_gone(void)
 extern "C" bool mscharged_competitive_draft_row(void* instance, void* matrix, const void* view_matrix,
                                                 const void* colour, void* view)
 {
-    if (sRows.phase == CHARGED_DRAFT_NONE || !(sShown || (sUnseen && sHost))) return false;
+    if (sRows.phase == CHARGED_DRAFT_NONE || sRows.stand_in || !(sShown || (sUnseen && sHost))) return false;
     nlMatrix4& drawn = *static_cast<nlMatrix4*>(matrix);
     if (sRows.phase == CHARGED_DRAFT_SEARCH && sShown && (instance == sStatuses[0] || instance == sStatuses[1]))
     {
@@ -382,7 +397,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_draft_rows(Charge
 extern "C" __attribute__((visibility("default"))) void charged_show_draft_pictures(const ChargedDraftPictures* pictures,
                                                                                    unsigned size)
 {
-    sShown = pictures && size == sizeof(ChargedDraftPictures) && sRows.phase != CHARGED_DRAFT_NONE;
+    sShown = pictures && size == sizeof(ChargedDraftPictures) && sRows.phase != CHARGED_DRAFT_NONE && !sRows.stand_in;
     sUnseen = false;
     if (sShown) sPictures = *pictures;
 }

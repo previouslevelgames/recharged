@@ -1,6 +1,7 @@
 #include "ui/rui_kit.h"
 
 #include "bootstrap/texts.h"
+#include "ui/draft_card.h"
 #include "overlay/ranks.h"
 #include "ui/text_glow.h"
 #include "imgui_internal.h"
@@ -592,7 +593,13 @@ int DrawCategories(const Painter& c, const Fonts& fonts, const Input& in, Area a
             const float ax = area.x1 - 26.0f;
             c.draw->AddTriangleFilled(c.At(ax - 8, mid - 11), c.At(ax - 8, mid + 11), c.At(ax + 6, mid), Orange(c));
         }
-        c.Text(fonts.row, kRowSize * 0.92f, area.x0 + 28.0f, mid, names[n].c_str(),
+        // A long name (a Ranked Rush's) smaller, down to 70%, before the
+        // arrow; still too long, cut ("...").
+        const float room = area.x1 - 48.0f - (area.x0 + 28.0f), full = kRowSize * 0.92f;
+        const float wide = c.TextWidth(fonts.row, full, names[n].c_str());
+        const float size = wide > room ? full * std::max(0.7f, room / wide) : full;
+        const std::string name = FitWidth(c, fonts.row, size, names[n].c_str(), room);
+        c.Text(fonts.row, size, area.x0 + 28.0f, mid, name.c_str(),
                chosen ? Orange(c) : over ? c.Col(255, 255, 255) : c.Col(228, 232, 234), 0.0f);
         if (over && in.click && !chosen) clicked = int(n);
         y = bottom + kGap;
@@ -987,6 +994,33 @@ void SeasonLogo(const Painter& p, ImFont* font, float x0, float mid, float heigh
         bottom -= size * 0.72f + unit * 0.12f;
     }
 }
+// A season's or a Ranked Rush's time left, ending at `right` on `y`:
+// `label`, then each number and its unit, in one piece: its outline first,
+// then each part's colour.
+void TimeLeft(const Painter& p, ImFont* font, float right, float y, const char* label,
+              const std::vector<std::pair<std::string, std::string>>& left)
+{
+    constexpr float kSize = 43.8f;
+    struct Part
+    {
+        std::string text;
+        bool unit;
+        float x;
+    };
+    std::vector<Part> parts{{label, false, 0.0f}};
+    for (const auto& [number, unit] : left)
+    {
+        parts.push_back({" " + number, false, 0.0f});
+        parts.push_back({unit, true, 0.0f});
+    }
+    float x = right;
+    for (auto part = parts.rbegin(); part != parts.rend(); ++part)
+        part->x = x -= p.TextWidth(font, kSize, part->text.c_str());
+    for (const auto& part : parts) p.Text(font, kSize, part.x, y, part.text.c_str(), p.Col(0, 0, 0), 0.0f);
+    for (const auto& part : parts)
+        p.Text(font, kSize, part.x, y, part.text.c_str(), part.unit ? p.Col(192, 198, 202) : p.Col(255, 255, 255),
+               0.0f, false);
+}
 } // namespace
 
 void List::SeasonLine(const std::string& name, ImTextureID logo, const char* ends,
@@ -1001,27 +1035,25 @@ void List::SeasonLine(const std::string& name, ImTextureID logo, const char* end
                           p_.At(cx - half + kPlateHeight * overlay::kSeasonLogoSide, mid + kPlateHeight * 0.5f),
                           {0.0f, 0.0f}, {1.0f, 1.0f}, p_.Col(255, 255, 255));
     else SeasonLogo(p_, fonts_.name, cx - half + 4.0f, mid, kPlateHeight - 8.0f, name);
-    // The line in one piece: its outline first, then each part's colour.
-    constexpr float kSize = 43.8f;
-    struct Part
-    {
-        std::string text;
-        bool unit;
-        float x;
-    };
-    std::vector<Part> parts{{ends, false, 0.0f}};
-    for (const auto& [number, unit] : left)
-    {
-        parts.push_back({" " + number, false, 0.0f});
-        parts.push_back({unit, true, 0.0f});
-    }
-    float x = cx + half;
-    for (auto part = parts.rbegin(); part != parts.rend(); ++part)
-        part->x = x -= p_.TextWidth(fonts_.name, kSize, part->text.c_str());
-    for (const auto& part : parts) p_.Text(fonts_.name, kSize, part.x, mid, part.text.c_str(), p_.Col(0, 0, 0), 0.0f);
-    for (const auto& part : parts)
-        p_.Text(fonts_.name, kSize, part.x, mid, part.text.c_str(),
-                part.unit ? p_.Col(192, 198, 202) : p_.Col(255, 255, 255), 0.0f, false);
+    TimeLeft(p_, fonts_.name, cx + half, mid, ends, left);
+}
+
+void List::RushLine(const std::string& name, ImTextureID logo, const char* label,
+                    const std::vector<std::pair<std::string, std::string>>& left, const std::string& detail)
+{
+    constexpr float kHeight = kPlateHeight * 1.4f;
+    const Slot slot = Place(kHeight, false);
+    if (name.empty() || !fonts_.name) return;
+    const float mid = (slot.top + slot.bottom) * 0.5f;
+    const float cx = (rows_.x0 + rows_.x1) * 0.5f, half = (rows_.x1 - rows_.x0) * 0.5f - 30.0f;
+    if (logo)
+        p_.draw->AddImage(logo, p_.At(cx - half, slot.top), p_.At(cx - half + kHeight * overlay::kRushLogoAspect, slot.bottom),
+                          {0.0f, 0.0f}, {1.0f, 1.0f}, p_.Col(255, 255, 255));
+    else SeasonLogo(p_, fonts_.name, cx - half + 4.0f, mid, kPlateHeight - 8.0f, name);
+    // The time left as the season's, over the detail.
+    const bool two = !detail.empty() && fonts_.row;
+    TimeLeft(p_, fonts_.name, cx + half, two ? mid - 22.0f : mid, label, left);
+    if (two) p_.Text(fonts_.row, kRowSize, cx + half, mid + 26.0f, detail.c_str(), p_.Col(255, 216, 184), 1.0f);
 }
 
 bool List::TitlePlate(const char* label, std::uint32_t colour, std::optional<std::uint32_t> glow, bool enabled,
@@ -1563,6 +1595,45 @@ void DrawStatsIcon(const Painter& p, float x, float bottom, float height, ImU32 
     p.draw->AddConcavePolyFilled(star, 10, ground);
 }
 
+namespace
+{
+// DOMINATION DRAFT's cards: as wide as the list, as tall as the game's rows
+// are for their width (a card of the draft screen is 542 x 63.3 units).
+constexpr float kDraftCardAspect = 542.0f / 63.33f;
+}
+
+void List::DraftCard(const DraftCardPaint& card)
+{
+    const float width = rows_.x1 - rows_.x0, height = width / kDraftCardAspect;
+    const Slot slot = Place(height, false);
+    // The card in its own units, its top left corner at the slot's.
+    Painter at = p_;
+    at.s = p_.s * height / kDraftCardHeight;
+    at.c = p_.At(rows_.x0, slot.top);
+    at.outline = 0.078f / 1.117f; // the cards' own: a little thinner than the menus'
+    PaintDraftCard(at, width * kDraftCardHeight / height, card, {fonts_.plate, fonts_.row, fonts_.row});
+}
+
+void List::DraftSlot(const char* text)
+{
+    const float width = rows_.x1 - rows_.x0, height = width / kDraftCardAspect;
+    const Slot slot = Place(height, false);
+    // As a card without a player, a little transparent, breathing as it waits.
+    const float breath = 0.72f + 0.18f * std::sin(float(ImGui::GetTime()) * 3.0f);
+    const Painter p = p_.Faded(breath);
+    const float unit = height / kDraftCardHeight; // design pixels a card's unit
+    p.Gradient(rows_.x0, slot.top + kDraftCardBar * unit, rows_.x1, slot.bottom, p.Col(28, 39, 45, 170),
+               p.Col(10, 16, 18, 170));
+    p.Rect(rows_.x0, slot.top, rows_.x1, slot.top + kDraftCardBar * unit, p.Col(204, 84, 0, 150));
+    const CardCircle circle = DraftCardCircle(height);
+    const ImVec2 centre = p.At(rows_.x0 + circle.x, slot.top + circle.y);
+    p.draw->AddCircleFilled(centre, (circle.radius + 3.0f * unit) * p.s, p.Col(10, 12, 14, 200));
+    p.draw->AddCircle(centre, circle.radius * p.s, p.Col(255, 255, 255, 40), 0, 2.0f * p.s);
+    if (text && *text)
+        p.Text(fonts_.plate, kPlateSize, rows_.x0 + kDraftCardTextX * unit, (slot.top + slot.bottom) * 0.5f, text,
+               p.Col(226, 240, 246), 0.0f);
+}
+
 void List::Card(const Person* person, const char* kicker, const char* title, const std::vector<std::string>& lines,
                 Tone tone, int games, int won, int lost, const std::optional<LineLook>& look, const CardRank* rank)
 {
@@ -1930,9 +2001,11 @@ void List::OwnBoardRow(BoardEntry entry)
 void DrawBoardFooter(const Painter& p, const Fonts& fonts, float half_width, float x0, float x1,
                      const BoardEntry& entry, const char* back)
 {
-    // BACK as DrawFooter has it, with room for the hand beside it.
+    // BACK as DrawFooter has it, with room for the hand beside it; the row
+    // as long as the list's (beside the LEADERBOARD's categories), its
+    // columns under theirs.
     const float word = -half_width + 40.0f + 38.0f + p.TextWidth(fonts.plate, kPlateSize * 0.86f, back);
-    const float left = std::max(x0 + 203.5f, word + 24.0f);
+    const float left = std::max(x0, word + 24.0f);
     constexpr float kMid = kFooterY - 3.2f, kHalf = kBoardRowHeight * 0.5f;
     Bar(p, left, kMid - kHalf, x1, kMid + kHalf, false, false);
     BoardColumns(p, fonts, left, x1, kMid, entry);

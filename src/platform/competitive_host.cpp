@@ -354,16 +354,20 @@ bool CompetitiveHost::Observe(const ChargedWfcSnapshot& wfc, const ChargedPresen
         wake = true;
     }
     // RANKED outside a set: the player's standing is asked, and the
-    // opponent's once the draft names them.
+    // opponent's once the draft names them. The player is the login's
+    // profile: none before it (the game goes into RANKED from the main menu
+    // a moment before it logs in again).
     const bool ranked_on = !set_ && wfc.ranked_online;
     const unsigned ranked = ranked_on ? wfc.ranked_opponent : 0;
-    if (ranked_on != ranked_on_ || ranked != ranked_opponent_)
+    const unsigned own = ranked_on ? profile : 0;
+    if (ranked_on != ranked_on_ || ranked != ranked_opponent_ || own != ranked_own_)
     {
-        if (!ranked_on) ranked_.reset();
+        if (!ranked_on || own != ranked_own_) ranked_.reset();
         // Going into RANKED: the player's ELO is asked now, for its draft.
         if (ranked_on && !ranked_on_) next_own_elo_ = {};
         ranked_on_ = ranked_on;
         ranked_opponent_ = ranked;
+        ranked_own_ = own;
         ranked_asks_ = 0;
         next_ranked_ = {};
         wake = wake || ranked_on;
@@ -951,7 +955,7 @@ void CompetitiveHost::Run()
             // made; a new login or a series to report wakes the thread sooner.
             std::lock_guard<std::mutex> relock(mutex_);
             next = ReadyDue() ? std::min(next_match_, next_ready_) : next_match_;
-            if (ranked_on_ && ranked_asks_ < kRankedAsks) next = std::min(next, next_ranked_);
+            if (ranked_own_ && ranked_asks_ < kRankedAsks) next = std::min(next, next_ranked_);
             next = std::min(next, RatedDue());
         }
         catch (const ProfileError& e)
@@ -1061,8 +1065,9 @@ void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point 
     unsigned own = 0, opponent = 0;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!ranked_on_ || ranked_asks_ >= kRankedAsks || now < next_ranked_) return;
-        own = login_profile_;
+        // Not before the game's WFC login (ranked_own_).
+        if (!ranked_own_ || ranked_asks_ >= kRankedAsks || now < next_ranked_) return;
+        own = ranked_own_;
         opponent = ranked_opponent_;
         next_ranked_ = now + (ranked_asks_ < kRankedSoonAsks ? kRankedAgain : kRankedLater);
         ++ranked_asks_;
@@ -1097,7 +1102,7 @@ void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point 
         return;
     }
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!ranked_on_ || opponent != ranked_opponent_) return;
+    if (!ranked_on_ || opponent != ranked_opponent_ || own != ranked_own_) return;
     ranked_ = standings;
     if (both) ranked_asks_ = kRankedAsks;
 }
