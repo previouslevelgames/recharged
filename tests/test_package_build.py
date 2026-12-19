@@ -48,10 +48,12 @@ class PackageFixture(unittest.TestCase):
         self.write(self.source, "assets/graphics/README.md", b"pipeline descriptions only")
         self.write(self.source, "assets/gameplay/robot_goalie.map", b"RGM1 synthetic map")
         self.write(self.source, "assets/gameplay/README.md", b"texture coordinates only")
-        for flags in ("flags.png", "README.md", "LICENSE-flag-icons"):
+        for flags in ("flags.png", "flags_large.png", "README.md", "LICENSE-flag-icons"):
             self.write(self.source, f"assets/flags/{flags}", b"flags")
         for ranks in ("ranks.png", "README.md"):
             self.write(self.source, f"assets/ranks/{ranks}", b"ranks")
+        for seasons in ("rise.png", "burst.png", "dusk.png", "chill.png", "README.md"):
+            self.write(self.source, f"assets/seasons/{seasons}", b"seasons")
         self.write(self.source, "assets/lang/README.md", b"texts")
         self.write(self.source, "assets/lang/en/menus.json", b"{}")
         for public in PACKAGER.PUBLIC_FILES:
@@ -216,6 +218,7 @@ class PackageBuildTests(PackageFixture):
             self.assertIn("assets/gameplay/README.md", manifest["files"])
             self.assertIn("assets/flags/flags.png", manifest["files"])
             self.assertIn("assets/ranks/ranks.png", manifest["files"])
+            self.assertIn("assets/seasons/chill.png", manifest["files"])
             self.assertIn("assets/lang/en/menus.json", manifest["files"])
             self.assertFalse(any("MUST NOT BE PACKAGED" in archive.extractfile(member).read().decode(errors="ignore")
                                  for member in members if member.isfile()))
@@ -573,6 +576,8 @@ class SwitchPackageTests(unittest.TestCase):
         self.write(self.build, "recharged.nro", b"\0" * 16 + b"NRO0" + b"synthetic program")
         self.write(self.build, "assets/launcher/Roboto-Medium.ttf", b"synthetic font")
         self.write(self.build, "assets/launcher/LICENSE-APACHE", b"font license")
+        self.write(self.build, "assets/launcher/LiberationSans-Bold.ttf", b"synthetic bold font")
+        self.write(self.build, "assets/launcher/LICENSE-LIBERATION", b"bold font license")
         from pipeline_catalog import ABI, generate
         catalog = {"format": 1, "schema": 1, "config_abi": ABI,
                    "pipelines": [{"type": 0, "hash": "0000000000000001", "version": 5,

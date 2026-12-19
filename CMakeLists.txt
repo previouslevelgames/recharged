@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(mscharged_port VERSION 1.2.8 LANGUAGES C CXX)
+project(mscharged_port VERSION 1.2.9 LANGUAGES C CXX)
 
 # The game module replaces the global operator new/delete with allocators whose
 # scopes are global state. GCC 15 assumes replaceable new/delete leave global
@@ -431,6 +431,18 @@ if(BUILD_TESTING)
         add_test(NAME rollback_snapshot COMMAND rollback_snapshot_tests)
         set_tests_properties(rollback_snapshot PROPERTIES TIMEOUT 60)
     endif()
+    add_executable(rollback_time_sync_tests tests/rollback_time_sync.cpp)
+    target_compile_features(rollback_time_sync_tests PRIVATE cxx_std_20)
+    target_include_directories(rollback_time_sync_tests PRIVATE src)
+    add_test(NAME rollback_time_sync COMMAND rollback_time_sync_tests)
+    # The Switch's small-block pool, here on a model of newlib's heap.
+    add_executable(switch_fast_alloc_tests tests/switch_fast_alloc.cpp src/platform/switch/nx_fast_alloc.cpp)
+    target_compile_features(switch_fast_alloc_tests PRIVATE cxx_std_20)
+    target_include_directories(switch_fast_alloc_tests PRIVATE tests/newlib)
+    find_package(Threads REQUIRED)
+    target_link_libraries(switch_fast_alloc_tests PRIVATE Threads::Threads)
+    add_test(NAME switch_fast_alloc COMMAND switch_fast_alloc_tests)
+    set_tests_properties(switch_fast_alloc PROPERTIES TIMEOUT 120)
     # The registry's rollback checkpoint on the original allocator.
     add_executable(game_allocation_rollback_tests tests/game_allocation_rollback.cpp
         "${MSCHARGED_PREPARED}/src/NL/MemAlloc.cpp" src/platform/game_allocation_ownership.cpp)
@@ -551,6 +563,20 @@ if(BUILD_TESTING)
     target_include_directories(connection_ping_tests PRIVATE src)
     target_compile_features(connection_ping_tests PRIVATE cxx_std_17)
     add_test(NAME connection_ping COMMAND connection_ping_tests)
+    # A match needs both players' ACCEPT: its texts, its counters and the
+    # answer's message (issue #249; the SDK's types are Aurora's and the decomp's).
+    if(MSCHARGED_AURORA_PREPARED)
+        add_executable(connection_answer_tests tests/connection_answer.cpp src/platform/connection_answer.cpp
+            "${MSCHARGED_PREPARED}/src/Game/NetworkDraftMessages.cpp"
+            "${MSCHARGED_PREPARED}/src/Game/NetworkMessageSerializer.cpp")
+        add_dependencies(connection_answer_tests verify_prepared)
+        target_include_directories(connection_answer_tests PRIVATE src "${MSCHARGED_PREPARED}/include"
+            "${MSCHARGED_AURORA_PREPARED}/include" "${MSCHARGED_PREPARED}/libs/RVL_SDK/include")
+        target_compile_definitions(connection_answer_tests PRIVATE
+            MSCHARGED_NATIVE=1 MSCHARGED_GAME_MODULE=1 MSCHARGED_TWEAKS=1)
+        target_compile_features(connection_answer_tests PRIVATE cxx_std_17)
+        add_test(NAME connection_answer COMMAND connection_answer_tests)
+    endif()
     # A set's game waits out DWC's friend list sync after its login, at any frame rate.
     add_executable(login_sync_wait_tests tests/login_sync_wait.cpp)
     target_include_directories(login_sync_wait_tests PRIVATE src)
@@ -561,6 +587,12 @@ if(BUILD_TESTING)
     target_include_directories(row_picture_tests PRIVATE src)
     target_compile_features(row_picture_tests PRIVATE cxx_std_17)
     add_test(NAME row_picture COMMAND row_picture_tests)
+    # The players' titles in those rows as mariostrikers.gg shows them.
+    add_executable(title_picture_tests tests/title_picture.cpp src/platform/title_picture.cpp
+        src/platform/gx_texture.cpp src/platform/host_metadata.cpp)
+    target_include_directories(title_picture_tests PRIVATE src)
+    target_compile_features(title_picture_tests PRIVATE cxx_std_20)
+    add_test(NAME title_picture COMMAND title_picture_tests)
     # Mirror match away kits made from the home kit's textures.
     add_executable(away_kits_tests tests/away_kits.cpp src/platform/away_kits.cpp src/platform/gx_texture.cpp
         src/platform/host_metadata.cpp)

@@ -5,8 +5,8 @@ beside the program; [`recharged.ini.example`](../recharged.ini.example)
 explains every key. The launcher keeps what the game must know before it starts
 or needs files and folders; everything that can change while the game runs is
 in the game: **OPTIONS** in its main menu, or **F1** (HOME) → **OPTIONS** from
-anywhere, with **GAMEPLAY** and **SETTINGS** (*Display*, *Sound*, *Controls*,
-*Advanced*). This
+any menu, with **GAMEPLAY** and **SETTINGS** (*Display*, *Sound*, *Controls*,
+*Advanced*); during a match **F1** (HOME) → **SETTINGS**. This
 page covers the settings that need more than a label: game images, graphics,
 audio, Wii Remotes, saves, texture packs, updates and command-line options. For installing, see the
 [install guide](INSTALL.md); for the full list of features and controls, the
@@ -212,10 +212,12 @@ the music down for a recording while voices and effects stay:
 
 They change at once, for what plays on the PC only: the sounds the
 game also plays on a Wii Remote's speaker keep their level there, which the
-Remote's **Speaker volume** sets. The music, sound effect and voice settings
-in the game's own *Options* menu still apply on top and stay saved with your
-game; cutscenes and movies have no setting there. The log's `Sound levels:`
-line lists the levels in use.
+Remote's **Speaker volume** sets. They replace the music, sound effect and
+voice settings of the game's own *Audio Options*, which open this page: a save
+that has those turned down hands them over to the levels here (its effects
+also to Crowd and Menus & HUD) and gets them back to full. Only with the game's
+own menus (`override_retail_menus = false`, the Switch version) do they still
+apply on top. The log's `Sound levels:` line lists the levels in use.
 
 ## Wii Remotes
 
@@ -273,10 +275,17 @@ too (all lights off when it does not play); with rumble on it rumbles briefly
 when it becomes a player: in the launcher, when the game starts, and when it
 connects again during a game.
 
+**Pointer speed** (Settings → Controls; `controls.pointer_speed`,
+25-300 %, default 100, on the Switch 200): how fast a gamepad's stick moves the
+pointer. At 100 %, a stick pushed all the way takes it across the picture in
+0.8 seconds. Raise it if a Mega Strike's balls are too fast for your stick;
+tilting the stick less still moves the pointer slower.
+
 **Who plays:** each of players 1-4 is keyboard & mouse, a Wii Remote, a
 gamepad, or off (`controls.player1` to `player4`: `keyboard`, `remote1`-`remote4`
 for DolphinBar slots, `remote-<address>` for a Bluetooth Remote,
-`gamepad1`-`gamepad4`, `off`). Players fill in order.
+`gamepad1`-`gamepad4`, `gamecube1`-`gamecube4` for the ports of a GameCube
+adapter in Wii U mode, `off`). Players fill in order.
 
 **Switching controllers on during the game.** A controller of the lineup that
 is not connected when the game starts joins when it connects: the connected
@@ -292,7 +301,9 @@ does such a controller play as player 1 instead, with keyboard & mouse as
 player 2, so a Steam Deck or a PC played with a controller needs no setup
 (not during a match, where it would swap the sides). A lineup chosen with a
 controller in it, such as keyboard & mouse as player 1 and a gamepad as player
-2, stays as it is.
+2, stays as it is. Controllers in a
+[GameCube adapter in Wii U mode](#gamecube-controller-adapters) never join by
+themselves: choose them for a player first.
 
 **Changing players.** *Controls* in the game's **SETTINGS** lists players 1-4
 with their controllers and each Remote's battery level (also the ones that
@@ -383,7 +394,7 @@ Default of versions up to 1.1.5, both laid out for the connected controller,
 plus any that come with the game; changing one makes your own copy. Their
 names are taken: an own profile that already had one gets a number added.
 
-**Hotkeys** (the launcher's Controls → Hotkeys, `[hotkeys]`) work in the game window whoever
+**Hotkeys** (the game's Settings → Controls → Hotkeys, `[hotkeys]`) work in the game window whoever
 plays: **P** saves a screenshot (`screenshot`), **H** shows or hides the HUD in
 a match (`hud`), **F** stretches the picture over the window or gives it back
 its shape (`stretch`), **Page Up** and **Page Down** raise and lower the 3D
@@ -392,7 +403,9 @@ resolution (`resolution_up`, `resolution_down`), and **Alt+Enter**
 (`fullscreen`); the last four last for the run. **F1** opens and closes the
 **Recharged Game Menu** (`panel`) in the game's own look; HOME on any controller
 does the same, and **F2** opens it on the gameplay options (`game_options`). It
-has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
+has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**. During a match it has only
+**SETTINGS** and **QUIT RECHARGED** (with **F2** too): nothing online can start
+then, and the match keeps the gameplay options it started with.
 
 - **ONLINE** (the **PLAY ONLINE** page): your set, then **QUICK PLAY** with
   **RANKED MATCH** (the game's online RANKED from anywhere in its menus: it
@@ -401,7 +414,7 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   shows); from another menu it goes on once you are back on the main
   menu or the online menu (or the screen after its RANKED MATCH or FRIEND
   MATCH), and until then **RANKED MATCH** opens a page with
-  **STOP**; it is grey when the game started without the launcher signed in
+  **STOP** (starting another match calls it off too); it is grey when the game started without the launcher signed in
   to the server (*Needs signing in*), since a RANKED draft needs the
   server's ticket of your ELO; on a server where RANKED is for Discord
   players, from WFC server 1.3.9, it is grey without Discord: *Needs
@@ -444,20 +457,20 @@ gamepad's pointer stick or gyro (not a stick shared with the Nunchuk stick):
 the player's hand shows once it moves, and A presses what it points at; after
 the D-pad, A presses the lit item until the hand moves again. The mouse points
 only as in the game: for the keyboard & mouse player, or with **Mouse pointer**
-on for a controller playing alone (Settings → Controls, at once). When the game's menus first show
+on for player 1's controller (Settings → Controls, at once). When the game's menus first show
 after the start, the top-left corner shows the menu's keys (F1 or HOME) for a
 few seconds, until you have opened the menu once (`panel_hint` in
 `[hotkeys]`; set it to `true` to see it again). A challenge you sent from the
 menu closes it when it is
 accepted: the game goes on into the set. While it is open the game behind it is
-blurred and gets no input: online matches go on, and in an offline match it
-presses the game's pause. In an online match the game's pause button (1 on a
+blurred and gets no input: online matches go on, and an offline match is
+paused (opened during a goal's celebration, from the next kick-off on). In an online match the game's pause button (1 on a
 Wii Remote) opens a small menu instead, **CONTINUE** or **FORFEIT**: the match
 goes on meanwhile, and a forfeit ends it for both players as a loss for you (a
 set's opponent wins the set; their game tells them).
-Click a hotkey, then press the
+Choose a hotkey, then press the
 new key, alone or with Ctrl, Shift or Alt (Control or Option on a Mac); Escape
-cancels and Backspace or Delete leaves it unused. In the file a hotkey is a key
+keeps the old one and Backspace or Delete leaves it unused. In the file a hotkey is a key
 name after the `Ctrl+`, `Shift+` and `Alt+` it needs (`Ctrl+Shift+F12`), or
 `none`. A hotkey's key does not reach the game, so a key pressed alone cannot
 be a key of keyboard & mouse too; with Ctrl, Shift or Alt it can. The Windows
@@ -468,7 +481,7 @@ starts without the scoreboard, player markers and captions, for clean
 recordings; the HUD key shows them, and the Mega Strike meter stays.
 
 **Linux permissions.** If a Remote is connected but cannot be opened, the
-launcher's Controls page says so and copies these commands. Run them once, then
+game's Settings → Controls says so and copies these commands. Run them once, then
 reconnect the bar or Remote:
 
 ```sh
@@ -496,14 +509,21 @@ layout of the gamepad profiles.
   gamepad of its own, with rumble while the adapter's second USB plug (the
   black one) is connected too. On Linux and Windows; on macOS use PC mode.
 
-The launcher's **Controls** page shows a plugged-in adapter in Wii U mode, and
-the log (`logs/recharged.log`) says at each start whether the game could open
+An adapter in Wii U mode can stay plugged in without getting in the way: its
+controllers play only once you choose them for a player. The game's Settings →
+Controls lists them by their port, as *GameCube controller (port 1)* to *(port
+4)*; choose a player, then the controller. The game remembers it for the next
+start, and each port keeps its own gamepad profile. A button pressed on one
+that doesn't play yet shows a short message. An adapter in PC mode can't be
+told from other gamepads, so its controllers join like those.
+
+The log (`logs/recharged.log`) says at each start whether the game could open
 it (`GameCube adapter (Wii U mode): ...`). Only one program can use the adapter
 at a time: close Dolphin while playing.
 
 **Linux.** Your user needs access to the adapter. Steam installs the right
-udev rule; without it the Controls page shows *GameCube adapter without
-access* and copies these commands. Run them once, then plug the adapter in
+udev rule; without it the game's Settings → Controls says this user can't
+open the adapter and copies these commands. Run them once, then plug the adapter in
 again:
 
 ```sh
@@ -514,7 +534,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=us
 ```
 
 **Windows.** Windows gives the adapter a driver the game cannot use; the
-Controls page then shows *GameCube adapter needs WinUSB*. Install the WinUSB
+game's Settings → Controls then says so and opens Zadig's website. Install the WinUSB
 driver for it once with [Zadig](https://zadig.akeo.ie/): in its *Options* menu
 pick *List All Devices*, choose **WUP-028**, select **WinUSB** and press
 **Replace Driver**, then plug the adapter in again. Dolphin uses the same
@@ -595,15 +615,21 @@ yourself. The list there switches packs on and off; drag a pack (or use its
 menu) to change the order: where two packs replace the same texture, the
 higher one wins. A Dolphin `Load/Textures` folder works as the packs folder too.
 
-Images of the pack load in the background while the game runs: a texture can
-show its original look for a moment before its replacement appears. Packs with
-`.dds` images (BC1, BC3 or BC7) load faster and use less graphics memory than
-`.png` ones. The images match the game's textures by their contents, so
-textures with text need images for each language. Mirror match's away kits
-recolour the pack's image of the home kit (in a picture the pack drew anew, its
-kit is found by colour); the Super Team keeps its own look. Outside matches a
-recoloured image shows only once it is ready, so the game can stop for a moment
-the first time one appears; during a match they load in the background too.
+Recharged reads the packs' images into memory while the game starts, menus and
+HUD first, so a texture shows its replacement from the first moment. The images
+wait there compressed: a large pack (800 images, over 5 GB unpacked) takes about
+1 GB, and never more than a quarter of the computer's memory or 2 GB. Images
+beyond that load when they are first shown, and such a texture can show its
+original look for a moment before its replacement appears.
+
+Packs with `.dds` images (BC1, BC3 or BC7) load faster and use less graphics
+memory than `.png` ones. The images match the game's textures by their
+contents, so textures with text need images for each language. Mirror match's
+away kits recolour the pack's image of the home kit (in a picture the pack drew
+anew, its kit is found by colour); the Super Team keeps its own look. Outside
+matches a recoloured image shows only once it is ready, so the game can stop
+for a moment the first time one appears; during a match they load in the
+background too.
 
 The launcher's **Sidekicks** page draws the captains' heads and the sidekicks'
 icons from the packs switched on there, in their order, when a pack has `.png`
@@ -776,8 +802,8 @@ level is only for the CPU).
    and once they accept, the next set goes on into RANKED. The rematch is the
    other player's turn: whoever drafted second in the set picks the stadium
    on the card (or in the launcher's dialog) with their **Rematch** or
-   **Accept**, and drafts first; the side changes with the first pick (at
-   home with defence priority, away without it). A new challenge is its
+   **Accept**, and drafts first; the side changes with the first pick (whoever
+   drafts first plays away). A new challenge is its
    challenger's turn (they set up the stadium). A forfeited set has a rematch
    too. A set that stopped
    (a message in the game, or the games didn't meet) offers **Play it again**,
@@ -851,8 +877,10 @@ own texts follow its text language. The translations are files in
 explains how to make one.
 
 **Reopen the launcher** (the game's Settings → Advanced, `[launcher] reopen_after_game`,
-off by default) opens the launcher again when you close the game. A game that
-stops with an error message closes as before.
+on by default) opens the launcher again when you close a game started from it. A
+game that stops with an error message closes without it, and so does one started
+with `--play` or `--disc`. Settings saved by an earlier version keep it off until
+you switch it on.
 
 **Gamepads** work in the launcher as well as the mouse: the D-pad or left
 stick moves between the buttons, A presses, B goes back to the page's entry

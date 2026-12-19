@@ -43,11 +43,11 @@ finds friends by name on **PRIVATE MATCH**.
    draft shows you both by your full Recharged names and, for Discord players,
 your Discord pictures in place of the Miis, with your rank of the
    season (*Unranked (1/5)* while the placement matches are still to be
-   played) and your title (in its colour there) on
+   played) and your title (in its colour and glow there) on
    [mariostrikers.gg](https://mariostrikers.gg) for Discord players who have
    a profile there. In a challenge the
    challenger drafts first (they picked the stadium); in a tournament the
-   player at home, or the player away when the set has no defence priority.
+   player away. Whoever drafts first always plays away.
 5. You play the series under the set's rules, for example best of 3, three
    minutes per game, no Mega Strikes.
 6. The game stays open after the series and shows the result. Ask for a
@@ -58,7 +58,7 @@ your Discord pictures in place of the Miis, with your rank of the
    challenge them again.
 
 A *set* is your series of games against one opponent. Sets are unranked:
-they count in your stats (**MY PLAYER PROFILE**, *Unranked*), not on the
+they count in your stats (**MY PROFILE**, *Unranked*), not on the
 RANKED leaderboards, which only **RANKED MATCH** plays for. In RANKED your
 row shows your mariostrikers.gg rank and title too, in place of the RANKED
 place and record, from the search on, and your opponent's in the draft; the
@@ -220,7 +220,7 @@ already has a Recharged profile can't join another one.
 ## The same rules for both players
 
 Every set has one set of rules, the same for both players: the competitive
-gameplay tweaks (such as defence priority, no Mega Strikes, fast terrain and Thunder Island
+gameplay tweaks (such as no Mega Strikes, fast terrain and Thunder Island
 walls, or mirror match: both players may draft the same captain, and each sees
 their own team in its usual kit and the opponent's in the away kit), the game
 length or goal limit, the number of games, the stadium and the game's stadium,
@@ -241,11 +241,10 @@ this one in RANKED, whatever rules either plays by.
 
 Who drafts first and who plays at home in a RANKED match outside a set go by
 the players' ELO on mariostrikers.gg, not the game's RANKED points: the lower
-ELO plays at home. They also draft first, unless the official rules have no
-defence priority (the home side then wins the ball contests): the higher ELO
-then drafts first and plays away, as the player with a set's first pick does.
-A player without one there counts as 500, the site's ELO before a first match;
-with the same ELO the game's own order decides.
+ELO plays at home, the side the game favours when both teams reach a ball at
+once. The higher ELO drafts first and plays away, as the player with a set's
+first pick does. A player without one there counts as 500, the site's ELO
+before a first match; with the same ELO the game's own order decides.
 
 No game can tell another ELO than its player's: the Recharged WFC server (from
 1.3.17) signs it. Every 30 seconds in RANKED the game asks for its player's
@@ -262,6 +261,11 @@ never meets an opponent it would leave at the draft. Signed in, the same
 holds for the few seconds after the game logs in to WFC until the server's
 first ticket comes (longer while mariostrikers.gg hasn't answered for a new
 player): *Waiting for the server's RANKED ticket*.
+
+A RANKED match outside a set needs both players' **ACCEPT** on the CONNECTION
+QUALITY screen: without an answer within 30 seconds it is off, the player who
+gave none leaves the search, and the other one's goes on. In a set both have
+agreed already, so the game accepts for them.
 
 Players of different versions (USA, Europe, Japan, Korea) can play each
 other. The versions differ inside, so a set between two versions plays by the

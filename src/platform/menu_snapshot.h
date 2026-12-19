@@ -77,12 +77,16 @@ struct ChargedMenuSnapshot
     // menu (ChargedMenu), button and player.
     unsigned taken;
     int taken_menu, taken_button, taken_pad;
-    // The game's own options, as its save holds them: its volume bars (0-10)
-    // and the match camera (auto zoom, the zoom level 0-4).
+    // The game's own options, as its save holds them: its volume bars (0-10,
+    // full with Recharged's menus, whose sound levels take them over) and the
+    // match camera (auto zoom, the zoom level 0-4).
     int music_volume, effects_volume, voice_volume;
     int auto_zoom, zoom_level;
     // The front end (the game's menus), not a match.
     int front_end;
+    // A match is played, from its loading until the game unloads it; not the
+    // title screen's demo (neither this nor front_end then).
+    int match;
     // The main menu is the front end's top scene and takes a press (nothing
     // chosen on it yet), with Recharged's menus on: its OPTIONS can be pressed
     // (CHARGED_MENU_MAIN_OPTIONS) on the way to the Credits.
@@ -192,7 +196,7 @@ inline constexpr int kChargedPauseMenuOrder[7] = {0, 1, 2, 3, 4, 6, 5};
 enum ChargedMenuCommandKind
 {
     CHARGED_MENU_SOUND = 1,     // the front end's sound `which` (ChargedMenuSound)
-    CHARGED_MENU_VOICE = 2,     // a voice at the voice volume, as the game's Audio Options plays one
+    // (2 was a voice at the game's voice volume: gone with its bars, issue #257.)
     CHARGED_MENU_VOLUME = 3,    // the game's volume bar `which` (0 music, 1 effects, 2 voices) to `value` (0-10)
     CHARGED_MENU_AUTO_ZOOM = 4, // the match camera's auto zoom on (`value` 1) or off
     CHARGED_MENU_ZOOM = 5,      // the match camera's zoom level (`value` 0-4)

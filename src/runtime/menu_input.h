@@ -25,8 +25,9 @@ namespace mscharged::runtime {
 // (Hands). The game then sees every player stand still (no buttons, a
 // centred stick, the pointer and motion where they were) and never HOME. In
 // an offline match opening the menus may press the game's own pause
-// (SetPauseRule), again a moment later while the game refuses it (a Mega
-// Strike, a shot), until it pauses or plays on.
+// (SetPauseRule): again a moment later while the game refuses it (a Mega
+// Strike, a shot), and while the pages stay open from the next kick-off on
+// (they opened while a goal was celebrated or the match still loaded).
 // Use it on the presentation owner thread, between game frames.
 class MenuInput {
 public:
@@ -41,8 +42,8 @@ public:
     MenuInput(const MenuInput&) = delete;
     MenuInput& operator=(const MenuInput&) = delete;
 
-    // Asked when the pages open with `pause`, then about once a second until
-    // it says false: true presses the game's pause (its 1 button) for an
+    // Asked when the pages open with `pause`, then about once a second while
+    // they are open: true presses the game's pause (its 1 button) for an
     // offline match in play that is not paused yet; never online.
     void SetPauseRule(std::function<bool()> rule);
 
@@ -70,7 +71,7 @@ public:
     int KeyboardChannel() const { return keyboardChannel_; }
     // Whether the mouse points at the pages (and clicks and scrolls them): as
     // in the game, only for the keyboard & mouse player or, with
-    // controls.mouse_pointer, beside a controller playing alone.
+    // controls.mouse_pointer, beside player 1's controller.
     bool MousePoints() const { return mousePoints_; }
     // The players or controls.mouse_pointer changed while the pages are open:
     // KeyboardChannel and MousePoints follow at once.
@@ -99,11 +100,10 @@ private:
     // The hands from the players' cameras, before their buttons go to ImGui.
     void PointHands(const platform::NativeWpadPanelButtons& buttons);
     void FeedControllers(const platform::NativeWpadPanelButtons& buttons);
-    // Presses the game's pause if the rule asks for it; false when it does not.
-    bool PressPause();
-    // The game refuses its pause during a shot or a Mega Strike: pressed again
-    // a moment later, while the match plays on unpaused.
-    void RetryPause(Clock::time_point now);
+    // Presses the game's pause if the rule asks for it now, and asks again a
+    // moment later while the pages are open: the game refuses it during a
+    // shot or a Mega Strike, and there is none to press before a kick-off.
+    void ServicePause(Clock::time_point now);
     // Takes the input or gives it back.
     void Capture(bool on);
 
@@ -115,9 +115,11 @@ private:
     bool typing_ = false; // SetTyping's
     int keyboardChannel_ = -1;
     bool mousePoints_ = false;
-    // Who opened the pages (a WPAD channel, -1 for the keys), and the pause
-    // presses so far and when the next one is due.
+    // Who opened the pages (a WPAD channel, -1 for the keys), whether they
+    // pause a match (OpenPages), the presses in a row that did not, and when
+    // the rule is asked next.
     int opener_ = -1;
+    bool pausing_ = false;
     int pausePresses_ = 0;
     Clock::time_point nextPause_{};
     // The controller keys ImGui has down (bit n: kControllerKeys[n]).

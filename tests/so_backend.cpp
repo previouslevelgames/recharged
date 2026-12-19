@@ -17,6 +17,12 @@
 #include <string>
 #include <thread>
 
+#if defined(__linux__)
+#include <sched.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
 #include "net/so_resolve.h"
 #include "so_test_peer.h"
 
@@ -319,6 +325,50 @@ void UdpPortUnreachable(const UdpPair& udp)
     CheckResult(SOClose(s), SO_SUCCESS, "unreachable: SOClose on the sender");
 }
 
+// Without a way to the other end a datagram is lost, not an error (GT2 would
+// close its socket and the match with it); a connect still reports it. Linux
+// only: a child in an own network namespace, which has no routes. Returns
+// false when skipped.
+bool UdpNoRoute()
+{
+#if defined(__linux__)
+    std::cout.flush();
+    const pid_t child = fork();
+    Check(child >= 0, "no route: fork");
+    if (child == 0)
+    {
+        if (unshare(CLONE_NEWUSER | CLONE_NEWNET) != 0) _exit(77);
+        int failed = 0;
+        try
+        {
+            SOSockAddrIn away = Loopback(6767);
+            away.addr.addr = SOHtoNl(0xc0000201); // 192.0.2.1
+            const int s = SOSocket2(SO_PF_INET, SO_SOCK_DGRAM, 0);
+            CheckResult(SOSendTo(s, kPayload, sizeof(kPayload), 0, &away), (int)sizeof(kPayload),
+                "no route: a datagram is lost");
+            u8 buf[64];
+            CheckResult(SOFcntl(s, SO_F_SETFL, SO_O_NONBLOCK), SO_SUCCESS, "no route: non-blocking");
+            CheckResult(SORecvFrom(s, buf, sizeof(buf), 0, NULL), SO_EAGAIN, "no route: the socket goes on");
+            const int c = SOSocket2(SO_PF_INET, SO_SOCK_STREAM, 0);
+            CheckResult(SOConnect(c, &away), SO_ENETUNREACH, "no route: a connect reports it");
+        }
+        catch (const std::exception& error)
+        {
+            std::cerr << error.what() << '\n';
+            failed = 1;
+        }
+        _exit(failed);
+    }
+    int status = 0;
+    Check(waitpid(child, &status, 0) == child && WIFEXITED(status), "no route: the child ended");
+    if (WEXITSTATUS(status) == 77) return false;
+    CheckResult(WEXITSTATUS(status), 0, "no route: the child's checks");
+    return true;
+#else
+    return false;
+#endif
+}
+
 // The options NHTTP and GameSpy set: SO_SO_RCVBUF and SO_SO_SNDBUF. Linux
 // doubles a buffer size it is given and reports the doubled value, so the
 // value read back is only checked to be at least the one set.
@@ -612,21 +662,17 @@ void Tcp(int closed)
 // SO_BROADCAST (9 in the SDK, 6 on Linux), and with the SDK value setsockopt
 // would still succeed, turning on SO_KEEPALIVE instead. Only the send is
 // checked: the local copy of a broadcast re-enters through the network
-// interface, so a host firewall may drop it. Returns false when skipped.
-bool Broadcast()
+// interface, so a host firewall may drop it.
+void Broadcast()
 {
     const int bc = SOSocket2(SO_PF_INET, SO_SOCK_DGRAM, 0);
     Check(bc >= 0, "broadcast: SOSocket2 for the sender");
     SOSockAddrIn bc_everyone = Loopback(6770);
     bc_everyone.addr.addr = 0xffffffff;
-    const int bc_sent = SOSendTo(bc, kPayload, sizeof(kPayload), 0, &bc_everyone);
-    // Without a default route (sandbox, no network) there is nowhere to send it
-    const bool routed = bc_sent != SO_ENETUNREACH;
-    if (routed)
-        CheckResult(bc_sent, (int)sizeof(kPayload),
-                    "broadcast: SOSendTo 255.255.255.255 (SO_EACCES: SO_BROADCAST missing or set with the SDK value)");
+    // Also without a default route (sandbox, no network): then it is lost.
+    CheckResult(SOSendTo(bc, kPayload, sizeof(kPayload), 0, &bc_everyone), (int)sizeof(kPayload),
+                "broadcast: SOSendTo 255.255.255.255 (SO_EACCES: SO_BROADCAST missing or set with the SDK value)");
     CheckResult(SOClose(bc), SO_SUCCESS, "broadcast: SOClose on the sender");
-    return routed;
 }
 
 void AfterCleanup(const UdpPair& udp)
@@ -1067,12 +1113,13 @@ int main()
         const UdpPair udp = Udp(closed);
         SockName(udp, closed);
         UdpPortUnreachable(udp);
+        const bool no_route = UdpNoRoute();
         SockOpt(udp, closed);
         Poll(udp, closed);
         Shutdown(udp, closed);
         const u32 host = HostId();
         Tcp(closed);
-        const bool broadcast = Broadcast();
+        Broadcast();
         AfterCleanup(udp);
         ResolverStates();
         InetConversions();
@@ -1083,7 +1130,7 @@ int main()
         ResolverFinish();
         std::cout << "SO backend: " << checks << " checks, host address " << (host & 0xff) << '.'
                   << ((host >> 8) & 0xff) << '.' << ((host >> 16) & 0xff) << '.' << (host >> 24)
-                  << (broadcast ? "" : ", broadcast skipped (no route for 255.255.255.255)") << '\n';
+                  << (no_route ? "" : ", sending without a route skipped") << '\n';
         return 0;
     }
     catch (const std::exception& error)

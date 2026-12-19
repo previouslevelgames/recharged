@@ -31,6 +31,10 @@ struct NetworkStepMachine
 
 // Whether a network match is being recorded: the rollback hands its steps over.
 bool RecordingNetworkMatch();
+// The match's first recorded step is about to run: what the match carries
+// from its set's games before it is noted now, as steps run ahead of the
+// inputs that RecordNetworkStep waits for.
+void NoteNetworkMatchStart();
 // Step `frame` of the match recorded: `before_frame`, `checksum` and `seed`
 // as the router read them before the step's last run, and its machines'
 // inputs in machine order.

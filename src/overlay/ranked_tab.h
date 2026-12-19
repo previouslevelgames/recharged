@@ -2,6 +2,7 @@
 
 #include "platform/profile_service.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -27,6 +28,9 @@ struct RankedModel
     // none on this server (before 1.2.1).
     bool signed_out = false, loading = false, missing = false;
     std::optional<platform::Leaderboard> boards;
+    // The seconds until mariostrikers.gg's season (the boards' ladder) ends;
+    // none between two seasons.
+    std::optional<std::int64_t> season_left;
 };
 
 struct RankedActions

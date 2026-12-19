@@ -31,9 +31,11 @@ public:
     using Clock = std::chrono::steady_clock;
 
     // font: a TrueType file (the launcher's Roboto); without it the overlay
-    // falls back to ImGui's built-in font. performance: the performance
-    // overlay's corner, or none for messages only.
-    HostOverlay(const std::filesystem::path& font, std::optional<OverlayCorner> performance);
+    // falls back to ImGui's built-in font. menuFont: the menus' (Arial Bold),
+    // `font` without it. performance: the performance overlay's corner, or
+    // none for messages only.
+    HostOverlay(const std::filesystem::path& font, const std::filesystem::path& menuFont,
+                std::optional<OverlayCorner> performance);
     ~HostOverlay();
     HostOverlay(const HostOverlay&) = delete;
     HostOverlay& operator=(const HostOverlay&) = delete;
@@ -52,8 +54,10 @@ public:
         std::optional<double> rollback_frames;
     };
     void SetNetwork(const Network& network);
-    // Shows `text` for a moment, replacing the message shown before.
-    void ShowMessage(std::string text, Clock::time_point now);
+    // Shows `text` for a moment (kMessageTime, or `time`), replacing the
+    // message shown before.
+    static constexpr Clock::duration kMessageTime = std::chrono::milliseconds(2500);
+    void ShowMessage(std::string text, Clock::time_point now, Clock::duration time = kMessageTime);
     // A lasting hint in the top-left corner (the menus' key while the game is
     // in its menus): its keys as keycaps, then `text`. Hidden while the menus
     // show; messages show below it. None hides it. With `until` it shows until
@@ -196,7 +200,7 @@ private:
 
     std::optional<OverlayCorner> performance_;
     std::optional<platform::SystemUsageMonitor> usage_;
-    std::vector<unsigned char> fontData_;
+    std::vector<unsigned char> fontData_, menuFontData_;
     std::optional<int> value_;
     Network network_;
     std::string message_;
@@ -219,6 +223,7 @@ private:
     HostMenus* menus_ = nullptr;
     bool shownMenus_ = false;
     Clock::time_point messageShown_{};
+    Clock::duration messageTime_ = kMessageTime;
     std::array<std::optional<int>, kMaxPerformanceMetrics> shownValues_{};
     std::size_t shownCount_ = 0;
     std::string shownMessage_;

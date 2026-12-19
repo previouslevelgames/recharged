@@ -25,6 +25,16 @@ int so_backend_insert_accepted(so_sys_socket fd);
 int so_backend_close_locked(int s);
 void so_backend_close_all_locked(void);
 
+// For a connection that takes another's place (so_gpcm.h). A non-blocking
+// stream socket of the host's, configured like the table's.
+int so_backend_open_stream(so_sys_socket* sock);
+// Whether the open socket s is non-blocking and the game shut nothing down.
+bool so_backend_undisturbed_locked(int s);
+// Puts sock in the place of s's host socket, which it closes. Not while
+// another call uses it: then nothing changes, and it returns false.
+bool so_backend_replace_locked(int s, so_sys_socket sock);
+void so_backend_keepalive_locked(int s);
+
 int so_backend_acquire(int s, so_sys_socket* fd, int* type);
 void so_backend_release(int s);
 
@@ -40,6 +50,7 @@ enum so_backend_direction { SO_BACKEND_READ, SO_BACKEND_WRITE };
 struct so_backend_io
 {
     int s;
+    int type; // SOCK_STREAM or SOCK_DGRAM
     enum so_backend_direction direction;
     int shutdown_error;
     unsigned shutdowns;

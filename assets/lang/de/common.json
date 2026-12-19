@@ -13,7 +13,7 @@
     },
     "stats_first": {
       "name": "Statistik zuerst",
-      "about": "Nach VS- und Online-Spielen öffnen die Ergebnisse auf der Statistik. Nach oben scrollen für die Zeitung."
+      "about": "Nach Matches im VS-Modus und online zeigt der Ergebnisbildschirm zuerst die Statistik. Für die Zeitung nach oben scrollen."
     },
     "no_mega_strikes": {
       "name": "Keine Megaschüsse",
@@ -43,17 +43,13 @@
       "name": "Blaue Peach",
       "about": "Peachs Team trägt ihr unbenutztes blaues Trikot, in den Menüs und auf dem Feld."
     },
-    "fair_ball_contests": {
-      "name": "Verteidigungsvorrang",
-      "about": "Erreichen beide Teams einen freien Ball gleichzeitig, bekommt ihn das verteidigende Team. Basiert auf Feders Gecko-Code für die Wii."
-    },
     "robot_goalies": {
       "name": "Roboter-Torwarte",
       "about": "Beide Torwarte tragen den unbenutzten Roboter-Kritter-Skin von der Spiel-Disc."
     },
     "super_team": {
       "name": "Super Team (in Arbeit)",
-      "about": "Die Spieler eines Teams werden zu Super-Team-Robotern aus einem Abbild von Super Mario Strikers (GameCube)."
+      "about": "Die Spieler eines Teams werden zu Super-Team-Robotern aus einer Spieldatei von Super Mario Strikers (GameCube)."
     },
     "secure_stadiums": {
       "name": "Sichere Stadien",
@@ -90,7 +86,7 @@
       "about": "Menüklicks, Hinweise und die Bildschirmanzeige im Spiel."
     },
     "cutscene_volume": {
-      "name": "Zwischensequenzen",
+      "name": "Cutscenes",
       "about": "Kapitänsvorstellungen, Torjubel, Megaschüsse und Szenen nach dem Spiel."
     },
     "movie_volume": {
@@ -268,8 +264,8 @@
       "about": "Öffnet das Spielmenü, wie HOME; Escape schließt es."
     },
     "game_options": {
-      "name": "Spieloptionen",
-      "about": "Öffnet das Recharged-Spielmenü auf dem Tab Spieloptionen."
+      "name": "Gameplay-Optionen",
+      "about": "Öffnet das Recharged-Spielmenü auf OPTIONEN > GAMEPLAY."
     }
   },
   "launcher_sizes": {
@@ -288,7 +284,7 @@
     "debug": "Debug"
   },
   "window": {
-    "replay": "WIEDERHOLUNG",
+    "replay": "REPLAY",
     "spectator": "ZUSCHAUER"
   },
   "dates": {

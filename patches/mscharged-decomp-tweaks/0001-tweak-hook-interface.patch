@@ -13,10 +13,10 @@ Add include/mscharged_tweaks.h, the hooks' interface to the port
 
 diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
 new file mode 100644
-index 0000000..09bcff3
+index 0000000..eac07d7
 --- /dev/null
 +++ b/include/mscharged_tweaks.h
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,272 @@
 +#ifndef MSCHARGED_TWEAKS_H
 +#define MSCHARGED_TWEAKS_H
 +
@@ -43,6 +43,8 @@ index 0000000..09bcff3
 +    MSCHARGED_TWEAK_THUNDER_ISLAND_WALLS = 7,
 +    MSCHARGED_TWEAK_BLUE_PEACH = 8,
 +    MSCHARGED_TWEAK_NO_HUD = 9,
++    // No match has this one any more (issue #256): the bit stays for the
++    // replays recorded with it (tweak patch 0023).
 +    MSCHARGED_TWEAK_FAIR_BALL_CONTESTS = 10,
 +    MSCHARGED_TWEAK_ROBOT_GOALIES = 11,
 +    MSCHARGED_TWEAK_SUPER_TEAM = 12,
@@ -53,6 +55,10 @@ index 0000000..09bcff3
 +};
 +
 +bool mscharged_tweak_enabled(int tweak);
++
++// Whether the match is the replay of one recorded with Defence priority, a
++// tweak until 1.2.8 (tweak patch 0023): only that replay still plays by it.
++bool mscharged_tweak_replay_fair_ball_contests(void);
 +
 +// European revision 1 data on the revision 2 code (set by the host for such a
 +// disc, whatever the enabled set): its sound bank number, presentation script

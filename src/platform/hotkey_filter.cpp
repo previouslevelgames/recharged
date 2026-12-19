@@ -28,10 +28,12 @@ std::bitset<SDL_SCANCODE_COUNT> sHeld;
 std::atomic<bool> sTyping{false};
 // While the Recharged Game Menu is open, also the screenshot hotkey acts.
 std::atomic<bool> sInMenu{false};
-// The KEYS page's wait (SetKeyCapture), with sLock held: whether it waits,
-// what it got, and the mouse buttons whose release is still to be taken out.
+// The KEYS and HOTKEYS pages' wait (SetKeyCapture), with sLock held: whether
+// it waits (for a hotkey's keys), what it got, and the mouse buttons whose
+// release is still to be taken out.
 bool sCaptureWaits = false;
-std::optional<int> sCaptured;
+bool sCaptureHotkey = false;
+std::optional<CapturedKey> sCaptured;
 Uint32 sCaptureButtons = 0;
 // The host's buttons over the game (SetHotkeyClickArea), with sLock held:
 // each one's area in window coordinates and what its click does, and the one
@@ -232,9 +234,12 @@ bool Pass(const SDL_KeyboardEvent& key)
         std::lock_guard lock(sLock);
         if (sCaptureWaits && key.down && !key.repeat)
         {
-            sCaptureWaits = false;
-            sCaptured = int(key.scancode);
+            // A hotkey's Ctrl, Shift or Alt: the key it goes with is still to come.
             sHeld[key.scancode] = true;
+            if (sCaptureHotkey && key.scancode >= SDL_SCANCODE_LCTRL && key.scancode <= SDL_SCANCODE_RGUI)
+                return false;
+            sCaptureWaits = false;
+            sCaptured = CapturedKey{int(key.scancode), std::uint16_t(key.mod)};
             return false;
         }
     }
@@ -274,8 +279,9 @@ bool PassClick(const SDL_MouseButtonEvent& button)
         if (button.down && sCaptureWaits)
         {
             const KeyInput input = MouseKeyInput(button.button);
+            const bool stops = sCaptureHotkey || button.button == SDL_BUTTON_LEFT || button.button == SDL_BUTTON_RIGHT;
             sCaptureWaits = false;
-            sCaptured = button.button == SDL_BUTTON_LEFT || button.button == SDL_BUTTON_RIGHT ? kKeyNone : input;
+            sCaptured = CapturedKey{stops ? kKeyNone : input, 0};
             sCaptureButtons |= bit;
             return false;
         }
@@ -358,7 +364,7 @@ void ShutdownHotkeys()
         sHeld.reset();
         sClickAreas = {};
         sClickDown = -1;
-        sCaptureWaits = false;
+        sCaptureWaits = sCaptureHotkey = false;
         sCaptured.reset();
         sCaptureButtons = 0;
 #if defined(MSCHARGED_AUTOPILOT)
@@ -378,17 +384,18 @@ void ShutdownHotkeys()
 #endif
 }
 
-void SetKeyCapture(bool waiting)
+void SetKeyCapture(bool waiting, bool hotkey)
 {
     std::lock_guard lock(sLock);
     sCaptureWaits = waiting;
+    sCaptureHotkey = waiting && hotkey;
     sCaptured.reset();
 }
 
-std::optional<int> TakeKeyCapture()
+std::optional<CapturedKey> TakeKeyCapture()
 {
     std::lock_guard lock(sLock);
-    std::optional<int> captured;
+    std::optional<CapturedKey> captured;
     captured.swap(sCaptured);
     return captured;
 }

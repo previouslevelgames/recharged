@@ -313,4 +313,65 @@ KeyAssignment AssignKey(const KeyBindings& bindings, const Hotkeys& hotkeys, std
     if (mine[0] == kKeyNone) mine = {mine[1], kKeyNone};
     return result;
 }
+
+HotkeyAssignment AssignHotkey(const Hotkeys& hotkeys, const KeyBindings& bindings, HotkeyIndex which,
+                              SDL_Scancode key, SDL_Keymod mod) {
+    HotkeyAssignment result;
+    result.hotkeys = hotkeys;
+    result.hotkey = {key, HotkeyModifiers(mod)};
+    if (which >= HotkeyCount) {
+        result.result = HotkeyAssignment::Unknown;
+        return result;
+    }
+    const bool alone = result.hotkey.modifiers == SDL_KMOD_NONE && !(mod & SDL_KMOD_GUI);
+    if (alone && key == SDL_SCANCODE_ESCAPE) {
+        result.result = HotkeyAssignment::Kept;
+        return result;
+    }
+    if (alone && (key == SDL_SCANCODE_BACKSPACE || key == SDL_SCANCODE_DELETE)) {
+        if (hotkeys[which].key == SDL_SCANCODE_UNKNOWN) return result;
+        result.hotkeys[which] = {};
+        result.result = HotkeyAssignment::Cleared;
+        return result;
+    }
+    if (mod & SDL_KMOD_GUI) {
+        result.result = HotkeyAssignment::SystemKeys;
+        return result;
+    }
+    if (!HotkeyAllowed(result.hotkey)) {
+        result.result = HotkeyAssignment::Unknown;
+        return result;
+    }
+    for (std::size_t other = 0; other < HotkeyCount; ++other)
+        if (hotkeys.keys[other] == result.hotkey) {
+            result.result = HotkeyAssignment::HotkeyTaken;
+            result.other = HotkeyIndex(other);
+            return result;
+        }
+    // A key pressed alone would also press its keyboard & mouse action.
+    if (result.hotkey.modifiers == SDL_KMOD_NONE)
+        for (std::size_t action = 0; action < KeyActionCount; ++action)
+            if (bindings[action][0] == key || bindings[action][1] == key) {
+                result.result = HotkeyAssignment::ActionTaken;
+                result.action = action;
+                return result;
+            }
+    result.hotkeys[which] = result.hotkey;
+    result.result = HotkeyAssignment::Set;
+    return result;
+}
+
+std::array<std::string, HotkeyCount> DefaultHotkeyNames(const std::array<std::string, KeyActionCount>& keys) {
+    std::array<std::string, HotkeyCount> names;
+    for (std::size_t n = 0; n < HotkeyCount; ++n) {
+        names[n] = kHotkeys[n].defaults;
+        const Hotkey hotkey = ParseHotkey(kHotkeys[n].defaults);
+        if (hotkey.modifiers != SDL_KMOD_NONE) continue;
+        for (const auto& text : keys) {
+            const KeyBinding binding = ParseKeyBinding(text);
+            if (binding[0] == hotkey.key || binding[1] == hotkey.key) names[n] = kNoHotkey;
+        }
+    }
+    return names;
+}
 } // namespace mscharged::platform

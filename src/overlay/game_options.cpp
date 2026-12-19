@@ -18,7 +18,7 @@ std::vector<GameOptionGroup> GameOptionGroups()
         {"Competitive gameplay", texts::T("menus.gameplay.competitive.name"),
          texts::T("menus.gameplay.competitive.about"),
          {GameTweak::FastTerrain, GameTweak::SecureStadiums, GameTweak::ThunderIslandWalls,
-          GameTweak::FairBallContests, GameTweak::NoMegaStrikes, GameTweak::MatchPoint}},
+          GameTweak::NoMegaStrikes, GameTweak::MatchPoint}},
     };
 }
 

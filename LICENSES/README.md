@@ -33,9 +33,10 @@ notices for everything it includes:
 | `LICENSES/rust/` | `Cargo.lock` and the notices of every Rust crate in nod's dependency graph |
 | `LICENSES/toolchain/` (Windows) | The LLVM-MinGW C++ runtime (`libc++`, `libunwind`) and mingw-w64 runtime and winpthreads notices |
 | `LICENSES/dxc/`, `LICENSES/windows-sdk/` (Windows) | The notices of the bundled Microsoft DirectX shader compilers |
-| `assets/launcher/` | Launcher artwork with its provenance, and the Roboto font with the Apache 2.0 text |
+| `assets/launcher/` | Launcher artwork with its provenance, and the Roboto (Apache 2.0) and Liberation Sans (SIL OFL 1.1) fonts with their texts |
 | `assets/flags/` | The flags beside players' names, drawn from [flag-icons](https://github.com/lipis/flag-icons) with its MIT license |
 | `assets/ranks/` | The rank icons of mariostrikers.gg's ladder, which the site made for Recharged and gave the project to ship |
+| `assets/seasons/` | The logos of mariostrikers.gg's seasons, the site's own work |
 | `LICENSES/discord-social-sdk/` | The open source notices of the Discord Social SDK, in packages that include it (see below) |
 | `SOURCE-MANIFEST.json` | The exact source commits, patches and file hashes of the build |
 
@@ -53,7 +54,7 @@ table names the principal ones.
 | Aurora | MIT, copyright Luke Street |
 | Dawn | BSD-style terms; nested sources keep their own notices |
 | SDL | zlib; bundled third-party code keeps the notices in its source files |
-| libusb (Windows, `libusb-1.0.dll`) | LGPL 2.1 or later; a separate DLL that SDL loads at run time and that can be replaced |
+| libusb (Windows, `libusb-1.0.dll`) | LGPL 2.1 or later; a separate DLL that SDL loads at run time and that can be replaced; changed as `patches/libusb` shows |
 | Dear ImGui | MIT |
 | nod | MIT or Apache 2.0; its Rust crates have their own terms |
 | Corrosion | MIT |
@@ -113,6 +114,12 @@ and uses Apache 2.0, as recorded in its
 font inventory. The font, its embedded notices
 and the full [Apache 2.0 text](Apache-2.0.txt) are copied beside the program
 in `assets/launcher/`. It is outside the CC0 dedication.
+
+The font of the launcher and the menus, Liberation Sans Bold (`assets/launcher/LiberationSans-Bold.ttf`),
+uses the [SIL Open Font License 1.1](OFL-Liberation.txt), copied beside the
+program as `LICENSE-LIBERATION`. It is outside the CC0 dedication. Where the
+computer has Arial Bold installed, Recharged reads that font from there instead;
+Arial is not part of this repository or its packages.
 
 ## Adding a dependency
 

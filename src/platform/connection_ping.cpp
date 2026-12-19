@@ -12,16 +12,13 @@
 #endif
 
 #include "platform/connection_ping.h"
+#include "platform/front_end_text.h"
 
-#include "Game/FE/feFontResource.h"
 #include "Game/FE/feRender.h"
-#include "Game/FE/feText.h"
 #include "Game/FE/tlComponent.h"
 #include "Game/FE/tlComponentInstance.h"
 #include "Game/FE/tlSlide.h"
-#include "Game/FE/tlTextInstance.h"
 #include "NL/nlColour.h"
-#include "NL/nlFont.h"
 #include "NL/nlTextBox.h"
 #include "NL/platvmath.h"
 #include "mscharged_competitive.h"
@@ -33,6 +30,8 @@
 namespace {
 
 namespace ping = mscharged::connection_ping;
+using mscharged::platform::FontHas;
+using mscharged::platform::FontOf;
 
 // The screen's stars and timer text while it is up (cleared as it goes), the
 // round trip it shows, and whether the transport measured one yet.
@@ -42,20 +41,6 @@ unsigned sRoundTrip;
 bool sMeasured;
 bool sShown;
 bool sLogged;
-
-const nlFont* FontOf(const TLTextInstance* text)
-{
-    const auto* component = static_cast<const FEText*>(text->m_component);
-    if (!component || !component->m_pFeFontResource || !component->m_pFeFontResource->IsValid()) return nullptr;
-    return component->m_pFeFontResource->GetFontReference();
-}
-
-bool FontHas(const nlFont* font, unsigned short c)
-{
-    if (c < 0x20 || c == 0x7F) return false;
-    if (c < 0x7F) return font->m_GlyphLookup[c - 0x20].IsValid();
-    return font->GetExtendedFontChar(c) != '?';
-}
 
 // Where the pictures of the instances from `last`'s successor round to `last`
 // (a slide's or an instance's children) are drawn, in the frame of `parent`,

@@ -95,6 +95,7 @@ Values Encode(const Settings& s)
             {"controls.player3", s.players[2]}, {"controls.player4", s.players[3]},
             {"controls.rumble", s.rumble ? "true" : "false"},
             {"controls.rumble_strength", std::to_string(s.rumble_strength)},
+            {"controls.pointer_speed", std::to_string(s.pointer_speed)},
             {"controls.ir_sensitivity", std::to_string(s.ir_sensitivity)},
             {"controls.speaker_volume", std::to_string(s.speaker_volume)},
             {"controls.mouse_pointer", s.mouse_pointer ? "true" : "false"},
@@ -156,7 +157,7 @@ Values Encode(const Settings& s)
         values.emplace(section + "controller", profile.controller);
     }
     for (std::size_t slot = 0; slot < kGamepadSlots; ++slot)
-        values.emplace("controls.gamepad" + std::to_string(slot + 1) + "_profile", s.pad_profile_names[slot]);
+        values.emplace("controls." + GamepadSlotId(slot) + "_profile", s.pad_profile_names[slot]);
     return values;
 }
 
@@ -273,8 +274,8 @@ Settings Decode(const Values& values, bool builtin = false)
         const auto it = values.find(key);
         if (it == values.end()) continue;
         if (platform::IsBluetoothWiimoteId(it->second)) { s.players[n] = it->second; continue; }
-        choice(key.c_str(), s.players[n], {"keyboard", "remote1", "remote2", "remote3", "remote4",
-                                            "gamepad1", "gamepad2", "gamepad3", "gamepad4", "off"});
+        if (GamepadSlotOf(it->second) >= 0) { s.players[n] = it->second; continue; }
+        choice(key.c_str(), s.players[n], {"keyboard", "remote1", "remote2", "remote3", "remote4", "off"});
     }
     // [keyboard] and [gamepad_profileN]: up to `most` names per action (two
     // keys, three gamepad inputs), separated by " | ".
@@ -396,7 +397,7 @@ Settings Decode(const Values& values, bool builtin = false)
     // A gamepad whose profile no longer exists plays with the built-in Default.
     for (std::size_t slot = 0; slot < kGamepadSlots; ++slot)
     {
-        const auto it = values.find("controls.gamepad" + std::to_string(slot + 1) + "_profile");
+        const auto it = values.find("controls." + GamepadSlotId(slot) + "_profile");
         if (it != values.end()) s.pad_profile_names[slot] = it->second;
         for (const auto& [from, to] : renamed)
             if (SamePadProfileName(s.pad_profile_names[slot], from)) s.pad_profile_names[slot] = to;
@@ -417,6 +418,7 @@ Settings Decode(const Values& values, bool builtin = false)
     }
     boolean("controls.rumble", s.rumble);
     number("controls.rumble_strength", s.rumble_strength, 0, 100);
+    number("controls.pointer_speed", s.pointer_speed, kMinPointerSpeed, kMaxPointerSpeed);
     number("controls.ir_sensitivity", s.ir_sensitivity, 1, 5);
     number("controls.speaker_volume", s.speaker_volume, 0, 100);
     boolean("controls.mouse_pointer", s.mouse_pointer);
@@ -583,15 +585,19 @@ Values Parse(const std::string& contents, std::string* updated = nullptr, Values
                 // a 1.0.12 test build's Wii Remote speaker format (#60), No
                 // HUD's tweak key, now hotkeys.show_hud, the switch for the
                 // update check, which always runs since updates are enforced,
-                // the challenge sound's, which always plays, and the
-                // launcher's Start training's captains, stadium and side
-                // (training starts from Strikers 101's TRAINING).
+                // the challenge sound's, which always plays, the texture
+                // packs' preload's, which always runs, the launcher's Start
+                // training's captains, stadium and side (training starts
+                // from Strikers 101's TRAINING), and Defence priority, which
+                // no match has any more (#256).
                 drop = updated && ((OwnedSection(section) && !kept.count(full_key))
                     || full_key == "display.show_fps" || full_key == "controls.deadzone"
                     || full_key == "controls.speaker_format" || full_key == "gameplay.no_hud"
                     || full_key == "launcher.check_updates" || full_key == "online.challenge_sound"
+                    || full_key == "mods.preload_textures"
                     || full_key == "gameplay.training_captain" || full_key == "gameplay.training_stadium"
-                    || full_key == "gameplay.training_away_captain" || full_key == "gameplay.training_side");
+                    || full_key == "gameplay.training_away_captain" || full_key == "gameplay.training_side"
+                    || full_key == "gameplay.fair_ball_contests");
                 if (const auto it = replacements.find(full_key); it != replacements.end())
                 {
                     if (it->second != value)

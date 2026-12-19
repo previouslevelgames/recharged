@@ -645,11 +645,6 @@ void Run(const ChargedMenuCommand& command)
         if (command.which >= 0 && command.which < int(std::size(kMenuSounds)))
             FEAudio::PlayAnimAudioEvent(kMenuSounds[command.which], 0, 0, 1);
         break;
-    case CHARGED_MENU_VOICE:
-        // As the game's Audio Options let the voices' volume be heard.
-        if (TopPauseMenu()) FEAudio::PlaySound(1, 0x270203ED, 0, 0);
-        else FEAudio::PlayAnimAudioEvent(0x1F824C84, 0, 0, 1);
-        break;
     case CHARGED_MENU_VOLUME:
         if (AudioSettings* audio = info ? info->GetAudioSettings() : nullptr) {
             const int value = std::clamp(command.value, 0, 10);
@@ -1100,6 +1095,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_snapshot(Cha
     s.taken_pad = sTakenPad;
     ReadGameOptions(s);
     s.front_end = g_pGame == nullptr;
+    if (GameInfoManager* info = GameInfoManager::Instance()) s.match = g_pGame && !info->IsInDemoMode() ? 1 : 0;
     // (Only where the Options it leads to are Recharged's, ShownOptions.)
     s.main_menu = Replaced() && RestingMainMenu() != nullptr;
     // As GetPointerPosition (feDPD.cpp) spans the picture: 854 units wide in

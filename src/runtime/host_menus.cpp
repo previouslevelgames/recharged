@@ -122,6 +122,15 @@ bool OnlinePage(ui::PageId id)
     default: return false;
     }
 }
+
+// The pages the Recharged menu leaves out of a match (issue #259): nothing
+// starts online then, and the match keeps the gameplay options it started
+// with. (SETTINGS is on the menu itself, without the OPTIONS hub.)
+bool LeftOutOfMatch(ui::PageId id)
+{
+    return id == ui::PageId::Options || id == ui::PageId::Gameplay || OnlinePage(id);
+}
+
 // How long the game may take to take the trophy room's command before
 // TOURNAMENT gives up.
 constexpr auto kTournamentGiveUp = std::chrono::seconds(3);
@@ -384,7 +393,8 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
     channel_ = channel;
     Push(ui::PageId::Menu, 0, {}, Origin::Recharged);
     keyOpened_ = true;
-    // F2: straight to Recharged's gameplay options.
+    // F2: straight to Recharged's gameplay options (in a match only the menu
+    // opens: ServiceMatchPages).
     if (key == MenuInput::MenuKey::Options) {
         Push(ui::PageId::Options);
         Push(ui::PageId::Gameplay);
@@ -585,15 +595,15 @@ void HostMenus::Apply(const ui::PageActions& actions, bool live, const overlay::
         } else pendingSave_.reset();
     }
     if (actions.option && host_.option) host_.option(*actions.option);
-    if (actions.music) Command(CHARGED_MENU_VOLUME, 0, *actions.music);
-    if (actions.effects) Command(CHARGED_MENU_VOLUME, 1, *actions.effects);
-    if (actions.voices) {
-        Command(CHARGED_MENU_VOLUME, 2, *actions.voices);
-        Command(CHARGED_MENU_VOICE);
-    }
+    // Sound levels set after the game's bars were taken over: the game's save
+    // gets its full bars with them, else the next start takes the old ones again.
+    if (gameVolumesTaken_ && actions.setting
+        && (actions.setting->setting == overlay::GameSetting::SoundVolume
+            || actions.setting->setting == overlay::GameSetting::ResetSoundLevels))
+        gameChanged_ = true;
     if (actions.auto_zoom) Command(CHARGED_MENU_AUTO_ZOOM, 0, *actions.auto_zoom ? 1 : 0);
     if (actions.zoom) Command(CHARGED_MENU_ZOOM, 0, *actions.zoom);
-    if (actions.music || actions.effects || actions.voices || actions.auto_zoom || actions.zoom) gameChanged_ = true;
+    if (actions.auto_zoom || actions.zoom) gameChanged_ = true;
     if (actions.open) Push(*actions.open, actions.open_category, actions.open_key);
     if (actions.answer) promptAnswer_ = actions.answer;
     if (actions.prompt_stadium && prompt_ && !prompt_->stadium.empty()) {
@@ -690,12 +700,45 @@ void HostMenus::ShowPrompt(Clock::time_point now)
     else if (pages_.size() != before) pageAt_ = now;
 }
 
+void HostMenus::ServiceMatchPages(Clock::time_point now)
+{
+    const bool match = menu_.match != 0;
+    // The Recharged menu has other buttons now: its first one is lit, not
+    // whichever took the place of the one that was.
+    if (match != inMatch_) {
+        inMatch_ = match;
+        for (Page& page : pages_)
+            if (page.id == ui::PageId::Menu) page.list = {};
+    }
+    if (!match || std::none_of(pages_.begin(), pages_.end(), [](const Page& page) { return LeftOutOfMatch(page.id); }))
+        return;
+    // The gameplay options' key (F2) opens the menu, and a match that starts
+    // under the pages (one found online) leaves those it has.
+    const ui::PageId top = pages_.back().id;
+    std::erase_if(pages_, [](const Page& page) { return LeftOutOfMatch(page.id); });
+    if (pages_.empty() || pages_.back().id != top) pageAt_ = now;
+}
+
+void HostMenus::ServiceGameVolumes()
+{
+    // Only where Recharged's menus stand in for the game's (else its Audio
+    // Options set them), and not in a network match, where the module refuses.
+    const bool standIn = menu_.main_menu != 0 || menu_.menu != CHARGED_MENU_NONE;
+    if (!standIn || menu_.network_match || !host_.game_volumes) return;
+    const GameVolumes volumes{menu_.music_volume, menu_.effects_volume, menu_.voice_volume};
+    if (volumes.Full()) return;
+    host_.game_volumes(volumes);
+    for (int bar = 0; bar < 3; ++bar) Command(CHARGED_MENU_VOLUME, bar, 10);
+    gameVolumesTaken_ = true;
+}
+
 void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
 {
     known_ = menu != nullptr;
     menu_ = known_ ? *menu : ChargedMenuSnapshot{};
     if (menu_.fe_height > 0.0f) feHeight_ = menu_.fe_height;
     if (menu_.fe_width > 0.0f) feWidth_ = menu_.fe_width;
+    ServiceGameVolumes();
     const int scene = menu_.menu;
     // The pause menu's title and buttons are the game's texts in its language:
     // characters the shipped font lacks (Japanese, Korean) come from the
@@ -762,6 +805,7 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
         anchorDone_ = false;
         if (Opened(Origin::Anchored)) ClearPages();
     }
+    ServiceMatchPages(now);
     // On the way to the Credits from the main menu: no OPTIONS page over the
     // Options on the way, their Credits pressed once they take input.
     if (creditsWalk_) {
@@ -987,10 +1031,12 @@ HostMenus::ModelNeeds HostMenus::Needs() const
 {
     ModelNeeds needs;
     const ui::PageId top = pages_.empty() ? ui::PageId::Menu : pages_.back().id;
-    // The menu too: its ONLINE says how many friend requests wait.
-    needs.online = top == ui::PageId::Menu
+    // The menu too: its ONLINE says how many friend requests wait (in a match
+    // it has none).
+    needs.online = (top == ui::PageId::Menu && !inMatch_)
         || std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return OnlinePage(page.id); });
-    needs.leaderboard = top == ui::PageId::Leaderboard || top == ui::PageId::Ranked || top == ui::PageId::Profile;
+    needs.leaderboard = top == ui::PageId::Online || top == ui::PageId::Leaderboard || top == ui::PageId::Ranked
+        || top == ui::PageId::Profile;
     needs.stats = top == ui::PageId::Profile;
     needs.titles = top == ui::PageId::Titles;
     if (std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return page.id == ui::PageId::FindPlayer; }))
@@ -999,6 +1045,7 @@ HostMenus::ModelNeeds HostMenus::Needs() const
         && (pages_.back().id == ui::PageId::Settings || pages_.back().id == ui::PageId::Training
             || pages_.back().id == ui::PageId::Controller || pages_.back().id == ui::PageId::Bluetooth
             || pages_.back().id == ui::PageId::Keys || pages_.back().id == ui::PageId::Key
+            || pages_.back().id == ui::PageId::Hotkeys
             || pages_.back().id == ui::PageId::Gamepad || pages_.back().id == ui::PageId::PadProfile
             || pages_.back().id == ui::PageId::PadButtons
             || pages_.back().id == ui::PageId::PadAction);
@@ -1011,6 +1058,7 @@ void HostMenus::BuildModel(ui::PageModel& model)
     model.image = host_.image ? &host_.image : nullptr;
     model.prompt = prompt_ ? &*prompt_ : nullptr;
     model.front_end = known_ ? menu_.front_end != 0 : true;
+    model.in_match = inMatch_;
     using Reach = ui::PageModel::TournamentReach;
     model.tournament_reach = Opened(Origin::TrophyRoom) || tournament_ != TournamentWay::None ? Reach::There
         : menu_.online_menu || menu_.room_walk                                                ? Reach::Go
@@ -1023,9 +1071,6 @@ void HostMenus::BuildModel(ui::PageModel& model)
     model.forfeiting = menu_.forfeiting != 0 || forfeitAsked_;
     model.credits = known_ && ((menu_.menu == CHARGED_MENU_OPTIONS && menu_.ready) || menu_.main_menu);
     model.game.known = known_;
-    model.game.music = menu_.music_volume;
-    model.game.effects = menu_.effects_volume;
-    model.game.voices = menu_.voice_volume;
     model.game.auto_zoom = menu_.auto_zoom != 0;
     model.game.zoom = menu_.zoom_level;
 }
@@ -1133,12 +1178,16 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
     ui::DrawScreenMask(tv.set, tv.half, tv.screenBottom);
     // The footer: the game's big BACK at the left, the way on (RESUME over
     // the pause menu, CLOSE for the Recharged menu) at the right. A question
-    // has none: its answers are on its screen.
+    // has none: its answers are on its screen. The leaderboard has the
+    // player's own row in the way on's place.
     int under = -1;
     if (!tv.compact) {
         ui::FooterButton buttons[2] = {{texts::T("menus.footer.back"), false}};
         int count = 1;
-        if (pauseUnder) buttons[count++] = {texts::T("menus.footer.resume"), true};
+        if (page.list.own)
+            ui::DrawBoardFooter(tv.screen, fonts, tv.half, page.list.own_x0, page.list.own_x1, *page.list.own,
+                                buttons[0].label);
+        else if (pauseUnder) buttons[count++] = {texts::T("menus.footer.resume"), true};
         else if (RechargedOpen()) buttons[count++] = {texts::T("menus.footer.close"), true};
         under = ui::DrawFooter(tv.screen, fonts, tv.half, buttons, count, in.pointer, in.pointer_shown);
     }

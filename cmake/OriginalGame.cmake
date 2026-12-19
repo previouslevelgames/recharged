@@ -387,7 +387,7 @@ if(BUILD_TESTING)
 endif()
 if(TARGET charged_overlay)
     target_sources(charged_original_game_host PRIVATE src/runtime/host_menus.cpp src/runtime/mii_heads.cpp
-        src/runtime/server_tournament.cpp)
+        src/runtime/server_tournament.cpp src/runtime/draft_cards.cpp)
     target_link_libraries(charged_original_game_host PRIVATE charged_overlay charged_recharged_ui charged_ui_kit
         charged_mii_head charged_match_presets)
     # ParseRfc3339: the end of mariostrikers.gg's season for the game's online

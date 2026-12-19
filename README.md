@@ -78,7 +78,7 @@ Recharged up to date.
 
 Online play now happens inside the game. Press **F1** (or HOME on a Wii Remote)
 for the Recharged Game Menu: friends, RANKED, tournaments and the game's options,
-over whatever you are playing.
+from any of its menus; during a match, the settings.
 
 <table>
 <tr>
@@ -135,9 +135,9 @@ The [feature list](docs/FEATURES.md) has the rest, and the
 ## Questions
 
 **Does Recharged change the game?** Rules, physics, timing and presentation
-come from the original code. Recharged adds optional tweaks; two of them,
-Defence priority and Match point, are on by default, and with all of them off
-the game plays as on the Wii. The five bug fixes are always on.
+come from the original code. Recharged adds optional tweaks; only Match point
+is on by default, and with all of them off the game plays as on the Wii. The
+five bug fixes are always on.
 
 **Something does not work.** See [troubleshooting](docs/TROUBLESHOOTING.md),
 and [CONTRIBUTING](CONTRIBUTING.md) for how to report it.

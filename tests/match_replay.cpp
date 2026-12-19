@@ -6,6 +6,7 @@
 #include "platform/match_replay_file.h"
 #include "platform/match_replay_stream.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdio>
@@ -131,8 +132,10 @@ Bytes Record(const Setup& setup, const std::vector<Packet>& packets)
 // both sides and the clock's seconds.
 constexpr std::size_t kResumeFields = 1 + 4 + 4 + 4;
 // After it, a setup without stats has their empty block (its size, 0), then
-// the series' games won when the match began.
-constexpr std::size_t kSeriesFields = 2;
+// the series' games won when the match began, then what the series' games
+// before it left in the match.
+constexpr std::size_t kLeftFields = 1;
+constexpr std::size_t kSeriesFields = 2 + kLeftFields;
 constexpr std::size_t kTailFields = 4 + kSeriesFields;
 
 // The stream as an older build wrote it: its setup without its last `count`
@@ -518,9 +521,97 @@ void SeriesStanding()
     // A standing out of range is not known.
     Bytes wild(stream);
     const std::size_t setup_end = 8 + (std::size_t(wild[4]) | std::size_t(wild[5]) << 8);
-    wild[setup_end - 2] = 50;
+    wild[setup_end - kSeriesFields] = 50;
     Require(ReadSetup(wild.data(), wild.size(), read, error) && read.series_won[0] == -1 && read.series_won[1] == 1,
             "a standing out of range is not known");
+}
+
+// What the set's games before left in the match: it comes back, in a live
+// stream's start too; a replay from before it does not know, and the rest of
+// it reads as before.
+void LeftFromTheSet()
+{
+    Setup setup = MakeSetup(2, 1);
+    setup.online = 1;
+    setup.series_game = 2;
+    setup.series_won[0] = 1;
+    setup.series_won[1] = 0;
+    const auto match = MakeMatch(setup, 60, 1, 41);
+    Setup read;
+    std::string error;
+    for (const int left : {-1, 0, kLeftChomp, kLeftGoalLine, kLeftAll})
+    {
+        setup.left = std::int16_t(left);
+        const Bytes stream = Record(setup, match);
+        Require(ReadSetup(stream.data(), stream.size(), read, error) && read.left == left,
+                "what the set left comes back: " + error);
+        Replay(stream, setup, match);
+        StreamWriter writer;
+        Require(writer.Begin(setup), "the writer takes a setup with something left");
+        Bytes start;
+        writer.StartBytes(start, true);
+        Require(ReadSetup(start.data(), start.size(), read, error) && read.left == left,
+                "a live stream's start says what the set left");
+
+        const Bytes older = WithoutSetupEnd(stream, kLeftFields);
+        Require(ReadSetup(older.data(), older.size(), read, error) && read.left == -1 && read.series_won[0] == 1
+                    && read.series_won[1] == 0,
+                "a replay from before it does not know it: " + error);
+        Replay(older, setup, match);
+    }
+    // What this build does not know is nothing of what it does.
+    Bytes wild = Record(setup, match);
+    wild[8 + (std::size_t(wild[4]) | std::size_t(wild[5]) << 8) - kLeftFields] = 0x10 | kLeftChomp;
+    Require(ReadSetup(wild.data(), wild.size(), read, error) && read.left == kLeftChomp,
+            "something a later build knows is left out");
+}
+
+// Both players send a match's live stream and the server puts their bytes
+// together by offset, each from whoever sends it first: whatever versions the
+// two run, the steps must stand at the same place. A start of another size
+// than 1.2.8's freezes the picture of everyone who watches a match between it
+// and a later version.
+void LiveStartSize()
+{
+    constexpr std::size_t kLiveStart = 254;
+    Setup setup = MakeSetup(2, 1);
+    setup.online = 1;
+    setup.series_game = 2;
+    const auto match = MakeMatch(setup, 60, 1, 41);
+    const auto live = [&](int left, int machine, bool counted) {
+        Setup own = setup;
+        own.left = std::int16_t(left);
+        own.local_machine = machine;
+        if (counted) own.stats = MakeStats();
+        own.skip_count = counted ? 3 : 0;
+        StreamWriter writer;
+        Require(writer.Begin(own), "the writer takes a player's setup");
+        Bytes bytes;
+        writer.StartBytes(bytes, true);
+        Require(bytes.size() == kLiveStart,
+                "a live stream's start keeps its size: " + std::to_string(bytes.size()) + " bytes");
+        const Bytes file = Record(own, match);
+        const std::size_t steps = 8 + (std::size_t(file[4]) | std::size_t(file[5]) << 8);
+        bytes.insert(bytes.end(), file.begin() + std::ptrdiff_t(steps), file.end());
+        return bytes;
+    };
+    // One that does not know what the set left (an older version), one that does.
+    const Bytes home = live(-1, 0, false), away = live(kLeftAll, 1, true);
+    Require(home.size() == away.size(), "both players' live streams are as long");
+    Bytes merged;
+    for (bool turn = false; merged.size() < home.size(); turn = !turn)
+    {
+        const Bytes& from = turn ? away : home;
+        const std::size_t end = std::min(from.size(), merged.size() + 300);
+        merged.insert(merged.end(), from.begin() + std::ptrdiff_t(merged.size()), from.begin() + std::ptrdiff_t(end));
+    }
+    Require(std::equal(merged.begin() + kLiveStart, merged.end(), home.begin() + kLiveStart, home.end()),
+            "the bytes put together are either player's steps");
+    StreamReader reader;
+    std::string error;
+    Require(reader.Open(merged.data(), merged.size(), error) && reader.GetSetup().online == 1
+                && reader.SkipWholeSteps(1000) == 60 && reader.StepsAhead(1) == 0,
+            "every step of them can be watched: " + error);
 }
 
 // A network match's live stream: written as it is played (its start as the
@@ -818,6 +909,8 @@ int main()
         ResumedGames();
         Stats();
         SeriesStanding();
+        LeftFromTheSet();
+        LiveStartSize();
         LiveStreams();
         Refusals();
         Files();

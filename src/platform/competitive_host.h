@@ -95,6 +95,9 @@ public:
         int won = 0, lost = 0, games = 0; // the games this game counted
         How how = How::Over;
         int popup = -1;
+        // Failed because the connection to the opponent was lost (the game's
+        // popup for it, POPUP_NETWORK_CONNECTION_LOST).
+        bool ConnectionLost() const { return how == How::Failed && popup == 96; }
         bool can_play_again = false; // the server keeps it open for Ready to play!
         // A rematch's turn (servers from 1.3.3): 1 the player's, who picks
         // its stadium (from `stadium`, the set's) and drafts first; 0 the

@@ -10,7 +10,7 @@ set's draft (against the set's opponent), the draft the host names it for;
 any other keeps the sorted order (0105, 0112).
 
 diff --git a/src/Game/NetworkDraft.cpp b/src/Game/NetworkDraft.cpp
-index ec8e6cd..9aff1c7 100644
+index 28e74ac..4a253e7 100644
 --- a/src/Game/NetworkDraft.cpp
 +++ b/src/Game/NetworkDraft.cpp
 @@ -22,6 +22,10 @@
@@ -24,13 +24,13 @@ index ec8e6cd..9aff1c7 100644
  #endif
  
  static NetworkDraft* sNetworkDraft;
-@@ -123,8 +127,10 @@ void NetworkDraft::BeginSortedDraft(NetMessageDraft* message)
+@@ -122,8 +126,10 @@ void NetworkDraft::BeginSortedDraft(NetMessageDraft* message)
  #endif
  #if defined(MSCHARGED_TWEAKS)
      // Tweak patch 0081: a set's game drafts first the team of the machine
 -    // its host named (the player at home in it), on every machine.
 -    if (mTeamCount == 2 && message->mFirstMachine >= 0
-+    // its host named (the player at home in it), on every machine. Tweak
++    // its host named (the player away in it, 0084), on every machine. Tweak
 +    // patch 0113: only a set's draft; any other keeps its own order,
 +    // whatever the draft host names.
 +    if (mTeamCount == 2 && message->mFirstMachine >= 0 && mscharged_competitive_set_draft(message)

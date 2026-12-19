@@ -66,9 +66,9 @@ SDL_Keymod HotkeyModifiers(SDL_Keymod mod);
 
 // The host's hotkeys ([hotkeys], kHotkeys order): a screenshot, the match HUD
 // (No HUD, issue #58), the stretched picture and the 3D resolution up and down
-// (issue #91), fullscreen or a window (issue #77), and the game's overlay on
-// its Online and Game options tabs. They work whoever
-// plays; no keyboard & mouse action takes a hotkey's key pressed alone.
+// (issue #91), fullscreen or a window (issue #77), and the game's overlay,
+// also on OPTIONS > GAMEPLAY. They work whoever plays; no keyboard & mouse
+// action takes a hotkey's key pressed alone.
 struct Hotkeys {
     std::array<Hotkey, HotkeyCount> keys{{{SDL_SCANCODE_P}, {SDL_SCANCODE_H}, {SDL_SCANCODE_F}, {SDL_SCANCODE_PAGEUP},
                                           {SDL_SCANCODE_PAGEDOWN}, {SDL_SCANCODE_RETURN, SDL_KMOD_ALT},
@@ -116,4 +116,23 @@ struct KeyAssignment {
 };
 KeyAssignment AssignKey(const KeyBindings& bindings, const Hotkeys& hotkeys, std::size_t action, int slot,
                         KeyInput input);
+
+// New keys for hotkey `which` (the game's HOTKEYS page): `key` pressed with the
+// modifiers in `mod`. Escape alone keeps its keys, Backspace or Delete alone
+// leaves it unused; a combination with the Windows or Command key, the keys of
+// a hotkey and a keyboard & mouse action's key pressed alone are refused.
+struct HotkeyAssignment {
+    enum Result { Set, Cleared, Kept, Unchanged, SystemKeys, HotkeyTaken, ActionTaken, Unknown };
+    Result result = Unchanged;
+    Hotkeys hotkeys;                     // after it (as given unless Set or Cleared)
+    Hotkey hotkey;                       // the keys pressed
+    HotkeyIndex other = HotkeyCount;     // HotkeyTaken: the hotkey that has them (maybe `which` itself)
+    std::size_t action = KeyActionCount; // ActionTaken: the action the key presses
+};
+HotkeyAssignment AssignHotkey(const Hotkeys& hotkeys, const KeyBindings& bindings, HotkeyIndex which,
+                              SDL_Scancode key, SDL_Keymod mod);
+// The [hotkeys] defaults for these [keyboard] keys: a hotkey whose default
+// key a keyboard & mouse action names stays unused ("none"), as when a
+// settings file from before the hotkey is read.
+std::array<std::string, HotkeyCount> DefaultHotkeyNames(const std::array<std::string, KeyActionCount>& keys);
 } // namespace mscharged::platform

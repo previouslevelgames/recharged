@@ -33,7 +33,8 @@
 // search on, the opponent's once the draft has their WFC profile. Nothing
 // sent changes. Both show the players' flags after
 // their names, as Recharged's menus do (charged_configure_display_flags, tweak
-// patch 0119).
+// patch 0119), and their titles as the site does, over their glow (tweak patch
+// 0135).
 //
 // A set whose rules have Mirror match lets both players draft one captain
 // (tweak patch 0061), and its games dress the away team as the offline tweak
@@ -49,15 +50,17 @@
 #error Competitive play belongs to the isolated original game module
 #endif
 #include "platform/competitive_rules.h"
+#include "platform/draft_rows.h"
+#include "platform/front_end_text.h"
+#include "platform/host_metadata.h"
 #include "platform/login_sync_wait.h"
 #include "platform/menu_snapshot.h"
 #include "platform/ranked_ticket.h"
 #include "platform/row_picture.h"
+#include "platform/title_picture.h"
 
 #include "Game/FE/FrontendSceneCatalog.h"
-#include "Game/FE/feText.h"
 #include "Game/FE/fePopupMenu.h"
-#include "Game/FE/tlTextInstance.h"
 #include "Game/GameInfo.h"
 #include "Game/GameSceneManager.h"
 #include "Game/MiiManager.h"
@@ -75,7 +78,6 @@
 #include "NL/gl/glTexture.h"
 #include "NL/gl/glTextureManager.h"
 #include "NL/glx/glxTexture.h"
-#include "NL/nlFont.h"
 #include "NL/nlMemory.h"
 #include "NL/nlString.h"
 #include "NL/platvmath.h"
@@ -89,10 +91,12 @@
 #include <dwc/dwc_report.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <new>
 #include <optional>
 #include <utility>
 
@@ -100,6 +104,11 @@ extern "C" void mscharged_tweak_set_end(void);
 
 namespace
 {
+using mscharged::platform::DrawRowTexture;
+using mscharged::platform::FontHas;
+using mscharged::platform::FontOf;
+using mscharged::platform::TextWidth;
+
 // The host's rules (sPending), and the ones of the match set up last (sMatch).
 bool sPending = false, sActive = false;
 ChargedCompetitiveRules sRules{}, sMatch{};
@@ -273,12 +282,6 @@ bool AgainstOpponent()
 
 bool Applies() { return sPending && RankedOnline() && AgainstOpponent(); }
 
-// The set's rules have no Defence priority (the home side wins the ball
-// contests): the player away drafts first in its games (tweak patch 0084).
-// Both the side by the set's turn and the draft host's first drafter go by
-// it (tweak patch 0117).
-bool SetAwayFirst() { return !((sRules.tweaks >> MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) & 1u); }
-
 // RANKED by the official rules its search took: a RANKED match that is no
 // set's.
 bool OfficialApplies() { return sSearchOfficial && RankedOnline() && !Applies(); }
@@ -326,7 +329,7 @@ short LocalSide()
 constexpr int kNameUnits = 32;
 unsigned short sNames[2][kNameUnits + 1]{};
 unsigned short sRanks[2][kNameUnits + 1]{}, sTitles[2][kNameUnits + 1]{};
-unsigned sTitleColours[2]{};
+unsigned sTitleColours[2]{}, sTitleGlows[2]{kChargedNoTitleGlow, kChargedNoTitleGlow};
 unsigned sNamesVersion = 1;
 // Outside a set: the standings the host gave are RANKED's
 // (charged_configure_ranked_opponent), with the opponent's for this WFC
@@ -455,29 +458,12 @@ int RankedPlayer(const unsigned short* name, const unsigned char* mii)
     return own ? 0 : 1;
 }
 
-const nlFont* FontOf(const TLTextInstance* text)
+// Which player a row's Mii is, of a set or outside one (Play RANKED's walk is
+// no set): 0 this player, 1 the opponent, -1 none the host gave.
+int RowPlayer(const unsigned short* name, const unsigned char* mii)
 {
-    const auto* component = static_cast<const FEText*>(text->m_component);
-    if (!component || !component->m_pFeFontResource || !component->m_pFeFontResource->IsValid()) return nullptr;
-    return component->m_pFeFontResource->GetFontReference();
-}
-
-bool FontHas(const nlFont* font, unsigned short c)
-{
-    if (c < 0x20 || c == 0x7F) return false;
-    if (c < 0x7F) return font->m_GlyphLookup[c - 0x20].IsValid();
-    return font->GetExtendedFontChar(c) != '?';
-}
-
-// The width of `text` in one row, in the font's units (as the text box
-// measures it); 0 for a text longer than 63 units.
-unsigned Width(const nlFont* font, const unsigned short* text)
-{
-    unsigned short chars[64];
-    for (unsigned n = 0; text[n]; ++n)
-        if (n + 1 >= std::size(chars)) return 0;
-    const FontCharString string(text, font, chars);
-    return font->GetStringWidth(string, true, 0, false);
+    const int who = NoSetWalk() ? -1 : SetPlayer(name, mii);
+    return who >= 0 ? who : RankedPlayer(name, mii);
 }
 
 bool Equal(const unsigned short* a, const unsigned short* b)
@@ -504,7 +490,7 @@ void MakeText(int who, Shown what, const nlFont* font, float room, unsigned shor
     while (length && made[length - 1] == ' ') --length;
     made[length] = 0;
     // Wider than the smallest scale fits: as much as fits, then the ellipsis.
-    if (!length || room <= 0.0f || float(Width(font, made)) <= room / kSmallestScale) return;
+    if (!length || room <= 0.0f || float(TextWidth(font, made)) <= room / kSmallestScale) return;
     const bool ellipsis = FontHas(font, 0x2026);
     unsigned short cut[kNameUnits + 4];
     for (unsigned kept = length - 1; kept > 0; --kept)
@@ -517,7 +503,7 @@ void MakeText(int who, Shown what, const nlFont* font, float room, unsigned shor
         else
             for (int dot = 0; dot < 3; ++dot) cut[n++] = '.';
         cut[n] = 0;
-        if (float(Width(font, cut)) <= room / kSmallestScale)
+        if (float(TextWidth(font, cut)) <= room / kSmallestScale)
         {
             std::memcpy(made, cut, (n + 1) * sizeof *cut);
             return;
@@ -596,54 +582,58 @@ bool sFlagTexturesMade = false;
 unsigned sFlagTextureVersion[2]{}; // the flag each player's shown texture has
 int sFlagTextureShown[2]{};
 
-// The rows' name texts that show one of the players (mscharged_competitive_show
-// _name): the text, the string it was given, and whose name it is. A row
-// keeps its texts while its screen lasts: two looks (off, over) of at most
-// four rows.
-struct NameText
+// The rows' texts that show one of the players (mscharged_competitive_show
+// _name), their names and their titles: the text, the string it was given, and
+// whose it is. A row keeps its texts while its screen lasts: two looks (off,
+// over) of at most four rows.
+struct RowText
 {
     const TLTextInstance* text;
     const unsigned short* string;
     int who;
 };
-NameText sNameTexts[8]{};
-
-void NoteName(const TLTextInstance* text, int who)
+struct RowTexts
 {
-    NameText* free = nullptr;
-    for (NameText& entry : sNameTexts)
+    RowText entries[8];
+
+    void Note(const TLTextInstance* text, int who)
     {
-        if (entry.text == text)
+        RowText* free = nullptr;
+        for (RowText& entry : entries)
         {
-            entry = who < 0 ? NameText{} : NameText{text, text->m_wcUserString, who};
-            return;
+            if (entry.text == text)
+            {
+                entry = who < 0 ? RowText{} : RowText{text, text->m_wcUserString, who};
+                return;
+            }
+            if (!entry.text && !free) free = &entry;
         }
-        if (!entry.text && !free) free = &entry;
+        if (who < 0) return;
+        // More texts than rows can have: the oldest goes.
+        if (!free)
+        {
+            std::memmove(&entries[0], &entries[1], sizeof entries - sizeof entries[0]);
+            free = &entries[std::size(entries) - 1];
+        }
+        *free = RowText{text, text->m_wcUserString, who};
     }
-    if (who < 0) return;
-    // More texts than rows can have: the oldest goes.
-    if (!free)
-    {
-        std::memmove(&sNameTexts[0], &sNameTexts[1], sizeof sNameTexts - sizeof sNameTexts[0]);
-        free = &sNameTexts[std::size(sNameTexts) - 1];
-    }
-    *free = NameText{text, text->m_wcUserString, who};
-}
 
-// Whose name `text` shows as it was given, -1 none.
-int NameOf(const TLTextInstance* text)
-{
-    if (text->m_OverloadFlags & 0x8) return -1;
-    for (const NameText& entry : sNameTexts)
-        if (entry.text == text) return entry.string == text->m_wcUserString ? entry.who : -1;
-    return -1;
-}
+    // Whose `text` is, showing what it was given, -1 nobody's.
+    int Of(const TLTextInstance* text) const
+    {
+        if (text->m_OverloadFlags & 0x8) return -1;
+        for (const RowText& entry : entries)
+            if (entry.text == text) return entry.string == text->m_wcUserString ? entry.who : -1;
+        return -1;
+    }
+};
+RowTexts sNameTexts{}, sTitleTexts{};
 
 // The flag player `who`'s name has after it in RANKED: -1 none.
 int FlagOf(const TLTextInstance* text)
 {
     if (!sFlagTexturesMade || !RankedOnline()) return -1;
-    const int who = NameOf(text);
+    const int who = sNameTexts.Of(text);
     return who >= 0 && sHasFlag[who] ? who : -1;
 }
 
@@ -722,6 +712,90 @@ unsigned long FlagTextureOf(int who)
         sFlagTextureVersion[who] = sFlagsVersion;
     }
     return sFlagTextures[who][sFlagTextureShown[who]].id;
+}
+
+// The players' titles as mariostrikers.gg shows them (tweak patch 0135): a
+// picture of each, two textures for each player as for the flags, made with
+// them. Its texels are the host's memory, from its first picture on: room for
+// the longest title, as the renderer may still read them when the next one
+// is made.
+constexpr int kTitleTextureWidth = 1024, kTitleTextureHeight = 128;
+constexpr std::size_t kTitleTextureBytes = std::size_t(kTitleTextureWidth) * kTitleTextureHeight * 4;
+struct TitleTexture
+{
+    unsigned long id;
+    PlatTexture* texture;
+    unsigned char* texels; // aligned as GX wants them, in `memory`
+    void* memory;
+};
+TitleTexture sTitleTextures[2][2]{};
+int sTitleTextureShown[2]{};
+// What each player's shown picture was made of (0: none yet), and where it is
+// drawn from the title's first letter.
+std::uint64_t sTitleMade[2]{};
+mscharged::platform::TitlePlace sTitlePlace[2]{};
+// The title FERender draws now: whose (-1: no title), its font, and its
+// letters so far with their pages and where the first one is.
+struct TitleDrawn
+{
+    int who = -1;
+    const nlFont* font = nullptr;
+    unsigned letters = 0, pages = 0;
+    float x = 0.0f, y = 0.0f;
+    mscharged::platform::TitleLetter letter[kNameUnits + 4];
+    mscharged::platform::FontPage page[16];
+} sTitleDrawn;
+
+// The picture of sTitleDrawn's letters in the player's title's look: its
+// texture, or 0 without memory for it.
+unsigned long TitleTextureNow()
+{
+    const TitleDrawn& drawn = sTitleDrawn;
+    const int who = drawn.who;
+    // FNV-1a over what it is made of.
+    std::uint64_t made = 0xCBF29CE484222325u;
+    const auto add = [&](std::uint64_t value) { made = (made ^ value) * 0x100000001B3u; };
+    for (unsigned n = 0; n < drawn.letters; ++n)
+    {
+        const auto& letter = drawn.letter[n];
+        add(reinterpret_cast<std::uintptr_t>(letter.page->texels));
+        for (const int value : {letter.u, letter.v, letter.width, letter.height, letter.x, letter.y})
+            add(std::uint64_t(unsigned(value)));
+    }
+    add(sTitleColours[who]);
+    add(sTitleGlows[who]);
+    if (made == sTitleMade[who]) return sTitleTextures[who][sTitleTextureShown[who]].id;
+
+    const float size = float(drawn.font->m_Metrics.Height);
+    const auto place = mscharged::platform::PlaceTitle(drawn.letter, drawn.letters, size);
+    if (place.width <= 0 || place.width > kTitleTextureWidth || place.height > kTitleTextureHeight) return 0;
+    const int next = 1 - sTitleTextureShown[who];
+    TitleTexture& title = sTitleTextures[who][next];
+    if (!title.memory)
+    {
+        constexpr std::size_t kAlign = 32;
+        title.memory = ChargedNativeMetadataAllocate(kTitleTextureBytes + kAlign);
+        if (!title.memory) return 0;
+        title.texels = reinterpret_cast<unsigned char*>(
+            (reinterpret_cast<std::uintptr_t>(title.memory) + kAlign - 1) & ~(kAlign - 1));
+    }
+    std::optional<std::uint32_t> glow;
+    if (sTitleGlows[who] != kChargedNoTitleGlow) glow = sTitleGlows[who];
+    try
+    {
+        mscharged::platform::DrawTitle(drawn.letter, drawn.letters, size, sTitleColours[who], glow, place,
+                                       title.texels);
+    }
+    catch (const std::bad_alloc&)
+    {
+        return 0;
+    }
+    title.texture->CreateWithMemory(place.width, place.height, GXTex_RGBA8, 1, title.texels);
+    title.texture->Prepare();
+    sTitleTextureShown[who] = next;
+    sTitlePlace[who] = place;
+    sTitleMade[who] = made;
+    return title.id;
 }
 
 // The last text FERender drew smaller (mscharged_competitive_fit_text), and
@@ -1042,12 +1116,13 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_display
 
 // Host entry, between frames: the set's players' rank and title on
 // mariostrikers.gg (UTF-16, at most 32 units, as the names) and the title's
-// colour there (0xRRGGBB), this player's and the opponent's; null or empty
-// for none. The rows of the RANKED search and draft show them in place of
-// RANKED's rank and record.
+// colour and glow there (0xRRGGBB, kChargedNoTitleGlow for no glow), this
+// player's and the opponent's; null or empty for none. The rows of the RANKED
+// search and draft show them in place of RANKED's rank and record.
 extern "C" __attribute__((visibility("default"))) void charged_configure_display_standings(
-    const unsigned short* own_rank, const unsigned short* own_title, unsigned own_title_colour,
-    const unsigned short* opponent_rank, const unsigned short* opponent_title, unsigned opponent_title_colour)
+    const unsigned short* own_rank, const unsigned short* own_title, unsigned own_title_colour, unsigned own_title_glow,
+    const unsigned short* opponent_rank, const unsigned short* opponent_title, unsigned opponent_title_colour,
+    unsigned opponent_title_glow)
 {
     CopyText(sRanks[0], own_rank);
     CopyText(sTitles[0], own_title);
@@ -1055,6 +1130,8 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_display
     CopyText(sTitles[1], opponent_title);
     sTitleColours[0] = own_title_colour;
     sTitleColours[1] = opponent_title_colour;
+    sTitleGlows[0] = own_title_glow;
+    sTitleGlows[1] = opponent_title_glow;
     ++sNamesVersion;
 }
 
@@ -1141,10 +1218,7 @@ extern "C" bool mscharged_competitive_row_picture(const unsigned short* mii_name
     MiiManager* miis = MiiManager::s_pInstance;
     int who = -1;
     if (manager && miis && manager->IsOnStack(SCENE_ONLINE_MATCHMAKING_DRAFT))
-    {
-        who = NoSetWalk() ? -1 : SetPlayer(mii_name, mii_data);
-        if (who < 0) who = RankedPlayer(mii_name, mii_data);
-    }
+        who = RowPlayer(mii_name, mii_data);
     if (who < 0 || !sHasPicture[who])
     {
         // The game makes the Mii's icon there.
@@ -1284,14 +1358,13 @@ extern "C" bool mscharged_competitive_game_start(int* scores, float* seconds)
 // Tweak patch 0079: a set's game (not the Game Menu's RANKED) on its way.
 // A tournament's side by its bracket (charged_configure_set_side), else a
 // set's by its turn (the rules' first_pick): the player with the first pick
-// is on the side that drafts first, at home with Defence priority and away
-// without it (SetAwayFirst, tweak patch 0084).
+// plays away, as the home side wins ball contests (tweak patch 0084).
 extern "C" int mscharged_competitive_set_side(void)
 {
     if (sSetStage == CHARGED_SET_NONE || NoSetWalk()) return -1;
     if (sSetSide >= 0) return sSetSide;
     if (!sPending || (sRules.first_pick != 0 && sRules.first_pick != 1)) return -1;
-    return (sRules.first_pick == 1) != SetAwayFirst() ? 0 : 1;
+    return sRules.first_pick;
 }
 
 int mscharged_tweak_resume_score(int side)
@@ -1352,10 +1425,15 @@ extern "C" __attribute__((visibility("default"))) void charged_competitive_end_s
     sPlayerChoosesMii = false;
     sStartedInGame = false;
     charged_configure_display_names(nullptr, nullptr);
-    charged_configure_display_standings(nullptr, nullptr, 0, nullptr, nullptr, 0);
+    charged_configure_display_standings(nullptr, nullptr, 0, kChargedNoTitleGlow, nullptr, nullptr, 0, kChargedNoTitleGlow);
     charged_configure_display_flags(nullptr, nullptr, kChargedDisplayFlagWidth, kChargedDisplayFlagHeight);
     charged_configure_display_pictures(nullptr, nullptr);
     mscharged_tweak_set_end();
+}
+
+int mscharged::platform::DraftPlayer(const unsigned short* mii_name, const unsigned char* mii_data)
+{
+    return RowPlayer(mii_name, mii_data);
 }
 
 extern "C" void mscharged_competitive_show_name(void* name, void* rank, void* record, const unsigned short* mii_name,
@@ -1364,20 +1442,21 @@ extern "C" void mscharged_competitive_show_name(void* name, void* rank, void* re
     auto* text = static_cast<TLTextInstance*>(name);
     // The record's text is in the game's colour unless it shows a title.
     auto* title = static_cast<TLTextInstance*>(record);
-    if (title) Tint(title, std::nullopt);
+    if (title)
+    {
+        Tint(title, std::nullopt);
+        sTitleTexts.Note(title, -1);
+    }
     if (!text) return;
     if (!mii_name || !mii_data)
     {
-        NoteName(text, -1);
+        sNameTexts.Note(text, -1);
         return;
     }
-    // Play RANKED's walk is no set.
-    int who = NoSetWalk() ? -1 : SetPlayer(mii_name, mii_data);
-    const bool set = who >= 0;
-    if (!set) who = RankedPlayer(mii_name, mii_data);
+    const int who = RowPlayer(mii_name, mii_data);
     if (who < 0)
     {
-        NoteName(text, -1);
+        sNameTexts.Note(text, -1);
         return;
     }
     // The rows show the players' mariostrikers.gg rank and title (in its
@@ -1385,11 +1464,15 @@ extern "C" void mscharged_competitive_show_name(void* name, void* rank, void* re
     // names the host gave (a set's profile names, RANKED's Discord usernames).
     if (auto* shown = static_cast<TLTextInstance*>(rank); shown && !Show(shown, who, Shown::Rank))
         shown->SetVisible(false);
-    if (title && Show(title, who, Shown::Title)) Tint(title, sTitleColours[who]);
+    if (title && Show(title, who, Shown::Title))
+    {
+        Tint(title, sTitleColours[who]);
+        sTitleTexts.Note(title, who);
+    }
     else if (title) title->SetVisible(false);
     if (sNames[who][0]) Show(text, who, Shown::Name);
     // Its flag after the name it shows now.
-    NoteName(text, who);
+    sNameTexts.Note(text, who);
 }
 
 extern "C" bool mscharged_competitive_fit_text(void* text, void* matrix)
@@ -1408,7 +1491,7 @@ extern "C" bool mscharged_competitive_fit_text(void* text, void* matrix)
     if ((!shown && flag <= 0.0f) || !string || !string[0]) return false;
     const nlFont* font = FontOf(instance);
     if (!font || (shown && font != shown->font)) return false;
-    const float width = float(Width(font, string));
+    const float width = float(TextWidth(font, string));
     const float fits = RoomFor(instance) - flag;
     if (fits <= 0.0f || width <= fits) return false;
     // Smaller about the text's origin, which its alignment keeps in the box
@@ -1451,7 +1534,7 @@ extern "C" void mscharged_competitive_name_flag(void* text, const void* matrix, 
                                                                     : 0.0f;
     const float leading = (options & nlTextBox::UseFullHeight) ? float(font->m_Metrics.InternalLeading) : 0.0f;
     const float baseline = boxY - float(drawn.YOffset) - float(font->m_Metrics.Ascent) - leading;
-    const float end = boxX + float(drawn.Rows[0].XOffset) + float(Width(font, string));
+    const float end = boxX + float(drawn.Rows[0].XOffset) + float(TextWidth(font, string));
     // The flag (its size unchanged by a name drawn smaller), with its border,
     // in the middle of the name's line (ascent to descent), as in the menus.
     const FlagSize size = FlagSizeFor(font);
@@ -1461,45 +1544,93 @@ extern "C" void mscharged_competitive_name_flag(void* text, const void* matrix, 
     const float top = middle + float(kFlagTextureHeight) * texel / 2.0f;
     const float right = left + float(kFlagTextureWidth) * texel;
     const float bottom = top - float(kFlagTextureHeight) * texel;
-    glPoly2 quad;
-    quad.m_pos[0] = {left, top};
-    quad.m_pos[1] = {left, bottom};
-    quad.m_pos[2] = {right, bottom};
-    quad.m_pos[3] = {right, top};
-    quad.m_uv[0] = {0.0f, 0.0f};
-    quad.m_uv[1] = {0.0f, 1.0f};
-    quad.m_uv[2] = {1.0f, 1.0f};
-    quad.m_uv[3] = {1.0f, 0.0f};
-    quad.depth = 0.0f;
-    // White, faded as the name.
-    nlColour tint = {{255, 255, 255, static_cast<const nlColour*>(colour)->c[3]}};
-    quad.SetColour(tint);
-    glSetDefaultState(false);
-    glSetRasterState(GLS_AlphaBlend, 1);
-    glSetRasterState(GLS_AlphaTest, 1);
-    glSetRasterState(GLS_AlphaTestRef, 0);
-    glSetRasterState(GLS_Culling, 0);
-    glSetCurrentRasterState(glHandleizeRasterState());
-    glSetCurrentTexture(FlagTextureOf(who), GLTT_Diffuse);
-    glMatrixHandle handle = glAllocMatrix();
-    if (handle == GL_INVALID_MATRIX) return;
-    glSetMatrix(handle, *static_cast<const nlMatrix4*>(matrix));
-    glAttachPoly2(static_cast<GLView*>(view), 0, 1, &quad, &handle);
+    DrawRowTexture(FlagTextureOf(who), left, top, right, bottom, matrix, static_cast<const nlColour*>(colour)->c[3],
+                   view);
+}
+
+// Tweak patch 0135: FERender draws `text` next. A player's title is made a
+// picture of its letters, which the font hands over instead of drawing them.
+extern "C" void mscharged_competitive_title_begin(const void* text)
+{
+    const auto* instance = static_cast<const TLTextInstance*>(text);
+    sTitleDrawn.who = instance && sFlagTexturesMade && RankedOnline() ? sTitleTexts.Of(instance) : -1;
+    if (sTitleDrawn.who < 0) return;
+    sTitleDrawn.font = FontOf(instance);
+    sTitleDrawn.letters = sTitleDrawn.pages = 0;
+    if (!sTitleDrawn.font) sTitleDrawn.who = -1;
+}
+
+extern "C" bool mscharged_competitive_title_letters(unsigned long texture, bool outline, const void* quads, int count)
+{
+    TitleDrawn& drawn = sTitleDrawn;
+    if (drawn.who < 0 || !quads || count <= 0) return false;
+    // A font's separate outline goes when its letters went.
+    if (outline) return drawn.letters != 0;
+    // All of the game's fonts are such textures; the game draws the letters of
+    // another itself.
+    const PlatTexture* page = glx_GetTex(texture);
+    if (!page || page->m_Format != GXTex_CI8 || !page->m_SwizzledData || !page->m_PaletteData
+        || page->m_nPaletteEntries <= 0 || drawn.pages == std::size(drawn.page)
+        || drawn.letters + unsigned(count) > std::size(drawn.letter))
+        return false;
+    auto& from = drawn.page[drawn.pages];
+    from = {static_cast<const std::uint8_t*>(page->m_SwizzledData),
+            reinterpret_cast<const std::uint8_t*>(page->m_PaletteData), page->m_Width, page->m_Height,
+            page->m_nPaletteEntries};
+    const auto whole = [](float value) { return int(std::lround(value)); };
+    // A quad's corners: top left, bottom left, bottom right, top right, a
+    // texel of its page to each unit, y up.
+    const glPoly2* quad = static_cast<const glPoly2*>(quads);
+    if (!drawn.letters)
+    {
+        drawn.x = quad[0].m_pos[0].x;
+        drawn.y = quad[0].m_pos[0].y;
+    }
+    for (int n = 0; n < count; ++n)
+    {
+        auto& letter = drawn.letter[drawn.letters + unsigned(n)];
+        letter.page = &from;
+        letter.u = whole(quad[n].m_uv[0].x * float(from.width));
+        letter.v = whole(quad[n].m_uv[0].y * float(from.height));
+        letter.width = whole(quad[n].m_pos[2].x - quad[n].m_pos[0].x);
+        letter.height = whole(quad[n].m_pos[0].y - quad[n].m_pos[2].y);
+        letter.x = whole(quad[n].m_pos[0].x - drawn.x);
+        letter.y = whole(drawn.y - quad[n].m_pos[0].y);
+    }
+    ++drawn.pages;
+    drawn.letters += unsigned(count);
+    return true;
+}
+
+extern "C" void mscharged_competitive_title_end(const void* matrix, const void* colour, void* view)
+{
+    const int who = sTitleDrawn.who;
+    if (who >= 0 && sTitleDrawn.letters && matrix && colour && view)
+        if (const unsigned long texture = TitleTextureNow())
+        {
+            const auto& place = sTitlePlace[who];
+            const float left = sTitleDrawn.x + float(place.left), top = sTitleDrawn.y - float(place.top);
+            DrawRowTexture(texture, left, top, left + float(place.width), top - float(place.height), matrix,
+                           static_cast<const nlColour*>(colour)->c[3], view);
+        }
+    sTitleDrawn.who = -1;
 }
 
 // Tweak patch 0119: the front end's MiiManager made its Mii icons' textures
-// (in the resource pool of the front end): the flags' go with them.
+// (in the resource pool of the front end): the flags' and titles' go with
+// them.
 extern "C" void mscharged_competitive_make_flag_textures(void)
 {
     if (sFlagTexturesMade) return;
     GLResourcePool* pool = glGetCurrentResourcePool();
     // Never the game's last texture entries (the front end's own need them):
-    // no flags then.
+    // no flags then, and plain titles.
     constexpr unsigned kTexturesLeft = 64;
     if (!pool || !gTextureManager || !gTextureManager->mFreeIndices
-        || gTextureManager->mFreeIndices->mCount < kTexturesLeft + 4)
+        || gTextureManager->mFreeIndices->mCount < kTexturesLeft + 8 + 2 * CHARGED_DRAFT_PICTURES)
     {
-        std::fputs("Competitive: no room for the flags' textures; RANKED's rows show no flags\n", stderr);
+        std::fputs("Competitive: no room for the flags' textures; RANKED's rows show no flags or title glows\n",
+                   stderr);
         return;
     }
     for (int who = 0; who < 2; ++who)
@@ -1515,8 +1646,15 @@ extern "C" void mscharged_competitive_make_flag_textures(void)
             std::memset(flag.texels, 0, kFlagTextureBytes);
             flag.texture->CreateWithMemory(kFlagTextureWidth, kFlagTextureHeight, GXTex_RGB5A3, 1, flag.texels);
             flag.texture->Prepare();
+            // A title's gets its picture when there is one.
+            std::snprintf(name, sizeof name, "recharged title %d", who * 2 + n);
+            TitleTexture& title = sTitleTextures[who][n];
+            title = {glGetTexture(name), glx_CreatePlatTexture(pool), nullptr, nullptr};
+            glRegisterTexture(title.id, title.texture, pool);
         }
+    mscharged::platform::MakeDraftTextures(pool);
     sFlagTextureVersion[0] = sFlagTextureVersion[1] = 0;
+    sTitleMade[0] = sTitleMade[1] = 0;
     sFlagTexturesMade = true;
 }
 
@@ -1530,7 +1668,15 @@ extern "C" void mscharged_competitive_drop_flag_textures(void)
             nlFree(flag.texels);
             flag = FlagTexture{};
         }
-    for (NameText& entry : sNameTexts) entry = NameText{};
+    for (auto& textures : sTitleTextures)
+        for (TitleTexture& title : textures)
+        {
+            ChargedNativeMetadataRelease(title.memory);
+            title = TitleTexture{};
+        }
+    mscharged::platform::DropDraftTextures();
+    sNameTexts = sTitleTexts = RowTexts{};
+    sTitleDrawn.who = -1;
     sFlagTexturesMade = false;
 }
 
@@ -1912,10 +2058,6 @@ extern "C" unsigned int mscharged_competitive_match_tweaks(void)
 // through the screens after it).
 extern "C" bool mscharged_competitive_set_game(void) { return sActive && RankedOnline(); }
 
-// Tweak patch 0104: this online match plays by the server's rules, a set's
-// or the official RANKED ones: they say its tweaks, not the players.
-extern "C" bool mscharged_competitive_ruled_game(void) { return PlayedRules() && RankedOnline(); }
-
 extern "C" bool mscharged_competitive_tweak(int tweak)
 {
     if (tweak < 0 || tweak >= 32) return false;
@@ -1934,46 +2076,21 @@ extern "C" bool mscharged_competitive_draft_mirror(void)
     return rules && ((rules->tweaks >> MSCHARGED_TWEAK_MIRROR_MATCH) & 1u);
 }
 
-// The set's rules (or the official ones) have no Defence priority (the home
-// side wins the ball contests): in this RANKED draft the player away drafts
-// first (tweak patch 0084). The rules as above, by the draft the game has; a
-// set's draft host asks mscharged_competitive_set_away_first instead.
-extern "C" bool mscharged_competitive_draft_away_first(void)
-{
-    const ChargedCompetitiveRules* rules = DraftRules();
-    return rules && !((rules->tweaks >> MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) & 1u);
-}
-
-// The draft host sends `message`, a set's draft (tweak patch 0117), whose
-// rules have no Defence priority: the player away drafts first (0084). The
-// host decides before any machine has the draft, so the draft the game has
-// is still the one before (none in a game's first draft), and DraftRules
-// would read the official RANKED rules (or none) in place of the set's. This
-// reads the set's own, as mscharged_competitive_set_side does.
-extern "C" bool mscharged_competitive_set_away_first(const NetMessageDraft* message)
-{
-    return mscharged_competitive_set_draft(message) && SetAwayFirst();
-}
-
-// A RANKED match outside a set by official rules without Defence priority:
-// the higher ELO (tweak patch 0105) drafts first and plays away, as the
-// player with a set's first pick does, and the lower ELO plays at home. Each
-// machine orders its draft and swaps the sides at the game start by it,
-// whatever the draft host says (tweak patch 0112).
-extern "C" bool mscharged_competitive_ranked_away_first(void)
-{
-    return OfficialApplies() && mscharged_competitive_draft_away_first();
-}
+// A RANKED match: the home side wins ball contests, so the higher ELO (tweak
+// patch 0105) drafts first and plays away, as the player with a set's first
+// pick does, and the lower ELO plays at home. Each machine orders its draft
+// and swaps the sides at the game start by it, whatever the draft host says
+// (tweak patch 0112). A set's game has its own order and side instead.
+extern "C" bool mscharged_competitive_ranked_away_first(void) { return RankedOnline(); }
 
 // The side the match will give the RANKED draft's team `team` (0 home, 1 away),
 // for the draft screen's HOME and AWAY (tweak patch 0118, issue #216).
 // StartNetworkedGame puts the draft's first team at home unless the sides
 // swap: a set's game swaps them so that this player plays on the set's side
-// (tweak patch 0079), RANKED by official rules without Defence priority swaps
-// them by each machine's own rules (0112). -1 outside a draft of two RANKED
-// teams (the game's online tournament has its own sides), and for a set's
-// player whose draft is not against the set's opponent: the draft host's
-// game start decides that one.
+// (tweak patch 0079), RANKED swaps them on each machine by itself (0112). -1
+// outside a draft of two RANKED teams (the game's online tournament has its
+// own sides), and for a set's player whose draft is not against the set's
+// opponent: the draft host's game start decides that one.
 extern "C" int mscharged_competitive_draft_team_side(int team)
 {
     NetworkDraft* draft = NetworkDraft::Instance();

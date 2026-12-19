@@ -1,0 +1,47 @@
+From: mscharged-port
+Subject: Fix: RANKED search announces itself once a second, not every frame
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+While a game searches, DWC announces its state again at every frame and leaves
+the limit of one in 10 seconds to QR2. In a set's game QR2 sends each
+announcement at once (tweak patch 0065), so a search sent a message to the
+master server 60 times a second. A new state still goes out at once; the same
+one again after a second.
+
+The Korean version's DWC does not repeat it.
+
+diff --git a/src/RVL_SDK/dwc/dwc_match.c b/src/RVL_SDK/dwc/dwc_match.c
+--- a/src/RVL_SDK/dwc/dwc_match.c
++++ b/src/RVL_SDK/dwc/dwc_match.c
+@@ -16,6 +16,10 @@
+ #include <revolution/os/OSTime.h>
+ #include <stdio.h>
+ #include <string.h>
++#if defined(MSCHARGED_TWEAKS)
++/* Nonzero while a set's game searches RANKED (as in qr2.c). */
++int mscharged_competitive_announce_now(void);
++#endif
+ 
+ #define DWC_MATCH_COMMAND_ADD_MESSAGE_MAX 512
+ 
+@@ -1015,6 +1019,20 @@ static void DWCi_SendStateChanged(qr2_t qr2Obj)
+     if (qr2Obj->userstatechangerequested)
+         return;
+ 
++#if defined(MSCHARGED_TWEAKS)
++    /* Competitive play: the master server takes each heartbeat at once (tweak
++       patch 0065), and this sends one at every frame. A state goes out when
++       it is new, then once a second. */
++    if (mscharged_competitive_announce_now())
++    {
++        static int announcedState = -1;
++        if (announcedState == (int)DWCi_GetMatchCnt()->state
++            && current_time() - qr2Obj->lastheartbeat < 1000)
++            return;
++        announcedState = (int)DWCi_GetMatchCnt()->state;
++    }
++#endif
++
+     switch (DWCi_GetMatchCnt()->qr2MatchType)
+     {
+     case DWC_MATCH_TYPE_ANYBODY:

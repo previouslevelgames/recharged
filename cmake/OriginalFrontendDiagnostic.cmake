@@ -196,10 +196,13 @@ function(mscharged_add_original_frontend_diagnostic target version suffix)
     endif()
     # Competitive play: the match's rules (tweak patch 0055) and the game's WFC
     # login, read by the host after a frame.
-    target_sources(${target} PRIVATE src/platform/competitive_match.cpp)
+    target_sources(${target} PRIVATE src/platform/competitive_match.cpp src/platform/title_picture.cpp)
+    # The draft screen's rows as Recharged draws them (tweak patch 0136).
+    target_sources(${target} PRIVATE src/platform/draft_rows.cpp)
     # The connection quality before an online match: the round trip in ms
-    # beside the stars (tweak patch 0124).
-    target_sources(${target} PRIVATE src/platform/connection_ping.cpp)
+    # beside the stars (tweak patch 0124), and the match that needs both
+    # players' ACCEPT (0137).
+    target_sources(${target} PRIVATE src/platform/connection_ping.cpp src/platform/connection_answer.cpp)
     # RANKED tickets: the server's signature of each player's ELO, which the
     # RANKED draft checks (Monocypher's Ed25519).
     target_sources(${target} PRIVATE src/platform/ranked_ticket.cpp src/third_party/monocypher/monocypher.c

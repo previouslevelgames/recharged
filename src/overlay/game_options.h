@@ -19,7 +19,6 @@ struct GameOptionsModel
 {
     // On or off, in kGameTweaks' order (Settings::tweaks).
     std::array<bool, kGameTweaks.size()> tweaks = DefaultGameTweaks();
-    bool in_match = false; // a match is played: changes count from the next
 };
 
 // An option switched on the page; the host saves it ([gameplay] in

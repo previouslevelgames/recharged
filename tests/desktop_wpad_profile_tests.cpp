@@ -1,6 +1,7 @@
 #include "platform/desktop_dpd.h"
 #include "platform/desktop_nunchuk.h"
 #include "platform/desktop_wpad.h"
+#include "platform/gamecube_ports.h"
 #include "platform/hotkey_filter.h"
 #include "platform/key_bindings.h"
 #include "platform/gyro_pointer.h"
@@ -19,6 +20,7 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -348,6 +350,62 @@ void CustomKeysCycle() {
                   && AssignKey(defaultKeys, standard, mscharged::KeyActionA, 2, SDL_SCANCODE_G).result
                          == Assigned::Unknown,
               "An unknown key, action or slot was assigned");
+        // New keys for a hotkey (the game's HOTKEYS page).
+        using mscharged::platform::AssignHotkey;
+        using Hotkeyed = mscharged::platform::HotkeyAssignment;
+        using mscharged::platform::Hotkey;
+        auto hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_F12,
+                                     SDL_KMOD_NONE);
+        Check(hotkeyed.result == Hotkeyed::Set
+                  && hotkeyed.hotkeys[mscharged::HotkeyScreenshot] == Hotkey{SDL_SCANCODE_F12, SDL_KMOD_NONE},
+              "A free key did not become a hotkey");
+        hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_P, SDL_KMOD_RCTRL);
+        Check(hotkeyed.result == Hotkeyed::Set
+                  && hotkeyed.hotkeys[mscharged::HotkeyScreenshot] == Hotkey{SDL_SCANCODE_P, SDL_KMOD_CTRL},
+              "A key with Ctrl did not become a hotkey");
+        hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_RETURN,
+                                SDL_KMOD_NONE);
+        Check(hotkeyed.result == Hotkeyed::ActionTaken && hotkeyed.action == mscharged::KeyActionA
+                  && hotkeyed.hotkeys.keys == standard.keys,
+              "An action's key alone became a hotkey");
+        hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_RETURN,
+                                SDL_KMOD_LALT);
+        Check(hotkeyed.result == Hotkeyed::HotkeyTaken && hotkeyed.other == mscharged::HotkeyFullscreen,
+              "Another hotkey's keys were taken");
+        hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_P, SDL_KMOD_NONE);
+        Check(hotkeyed.result == Hotkeyed::HotkeyTaken && hotkeyed.other == mscharged::HotkeyScreenshot,
+              "A hotkey's own keys changed it");
+        hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_S, SDL_KMOD_LGUI);
+        Check(hotkeyed.result == Hotkeyed::SystemKeys, "A combination with the Windows key became a hotkey");
+        hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_ESCAPE, SDL_KMOD_NONE);
+        Check(hotkeyed.result == Hotkeyed::Kept && hotkeyed.hotkeys.keys == standard.keys, "Escape changed a hotkey");
+        hotkeyed = AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_BACKSPACE,
+                                SDL_KMOD_NONE);
+        Check(hotkeyed.result == Hotkeyed::Cleared
+                  && hotkeyed.hotkeys[mscharged::HotkeyScreenshot].key == SDL_SCANCODE_UNKNOWN,
+              "Backspace did not leave a hotkey unused");
+        Check(AssignHotkey(hotkeyed.hotkeys, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_DELETE,
+                           SDL_KMOD_NONE)
+                      .result
+                  == Hotkeyed::Unchanged,
+              "Delete changed an unused hotkey");
+        Check(AssignHotkey(standard, defaultKeys, mscharged::HotkeyScreenshot, SDL_SCANCODE_LCTRL, SDL_KMOD_LCTRL).result
+                      == Hotkeyed::Unknown
+                  && AssignHotkey(standard, defaultKeys, mscharged::HotkeyCount, SDL_SCANCODE_F12, SDL_KMOD_NONE).result
+                         == Hotkeyed::Unknown,
+              "A modifier alone or an unknown hotkey was assigned");
+        // The defaults leave a hotkey unused whose key an action has.
+        std::array<std::string, mscharged::KeyActionCount> ownKeys;
+        for (std::size_t n = 0; n < ownKeys.size(); ++n) ownKeys[n] = mscharged::kKeyActions[n].defaults;
+        std::array<std::string, mscharged::HotkeyCount> defaultNames;
+        for (std::size_t n = 0; n < defaultNames.size(); ++n) defaultNames[n] = mscharged::kHotkeys[n].defaults;
+        Check(mscharged::platform::DefaultHotkeyNames(ownKeys) == defaultNames,
+              "The default keys changed the default hotkeys");
+        ownKeys[mscharged::KeyActionC] = "P";
+        const auto names = mscharged::platform::DefaultHotkeyNames(ownKeys);
+        Check(names[mscharged::HotkeyScreenshot] == mscharged::kNoHotkey
+                  && names[mscharged::HotkeyFullscreen] == "Alt+Return",
+              "A hotkey whose key an action has kept it by default");
     }
     settings.keys[mscharged::KeyActionA] = mscharged::platform::ParseKeyBinding("F1");
     settings.keys[mscharged::KeyActionB] = mscharged::platform::ParseKeyBinding("Return");
@@ -775,6 +833,7 @@ void ControllerFamilyCycle() {
               && GamepadFamilyOf(SDL_GAMEPAD_TYPE_UNKNOWN) == GamepadFamily::Xbox,
           "Controller families");
     {
+        using mscharged::GamepadActionRight, mscharged::GamepadActionShakeNunchuk, mscharged::GamepadActionZ;
         const auto joyL = GamepadLayoutProfile(SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT, mscharged::GamepadLayout::Default);
         const auto joyR = GamepadLayoutProfile(SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT, mscharged::GamepadLayout::Default);
         const auto pair = GamepadLayoutProfile(SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR, mscharged::GamepadLayout::Default);
@@ -956,6 +1015,16 @@ void MousePlayerCycle() {
     Until([&] { return Report().button == WPAD_BUTTON_A; }, "Left click did not press A after the mouse came back");
     MouseButton(SDL_BUTTON_LEFT, false);
     Until([&] { return Report().button == 0; }, "The mouse kept A");
+    // Switched off by a click: the menus act on its press, so the release
+    // comes while the mouse does not point. It must not stay held.
+    MouseButton(SDL_BUTTON_LEFT, true);
+    Until([&] { return Report().button == WPAD_BUTTON_A; }, "Left click did not press A before the switch");
+    mscharged::platform::SetDesktopMousePlayer(-1);
+    MouseButton(SDL_BUTTON_LEFT, false);
+    Until([&] { return Report().button == 0; }, "The mouse kept A after it was switched off");
+    mscharged::platform::SetDesktopMousePlayer(0);
+    for (int n = 0; n != 5; ++n) { Service(); SDL_Delay(2); }
+    Check(Report().button == 0, "The click that switched the mouse off still pressed A when it came back");
     mscharged::platform::ShutdownDesktopWpad();
     WPADShutdown();
 }
@@ -1155,6 +1224,43 @@ void LateGamepadCycle() {
     WPADShutdown();
     mscharged::platform::SetNativeWpadReservedChannels(0);
 }
+// A real gamepad comes before the keyboard's own remote in SDL's list (here an
+// adapter port used late). When it takes player 1 from keyboard & mouse, their
+// remote, gone by then, must not count as one more gamepad.
+void StandInRemoteCycle() {
+    using namespace mscharged::platform;
+    ConfigureWpadSDL({0,3,false,false});
+    DesktopWpadSettings settings{};
+    settings.keyboard = true;
+    settings.keyboard_channel = 0;
+    settings.keyboard_stands_in = true;
+    settings.gamepads = settings.gamepad_players = settings.free_gamepads = true;
+    settings.gamepad_channels = {0, -1, -1, -1};
+    SetNativeWpadReservedChannels(0b1);
+    {
+        GenericPad pad(0x0079, 0x1844, "Nintendo GameCube Controller");
+        InitializeDesktopWpad(window, settings);
+        WPADInit();
+        Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+        WPADDeviceType type{};
+        Until([&] { return WPADProbe(0, &type) == WPAD_ERR_OK; }, "Keyboard & mouse did not stand in as player 1");
+        SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
+        Until([&] { return DesktopKeyboardWpadChannel() == -1; }, "Keyboard & mouse did not hand over player 1");
+        for (int n = 0; n != 20; ++n) {
+            const auto pads = DesktopGamepads();
+            Check(pads[0].connected && std::none_of(pads.begin() + 1, pads.end(),
+                                                    [](const DesktopGamepad& other) { return other.connected; }),
+                  "The keyboard's former remote counted as a gamepad");
+            Check(WPADProbe(1, &type) != WPAD_ERR_OK, "The keyboard's former remote took player 2");
+            Service();
+            SDL_Delay(2);
+        }
+        Until([&] { return WPADProbe(0, &type) == WPAD_ERR_OK; }, "The late gamepad did not connect as player 1");
+        ShutdownDesktopWpad();
+    }
+    WPADShutdown();
+    SetNativeWpadReservedChannels(0);
+}
 // Mouse buttons press the keyboard actions bound to them (#62); left and right
 // click are A and B while no action takes them.
 // A pad outside the lineup (free_gamepads) plays as the lowest free player
@@ -1316,6 +1422,224 @@ void AdapterPortsCycle(bool lineup) {
     WPADShutdown();
     SetNativeWpadReservedChannels(0);
 }
+// #243: which controller of a GameCube adapter in Wii U mode is in which port.
+void GameCubePortChecks() {
+    using namespace mscharged::platform;
+    Check(IsGameCubeAdapterPad(0x057e, 0x0337) && !IsGameCubeAdapterPad(0x0079, 0x1844) &&
+              !IsGameCubeAdapterPad(0x057e, 0x0306) && !IsGameCubeAdapterPad(0x057e, 0x2009),
+          "Controllers in an adapter in Wii U mode are not told from others");
+    GameCubePorts ports{};
+    UpdateGameCubePorts(ports, nullptr, 0);
+    Check(ports == GameCubePorts{} && GameCubePortOf(ports, 0) == -1, "No controller is in a port");
+    GenericPad xbox;
+    std::vector<std::unique_ptr<GenericPad>> pads;
+    for (int n = 0; n != 5; ++n)
+        pads.push_back(std::make_unique<GenericPad>(0x057e, 0x0337, "Nintendo GameCube Controller"));
+    const auto index = [](const GenericPad& pad) { return SDL_GetJoystickPlayerIndexForID(pad.id); };
+    // SDL gives generated controllers the first free player indices in order,
+    // as its adapter driver gives the ports.
+    Check(index(xbox) == 0 && index(*pads[0]) == 1 && index(*pads[2]) == 3 && index(*pads[3]) == 4,
+          "The generated controllers have other player indices");
+    // Another controller takes the second one's index, as an Xbox controller
+    // can on Windows, and SDL gives that one another (here port 1's): its
+    // port stays the one it was added in.
+    Check(SDL_SetJoystickPlayerIndex(xbox.joystick, 2) && index(*pads[1]) == 0, "The index was not taken");
+    const std::array<SDL_JoystickID, 3> two{xbox.id, pads[1]->id, pads[0]->id};
+    UpdateGameCubePorts(ports, two.data(), int(two.size()));
+    Check(ports == GameCubePorts{0, pads[0]->id, pads[1]->id, 0}, "Controllers are not in the port they were added in");
+    Check(GameCubePortOf(ports, pads[1]->id) == 2 && GameCubePortOf(ports, xbox.id) == -1,
+          "A controller's port is not found");
+    // One with no port of its own (a second adapter) takes the first free
+    // one, after the ones that have theirs; the ones there keep theirs.
+    const std::array<SDL_JoystickID, 5> five{pads[3]->id, pads[2]->id, pads[1]->id, xbox.id, pads[0]->id};
+    UpdateGameCubePorts(ports, five.data(), int(five.size()));
+    Check(ports == GameCubePorts{pads[3]->id, pads[0]->id, pads[1]->id, pads[2]->id},
+          "The controllers of a second adapter do not take the free ports");
+    // Every port taken: it has none, until one is free.
+    const std::array<SDL_JoystickID, 5> full{pads[4]->id, pads[3]->id, pads[2]->id, pads[1]->id, pads[0]->id};
+    UpdateGameCubePorts(ports, full.data(), int(full.size()));
+    Check(GameCubePortOf(ports, pads[4]->id) == -1, "A fifth controller took another's port");
+    UpdateGameCubePorts(ports, full.data(), 4);
+    Check(ports == GameCubePorts{pads[3]->id, pads[4]->id, pads[1]->id, pads[2]->id},
+          "A port that became free was not taken");
+    UpdateGameCubePorts(ports, nullptr, 0);
+    Check(ports == GameCubePorts{}, "Controllers that left keep their ports");
+}
+// #243: a GameCube adapter in Wii U mode often stays plugged in. Its
+// controllers are open and listed but play for nobody, even with a free
+// player, until they are chosen for one; other gamepads still join.
+// `keyboard`: keyboard & mouse alone, the default players; else a Wii Remote
+// is player 1.
+void GameCubeAdapterCycle(bool keyboard) {
+    using namespace mscharged;
+    using namespace mscharged::platform;
+    ConfigureWpadSDL({0,3,false,false});
+    DesktopWpadSettings settings{};
+    settings.gamepads = settings.gamepad_players = settings.free_gamepads = true;
+    settings.keyboard = settings.nunchuk = keyboard;
+    settings.keyboard_channel = keyboard ? 0 : -1;
+    SetNativeWpadReservedChannels(0b1);
+    InitializeDesktopWpad(window, settings);
+    WPADInit();
+    Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    WPADDeviceType type{};
+    const auto connected = [&](int port) { return WPADProbe(port, &type) == WPAD_ERR_OK; };
+    const auto wait = [] { for (int n = 0; n != 20; ++n) { Service(); SDL_Delay(2); } };
+    const auto press = [](const GenericPad& pad, bool down) {
+        SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, down);
+    };
+    const auto plays = [&](const GenericPad& pad, int player) {
+        press(pad, true);
+        Until([&] { return Report(player).button == WPAD_BUTTON_A; }, "The controller does not play as that player");
+        press(pad, false);
+        Until([&] { return Report(player).button == 0; }, "The controller kept a press");
+    };
+    {
+        std::optional<WiiRemote> remote;
+        if (!keyboard) {
+            remote.emplace();
+            SetNativeWpadFixedChannel(remote->id, 0);
+        }
+        Until([&] { return connected(0); }, "Player 1 did not connect");
+        auto left = std::make_unique<GenericPad>(0x057e, 0x0337, "Nintendo GameCube Controller");
+        const auto right = std::make_unique<GenericPad>(0x057e, 0x0337, "Nintendo GameCube Controller");
+        const auto slotOf = [](const GenericPad& pad) {
+            return GameCubePortSlot(std::size_t(SDL_GetJoystickPlayerIndexForID(pad.id)));
+        };
+        const std::size_t first = slotOf(*left), second = slotOf(*right);
+        Check(IsGameCubeSlot(first) && IsGameCubeSlot(second) && first != second, "The generated ports do not fit");
+        Until([&] { return DesktopGamepads()[first].connected && DesktopGamepads()[second].connected; },
+              "The adapter's controllers are not listed by their ports");
+        wait();
+        const auto listed = [&](std::size_t slot, int channel) { return DesktopGamepads()[slot].channel == channel; };
+        Check(listed(first, -1) && listed(second, -1), "An adapter controller has a player nobody chose");
+        Check(!connected(1) && !connected(2) && !connected(3) && NativeWpadFreePlayers() == 3,
+              "An adapter controller took a free player");
+        Check(DesktopGamepads()[first].name == "Nintendo GameCube Controller", "The controller's name is not listed");
+        for (std::size_t slot = 0; slot < kNumberedGamepads; ++slot)
+            Check(!DesktopGamepads()[slot].connected, "An adapter controller took a gamepad number");
+
+        // A press says once that it plays for nobody, and reaches nobody.
+        Check(!TakeDesktopIdleGameCubePress(), "A press was told before one");
+        press(*right, true);
+        std::optional<int> told;
+        Until([&] { return (told = TakeDesktopIdleGameCubePress()).has_value(); }, "A press on it was not told");
+        Check(GameCubePortSlot(std::size_t(*told)) == second, "Another controller's press was told");
+        wait();
+        Check(!TakeDesktopIdleGameCubePress() && Report(0).button == 0 && !connected(1),
+              "A press was told twice, reached the game or joined");
+        press(*right, false);
+        wait();
+        press(*right, true);
+        wait();
+        Check(!TakeDesktopIdleGameCubePress(), "A second press was told too");
+        press(*right, false);
+        wait();
+
+        // Other gamepads join as before, as gamepad 1.
+        {
+            GenericPad pad;
+            Until([&] { return connected(1); }, "A gamepad beside the adapter did not join");
+            Check(listed(0, 1) && listed(first, -1), "The gamepad that joined is not gamepad 1");
+            plays(pad, 1);
+        }
+        Until([&] { return !connected(1); }, "The gamepad's player stayed taken");
+        wait();
+        Check(!connected(1), "An adapter controller took the player a gamepad left");
+
+        // Chosen for player 2, the other still plays for nobody.
+        settings.gamecube_channels[second - kNumberedGamepads] = 1;
+        SetNativeWpadReservedChannels(0b11);
+        SetDesktopPlayers(settings);
+        Until([&] { return connected(1); }, "The chosen controller did not connect");
+        Check(listed(second, 1) && listed(first, -1), "The chosen controller's player is not listed");
+        plays(*right, 1);
+        wait();
+        Check(!connected(2) && !TakeDesktopIdleGameCubePress(), "Choosing one brought the other in, or its press was told");
+
+        // Both chosen. The first leaves and comes back (the same port): it
+        // plays as the same player again.
+        settings.gamecube_channels[first - kNumberedGamepads] = 2;
+        SetNativeWpadReservedChannels(0b111);
+        SetDesktopPlayers(settings);
+        Until([&] { return connected(2); }, "The second chosen controller did not connect");
+        plays(*left, 2);
+        left.reset();
+        Until([&] { return !connected(2); }, "The controller that left kept its player");
+        Check(!DesktopGamepads()[first].connected && listed(second, 1), "The controller that left is still listed");
+        plays(*right, 1);
+        left = std::make_unique<GenericPad>(0x057e, 0x0337, "Nintendo GameCube Controller");
+        Check(slotOf(*left) == first, "The generated controller came back in another port");
+        Until([&] { return connected(2); }, "The controller that came back did not take its player");
+        plays(*left, 2);
+
+        // Taken out while A is held (the press that chose OFF): it sits out,
+        // and only a new press is told.
+        press(*right, true);
+        Until([&] { return Report(1).button == WPAD_BUTTON_A; }, "The controller does not press A");
+        settings.gamecube_channels.fill(-1);
+        settings.gamecube_channels[first - kNumberedGamepads] = 1;
+        SetNativeWpadReservedChannels(0b11);
+        SetDesktopPlayers(settings);
+        Until([&] { return listed(first, 1) && listed(second, -1) && connected(1); }, "The players did not change");
+        wait();
+        Check(!TakeDesktopIdleGameCubePress() && !connected(2), "The press that chose OFF was told, or it joined again");
+        press(*right, false);
+        for (int n = 0; n != 5; ++n) { Service(); Check(!TakeDesktopIdleGameCubePress(), "A release was told"); SDL_Delay(2); }
+        press(*right, true);
+        Until([&] { return (told = TakeDesktopIdleGameCubePress()).has_value(); }, "A later press was not told");
+        Check(GameCubePortSlot(std::size_t(*told)) == second, "Another controller's press was told");
+        press(*right, false);
+        wait();
+        plays(*left, 1);
+
+        // Plugged in again it is told again, but not while another window has
+        // the focus.
+        Event(SDL_EVENT_WINDOW_FOCUS_LOST);
+        {
+            const GenericPad third(0x057e, 0x0337, "Nintendo GameCube Controller");
+            Until([&] { return DesktopGamepads()[slotOf(third)].connected; }, "A third controller is not listed");
+            wait();
+            Check(!TakeDesktopIdleGameCubePress(), "A press was told before one");
+            press(third, true);
+            wait();
+            Check(!TakeDesktopIdleGameCubePress(), "A press was told while another window has the focus");
+            Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+            Until([&] { return TakeDesktopIdleGameCubePress().has_value(); }, "A press was not told with the focus back");
+        }
+        wait();
+    }
+    ShutdownDesktopWpad();
+    WPADShutdown();
+    // A lineup without free gamepads: only the chosen port's controller is
+    // opened, the other stays closed.
+    settings.keyboard = settings.nunchuk = false;
+    settings.keyboard_channel = -1;
+    settings.free_gamepads = false;
+    {
+        const GenericPad left(0x057e, 0x0337, "Nintendo GameCube Controller");
+        const GenericPad right(0x057e, 0x0337, "Nintendo GameCube Controller");
+        const auto port = [](const GenericPad& pad) { return std::size_t(SDL_GetJoystickPlayerIndexForID(pad.id)); };
+        settings.gamecube_channels.fill(-1);
+        settings.gamecube_channels[port(right)] = 0;
+        SetNativeWpadReservedChannels(0b1);
+        InitializeDesktopWpad(window, settings);
+        WPADInit();
+        Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+        Until([&] { return connected(0); }, "The lineup's adapter controller did not connect");
+        plays(right, 0);
+        wait();
+        Check(!SDL_GetGamepadFromID(left.id) && !connected(1), "A controller nobody chose was opened");
+    }
+    ShutdownDesktopWpad();
+    WPADShutdown();
+    SetNativeWpadReservedChannels(0);
+    // A channel that does not exist is refused.
+    settings.gamecube_channels.fill(4);
+    bool refused = false;
+    try { InitializeDesktopWpad(window, settings); } catch (const std::invalid_argument&) { refused = true; }
+    Check(refused, "A player outside the Wii's was accepted");
+}
 // The game's PLAYERS page changes the players while the game runs
 // (SetDesktopPlayers): keyboard & mouse and a gamepad swap players, keyboard
 // & mouse stop playing, and a gamepad without a player sits out (still open,
@@ -1391,6 +1715,48 @@ void LivePlayersCycle() {
         SetDesktopPlayers(settings);
         Until([&] { return connected(1); }, "The gamepad chosen again did not connect");
         padOn(1);
+    }
+    ShutdownDesktopWpad();
+    WPADShutdown();
+    SetNativeWpadReservedChannels(0);
+}
+// A click on the PLAYERS page gives player 1 to a gamepad the mouse does not
+// point for: its release is never seen, and keyboard & mouse that play again
+// later do not still press A.
+void ChoosingClickCycle() {
+    using namespace mscharged::platform;
+    ConfigureWpadSDL({0,3,false,false});
+    DesktopWpadSettings settings{};
+    settings.gamepads = settings.gamepad_players = settings.free_gamepads = true;
+    settings.keyboard = settings.mouse = true;
+    settings.pointer_projection = WholeWindow;
+    settings.keyboard_channel = 0;
+    SetNativeWpadReservedChannels(0b1);
+    InitializeDesktopWpad(window, settings);
+    WPADInit();
+    Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    WPADDeviceType type{};
+    const auto connected = [&] { return WPADProbe(0, &type) == WPAD_ERR_OK; };
+    Until(connected, "Keyboard & mouse did not connect");
+    {
+        GenericPad pad;
+        Until([&] { return DesktopGamepads()[0].connected; }, "The gamepad was not opened");
+        MouseButton(SDL_BUTTON_LEFT, true);
+        Until([&] { return Report(0).button == WPAD_BUTTON_A; }, "Left click did not press A");
+        settings.keyboard = settings.mouse = false;
+        settings.keyboard_channel = -1;
+        settings.gamepad_channels = {0, -1, -1, -1};
+        SetDesktopPlayers(settings);
+        MouseButton(SDL_BUTTON_LEFT, false);
+        Until([&] { return DesktopGamepads()[0].channel == 0 && connected() && Report(0).button == 0; },
+              "The gamepad did not become player 1");
+        settings.keyboard = settings.mouse = true;
+        settings.keyboard_channel = 0;
+        settings.gamepad_channels = {-1, -1, -1, -1};
+        SetDesktopPlayers(settings);
+        Until([&] { return DesktopKeyboardWpadChannel() == 0 && connected(); }, "Keyboard & mouse did not play again");
+        for (int n = 0; n != 10; ++n) { Service(); SDL_Delay(2); }
+        Check(Report(0).button == 0, "The click that chose the gamepad still pressed A for keyboard & mouse");
     }
     ShutdownDesktopWpad();
     WPADShutdown();
@@ -2030,6 +2396,24 @@ void SharedSticksCycle() {
     Check(WPADControlDpd(1, WPAD_DPD_STANDARD, nullptr) == WPAD_ERR_OK, "Pointer camera request was rejected");
     Until([&] { auto o = report().obj[0]; return WPADIsDpdEnabled(1) && o.x == centre.x && o.y == centre.y; },
           "Turning the pointer camera on did not centre the stick pointer");
+    // pointer_speed, changed while the game runs (the CONTROLS page): from the
+    // middle a fifth of the picture takes 0.64 s at 25 % and 0.05 s at 300 %.
+    const auto fifth = MakeDesktopDpdObservation(0.7f, 0.5f, 0, true)[0];
+    const auto push = [&](int speed) {
+        SetDesktopPointerSpeed(speed);
+        Check(WPADControlDpd(1, WPAD_DPD_DISABLE, nullptr) == WPAD_ERR_OK, "Pointer camera request was rejected");
+        Until([] { return !WPADIsDpdEnabled(1); }, "Pointer camera did not turn off");
+        Check(WPADControlDpd(1, WPAD_DPD_STANDARD, nullptr) == WPAD_ERR_OK, "Pointer camera request was rejected");
+        Until([&] { return WPADIsDpdEnabled(1) && report().obj[0].x == centre.x; }, "The pointer did not centre");
+        const auto start = std::chrono::steady_clock::now();
+        SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_LEFTX, 32767);
+        Until([&] { return (report().obj[0].x - centre.x) * toward >= (fifth.x - centre.x) * toward; },
+              "The stick did not move the pointer at its speed");
+        SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_LEFTX, 0);
+        return std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+    };
+    Check(push(25) > 0.6f, "The pointer was faster than its pointer speed");
+    Check(push(300) < 0.6f, "A higher pointer speed did not move the pointer faster");
     ShutdownDesktopWpad();
     WPADShutdown();
 }
@@ -2079,7 +2463,7 @@ void KeyCaptureCycle() {
     Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_G, SDL_KMOD_NONE, true), "Its repeat reached the game");
     Check(!Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_G, SDL_KMOD_NONE), "Its release reached the game");
     auto kept = TakeKeyCapture();
-    Check(kept && *kept == SDL_SCANCODE_G, "The key pressed while waiting was not kept");
+    Check(kept && kept->input == SDL_SCANCODE_G, "The key pressed while waiting was not kept");
     Check(!TakeKeyCapture(), "A kept key was taken twice");
     Check(Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_G, SDL_KMOD_NONE), "A key after the wait was taken out");
     Check(Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_G, SDL_KMOD_NONE), "Its release was taken out");
@@ -2088,26 +2472,55 @@ void KeyCaptureCycle() {
     Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_P, SDL_KMOD_NONE), "The screenshot key reached the game");
     Check(!Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_P, SDL_KMOD_NONE), "The screenshot key's release reached the game");
     kept = TakeKeyCapture();
-    Check(kept && *kept == SDL_SCANCODE_P && screenshots == 0, "A hotkey acted while a key waited");
+    Check(kept && kept->input == SDL_SCANCODE_P && screenshots == 0, "A hotkey acted while a key waited");
     // The middle mouse button is a key; a left click stops the wait.
     SetKeyCapture(true);
     Check(!MouseButtonAt(SDL_BUTTON_MIDDLE, true, 320, 224), "The middle button reached the game while waiting");
     Check(!MouseButtonAt(SDL_BUTTON_MIDDLE, false, 320, 224), "Its release reached the game");
     kept = TakeKeyCapture();
-    Check(kept && *kept == MouseKeyInput(SDL_BUTTON_MIDDLE), "The middle button was not kept");
+    Check(kept && kept->input == MouseKeyInput(SDL_BUTTON_MIDDLE), "The middle button was not kept");
     SetKeyCapture(true);
     Check(!MouseButtonAt(SDL_BUTTON_LEFT, true, 320, 224), "A left click reached the game while waiting");
     quiet();
     Check(Report().button == 0, "A left click that stopped the wait pressed A");
     Check(!MouseButtonAt(SDL_BUTTON_LEFT, false, 320, 224), "Its release reached the game");
     kept = TakeKeyCapture();
-    Check(kept && *kept == kKeyNone, "A left click did not stop the wait");
+    Check(kept && kept->input == kKeyNone, "A left click did not stop the wait");
     // A wait given up keeps nothing.
     SetKeyCapture(true);
     SetKeyCapture(false);
     Check(Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_G, SDL_KMOD_NONE), "A key was taken out after the wait was given up");
     Check(Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_G, SDL_KMOD_NONE), "Its release was taken out");
     Check(!TakeKeyCapture(), "A wait given up kept a key");
+    // The HOTKEYS page's wait: Ctrl and Shift stay out of the game and keep it
+    // waiting, the key pressed with them is kept with them; a mouse button
+    // stops it.
+    SetKeyCapture(true, true);
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_LCTRL, SDL_KMOD_LCTRL), "Ctrl reached the game while a hotkey waited");
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_LCTRL, SDL_KMOD_LCTRL, true), "Ctrl's repeat reached the game");
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_RSHIFT, SDL_KMOD_LCTRL | SDL_KMOD_RSHIFT),
+          "Shift reached the game while a hotkey waited");
+    Check(!TakeKeyCapture(), "A modifier ended a hotkey's wait");
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_P, SDL_KMOD_LCTRL | SDL_KMOD_RSHIFT),
+          "The hotkey's key reached the game");
+    Check(!Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_P, SDL_KMOD_LCTRL | SDL_KMOD_RSHIFT), "Its release reached the game");
+    Check(!Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_RSHIFT, SDL_KMOD_LCTRL), "Shift's release reached the game");
+    Check(!Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_LCTRL, SDL_KMOD_NONE), "Ctrl's release reached the game");
+    kept = TakeKeyCapture();
+    Check(kept && kept->input == SDL_SCANCODE_P && (kept->mod & SDL_KMOD_LCTRL) && (kept->mod & SDL_KMOD_RSHIFT)
+              && screenshots == 0,
+          "A hotkey's keys were not kept with their modifiers");
+    SetKeyCapture(true, true);
+    Check(!MouseButtonAt(SDL_BUTTON_MIDDLE, true, 320, 224), "The middle button reached the game");
+    Check(!MouseButtonAt(SDL_BUTTON_MIDDLE, false, 320, 224), "Its release reached the game");
+    kept = TakeKeyCapture();
+    Check(kept && kept->input == kKeyNone, "A mouse button did not stop a hotkey's wait");
+    // A key wait after a hotkey's keeps Shift as its key.
+    SetKeyCapture(true);
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_LSHIFT, SDL_KMOD_LSHIFT), "Shift reached the game while a key waited");
+    Check(!Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_LSHIFT, SDL_KMOD_NONE), "Shift's release reached the game");
+    kept = TakeKeyCapture();
+    Check(kept && kept->input == SDL_SCANCODE_LSHIFT, "Shift was not kept as a key");
     // The new keys count at once: A is now G alone, Return presses nothing.
     auto keys = DefaultKeyBindings();
     keys[mscharged::KeyActionA] = {SDL_SCANCODE_G, kKeyNone};
@@ -2328,6 +2741,7 @@ void AutopilotChordCycle() {
 int main() {
     try {
         owner = std::this_thread::get_id();
+        mscharged::platform::WatchGameCubePorts();
         Check(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD), "Actual SDL dummy setup failed");
         window = SDL_CreateWindow("Selected desktop raw profile",640,448,SDL_WINDOW_HIDDEN);
         Check(window, "Actual SDL fixture window creation failed");
@@ -2346,6 +2760,7 @@ int main() {
         ControllerFamilyCycle();
         MousePlayerCycle();
         LateGamepadCycle();
+        StandInRemoteCycle();
         LateGamepadMouseCycle();
         PlayerOneLeavesCycle();
         KeyboardMovesToPlayerOneCycle();
@@ -2355,7 +2770,11 @@ int main() {
         FullPlayersCycle(true);
         AdapterPortsCycle(false);
         AdapterPortsCycle(true);
+        GameCubePortChecks();
+        GameCubeAdapterCycle(true);
+        GameCubeAdapterCycle(false);
         LivePlayersCycle();
+        ChoosingClickCycle();
         MouseKeysCycle();
         PanelHoldCycle();
         WatchHoldCycle();
@@ -2372,7 +2791,7 @@ int main() {
 #endif
         SDL_DestroyWindow(window); window = nullptr;
         SDL_Quit();
-        std::printf("Raw keyboard-first WPAD profile: %u checks; selected keyboard, keyboard Nunchuk, fixed players, custom keys, gamepad players, custom gamepad layouts, stick dead zones and trigger press points, controller-family defaults, mouse beside a controller, a late gamepad taking player 1, mouse buttons as keys (left and right click too), the host panel's hold, a replay's hold, the host's button over the game, stick directions as buttons, the gyro pointer, shared sticks, the fullscreen shortcut and retained generic profile pass. No original FE lifecycle/game acceptance.\n", checks);
+        std::printf("Raw keyboard-first WPAD profile: %u checks; selected keyboard, keyboard Nunchuk, fixed players, custom keys, gamepad players, custom gamepad layouts, stick dead zones and trigger press points, controller-family defaults, GameCube adapter controllers that play once chosen, mouse beside a controller, a late gamepad taking player 1, mouse buttons as keys (left and right click too), the host panel's hold, a replay's hold, the host's button over the game, stick directions as buttons, the gyro pointer, shared sticks, the fullscreen shortcut and retained generic profile pass. No original FE lifecycle/game acceptance.\n", checks);
         return 0;
     } catch (const std::exception& e) {
         mscharged::platform::ShutdownHotkeys();

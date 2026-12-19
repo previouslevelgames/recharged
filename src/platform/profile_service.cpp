@@ -18,7 +18,9 @@
 #include <fstream>
 #include <mutex>
 #include <sstream>
+#include <string_view>
 #include <system_error>
+#include <utility>
 
 #ifndef _WIN32
 #include <fcntl.h>
@@ -223,10 +225,15 @@ std::vector<ProfilePlayer> ParsePlayers(const JsonValue& value)
     return players;
 }
 
+// Defence priority: a rule until 1.2.8 that no match plays by any more (issue
+// #256). Rule sets and matches that still name it are played without it.
+constexpr std::string_view kRetiredRule = "fair_ball_contests";
+
 MatchRules ParseRules(const JsonValue& value)
 {
     MatchRules rules;
-    for (const auto& tweak : value["tweaks"].Items()) rules.tweaks.push_back(tweak.Text());
+    for (const auto& tweak : value["tweaks"].Items())
+        if (std::string name = tweak.Text(); name != kRetiredRule) rules.tweaks.push_back(std::move(name));
     rules.skill = value["skill"].Text();
     rules.limit = value["limit"].Text();
     rules.time = int(value["time"].Integer().value_or(0));

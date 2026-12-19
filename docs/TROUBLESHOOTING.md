@@ -47,6 +47,26 @@ only once per PC. The log records it as
 `Graphics: new pipeline compiled while drawing`; attaching that log to an
 issue gets it added to the package, so nobody else sees the stutter.
 
+## Online matches stutter or freeze for a moment
+
+`logs/recharged.log` says why. After a match it has one line with its totals,
+and one line for each wait of a tenth of a second or more:
+
+```
+Network: the match waited 214 ms for the other player (round trip 62 ms)
+Network: a match of 412 s: waited 18 times for the other player, 1.2 s in all ...; frames of this PC over 40 ms in play: 3, the longest 52 ms
+```
+
+- **Many waits** mean the connection loses or holds back data, yours or the
+  other player's. Use a cable instead of Wi-Fi, and stop downloads and
+  streams during a match.
+- **Many frames over 40 ms** mean this PC is too slow at times: see
+  [A short stutter during play](#a-short-stutter-during-play), and close other
+  programs.
+
+Both players should run the newest version: it copes better with a bad
+connection when both sides have it.
+
 ## Windows: SmartScreen blocks the program
 
 The builds are not signed. Choose *More info → Run anyway*. Antivirus programs
@@ -113,9 +133,13 @@ already connected stays silent until it is opened again.
 ## GameCube controllers in an adapter do nothing
 
 An adapter in PC mode works like any gamepad. In Wii U mode (Nintendo's
-adapter, or a third-party one switched to Wii U) it needs access on Linux and
-the WinUSB driver on Windows; the launcher's **Controls** page says which is
-missing, and [GameCube controller adapters](SETTINGS.md#gamecube-controller-adapters)
+adapter, or a third-party one switched to Wii U) its controllers play only once
+you choose them: in the game's **Settings → Controls** pick a player, then
+**GameCube controller (port 1)** to **(port 4)**.
+
+If they are not in that list, the adapter needs access on Linux or the WinUSB
+driver on Windows; the same page says which is missing, and
+[GameCube controller adapters](SETTINGS.md#gamecube-controller-adapters)
 explains both. On macOS, switch the adapter to PC mode. Close Dolphin while
 playing: only one program can use the adapter.
 
@@ -134,8 +158,7 @@ launcher's **Controls** page shows the Remotes it finds.
 
 The game plays through your system's default audio device. Check
 **Mute**, **Master volume** and the **Sound levels** in the game's
-**Settings → Sound** (F1 or HOME → OPTIONS), and the game's own music, effects
-and voice levels there.
+**Settings → Sound** (F1 or HOME → OPTIONS).
 
 ## Resetting the settings
 
