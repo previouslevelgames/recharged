@@ -248,6 +248,12 @@ OnlinePanelFeed::Snapshot OnlinePanelFeed::Latest()
     return snapshot_;
 }
 
+std::pair<std::optional<RankedRush>, std::chrono::steady_clock::time_point> OnlinePanelFeed::LatestRush()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return {snapshot_.rush, snapshot_.rush_fetched};
+}
+
 std::uint64_t OnlinePanelFeed::Version()
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -598,33 +604,12 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
         }
     }
     // The Ranked Rush to show, every 30 seconds while a page shows it (its
-    // standings change with the RANKED games, its stage with the clock). A
-    // failure keeps the last one.
-    if (rush && !fresh.rush_missing
-        && (fresh.rush_fetched == std::chrono::steady_clock::time_point{}
-            || now - fresh.rush_fetched >= std::chrono::seconds(30)))
-    {
-        try
-        {
-            fresh.rush = api.CurrentRush();
-            fresh.rush_fetched = std::chrono::steady_clock::now();
-        }
-        catch (const ProfileError& e)
-        {
-            if (e.Cancelled()) throw;
-            // A server before 1.3.37 has none.
-            if (e.Status() == 404) fresh.rush_missing = true;
-        }
-        catch (const std::exception&)
-        {
-            // An answer the feed cannot read: asked again with the next.
-        }
-    }
-    // The Rushes beside RANKED's own on the LEADERBOARD, with its boards
-    // (once a minute), and the standings of the one it shows (at once for
-    // another, every 30 seconds). A failure keeps the last ones.
-    // (`list`: a 404 is a server without Rushes; for one Rush's standings,
-    // a Rush gone.)
+    // standings change with the RANKED games, its stage with the clock); the
+    // Rushes beside RANKED's own on the LEADERBOARD, with its boards (once a
+    // minute), and the standings of the one it shows (at once for another,
+    // every 30 seconds). A failure keeps the last ones. (`list`: a 404 is a
+    // server without Rushes, before 1.3.37; for one Rush's standings, a Rush
+    // gone.)
     const auto ask_rush = [&](bool list, const auto& call) {
         try
         {
@@ -644,16 +629,22 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
             // An answer the feed cannot read: asked again with the next.
         }
     };
-    if (leaderboard && !fresh.rush_missing
-        && (fresh.board_rushes_fetched == std::chrono::steady_clock::time_point{}
-            || now - fresh.board_rushes_fetched >= std::chrono::minutes(1)))
+    const auto due = [&](std::chrono::steady_clock::time_point fetched, std::chrono::steady_clock::duration every) {
+        return fetched == std::chrono::steady_clock::time_point{} || now - fetched >= every;
+    };
+    if (rush && !fresh.rush_missing && due(fresh.rush_fetched, std::chrono::seconds(30)))
+        ask_rush(true, [&] {
+            fresh.rush = api.CurrentRush();
+            fresh.rush_fetched = std::chrono::steady_clock::now();
+        });
+    if (leaderboard && !fresh.rush_missing && due(fresh.board_rushes_fetched, std::chrono::minutes(1)))
         ask_rush(true, [&] {
             fresh.board_rushes = api.BoardRushes();
             fresh.board_rushes_fetched = std::chrono::steady_clock::now();
         });
     if (standings && !fresh.rush_missing
         && (!fresh.rush_standings || fresh.rush_standings->id != standings
-            || now - fresh.rush_standings_fetched >= std::chrono::seconds(30)))
+            || due(fresh.rush_standings_fetched, std::chrono::seconds(30))))
         ask_rush(false, [&] {
             fresh.rush_standings = api.RushStandings(standings);
             fresh.rush_standings_fetched = std::chrono::steady_clock::now();

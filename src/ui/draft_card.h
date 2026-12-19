@@ -44,6 +44,9 @@ Picture DrawDraftCard(const DraftCard& card, const std::vector<unsigned char>& f
 
 // A card's height in its own units, those PaintDraftCard lays it out in.
 inline constexpr float kDraftCardHeight = 190.0f;
+// Its orange bar along the top, and the column of its name and title (at
+// that height).
+inline constexpr float kDraftCardBar = 5.0f, kDraftCardTextX = 231.0f;
 
 // A card as PaintDraftCard draws it: its pictures are textures of the draw
 // list it goes on.
@@ -80,6 +83,10 @@ struct DraftCardFonts
 // (kDraftCardHeight tall), `width` of them wide: as DrawDraftCard draws it, on
 // any draw list (Recharged's DOMINATION DRAFT page draws it in the menus).
 void PaintDraftCard(const Painter& p, float width, const DraftCardPaint& card, const DraftCardFonts& fonts);
+
+// The part of a picture that is not clear (alpha 16 or more), as (x, y,
+// width, height); all 0 for a clear one. A captain's head is cut so.
+ImVec4 Ink(const Picture& picture);
 
 // The circle of the player's picture in a card of that height, in pixels from
 // its top left corner.

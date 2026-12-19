@@ -23,9 +23,9 @@ namespace
 // A card's layout, in pixels from its top left corner at this height (the
 // design's: the draft screen of a 1440-row picture).
 constexpr float kHeight = kDraftCardHeight;
-constexpr float kBar = 5.0f;                                              // the orange bar along its top
+constexpr float kBar = kDraftCardBar;
 constexpr float kAvatarX = 106.0f, kAvatarY = 98.0f, kAvatarRadius = 75.0f;
-constexpr float kTextX = 231.0f;                                          // the name's and the title's column
+constexpr float kTextX = kDraftCardTextX;
 constexpr float kNameEm = 63.0f, kNameBase = 64.0f;                     // ems and baselines
 constexpr float kLineEm = 36.0f, kTitleBase = 108.0f, kStatusBase = 158.0f;
 constexpr float kFlagHeight = 48.0f, kFlagY = 43.0f, kFlagGap = 32.0f;
@@ -184,7 +184,8 @@ ImTextureID Cell(Canvas& canvas, const Picture& atlas, float u0, float v0, float
                                int(std::round(height))));
 }
 
-// The part of a picture that is not clear, as (x, y, width, height).
+} // namespace
+
 ImVec4 Ink(const Picture& picture)
 {
     int x0 = picture.width, y0 = picture.height, x1 = 0, y1 = 0;
@@ -199,7 +200,6 @@ ImVec4 Ink(const Picture& picture)
             }
     return x1 > x0 ? ImVec4{float(x0), float(y0), float(x1 - x0), float(y1 - y0)} : ImVec4{0, 0, 0, 0};
 }
-} // namespace
 
 CardCircle DraftCardCircle(float height)
 {

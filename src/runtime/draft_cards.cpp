@@ -298,22 +298,14 @@ const DraftCards::HeadTexture* DraftCards::MenuHead(int captain)
         if (const ui::Picture* picture = CaptainHead(captain))
         {
             // The part that is not clear: the head, as large as the box.
-            int x0 = picture->width, y0 = picture->height, x1 = 0, y1 = 0;
-            for (int y = 0; y < picture->height; ++y)
-                for (int x = 0; x < picture->width; ++x)
-                    if (picture->rgba[(std::size_t(y) * std::size_t(picture->width) + std::size_t(x)) * 4 + 3] >= 16)
-                    {
-                        x0 = std::min(x0, x), y0 = std::min(y0, y);
-                        x1 = std::max(x1, x + 1), y1 = std::max(y1, y + 1);
-                    }
-            if (x1 > x0 && y1 > y0)
+            if (const ImVec4 ink = ui::Ink(*picture); ink.z > 0.0f && ink.w > 0.0f)
             {
                 const float w = float(picture->width), h = float(picture->height);
                 head.texture = aurora_imgui_add_texture(std::uint32_t(picture->width), std::uint32_t(picture->height),
                                                         picture->rgba.data());
-                head.uv0 = {float(x0) / w, float(y0) / h};
-                head.uv1 = {float(x1) / w, float(y1) / h};
-                head.aspect = float(x1 - x0) / float(y1 - y0);
+                head.uv0 = {ink.x / w, ink.y / h};
+                head.uv1 = {(ink.x + ink.z) / w, (ink.y + ink.w) / h};
+                head.aspect = ink.z / ink.w;
             }
         }
         made = head;

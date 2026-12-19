@@ -137,6 +137,9 @@ public:
         bool title_picking = false;
     };
     Snapshot Latest();
+    // Latest()'s Ranked Rush to show and when it came (Snapshot::rush,
+    // rush_fetched), without copying the rest: asked each frame.
+    std::pair<std::optional<RankedRush>, std::chrono::steady_clock::time_point> LatestRush();
     // The last answers' version alone (Snapshot::version).
     std::uint64_t Version();
 

@@ -381,6 +381,7 @@ private:
     // often it was asked and when next (until it knows them, a few times).
     bool ranked_on_ = false;
     unsigned ranked_opponent_ = 0;
+    unsigned ranked_own_ = 0; // the player's WFC profile in RANKED: the login's, 0 before it
     std::optional<RankedStandings> ranked_;
     int ranked_asks_ = 0;
     std::chrono::steady_clock::time_point next_ranked_{};

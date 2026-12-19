@@ -1210,15 +1210,15 @@ std::vector<std::pair<std::string, std::string>> RushLeft(std::int64_t seconds)
     return left;
 }
 
-// The player's place in a running Rush ("#3 OF 12 · 5 W 2 L"), or that
-// they have none yet.
-std::string RushPlace(const overlay::RankedModel::Rush& rush)
+// The player's place `me` among a running Rush's `players` ("#3 OF 12 ·
+// 5 W 2 L"), or that they have none yet.
+std::string RushPlace(const std::optional<platform::RushRow>& me, int players)
 {
-    if (!rush.me) return T("menus.online.rush_no_place");
-    return T("menus.online.rush_place", {{"place", std::to_string(rush.me->place)},
-                                         {"players", std::to_string(rush.players)},
-                                         {"wins", std::to_string(rush.me->wins)},
-                                         {"losses", std::to_string(rush.me->losses)}});
+    if (!me) return T("menus.online.rush_no_place");
+    return T("menus.online.rush_place", {{"place", std::to_string(me->place)},
+                                         {"players", std::to_string(players)},
+                                         {"wins", std::to_string(me->wins)},
+                                         {"losses", std::to_string(me->losses)}});
 }
 
 ImTextureID RushLogo(const PageModel& model, const std::string& name)
@@ -1234,7 +1234,7 @@ void DrawRushLine(const PageModel& model, List& list)
     if (!rush) return;
     list.RushLine(Upper(rush->name.c_str()), RushLogo(model, rush->name),
                   rush->running ? T("menus.online.rush_ends") : T("menus.online.rush_starts"), RushLeft(rush->left),
-                  rush->running ? RushPlace(*rush) : std::string());
+                  rush->running ? RushPlace(rush->me, rush->players) : std::string());
 }
 
 void DrawOnline(const PageModel& model, PageState& state, List& list, PageActions& actions)
@@ -1912,10 +1912,10 @@ std::string Record(const platform::LeaderboardEntry& entry)
         + (entry.losses ? std::to_string(*entry.losses) : std::string("-"));
 }
 
-std::string LadderRecord(const platform::LadderRow& row)
-{
-    return std::to_string(row.wins) + " \xE2\x80\x93 " + std::to_string(row.losses);
-}
+// Wins and losses as the boards show them ("5 – 2").
+std::string WinLoss(int wins, int losses) { return std::to_string(wins) + " \xE2\x80\x93 " + std::to_string(losses); }
+
+std::string LadderRecord(const platform::LadderRow& row) { return WinLoss(row.wins, row.losses); }
 
 // mariostrikers.gg's ladder of the season, whole, its first ten in view: the
 // player's own row also in the footer, and a word when they are not on it.
@@ -1968,12 +1968,7 @@ void DrawRushBoard(const PageModel& model, const overlay::RankedModel::BoardRush
     const auto& standings = model.overlay.ranked.rush_standings;
     const bool known = standings && standings->id == rush.id;
     const bool running = rush.stage == "running";
-    std::string place;
-    if (known && standings->me)
-        place = T("menus.online.rush_place", {{"place", std::to_string(standings->me->place)},
-                                              {"players", std::to_string(standings->players)},
-                                              {"wins", std::to_string(standings->me->wins)},
-                                              {"losses", std::to_string(standings->me->losses)}});
+    const std::string place = known && standings->me ? RushPlace(standings->me, standings->players) : std::string();
     list.RushLine(Upper(rush.name.c_str()), RushLogo(model, rush.name),
                   running ? T("menus.online.rush_ends")
                   : rush.stage == "settling" ? T("menus.leaderboard.rush_over")
@@ -1990,7 +1985,7 @@ void DrawRushBoard(const PageModel& model, const overlay::RankedModel::BoardRush
         BoardEntry entry;
         entry.place = row.place;
         entry.name = row.name;
-        entry.record = std::to_string(row.wins) + " \xE2\x80\x93 " + std::to_string(row.losses);
+        entry.record = WinLoss(row.wins, row.losses);
         entry.points = std::to_string(row.wins);
         entry.you = standings->me && standings->me->place == row.place;
         list.BoardRow(entry);
@@ -2195,7 +2190,7 @@ void DrawDraft(const PageModel& model, List& list)
     // the player's place in it.
     if (const auto& rush = draft.rush)
         list.RushLine(Upper(rush->name.c_str()), RushLogo(model, rush->name), T("menus.draft.rush_counts"),
-                      RushLeft(rush->left), RushPlace(*rush));
+                      RushLeft(rush->left), RushPlace(rush->me, rush->players));
 }
 } // namespace
 
