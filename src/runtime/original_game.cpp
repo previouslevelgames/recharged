@@ -2466,11 +2466,16 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
 #endif
             // A RANKED search the game left for the new official rules
-            // (tweak patch 0141): the player searches again by them.
-            if(rankedRulesLeft && *rankedRulesLeft!=wfc.ranked_rules_left)
+            // (tweak patch 0141): the player searches again by them. As the
+            // game's own messages, it stays while the game goes back to its
+            // menus (the default time is over before they show).
+            if(rankedRulesLeft && *rankedRulesLeft!=wfc.ranked_rules_left) {
+                mscharged::platform::SessionLogLine("Competitive: the player is told the RANKED rules changed");
                 hostOverlay->ShowMessage(rankedOfficial
                     ? texts::T("menus.messages.ranked_rules_changed",{{"rules",rankedOfficial->name}})
-                    : std::string(texts::T("menus.messages.ranked_rules_changed_retail")),now);
+                    : std::string(texts::T("menus.messages.ranked_rules_changed_retail")),now,
+                    std::chrono::seconds(8));
+            }
             rankedRulesLeft=wfc.ranked_rules_left;
             std::optional<ChargedCompetitiveRules> rules;
             if(competitive->Observe(wfc,known ? &game : nullptr,rules))
