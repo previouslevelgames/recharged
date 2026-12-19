@@ -153,14 +153,21 @@ void FriendPages()
     section(Id::Recent, {stranger});
     section(Id::Blocked, {blocked});
 
-    // PRIVATE MATCH: Luigi and Peach online, Boo among the last opponents,
-    // each to the setup; then FRIEND LIST.
+    // PRIVATE MATCH: Luigi and Peach online, each to the setup; Boo among the
+    // last opponents, no friend, to their page; then FRIEND LIST.
     auto presses = Presses(PageId::PrivateMatch, {}, model);
     CHECK(presses.size() == 4);
-    const char* const keys[] = {"p1", "p2", "p4"};
-    for (std::size_t n = 0; n < 3 && n < presses.size(); ++n)
-        CHECK(presses[n].open == PageId::Setup && presses[n].open_key == keys[n]);
-    if (presses.size() == 4) CHECK(presses[3].open == PageId::Friends);
+    if (presses.size() == 4)
+    {
+        CHECK(presses[0].open == PageId::Setup && presses[0].open_key == "p1");
+        CHECK(presses[1].open == PageId::Setup && presses[1].open_key == "p2");
+        CHECK(presses[2].open == PageId::Player && presses[2].open_key == "p4");
+        CHECK(presses[3].open == PageId::Friends);
+    }
+    // Boo's page: SEND FRIEND REQUEST first, no CHALLENGE.
+    presses = Presses(PageId::Player, "p4", model);
+    CHECK(!presses.empty() && presses[0].online.add_friend == 4);
+    for (const auto& press : presses) CHECK(press.open != PageId::Setup);
     // A challenge to answer comes first.
     online.set.stage = overlay::OnlinePanelSet::Stage::Challenged;
     online.set.can_accept = online.set.can_decline = true;

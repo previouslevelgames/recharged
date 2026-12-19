@@ -1510,8 +1510,9 @@ void DrawFriends(const PageModel& model, PageState& state, List& list, PageActio
 // first (a challenge to answer, the player's own waiting for its answer), then
 // the friends online and the last opponents of a set, each to the match's
 // setup: its rules, and SEND CHALLENGE (greyed, why on it, when they can't be
-// challenged now). The friends and the party are FRIEND LIST's, linked at the
-// end.
+// challenged now). Only friends challenge each other: an opponent who isn't
+// one opens their page, with SEND FRIEND REQUEST. The friends and the party
+// are FRIEND LIST's, linked at the end.
 void DrawPrivateMatch(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     using Id = overlay::OnlinePanelSection::Id;
@@ -1533,14 +1534,20 @@ void DrawPrivateMatch(const PageModel& model, PageState& state, List& list, Page
             // A Mii whose player has no Recharged profile plays no sets.
             if (row.player_id == 0) continue;
             any = true;
-            // Only friends challenge each other: why not, rather than what
-            // they are doing.
-            const bool stranger = row.stranger && row.presence != overlay::Presence::Offline;
-            if (list.PlayerRow(PersonOf(model, row), row.name.c_str(),
-                               stranger ? T("menus.blocked.not_friend") : row.state.c_str(),
-                               stranger ? Tone::Away : ToneOf(row.tone),
-                               row.version.empty() ? nullptr : row.version.c_str(), nullptr))
+            // Why a stranger can't be challenged, rather than how they are.
+            const bool stranger = row.stranger;
+            if (!list.PlayerRow(PersonOf(model, row), row.name.c_str(),
+                                stranger ? T("menus.blocked.not_friend") : row.state.c_str(),
+                                stranger ? Tone::Away : ToneOf(row.tone),
+                                row.version.empty() ? nullptr : row.version.c_str(), nullptr))
+                continue;
+            if (!stranger)
+            {
                 OpenSetup(model, state, actions, row.key);
+                continue;
+            }
+            actions.open = PageId::Player;
+            actions.open_key = row.key;
         }
         return any;
     };

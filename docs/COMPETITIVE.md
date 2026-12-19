@@ -125,7 +125,7 @@ gave you keeps your title until its date. Needs a server from 1.3.28.
 - **PRIVATE MATCH** (in **QUICK PLAY**) is for challenges: a challenge to
   answer, then your friends online and your recent opponents. Pick one,
   choose the rules and **SEND CHALLENGE**; an opponent who isn't your friend
-  yet shows *Friends only*.
+  yet shows *Friends only*, and opens their screen to **SEND FRIEND REQUEST**.
 - **BLOCK PLAYER** on a player's screen (press it twice) stops their friend
   requests, party invites and challenges to you, and ends a friendship or a
   party between you. Nobody tells them. **BLOCKED PLAYERS** at the end of
