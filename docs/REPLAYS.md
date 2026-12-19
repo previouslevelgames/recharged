@@ -121,9 +121,12 @@ results show. A match watched live plays the stream as smoothly as it can: it
 has no keys of its own but **O** and **M**, so it cannot be paused or sped up.
 **M** is handy when the stream has music or commentary of its own.
 
-After the set's last game the results stay, with the winner of the set, until
-you close the window. If the connection to the server breaks, the results of
-the last game stay too and say so.
+After the last game the results stay, with the winner, and offer **WATCH
+AGAIN** and **EXIT**. **WATCH AGAIN** plays the match from its start like a
+replay, or all the games of the set you watched; **EXIT** closes the window.
+Click one, or use the arrow keys and Enter (Escape exits), or a controller's
+D-pad and A (B exits). If the connection to the server breaks for good, the
+results of the last game stay too, say so, and offer the same.
 
 `results_stats` and `results_motion` (below) leave out the stats pages (only
 the score then) and the pages' movement (they show still).

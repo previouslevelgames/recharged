@@ -370,10 +370,53 @@ bool LiveWatch::TakeNextGame(int& game, std::vector<std::uint8_t>& start, bool* 
     return true;
 }
 
+bool LiveWatch::CanAgain()
+{
+    std::lock_guard lock(mutex_);
+    return std::any_of(had_.begin(), had_.end(), Playable);
+}
+
+int LiveWatch::Again()
+{
+    std::lock_guard lock(mutex_);
+    const auto first = std::find_if(had_.begin(), had_.end(), Playable);
+    if (first == had_.end()) return 0;
+    // The reader leaves at its next look, and takes nothing more (Frame).
+    stop_ = true;
+    reconnecting_ = false;
+    if (!failed_) over_ = true;
+    receiving_.complete = true;
+    if (!complete_)
+    {
+        complete_ = true;
+        if (feed_) feed_(nullptr, 0, 1);
+    }
+    later_.clear();
+    for (const Later& game : had_)
+    {
+        if (!Playable(game)) continue;
+        later_.push_back(game);
+        later_.back().recorded = later_.back().complete = true;
+    }
+    next_game_ = true;
+    if (log_) log_("Watching: " + std::to_string(later_.size()) + (later_.size() == 1 ? " game" : " games")
+                   + " again, from game " + std::to_string(first->number));
+    return first->number;
+}
+
+// Whether a game that came has its start (its stream's setup).
+bool LiveWatch::Playable(const Later& game)
+{
+    mscharged::replay::Setup setup;
+    std::string unread;
+    return !game.bytes.empty() && mscharged::replay::ReadSetup(game.bytes.data(), game.bytes.size(), setup, unread);
+}
+
 void LiveWatch::Frame(std::uint8_t kind, const std::uint8_t* data, std::size_t size)
 {
     if (kind == kFrameKeepalive) return; // the server is still there
     std::lock_guard lock(mutex_);
+    if (stop_) return; // it plays again what it has (Again)
     const auto word = [&](std::size_t at) {
         return int(data[at] | data[at + 1] << 8 | data[at + 2] << 16 | std::uint32_t(data[at + 3]) << 24);
     };
@@ -424,6 +467,7 @@ void LiveWatch::Frame(std::uint8_t kind, const std::uint8_t* data, std::size_t s
             done_.insert(receiving_.key);
             receiving_.complete = true;
             ignoring_ = true;
+            if (!had_.empty()) had_.pop_back();
             if (!later_.empty())
             {
                 later_.pop_back();
@@ -497,6 +541,7 @@ void LiveWatch::StartGame(const GameKey& key, int number, bool turned, bool reco
         if (log_) log_("Watching: game " + std::to_string(number) + " began");
     }
     receiving_ = Receiving{true, key, 0, false, recorded, {}};
+    had_.push_back(Later{key, number, turned, recorded, {}, {}, false});
 }
 
 void LiveWatch::TakeData(const std::uint8_t* data, std::size_t size)
@@ -511,6 +556,8 @@ void LiveWatch::TakeData(const std::uint8_t* data, std::size_t size)
         if (!size) return;
     }
     receiving_.bytes += size;
+    if (!had_.empty() && had_.back().bytes.size() + size <= kMostFrame)
+        had_.back().bytes.insert(had_.back().bytes.end(), data, data + size);
     if (!later_.empty())
     {
         // A later game's: kept for when it is followed.
@@ -543,6 +590,7 @@ void LiveWatch::TakeSkip(unsigned part, unsigned after)
     if (!following_ || receiving_.complete || receiving_.parts.size() >= 512
         || !receiving_.parts.insert(part).second)
         return;
+    if (!had_.empty()) had_.back().skips.emplace_back(part, after);
     if (!later_.empty())
         later_.back().skips.emplace_back(part, after);
     else if (skip_)
@@ -582,6 +630,7 @@ void LiveWatch::Run()
     using Clock = std::chrono::steady_clock;
     auto fail = [&](const std::string& why) {
         std::lock_guard lock(mutex_);
+        if (stop_) return; // Again
         error_ = why;
         failed_ = true;
         reconnecting_ = false;
@@ -615,6 +664,8 @@ void LiveWatch::Run()
         if (connections_ == 0) return fail(why);
         if (!reconnecting_)
         {
+            std::lock_guard lock(mutex_);
+            if (stop_) return; // Again
             lost = Clock::now();
             wait = 1;
             reconnecting_ = true;

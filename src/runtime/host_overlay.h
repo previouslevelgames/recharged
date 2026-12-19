@@ -169,6 +169,8 @@ public:
         std::string title;     // gold, at the top
         std::string headline;  // under the players: the set's winner, or empty
         std::string status;    // at the bottom: what comes next
+        std::vector<std::string> actions; // buttons under it, side by side (their labels)
+        int selected = 0;      // the button that is lit
         std::string score_title; // the score page's
         struct Row {
             std::string label;
@@ -190,6 +192,9 @@ public:
         bool operator==(const Results&) const = default;
     };
     void SetResults(std::optional<Results> results);
+    // Where the results' buttons were drawn last, in surface pixels (left,
+    // top, right, bottom); empty while none show.
+    const std::vector<std::array<float, 4>>& ResultsActionAreas() const { return resultsActions_; }
     // The flags' atlas (overlay/flags.h) for the scorebug; without it a
     // country shows as its letters.
     void SetFlagAtlas(void* texture) { flagAtlas_ = texture; }
@@ -229,6 +234,7 @@ private:
     std::optional<Scorebug> scorebug_, shownScorebug_;
     std::optional<Results> results_, shownResults_;
     int shownResultsPage_ = -1;
+    std::vector<std::array<float, 4>> resultsActions_;
     void* flagAtlas_ = nullptr, *shownFlagAtlas_ = nullptr;
     HostMenus* menus_ = nullptr;
     bool shownMenus_ = false;

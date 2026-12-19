@@ -90,6 +90,21 @@ void Plate(ImDrawList* draw, ImVec2 min, ImVec2 max, float size, int opacity)
                         ImDrawFlags_RoundCornersLeft);
 }
 
+// A button of the host's: a gold outline, filled while it is lit (under the
+// mouse, or selected), its label `size` tall in its middle.
+void Button(ImDrawList* draw, ImFont* font, float size, ImVec2 min, ImVec2 max, const std::string& label, bool lit,
+            int opacity = kOpacitySteps)
+{
+    const float height = max.y - min.y, round = std::round(height * 0.3f);
+    const float stroke = std::max(1.0f, std::round(size * 0.1f));
+    draw->AddRectFilled(min, max, WithAlpha(lit ? kGold : IM_COL32(255, 255, 255, 18), opacity), round);
+    draw->AddRect(min, max, WithAlpha(kGold, opacity), round, 0, stroke);
+    const float width = font->CalcTextSizeA(size, FLT_MAX, 0, label.c_str()).x;
+    draw->AddText(font, size,
+                  {std::round((min.x + max.x - width) * 0.5f), std::round(min.y + (height - size) * 0.5f)},
+                  WithAlpha(lit ? IM_COL32(18, 20, 26, 255) : kNumber, opacity), label.c_str());
+}
+
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
 // The badge's orange, the game's menus' (lighter at its top, under the pointer
 // lighter still).
@@ -768,8 +783,15 @@ void HostOverlay::DrawResults(const Results& results, std::uint32_t surface_widt
     // The set's winner under them.
     centred(resultsRow_, rowSize, centre, plateBottom + rowSize * 0.9f, kGold, results.headline, head);
 
+    // The buttons at the bottom; what stands above them moves up for them.
+    const bool action = !results.actions.empty();
+    const float buttonSize = std::round(size * 0.95f), buttonHeight = std::round(buttonSize * 2.1f);
+    const float buttonBottom = std::round(height * 0.965f), buttonTop = buttonBottom - buttonHeight;
+    const float statusTop = action ? std::round(buttonTop - size * 1.9f) : std::round(height * 0.92f);
+    const float dotsMiddle = action ? std::round(statusTop - size * 1.4f) : std::round(height * 0.885f);
+
     // The page: its title, then its parts, above the page dots.
-    const float pageTop = std::round(height * 0.38f), pageBottom = std::round(height * 0.885f - size * 1.2f);
+    const float pageTop = std::round(height * 0.38f), pageBottom = std::round(dotsMiddle - size * 1.2f);
     const std::string& pageTitle = page == 0 ? results.score_title : page == 1 ? results.stats_title : results.set_title;
     centred(messageFont_, titleSize, centre, pageTop, kLabel, pageTitle, part(0));
     if (page == 0 && !results.score) {
@@ -855,13 +877,27 @@ void HostOverlay::DrawResults(const Results& results, std::uint32_t surface_widt
     // Which page shows (dots), and what comes next.
     if (pages > 1) {
         const float radius = std::max(2.0f, std::round(size * 0.22f)), step = radius * 4.0f;
-        const float y = std::round(height * 0.885f);
         for (int n = 0; n < pages; ++n) {
             const float x = centre + (float(n) - float(pages - 1) * 0.5f) * step;
-            draw->AddCircleFilled({x, y}, radius, Faded(n == pageIndex ? kGold : IM_COL32(255, 255, 255, 70), screen), 16);
+            draw->AddCircleFilled({x, dotsMiddle}, radius, Faded(n == pageIndex ? kGold : IM_COL32(255, 255, 255, 70), screen), 16);
         }
     }
-    centred(messageFont_, size, centre, std::round(height * 0.92f), kLabel, results.status, screen);
+    centred(messageFont_, size, centre, statusTop, kLabel, results.status, screen);
+    if (action) {
+        // All as wide as the widest, in a row around the middle.
+        float widest = 0.0f;
+        for (const std::string& label : results.actions) widest = std::max(widest, measure(messageFont_, buttonSize, label));
+        const float buttonWidth = std::round(widest + buttonSize * 3.2f), between = std::round(buttonSize * 1.2f);
+        const float count = float(results.actions.size());
+        float left = std::round(centre - (count * buttonWidth + (count - 1.0f) * between) * 0.5f);
+        resultsActions_.clear();
+        for (std::size_t n = 0; n < results.actions.size(); ++n) {
+            Button(draw, messageFont_, buttonSize, {left, buttonTop}, {left + buttonWidth, buttonBottom},
+                   results.actions[n], int(n) == results.selected, int(std::lround(screen * float(kOpacitySteps))));
+            resultsActions_.push_back({left, buttonTop, left + buttonWidth, buttonBottom});
+            left += buttonWidth + between;
+        }
+    }
 }
 
 void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_height, Clock::time_point now)
@@ -948,8 +984,9 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         resultsMoving = results->motion
             && (into < kResultsEnter + 12 * kResultsStagger || (pages > 1 && into > kResultsPage - kResultsLeave));
     }
-    // (Its button is where it was drawn last, until it is drawn no more.)
+    // (Each button is where it was drawn last, until it is drawn no more.)
     if (!status || status->action.empty()) statusAction_.reset();
+    if (!results || results->actions.empty()) resultsActions_.clear();
     if (!community) communityArea_.reset();
     if (!showing) {
         if (drawn_) aurora_imgui_clear_overlay();
@@ -1110,16 +1147,11 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         if (action) {
             const ImVec2 min{layout.text_x + edge, layout.action_y};
             const ImVec2 max{min.x + buttonWidth, min.y + buttonHeight};
-            const float round = std::round(buttonHeight * 0.3f);
-            const float stroke = std::max(1.0f, std::round(actionSize * 0.1f));
-            if (statusHover_) draw->AddRectFilled(min, max, kGold, round);
-            else draw->AddRectFilled(min, max, IM_COL32(255, 255, 255, 18), round);
-            draw->AddRect(min, max, kGold, round, 0, stroke);
-            const float labelY = std::round(min.y + (buttonHeight - actionSize) * 0.5f);
-            draw->AddText(messageFont_, actionSize, {min.x + buttonPadding, labelY},
-                          statusHover_ ? IM_COL32(18, 20, 26, 255) : kNumber, status->action.c_str());
+            Button(draw, messageFont_, actionSize, min, max, status->action, statusHover_);
             if (!status->hint.empty())
-                draw->AddText(messageFont_, titleSize, {max.x + hintGap, labelY}, kLabel, status->hint.c_str());
+                draw->AddText(messageFont_, titleSize,
+                              {max.x + hintGap, std::round(min.y + (buttonHeight - actionSize) * 0.5f)}, kLabel,
+                              status->hint.c_str());
             statusAction_ = std::array<float, 4>{min.x, min.y, max.x, max.y};
         }
     }

@@ -121,6 +121,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "platform/ipc_boot_buffer.h"
 #include <revolution/os/OSIpc.h>
 #include <revolution/ipc.h>
+#include <revolution/wpad/WPAD.h>
 #include "movie_hardware.h"
 #include "runtime/game_window.h"
 #include "runtime/host_overlay.h"
@@ -214,6 +215,18 @@ std::atomic<int> sSoundToggles{0};
 // A match watched live (spectator mode): it plays as the stream comes, so it
 // has no speed keys, nor a pause.
 std::atomic<bool> sReplayLive{false};
+// WATCH AGAIN and EXIT under a watched match's last results: whether they
+// show, and what the keyboard and the mouse pressed since the last look.
+enum WatchEndPress : unsigned
+{
+    kWatchEndLeft=1,
+    kWatchEndRight=2,
+    kWatchEndChoose=4, // the lit one
+    kWatchEndAgain=8,
+    kWatchEndExit=16
+};
+std::atomic<bool> sWatchEndUp{false};
+std::atomic<unsigned> sWatchEndPresses{0};
 // Clicks on the CANCEL of the box that shows what the player waits for (taken
 // out of the game's events by the hotkey filter), for the host loop; and on
 // the SHOW of the box about friends.
@@ -290,7 +303,9 @@ constexpr unsigned PlayableTweaks(unsigned mask) {
 // paused. Left out of the docs and the on-screen hint on purpose (owner,
 // 2026-11-29): viewers who don't know them can't pause a watched match by
 // accident, so no plain arrows and no D-pad. A match watched live has none
-// (owner, 2026-11-30): it plays the stream as well as it can, only O and M.
+// (owner, 2026-11-30): it plays the stream as well as it can, only O and M;
+// watched again after its end (WATCH AGAIN) it has them. While WATCH AGAIN and
+// EXIT show: the arrows light one, Enter presses it, Escape is EXIT.
 bool SDLCALL ReplaySpeedKeys(void*,SDL_Event* event) {
     const auto setter=sReplaySpeedSetter.load();
     if(!setter)return true;
@@ -302,6 +317,16 @@ bool SDLCALL ReplaySpeedKeys(void*,SDL_Event* event) {
         else if(ctrl && !sReplayLive.load() && event->key.scancode==SDL_SCANCODE_LEFT)step=-1;
         else if(!ctrl && event->key.scancode==SDL_SCANCODE_O)sPlayersToggles.fetch_add(1);
         else if(!ctrl && event->key.scancode==SDL_SCANCODE_M)sSoundToggles.fetch_add(1);
+        else if(!ctrl && sWatchEndUp.load()) {
+            switch(event->key.scancode) {
+            case SDL_SCANCODE_LEFT: sWatchEndPresses.fetch_or(kWatchEndLeft); break;
+            case SDL_SCANCODE_RIGHT: sWatchEndPresses.fetch_or(kWatchEndRight); break;
+            case SDL_SCANCODE_RETURN:
+            case SDL_SCANCODE_KP_ENTER: sWatchEndPresses.fetch_or(kWatchEndChoose); break;
+            case SDL_SCANCODE_ESCAPE: sWatchEndPresses.fetch_or(kWatchEndExit); break;
+            default: break;
+            }
+        }
     }
     if(step) {
         const int speed=std::clamp(sReplaySpeed.load()+step,-1,2);
@@ -5703,7 +5728,84 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             std::array<int,2> captains{-1,-1};
             std::vector<mscharged::runtime::HostOverlay::Results::Row> rows; // its stats
             std::optional<mscharged::runtime::HostOverlay::Results> shownResults;
+            // WATCH AGAIN was pressed, and when: the first game comes next,
+            // as soon as the module is done with the one before it.
+            bool again=false;
+            std::chrono::steady_clock::time_point againAt{};
+            bool decided=false; // what the results said then: they stay so
         } between;
+        // WATCH AGAIN and EXIT under the results nothing follows (issue #237).
+        struct {
+            bool up=false;       // they show
+            bool canAgain=false; // WATCH AGAIN is there (a game came), before EXIT
+            int selected=0;      // the lit one
+            std::array<int,4> sticks{}; // where each controller's stick leans
+            float mouseX=-1.0f,mouseY=-1.0f;
+        } watchEnd;
+        // The watched games once more, from the first, like a replay: each
+        // from its start, at its own pace, its results after it.
+        auto watchAgain=[&] {
+            if(!liveWatch->Again()) return;
+            between.again=true;
+            between.failed=false;
+            between.againAt=std::chrono::steady_clock::now();
+            liveReconnecting=false;
+            sReplayLive=false;
+            sReplaySpeed=0;
+            if(const auto setter=sReplaySpeedSetter.load()) setter(0);
+        };
+        // The game's own shutdown, as when a replay ends (and the launcher's
+        // Live page again when the match was opened there).
+        auto exitWatch=[&] {
+            mscharged::platform::SessionLogLine("Watching: closed with EXIT");
+            replayQuit=true;
+            SDL_Event quit{};
+            quit.type=SDL_EVENT_QUIT;
+            SDL_PushEvent(&quit);
+        };
+        // The buttons while `offer`: what the keyboard, the mouse and the
+        // controllers pressed, done; their labels for the results screen.
+        // `again`: with WATCH AGAIN (not before a set's first game).
+        auto serviceWatchEnd=[&](bool offer,bool again)->std::vector<std::string> {
+            const auto show=[&](bool on) {
+                if(on==watchEnd.up) return;
+                watchEnd={};
+                watchEnd.up=on;
+                watchEnd.canAgain=on && again && liveWatch->CanAgain();
+                mscharged::platform::SetNativeWpadPanelHold(on);
+                sWatchEndPresses=0;
+                sWatchEndUp=on;
+            };
+            show(offer && !replayQuit);
+            if(!watchEnd.up) return {};
+            const int exitAt=watchEnd.canAgain ? 1 : 0;
+            unsigned presses=sWatchEndPresses.exchange(0);
+            // (The keyboard's player has its keys above, and no A from a
+            // click beside the buttons.)
+            const auto buttons=mscharged::platform::TakeNativeWpadPanelButtons();
+            const int keyboard=mscharged::platform::DesktopKeyboardWpadChannel();
+            for(std::size_t n=0;n<buttons.pressed.size();++n) {
+                if(int(n)==keyboard) continue;
+                const unsigned pressed=buttons.pressed[n];
+                const int x=buttons.stick_x[n],lean=x<=-50 ? -1 : x>=50 ? 1 : std::abs(x)<30 ? 0 : watchEnd.sticks[n];
+                if((pressed&WPAD_BUTTON_LEFT) || (lean<0 && watchEnd.sticks[n]>=0)) presses|=kWatchEndLeft;
+                if((pressed&WPAD_BUTTON_RIGHT) || (lean>0 && watchEnd.sticks[n]<=0)) presses|=kWatchEndRight;
+                if(pressed&WPAD_BUTTON_A) presses|=kWatchEndChoose;
+                if(pressed&WPAD_BUTTON_B) presses|=kWatchEndExit;
+                watchEnd.sticks[n]=lean;
+            }
+            if(presses&kWatchEndLeft) watchEnd.selected=0;
+            if(presses&kWatchEndRight) watchEnd.selected=exitAt;
+            if(presses&kWatchEndChoose) presses|=watchEnd.selected==exitAt ? kWatchEndExit : kWatchEndAgain;
+            if(presses&kWatchEndExit) exitWatch();
+            else if((presses&kWatchEndAgain) && watchEnd.canAgain) watchAgain();
+            if(replayQuit || between.again) show(false);
+            if(!watchEnd.up) return {};
+            std::vector<std::string> labels;
+            if(watchEnd.canAgain) labels.emplace_back(texts::T("menus.messages.watch_again"));
+            labels.emplace_back(texts::T("menus.messages.watch_exit"));
+            return labels;
+        };
         auto observePlayers=[&](std::chrono::steady_clock::time_point now) {
             if(!playersTicket || !hostOverlay) return;
             if(const int toggles=sPlayersToggles.load(); toggles!=players.toggles) {
@@ -5893,6 +5995,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 results.score_title=texts::T("menus.messages.watch_set_next");
                 results.upcoming=texts::T("menus.messages.watch_results_game",{{"game",std::to_string(next)}});
             }
+            // A set over before a game of it came: nothing to watch here.
+            results.actions=serviceWatchEnd(!between.handed && (between.failed || liveWatch->Over() || liveWatch->Failed()),
+                                            false);
+            results.selected=watchEnd.selected;
             results.status=liveWatch->Failed() && !between.handed
                 ? std::string(texts::T("menus.messages.watch_broke_off"))
                 : between.handed ? texts::T("menus.messages.watch_results_loading",{{"game",std::to_string(playersGame)}})
@@ -5956,7 +6062,16 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(goals[0]>goals[1]) ++wins.first;
             else if(goals[1]>goals[0]) ++wins.second;
             const int needed=match ? match->best_of/2+1 : 1;
-            const bool decided=liveWatch->Over() || (match && (match->over || wins.first>=needed || wins.second>=needed));
+            // Over with this game: not while another one that came follows (a
+            // set's recording, or one watched again, whose end the server
+            // told long ago).
+            const bool more=between.handed || liveWatch->NextGame();
+            const bool decided=between.again ? between.decided
+                : !more && (liveWatch->Over()
+                            || (match && ((match->over && !watchedRecorded) || wins.first>=needed || wins.second>=needed)));
+            between.decided=decided;
+            const bool broke=between.failed || (liveWatch->Failed() && !more);
+            auto actions=serviceWatchEnd(!between.again && !between.handed && (broke || decided),true);
             // A set's next game: one more than those it counted (a game that
             // broke off is played again under its number).
             const int next=tournamentSet ? wins.first+wins.second+1 : between.game+1;
@@ -5998,9 +6113,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             {"wins",wonWins},{"other",wonOther}})
                         : texts::T("menus.messages.watch_results_won",{{"name",name}});
             }
-            results.status=between.failed || (liveWatch->Failed() && !between.handed)
-                ? std::string(texts::T("menus.messages.watch_broke_off"))
-                : between.handed ? texts::T("menus.messages.watch_results_loading",{{"game",std::to_string(playersGame)}})
+            results.actions=std::move(actions);
+            results.selected=watchEnd.selected;
+            results.status=between.again ? std::string(texts::T("menus.messages.watch_again_starting"))
+                : broke ? std::string(texts::T("menus.messages.watch_broke_off"))
+                : more ? texts::T("menus.messages.watch_results_loading",
+                                  {{"game",std::to_string(between.handed ? playersGame : next)}})
                 : decided ? std::string(texts::T(tournamentSet ? "menus.messages.watch_set_over" : "menus.messages.watch_over"))
                 : tournamentSet ? texts::T("menus.messages.watch_set_waiting",{{"game",std::to_string(next)}})
                 : match ? texts::T("menus.messages.watch_results_waiting",{{"game",std::to_string(next)}})
@@ -6074,7 +6192,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // Live, more than 4 s behind the stream: catching up (faster, or
             // turbo), until back within 3 s (it keeps about 1.5 s in hand,
             // to follow the stream evenly: match_replay.cpp).
-            const bool catchingUp=status.live && (status.behind>200 || (liveCatchingUp && status.behind>150));
+            // A recorded game plays at its own pace: all that is left of it is
+            // `behind`.
+            const bool catchingUp=status.live && !watchedRecorded && (status.behind>200 || (liveCatchingUp && status.behind>150));
             // The sound is off while the replay plays faster than real time:
             // catching up (from before its first step when the spectator came
             // late), or at the viewer's 2x or 4x. In turbo the hint counts
@@ -6150,7 +6270,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     ? std::string(texts::T("menus.messages.replay_paused"))
                     : turbo ? liveCatchUp.text
                     : catchingUp ? std::string(texts::T("menus.messages.watch_catching_up"))
-                    : status.live && status.speed==0 ? std::string(texts::T("menus.messages.watch_live"))
+                    : status.live && !watchedRecorded && status.speed==0 ? std::string(texts::T("menus.messages.watch_live"))
                     : status.speed==0 ? std::string(texts::T("menus.messages.replay_normal"))
                     : texts::T("menus.messages.replay_fast",{{"factor",status.speed==1?"2":"4"}})};
                 replayHintUntil=now+std::chrono::seconds(5);
@@ -6243,7 +6363,16 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     return;
                 }
                 if(nextLiveReplay && liveFeed) {
-                    const bool ended=status.finished || (liveBrokeShown && status.started && status.behind==0);
+                    const bool ended=status.finished
+                        || (liveBrokeShown && !watchedRecorded && status.started && status.behind==0);
+                    // The module is not done with the game before it
+                    // (its stream broke off in a way it cannot end).
+                    if(between.again && !between.handed && !status.finished
+                       && now-between.againAt>=std::chrono::seconds(30)) {
+                        between.again=false;
+                        between.failed=true;
+                        mscharged::platform::SessionLogLine("Watching: the last game did not end; nothing plays again");
+                    }
                     // The game's end in the game itself: its results need not
                     // wait for the players' screens after it.
                     if(!ended && !between.handed && status.started && status.steps
@@ -6279,9 +6408,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             between.shown=true;
                             between.since=now;
                         }
-                        // The next game, once the results have shown a while.
+                        // The next game, once the results have shown a while;
+                        // watched again, at once.
                         if(between.shown && !between.handed && !between.failed
-                           && now-between.since>=std::chrono::seconds(8)) {
+                           && (between.again ? status.finished : now-between.since>=std::chrono::seconds(8))) {
                             int game=0;
                             bool turned=false,recorded=false;
                             std::vector<std::uint8_t> start;
@@ -7125,6 +7255,23 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     else if(within(statusArea,press)) (friendBoxShown ? sStatusFriends : sStatusCancels).fetch_add(1);
                 }
 #endif
+#if defined(MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE) && !defined(__SWITCH__)
+                // WATCH AGAIN and EXIT light up as the mouse moves over them
+                // (the arrows and the controllers light them too).
+                if(watchEnd.up && SDL_GetMouseFocus()==host.window) {
+                    float mouseX=0,mouseY=0;
+                    SDL_GetMouseState(&mouseX,&mouseY);
+                    if(mouseX!=watchEnd.mouseX || mouseY!=watchEnd.mouseY) {
+                        const auto& areas=hostOverlay->ResultsActionAreas();
+                        for(std::size_t n=0;n<areas.size();++n)
+                            if(const auto area=*inWindow(areas[n]); mouseX>=area[0] && mouseX<area[2]
+                               && mouseY>=area[1] && mouseY<area[3])
+                                watchEnd.selected=int(n);
+                        // (Not before they are drawn.)
+                        if(!areas.empty()) watchEnd.mouseX=mouseX,watchEnd.mouseY=mouseY;
+                    }
+                }
+#endif
                 hostOverlay->SetStatusHover(hover);
                 hostOverlay->SetCommunityHover(communityHover);
                 hostOverlay->Update(size.native_fb_width,size.native_fb_height,now);
@@ -7133,6 +7280,20 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         (*button)[0],(*button)[1],(*button)[2],(*button)[3],
                         friendBoxShown ? +[] { sStatusFriends.fetch_add(1); } : +[] { sStatusCancels.fetch_add(1); });
                 else mscharged::platform::SetHotkeyClickArea(mscharged::platform::HostClickStatus,0,0,0,0,nullptr);
+#ifdef MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE
+                // The last of them is EXIT, before it WATCH AGAIN.
+                if(spectating) {
+                    const auto& areas=hostOverlay->ResultsActionAreas();
+                    const auto place=[&](mscharged::platform::HostClickArea which,std::size_t fromEnd,void(*action)()) {
+                        if(watchEnd.up && areas.size()>fromEnd) {
+                            const auto area=*inWindow(areas[areas.size()-1-fromEnd]);
+                            mscharged::platform::SetHotkeyClickArea(which,area[0],area[1],area[2],area[3],action);
+                        } else mscharged::platform::SetHotkeyClickArea(which,0,0,0,0,nullptr);
+                    };
+                    place(mscharged::platform::HostClickExit,0,+[] { sWatchEndPresses.fetch_or(kWatchEndExit); });
+                    place(mscharged::platform::HostClickAgain,1,+[] { sWatchEndPresses.fetch_or(kWatchEndAgain); });
+                }
+#endif
             }
             if(windowMemory) windowMemory->Service(now);
             // Whether a match is played, a few times a second: keyboard & mouse
