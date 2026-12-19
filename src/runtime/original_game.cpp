@@ -2618,7 +2618,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         if(onlineLanding) onlineLanding(start->random);
                     }
                     if(hostOverlay)
-                        hostOverlay->ShowMessage(texts::T("menus.messages.set_start",{{"name",start->opponent}}),now);
+                        hostOverlay->ShowMessage(texts::T(start->coop ? "menus.coop.set_title" : "menus.messages.set_start",
+                                                      {{"name",start->opponent}}),now);
                 } else mscharged::platform::SessionLogLine("Competitive: set "+std::to_string(start->match)
                     +" cannot start here (this build's game module has no sets)");
             }
@@ -2649,6 +2650,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     // A second Recharged of the player's took the set: this game has no part in it.
                     if(hostOverlay)
                         hostOverlay->ShowMessage(texts::T("menus.messages.set_replaced",{{"name",opponent}}),now);
+                } else if(end->coop && (end->how==How::NoResult || end->how==How::Left)) {
+                    // Nobody to play against: the partner is on the same team.
+                    if(hostOverlay) hostOverlay->ShowMessage(texts::T("menus.set_end.stopped"),now);
                 } else if(end->how==How::NoResult) {
                     if(hostOverlay)
                         hostOverlay->ShowMessage(texts::T("menus.messages.set_no_result",{{"name",opponent}}),now);
@@ -2673,7 +2677,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         hostOverlay->ShowMessage(texts::T("menus.messages.set_connection_lost",{{"name",opponent}}),now,
                             std::chrono::seconds(8));
                     else if(hostOverlay)
-                        hostOverlay->ShowMessage(texts::T("menus.messages.set_stopped",{{"name",opponent}}),now);
+                        hostOverlay->ShowMessage(end->coop ? std::string(texts::T("menus.set_end.stopped"))
+                            : texts::T("menus.messages.set_stopped",{{"name",opponent}}),now);
                 } else afterSet=std::move(end);
             }
             // The set's game passes its menus unseen: nobody steps into them.
@@ -2888,7 +2893,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         // A set that stopped before its games met and that the
                         // server keeps: it waits, and Not now calls it off.
                         cardPrompt.kind=CardPrompt::Kind::SetStopped;
-                        cardPrompt.title=texts::T("menus.set_end.stopped_title",{{"name",opponent}});
+                        if(!end.coop) cardPrompt.title=texts::T("menus.set_end.stopped_title",{{"name",opponent}});
                         cardPrompt.reason=end.ConnectionLost() ? texts::T("menus.set_end.connection_lost_reason",{{"name",opponent}})
                             : end.how==How::Failed ? std::string(texts::T("menus.set_end.failed_reason"))
                             : texts::T("menus.set_end.not_ready_reason",{{"name",opponent}});

@@ -549,7 +549,7 @@
     "not_placed": "Not on the board yet",
     "ladder_place": "Place {{place}}  ·  {{rank}}  ·  {{elo}} ELO  ·  {{record}}",
     "ladder_not_placed": "Not on the mariostrikers.gg ladder yet",
-    "blocked_party": "Not with a party: RANKED is one against one"
+    "blocked_party": "Not with a party"
   },
   "leaderboard": {
     "title": "LEADERBOARD",
@@ -1052,7 +1052,7 @@
     "invites_waiting_one": "{{count}} party invite",
     "invites_waiting_other": "{{count}} party invites",
     "gone": "Not in your party any more.",
-    "how_to": "Invite a friend from FRIENDS, or hold + on a second controller to play together at this computer.",
+    "how_to": "Invite a friend with INVITE FRIEND, or hold + on a second controller to play together at this computer.",
     "you_lead": "You lead the party: you start its matches.",
     "they_lead": "Your partner leads the party: they start its matches.",
     "guest_name": "Player 2",

@@ -67,6 +67,7 @@ public:
         std::int64_t match = 0;
         std::string opponent;
         bool random = false; // a search found the opponent (not a friend's set)
+        bool coop = false;   // with `opponent` against the CPU
     };
     std::optional<SetStart> TakeSetStart();
     // On the game's thread after Observe: the set this game played is done

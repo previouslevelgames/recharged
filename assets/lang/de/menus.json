@@ -549,7 +549,7 @@
     "not_placed": "Noch nicht in der Rangliste",
     "ladder_place": "Platz {{place}}  ·  {{rank}}  ·  {{elo}} ELO  ·  {{record}}",
     "ladder_not_placed": "Noch nicht in der Rangliste von mariostrikers.gg",
-    "blocked_party": "Nicht mit einer Gruppe: RANKED ist einer gegen einen"
+    "blocked_party": "Nicht mit einer Gruppe"
   },
   "leaderboard": {
     "title": "RANGLISTE",
@@ -1052,7 +1052,7 @@
     "invites_waiting_one": "{{count}} Gruppeneinladung",
     "invites_waiting_other": "{{count}} Gruppeneinladungen",
     "gone": "Nicht mehr in deiner Gruppe.",
-    "how_to": "Lade einen Freund unter FREUNDE ein, oder halte + auf einem zweiten Controller, um an diesem Computer zusammen zu spielen.",
+    "how_to": "Lade jemanden unter FREUND EINLADEN ein, oder halte + auf einem zweiten Controller, um an diesem Computer zusammen zu spielen.",
     "you_lead": "Du leitest die Gruppe: Du startest ihre Spiele.",
     "they_lead": "Dein Partner leitet die Gruppe und startet ihre Spiele.",
     "guest_name": "Spieler 2",
