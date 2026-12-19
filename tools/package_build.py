@@ -583,6 +583,9 @@ def package_build(build, output, source, cargo_loader=cargo_packages, steamdeck=
             copy(source, Path("assets/ranks") / ranks)
         for seasons in ("rise.png", "burst.png", "dusk.png", "chill.png", "README.md"):
             copy(source, Path("assets/seasons") / seasons)
+        # The Ranked Rushes' logos (Recharged's own).
+        for rushes in ("hot_saturday.png", "README.md"):
+            copy(source, Path("assets/rushes") / rushes)
         # Recharged's texts in every language (assets/lang/<language>/*.json).
         copy(source, "assets/lang/README.md")
         for text in sorted((source / "assets" / "lang").glob("*/*.json")):
