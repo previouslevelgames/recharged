@@ -31,6 +31,9 @@ struct OnlinePanelActions
     // A search for a random opponent by these rules (`player` 0), or its stop.
     std::optional<OnlinePanelChallenge> search;
     bool stop_search = false;
+    // A co-op set with the party partner against the CPU by these rules
+    // (`player` 0; `rules.skill` the CPU's).
+    std::optional<OnlinePanelChallenge> coop;
     std::optional<std::int64_t> add_friend;    // a player's id
     std::optional<std::int64_t> remove_friend; // a player's id
     std::optional<std::int32_t> add_mii_friend;    // a Mii profile
@@ -49,12 +52,19 @@ struct OnlinePanelActions
     bool cancel_request = false;
     // The player's title on mariostrikers.gg: a title's code, empty for none.
     std::optional<std::string> pick_title;
+    // The party (2v2), by a player's id: invite a friend, answer their invite
+    // or withdraw the player's, hand the lead over, kick the partner; leave
+    // it; P2 (the second player at this computer) out.
+    std::optional<std::int64_t> party_invite, party_accept, party_decline, party_withdraw, party_leader, party_kick;
+    bool party_leave = false;
+    bool party_guest_out = false;
 
     bool Any() const
     {
-        return challenge || search || stop_search || add_friend || remove_friend || add_mii_friend
+        return challenge || search || stop_search || coop || add_friend || remove_friend || add_mii_friend
             || remove_mii_friend || set_available || set_challenge_rules || accept || decline || ready || cancel
-            || rematch || cancel_request || pick_title;
+            || rematch || cancel_request || pick_title || party_invite || party_accept || party_decline
+            || party_withdraw || party_leader || party_kick || party_leave || party_guest_out;
     }
 };
 
@@ -78,6 +88,8 @@ struct OnlinePanelState
 // The key of the setup of a search for a random opponent (OnlinePanelState::
 // setup_for; a challenge's is its player's row key).
 inline constexpr const char* kOnlinePanelSearchKey = "search";
+// The key of the setup of a co-op set against the CPU.
+inline constexpr const char* kOnlinePanelCoopKey = "coop";
 // The preset a setup starts from: the one chosen last (0 without presets).
 int ChosenOnlinePanelPreset(const OnlinePanelModel& model);
 // A setup for `key` starts from that preset, with its rules.

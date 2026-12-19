@@ -208,13 +208,22 @@ bool ReadWatchedMatch(const std::string& json, WatchedMatch& match, std::string&
         WatchedMatch read;
         // Names as long as the menus take them; a flag only as two capital letters.
         constexpr std::size_t kMostName = 64;
+        const auto flag = [](const JsonValue& value) {
+            const std::string country = Text(value, 2);
+            return country.size() == 2 && country[0] >= 'A' && country[0] <= 'Z' && country[1] >= 'A'
+                    && country[1] <= 'Z'
+                ? country
+                : std::string();
+        };
         const auto side = [&](const JsonValue& value, WatchedMatch::Side& out) {
             out.name = Text(value["name"], kMostName);
             if (out.name.empty()) out.name = Text(value["mii"], kMostName);
-            const std::string country = Text(value["country"], 2);
-            if (country.size() == 2 && country[0] >= 'A' && country[0] <= 'Z' && country[1] >= 'A'
-                && country[1] <= 'Z')
-                out.country = country;
+            out.country = flag(value["country"]);
+            if (value["partner"].IsObject())
+            {
+                out.partner = Text(value["partner"]["name"], kMostName);
+                if (!out.partner.empty()) out.partner_country = flag(value["partner"]["country"]);
+            }
         };
         side(root["home"], read.home);
         side(root["away"], read.away);
