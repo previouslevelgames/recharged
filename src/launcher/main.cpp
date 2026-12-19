@@ -3909,6 +3909,9 @@ private:
         if (disc_check_.Busy() || search_.Busy()) return;
         fs::path image;
         const bool chosen = check_.info && check_.selection == DiscSelection() && PinnedMissing().empty();
+        // Any other image than the best one waits for the game folder's scan,
+        // which may still find that (a Watch link opens the launcher anew).
+        if (!(chosen && fits(*check_.info, 0)) && !FolderScanned()) return;
         for (const int pass : {0, 1, 2})
         {
             if (chosen && fits(*check_.info, pass)) image = EffectiveLaunch().disc_path;
@@ -3923,7 +3926,6 @@ private:
         }
         if (image.empty())
         {
-            if (library_scan_.Busy()) return;
             // The region alone: a release's revisions all play its replays (a
             // watch ticket names its release by the first 4 characters).
             const std::string id = wanted.game_id.size() == 4 ? wanted.game_id + "01" : wanted.game_id;
