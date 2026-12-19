@@ -924,7 +924,7 @@ whether to install the other channel's build; *Later* keeps the build and
 the choice you had. With no test build to switch to, Test goes back to
 Release by itself. On a test build, *Release*
 offers the way back to the latest release. A test build moves on to the
-release that contains it.
+release that contains it, and the switch then goes back to Release.
 
 Several changes can be tested at once, such as the next bug-fix release and a
 bigger feature release. Then **Test** gets a menu (click it again) listing the

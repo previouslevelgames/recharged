@@ -1654,6 +1654,8 @@ private:
                     Notice(text, NoticeKind::Success);
             }
             catch (const std::exception& error) { Notice(error.what(), NoticeKind::Warning); }
+            // The tested version is released and runs now: the switch goes back to Release.
+            if (config_ok_ && TestChannelOver(draft_.update_channel, updates_->Build())) SaveUpdateChoice("release", 0);
         }
         // Every start looks for a newer build: updates are enforced (StartEnforcedUpdate).
         if (config_ok_) CheckForUpdates(UpdatePrompt::Newer, UpdateChannelSetting());
