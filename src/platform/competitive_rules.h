@@ -45,6 +45,10 @@ struct ChargedCompetitiveRules
     // the CPU at `skill`. `opponents` are the other player's WFC profiles,
     // `leader` whether this player leads (and drafts both teams).
     int coop;
+    // A set of two players against one (ProfileMatch::uneven). On two
+    // computers one of them has a local player 2, so the games look for each
+    // other whatever each one's player count, and start with each one's own.
+    int uneven;
 };
 
 // The game's WFC login and competitive state, read by the host after a game

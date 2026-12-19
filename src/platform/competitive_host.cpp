@@ -1361,7 +1361,9 @@ void CompetitiveHost::Work(ProfileService& api)
         std::optional<ProfileMatch> asked;
         try
         {
-            asked = rematch ? api.Rematch(again, again_stadium, again_ready_check) : api.ReadyToPlay(again, true);
+            // Two against one: a party's set, whoever asks for it again.
+            asked = rematch ? api.Rematch(again, again_stadium, again_ready_check || again == uneven_set_)
+                            : api.ReadyToPlay(again, true);
             Said((rematch ? "asked for a rematch of match " : "ready again for match ") + std::to_string(again)
                  + " in the game (match " + std::to_string(asked->id) + ", " + asked->stage
                  + (again_stadium.empty() ? std::string() : ", stadium " + asked->rules.stadium) + ")");
@@ -1652,6 +1654,7 @@ void CompetitiveHost::Work(ProfileService& api)
         // The player's set's ready check, as the card shows it.
         std::optional<ReadyCheck> check;
         if (current && current->ready_check.shown) check = MakeReadyCheck(*current, player_, Clock::now());
+        if (current && current->uneven) uneven_set_ = current->id;
         if (current && current->state != "accepted") current.reset();
         std::optional<ChargedCompetitiveRules> rules;
         if (current)
@@ -1661,6 +1664,7 @@ void CompetitiveHost::Work(ProfileService& api)
             if (rules)
             {
                 rules->first_pick = FirstPickOf(*current);
+                rules->uneven = current->uneven ? 1 : 0;
                 if (AddTeam(*rules, *current))
                 {
                     bool said;

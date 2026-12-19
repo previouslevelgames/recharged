@@ -500,6 +500,9 @@ private:
     std::int64_t partner_set_ = 0;
     // The set of two parties the log named last.
     std::int64_t team_said_ = 0;
+    // The last set of two against one (the worker's): its rematch asks every
+    // computer READY, whoever asks for it.
+    std::int64_t uneven_set_ = 0;
     bool set_called_off_ = false, set_unready_ = false;
     // Why it was called off, as the server showed the opponent then.
     SetEnd::How called_off_how_ = SetEnd::How::CalledOff;

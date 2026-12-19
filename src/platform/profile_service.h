@@ -586,6 +586,10 @@ struct ProfileMatch
         int games = 0;
     } team;
 
+    // Two players against one (servers from 1.3.39): a party, or a player with
+    // a local player 2, against one alone.
+    bool uneven = false;
+
     // A co-op set (servers from 1.3.31): the player and their party's partner
     // on one team against the CPU at the rules' skill. `opponent` is the
     // other player of the party, `side` "challenger" for its leader, who

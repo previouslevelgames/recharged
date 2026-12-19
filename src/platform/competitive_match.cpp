@@ -1094,7 +1094,8 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_competi
 // player 2 as its TWO PLAYERS and the guest's controller screen would: the
 // guest on their controller, the player on the one the menus follow (the
 // lowest other one if that is the guest's). RANKED then meets only Wiis with
-// two players (NetworkLobby's match flags), each machine one team. Play
+// two players (NetworkLobby's match flags; a set of two against one drops
+// that, see mscharged_competitive_match_flags), each machine one team. Play
 // RANKED stays one against one (the host offers it only without P2).
 namespace
 {
@@ -1772,6 +1773,9 @@ int TeamGames()
     return sPending && sRules.team_games >= 3 && sRules.team_games <= 4 ? sRules.team_games : 0;
 }
 
+// A set of two players against one on two computers: one has a local player 2.
+bool Uneven() { return sPending && sRules.uneven && !TeamGames(); }
+
 // The set's party WFC profile `profile` plays for: 0 this player's (the
 // player and their partner; in a co-op set the opponent is the partner), 1
 // the opponent's, -1 neither (or no such set).
@@ -1912,16 +1916,24 @@ extern "C" void mscharged_competitive_team_drafters(const NetMessageDraft* messa
 // The draft host's game start: each machine's players by its draft entry
 // (RANKED gives every machine the host's count), and the sides: the party that
 // drafted first plays away, as in every set (tweak patch 0084), so every
-// machine swaps them.
+// machine swaps them. Two against one on two machines drafts as any set of
+// two, and has only its players counted.
 extern "C" void mscharged_competitive_team_game_start(NetMessageGameStart* message)
 {
     NetworkDraft* draft = NetworkDraft::Instance();
-    if (!message || !draft || draft->mTeamCount != 2 || !mscharged_competitive_team_draft(&draft->GetDraftMessage()))
-        return;
+    if (!message || !draft || draft->mTeamCount != 2) return;
     const NetMessageDraft& sent = draft->GetDraftMessage();
+    const bool team = mscharged_competitive_team_draft(&sent);
+    if (!team && !(Uneven() && RankedOnline() && mscharged_competitive_set_draft(&sent))) return;
     for (int machine = 0; machine < 4; ++machine)
         message->mMachinePlayerCounts[machine] =
             machine < sent.mMachineCount ? (sent.mEntries[machine].mGuestEnabled ? 2 : 1) : 0;
+    if (!team)
+    {
+        std::fprintf(stderr, "Competitive: two against one: %d and %d players\n",
+                     int(message->mMachinePlayerCounts[0]), int(message->mMachinePlayerCounts[1]));
+        return;
+    }
     // A co-op set's players stay at home.
     message->mSwapSides = Coop() ? 0 : 1;
     message->mResume = 0;
@@ -2074,12 +2086,12 @@ extern "C" int mscharged_competitive_cpu_side(int* skill)
     return 1 - side;
 }
 
-// The search's match flags: such a set's games meet whatever each one's
-// player count (the game's flag 2, two players on this Wii); the server
-// steers each to the others.
+// The search's match flags: such a set's games, and those of two against one,
+// meet whatever each one's player count (the game's flag 2, two players on
+// this Wii); the server steers each to the others.
 extern "C" unsigned mscharged_competitive_match_flags(unsigned flags)
 {
-    return OnSet() && !NoSetWalk() && TeamGames() ? flags & ~2u : flags;
+    return OnSet() && !NoSetWalk() && (TeamGames() || Uneven()) ? flags & ~2u : flags;
 }
 
 // The draft's choice of the match's simulation profile (tweak patch 0067):

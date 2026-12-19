@@ -636,7 +636,7 @@ void Requests()
     {
         CHECK(sent[1].body == R"({"name":"Nel\"ly"})" && sent[1].content_type == "application/json"
               && sent[1].authorization.empty());
-        CHECK(sent[2].body == R"({"opponent":"sam","rule_set":2})" && sent[2].authorization == "Bearer t0k3n");
+        CHECK(sent[2].body == R"({"opponent":"sam","rule_set":2,"uneven":true})" && sent[2].authorization == "Bearer t0k3n");
         CHECK(sent[3].body == R"({"profile_id":1000000000,"rules_hash":"abc"})");
         CHECK(sent[4].body == R"({"games":[{"my_score":3,"opponent_score":1,"my_captain":"mario",)"
                               R"("opponent_captain":"bowser","stadium":"the_palace","my_stats":{"shots_on_goal":12,)"
@@ -646,11 +646,11 @@ void Requests()
                               R"({"my_score":1,"opponent_score":0,)"
                               R"("my_captain":"mario","opponent_captain":"bowser","stadium":"vice",)"
                               R"("interrupted":true,"played":0.400}]})");
-        CHECK(sent[5].body == "{}");
+        CHECK(sent[5].body == R"({"uneven":true})");
         CHECK(sent[6].body.empty() && sent[6].content_type.empty());
-        CHECK(sent[9].body == R"({"opponent_id":8,"rule_set":2,"discord_friend":true})");
+        CHECK(sent[9].body == R"({"opponent_id":8,"rule_set":2,"discord_friend":true,"uneven":true})");
         CHECK(sent[10].body == R"({"ready":true})");
-        CHECK(sent[11].body == "{}");
+        CHECK(sent[11].body == R"({"uneven":true})");
         CHECK(sent[14].body == R"({"player_id":8})" && sent[14].content_type == "application/json");
         CHECK(sent[15].body == R"({"name":"b\"o"})");
         CHECK(sent[16].authorization == "Bearer t0k3n" && sent[16].activity == "game" && sent[15].activity.empty());
@@ -1085,11 +1085,11 @@ void FeedChallengeRules()
     for (const auto& request : sent) CHECK(request.expected);
     if (sent.size() == exchanges.size())
     {
-        CHECK(sent[7].body == R"({"opponent_id":8,"rule_set":5})");
+        CHECK(sent[7].body == R"({"opponent_id":8,"rule_set":5,"uneven":true})");
         CHECK(sent[11].body
               == R"({"opponent_id":9,"rules":{"tweaks":[],"skill":"rookie","limit":"time","time":180,"goals":5,)"
                  R"("games":3,"stadium":"random","stadium_cheat":"field_tilt","player_cheat":"none",)"
-                 R"x("powerup_cheat":"none"},"name":"Competitive (changed)","discord_friend":true})x");
+                 R"x("powerup_cheat":"none"},"name":"Competitive (changed)","discord_friend":true,"uneven":true})x");
     }
 }
 
@@ -1669,8 +1669,8 @@ void Turns()
     }
     CHECK(sent.size() == 3);
     if (sent.size() == 3)
-        CHECK(sent[0].body == R"({"stadium":"the_palace"})" && sent[1].body == R"({"stadium":"random"})"
-              && sent[2].body == "{}");
+        CHECK(sent[0].body == R"({"stadium":"the_palace","uneven":true})"
+              && sent[1].body == R"({"stadium":"random","uneven":true})" && sent[2].body == R"({"uneven":true})");
 #endif
 }
 
@@ -1691,7 +1691,7 @@ void TeamSets()
         R"({"id":21,"state":"accepted","side":"challenged","opponent":{"id":8,"name":"Bowser",)"
         R"("wfc":[{"profile_id":1000000008,"game":"R4QE"}]},"rule_set":"Competitive","rules":{"tweaks":[],)"
         R"("skill":"rookie","limit":"time","time":180,"goals":5,"games":3,"stadium":"random"},)"
-        R"("rules_hash":"h","stage":"go","first_pick":"opponent","team":{"you":"partner",)"
+        R"("rules_hash":"h","stage":"go","first_pick":"opponent","uneven":true,"team":{"you":"partner",)"
         R"("partner":{"id":3,"name":"Peach","wfc":[{"profile_id":1000000003,"game":"R4QE"},)"
         R"({"profile_id":1000000013,"game":"R4QP"}]},"opponent_partner":{"id":9,"name":"Wario",)"
         R"("wfc":[{"profile_id":1000000009,"game":"R4QE"}]},"games":4}})";
@@ -1703,6 +1703,7 @@ void TeamSets()
     ProfileService api(server.Url());
     const auto current = api.CurrentMatch();
     CHECK(current && current->Partner() && current->team.games == 4);
+    CHECK(current && current->uneven && !plain.uneven);
     CHECK(current && current->team.partner.name == "Peach" && current->team.opponent_partner.name == "Wario");
     if (!current) return;
     auto rules = ModuleRules(current->rules, current->opponent);
@@ -1829,10 +1830,10 @@ void ReadyChecks()
     CHECK(sent.size() == 6);
     if (sent.size() == 6)
     {
-        CHECK(sent[1].body.find(R"(,"ready_check":true)") != std::string::npos);
+        CHECK(sent[1].body.find(R"(,"ready_check":true,"uneven":true)") != std::string::npos);
         CHECK(sent[2].body == R"({"coop":true,"ready_check":true,"rule_set":7})");
-        CHECK(sent[3].body == R"({"stadium":"the_palace","ready_check":true})");
-        CHECK(sent[4].body == R"({"stadium":"the_palace","ready":true})");
+        CHECK(sent[3].body == R"({"stadium":"the_palace","ready_check":true,"uneven":true})");
+        CHECK(sent[4].body == R"({"stadium":"the_palace","ready":true,"uneven":true})");
         CHECK(sent[5].body == R"({"ready":false})");
     }
 #endif
