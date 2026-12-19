@@ -970,7 +970,7 @@ void FeedDiscordFriends()
             while (std::chrono::steady_clock::now() < deadline)
             {
                 last = feed->Latest();
-                if (last.version == 1 && !first.loaded) first = last;
+                if (last.loaded && !first.loaded) first = last;
                 if (last.version >= 3) break;
                 std::this_thread::sleep_for(20ms);
             }
