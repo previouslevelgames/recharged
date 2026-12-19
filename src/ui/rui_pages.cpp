@@ -2200,7 +2200,8 @@ void DrawRushBoard(const PageModel& model, const overlay::RankedModel::BoardRush
         entry.name = row.name;
         entry.record = WinLoss(row.wins, row.losses);
         entry.points = std::to_string(row.wins);
-        entry.you = standings->me && standings->me->place == row.place;
+        // Not by the place: level players share theirs.
+        entry.you = standings->me && row.player_id && standings->me->player_id == row.player_id;
         list.BoardRow(entry);
         if (entry.you) list.OwnBoardRow(std::move(entry));
     }

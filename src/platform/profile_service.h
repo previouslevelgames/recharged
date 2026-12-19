@@ -296,10 +296,12 @@ struct Leaderboard
 
 // A Ranked Rush (GET /api/v1/rushes/current, servers from 1.3.37): a span of
 // time in which RANKED makes a standings table of its own. A player's row:
-// their place (0 while the standings aren't published), name, wins and losses.
+// their place (0 while the standings aren't published; shared by those level
+// on wins and losses), id (0 for one deleted since), name, wins and losses.
 struct RushRow
 {
     int place = 0;
+    std::int64_t player_id = 0;
     std::string name;
     int wins = 0, losses = 0;
 };

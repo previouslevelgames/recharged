@@ -1996,8 +1996,9 @@ void CurrentRush()
           && rush->starts_at == 1797000000 && rush->ends_at == 1797172800 && rush->now == 1797100000
           && rush->rule_set == "Provolone" && rush->players == 23 && rush->published);
     CHECK(rush && rush->standings.size() == 1 && rush->standings[0].name == "Birnen" && rush->standings[0].wins == 7
-          && rush->standings[0].losses == 1 && rush->standings[0].place == 1);
-    CHECK(rush && rush->me && rush->me->place == 4 && rush->me->wins == 3 && rush->me->losses == 2);
+          && rush->standings[0].losses == 1 && rush->standings[0].place == 1 && rush->standings[0].player_id == 12);
+    CHECK(rush && rush->me && rush->me->place == 4 && rush->me->player_id == 7 && rush->me->wins == 3
+          && rush->me->losses == 2);
     // The LEADERBOARD's: the Rushes beside RANKED's own, and one's standings.
     const auto boards = api.BoardRushes();
     CHECK(boards.size() == 2 && boards[0].name == "Friday" && boards[0].stage == "settling" && boards[1].id == 3

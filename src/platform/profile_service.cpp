@@ -1033,6 +1033,7 @@ RushRow ParseRushRow(const JsonValue& value)
 {
     RushRow result;
     result.place = int(value["place"].Integer().value_or(0));
+    result.player_id = value["player_id"].Integer().value_or(0);
     result.name = value["name"].Text();
     result.wins = int(value["wins"].Integer().value_or(0));
     result.losses = int(value["losses"].Integer().value_or(0));
