@@ -354,6 +354,12 @@ void SwitchAutopilot() {
 }
 #endif
 void Check(bool value, const char* reason) { if (!value) throw std::runtime_error(reason); }
+// A replay or a match to watch that cannot be shown, found out before the
+// game's window opens. Nothing went wrong: the launcher opens again with `notice`.
+struct CannotShow : std::runtime_error {
+    CannotShow(const std::string& reason, std::string text) : std::runtime_error(reason), notice(std::move(text)) {}
+    std::string notice;
+};
 struct Snapshot : std::enable_shared_from_this<Snapshot> {
     aurora::gfx::ResolvedTargets target;
     wgpu::Buffer buffer;
@@ -801,6 +807,16 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // release whose game runs the rules it played by (ReplayPlaysOn).
         std::vector<std::uint8_t> replayStream;
         mscharged::replay::Setup replaySetup;
+        mscharged::platform::WatchTicket watchTicket;
+        // The disc ID of the game image a refused match or replay needs, if known.
+        std::string neededImage;
+        // Ends the start, and tells the player why in the launcher.
+        const auto cannotShow=[&](const std::string& what,const std::string& why) {
+            using mscharged::texts::T;
+            throw CannotShow(what+why,neededImage.empty()
+                ? T("launcher.replay.unreadable",{{"error",why}})
+                : T("launcher.replay.no_image",{{"release",mscharged::DiscRegionName(neededImage)},{"id",neededImage}}));
+        };
         // A watched network match plays by the rules its machines played by:
         // ones this game simulates (RANKED's, the European revision 2's, run
         // in every release). A stream without them (older builds) plays on
@@ -809,6 +825,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             const std::uint32_t rules=setup.online ? setup.sim_profile : 0;
             if(rules==0 ? sameRelease : (mscharged::SimProfiles(release->code) & rules)!=0) return true;
             const auto* owner=mscharged::ReleaseOfRules(rules);
+            neededImage=owner ? owner->game_id : rules==0 ? watchTicket.release+"01" : std::string();
             why="it plays by the rules of "+(owner ? mscharged::ReleaseLabel(*owner)+" ("+owner->game_id+")"
                                                    : std::string("another release"))
                 +", so it needs that game image";
@@ -817,7 +834,6 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // A watch ticket (a replay file of version 2 from the WFC server's
         // dashboard): the match plays live from the server's stream.
         std::unique_ptr<mscharged::platform::LiveWatch> liveWatch;
-        mscharged::platform::WatchTicket watchTicket;
         std::vector<std::uint8_t> replayBytes;
         std::string replayError;
         // The match a ticket names and the game watched of it (live, or a game
@@ -837,11 +853,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         const bool watching=!launch.replay_path.empty()
             && mscharged::replay::ReadReplayFile(launch.replay_path,replayBytes,replayError)
             && mscharged::platform::ReadWatchTicket(replayBytes,watchTicket,replayError);
-        Check(replayError.empty() || !watching,("This watch ticket cannot be used: "+replayError).c_str());
+        if(watching && !replayError.empty()) cannotShow("This watch ticket cannot be used: ",replayError);
         if(watching) {
 #ifdef MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE
-            Check(!launch.settings.online_server.empty(),
-                  "Watching a match needs the online server that made the ticket: set it in the launcher's Online page.");
+            if(launch.settings.online_server.empty())
+                cannotShow("","Watching a match needs the online server that made the ticket: set it in the launcher's Online page.");
             const bool ticketRelease=watchTicket.release==std::string(release->game_id,4);
             liveWatch=std::make_unique<mscharged::platform::LiveWatch>(launch.settings.online_server,watchTicket,
                 [](const std::string& text) {
@@ -856,12 +872,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 std::fprintf(stderr,"Watching: tournament set %lld from %s\n",
                              static_cast<long long>(watchTicket.set),launch.settings.online_server.c_str());
                 if(liveWatch->WaitForGame(std::chrono::seconds(4),game,replayStream,error,&playersTurned,
-                                          &playersRecorded))
-                    Check(mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error)
-                              && watchable(replaySetup,ticketRelease,error),
-                          ("Cannot watch this set: "+error).c_str());
-                else {
-                    Check(!liveWatch->Failed(),("Cannot watch this set: "+error).c_str());
+                                          &playersRecorded)) {
+                    if(!mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error)
+                       || !watchable(replaySetup,ticketRelease,error))
+                        cannotShow("Cannot watch this set: ",error);
+                } else {
+                    if(liveWatch->Failed()) cannotShow("Cannot watch this set: ",error);
                     replayStream.clear();
                     awaitingFirstGame=true;
                     game=0;
@@ -870,15 +886,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             } else {
                 std::fprintf(stderr,"Watching: match %lld from %s, waiting for its game\n",
                              static_cast<long long>(watchTicket.match),launch.settings.online_server.c_str());
-                Check(liveWatch->WaitForGame(std::chrono::seconds(90),game,replayStream,error)
-                      && mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error)
-                      && watchable(replaySetup,ticketRelease,error),
-                      ("Cannot watch this match: "+error).c_str());
+                if(!liveWatch->WaitForGame(std::chrono::seconds(90),game,replayStream,error)
+                   || !mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error)
+                   || !watchable(replaySetup,ticketRelease,error))
+                    cannotShow("Cannot watch this match: ",error);
             }
             playersTicket=watchTicket;
             playersGame=game;
 #else
-            Check(false,"Watching a match is not in this build.");
+            cannotShow("","Watching a match is not in this build.");
 #endif
         } else if(!launch.replay_path.empty()) {
             std::vector<std::uint8_t> bytes;
@@ -887,15 +903,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             const bool read=mscharged::replay::ReadReplayFile(launch.replay_path,bytes,error)
                 && mscharged::replay::DecodeFile(bytes.data(),bytes.size(),info,replayStream,error)
                 && mscharged::replay::ReadSetup(replayStream.data(),replayStream.size(),replaySetup,error);
-            Check(read,("This replay cannot be played: "+error).c_str());
+            if(!read) cannotShow("This replay cannot be played: ",error);
             // Its own revision, one that runs the same game code (either
             // European revision), or a network match's rules this game runs.
-            Check(info.revision>=0 && info.revision<=255
-                      && mscharged::ReplayPlaysOn(info.game_id,std::uint8_t(info.revision),
-                                                  replaySetup.online ? replaySetup.sim_profile : 0u,discProfile),
-                  ("This replay was recorded with "+info.game_id+" (revision "+std::to_string(info.revision)
-                   +"). Start it with that game image; this one is "+release->game_id+" (revision "
-                   +std::to_string(release->revision)+").").c_str());
+            if(info.revision<0 || info.revision>255
+               || !mscharged::ReplayPlaysOn(info.game_id,std::uint8_t(info.revision),
+                                            replaySetup.online ? replaySetup.sim_profile : 0u,discProfile)) {
+                neededImage=info.game_id;
+                cannotShow("","This replay was recorded with "+info.game_id+" (revision "+std::to_string(info.revision)
+                           +"). Start it with that game image; this one is "+release->game_id+" (revision "
+                           +std::to_string(release->revision)+").");
+            }
             if(launch.replay_match>0 && launch.replay_game>0) {
                 mscharged::replay::WatchTicket kept;
                 kept.match=launch.replay_match;
@@ -7571,6 +7589,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::ReportFatalError(e.what());
             mscharged::platform::TerminateProcessNow(1);
         }
+    }catch(const CannotShow& e){
+        if(mscharged::platform::LauncherReopenKnown()) std::fprintf(stderr,"%s\n",e.what()); // the console and the log
+        mscharged::platform::ReopenWithNotice(e.notice);
+        if(mscharged::platform::ReopenLauncher("nothing to show, reopening the launcher"))
+            mscharged::platform::TerminateProcessNow(0);
+        // Started without the launcher, or it is gone.
+        mscharged::platform::ReportRefusal(e.what());
+        mscharged::platform::TerminateProcessNow(1);
     }catch(const std::exception& e){
         mscharged::platform::ReportFatalError(e.what());
         mscharged::platform::TerminateProcessNow(1);

@@ -882,6 +882,8 @@ public:
             if (!capture_ && config_ok_) AskReplay(fs::absolute(*options_.launch.replay));
             options_.launch.replay.reset();
         }
+        // Back from the game, which could not show the replay or match it was started for.
+        not_shown_ = platform::TakeLauncherNotice();
         // Development captures of a replay's match stats (--page replays):
         // RECHARGED_CAPTURE_STATS names the replay.
         if (const char* stats = capture_ ? std::getenv("RECHARGED_CAPTURE_STATS") : nullptr; stats && *stats)
@@ -3986,6 +3988,7 @@ private:
         DrawImportedProfiles();
         DrawDisconnectPrompt();
         DrawRegionPrompt();
+        DrawNotShown();
         DrawChallengeDialog();
         DrawWelcome();
         DrawUpdateDialog();
@@ -4919,6 +4922,33 @@ private:
                 || CancelPressed()
                 || ImGui::IsKeyPressed(ImGuiKey_Enter))
                 ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
+        ImGui::PopStyleVar();
+    }
+
+    // Why the game came back instead of showing a replay or a match.
+    void DrawNotShown()
+    {
+        if (not_shown_.empty()) return;
+        if (!DialogOpen()) ImGui::OpenPopup("Not shown"); // again after one that took its place
+        const auto& fonts = CurrentFonts();
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({Dp(520), 0});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
+        if (BeginDialog("Not shown"))
+        {
+            SectionTitle(texts::T("launcher.replay.not_shown"));
+            ImGui::Dummy({0, Dp(4)});
+            TextWrappedColored(fonts.body, color::text, not_shown_.c_str());
+            ImGui::Dummy({0, Dp(10)});
+            if (PrimaryButton("not_shown_ok", texts::T("launcher.region_prompt.ok"), MinSize{Dp(120, 42)}, true)
+                || CancelPressed()
+                || ImGui::IsKeyPressed(ImGuiKey_Enter))
+            {
+                ImGui::CloseCurrentPopup();
+                not_shown_.clear();
+            }
             ImGui::EndPopup();
         }
         ImGui::PopStyleVar();
@@ -13202,6 +13232,8 @@ private:
     std::int64_t competitive_started_go_ = 0; // GoKey of the set's go this launcher started the game for
     NoticeKind notice_kind_ = NoticeKind::Info;
     std::string notice_;
+    // Why the game could not show what it was started for (DrawNotShown).
+    std::string not_shown_;
     int page_ = PagePlay;
     int group_page_[std::size(kNavGroups)] = {PageOnlineSettings, PageGraphics}; // the page each group's row opens
     bool close_requested_ = false;

@@ -575,6 +575,7 @@
   "replay": {
     "starting": "Starting the replay {{name}}...",
     "unreadable": "This replay cannot be played: {{error}}",
-    "no_image": "This replay needs the game image {{release}} ({{id}}). Add it to your game folder on the Game page."
+    "no_image": "This replay needs the game image {{release}} ({{id}}). Add it to your game folder on the Game page.",
+    "not_shown": "This match cannot be shown"
   }
 }
