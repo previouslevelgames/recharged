@@ -1301,6 +1301,8 @@ bool HostMenus::PartyBarShown(const ui::PageModel& model) const
 {
     const auto& online = model.overlay.online;
     if (!online.party.known || online.signed_out || pages_.empty() || ui::PageCompact(pages_.back().id)) return false;
+    // The leaderboard has the player's own row there.
+    if (pages_.back().id == ui::PageId::Leaderboard) return false;
     for (const Page& page : pages_)
         if (OnlinePage(page.id)) return true;
     return false;
