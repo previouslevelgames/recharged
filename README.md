@@ -101,7 +101,7 @@ connect Discord for the RANKED ladder and tournaments.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/private-match.jpg" alt="PRIVATE MATCH: a friend request, and friends with their flags and what they are doing"></td>
+<td width="50%"><img src="docs/images/friend-list.jpg" alt="FRIEND LIST: a friend request, and friends with their flags and what they are doing"></td>
 <td width="50%"><img src="docs/images/tournament-bracket.jpg" alt="The bracket of a finished double-elimination tournament, in the trophy room"></td>
 </tr>
 </table>
