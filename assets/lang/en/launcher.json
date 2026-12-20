@@ -230,10 +230,15 @@
     },
     "button": "PLAY",
     "cards": {
-      "tutorial": {
-        "title": "Tutorial",
+      "quick_guide": {
+        "title": "Quick guide",
         "text": "First steps, RANKED and getting better.",
-        "about": "Opens the tutorial on MarioStrikers.gg."
+        "about": "Opens the quick guide on MarioStrikers.gg."
+      },
+      "manual": {
+        "title": "Manual",
+        "text": "Every topic on its own page, with pictures.",
+        "about": "Opens Recharged's manual in your browser."
       }
     },
     "status": {

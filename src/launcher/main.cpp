@@ -4559,30 +4559,34 @@ private:
     };
     static constexpr float kCardHeight = 72.0f, kCardPitch = 84.0f, kCardNarrowest = 220.0f;
 
-    // The cards, the most important one first (the one right over the Play
-    // button), at most `room` of them. Events and the season belong here too.
+    // The cards from the top down, the most important one first: at most
+    // `room` of them. Events and the season belong here too.
     std::vector<PlayCard> PlayCards(std::size_t room) const
     {
         std::vector<PlayCard> cards;
-        cards.push_back({"tutorial", Icon::Bulb, texts::T("launcher.play.cards.tutorial.title"),
-                         texts::T("launcher.play.cards.tutorial.text"),
-                         texts::T("launcher.play.cards.tutorial.about"), platform::kTutorial});
+        cards.push_back({"quick_guide", Icon::Bulb, texts::T("launcher.play.cards.quick_guide.title"),
+                         texts::T("launcher.play.cards.quick_guide.text"),
+                         texts::T("launcher.play.cards.quick_guide.about"), platform::kQuickGuide});
+        cards.push_back({"manual", Icon::Clipboard, texts::T("launcher.play.cards.manual.title"),
+                         texts::T("launcher.play.cards.manual.text"),
+                         texts::T("launcher.play.cards.manual.about"), platform::kManual});
         if (cards.size() > room) cards.resize(room);
         return cards;
     }
 
-    // The cards from `foot` (their bottom left corner) up.
+    // The cards, the last one's bottom left corner at `foot`.
     void DrawPlayCards(const std::vector<PlayCard>& cards, ImVec2 foot, float width)
     {
         ImGui::PushID("play_cards");
-        ImVec2 pos{std::floor(foot.x), std::floor(foot.y - Dp(kCardHeight))};
+        ImVec2 pos{std::floor(foot.x),
+                   std::floor(foot.y - Dp(kCardHeight) - Dp(kCardPitch) * std::max(float(cards.size()) - 1.0f, 0.0f))};
         for (const auto& card : cards)
         {
             ImGui::SetCursorScreenPos(pos);
             if (LinkCard(card.id, card.icon, card.title.c_str(), card.text.c_str(), {width, Dp(kCardHeight)}))
                 SDL_OpenURL(card.url.c_str());
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", card.tooltip.c_str());
-            pos.y -= Dp(kCardPitch);
+            pos.y += Dp(kCardPitch);
         }
         ImGui::PopID();
     }
