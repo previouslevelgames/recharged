@@ -50,7 +50,19 @@ The party's leader has the crown and does this for both:
    **NOT NOW**, and nothing starts.
 4. The two leaders pick the teams.
 
-In the match, your party is players 1 and 2, the others are 3 and 4.
+## Pick the teams
+
+![DOMINATION DRAFT with both parties](images/game-party-draft.jpg)
+
+The challenger picks first, and their team plays away. Whoever is not picking sees
+**DOMINATION DRAFT**:
+
+- The two teams, home first. The leaders wear the crown.
+- **CHOOSING CAPTAIN**: this leader is picking right now.
+- Once a team has a captain, it shows the captain's colour and team name, such as
+  Mario's **Mega Mustaches**.
+- **P1** to **P4**: the players' numbers in the match. On your screen, your party is
+  always **P1** and **P2**.
 
 ## Co-op against the CPU
 
