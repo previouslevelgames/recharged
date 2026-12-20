@@ -173,16 +173,10 @@ bool TeamRows()
             to.mii = guest ? 0 : 1;
             to.leader = leads ? 1 : 0;
         };
-        // The player who picks the team's captain: the draft's drafter, else
-        // its first.
-        const auto drafts = [&](const NetworkDraftPlayer& player, int n) {
-            return draft->mCurrentDraftingPeer >= 0
-                ? player.mPeerIndex == draft->mCurrentDraftingPeer && player.mGuest == draft->mCurrentDrafterIsGuest
-                : n == 0;
-        };
         // The team's leader, who picks its captain: its drafter (a set's
         // party leader, tweak patch 0131); in RANKED's draft (none) the
-        // computer's own player.
+        // computer's own player. (The draft's mCurrentDraftingPeer says who
+        // picks now on the picking computer alone.)
         const auto leads = [&](const NetworkDraftPlayer& player) {
             const int machine = draft->mDraftingMachines[team];
             return machine >= 0 ? player.mPeerIndex == machine && player.mGuest == draft->mDraftingGuests[team]
@@ -196,7 +190,7 @@ bool TeamRows()
         const bool withGuest = !guests && host && host->mGuestEnabled;
         const bool party = of->mPlayerCount > 1 || withGuest;
         for (int n = 0; n < of->mPlayerCount && n < 3; ++n)
-            add(of->mPlayers[n], of->mPlayers[n].mGuest, drafts(of->mPlayers[n], n), party && leads(of->mPlayers[n]));
+            add(of->mPlayers[n], of->mPlayers[n].mGuest, leads(of->mPlayers[n]), party && leads(of->mPlayers[n]));
         if (withGuest)
         {
             NetworkDraftPlayer guest = of->mPlayers[0];
