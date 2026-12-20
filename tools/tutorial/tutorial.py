@@ -6,7 +6,8 @@ other .md file is one page. Nothing in the pages says how they look. This
 tool gives them the launcher's look, the same for every page, each time it runs:
 
   tutorial.py check        checks the pages (also what the other two do first)
-  tutorial.py site OUT     a website: one HTML file per page
+  tutorial.py site OUT     a website: one HTML file per page; published with
+                           each release (.github/workflows/tutorial.yml)
   tutorial.py wiki OUT     the pages of a GitHub wiki, with its sidebar; needs
                            rsvg-convert (librsvg) for the headings' pictures
 
@@ -36,6 +37,8 @@ FONT = ROOT / "assets" / "launcher" / "LiberationSans-Bold.ttf"
 FONT_LICENSE = ROOT / "LICENSES" / "OFL-Liberation.txt"
 REPOSITORY = "https://github.com/previouslevelgames/recharged"
 BRANCH = "stable"
+# Where .github/workflows/tutorial.yml publishes `site` with each release.
+SITE = "https://previouslevelgames.github.io/recharged/"
 WIKI = REPOSITORY + "/wiki"
 WIKI_FILES = REPOSITORY.replace("github.com", "raw.githubusercontent.com/wiki")
 
@@ -257,8 +260,9 @@ class Tutorial:
                 self.problems.append(f"images/{path.name}: no page shows it")
         # The project's README leads to single pages.
         front = FRONT_PAGE.read_text(encoding="utf-8")
-        for name, anchor in re.findall(r"\]\(docs/tutorial/([^)#]+)#?([^)]*)\)", front):
-            if not (self.folder / name).is_file() or anchor and anchor not in anchors(self.folder / name):
+        for name, anchor in re.findall(rf"\]\({re.escape(SITE)}([^)#]*)#?([^)]*)\)", front):
+            page = self.folder / (re.sub(r"\.html$", ".md", name) if name else "README.md")
+            if page.suffix != ".md" or not page.is_file() or anchor and anchor not in anchors(page):
                 self.problems.append(f"{name}: the project's README.md leads to a page or heading that isn't there")
 
     def check_page(self, page, used):
@@ -446,6 +450,8 @@ def html_page(tutorial, page):
 <div class="title"><h1>{html.escape(page.title)}</h1><p>{inline(page.intro)}</p></div>
 {body}
 <div class="steps">{"".join(steps)}</div>
+<footer>Recharged is an unofficial project, not affiliated with Nintendo or Next Level Games.
+<a href="{REPOSITORY}">Recharged on GitHub</a></footer>
 </main>
 </body>
 </html>

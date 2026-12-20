@@ -80,15 +80,15 @@ Once installed, the launcher keeps Recharged up to date.
 
 ## New to Recharged?
 
-The [**tutorial**](docs/tutorial/README.md) takes you from the first start to
-your first RANKED match, in short pages with pictures:
+The [**tutorial**](https://previouslevelgames.github.io/recharged/) takes you
+from the first start to your first RANKED match, in short pages with pictures:
 
 | First steps | Get better | Set it up |
 | --- | --- | --- |
-| [Install and start](docs/tutorial/install.md) | [Learn the game](docs/tutorial/learn-the-game.md) | [Controllers and keys](docs/tutorial/controllers.md) |
-| [Get online](docs/tutorial/get-online.md) | [Watch and learn](docs/tutorial/watch-and-learn.md) | [Picture and speed](docs/tutorial/picture-and-speed.md) |
-| [Play RANKED](docs/tutorial/play-ranked.md) | [Join the community](docs/tutorial/community.md) | |
-| [Play with friends](docs/tutorial/play-with-friends.md) | | |
+| [Install and start](https://previouslevelgames.github.io/recharged/install.html) | [Learn the game](https://previouslevelgames.github.io/recharged/learn-the-game.html) | [Controllers and keys](https://previouslevelgames.github.io/recharged/controllers.html) |
+| [Get online](https://previouslevelgames.github.io/recharged/get-online.html) | [Watch and learn](https://previouslevelgames.github.io/recharged/watch-and-learn.html) | [Picture and speed](https://previouslevelgames.github.io/recharged/picture-and-speed.html) |
+| [Play RANKED](https://previouslevelgames.github.io/recharged/play-ranked.html) | [Join the community](https://previouslevelgames.github.io/recharged/community.html) | |
+| [Play with friends](https://previouslevelgames.github.io/recharged/play-with-friends.html) | | |
 
 MarioStrikers.gg has a longer
 [Recharged guide](https://mariostrikers.gg/msc-recharged-guide#guide-welcome).
@@ -143,7 +143,7 @@ More in [competitive play](docs/COMPETITIVE.md) and [replays](docs/REPLAYS.md).
 </table>
 
 The [feature list](docs/FEATURES.md) has the rest, and the
-[default buttons](docs/tutorial/controllers.md#default-buttons).
+[default buttons](https://previouslevelgames.github.io/recharged/controllers.html#default-buttons).
 
 ## Questions
 
@@ -167,8 +167,8 @@ executable. [How we use AI](docs/AI.md), and where we stand.
 
 ## Documentation
 
-The [tutorial](docs/tutorial/README.md) shows the way; these pages have the
-details:
+The [tutorial](https://previouslevelgames.github.io/recharged/) shows the way;
+these pages have the details:
 
 | Playing | Technical |
 | --- | --- |

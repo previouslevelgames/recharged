@@ -1,0 +1,41 @@
+name: Publish the tutorial
+
+# The tutorial (docs/tutorial) as a website with the launcher's look:
+# https://previouslevelgames.github.io/recharged/
+# It follows `stable`, so it describes the released version.
+on:
+  push:
+    branches: [stable]
+    paths:
+      - docs/tutorial/**
+      - tools/tutorial/**
+      - .github/workflows/tutorial.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tutorial
+
+jobs:
+  publish:
+    name: publish the tutorial
+    if: github.repository == 'previouslevelgames/recharged'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check the pages and make the website
+        run: python3 tools/tutorial/tutorial.py site "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+      - id: deploy
+        uses: actions/deploy-pages@v5

@@ -228,12 +228,14 @@ aside p:last-child { margin: 0; }
 
 /* --- Back and on --- */
 .steps { display: flex; justify-content: space-between; gap: 20px; margin-top: 28px; padding: 0 8px; }
-.button { position: relative; z-index: 0; padding: 0 26px; line-height: 42px; text-decoration: none; }
+.button { position: relative; z-index: 0; padding: 11px 26px; line-height: 20px; text-decoration: none; }
 .button span { font-size: 15px; }
 .next { margin-left: auto; }
 .next::before { background: var(--accent); }
 .back::before { background: var(--raised); }
 .button:hover::before { background: var(--accent-high); }
+
+footer { margin-top: 36px; padding: 14px 8px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
 
 @media (max-width: 860px) {
   body { display: block; }
