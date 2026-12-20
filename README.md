@@ -81,8 +81,8 @@ Once installed, the launcher keeps Recharged up to date.
 ## New to Recharged?
 
 The [**manual**](https://previouslevelgames.github.io/recharged/) takes you from
-the first start to your first RANKED match, in short pages with pictures. It also
-explains [every option](https://previouslevelgames.github.io/recharged/options.html).
+the first start to your first RANKED match, and describes
+[all options](https://previouslevelgames.github.io/recharged/options.html) in detail.
 
 | First steps | Get better | Set it up |
 | --- | --- | --- |
