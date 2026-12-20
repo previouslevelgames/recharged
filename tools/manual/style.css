@@ -1,4 +1,4 @@
-/* The launcher's look (src/launcher/ui_kit.cpp) for the tutorial's website.
+/* The launcher's look (src/launcher/ui_kit.cpp) for the manual's website.
    Boxes lean right by a quarter of their height (atan 0.25 = 14 degrees), their
    shadow is hard and black, titles are slanted white capitals with a black
    outline. Colours are ui_kit.cpp's. */

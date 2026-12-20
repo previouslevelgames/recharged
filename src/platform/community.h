@@ -7,8 +7,8 @@ namespace mscharged::platform
 // the badge on the game's main menu open.
 inline constexpr const char kCommunityInvite[] = "https://discord.gg/de2YaWg";
 // The help for players, which the launcher's Play page opens: the community
-// site's quick guide, and the manual, the website made from docs/tutorial
-// (.github/workflows/tutorial.yml).
+// site's quick guide, and the manual, the website made from docs/manual
+// (.github/workflows/manual.yml).
 inline constexpr const char kQuickGuide[] = "https://mariostrikers.gg/msc-recharged-guide";
 inline constexpr const char kManual[] = "https://previouslevelgames.github.io/recharged/";
 } // namespace mscharged::platform

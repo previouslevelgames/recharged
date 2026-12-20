@@ -80,8 +80,8 @@ Once installed, the launcher keeps Recharged up to date.
 
 ## New to Recharged?
 
-The [**tutorial**](https://previouslevelgames.github.io/recharged/) takes you
-from the first start to your first RANKED match, in short pages with pictures:
+The [**manual**](https://previouslevelgames.github.io/recharged/) takes you from
+the first start to your first RANKED match, in short pages with pictures:
 
 | First steps | Get better | Set it up |
 | --- | --- | --- |
@@ -170,7 +170,7 @@ executable. [How we use AI](docs/AI.md), and where we stand.
 
 ## Documentation
 
-The [tutorial](https://previouslevelgames.github.io/recharged/) shows the way;
+The [manual](https://previouslevelgames.github.io/recharged/) shows the way;
 these pages have the details:
 
 | Playing | Technical |

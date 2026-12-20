@@ -40,7 +40,7 @@ if(BUILD_TESTING)
     # texts match English's (IDs, placeholders, plural forms).
     add_test(NAME text_ids COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_texts.py"
         "${CMAKE_CURRENT_SOURCE_DIR}")
-    # The tutorial's pages (docs/tutorial): links, pictures and lengths.
-    add_test(NAME tutorial_pages COMMAND "${Python3_EXECUTABLE}" -B
-        "${CMAKE_CURRENT_SOURCE_DIR}/tools/tutorial/tutorial.py" check)
+    # The manual's pages (docs/manual): links, pictures and lengths.
+    add_test(NAME manual_pages COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/manual/manual.py" check)
 endif()

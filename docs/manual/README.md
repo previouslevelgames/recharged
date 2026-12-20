@@ -1,4 +1,4 @@
-# Recharged tutorial
+# Recharged manual
 
 From the first start to your first RANKED match, and on to getting better: short
 pages, one topic each.

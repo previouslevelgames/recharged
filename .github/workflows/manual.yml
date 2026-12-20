@@ -1,26 +1,26 @@
-name: Publish the tutorial
+name: Publish the manual
 
-# The tutorial (docs/tutorial) as a website with the launcher's look:
+# The manual (docs/manual) as a website with the launcher's look:
 # https://previouslevelgames.github.io/recharged/
 # It follows `main`, so a better text doesn't wait for a release.
 on:
   push:
     branches: [main]
     paths:
-      - docs/tutorial/**
-      - tools/tutorial/**
-      - .github/workflows/tutorial.yml
+      - docs/manual/**
+      - tools/manual/**
+      - .github/workflows/manual.yml
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: tutorial
+  group: manual
 
 jobs:
   publish:
-    name: publish the tutorial
+    name: publish the manual
     if: github.repository == 'previouslevelgames/recharged'
     runs-on: ubuntu-24.04
     permissions:
@@ -36,7 +36,7 @@ jobs:
         with:
           ref: main
       - name: Check the pages and make the website
-        run: python3 tools/tutorial/tutorial.py site "$RUNNER_TEMP/site"
+        run: python3 tools/manual/manual.py site "$RUNNER_TEMP/site"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ runner.temp }}/site
