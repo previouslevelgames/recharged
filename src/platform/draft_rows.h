@@ -71,6 +71,8 @@ struct ChargedDraftRows {
     // (two parties of a set, a local player 2): a row for each player, the
     // teams' own together (their side), from the draft itself.
     int teams;
+    // The players at this computer in a search: 2 with a local player 2.
+    int local_players;
     int count;
     ChargedDraftRow rows[kChargedDraftRows];
     // The front end's units in the game's picture; a card's size and the

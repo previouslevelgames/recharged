@@ -2687,7 +2687,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     draftCards.SetPlayers(Cards::Players{
                         player(competitive->PlayerName(),set->own_country,set->own_avatar,set->own_standing),
                         player(set->opponent,set->opponent_country,set->opponent_avatar,set->opponent_standing),
-                        member(set->partner),member(set->opponent_partner)});
+                        member(set->partner),member(set->opponent_partner),false,set->players});
                 else if(const auto ranked=competitive->CurrentRanked(); ranked && configureRankedOpponent)
                     draftCards.SetPlayers(Cards::Players{
                         player(ranked->own_name,ranked->own_country,ranked->own_avatar,ranked->own),
@@ -5450,6 +5450,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     auto menu=draftCards.MenuCards(overlayImage);
                     model.draft.cards=std::move(menu.cards);
                     model.draft.teams=std::move(menu.teams);
+                    model.draft.players=menu.players;
+                    model.draft.search=menu.search;
+                    model.draft.compact=menu.compact;
                 }
                 // PLAY ONLINE's Rush and DOMINATION DRAFT's: asked while they show.
                 if(panelFeed) panelFeed->WantRush(needs.online || needs.draft);

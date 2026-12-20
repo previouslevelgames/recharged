@@ -486,7 +486,7 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
     // private, random or rematch that page of it, friends ONLINE → FRIEND LIST
     // (with RECHARGED_CAPTURE_ONLINE's sample); find:NAME FIND A PLAYER with
     // NAME typed; draft DOMINATION DRAFT's search with made-up players, draft:1 its draft,
-    // draft:2 a draft of two parties.
+    // draft:2 a draft of two parties, draft:3 a party's search with a local player 2.
     else if (const char* page = std::getenv("RECHARGED_CAPTURE_PAGE"); page && *page && !capturePageShown_) {
         capturePageShown_ = true;
         const std::string_view text(page);
@@ -1210,11 +1210,25 @@ void HostMenus::BuildModel(ui::PageModel& model)
         draft = {};
         draft.title = texts::T("menus.draft.title");
         const bool teams = *draftSample_ != 0;
-        // A party's draft: compact cards.
+        // A set's (private): compact cards, no ranks or ELO.
         const auto compact = [](ui::DraftCardPaint card) {
             card.compact = true;
+            card.rank = {};
+            card.elo.clear();
             return card;
         };
+        if (*draftSample_ == 3) {
+            draft.cards.push_back(compact(card("Yannick", "CH", "TOURNAMENT WINNER", 0xFFC94A, "Gold II", "Gold",
+                                               texts::T("menus.draft.looking"), "")));
+            ui::DraftCardPaint guest = compact(card(texts::T("menus.party.guest_name"), "", "", 0xFFFFFF, "", "", "", ""));
+            guest.flag = 0;
+            guest.avatar = 0;
+            draft.cards.push_back(guest);
+            draft.search = draft.compact = true;
+            draft.waiting = 2;
+            draft.connecting = 2;
+            return;
+        }
         if (*draftSample_ == 2) {
             // Two parties: Mario's team has its captain, the other drafts.
             draft.cards.push_back(compact(card("Yannick", "CH", "TOURNAMENT WINNER", 0xFFC94A, "Gold II", "Gold", "", "")));
@@ -1247,8 +1261,19 @@ void HostMenus::BuildModel(ui::PageModel& model)
         ui::DraftModel& draft = model.draft;
         draft.title = menu_.draft_title;
         const int cards = int(draft.cards.size());
-        draft.waiting = std::max(0, menu_.draft_slots - cards);
-        draft.connecting = std::max(0, menu_.draft_connected - cards);
+        if (draft.search && menu_.draft_slots > 1) {
+            // The cards are this computer's players; a row for each of the
+            // others' (a set's local players 2 too, when it says), connecting
+            // as their computers are.
+            const int others = menu_.draft_slots - 1, connected = std::clamp(menu_.draft_connected - 1, 0, others);
+            draft.waiting = draft.players > 0 ? std::max(0, draft.players - cards) : others;
+            draft.connecting = connected == others ? draft.waiting
+                             : draft.players > 0  ? draft.waiting * connected / others
+                                                  : connected;
+        } else {
+            draft.waiting = std::max(0, menu_.draft_slots - cards);
+            draft.connecting = std::max(0, menu_.draft_connected - cards);
+        }
         for (const ui::DraftCardPaint& card : draft.cards) {
             platform::NoteNameGlyphs(card.name.c_str());
             platform::NoteNameGlyphs(card.title.c_str());

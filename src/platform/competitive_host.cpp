@@ -605,6 +605,9 @@ std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
         };
         set_partner_ = member(match_->team.partner);
         set_opponent_partner_ = member(match_->team.opponent_partner);
+        set_players_ = 0;
+        if (match_->ready_check.shown)
+            for (const auto& computer : match_->ready_check.computers) set_players_ += std::max(1, computer.players);
         set_games_ = match_->rules.games;
         set_first_pick_ = match_->tournament.id ? std::string() : match_->first_pick;
         set_stadium_ = match_->rules.stadium;
@@ -621,6 +624,7 @@ std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
     status.opponent_avatar = set_opponent_avatar_;
     status.partner = set_partner_;
     status.opponent_partner = set_opponent_partner_;
+    status.players = set_players_;
     status.games = set_games_;
     // The games this game counted (the game's thread keeps them).
     if (series_match_ == set_)

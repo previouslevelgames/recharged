@@ -216,6 +216,16 @@ constexpr float kCompactTextX = kDraftCompactTextX, kCompactNameEm = 54.0f, kCom
 constexpr float kCompactTitleBase = 108.0f, kCompactFlagY = 44.0f, kCompactFlagHeight = 40.0f;
 constexpr float kCompactStatusFromRight = 36.0f, kCompactStatusGap = 30.0f;
 
+} // namespace
+
+CardCircle DraftCompactCircle(float height)
+{
+    const float scale = height / kDraftCompactHeight;
+    return {kCompactAvatarX * scale, kCompactAvatarY * scale, kCompactAvatarRadius * scale};
+}
+
+namespace
+{
 void PaintCompactCard(const Painter& p, float right, const DraftCardPaint& card, const DraftCardFonts& fonts)
 {
     const ImU32 white = p.Col(255, 255, 255), soft = p.Col(255, 216, 184);

@@ -219,6 +219,7 @@ void Read(bool draft, TLComponentInstance* const* instances, const FEOnlinePlaye
     sRows.phase = CHARGED_DRAFT_NONE;
     sRows.stand_in = standIn ? 1 : 0;
     sRows.teams = 0;
+    sRows.local_players = rows[0].mVisible && rows[0].mSide == ONLINE_ROW_GUEST ? 2 : 1;
     sRows.count = 0;
     if (standIn && draft && TeamRows()) return;
     for (int n = 0; n < kChargedDraftRows; ++n)

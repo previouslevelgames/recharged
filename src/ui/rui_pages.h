@@ -132,6 +132,10 @@ struct DraftModel
     // A draft of more players than teams: the cards a team at a time, each
     // under its header (none: the cards alone).
     std::vector<DraftTeam> teams;
+    // A search: the match's players at all its computers (0: one a
+    // computer); its rows compact, as the cards.
+    int players = 0;
+    bool search = false, compact = false;
     // In a search: the rows still to come (the match's other players), and
     // how many of them are connecting already.
     int waiting = 0, connecting = 0;

@@ -52,6 +52,10 @@ public:
         // A set between parties: this player's partner and the opponent's
         // (no name: their Mii's).
         Player partner, opponent_partner;
+        // RANKED's match (its ranks and ELO show); a set is a private match.
+        bool ranked = true;
+        // The match's players at all its computers (0: as many as computers).
+        int players = 0;
 
         bool operator==(const Players&) const = default;
     };
@@ -77,6 +81,11 @@ public:
     {
         std::vector<ui::DraftCardPaint> cards;
         std::vector<ui::DraftTeam> teams; // none: the cards as the screen has its rows
+        // A search: the match's players at all its computers (0: one a
+        // computer), and this computer's cards among them.
+        int players = 0;
+        bool search = false;
+        bool compact = false; // the cards and the search's rows compact
     };
     Menu MenuCards(const std::function<ImTextureID(const std::string&)>& image);
 

@@ -219,8 +219,10 @@ void DraftCards::Cards(ChargedDraftPictures& pictures, float across, float up)
             card.title = standing.title;
             card.title_colour = look.colour;
             card.title_glow = look.glow;
-            card.rank = standing.rank.empty() ? -1 : overlay::RankCell(standing.rank, standing.tier);
-            if (row.who == 0 && standing.elo) card.elo = std::to_string(*standing.elo);
+            // A set is a private match: no ranks or ELO there.
+            const bool ranked = players_->ranked;
+            card.rank = !ranked || standing.rank.empty() ? -1 : overlay::RankCell(standing.rank, standing.tier);
+            if (ranked && row.who == 0 && standing.elo) card.elo = std::to_string(*standing.elo);
             card.avatar = Avatar(player->avatar, avatar);
         }
         card.captain = CaptainHead(row.captain);
@@ -264,7 +266,7 @@ void DraftCards::Search(ChargedDraftPictures& pictures, float across, float up)
     float end = kRowRight * width;
     const auto& standing = player->standing;
     Shown& rank = shown_[CHARGED_DRAFT_RANK];
-    const int cell = standing.rank.empty() ? -1 : overlay::RankCell(standing.rank, standing.tier);
+    const int cell = !players_->ranked || standing.rank.empty() ? -1 : overlay::RankCell(standing.rank, standing.tier);
     const float tall = (kRankBottom - kRankTop) * height;
     std::string content;
     for (const long long part : {(long long)(cell), (long long)(std::lround(tall * 16.0f))}) Add(content, part);
@@ -332,8 +334,11 @@ DraftCards::Menu DraftCards::MenuCards(const std::function<ImTextureID(const std
     const bool teams = rows_.teams && !search
         && std::all_of(rows_.rows, rows_.rows + std::min(rows_.count, kChargedDraftRows),
                        [](const ChargedDraftRow& row) { return row.side == 0 || row.side == 1; });
-    // Compact: four players' cards fit the page.
-    const bool compact = teams;
+    // A set is a private match: no ranks or ELO there.
+    const bool ranked = !players_ || players_->ranked;
+    const int players = players_ ? players_->players : 0;
+    // Compact where four players' cards (or rows) would not fit.
+    const bool compact = teams || (search && players > 2);
     const ImTextureID flags = image(std::string(overlay::kFlagAtlas)), ranks = image(std::string(overlay::kRankAtlas));
     const auto paint = [&](const ChargedDraftRow& row) {
         const Player* player = row.who >= 0 ? PlayerOf(row) : nullptr;
@@ -343,7 +348,7 @@ DraftCards::Menu DraftCards::MenuCards(const std::function<ImTextureID(const std
         card.name = row.guest ? texts::T("menus.party.guest_name")
                   : player && !player->name.empty() ? player->name
                                                     : MiiName(row.name);
-        card.status = search ? texts::T("menus.draft.looking")
+        card.status = search ? (row.guest ? "" : texts::T("menus.draft.looking"))
                     : !teams ? StatusText(row)
                     : row.status == CHARGED_DRAFT_GONE     ? texts::T("menus.draft.offline")
                     : row.status == CHARGED_DRAFT_CHOOSING ? texts::T("menus.draft.choosing")
@@ -355,7 +360,7 @@ DraftCards::Menu DraftCards::MenuCards(const std::function<ImTextureID(const std
             card.title = standing.title;
             card.title_colour = look.colour;
             card.title_glow = look.glow;
-            if (row.who == 0 && standing.elo) card.elo = std::to_string(*standing.elo);
+            if (ranked && row.who == 0 && standing.elo) card.elo = std::to_string(*standing.elo);
             if (const int cell = player->country.empty() ? -1 : overlay::FlagCell(player->country); cell >= 0 && flags)
             {
                 const overlay::FlagUv uv = overlay::FlagCellUv(cell);
@@ -363,7 +368,7 @@ DraftCards::Menu DraftCards::MenuCards(const std::function<ImTextureID(const std
                 card.flag_uv0 = {uv.u0, uv.v0};
                 card.flag_uv1 = {uv.u1, uv.v1};
             }
-            if (const int cell = standing.rank.empty() ? -1 : overlay::RankCell(standing.rank, standing.tier);
+            if (const int cell = !ranked || standing.rank.empty() ? -1 : overlay::RankCell(standing.rank, standing.tier);
                 cell >= 0 && ranks)
                 card.rank = [ranks, cell](const ui::Painter& p, float x, float y, float height) {
                     ui::DrawRankIcon(p, ranks, cell, x, y, height);
@@ -385,10 +390,25 @@ DraftCards::Menu DraftCards::MenuCards(const std::function<ImTextureID(const std
         return card;
     };
     const int count = std::min(rows_.count, kChargedDraftRows);
+    menu.compact = compact;
+    if (search)
+    {
+        // A search shows this computer's players alone: the player's row,
+        // and a local player 2's with it.
+        menu.search = true;
+        menu.players = players;
+        if (count > 0) menu.cards.push_back(paint(rows_.rows[0]));
+        if (count > 0 && rows_.local_players == 2)
+        {
+            ChargedDraftRow guest = rows_.rows[0];
+            guest.guest = 1;
+            menu.cards.push_back(paint(guest));
+        }
+        return menu;
+    }
     if (!teams)
     {
-        // A search shows the player's own row alone.
-        for (int n = 0; n < count && !(search && n > 0); ++n) menu.cards.push_back(paint(rows_.rows[n]));
+        for (int n = 0; n < count; ++n) menu.cards.push_back(paint(rows_.rows[n]));
         return menu;
     }
     // Home first, then away: each team's captain's name for it (before

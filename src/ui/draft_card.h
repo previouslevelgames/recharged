@@ -119,6 +119,7 @@ struct CardCircle
     float x, y, radius;
 };
 CardCircle DraftCardCircle(float height);
+CardCircle DraftCompactCircle(float height); // a compact card's
 
 // A player's title alone, over its glow: capitals `capitals` pixels tall, at
 // most `width` pixels wide (smaller where it would be wider). (x, y): where

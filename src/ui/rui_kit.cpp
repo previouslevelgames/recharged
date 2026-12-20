@@ -1663,24 +1663,26 @@ void List::TeamHeader(const DraftTeam& team)
     if (!side.empty()) p_.Text(fonts_.small, kSmallSize, x1 - 24.0f, mid, side.c_str(), p_.Col(255, 255, 255, 235), 1.0f);
 }
 
-void List::DraftSlot(const char* text)
+void List::DraftSlot(const char* text, bool compact)
 {
-    const float width = rows_.x1 - rows_.x0, height = width / kDraftCardAspect;
+    // (A compact one as a compact card: as wide, its units as large.)
+    const float units = compact ? kDraftCompactHeight : kDraftCardHeight;
+    const float width = rows_.x1 - rows_.x0, height = width / kDraftCardAspect * units / kDraftCardHeight;
     const Slot slot = Place(height, false);
     // As a card without a player, a little transparent, breathing as it waits.
     const float breath = 0.72f + 0.18f * std::sin(float(ImGui::GetTime()) * 3.0f);
     const Painter p = p_.Faded(breath);
-    const float unit = height / kDraftCardHeight; // design pixels a card's unit
+    const float unit = height / units; // design pixels a card's unit
     p.Gradient(rows_.x0, slot.top + kDraftCardBar * unit, rows_.x1, slot.bottom, p.Col(28, 39, 45, 170),
                p.Col(10, 16, 18, 170));
     p.Rect(rows_.x0, slot.top, rows_.x1, slot.top + kDraftCardBar * unit, p.Col(204, 84, 0, 150));
-    const CardCircle circle = DraftCardCircle(height);
+    const CardCircle circle = compact ? DraftCompactCircle(height) : DraftCardCircle(height);
     const ImVec2 centre = p.At(rows_.x0 + circle.x, slot.top + circle.y);
     p.draw->AddCircleFilled(centre, (circle.radius + 3.0f * unit) * p.s, p.Col(10, 12, 14, 200));
     p.draw->AddCircle(centre, circle.radius * p.s, p.Col(255, 255, 255, 40), 0, 2.0f * p.s);
     if (text && *text)
-        p.Text(fonts_.plate, kPlateSize, rows_.x0 + kDraftCardTextX * unit, (slot.top + slot.bottom) * 0.5f, text,
-               p.Col(226, 240, 246), 0.0f);
+        p.Text(fonts_.plate, kPlateSize, rows_.x0 + (compact ? kDraftCompactTextX : kDraftCardTextX) * unit,
+               (slot.top + slot.bottom) * 0.5f, text, p.Col(226, 240, 246), 0.0f);
 }
 
 void List::Card(const Person* person, const char* kicker, const char* title, const std::vector<std::string>& lines,

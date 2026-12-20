@@ -482,7 +482,7 @@ public:
     void TeamHeader(const DraftTeam& team);
     // A row of DOMINATION DRAFT's search still to come, in a card's place:
     // its empty picture and `text` ("Searching…"), dim, breathing. Not lit.
-    void DraftSlot(const char* text);
+    void DraftSlot(const char* text, bool compact = false);
     // The player's own row in the footer, beside BACK (DrawBoardFooter).
     void OwnBoardRow(BoardEntry entry);
     // A ready check's head: `kicker` (the kind of set), `title` and `line`

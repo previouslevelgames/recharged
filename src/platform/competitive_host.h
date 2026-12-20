@@ -224,6 +224,9 @@ public:
             MarioStrikersStanding standing;
         };
         Member partner, opponent_partner;
+        // The set's players at all its computers, local players 2 included,
+        // by its ready check (0: none to tell).
+        int players = 0;
     };
     std::optional<SetStatus> CurrentSet();
 
@@ -526,6 +529,7 @@ private:
     MarioStrikersStanding set_own_standing_, set_opponent_standing_;
     std::string set_own_country_, set_opponent_country_;
     SetStatus::Member set_partner_, set_opponent_partner_;
+    int set_players_ = 0;
     int set_games_ = 0;
     // Its turn and stadium (ProfileMatch::first_pick, MatchRules::stadium),
     // for the rematch's.

@@ -2533,7 +2533,7 @@ void DrawDraft(const PageModel& model, List& list)
     }
     for (; next < draft.cards.size(); ++next) list.DraftCard(draft.cards[next]);
     for (int n = 0; n < draft.waiting; ++n)
-        list.DraftSlot(n < draft.connecting ? T("menus.draft.connecting") : T("menus.draft.searching"));
+        list.DraftSlot(n < draft.connecting ? T("menus.draft.connecting") : T("menus.draft.searching"), draft.compact);
     // A running Ranked Rush this match counts for: its logo, its time left,
     // the player's place in it.
     if (const auto& rush = draft.rush)
