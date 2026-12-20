@@ -232,13 +232,11 @@
     "cards": {
       "quick_guide": {
         "title": "Quick guide",
-        "text": "First steps, RANKED and getting better.",
-        "about": "Opens the quick guide on MarioStrikers.gg."
+        "text": "First steps, RANKED and getting better."
       },
       "manual": {
         "title": "Manual",
-        "text": "All options and features, described in detail.",
-        "about": "Opens Recharged's manual in your browser."
+        "text": "All options and features, described in detail."
       }
     },
     "status": {

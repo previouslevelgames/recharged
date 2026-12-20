@@ -4553,8 +4553,7 @@ private:
         const char* id;
         Icon icon;
         std::string title;
-        std::string text;    // what is there, on up to two lines
-        std::string tooltip; // where it leads
+        std::string text; // what is there, on up to two lines
         std::string url;
     };
     static constexpr float kCardHeight = 72.0f, kCardPitch = 84.0f, kCardNarrowest = 220.0f;
@@ -4565,11 +4564,9 @@ private:
     {
         std::vector<PlayCard> cards;
         cards.push_back({"quick_guide", Icon::Bulb, texts::T("launcher.play.cards.quick_guide.title"),
-                         texts::T("launcher.play.cards.quick_guide.text"),
-                         texts::T("launcher.play.cards.quick_guide.about"), platform::kQuickGuide});
+                         texts::T("launcher.play.cards.quick_guide.text"), platform::kQuickGuide});
         cards.push_back({"manual", Icon::Clipboard, texts::T("launcher.play.cards.manual.title"),
-                         texts::T("launcher.play.cards.manual.text"),
-                         texts::T("launcher.play.cards.manual.about"), platform::kManual});
+                         texts::T("launcher.play.cards.manual.text"), platform::kManual});
         if (cards.size() > room) cards.resize(room);
         return cards;
     }
@@ -4585,7 +4582,6 @@ private:
             ImGui::SetCursorScreenPos(pos);
             if (LinkCard(card.id, card.icon, card.title.c_str(), card.text.c_str(), {width, Dp(kCardHeight)}))
                 SDL_OpenURL(card.url.c_str());
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", card.tooltip.c_str());
             pos.y += Dp(kCardPitch);
         }
         ImGui::PopID();
