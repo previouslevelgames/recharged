@@ -390,7 +390,7 @@
     "rush_record": "{{wins}} W {{losses}} L",
     "rush_no_place": "NO RESULTS YET: PLAY RANKED",
     "tournament_main_menu": "From the main menu",
-    "friends": "INVITE FRIEND"
+    "friends": "FRIEND LIST"
   },
   "play": {
     "title": "QUICK PLAY",
@@ -415,14 +415,19 @@
     "offline": "{{name}} is offline",
     "gone": "No set to play again."
   },
+  "private_match": {
+    "title": "PRIVATE MATCH"
+  },
   "friends": {
-    "title": "PRIVATE MATCH",
+    "title": "FRIEND LIST",
     "requests": "REQUESTS",
     "friends": "FRIENDS",
     "recent": "RECENT OPPONENTS",
     "no_recent": "Nobody yet: the players you play a set against show here.",
     "request_sent": "Friend request sent",
-    "request_received": "Wants to be your friend"
+    "request_received": "Wants to be your friend",
+    "blocked": "BLOCKED PLAYERS",
+    "is_blocked": "Blocked"
   },
   "find": {
     "title": "FIND A PLAYER",
@@ -507,7 +512,11 @@
     "accept_request": "ACCEPT",
     "decline_request": "DECLINE",
     "withdraw_request": "WITHDRAW REQUEST",
-    "challenge": "CHALLENGE"
+    "challenge": "CHALLENGE",
+    "block": "BLOCK PLAYER",
+    "really_block": "BLOCK: ARE YOU SURE?",
+    "block_note": "They can no longer send you friend requests, party invites or challenges. A friendship between you ends.",
+    "unblock": "UNBLOCK PLAYER"
   },
   "setup": {
     "title_challenge": "CHALLENGE",
@@ -822,7 +831,21 @@
     "home": "HOME",
     "away": "AWAY",
     "offline": "OFFLINE",
-    "rush_counts": "COUNTS FOR THE RUSH · ENDS IN"
+    "rush_counts": "COUNTS FOR THE RUSH · ENDS IN",
+    "teams": {
+      "mario": "Mega Mustaches",
+      "luigi": "Green Giants",
+      "peach": "Freeze Force",
+      "daisy": "Crystal Crushers",
+      "yoshi": "Evil Eggs",
+      "wario": "Gas Goblins",
+      "waluigi": "Wall Wizards",
+      "donkey_kong": "Thunder Thumpers",
+      "diddy_kong": "Red Reapers",
+      "bowser": "Fire Force",
+      "bowser_jr": "Roaring Rebels",
+      "petey": "Mud Monsters"
+    }
   },
   "presence": {
     "online": "Online",
@@ -988,6 +1011,9 @@
     "watch_set_next": "NEXT UP",
     "watch_set_waiting": "Waiting for the players to start game {{game}}",
     "watch_set_over": "The set is over",
+    "watch_again": "WATCH AGAIN",
+    "watch_again_starting": "The match starts again",
+    "watch_exit": "EXIT",
     "ready_check_gone": "That ready check is already over.",
     "ready_check_not_ready": "{{name}} isn't ready right now",
     "ready_check_no_answer": "Nothing started: {{name}} didn't answer in time",
@@ -999,6 +1025,8 @@
     "challenge_sent": "Challenge sent",
     "searching": "Searching for an opponent",
     "search_stopped": "The search stopped",
+    "blocked": "{{name}} is blocked",
+    "unblocked": "{{name}} is no longer blocked",
     "ranked_cannot_start": "RANKED can't start now",
     "option_not_saved": "The option was not saved: {{error}}",
     "setting_not_saved": "The setting was not saved: {{error}}",
@@ -1027,7 +1055,7 @@
     "friends_accepted_one": "{{count}} player accepted your friend request",
     "friends_accepted_other": "{{count}} players accepted your friend requests",
     "show": "SHOW",
-    "friends_hint": "or in PRIVATE MATCH ({{keys}})"
+    "friends_hint": "or in FRIEND LIST ({{keys}})"
   },
   "community": {
     "text": "Join the Mario Strikers Discord",
@@ -1071,7 +1099,7 @@
     "invites_waiting_one": "{{count}} party invite",
     "invites_waiting_other": "{{count}} party invites",
     "gone": "Not in your party any more.",
-    "how_to": "Invite a friend with INVITE FRIEND, or hold + on a second controller to play together at this computer.",
+    "how_to": "Invite a friend in FRIEND LIST, or hold + on a second controller to play together at this computer.",
     "you_lead": "You lead the party: you start its matches.",
     "they_lead": "Your partner leads the party: they start its matches.",
     "guest_name": "Player 2",

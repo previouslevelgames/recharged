@@ -27,9 +27,16 @@ namespace
 std::filesystem::path g_program;
 std::vector<std::string> g_arguments;
 bool g_reopen = false; // the launcher opens again when the game closes
+// ReopenWithNotice's text, for the launcher it opens (an environment variable,
+// as the set a game was started for).
 #ifdef _WIN32
-// The arguments changed (ReopenWithReplay): the command line is built from
-// them instead of this run's.
+constexpr const wchar_t* kNoticeVariable = L"RECHARGED_LAUNCHER_NOTICE";
+#else
+constexpr const char* kNoticeVariable = "RECHARGED_LAUNCHER_NOTICE";
+#endif
+#ifdef _WIN32
+// The arguments changed (ReopenWithReplay, ReopenWithNotice): the command line
+// is built from them instead of this run's.
 bool g_command_line = false;
 #endif
 
@@ -68,15 +75,52 @@ void SetLauncherReopen(bool on) { g_reopen = on && !g_program.empty(); }
 
 bool LauncherReopenOn() { return g_reopen; }
 
-void ReopenWithReplay(const std::filesystem::path& replay)
+namespace
 {
-    if (g_program.empty()) return;
-    const std::string first = g_arguments.empty() ? PathUtf8(g_program) : g_arguments.front();
-    g_arguments = {first, PathUtf8(replay)};
+// The program alone, without this run's arguments.
+void ReopenPlain()
+{
+    g_arguments = {g_arguments.empty() ? PathUtf8(g_program) : g_arguments.front()};
 #ifdef _WIN32
     g_command_line = true;
 #endif
     g_reopen = true;
+}
+} // namespace
+
+void ReopenWithReplay(const std::filesystem::path& replay)
+{
+    if (g_program.empty()) return;
+    ReopenPlain();
+    g_arguments.push_back(PathUtf8(replay));
+}
+
+void ReopenWithNotice(const std::string& notice)
+{
+    if (g_program.empty()) return;
+    ReopenPlain();
+#ifdef _WIN32
+    SetEnvironmentVariableW(kNoticeVariable, PathFromUtf8(notice).c_str());
+#else
+    setenv(kNoticeVariable, notice.c_str(), 1);
+#endif
+}
+
+std::string TakeLauncherNotice()
+{
+    std::string notice;
+#ifdef _WIN32
+    const DWORD size = GetEnvironmentVariableW(kNoticeVariable, nullptr, 0);
+    if (!size) return notice;
+    std::wstring text(size, L'\0');
+    text.resize(GetEnvironmentVariableW(kNoticeVariable, text.data(), size));
+    notice = PathUtf8(text);
+    SetEnvironmentVariableW(kNoticeVariable, nullptr);
+#else
+    if (const char* text = std::getenv(kNoticeVariable)) notice = text;
+    unsetenv(kNoticeVariable);
+#endif
+    return notice;
 }
 
 bool ReopenLauncher(const char* reason)

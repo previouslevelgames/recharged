@@ -124,8 +124,8 @@ void TestPlayer()
     CHECK(model.message == "The server can't be reached." && model.message_tone == Tone::Bad);
     // Online now, which says nobody is online (and, without friends, nothing
     // about friends offline), the friend requests, the profile's friends,
-    // the last opponents and FIND A PLAYER's players.
-    CHECK(model.sections.size() == 5);
+    // the last opponents, the blocked players and FIND A PLAYER's players.
+    CHECK(model.sections.size() == 6);
     CHECK(model.sections[0].id == OnlinePanelSection::Id::Online);
     const auto* no_friends = Section(model, OnlinePanelSection::Id::Friends);
     CHECK(no_friends && no_friends->rows.empty()
@@ -1166,7 +1166,69 @@ void TestFriendRequests()
     CHECK(model.friend_requests == 0 && requests && requests->rows.empty());
 }
 
-// The corner's box: requests waiting until PRIVATE MATCH shows them, the
+// The players the player blocked (servers from 1.3.41): in their own section,
+// by the server's order, with only UNBLOCK; gone from every other list, a
+// Discord friend and a Mii friend too, and marked among the players found.
+// Everyone else can be blocked, with such a server alone.
+void TestBlocked()
+{
+    platform::PlayerLists lists;
+    auto mario = Online(10, "Mario", "launcher");
+    mario.is_friend = true;
+    lists.friends = {mario};
+    lists.requests = {Online(20, "Toad", "game")};
+    lists.requests[0].request = "received";
+    lists.recent = {Online(40, "Boo", "game")};
+    auto mii = Mii(500, "Wah", true, "online", true);
+    mii.player_id = 31;
+    mii.player_activity = "game";
+    lists.mii_friends = {mii};
+    auto context = Context();
+    context.discord_friends = {Online(30, "Wario", "game"), Player(32, "Peach")};
+    context.find_name = "wa";
+    context.found_answered = true;
+    context.found = {Online(30, "Wario", "game"), Online(50, "Wart", "game")};
+
+    // A server that can't block: nobody has a BLOCK PLAYER.
+    auto model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    for (const auto& section : model.sections)
+        for (const auto& row : section.rows) CHECK(!row.can_block && !row.is_blocked);
+    CHECK(Section(model, OnlinePanelSection::Id::Blocked)->rows.empty());
+    CHECK(Row(Section(model, OnlinePanelSection::Id::Online), "Wario") != nullptr);
+    CHECK(Row(Section(model, OnlinePanelSection::Id::Online), "Wah") != nullptr);
+    CHECK(model.friends_offline == 1);
+
+    // Nobody blocked yet: everyone can be.
+    lists.blocked.emplace();
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    for (const auto& section : model.sections)
+        for (const auto& row : section.rows) CHECK(row.can_block && !row.is_blocked);
+
+    lists.blocked = {Online(30, "Wario", "game"), Player(31, "Waluigi"), Player(32, "Peach")};
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    const auto* blocked = Section(model, OnlinePanelSection::Id::Blocked);
+    CHECK(blocked && blocked->rows.size() == 3 && blocked->title == "BLOCKED PLAYERS");
+    if (!blocked || blocked->rows.size() != 3) return;
+    for (const auto& row : blocked->rows)
+    {
+        CHECK(row.is_blocked && !row.can_block && !row.can_befriend && !row.can_challenge && !row.can_party_invite);
+        CHECK(row.status == "Blocked" && row.state == "Blocked" && row.tone == Tone::Away);
+        CHECK(row.presence == Presence::Offline);
+    }
+    CHECK(blocked->rows[0].name == "Wario" && blocked->rows[1].name == "Waluigi");
+    for (const auto id : {OnlinePanelSection::Id::Online, OnlinePanelSection::Id::Friends})
+        for (const char* name : {"Wario", "Wah", "Waluigi", "Peach"}) CHECK(Row(Section(model, id), name) == nullptr);
+    CHECK(Row(Section(model, OnlinePanelSection::Id::Online), "Mario") != nullptr);
+    CHECK(model.friends_offline == 0); // Peach, offline, doesn't count
+    const auto* found = Section(model, OnlinePanelSection::Id::Found);
+    const auto* wario = Row(found, "Wario");
+    const auto* wart = Row(found, "Wart");
+    CHECK(wario && wario->is_blocked && !wario->can_block && wario->status == "Blocked" && !wario->can_befriend);
+    CHECK(wart && !wart->is_blocked && wart->can_block && wart->can_befriend);
+    CHECK(FindRow(model, "p30") && FindRow(model, "p30")->is_blocked);
+}
+
+// The corner's box: requests waiting until FRIEND LIST shows them, the
 // player's requests accepted since the game started, those first.
 void TestFriendNews()
 {
@@ -1189,7 +1251,7 @@ void TestFriendNews()
     box = news.Shown();
     CHECK(box && box->title == "FRIEND REQUESTS" && box->text == "2 players want to be your friend");
 
-    // PRIVATE MATCH showed them: no news, also with the next answer.
+    // FRIEND LIST showed them: no news, also with the next answer.
     news.Seen();
     CHECK(!news.Shown());
     news.Update(lists);
@@ -1282,6 +1344,41 @@ void TestParty()
     const auto* boo = FindRow(model, "p40");
     CHECK(boo && boo->party_blocked == "Only friends");
 
+    // Discord friends are friends for it too, with the same reasons against
+    // it, wherever they show (FIND A PLAYER), and whatever friend request
+    // waits between the two; a server before 1.3.42 takes friends alone.
+    context.discord_friends = {Online(30, "Toad", "game"), Online(31, "Koopa", "match"), Player(32, "Kamek"),
+                               Online(33, "Yoshi", "game")};
+    context.discord_friends[3].request = "sent";
+    for (auto& player : context.discord_friends) player.do_not_disturb = true;
+    lists.requests_sent = {context.discord_friends[3]};
+    context.find_name = "o";
+    context.found_answered = true;
+    context.found = {context.discord_friends[0], Online(40, "Boo", "game")};
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    for (const auto* toad : {FindRow(model, "p30"), Row(Section(model, OnlinePanelSection::Id::Found), "Toad")})
+        CHECK(toad && toad->discord && !toad->is_friend && toad->can_party_invite && toad->party_blocked.empty());
+    const auto* koopa = FindRow(model, "p31");
+    CHECK(koopa && !koopa->can_party_invite && koopa->party_blocked == "In a match");
+    const auto* kamek = FindRow(model, "p32");
+    CHECK(kamek && !kamek->can_party_invite && kamek->party_blocked == "Offline");
+    const auto* yoshi = FindRow(model, "p33");
+    CHECK(yoshi && yoshi->can_party_invite && yoshi->can_challenge && yoshi->status == "In the game");
+    boo = Row(Section(model, OnlinePanelSection::Id::Found), "Boo");
+    CHECK(boo && !boo->can_party_invite && boo->party_blocked == "Only friends");
+    context.discord_party = false;
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    const auto* toad = FindRow(model, "p30");
+    CHECK(toad && !toad->can_party_invite && toad->party_blocked == "Only friends" && toad->can_challenge);
+    mario = FindRow(model, "p10");
+    CHECK(mario && mario->can_party_invite);
+    context.discord_party = true;
+    context.discord_friends.clear();
+    context.found.clear();
+    context.found_answered = false;
+    context.find_name.clear();
+    lists.requests_sent.clear();
+
     // P2 at this computer: a party of two, no online invites.
     context.guest_here = true;
     model = MakeOnlinePanelModel(lists, std::nullopt, context);
@@ -1364,6 +1461,7 @@ int main()
     TestSearch();
     TestFound();
     TestFriendRequests();
+    TestBlocked();
     TestFriendNews();
     TestParty();
     if (failures)

@@ -2,6 +2,7 @@
 #include "builtin_pad_profiles.h"
 #include "display_shape.h"
 #include "graphics_card.h"
+#include "texts.h"
 #include "platform/path.h"
 #include "platform/wiimote_ids.h"
 
@@ -434,11 +435,9 @@ Settings Decode(const Values& values, bool builtin = false)
     boolean("advanced.log_window", s.log_window);
     choice("launcher.ui_scale", s.ui_scale, {"auto", "75", "100", "125", "150", "175", "200"});
     if (const auto it = values.find("interface.language"); it != values.end()) {
-        const auto& code = it->second;
-        const bool valid = !code.empty() && code.size() <= 16
-            && code.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-") == std::string::npos;
-        if (!valid) throw std::runtime_error("Invalid configuration: unsupported interface.language");
-        s.interface_language = code;
+        if (!texts::LanguageCode(it->second))
+            throw std::runtime_error("Invalid configuration: unsupported interface.language");
+        s.interface_language = it->second;
     }
     boolean("launcher.reopen_after_game", s.reopen_after_game);
     boolean("launcher.show_welcome", s.show_welcome);

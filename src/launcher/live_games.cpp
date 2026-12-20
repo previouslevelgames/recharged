@@ -110,8 +110,9 @@ std::optional<LiveList> ParseLiveList(std::string_view body)
     }
 }
 
-LiveGames::LiveGames(std::string server, Log log, std::chrono::milliseconds every, Request request)
-    : server_(std::move(server)), log_(std::move(log)), every_(every),
+LiveGames::LiveGames(std::string server, Log log, std::chrono::milliseconds every, Request request,
+                     std::chrono::milliseconds between)
+    : server_(std::move(server)), log_(std::move(log)), every_(every), between_(between),
       request_(request ? std::move(request) : Request([](const platform::HttpRequest& http) {
           return platform::HttpGet(http);
       }))
@@ -130,13 +131,13 @@ LiveGames::~LiveGames()
     if (thread_.joinable()) thread_.join();
 }
 
-void LiveGames::SetShown(bool shown)
+void LiveGames::SetPace(Pace pace)
 {
     {
         std::lock_guard lock(mutex_);
-        if (shown == shown_) return;
-        shown_ = shown;
-        now_ = shown;
+        if (pace == pace_) return;
+        pace_ = pace;
+        now_ = pace == Pace::Fast;
     }
     wake_.notify_all();
 }
@@ -158,18 +159,27 @@ LiveGames::State LiveGames::Snapshot() const
 
 void LiveGames::Run()
 {
+    std::optional<std::chrono::steady_clock::time_point> asked; // when the last ask was over
     std::unique_lock lock(mutex_);
-    for (;;)
+    while (!stop_ && !state_.unsupported)
     {
-        // Until the page is shown (or asks again), then every `every_`.
-        wake_.wait(lock, [this] { return stop_ || (shown_ && now_); });
-        if (stop_ || state_.unsupported) return;
+        if (pace_ == Pace::Paused)
+        {
+            wake_.wait(lock);
+            continue;
+        }
+        // The pace may change while it waits: the time is worked out again.
+        const auto due = asked ? *asked + (pace_ == Pace::Fast ? every_ : between_) : std::chrono::steady_clock::now();
+        if (!now_ && std::chrono::steady_clock::now() < due)
+        {
+            wake_.wait_until(lock, due);
+            continue;
+        }
         now_ = false;
         lock.unlock();
         Ask();
         lock.lock();
-        wake_.wait_for(lock, every_, [this] { return stop_ || now_; });
-        if (shown_) now_ = true;
+        asked = std::chrono::steady_clock::now();
     }
 }
 

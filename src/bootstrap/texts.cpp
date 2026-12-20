@@ -1,6 +1,7 @@
 #include "bootstrap/texts.h"
 
 #include "platform/json.h"
+#include "platform/path.h"
 
 #include <algorithm>
 #include <atomic>
@@ -292,12 +293,13 @@ std::vector<LanguageChoice> Languages(const std::filesystem::path& folder)
     std::vector<LanguageChoice> choices;
     std::error_code error;
     for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
-        if (!entry.is_directory(error)) continue;
+        const std::string code = PathUtf8(entry.path().filename());
+        if (!entry.is_directory(error) || !LanguageCode(code)) continue;
         std::map<std::string, std::string, std::less<>> texts;
         ReadLanguage(entry.path(), texts);
         const auto name = texts.find("common.language.name");
         if (name == texts.end()) continue;
-        choices.push_back({entry.path().filename().string(), name->second});
+        choices.push_back({code, name->second});
     }
     std::sort(choices.begin(), choices.end(), [](const LanguageChoice& a, const LanguageChoice& b) {
         if ((a.code == "en") != (b.code == "en")) return a.code == "en";

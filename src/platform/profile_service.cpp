@@ -1033,6 +1033,7 @@ RushRow ParseRushRow(const JsonValue& value)
 {
     RushRow result;
     result.place = int(value["place"].Integer().value_or(0));
+    result.player_id = value["player_id"].Integer().value_or(0);
     result.name = value["name"].Text();
     result.wins = int(value["wins"].Integer().value_or(0));
     result.losses = int(value["losses"].Integer().value_or(0));
@@ -1179,6 +1180,7 @@ PlayerLists ProfileService::Players()
     lists.friends = ParsePlayers(answer.body["friends"]);
     lists.requests = ParsePlayers(answer.body["requests"]);
     lists.requests_sent = ParsePlayers(answer.body["requests_sent"]);
+    if (answer.body["blocked"].IsArray()) lists.blocked = ParsePlayers(answer.body["blocked"]);
     lists.mii_friends = ParseMiis(answer.body["mii_friends"]);
     if (const auto count = answer.body["available_count"].Integer()) lists.available_count = int(*count);
     else if (answer.body["available"].IsArray()) lists.available_count = int(answer.body["available"].Items().size());
@@ -1209,9 +1211,11 @@ std::optional<ProfileParty> ProfileService::Party()
     }
 }
 
-ProfileParty ProfileService::InviteToParty(std::int64_t player)
+ProfileParty ProfileService::InviteToParty(std::int64_t player, bool discord_friend)
 {
-    const std::string body = "{\"player_id\":" + Integer(player) + "}";
+    std::string body = "{\"player_id\":" + Integer(player);
+    if (discord_friend) body += ",\"discord_friend\":true";
+    body += "}";
     return ParseParty(Call("POST", "/api/v1/party/invites", &body).body);
 }
 
@@ -1278,6 +1282,17 @@ std::vector<ProfilePlayer> ProfileService::AddFriend(const std::string& name)
 std::vector<ProfilePlayer> ProfileService::RemoveFriend(std::int64_t player_id)
 {
     return ParsePlayers(Call("DELETE", "/api/v1/friends/" + Integer(player_id), nullptr).body["friends"]);
+}
+
+void ProfileService::BlockPlayer(std::int64_t player_id)
+{
+    const std::string body = "{\"player_id\":" + Integer(player_id) + "}";
+    Call("POST", "/api/v1/blocks", &body);
+}
+
+void ProfileService::UnblockPlayer(std::int64_t player_id)
+{
+    Call("DELETE", "/api/v1/blocks/" + Integer(player_id), nullptr);
 }
 
 namespace

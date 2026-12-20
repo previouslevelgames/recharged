@@ -404,15 +404,18 @@
       "title": "Entwickler",
       "about": "Die Leute, die Recharged bauen.",
       "yannick": "Dekompilierung, nativer Port und Launcher",
-      "goldenpalazzo": "Netzwerk und Gameplay-Fixes"
+      "goldenpalazzo": "Netzwerk und Gameplay-Fixes",
+      "contributors": {
+        "overline": "MITWIRKENDE",
+        "about": "Alle anderen, deren Code oder Übersetzung in Recharged steckt."
+      }
     },
     "thanks": {
       "title": "Danke",
       "about": "Recharged wird von den Leuten geprägt, die es spielen.",
       "special": {
         "overline": "BESONDERER DANK",
-        "about": "Für intensives Testen, Version für Version.",
-        "tester": "Tester"
+        "about": "Für intensives Testen, Version für Version."
       },
       "reporters": {
         "overline": "FEHLERMELDER",

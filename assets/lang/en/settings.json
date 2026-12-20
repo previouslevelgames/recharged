@@ -404,15 +404,18 @@
       "title": "Developers",
       "about": "The people who build Recharged.",
       "yannick": "Decompilation, native port and launcher",
-      "goldenpalazzo": "Networking and gameplay fixes"
+      "goldenpalazzo": "Networking and gameplay fixes",
+      "contributors": {
+        "overline": "CONTRIBUTORS",
+        "about": "Everyone else whose code or translation is in Recharged."
+      }
     },
     "thanks": {
       "title": "Thank you",
       "about": "Recharged is shaped by the people who play it.",
       "special": {
         "overline": "SPECIAL THANKS",
-        "about": "For intense testing, build after build.",
-        "tester": "Tester"
+        "about": "For intense testing, build after build."
       },
       "reporters": {
         "overline": "ISSUE REPORTERS",

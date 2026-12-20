@@ -99,10 +99,11 @@ conversion) comes from
 [SteamGridDB icon 103028, uploaded by roryypc](https://www.steamgriddb.com/icon/103028).
 Both are third-party artwork outside the CC0 dedication; their sources do not
 specify a redistribution license. The Recharged logo
-(`assets/launcher/logo.png`) is outside the CC0 dedication too. The screenshot
-`docs/images/launcher.jpg` shows the launcher with this header and the logo. The
-other screenshots in `docs/images/` show the game: its characters, stadiums and
-artwork belong to Nintendo and are outside the CC0 dedication too. See
+(`assets/launcher/logo.png`) is outside the CC0 dedication too. The screenshots
+`docs/images/launcher.jpg` and `docs/manual/images/launcher-*.jpg` show the
+launcher with this header and the logo. The other screenshots in `docs/images/`
+and `docs/manual/images/` show the game: its characters, stadiums and artwork
+belong to Nintendo and are outside the CC0 dedication too. See
 [artwork provenance](../assets/launcher/README.md).
 
 Discord's logo (the outline of its symbol in `src/launcher/discord_symbol.cpp`,

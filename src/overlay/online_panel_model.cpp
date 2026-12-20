@@ -207,6 +207,21 @@ OnlinePanelRow PlayerRow(const ProfilePlayer& player)
     return row;
 }
 
+// A player the player blocked: who they are, not how they are.
+OnlinePanelRow BlockedRow(const ProfilePlayer& player)
+{
+    ProfilePlayer away = player;
+    away.online = false;
+    away.request.clear();
+    OnlinePanelRow row = PlayerRow(away);
+    row.is_friend = false;
+    row.is_blocked = true;
+    row.status = T("menus.friends.is_blocked");
+    SetState(row, row.status, Tone::Away);
+    row.blocked = row.status;
+    return row;
+}
+
 // A player of the game's online mode, from DWC's status. Sets are for
 // Recharged players: a Mii is played in the game's own online menu.
 OnlinePanelRow MiiRow(const MiiProfile& mii)
@@ -502,9 +517,10 @@ bool HasPartner(const OnlinePanelContext& context)
     return false;
 }
 
-// The party's buttons on a player's screen: INVITE TO PARTY (a friend who is
-// online, free and in no party, while the player's party has room and no
-// P2), or the invite waiting either way, or their place in the player's party.
+// The party's buttons on a player's screen: INVITE TO PARTY (a friend, or a
+// Discord friend where the server takes those, who is online, free and in no
+// party, while the player's party has room and no P2), or the invite waiting
+// either way, or their place in the player's party.
 void PartyFields(OnlinePanelRow& row, const ProfilePlayer& player, const OnlinePanelContext& context)
 {
     if (row.kind != OnlinePanelRow::Kind::Player || !context.party) return;
@@ -517,7 +533,8 @@ void PartyFields(OnlinePanelRow& row, const ProfilePlayer& player, const OnlineP
     for (const auto& invite : party.invites_sent)
         if (invite.player.id == player.id) row.party_invited = true;
     if (row.party_member || row.party_invites_you || row.party_invited) return;
-    if (!row.is_friend) row.party_blocked = T("menus.party.blocked.not_friend");
+    const bool is_friend = row.is_friend || (row.discord && context.discord_party);
+    if (!is_friend) row.party_blocked = T("menus.party.blocked.not_friend");
     else if (row.presence == Presence::Offline) row.party_blocked = T("menus.party.blocked.offline");
     else if (party.guest || context.guest_here) row.party_blocked = T("menus.party.blocked.local_player");
     else if (HasPartner(context)) row.party_blocked = T("menus.party.blocked.full");
@@ -632,7 +649,7 @@ void ChallengeableMii(OnlinePanelRow& row, const MiiProfile& mii, const std::str
 // from the player (`do_not_disturb`); a Discord friend's goes through on the
 // challenger's word, which its challenge gives. A friend request waiting
 // for its answer says so instead of how they are, greyed when the player
-// sent it.
+// sent it; not to a Discord friend, who is a friend already.
 void Challengeable(OnlinePanelRow& row, const ProfilePlayer& player, const std::string& blocker,
                    const OnlinePanelContext& context)
 {
@@ -641,7 +658,7 @@ void Challengeable(OnlinePanelRow& row, const ProfilePlayer& player, const std::
         && player.game.compare(0, 4, context.game, 0, 4) != 0;
     if (other) row.version = VersionTag(player.game);
     row.stranger = player.do_not_disturb && !row.discord;
-    if (row.request == OnlinePanelRow::Request::Sent)
+    if (row.request == OnlinePanelRow::Request::Sent && !row.discord)
     {
         row.presence = Presence::Offline;
         row.status = T("menus.friends.request_sent");
@@ -778,18 +795,27 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
         model.note = UpdateLockNote(context.update_lock);
     else if (!context.can_challenge) model.note = T("menus.players.no_rules");
 
+    // The players the player blocked show among the blocked ones alone, a
+    // Discord friend or Mii friend too.
+    std::set<std::int64_t> blocked;
+    if (lists.blocked)
+        for (const auto& player : *lists.blocked) blocked.insert(player.id);
+    const auto hidden = [&](std::int64_t player) { return blocked.count(player) != 0; };
+
     // Online now: the friends with Recharged open, the Discord friends who
     // play it, and the Mii friends in the game's online mode.
     OnlinePanelSection online;
     online.id = OnlinePanelSection::Id::Online;
     online.title = T("menus.players.online_now");
     online.empty = context.loading ? T("menus.common.loading") : T("menus.players.no_friends_online");
-    std::set<std::int64_t> listed{me.id};
+    std::set<std::int64_t> listed = blocked;
+    listed.insert(me.id);
     // The others are offline: each player once (as the lists below take
     // them), the player not among them.
     if (!context.loading)
     {
-        std::set<std::int64_t> seen{me.id};
+        std::set<std::int64_t> seen = blocked;
+        seen.insert(me.id);
         for (const auto* list : {&lists.friends, &context.discord_friends})
             for (const auto& player : *list)
                 if (seen.insert(player.id).second && !player.online) ++model.friends_offline;
@@ -836,7 +862,7 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
     requests.title = T("menus.friends.requests");
     for (const auto& player : lists.requests)
     {
-        if (player.id == me.id) continue;
+        if (player.id == me.id || hidden(player.id)) continue;
         OnlinePanelRow row = PlayerRow(player);
         row.discord = discord.count(player.id) != 0;
         row.can_befriend = true;
@@ -854,7 +880,8 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
     friends.id = OnlinePanelSection::Id::Friends;
     friends.title = T("menus.profile.friends");
     friends.empty = context.loading ? T("menus.common.loading") : T("menus.profile.no_friends");
-    std::set<std::int64_t> befriended{me.id};
+    std::set<std::int64_t> befriended = blocked;
+    befriended.insert(me.id);
     for (const auto* list : {&lists.friends, &context.discord_friends})
         for (const auto& player : *list)
         {
@@ -906,6 +933,16 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
     }
     model.sections.push_back(std::move(recent));
 
+    // The players the player blocked, as the server lists them, to take it
+    // back; how they are is nobody's business any more.
+    OnlinePanelSection blocked_players;
+    blocked_players.id = OnlinePanelSection::Id::Blocked;
+    blocked_players.title = T("menus.friends.blocked");
+    if (lists.blocked)
+        for (const auto& player : *lists.blocked)
+            if (player.id != me.id) blocked_players.rows.push_back(BlockedRow(player));
+    model.sections.push_back(std::move(blocked_players));
+
     // FIND A PLAYER's players, in the server's order (the name itself
     // first): anyone who has signed in, online or not, a friend or not, each
     // as the lists show them (a Discord friend stays Discord's).
@@ -919,6 +956,11 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
         for (const auto& player : context.found)
         {
             if (player.id == me.id) continue;
+            if (hidden(player.id))
+            {
+                found.rows.push_back(BlockedRow(player));
+                continue;
+            }
             OnlinePanelRow row = PlayerRow(player);
             row.discord = discord.count(player.id) != 0;
             row.can_befriend = !row.discord;
@@ -926,6 +968,16 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
             found.rows.push_back(std::move(row));
         }
     model.sections.push_back(std::move(found));
+
+    // BLOCK PLAYER, for everyone but the blocked, where the server can.
+    const auto blockable = [&](OnlinePanelRow& row) {
+        row.can_block = lists.blocked && !row.is_blocked && row.player_id != 0 && row.player_id != me.id;
+    };
+    for (auto& section : model.sections)
+        for (auto& row : section.rows) blockable(row);
+    for (auto* rows : {&model.party.invites, &model.party.invites_sent})
+        for (auto& row : *rows) blockable(row);
+    for (auto& member : model.party.members) blockable(member.row);
     if (!context.loading) model.available_count = lists.available_count;
     return model;
 }
@@ -957,7 +1009,7 @@ void FriendNews::Update(const platform::PlayerLists& lists)
     const auto has = [](const std::vector<std::int64_t>& ids, std::int64_t id) {
         return std::find(ids.begin(), ids.end(), id) != ids.end();
     };
-    // Requests: those waiting now that PRIVATE MATCH didn't show (one taken
+    // Requests: those waiting now that FRIEND LIST didn't show (one taken
     // back and sent again is news again).
     std::vector<std::int64_t> seen;
     waiting_.clear();

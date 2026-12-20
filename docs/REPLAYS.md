@@ -100,10 +100,11 @@ The launcher's **Live** page lists the RANKED matches and tournament sets being
 played on the online server: both players with their flags, their captains and
 sidekicks, the score of the game being played and the games each has won, the
 tournament and its round, and how many watch. Pick one, then **Watch**: it plays
-as a match watched live (above). Friends' matches are not listed. The server
-may limit how many watch a game: when its seats are taken, its line says
-*Full*; try again when someone leaves. The page needs an online server of
-version 1.3.22 or later.
+as a match watched live (above). Friends' matches are not listed. While there
+is something to watch, the page's icon in the sidebar pulses until you open the
+page. The server may limit how many watch a game: when its seats are taken, its
+line says *Full*; try again when someone leaves. The page needs an online server
+of version 1.3.22 or later.
 
 ### Watching a whole set, or streaming it
 
@@ -121,9 +122,12 @@ results show. A match watched live plays the stream as smoothly as it can: it
 has no keys of its own but **O** and **M**, so it cannot be paused or sped up.
 **M** is handy when the stream has music or commentary of its own.
 
-After the set's last game the results stay, with the winner of the set, until
-you close the window. If the connection to the server breaks, the results of
-the last game stay too and say so.
+After the last game the results stay, with the winner, and offer **WATCH
+AGAIN** and **EXIT**. **WATCH AGAIN** plays the match from its start like a
+replay, or all the games of the set you watched; **EXIT** closes the window.
+Click one, or use the arrow keys and Enter (Escape exits), or a controller's
+D-pad and A (B exits). If the connection to the server breaks for good, the
+results of the last game stay too, say so, and offer the same.
 
 `results_stats` and `results_motion` (below) leave out the stats pages (only
 the score then) and the pages' movement (they show still).

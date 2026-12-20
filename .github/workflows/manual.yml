@@ -1,0 +1,44 @@
+name: Publish the manual
+
+# The manual (docs/manual) as a website with the launcher's look:
+# https://previouslevelgames.github.io/recharged/
+# It follows `main`, so a better text doesn't wait for a release.
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/manual/**
+      - tools/manual/**
+      - .github/workflows/manual.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manual
+
+jobs:
+  publish:
+    name: publish the manual
+    if: github.repository == 'previouslevelgames/recharged'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      # A run by hand starts on `stable` unless one picks another branch.
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - name: Check the pages and make the website
+        run: python3 tools/manual/manual.py site "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+      - id: deploy
+        uses: actions/deploy-pages@v5

@@ -5,8 +5,8 @@ Recharged plays **Mario Strikers Charged** natively on your PC, from your own co
 ## Get playing
 
 1. **Add your game.** On the **Game** page, choose the folder with your Mario Strikers Charged image (ISO, RVZ or WBFS), or drop the image or folder onto this window. At the first start the launcher also looks in the usual places by itself.
-2. **Pick your controls.** On **Controls**, give each player a keyboard and mouse, a gamepad or a Wii Remote with Nunchuk.
-3. **Press Play.** The **Play** page starts the game with your settings and shows when an update is available.
+2. **Press Play.** The **Play** page starts the game with your settings and shows when an update is available.
+3. **Pick your controls.** A gamepad plays as soon as it is connected. To choose who plays with what, press **F1** (HOME on a controller) in the game, then **OPTIONS**, **SETTINGS**, **CONTROLS**.
 
 ## Make it yours
 

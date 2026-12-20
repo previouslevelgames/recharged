@@ -229,6 +229,16 @@
       "about_other": "{{count}} players online, {{playing}} in a match"
     },
     "button": "PLAY",
+    "cards": {
+      "quick_guide": {
+        "title": "Quick guide",
+        "text": "First steps, RANKED and getting better."
+      },
+      "manual": {
+        "title": "Manual",
+        "text": "All options and features, described in detail."
+      }
+    },
     "status": {
       "searching": "Looking for your game image",
       "checking": "Checking your game image",
@@ -575,6 +585,7 @@
   "replay": {
     "starting": "Starting the replay {{name}}...",
     "unreadable": "This replay cannot be played: {{error}}",
-    "no_image": "This replay needs the game image {{release}} ({{id}}). Add it to your game folder on the Game page."
+    "no_image": "This replay needs the game image {{release}} ({{id}}). Add it to your game folder on the Game page.",
+    "not_shown": "This match cannot be shown"
   }
 }

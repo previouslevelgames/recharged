@@ -420,19 +420,22 @@ then, and the match keeps the gameplay options it started with.
   players, from WFC server 1.3.9, it is grey without Discord: *Needs
   Discord*, connect it in the launcher; the game's own RANKED MATCH in its
   online menu says so in a popup instead of searching),
-  **PRIVATE MATCH** (friend requests to you, while there are any; your
-  friends, online or not, and your requests waiting for an answer; **FIND A
-  PLAYER**, which finds anyone by a name typed, as forgiving as it can be;
-  and your last opponents of a set who aren't friends; a player's page
-  challenges a friend, or sends, accepts or declines a friend request), and
-  after a set played in this game **REMATCH** with your opponent's name (the
-  set again by its rules; whose turn it is picks the stadium). A challenge or a
-  rematch you send closes the menu: a box in the bottom-right
-  corner shows it until it is answered (a challenge or rematch at most a
-  minute), with **CANCEL** (a click, or **CANCEL REQUEST** on QUICK PLAY),
+  **PRIVATE MATCH** (a challenge to answer, your friends online and your last
+  opponents of a set, to challenge by rules you choose), and after a set
+  played in this game **REMATCH** with your opponent's name (the set again by
+  its rules; whose turn it is picks the stadium). A challenge or a rematch you
+  send closes the menu: a box in the bottom-right corner shows it until it is
+  answered (a challenge or rematch at most a minute), with **CANCEL** (a
+  click, or **CANCEL REQUEST** on QUICK PLAY),
   **LEADERBOARD** (this season's and today's leaders and your place, with a
   player profile; on a server with mariostrikers.gg, its MSC 1v1 ladder of
-  the season instead, whole: place, name, rank, record and ELO). Wherever
+  the season instead, whole: place, name, rank, record and ELO), and
+  **FRIEND LIST** (party invites and friend requests to you, while there are
+  any; your friends, online or not, and your requests waiting for an answer;
+  **ADD FRIEND**, which finds anyone by a name typed, as forgiving as it can
+  be; your last opponents of a set who aren't friends; and the players you
+  blocked; a player's page sends, accepts or declines a friend request,
+  invites to your party, and removes or blocks them). Wherever
   the game comes back to its own online menu (after an online match or a set,
   a search left with **Back**, an error), ONLINE shows in its place:
   **QUICK PLAY** after a RANKED match or a set against a random opponent,
@@ -836,8 +839,8 @@ level is only for the CPU).
 Your **friends** are kept on the server, so they follow you to every
 computer. A friend request from a player's screen in the Recharged Game Menu
 makes one once they accept it, and **REMOVE FRIEND** ends a friendship for
-both. Playing someone doesn't make them a friend; only friends challenge each
-other.
+both. The players you blocked (**BLOCK PLAYER**) are kept there too. Playing
+someone doesn't make them a friend; only friends challenge each other.
 
 With Discord you need no Mii of your own: the launcher makes one from your
 Discord account, named after your Discord name, the same on every computer,
@@ -872,8 +875,9 @@ in the original. The log's `Competitive:` lines tell what it did.
 
 ## The launcher
 
-**Menu language** (Advanced → Interface, `[interface] language`, `auto` by default) is the
-language of Recharged's own menus and messages, in the launcher and in the game:
+**Menu language** (Advanced → Interface, also in the game's Settings → Advanced,
+`[interface] language`, `auto` by default) is the language of Recharged's own
+menus and messages, in the launcher and in the game, and changes at once:
 `auto` follows the PC's language when Recharged has it, else English. The game's
 own texts follow its text language. The translations are files in
 `assets/lang` beside the program (one folder per language); `assets/lang/README.md`
@@ -922,9 +926,10 @@ to follow: official releases, or also the **test builds** of changes that are
 not released yet, with the change's description as notes. Switching asks
 whether to install the other channel's build; *Later* keeps the build and
 the choice you had. With no test build to switch to, Test goes back to
-Release by itself. On a test build, *Release*
+Release by itself; when the check fails it stays on Test, says so, and a
+click on the message tries again. On a test build, *Release*
 offers the way back to the latest release. A test build moves on to the
-release that contains it.
+release that contains it, and the switch then goes back to Release.
 
 Several changes can be tested at once, such as the next bug-fix release and a
 bigger feature release. Then **Test** gets a menu (click it again) listing the

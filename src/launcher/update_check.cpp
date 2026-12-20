@@ -187,6 +187,11 @@ UpdateChannel ResolveChannel(const std::string& setting, const BuildIdentity& bu
     return build.origin == BuildOrigin::Test ? UpdateChannel::Test : UpdateChannel::Release;
 }
 
+bool TestChannelOver(const std::string& setting, const BuildIdentity& build)
+{
+    return setting == "test" && build.origin == BuildOrigin::Release;
+}
+
 const PackageAsset* PublishedBuild::PackageFor(const std::string& package) const
 {
     if (package.empty()) return nullptr;

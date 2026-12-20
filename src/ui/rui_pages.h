@@ -15,9 +15,9 @@
 // GAMEPLAY and SETTINGS (SETTINGS' SOUND and DISPLAY are what the pause menu's
 // Audio and Visual Options open); the ONLINE hub (the main menu's globe, the
 // Recharged menu's) with the player's set, PLAY (RANKED MATCH, PRIVATE MATCH
-// with FIND A PLAYER; a player's page and a challenge's setup), PROFILE (records and
-// friends), LEADERBOARD and TOURNAMENT (over the trophy room); and the
-// prompt over everything (a challenge, a set's end). They draw from a
+// with a challenge's setup), PROFILE (records and friends), LEADERBOARD,
+// TOURNAMENT (over the trophy room) and FRIEND LIST (the friends and the
+// party, with FIND A PLAYER and a player's page); and the prompt over everything (a challenge, a set's end). They draw from a
 // model the host fills each frame (the overlay's: overlay/game_overlay.h) and
 // say what the player did; the host applies it.
 namespace mscharged::ui
@@ -29,13 +29,14 @@ enum class PageId
     Gameplay,    // Recharged's gameplay options, by category
     Settings,    // the display (the game's match camera first), the sound, the controllers, the rest
     Quit,        // QUIT RECHARGED: are you sure?
-    Online,      // the hub: the player's set, PLAY, PROFILE, LEADERBOARD, TOURNAMENT
+    Online,      // the hub: the player's set, PLAY, PROFILE, LEADERBOARD, TOURNAMENT, FRIEND LIST
     Play,        // RANKED MATCH, PRIVATE MATCH (and REMATCH <name> after a set)
     Rematch,     // the last set this game played, asked for again
-    Friends,     // PRIVATE MATCH: all of the friends, FIND A PLAYER, the last opponents of a set
+    PrivateMatch, // PRIVATE MATCH: challenges to answer, the friends online and the last opponents to challenge
+    Friends,     // FRIEND LIST: the friends and the party, requests, ADD FRIEND, the blocked players
     Random,      // the search for an opponent, Do not disturb
     Profile,     // the player, their title, their records and all their friends
-    Player,      // one player (the page's key): challenge, friend
+    Player,      // one player (the page's key): challenge, party, friend, block
     Setup,       // a challenge's rules (key: the player's), or a search's ("search")
     Ranked,      // Play RANKED, the player's place this season and today
     Leaderboard, // the season's and today's leaders
@@ -74,9 +75,6 @@ enum SettingsCategory
 // The search setup's key (PageId::Setup).
 inline constexpr const char* kSearchKey = overlay::kOnlinePanelSearchKey;
 inline constexpr const char* kCoopKey = overlay::kOnlinePanelCoopKey;
-// FRIENDS from the ONLINE hub (PageId::Friends): every friend to their page,
-// with the party invites first; PRIVATE MATCH's key is empty.
-inline constexpr const char* kFriendsKey = "friends";
 
 // The tournament over the trophy room: its name and event, and the
 // player's next set in it.
@@ -131,6 +129,13 @@ struct DraftModel
     // The players' cards as the screen has its rows: in a search the
     // player's own alone, in the draft each player's.
     std::vector<DraftCardPaint> cards;
+    // A draft of more players than teams: the cards a team at a time, each
+    // under its header (none: the cards alone).
+    std::vector<DraftTeam> teams;
+    // A search: the match's players at all its computers (0: one a
+    // computer); its rows compact, as the cards.
+    int players = 0;
+    bool search = false, compact = false;
     // In a search: the rows still to come (the match's other players), and
     // how many of them are connecting already.
     int waiting = 0, connecting = 0;
@@ -212,6 +217,14 @@ struct PageState
         int drawn = -1;
         bool confirm = false;
     } pad_profile;
+    // A player's page: whether BLOCK PLAYER was pressed once, for whom, and
+    // the frame the page was last drawn in (ImGui's count).
+    struct Block
+    {
+        std::int64_t player = 0;
+        int drawn = -1;
+        bool confirm = false;
+    } block;
     // The Ranked Rush whose standings the LEADERBOARD shows (its id; 0:
     // RANKED's own board), as it was drawn last.
     std::int64_t leaderboard_rush = 0;

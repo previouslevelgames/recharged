@@ -477,6 +477,14 @@ void TestReleases()
               && ResolveChannel("test", Build(BuildOrigin::Release, "1.0.0", 0)) == UpdateChannel::Test
               && ResolveChannel("release", Build(BuildOrigin::Test, "1.0.0", 0, 1)) == UpdateChannel::Release,
           "Channel setting");
+    Check(TestChannelOver("test", Build(BuildOrigin::Release, "1.0.11+g555555555555", 1792400000)),
+          "A release that replaced its test build follows releases again");
+    Check(!TestChannelOver("test", Build(BuildOrigin::Test, "1.0.11+g222222222222", 1792300000, 69))
+              && !TestChannelOver("test", Build(BuildOrigin::Dev, "1.0.11", 0)),
+          "Test builds and local builds keep the test channel");
+    Check(!TestChannelOver("auto", Build(BuildOrigin::Release, "1.0.11", 0))
+              && !TestChannelOver("release", Build(BuildOrigin::Release, "1.0.11", 0)),
+          "Nothing to end on the release channel");
 
     PackageAsset asset;
     asset.name = "mscharged-1.0.9+gaaaaaaaaaaaa-linux-x86_64.tar.gz";

@@ -282,6 +282,9 @@ void DrawRankIcon(const Painter& content, ImTextureID atlas, int cell, float x, 
 // mode's colour; its left end at x, `height` design pixels tall on `bottom`.
 // `ground`: what is behind it (the star).
 void DrawStatsIcon(const Painter& content, float x, float bottom, float height, ImU32 ground);
+// A party leader's crown, gold in a dark line: three points on a band, its
+// band's middle at (x, base), `half` to each side, `height` tall.
+void DrawCrown(const Painter& content, float x, float base, float half, float height);
 
 // A leaderboard's row: the place (the first three in gold, silver and
 // bronze; 0: none), the player's name (with `person`, their flag), the rank's
@@ -337,6 +340,7 @@ struct ListState
 };
 
 struct DraftCardPaint; // ui/draft_card.h
+struct DraftTeam;      // ui/draft_card.h
 
 // A page's items on the TV's screen, immediate mode, top to bottom: section
 // captions, plates and rows with a value (bars with their arrow buttons, a
@@ -473,9 +477,12 @@ public:
     // across the list, as tall as the game's rows are for their width. Not
     // lit.
     void DraftCard(const DraftCardPaint& card);
+    // A team's header over its cards (DOMINATION DRAFT of two parties): its
+    // name on a plate of its kit's colour, its side at the right.
+    void TeamHeader(const DraftTeam& team);
     // A row of DOMINATION DRAFT's search still to come, in a card's place:
     // its empty picture and `text` ("Searching…"), dim, breathing. Not lit.
-    void DraftSlot(const char* text);
+    void DraftSlot(const char* text, bool compact = false);
     // The player's own row in the footer, beside BACK (DrawBoardFooter).
     void OwnBoardRow(BoardEntry entry);
     // A ready check's head: `kicker` (the kind of set), `title` and `line`

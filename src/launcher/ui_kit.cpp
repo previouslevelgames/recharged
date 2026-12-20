@@ -1258,6 +1258,35 @@ void DrawIconTile(ImDrawList* draw, ImVec2 center, ImVec2 size, Icon icon, float
                   kOnAccent);
 }
 
+bool LinkCard(const char* id, Icon icon, const char* title, const char* text, ImVec2 size)
+{
+    const auto& fonts = CurrentFonts();
+    auto* draw = ImGui::GetWindowDrawList();
+    const ImVec2 pos = ImGui::GetCursorScreenPos(), max = Add(pos, size), drop = Dp(4, 4);
+    const bool pressed = ClickArea(id, size), held = ImGui::IsItemActive();
+    const ImGuiID item = ImGui::GetItemID();
+    const float hover = Animate(item, ImGui::IsItemHovered(), 12.0f);
+    // Under the pointer it widens and lights up, as the buttons do.
+    const Press press{pressed, held, hover,
+                      ButtonReach(size.y) * (hover + 0.5f * Animate(ImHashStr("##held", 0, item), held, 18.0f))};
+    DrawWidened(draw, pos, size, press, [&](ImVec2 from, ImVec2 to) {
+        FillCut(draw, Add(from, drop), Add(to, drop), Col(color::ink), Dp(14));
+        FillCut(draw, from, to, Col(Mix(color::card, color::raised, hover)), Dp(14));
+    });
+    const float middle = pos.y + size.y * 0.5f, left = pos.x + Dp(68), room = max.x - Dp(30) - left;
+    DrawIconTile(draw, {pos.x + Dp(35), middle}, Dp(40, 38), icon, Dp(18), Lit(color::accent, press));
+    const float line = FontSize(fonts.caption);
+    const float lines = std::min(fonts.caption->CalcTextSizeA(line, FLT_MAX, room, text).y, line * 2.0f);
+    const Caps caps = FitCaps(title, fonts.caps, ButtonTracking(), room);
+    const float top = std::floor(middle - (caps.size + Dp(4) + lines) * 0.5f);
+    DrawFitted(draw, caps, {left, top}, Col(color::text), kShadowed);
+    const ImVec2 at{left, std::floor(top + caps.size + Dp(4))};
+    const ImVec4 clip{at.x, at.y, max.x, at.y + line * 2.0f + Dp(1)};
+    draw->AddText(fonts.caption, line, at, Col(Mix(color::soft, color::text, hover)), text, nullptr, room, &clip);
+    DrawChevron(draw, {max.x - Dp(18) + Dp(2) * hover, middle}, Dp(10), Col(Mix(color::muted, color::text, hover)));
+    return pressed;
+}
+
 namespace
 {
 // How far a sidebar button reaches out under the pointer.
@@ -1265,11 +1294,34 @@ float NavReach() { return Dp(13); }
 // The width a sidebar button's state takes at its right end.
 float NavStatus() { return Dp(11); }
 
+// Two waves going out to both sides from behind an icon `size` big and fading,
+// then a pause, over and over; `strength` (0..1) fades them all. They begin
+// where the Live icon's own outer waves are.
+void DrawWaves(ImDrawList* draw, ImVec2 center, float size, float strength)
+{
+    constexpr double kEvery = 2.2, kApart = 0.35, kLong = 1.1; // seconds
+    const double now = std::fmod(ImGui::GetTime(), kEvery);
+    for (const double start : {0.0, kApart})
+    {
+        const float part = float((now - start) / kLong);
+        if (part <= 0.0f || part >= 1.0f) continue;
+        const float gone = 1.0f - (1.0f - part) * (1.0f - part); // slower towards the end
+        const float radius = size * (0.45f + 0.55f * gone);
+        const ImU32 color = Col(color::text, strength * (1.0f - part * part));
+        for (const float side : {0.0f, IM_PI})
+        {
+            draw->PathArcTo(center, radius, side - IM_PI * 0.28f, side + IM_PI * 0.28f, 16);
+            draw->PathStroke(color, 0, std::max(1.5f, size * 0.11f));
+        }
+    }
+}
+
 // A sidebar button: an accent box that leaves the window's left edge and
 // reaches out under the pointer. Its icon and name. `status`, when given, is
-// the colour of its right end, a strip of its own.
+// the colour of its right end, a strip of its own. `waves`: how strongly its
+// icon sends out waves.
 void DrawNavButton(ImDrawList* draw, ImVec2 pos, ImVec2 size, const char* label, Icon icon, const Press& press,
-                   bool enabled, float label_room, float* label_end, const ImVec4* status = nullptr)
+                   bool enabled, float label_room, float* label_end, const ImVec4* status = nullptr, float waves = 0.0f)
 {
     const float right = pos.x + size.x + press.reach, lean = size.y * 0.3f;
     // From `from` (the window's edge: upright there) to `to`, at the top.
@@ -1293,6 +1345,7 @@ void DrawNavButton(ImDrawList* draw, ImVec2 pos, ImVec2 size, const char* label,
     const Edge edge = enabled ? kOnAccent : kShadowed;
     const float middle = pos.y + size.y * 0.5f, left = pos.x + Dp(56);
     // (The play sign is a filled one: a little smaller beside the drawn ones.)
+    if (waves > 0.0f) DrawWaves(draw, {pos.x + Dp(34), middle}, Dp(17), waves);
     DrawIconEdged(draw, icon, {pos.x + Dp(34), middle}, icon == Icon::Play ? Dp(15) : Dp(17), ink, edge);
     const Caps caps = FitCaps(label, g_fonts.caps, ButtonTracking(), label_room - left);
     DrawFitted(draw, caps, {left, std::floor(middle - caps.size * 0.49f)}, ink, edge);
@@ -1300,13 +1353,14 @@ void DrawNavButton(ImDrawList* draw, ImVec2 pos, ImVec2 size, const char* label,
 }
 } // namespace
 
-bool NavItem(const char* label, Icon icon, float width, float height)
+bool NavItem(const char* label, Icon icon, float width, float height, bool pulse)
 {
     ImGui::PushID(label);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const Press press = ButtonArea("##nav", {width, height}, true, NavReach());
     DrawNavButton(ImGui::GetWindowDrawList(), pos, {width, height}, label, icon, press, true,
-                  pos.x + width - height * 0.3f - Dp(6), nullptr);
+                  pos.x + width - height * 0.3f - Dp(6), nullptr, nullptr,
+                  Animate(ImGui::GetID("##pulse"), pulse, 4.0f));
     ImGui::PopID();
     return press.pressed;
 }
@@ -1479,22 +1533,20 @@ bool PlayButton(const char* id, const char* label, ImVec2 size, bool enabled)
 {
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const Press press = ButtonArea("##play", size, enabled, Dp(14));
+    const Press press = ButtonArea("##play", size, enabled, Dp(8));
     auto* draw = ImGui::GetWindowDrawList();
-    const float lean = size.y * 0.242f, sign = size.y * 1.06f; // the play sign's box is about as wide as tall
-    const ImU32 fill = Col(enabled ? Lit(color::accent, press) : color::raised);
+    const float lean = size.y * 0.242f;
+    DrawWidened(draw, pos, size, press, [&](ImVec2 min, ImVec2 max) {
+        LeaningBox(draw, min, max, Col(enabled ? Lit(color::accent, press) : color::raised), 6.0f, lean);
+    });
+    // The play sign and the label, together in the middle.
     const ImU32 ink = Col(enabled ? color::text : color::muted);
-    const ImVec2 max = Add(pos, size), split{pos.x + sign + Dp(8), pos.y};
-    LeaningBox(draw, pos, {pos.x + sign, max.y}, fill, 6.0f, lean);
-    // The longer one reaches out, to the right.
-    DrawWidened(draw, split, {max.x - split.x, size.y}, press,
-                [&](ImVec2, ImVec2 end) { LeaningBox(draw, split, end, fill, 6.0f, lean); });
-    const float middle = pos.y + size.y * 0.5f;
-    DrawIconEdged(draw, Icon::Play, {pos.x + sign * 0.5f, middle}, Dp(18), ink, enabled ? Edge{1.5f, 3.0f} : kShadowed);
     const Edge edge = enabled ? Edge{2.0f, 4.0f} : Edge{0.0f, 3.0f};
-    const Caps caps = FitCaps(label, g_fonts.play, 0.0f, max.x - split.x - 2.0f * lean - Dp(8));
-    DrawFitted(draw, caps, {std::floor((split.x + max.x - caps.width) * 0.5f), std::floor(middle - caps.size * 0.49f)},
-               ink, edge);
+    const float sign = Dp(24), gap = Dp(12), middle = pos.y + size.y * 0.5f;
+    const Caps caps = FitCaps(label, g_fonts.play, 0.0f, size.x - 2.0f * lean - Dp(8) - sign - gap);
+    const float left = std::floor(pos.x + (size.x - (sign + gap + caps.width)) * 0.5f);
+    DrawIconEdged(draw, Icon::Play, {left + sign * 0.5f, middle}, sign, ink, edge);
+    DrawFitted(draw, caps, {left + sign + gap, std::floor(middle - caps.size * 0.49f)}, ink, edge);
     ImGui::PopID();
     return press.pressed;
 }

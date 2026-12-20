@@ -67,4 +67,8 @@ void EndSessionLog(const char* reason);
 // no console to read it (a Windows game started by double-click), shown in
 // a message box that names the log.
 void ReportFatalError(const std::string& message);
+
+// The same for a program that ends with nothing gone wrong (it was asked for
+// something this game image cannot do): no error, no bug report.
+void ReportRefusal(const std::string& message);
 } // namespace mscharged::platform

@@ -2,6 +2,7 @@
 // session log and becomes the launcher (execv). The new image must get the
 // arguments, none of the game's descriptors, no blocked signals and a working
 // stdout, and its own log must keep the game's as recharged.previous.log.
+// A game that could not show a replay reopens it without arguments, with a notice.
 #include "platform/launcher_reopen.h"
 #include "platform/session_log.h"
 
@@ -34,6 +35,8 @@ std::string Read(const std::filesystem::path& path)
     text << input.rdbuf();
     return text.str();
 }
+
+constexpr const char* kNotice = "Dieses Replay braucht die Spieldatei USA (R4QE01). F\xc3\xbcge sie hinzu.";
 
 // The launcher's side, in the replaced process image.
 int Reopened(int argc, char** argv)
@@ -76,6 +79,9 @@ int Reopened(int argc, char** argv)
 
 int main(int argc, char** argv)
 {
+    // Reopened with a notice: it comes once, and no argument with it.
+    if (const auto notice = mscharged::platform::TakeLauncherNotice(); !notice.empty())
+        return argc == 1 && notice == kNotice && mscharged::platform::TakeLauncherNotice().empty() ? 0 : 1;
     if (argc == 3 && std::strcmp(argv[1], "--reopened") == 0) return Reopened(argc, argv);
     try
     {
@@ -86,15 +92,29 @@ int main(int argc, char** argv)
         mscharged::platform::ArmLauncherReopen("/nonexistent/recharged", 1, missing);
         Require(!mscharged::platform::ReopenLauncher("test"), "Reopened a missing program");
 
+        std::string path = program.string();
+        const pid_t refused = fork();
+        Require(refused >= 0, "fork failed");
+        if (refused == 0)
+        {
+            char* arguments[] = {path.data(), const_cast<char*>("recharged://watch/1"), nullptr};
+            // Also where the game would not open the launcher again.
+            mscharged::platform::ArmLauncherReopen(program, 2, arguments, false);
+            mscharged::platform::ReopenWithNotice(kNotice);
+            mscharged::platform::ReopenLauncher("nothing to show, reopening the launcher");
+            std::_Exit(3); // execv failed
+        }
+        int status = 0;
+        Require(waitpid(refused, &status, 0) == refused, "waitpid failed");
+        Require(WIFEXITED(status) && WEXITSTATUS(status) == 0, "The launcher did not get the game's notice alone");
+
         const auto directory = std::filesystem::temp_directory_path()
             / ("recharged-reopen-test-" + std::to_string(getpid()));
         std::filesystem::remove_all(directory);
         std::filesystem::create_directories(directory);
-        std::string path = program.string();
         const pid_t pid = fork();
         Require(pid >= 0, "fork failed");
         if (pid == 0) Game(directory, path.data());
-        int status = 0;
         Require(waitpid(pid, &status, 0) == pid, "waitpid failed");
         Require(WIFEXITED(status) && WEXITSTATUS(status) == 0, "The reopened program did not pass its checks");
         const auto game = Read(directory / "recharged.previous.log");

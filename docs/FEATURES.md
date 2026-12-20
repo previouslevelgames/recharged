@@ -85,14 +85,15 @@ come from the reconstructed source, unchanged.
 
 | Wii input | Keyboard / mouse | Gamepad (Xbox names) |
 | --- | --- | --- |
-| Pointer | Mouse | Right stick or gyro |
-| A / B | Enter or left click / Esc or right click | A / B |
-| D-pad | Arrow keys | D-pad |
+| Pointer | Mouse | Left stick or gyro |
+| A | Enter, Space or left click | A |
+| B | Esc, Backspace or right click | B or RT |
+| D-pad | Arrow keys | D-pad or right stick; RB is right |
 | Nunchuk stick | W A S D | Left stick |
-| Nunchuk C / Z | C / V | LB / LT |
-| 1 / 2 | Z / X | X / Y |
+| Nunchuk C / Z | C / V | X / LT |
+| 1 (pause) / 2 | Z / X | Start or Back / none |
 | + / − / HOME | Tab / - / Home | Start / Back / Guide |
-| Shake Remote / Nunchuk | E / Q | RT / RB |
+| Shake Remote / Nunchuk | E / Q | Y / LB |
 
 **Hotkeys** work whoever plays: **P** saves a screenshot, **H** shows or hides
 the HUD in a match, **F** stretches the picture over the window or gives it
@@ -270,8 +271,9 @@ still unfinished, only `super_team = true` in `recharged.ini`:
 ## Launcher
 
 A start window that checks your game image, explains what is missing, and keeps
-every setting in one place: players and controllers, keyboard keys, gamepad
-profiles, display, audio, gameplay tweaks and advanced options. It asks before
+what the game needs before it starts: your player profile, match rules and
+sidekicks, graphics, texture packs and advanced options. Controls, sound and
+the gameplay tweaks are in the game's own **OPTIONS**. It asks before
 playing with unsaved changes. Everything is also stored in `recharged.ini`
 beside the program ([settings](SETTINGS.md)).
 

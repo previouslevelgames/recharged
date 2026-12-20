@@ -154,8 +154,8 @@ public:
     // Every page goes (a set going on into the game).
     void CloseAll();
     // The corner's box about friends was clicked: the Recharged menu opens
-    // on PRIVATE MATCH, with ONLINE and QUICK PLAY under it (B goes back
-    // through them). Nothing while a page or a question shows.
+    // on FRIEND LIST, with ONLINE under it (B goes back through them).
+    // Nothing while a page or a question shows.
     void OpenFriends();
     // A party invite was accepted here: ONLINE shows, with the party bar
     // (the player sees the party they joined). Over the main menu as its
@@ -179,7 +179,7 @@ public:
     bool InTrophyRoom() const;
     // Where the ONLINE hub standing in for the game's online menu opens the
     // next time it comes (once): ui::PageId::Play (QUICK PLAY, after Play
-    // RANKED) or ui::PageId::Friends (PRIVATE MATCH, after a set of the
+    // RANKED) or ui::PageId::PrivateMatch (after a set of the
     // player's); ui::PageId::Online, the hub itself, otherwise.
     void SetOnlineLanding(ui::PageId page);
     // The Recharged menu has opened from its keys (F1, HOME, F2) in this run.

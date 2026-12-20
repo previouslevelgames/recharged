@@ -24,8 +24,8 @@ be chosen.
   the `.wbfs` file.
 - **"Expected a Mario Strikers Charged Wii image":** the file is another game
   or not a Wii disc image.
-- **"Cannot be read":** the file is incomplete or damaged (an unfinished
-  download, a failing drive). Copy or convert it again.
+- **"Cannot be read":** the file is incomplete or damaged, for example after an
+  interrupted copy or on a failing drive. We cannot help with the image itself.
 - The image must stay where you chose it: Recharged reads it every time you
   play. If it moves or its drive is not connected, the launcher says so and
   offers **Locate...**, a copy of the same release from your game folder, or
@@ -151,8 +151,7 @@ Remote in the game's **Settings → Controls → Bluetooth**: press **Sync**, th
 battery cover (1+2 connects it only until it turns off). If a paired Remote no
 longer connects, press **Forget paired Remotes** and sync it again. Over
 Bluetooth the Remote needs a sensor bar for its pointer. The game's
-**Settings → Controls** shows each player's Remote and its battery; the
-launcher's **Controls** page shows the Remotes it finds.
+**Settings → Controls** shows each player's Remote and its battery.
 
 ## No sound
 

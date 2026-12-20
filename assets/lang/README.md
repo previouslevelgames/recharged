@@ -40,8 +40,8 @@ The files are JSON in i18next's v4 layout, which translation tools read
    look: write them in capitals too.
 
 Recharged shows a new folder at its next start. It follows the PC's
-language by default; the launcher's Game page sets another
-(`[interface] language` in `recharged.ini`).
+language by default; the launcher's Advanced page and the game's SETTINGS,
+ADVANCED set another (`[interface] language` in `recharged.ini`).
 
 Fonts: Recharged's own font has Latin, Greek and Cyrillic letters. Other
 scripts (Japanese, Chinese, Korean, Arabic, ...) come from the fonts the PC

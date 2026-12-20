@@ -1145,9 +1145,11 @@ void EndSessionLog(const char* reason)
     ReleaseLogLock();
 }
 
-void ReportFatalError(const std::string& message)
+namespace
 {
-    StopFreezeWatch(); // the error box stops the frames
+void ReportEnd(const std::string& message, bool failure)
+{
+    StopFreezeWatch(); // the box stops the frames
     std::fprintf(stderr, "%s\n", message.c_str());
     FlushSessionLog();
 #ifdef _WIN32
@@ -1156,19 +1158,25 @@ void ReportFatalError(const std::string& message)
     std::wstring wide(std::size_t(size > 0 ? size : 1), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, message.c_str(), -1, wide.data(), size);
     wide.resize(wcslen(wide.c_str()));
-    std::wstring text = L"The game stopped with an error:\n\n" + wide;
-    if (g_log.file >= 0)
+    std::wstring text = failure ? L"The game stopped with an error:\n\n" + wide : wide;
+    if (failure && g_log.file >= 0)
         text += L"\n\nDetails are in:\n" + g_log.path.wstring() + L"\n\nPlease attach that file to your bug report.";
-    MessageBoxW(nullptr, text.c_str(), L"Recharged", MB_ICONERROR | MB_OK | MB_SETFOREGROUND);
+    MessageBoxW(nullptr, text.c_str(), L"Recharged",
+                (failure ? MB_ICONERROR : MB_ICONINFORMATION) | MB_OK | MB_SETFOREGROUND);
 #elif defined(__SWITCH__)
     // Nothing else shows on the console: its error screen does, with the
     // message behind Details.
     std::string details = message;
-    if (g_log.file >= 0)
+    if (failure && g_log.file >= 0)
         details += "\n\nDetails are in " + g_log.path.string() + ". Please attach that file to your bug report.";
     ErrorApplicationConfig error;
-    if (R_SUCCEEDED(errorApplicationCreate(&error, "The game stopped with an error.", details.c_str())))
+    if (R_SUCCEEDED(errorApplicationCreate(&error, failure ? "The game stopped with an error."
+                                                         : "The game cannot show this.", details.c_str())))
         errorApplicationShow(&error);
 #endif
 }
+} // namespace
+
+void ReportFatalError(const std::string& message) { ReportEnd(message, true); }
+void ReportRefusal(const std::string& message) { ReportEnd(message, false); }
 } // namespace mscharged::platform

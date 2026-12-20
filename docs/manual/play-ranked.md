@@ -1,0 +1,63 @@
+# Play RANKED
+
+One against one, for your rank of the season on
+[MarioStrikers.gg](https://mariostrikers.gg).
+
+## Before your first match
+
+**RANKED needs a profile on [MarioStrikers.gg](https://mariostrikers.gg).** The
+site keeps your **ELO**, the number that says how strong you play. It goes up when
+you win and down when you lose, and your rank comes from it.
+
+You do not have to sign up there: connect Discord on your
+[profile](get-online.md#make-your-profile) in the launcher, and you get the
+MarioStrikers.gg profile by itself. If you already have one with the same Discord
+account, Recharged uses it.
+
+> [!NOTE]
+> **RANKED MATCH** is grey and asks for your mariostrikers.gg profile? Start
+> Recharged again. If it stays grey, choose **Switch profile** on the launcher's
+> **Online player profile** page and connect Discord again.
+
+## Find a match
+
+![QUICK PLAY with RANKED MATCH](images/game-quick-play.jpg)
+
+1. Choose **PLAY ONLINE**, **QUICK PLAY**, then **RANKED MATCH**.
+2. Wait for an opponent. A sound tells you when one is found; **BACK** stops the
+   search.
+3. On **CONNECTION QUALITY**, press **ACCEPT**. Both of you have 30 seconds.
+4. Pick your captain and your sidekicks.
+5. Play. The result counts by itself, you do not have to report anything.
+
+![The draft before a RANKED match](images/game-draft.jpg)
+
+The player with the higher ELO picks first and plays away. The other one plays at
+home.
+
+## Know the rules
+
+RANKED has official rules, the same for everybody. Point at **RANKED MATCH** to
+read them. In December 2026 they were:
+
+- One match, first to **10 goals**, in a random stadium.
+- **No Mega Strikes.**
+- **Fast terrain**, **Thunder Island walls** and **Secure Stadiums**: the same
+  quick ground and the same fences everywhere, and no hazards such as lightning or
+  Thwomps.
+
+> [!TIP]
+> Practise with these rules offline: **OPTIONS**, **GAMEPLAY**, **Competitive**
+> has the same switches.
+
+## Climb the ranks
+
+- Play five **placement matches**, then your rank of the season shows.
+- The ranks go from **Bronze I** over Silver, Gold, Platinum and Diamond to
+  **Master III**. Above them all is **Strikers Titan**.
+- **MY PROFILE** shows your rank and lets you pick a **title** for your name.
+- **LEADERBOARD** shows everybody's place this season.
+
+> [!WARNING]
+> **FORFEIT** counts as a loss. If a connection drops, the match waits 20 seconds
+> for the player to come back.

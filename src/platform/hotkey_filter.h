@@ -53,11 +53,15 @@ struct CapturedKey
 // What the wait got, once: nothing while it still waits or nothing waits.
 std::optional<CapturedKey> TakeKeyCapture();
 // The host's buttons over the game that the mouse clicks: the status box's
-// (CANCEL, SHOW). (On the main menu its player's hand and A press it too, and
-// the community's badge there takes only them, as the game's buttons do.)
+// (CANCEL, SHOW), and WATCH AGAIN and EXIT under a watched match's last
+// results. (On the main menu its player's hand and A press the status box's
+// too, and the community's badge there takes only them, as the game's buttons
+// do.)
 enum HostClickArea
 {
     HostClickStatus,
+    HostClickAgain,
+    HostClickExit,
     HostClickAreaCount
 };
 // A button of the host's over the game: a left click in its area (window

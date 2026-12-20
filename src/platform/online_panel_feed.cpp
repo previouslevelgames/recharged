@@ -343,6 +343,12 @@ void OnlinePanelFeed::RemoveFriend(std::int64_t player)
     Send([player](ProfileService& api) { api.RemoveFriend(player); }, "Removing the friend");
 }
 
+void OnlinePanelFeed::Block(std::int64_t player, bool block)
+{
+    Send([player, block](ProfileService& api) { block ? api.BlockPlayer(player) : api.UnblockPlayer(player); },
+         block ? "Blocking the player" : "Unblocking the player");
+}
+
 void OnlinePanelFeed::AddMiiFriend(std::int32_t profile)
 {
     Send([profile](ProfileService& api) { api.AddMiiFriend(profile); }, "Adding the Mii friend");
@@ -771,9 +777,10 @@ void OnlinePanelFeed::SendParty(std::function<ProfileParty(ProfileService&)> act
         std::move(what));
 }
 
-void OnlinePanelFeed::InviteToParty(std::int64_t player)
+void OnlinePanelFeed::InviteToParty(std::int64_t player, bool discord_friend)
 {
-    SendParty([player](ProfileService& api) { return api.InviteToParty(player); }, "The party invite");
+    SendParty([player, discord_friend](ProfileService& api) { return api.InviteToParty(player, discord_friend); },
+              "The party invite");
 }
 
 void OnlinePanelFeed::AnswerPartyInvite(std::int64_t player, bool accept)
