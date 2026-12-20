@@ -476,6 +476,15 @@ void HostMenus::PressMainItem(int item)
                                        : "Menus: the Striker Challenges start; the RANKED queue was left");
 }
 
+int HostMenus::LeaveDraftForQueue()
+{
+    if (pages_.size() != 1 || pages_.front().origin != Origin::Draft) return -1;
+    if (!menu_.draft_can_cancel) return 0;
+    platform::SessionLogLine("Menus: DOMINATION DRAFT left; the RANKED queue's offer fell through");
+    Command(CHARGED_MENU_DRAFT_BACK, 0, 1);
+    return 1;
+}
+
 std::optional<int> HostMenus::TakePromptAnswer() { return std::exchange(promptAnswer_, std::nullopt); }
 
 std::optional<std::string> HostMenus::TakePromptStadium() { return std::exchange(promptStadium_, std::nullopt); }

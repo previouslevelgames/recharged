@@ -208,6 +208,8 @@ public:
         std::chrono::steady_clock::time_point deadline{};
         bool accepted = false, opponent_accepted = false;
         int others_waiting = 0; // others in the queue
+        // Going: both games reached RANKED's search, which puts them together.
+        bool paired = false;
     };
     std::optional<QueueStatus> CurrentQueue();
     // Joins the queue; `game` the first four characters of the game's id,

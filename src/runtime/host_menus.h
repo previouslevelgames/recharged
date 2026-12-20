@@ -160,6 +160,10 @@ public:
     std::optional<int> TakeStartQuestion() { return std::exchange(startQuestion_, std::nullopt); }
     // The main menu item goes on as the player pressed it (the queue left).
     void PressMainItem(int item);
+    // The RANKED queue's offer fell through on the way: DOMINATION DRAFT's
+    // search is left for the main menu, as its BACK leaves it (when it can).
+    // 1: left; 0: not yet (it connects); -1: no DOMINATION DRAFT.
+    int LeaveDraftForQueue();
     std::optional<int> TakePromptAnswer();
     // The stadium the player stepped to on the prompt's row (OverlayPrompt::
     // stadium; the prompt shows it at once), once.

@@ -15,6 +15,7 @@
 #include "platform/trophy_room.h"
 
 #include "Game/BaseGameSceneManager.h"
+#include "Game/DB/GameProgress.h"
 #include "Game/DB/SaveLoad.h"
 #include "Game/DB/UserOptions.h"
 #include "Game/FE/FEAudio.h"
@@ -185,6 +186,24 @@ PauseMenuScene* RestingPauseMenu()
     return scene;
 }
 
+// A Strikers 101 lesson (the Striker Challenges below Mario's are its lessons).
+bool StrikersLesson(const GameInfoManager* info)
+{
+    return info && info->IsInChallengeMode() && g_pStrikerChallenge
+        && g_pStrikerChallenge->mCurrentChallenge < STRIKER_CHALLENGE_MARIO;
+}
+
+// The pause menu of an offline match to quit, at rest as above: the match's,
+// or a Strikers 101 lesson's (its own scene, pausemenu101_v3.fen, of the same
+// class).
+PauseMenuScene* RestingQuitMenu()
+{
+    PauseMenuScene* scene = TopPauseMenu();
+    if (!scene) scene = static_cast<PauseMenuScene*>(TopScene(g_pOverlayManager, SCENE_STRIKERS_101_PAUSE));
+    if (!scene || !scene->IsSceneReady() || scene->mQuitDelay > 0.0f) return nullptr;
+    return scene;
+}
+
 // The pause menu Recharged draws: the switch on, and the menu as above.
 PauseMenuScene* ShownPauseMenu() { return Replaced() ? RestingPauseMenu() : nullptr; }
 
@@ -281,6 +300,10 @@ bool sDraftBack = false;
 // except while the host presses them again (CHARGED_MENU_MAIN_ITEM).
 bool sQueueAsks = false;
 bool sItemLetThrough = false;
+// The offline match was quit for the RANKED queue's match
+// (CHARGED_MENU_QUIT_MATCH): the front end goes back to the main menu
+// (tweak patch 0144, mscharged_tweak_queue_back_to_main_menu).
+bool sQuitForQueue = false;
 
 // The match against another machine running (ChargedNetworkMatch).
 ChargedNetworkMatch NetworkMatch()
@@ -814,16 +837,16 @@ void Run(const ChargedMenuCommand& command)
         // As its QUIT and the question's YES (PauseMenuScene::OnSelectQUIT,
         // OnSelectPopupYESFORFEIT): the match quits after the pause menu's
         // own delay and the game goes back to its menus.
-        if (PauseMenuScene* scene = RestingPauseMenu();
+        if (PauseMenuScene* scene = RestingQuitMenu();
             scene && scene->mInitialized && !scene->mIsInTransition && !scene->mSelectionMade && info
-            && !info->IsOnline() && !info->IsInCupOrTournamentMode() && !info->IsInChallengeMode()
-            && (info->IsInFriendlyMode() || info->mIsInStrikers101Mode)) {
+            && !info->IsOnline() && (info->IsInFriendlyMode() || StrikersLesson(info))) {
             scene->mQuittingController = PauseMenuScene::mControllingInput;
             if (FrontEnd::m_bGameOver) scene->OnSelectQUIT();
             else {
                 WorldDarkening::Instance().Fade(100.0f, 1.0f);
                 scene->OnSelectPopupYESFORFEIT();
             }
+            sQuitForQueue = true;
             std::fputs("Menus: the offline match is quit for RANKED\n", stderr);
         }
         break;
@@ -848,6 +871,7 @@ void Run(const ChargedMenuCommand& command)
         break;
     case CHARGED_MENU_DRAFT_BACK:
         sDraftBack = StoodInDraft() != nullptr;
+        if (sDraftBack && command.value) ChargedCompetitiveLeaveOnline("the RANKED queue's offer fell through");
         break;
     default: break;
     }
@@ -901,6 +925,14 @@ void CopyGameText(const char* text, unsigned short* out, std::size_t capacity)
 } // namespace
 
 #if defined(MSCHARGED_TWEAKS)
+bool mscharged_tweak_queue_back_to_main_menu(void)
+{
+    const bool back = sQuitForQueue;
+    sQuitForQueue = false;
+    if (back) std::fputs("Menus: back to the main menu for RANKED\n", stderr);
+    return back;
+}
+
 bool mscharged_tweak_menu_press_taken(int menu, int button, int pad)
 {
     // A training match's TRAINING OPTIONS (in place of the Statistics, tweak

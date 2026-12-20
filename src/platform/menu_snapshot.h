@@ -239,7 +239,8 @@ enum ChargedMenuCommandKind
                                   // side and part in `which` (side * 2 + part), the part in `value`
                                   // (ChargedMenuGameStatsPart0/1); without all four parts it shows noughts
     CHARGED_MENU_DRAFT_BACK = 19, // Recharged's DOMINATION DRAFT's BACK: the search is left, as the online
-                                  // draft screen's own BACK leaves it (when it can: draft_can_cancel)
+                                  // draft screen's own BACK leaves it (when it can: draft_can_cancel);
+                                  // `value` 1: on to the main menu (the RANKED queue's offer fell through)
     CHARGED_MENU_QUIT_MATCH = 20, // the paused offline match is quit, as its pause menu's QUIT and the
                                   // question's YES: a friendly match or a Strikers 101 lesson the player
                                   // leaves for the RANKED match the queue found (not a cup's or a

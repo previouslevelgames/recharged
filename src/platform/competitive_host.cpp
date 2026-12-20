@@ -906,7 +906,9 @@ void CompetitiveHost::Search(SearchRequest request)
 std::optional<CompetitiveHost::QueueStatus> CompetitiveHost::CurrentQueue()
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    return queue_;
+    auto queue = queue_;
+    if (queue) queue->paired = queue->state == QueueStatus::State::Going && queue_paired_;
+    return queue;
 }
 
 void CompetitiveHost::JoinQueue(const std::string& game, const std::string& via)

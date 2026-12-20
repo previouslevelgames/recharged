@@ -2895,6 +2895,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         std::optional<std::string> queueFled;
         bool queueGo=false, queuePaused=false, queueResume=false;
         std::chrono::steady_clock::time_point queueQuitNext{};
+        // The way to RANKED went for the queue's offer (queueWalk); since when
+        // the offer fell through on it (the opponent gone, the player too
+        // late), so that the walk stops or its search is left.
+        bool queueWalk=false;
+        std::chrono::steady_clock::time_point queueWalkFell{};
         // The question before the main menu's cup or Striker Challenges
         // (their press taken while queued, tweak patch 0143), or the word at
         // a match of players at one PC (queueCouchSeen: said once a match);
@@ -7191,12 +7196,40 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         if(startRanked(ownMii ? launch.competitive_mii.data() : nullptr,
                                        ownMii ? unsigned(launch.competitive_mii.size()) : 0u)) {
                             mscharged::platform::SessionLogLine("Ranked queue: the game goes to RANKED for the offer");
+                            queueWalk=true;
+                            queueWalkFell={};
                             rankedStage=CHARGED_SET_BOOT;
                             rankedSince=now;
                             if(onlineLanding) onlineLanding(true);
                             if(hostOverlay) hostOverlay->ShowMessage(texts::T("menus.messages.off_to_ranked"),now);
                         } else mscharged::platform::SessionLogLine("Ranked queue: the way to RANKED did not start");
                     } else queueGo=false;
+                }
+                // The offer fell through on the way to RANKED: the walk stops
+                // before it begins, or goes on to the search, which is then
+                // left for the main menu (not the draft screen to wait on);
+                // the player plays on there while still queued, or not. A
+                // match (RANKED's, or one the player started) ends the watch.
+                if(queueWalk) {
+                    using QueueState=mscharged::platform::CompetitiveHost::QueueStatus::State;
+                    const auto queue=competitive ? competitive->CurrentQueue() : std::nullopt;
+                    if(inMatch()) queueWalk=false;
+                    else if(queue && queue->state==QueueState::Going) queueWalkFell={};
+                    else {
+                        if(queueWalkFell==std::chrono::steady_clock::time_point{}) queueWalkFell=now;
+                        if(rankedStage==CHARGED_SET_BOOT && stopRanked) {
+                            stopRanked();
+                            rankedStage=CHARGED_SET_NONE;
+                            queueWalk=false;
+                            mscharged::platform::SessionLogLine(
+                                "Ranked queue: the way to RANKED stopped; the offer fell through");
+                        } else if(rankedStage==CHARGED_SET_NONE) {
+                            // The search's screen comes a moment after the
+                            // walk ends.
+                            const int left=hostMenus->LeaveDraftForQueue();
+                            if(left>0 || (left<0 && now-queueWalkFell>=std::chrono::seconds(20))) queueWalk=false;
+                        }
+                    }
                 }
                 if(queueResume) {
                     queueResume=false;
@@ -7520,7 +7553,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         mscharged::texts::T("menus.status.cancel"),hint};
                 }
                 // The RANKED queue: how long the player waits, LEAVE under it.
-                else if(const auto queue=competitive ? competitive->CurrentQueue() : std::nullopt) {
+                // None once both games met in RANKED's search (its draft).
+                else if(const auto queue=competitive ? competitive->CurrentQueue() : std::nullopt;
+                        queue && !queue->paired) {
                     const auto words=describeQueue(*queue,now);
                     std::string hint;
                     if(menuInput) {
