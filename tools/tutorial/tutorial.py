@@ -6,8 +6,8 @@ other .md file is one page. Nothing in the pages says how they look. This
 tool gives them the launcher's look, the same for every page, each time it runs:
 
   tutorial.py check        checks the pages (also what the other two do first)
-  tutorial.py site OUT     a website: one HTML file per page; published with
-                           each release (.github/workflows/tutorial.yml)
+  tutorial.py site OUT     a website: one HTML file per page; published from
+                           main (.github/workflows/tutorial.yml)
   tutorial.py wiki OUT     the pages of a GitHub wiki, with its sidebar; needs
                            rsvg-convert (librsvg) for the headings' pictures
 
@@ -36,8 +36,8 @@ STYLE = Path(__file__).resolve().parent / "style.css"
 FONT = ROOT / "assets" / "launcher" / "LiberationSans-Bold.ttf"
 FONT_LICENSE = ROOT / "LICENSES" / "OFL-Liberation.txt"
 REPOSITORY = "https://github.com/previouslevelgames/recharged"
-BRANCH = "stable"
-# Where .github/workflows/tutorial.yml publishes `site` with each release.
+BRANCH = "main"
+# Where .github/workflows/tutorial.yml publishes `site`.
 SITE = "https://previouslevelgames.github.io/recharged/"
 WIKI = REPOSITORY + "/wiki"
 WIKI_FILES = REPOSITORY.replace("github.com", "raw.githubusercontent.com/wiki")
