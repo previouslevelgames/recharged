@@ -22,10 +22,15 @@ compiled for your computer, so it plays the way you remember it
 Nintendo Switch consoles with custom firmware.
 
 > [!IMPORTANT]
-> **The downloads contain no game files.** You need your own, legally obtained
-> copy of the game as an `.iso`, `.rvz` or `.wbfs` disc image: USA (`R4QE01`,
-> revision 1), Europe (`R4QP01`, revision 1 or 2), Japan (`R4QJ01`) or Korea
-> (`R4QK01`). This project cannot help you obtain one.
+> **Recharged contains no game files.** To play, you need your own, legally
+> obtained copy of Mario Strikers Charged, and you provide its disc image
+> yourself. For legal reasons, we cannot supply game files or give any
+> information on how to obtain or create them, and we kindly ask you not to
+> request it. You are responsible for the image you use.
+
+Recharged reads `.iso`, `.rvz` and `.wbfs` images of these versions: USA
+(`R4QE01`, revision 1), Europe (`R4QP01`, revision 1 or 2), Japan (`R4QJ01`) and
+Korea (`R4QK01`).
 
 ## Download
 
@@ -71,12 +76,22 @@ Homebrew, custom firmware, see the <a href="docs/SWITCH.md">guide</a><br>
 
 On a Switch, follow the [Switch guide](docs/SWITCH.md) instead.
 
-**New to Recharged?** The
-[Recharged guide on MarioStrikers.gg](https://mariostrikers.gg/msc-recharged-guide#guide-welcome)
-takes you from the first start to your first online match: setup, controls,
-your online profile, RANKED and tournaments. Our [install guide](docs/INSTALL.md)
-covers the first start on Windows and macOS. Once installed, the launcher keeps
-Recharged up to date.
+Once installed, the launcher keeps Recharged up to date.
+
+## New to Recharged?
+
+The [**tutorial**](docs/tutorial/README.md) takes you from the first start to
+your first RANKED match, in short pages with pictures:
+
+| First steps | Get better | Set it up |
+| --- | --- | --- |
+| [Install and start](docs/tutorial/install.md) | [Learn the game](docs/tutorial/learn-the-game.md) | [Controllers and keys](docs/tutorial/controllers.md) |
+| [Get online](docs/tutorial/get-online.md) | [Watch and learn](docs/tutorial/watch-and-learn.md) | [Picture and speed](docs/tutorial/picture-and-speed.md) |
+| [Play RANKED](docs/tutorial/play-ranked.md) | [Join the community](docs/tutorial/community.md) | |
+| [Play with friends](docs/tutorial/play-with-friends.md) | | |
+
+MarioStrikers.gg has a longer
+[Recharged guide](https://mariostrikers.gg/msc-recharged-guide#guide-welcome).
 
 ## Back online
 
@@ -128,7 +143,7 @@ More in [competitive play](docs/COMPETITIVE.md) and [replays](docs/REPLAYS.md).
 </table>
 
 The [feature list](docs/FEATURES.md) has the rest, and the
-[default controls](docs/FEATURES.md#default-bindings).
+[default buttons](docs/tutorial/controllers.md#default-buttons).
 
 ## Questions
 
@@ -152,9 +167,12 @@ executable. [How we use AI](docs/AI.md), and where we stand.
 
 ## Documentation
 
+The [tutorial](docs/tutorial/README.md) shows the way; these pages have the
+details:
+
 | Playing | Technical |
 | --- | --- |
-| [Install guide](docs/INSTALL.md) | [Architecture](docs/ARCHITECTURE.md): how Recharged works |
+| [Install guide](docs/INSTALL.md): the first start on Windows and macOS | [Architecture](docs/ARCHITECTURE.md): how Recharged works |
 | [Steam Deck guide](docs/STEAM_DECK.md) | [Building from source](docs/BUILDING.md) |
 | [Nintendo Switch guide](docs/SWITCH.md) (homebrew) | [Dependencies](extern/README.md) |
 | [Features and controls](docs/FEATURES.md) | [Licenses](LICENSES/README.md) |
