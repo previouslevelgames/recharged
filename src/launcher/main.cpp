@@ -1710,8 +1710,8 @@ private:
     // when something gets installed: Later in the update dialog, or closing
     // the menu without a choice, brings the previous choice back, since
     // nothing changed. Test also goes back when there is no test build to go
-    // to (or no network); Release and a menu choice with nothing to install
-    // stay.
+    // to; Release, a menu choice with nothing to install and a check that
+    // failed (no network, GitHub's limit) stay.
     void BeginSwitch()
     {
         if (!switch_from_) switch_from_ = UpdateChoice{draft_.update_channel, draft_.test_build};
@@ -1971,9 +1971,10 @@ private:
             look.action = PillAction::Check;
             break;
         case State::CheckFailed:
-            // Often just offline: shown quietly, the reason in the tooltip.
+            // Often just offline: shown quietly, the reason in the tooltip. On
+            // Test it stands out: new test builds do not come in.
             look = {Icon::Warning, false, texts::T("launcher.update.pill.check_failed"), update_.error + again,
-                    color::muted};
+                    test ? color::warning : color::muted};
             look.action = PillAction::Check;
             break;
         case State::Available:
@@ -2071,13 +2072,15 @@ private:
     // The update status while it only offers a check (none yet, checking, up
     // to date, or the check failed): a button with the refresh arrow alone,
     // the status in its tooltip. What a check found, a download and the
-    // reason Test shows nothing stay a wide box with their text.
+    // reason Test shows nothing (none published, or the check failed) stay a
+    // wide box with their text.
     bool SmallUpdateButton(const PillLook& look) const
     {
         using State = UpdateService::State;
         const bool check = update_.state == State::Idle || update_.state == State::Checking
             || update_.state == State::UpToDate || update_.state == State::CheckFailed;
-        return check && !look.filled && !(update_.state == State::UpToDate && NoTestBuilds());
+        const bool test_failed = update_.state == State::CheckFailed && update_.channel == UpdateChannel::Test;
+        return check && !look.filled && !test_failed && !(update_.state == State::UpToDate && NoTestBuilds());
     }
 
     bool DrawRefreshButton(const PillLook& look, ImVec2 size)
@@ -3348,15 +3351,17 @@ private:
                     ShowUpdateProblem(UpdateProblem::CheckFailed, update_.error);
                 else if (update_prompt_ == UpdatePrompt::Switch && ChooseTestBuild())
                     test_menu_ = true;
-                // Test without a test build to go to (none for this system, or the
-                // check failed): the switch goes back to what it was.
-                else if (update_prompt_ == UpdatePrompt::Switch
-                         && (update_.state == UpdateService::State::CheckFailed || update_.test_builds.empty()))
+                // A failed check says nothing about the test builds: the switch
+                // stays on Test, and the status tries again.
+                else if (update_prompt_ == UpdatePrompt::Switch && update_.state == UpdateService::State::CheckFailed)
+                    Notice(texts::T("launcher.update.channel.check_failed", {{"error", update_.error}}),
+                           NoticeKind::Warning);
+                // Test without a test build to go to (none for this system): the
+                // switch goes back to what it was. A warning, as the Play page
+                // does not show plain information.
+                else if (update_prompt_ == UpdatePrompt::Switch && update_.test_builds.empty())
                 {
-                    Notice(update_.state == UpdateService::State::CheckFailed
-                               ? texts::T("launcher.update.channel.check_failed", {{"error", update_.error}})
-                               : std::string(texts::T("launcher.update.channel.no_test_build")),
-                           update_.state == UpdateService::State::CheckFailed ? NoticeKind::Warning : NoticeKind::Info);
+                    Notice(texts::T("launcher.update.channel.no_test_build"), NoticeKind::Warning);
                     CancelSwitch();
                 }
                 // Nothing to install or choose: the switch stands.

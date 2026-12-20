@@ -926,7 +926,8 @@ to follow: official releases, or also the **test builds** of changes that are
 not released yet, with the change's description as notes. Switching asks
 whether to install the other channel's build; *Later* keeps the build and
 the choice you had. With no test build to switch to, Test goes back to
-Release by itself. On a test build, *Release*
+Release by itself; when the check fails it stays on Test, says so, and a
+click on the message tries again. On a test build, *Release*
 offers the way back to the latest release. A test build moves on to the
 release that contains it, and the switch then goes back to Release.
 
