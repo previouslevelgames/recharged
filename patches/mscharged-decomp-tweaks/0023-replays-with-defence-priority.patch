@@ -1,47 +1,42 @@
-Subject: Tweak: Feder's fair ball contests
+Subject: Replays recorded with Defence priority play by it (issue #256)
 Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
 
-cGame::Update updates the ten players one at a time in the order of
-m_pRandomPlayersArray, and when two of them can take the ball in the same
-step, the one updated first takes it (cPlayer::CanPickupBall sees the ball
-still loose). RandomizePlayerUpdateOrder sets that order at every kickoff
-(ResetCharacters): the home team's five players, then the away team's,
-then each slot swapped with any of the ten. Of those 10^10 equally likely
-swap sequences some orders come out more often than others: a home player
-is updated before a given away player in 52.3 % of kickoffs on average and
-in up to 55.4 % for some pairs, and the order holds until the next kickoff.
+Until 1.2.8 Recharged had a tweak, Defence priority ("Feder's fair ball
+contests", after Feder's Gecko code for the Wii release), that gave a ball
+two players can take in the same step to the defending team. It is gone:
+every match, offline and online, settles ball contests as the original game
+does. A replay plays its match again from the recorded inputs, so a recording
+of a match that was played with the tweak still needs it, step for step, or
+it goes out of sync at the first contest. This patch keeps it for those
+replays only (mscharged_tweak_replay_fair_ball_contests, the recording's
+tweaks: src/platform/match_replay.cpp); no match can turn it on.
 
-Some contests are settled after the physics step instead. PostPhysicsAITask
-calls PrePhysicsUpdate on the characters in g_pCharacters order: the home
-fielders (slots 0-3), the away fielders (4-7), then the two goalies. There
-cFielder::TestAnimBallContact gives the ball to the first fielder whose
-one-timer, first-time shot or pass off a loose ball, or pass reception
-touches it while it is still loose, so when fielders of both teams touched
-it in the same step, the home fielder always took it.
+The original, which every match plays: cGame::Update updates the ten players
+one at a time in the order of m_pRandomPlayersArray, and when two of them can
+take the ball in the same step, the one updated first takes it
+(cPlayer::CanPickupBall sees the ball still loose).
+RandomizePlayerUpdateOrder sets that order at every kickoff
+(ResetCharacters) from the match's random seed, which both machines of an
+online match share, so they update the players in the same order.
+PostPhysicsAITask settles the other contests (one-timers, first-time shots
+and passes off a loose ball, pass receptions) in g_pCharacters order: the
+home fielders, the away fielders, then the goalies, so the home side wins
+them. That is why the player away drafts first (0084, 0112).
 
-With "Feder's fair ball contests" enabled, contests go to the defending
-team, the one whose goal is on the ball's side of the field (the ball's x
-times its net's m_fDirection is positive). Every step shuffles the order
-again and then moves the defending team's five players ahead of the other
-five, each team keeping its shuffled order, so no player of a team is ahead
-of a teammate for a whole kickoff. At kickoff the ball is on the center line
-(x = 0) and the order stays shuffled only. The shuffles are Fisher-Yates
-(slot i takes one of the slots from i on), where every order is equally
-likely; the kickoff one draws as many numbers as the original, so the
-match's random sequence (gNetworkRandomSeed) is unchanged. The per-step
-shuffles draw from their own seed, set at each kickoff from the match's seed
-without advancing it, and leave every other random event of the match as in
-the original. PostPhysicsAITask then follows the step's update order too
-(cGame::FairBallContestsOrder); nothing else it does depends on the order,
-as each fielder only updates itself and the opposing goalie's deke on it.
-Named after Feder, who made a Gecko code for this on the Wii release.
-Online matches always play with the tweak, whatever the
-setting: both machines must update the players in the same order, and the
-order is part of the state they checksum (cGame::SyncLog), so a machine
-without it falls out of sync at the first check after kickoff.
+A replay recorded with the tweak shuffles the order again every step and then
+moves the defending team's five players (their goal on the ball's side of the
+field) ahead of the other five, each team keeping its shuffled order; with
+the ball on the center line (x = 0) the order stays shuffled only. The
+shuffles are Fisher-Yates (slot i takes one of the slots from i on); the
+kickoff one draws as many numbers as the original, so the match's random
+sequence (gNetworkRandomSeed) is unchanged, and the per-step shuffles draw
+from their own seed, set at each kickoff from the match's seed without
+advancing it. PostPhysicsAITask follows the step's update order too
+(cGame::FairBallContestsOrder). None of this may change, or the recordings
+go out of sync.
 
 diff --git a/include/Game/Game.h b/include/Game/Game.h
-index 62c5df0..48a1913 100644
+index 62c5df0..83aa064 100644
 --- a/include/Game/Game.h
 +++ b/include/Game/Game.h
 @@ -98,6 +98,11 @@ public:
@@ -49,15 +44,15 @@ index 62c5df0..48a1913 100644
      void PreUpdate(float deltaTime);
      void RandomizePlayerUpdateOrder();
 +#if defined(MSCHARGED_TWEAKS)
-+    // Port tweak "Feder's fair ball contests": this step's update order, or
-+    // NULL when the tweak is off or no kickoff has set the order yet.
++    // A replay recorded with Defence priority (tweak patch 0023): this step's
++    // update order, NULL in every other match or before the first kickoff.
 +    cPlayer* const* FairBallContestsOrder() const;
 +#endif
      void ResetCharacters();
      void SendPlayerVisibility();
      void UpdateCachedGameData(float fDeltaT);
 diff --git a/src/Game/Game.cpp b/src/Game/Game.cpp
-index 1158b43..854df0f 100644
+index 1158b43..42994c1 100644
 --- a/src/Game/Game.cpp
 +++ b/src/Game/Game.cpp
 @@ -48,6 +48,7 @@
@@ -73,13 +68,13 @@ index 1158b43..854df0f 100644
      }
  }
 +#if defined(MSCHARGED_TWEAKS)
-+// Port tweak "Feder's fair ball contests": every step updates the defending
-+// team's players first, each team in an order shuffled without bias. Online
-+// matches always play with it, so that both machines update the players in
-+// the same order.
++// Tweak patch 0023: no match plays with Defence priority any more, but a
++// replay recorded with it plays as its match did: every step updates the
++// defending team's players first, each team in an order shuffled without
++// bias. Nothing here may change, or those recordings go out of sync.
 +static bool FairBallContests()
 +{
-+    return mscharged_tweak_enabled(MSCHARGED_TWEAK_FAIR_BALL_CONTESTS) || GameInfoManager::Instance()->IsOnline();
++    return mscharged_tweak_replay_fair_ball_contests();
 +}
 +
 +// The per-step shuffles draw from their own seed, set at each kickoff from the
@@ -142,14 +137,15 @@ index 1158b43..854df0f 100644
      for (i = 0; i < 10; i++)
      {
          int j = randgen.genrand(10);
-@@ -1496,6 +1557,37 @@ void cGame::Update(float fDeltaT)
+@@ -1496,6 +1557,38 @@ void cGame::Update(float fDeltaT)
  
      mpAIContext->Update(true, fDeltaT);
  
 +#if defined(MSCHARGED_TWEAKS)
-+    // Port tweak "Feder's fair ball contests": a new order every step, the
-+    // defending team (its goal on the ball's side of the field) first. At
-+    // kickoff the ball is on the center line and the order stays shuffled.
++    // A replay recorded with Defence priority (tweak patch 0023): a new order
++    // every step, the defending team (its goal on the ball's side of the
++    // field) first. At kickoff the ball is on the center line and the order
++    // stays shuffled.
 +    if (FairBallContests())
 +    {
 +        ReshuffleUpdateOrder(m_pRandomPlayersArray);
@@ -181,7 +177,7 @@ index 1158b43..854df0f 100644
      {
          g_pCurrentlyUpdatingCharacter = m_pRandomPlayersArray[i];
 diff --git a/src/Game/Task/FixedUpdateTask.cpp b/src/Game/Task/FixedUpdateTask.cpp
-index 060061c..3332443 100644
+index 060061c..6186436 100644
 --- a/src/Game/Task/FixedUpdateTask.cpp
 +++ b/src/Game/Task/FixedUpdateTask.cpp
 @@ -419,6 +419,23 @@ static void PrePhysicsAITask(float fDeltaT)
@@ -189,10 +185,10 @@ index 060061c..3332443 100644
  {
      int i;
 +#if defined(MSCHARGED_TWEAKS)
-+    // Port tweak "Feder's fair ball contests": one-timers, first-time shots
-+    // and passes off a loose ball, and pass receptions take the ball here,
-+    // first come first served. The characters' own order puts the home
-+    // fielders first, so with the tweak they follow this step's update order
++    // One-timers, first-time shots and passes off a loose ball, and pass
++    // receptions take the ball here, first come first served, in the
++    // characters' own order: the home fielders first. A replay recorded with
++    // Defence priority (tweak patch 0023) follows this step's update order
 +    // instead, the defending team first.
 +    cPlayer* const* order = g_pGame->FairBallContestsOrder();
 +    if (order != NULL)

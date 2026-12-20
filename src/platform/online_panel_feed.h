@@ -54,6 +54,13 @@ public:
     // The player's profile is shown: their records come with the lists (at
     // once when it opens).
     void WantStats(bool want);
+    // PLAY ONLINE or the RANKED search is shown: the Ranked Rush to show comes
+    // with the lists (at once when they open, when it is more than 30 seconds
+    // old).
+    void WantRush(bool want);
+    // The LEADERBOARD shows Rush `id`'s standings (0: none): they come with
+    // the lists, at once when it changes and every 30 seconds.
+    void WantRushStandings(std::int64_t id);
     // The TITLE page is shown: the titles the player can pick on
     // mariostrikers.gg come with the lists (once each time it opens).
     void WantTitles(bool want);
@@ -103,6 +110,19 @@ public:
         std::optional<PlayerStats> stats;
         bool stats_missing = false;
         std::chrono::steady_clock::time_point stats_fetched{};
+        // The Ranked Rush to show (none: none now), while WantRush; `rush_missing` for a server without Rushes
+        // (before 1.3.37). `rush_fetched`: when, by the feed's clock, the
+        // server's was its `now`.
+        std::optional<RankedRush> rush;
+        bool rush_missing = false;
+        std::chrono::steady_clock::time_point rush_fetched{};
+        // The Rushes the LEADERBOARD shows beside RANKED's own, with the
+        // leaderboards (at most once a minute), and the one it shows with
+        // its whole standings (WantRushStandings).
+        std::vector<RankedRush> board_rushes;
+        std::chrono::steady_clock::time_point board_rushes_fetched{};
+        std::optional<RankedRush> rush_standings;
+        std::chrono::steady_clock::time_point rush_standings_fetched{};
         // FindPlayers' players and the name they were found by (empty before
         // the first answer); `found_missing` for a server that can't find
         // players (before 1.3.8).
@@ -115,8 +135,16 @@ public:
         std::optional<MarioStrikersTitles> titles;
         std::string titles_error;
         bool title_picking = false;
+        // The player's party (asked every two seconds outside a match, the
+        // invites to the player too); `party_missing` for a server without
+        // parties.
+        std::optional<ProfileParty> party;
+        bool party_missing = false;
     };
     Snapshot Latest();
+    // Latest()'s Ranked Rush to show and when it came (Snapshot::rush,
+    // rush_fetched), without copying the rest: asked each frame.
+    std::pair<std::optional<RankedRush>, std::chrono::steady_clock::time_point> LatestRush();
     // The last answers' version alone (Snapshot::version).
     std::uint64_t Version();
 
@@ -134,6 +162,9 @@ public:
     // once, as the server will (for a player they or FIND A PLAYER name).
     void AddFriend(std::int64_t player);
     void RemoveFriend(std::int64_t player);
+    // Blocks a player (or no longer): their friendship, requests and party
+    // with the player end.
+    void Block(std::int64_t player, bool block);
     void AddMiiFriend(std::int32_t profile);
     void RemoveMiiFriend(std::int32_t profile);
     void SetAvailable(bool available);
@@ -143,6 +174,19 @@ public:
     // the first four characters of the game's id), and stop searching.
     void StartSearch(std::int64_t rule_set, MatchRules rules, std::string name, std::string game);
     void StopSearch();
+    // The party (ProfileService's party calls): invite a friend, answer an
+    // invite (accept, or decline it), withdraw one sent, hand the lead over,
+    // kick the partner, leave, and the local player 2 in or out.
+    void InviteToParty(std::int64_t player);
+    void AnswerPartyInvite(std::int64_t player, bool accept);
+    void WithdrawPartyInvite(std::int64_t player);
+    void MakePartyLeader(std::int64_t player);
+    void KickFromParty(std::int64_t player);
+    void LeaveParty();
+    void SetPartyGuest(bool guest);
+    // What the server answered to the last SetPartyGuest: whether P2 is in its
+    // party now (false: refused or not through), once.
+    std::optional<bool> TakeGuestAnswer();
     // The player's title on mariostrikers.gg (`code`, empty: none), with a
     // Discord token from the link kept in `discord_link` (platform::
     // FreshDiscordAccessToken; the launcher is closed meanwhile).
@@ -159,6 +203,11 @@ private:
     // The lists alone, into the last answers (the panel closed).
     void FetchLists(ProfileService& api);
     void FetchDiscordFriends(ProfileService& api, std::vector<ProfilePlayer>& players);
+    // The party alone, into the last answers; and into a fresh snapshot.
+    void FetchParty(ProfileService& api);
+    static void AskParty(ProfileService& api, Snapshot& snapshot);
+    // A party action: the answer is the party as it is then.
+    void SendParty(std::function<ProfileParty(ProfileService&)> action, std::string what);
     void Send(std::function<void(ProfileService&)> action, std::string what);
 
     const std::string server_, token_;
@@ -166,9 +215,11 @@ private:
     const Log log_;
     bool discord_failed_ = false; // the feed's thread only
     std::mutex mutex_;
+    std::optional<bool> guest_answer_;
     std::condition_variable wake_;
-    bool stop_ = false, open_ = false, due_ = false, want_leaderboard_ = false, want_stats_ = false;
+    bool stop_ = false, open_ = false, due_ = false, want_leaderboard_ = false, want_stats_ = false, want_rush_ = false;
     bool want_titles_ = false, titles_due_ = false;
+    std::int64_t want_rush_standings_ = 0;
     // The player's Miis to send, until sent (or the server has no Miis).
     std::vector<UploadedMii> own_miis_;
     std::string activity_ = "game", match_kind_;

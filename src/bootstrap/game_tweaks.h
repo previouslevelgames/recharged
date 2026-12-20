@@ -16,7 +16,9 @@ namespace mscharged
 {
 // Bit numbers; they match the hooks' tweak IDs (include/mscharged_tweaks.h in
 // the tweak series). Append only. NoHud is no [gameplay] tweak: its bit is
-// set by [hotkeys] show_hud = false (Settings::ModuleTweakMask).
+// set by [hotkeys] show_hud = false (Settings::ModuleTweakMask). Nor is
+// FairBallContests (Defence priority) since it went in 1.2.9 (issue #256):
+// its bit only says that a replay was recorded with it.
 enum class GameTweak : unsigned
 {
     SkipIntro = 0,
@@ -47,7 +49,7 @@ struct GameTweakInfo
     bool on_by_default = false; // recommended to every player: on without its [gameplay] key
 };
 
-inline constexpr std::array<GameTweakInfo, 16> kGameTweaks{{
+inline constexpr std::array<GameTweakInfo, 15> kGameTweaks{{
     {GameTweak::SkipIntro, "skip_intro", "Skip intro", "Starts at the main menu, without the intro screens and movie."},
     {GameTweak::FastMenus, "fast_menus", "Fast menus", "Skips the transitions between menu screens."},
     {GameTweak::StatsFirst, "stats_first", "Stats first",
@@ -65,10 +67,6 @@ inline constexpr std::array<GameTweakInfo, 16> kGameTweaks{{
      "Thunder Island's open sides get the electric fence of every other stadium."},
     {GameTweak::BluePeach, "blue_peach", "Blue Peach",
      "Peach's team wears her unused blue kit, in the menus and on the field."},
-    {GameTweak::FairBallContests, "fair_ball_contests", "Defence priority",
-     "When both teams reach a loose ball at once, the defending team gets it. Based on Feder's Gecko code for the "
-     "Wii.",
-     true},
     {GameTweak::RobotGoalies, "robot_goalies", "Robot goalies",
      "Both goalies wear the unused robot Kritter skin from the game's disc."},
     {GameTweak::SuperTeam, "super_team", "Super Team (Work in Progress)",

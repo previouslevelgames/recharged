@@ -17,6 +17,26 @@ namespace
 constexpr auto kEvery = 3s;
 constexpr auto kClosed = 10s;
 constexpr auto kRetry = 10s;
+// How often the party is asked alone between those, outside a match: an
+// invite to the player shows within this.
+constexpr auto kPartyEvery = 2s;
+
+// What of a party the menus show, to tell a new answer from the last one.
+std::string Signature(const std::optional<ProfileParty>& party)
+{
+    if (!party) return "-";
+    std::string text = std::to_string(party->id) + ":" + std::to_string(party->leader) + (party->guest ? "g" : "");
+    const auto player = [&text](const ProfilePlayer& p) {
+        text += "|" + std::to_string(p.id) + p.name + (p.online ? "o" : "") + p.avatar_url + p.country + p.screen;
+    };
+    for (const auto& member : party->members) player(member);
+    text += "/";
+    for (const auto& invite : party->invites) player(invite.player);
+    text += "/";
+    for (const auto& invite : party->invites_sent) player(invite.player);
+    if (party->ended) text += "/" + party->ended->why + std::to_string(party->ended->at);
+    return text;
+}
 
 // A player the player befriends (a request sent, or one of theirs
 // accepted) as the server's lists will have them: a friend, or among the
@@ -131,6 +151,28 @@ void OnlinePanelFeed::WantLeaderboard(bool want)
     if (want) wake_.notify_all();
 }
 
+void OnlinePanelFeed::WantRush(bool want)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (want == want_rush_) return;
+        want_rush_ = want;
+        if (want) due_ = true;
+    }
+    if (want) wake_.notify_all();
+}
+
+void OnlinePanelFeed::WantRushStandings(std::int64_t id)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (id == want_rush_standings_) return;
+        want_rush_standings_ = id;
+        if (id) due_ = true;
+    }
+    if (id) wake_.notify_all();
+}
+
 void OnlinePanelFeed::WantStats(bool want)
 {
     {
@@ -226,6 +268,12 @@ OnlinePanelFeed::Snapshot OnlinePanelFeed::Latest()
     return snapshot_;
 }
 
+std::pair<std::optional<RankedRush>, std::chrono::steady_clock::time_point> OnlinePanelFeed::LatestRush()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return {snapshot_.rush, snapshot_.rush_fetched};
+}
+
 std::uint64_t OnlinePanelFeed::Version()
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -295,6 +343,12 @@ void OnlinePanelFeed::RemoveFriend(std::int64_t player)
     Send([player](ProfileService& api) { api.RemoveFriend(player); }, "Removing the friend");
 }
 
+void OnlinePanelFeed::Block(std::int64_t player, bool block)
+{
+    Send([player, block](ProfileService& api) { block ? api.BlockPlayer(player) : api.UnblockPlayer(player); },
+         block ? "Blocking the player" : "Unblocking the player");
+}
+
 void OnlinePanelFeed::AddMiiFriend(std::int32_t profile)
 {
     Send([profile](ProfileService& api) { api.AddMiiFriend(profile); }, "Adding the Mii friend");
@@ -339,24 +393,38 @@ void OnlinePanelFeed::Run()
     std::unique_lock<std::mutex> lock(mutex_);
     // The first answer at once, open or not: the friend requests waiting.
     auto next = Clock::now();
+    auto nextParty = Clock::now() + kPartyEvery;
+    // The party alone, between the other answers: outside a match, from a
+    // server with parties.
+    const auto partyDue = [this, &nextParty](Clock::time_point now) {
+        return snapshot_.loaded && !snapshot_.party_missing && activity_ != "match" && now >= nextParty;
+    };
     while (!stop_)
     {
         // Wait for an action, the panel to open, or the next ask.
-        const auto ready = [this, &next] { return stop_ || !actions_.empty() || due_ || Clock::now() >= next; };
-        wake_.wait_until(lock, next, ready);
+        const auto ready = [this, &next, &partyDue] {
+            const auto now = Clock::now();
+            return stop_ || !actions_.empty() || due_ || now >= next || partyDue(now);
+        };
+        wake_.wait_until(lock, std::min(next, nextParty), ready);
         if (stop_) break;
+        const auto now = Clock::now();
         auto actions = std::move(actions_);
         actions_.clear();
         // The answers asked for now come after these requests: they show them.
         befriending_.clear();
         // Closed, only the lists (friend requests, friends), and not during a
-        // match; everything once open or after an action, and for the first answer.
-        const bool fetch = open_ || due_ || !actions.empty() || !snapshot_.loaded;
-        const bool lists = !fetch && activity_ != "match";
+        // match; everything once open or after an action, and for the first
+        // answer. Between them, the party alone.
+        const bool timeForAll = now >= next;
+        const bool fetch = (open_ && timeForAll) || due_ || !actions.empty() || !snapshot_.loaded;
+        const bool lists = !fetch && timeForAll && activity_ != "match";
+        const bool party = !fetch && !lists && partyDue(now);
         due_ = false;
-        if (!fetch && !lists)
+        if (!fetch && !lists && !party)
         {
-            next = Clock::now() + kClosed;
+            if (timeForAll) next = now + kClosed;
+            if (now >= nextParty) nextParty = now + kPartyEvery;
             continue;
         }
         auto cancel = std::make_shared<HttpCancel>();
@@ -388,7 +456,8 @@ void OnlinePanelFeed::Run()
         try
         {
             if (fetch) Fetch(api);
-            else FetchLists(api);
+            else if (lists) FetchLists(api);
+            else FetchParty(api);
         }
         catch (const std::exception& e)
         {
@@ -400,14 +469,24 @@ void OnlinePanelFeed::Run()
         lock.lock();
         cancel_.reset();
         if (notice) notice_ = notice;
-        next = Clock::now() + (failed ? kRetry : open_ ? kEvery : kClosed);
+        const auto after = Clock::now();
+        if (fetch || lists) next = after + (failed ? kRetry : open_ ? kEvery : kClosed);
+        nextParty = after + (failed ? kRetry : kPartyEvery);
     }
 }
 
 void OnlinePanelFeed::FetchLists(ProfileService& api)
 {
     PlayerLists lists = api.Players();
+    Snapshot party;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        party.party_missing = snapshot_.party_missing;
+    }
+    AskParty(api, party);
     std::lock_guard<std::mutex> lock(mutex_);
+    snapshot_.party = std::move(party.party);
+    snapshot_.party_missing = party.party_missing;
     snapshot_.lists = std::move(lists);
     snapshot_.error.clear();
     for (const auto& player : befriending_) List(snapshot_, player);
@@ -418,7 +497,8 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
 {
     Snapshot fresh;
     fresh.me = api.Me();
-    bool leaderboard = false, stats = false, titles = false, first = false;
+    bool leaderboard = false, stats = false, rush = false, titles = false, first = false;
+    std::int64_t standings = 0;
     std::vector<UploadedMii> miis;
     std::string find;
     {
@@ -435,10 +515,19 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
         fresh.stats = snapshot_.stats;
         fresh.stats_missing = snapshot_.stats_missing;
         fresh.stats_fetched = snapshot_.stats_fetched;
+        fresh.rush = snapshot_.rush;
+        fresh.rush_missing = snapshot_.rush_missing;
+        fresh.rush_fetched = snapshot_.rush_fetched;
+        fresh.board_rushes = snapshot_.board_rushes;
+        fresh.board_rushes_fetched = snapshot_.board_rushes_fetched;
+        fresh.rush_standings = snapshot_.rush_standings;
+        fresh.rush_standings_fetched = snapshot_.rush_standings_fetched;
         fresh.found_missing = snapshot_.found_missing;
         fresh.titles = snapshot_.titles;
         fresh.titles_error = snapshot_.titles_error;
         fresh.title_picking = snapshot_.title_picking;
+        fresh.party = snapshot_.party;
+        fresh.party_missing = snapshot_.party_missing;
         titles = want_titles_ && titles_due_;
         titles_due_ = false;
         find = find_name_;
@@ -450,6 +539,8 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
         }
         leaderboard = want_leaderboard_;
         stats = want_stats_;
+        rush = want_rush_;
+        standings = want_rush_standings_;
         miis = std::move(own_miis_);
         own_miis_.clear();
         first = !snapshot_.loaded;
@@ -537,6 +628,7 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
     }
     FetchDiscordFriends(api, fresh.discord_friends);
     fresh.match = api.CurrentMatch(nullptr, &fresh.search, &fresh.server_time);
+    AskParty(api, fresh);
     fresh.fetched = std::chrono::steady_clock::now();
     if (fresh.rule_sets.empty()) fresh.rule_sets = api.RuleSets();
     if (fresh.server_version.empty())
@@ -565,6 +657,52 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
             fresh.stats_missing = true;
         }
     }
+    // The Ranked Rush to show, every 30 seconds while a page shows it (its
+    // standings change with the RANKED games, its stage with the clock); the
+    // Rushes beside RANKED's own on the LEADERBOARD, with its boards (once a
+    // minute), and the standings of the one it shows (at once for another,
+    // every 30 seconds). A failure keeps the last ones. (`list`: a 404 is a
+    // server without Rushes, before 1.3.37; for one Rush's standings, a Rush
+    // gone.)
+    const auto ask_rush = [&](bool list, const auto& call) {
+        try
+        {
+            call();
+        }
+        catch (const ProfileError& e)
+        {
+            if (e.Cancelled()) throw;
+            if (e.Status() == 404)
+            {
+                if (list) fresh.rush_missing = true;
+                else fresh.rush_standings.reset();
+            }
+        }
+        catch (const std::exception&)
+        {
+            // An answer the feed cannot read: asked again with the next.
+        }
+    };
+    const auto due = [&](std::chrono::steady_clock::time_point fetched, std::chrono::steady_clock::duration every) {
+        return fetched == std::chrono::steady_clock::time_point{} || now - fetched >= every;
+    };
+    if (rush && !fresh.rush_missing && due(fresh.rush_fetched, std::chrono::seconds(30)))
+        ask_rush(true, [&] {
+            fresh.rush = api.CurrentRush();
+            fresh.rush_fetched = std::chrono::steady_clock::now();
+        });
+    if (leaderboard && !fresh.rush_missing && due(fresh.board_rushes_fetched, std::chrono::minutes(1)))
+        ask_rush(true, [&] {
+            fresh.board_rushes = api.BoardRushes();
+            fresh.board_rushes_fetched = std::chrono::steady_clock::now();
+        });
+    if (standings && !fresh.rush_missing
+        && (!fresh.rush_standings || fresh.rush_standings->id != standings
+            || due(fresh.rush_standings_fetched, std::chrono::seconds(30))))
+        ask_rush(false, [&] {
+            fresh.rush_standings = api.RushStandings(standings);
+            fresh.rush_standings_fetched = std::chrono::steady_clock::now();
+        });
     // The titles to pick, once each time their page opens.
     if (titles)
     {
@@ -588,6 +726,115 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
     fresh.version = snapshot_.version + 1;
     snapshot_ = std::move(fresh);
     for (const auto& player : befriending_) List(snapshot_, player);
+}
+
+// The party, with every answer: a server without parties is not asked
+// again; another failure keeps the last party and doesn't fail the rest.
+void OnlinePanelFeed::AskParty(ProfileService& api, Snapshot& snapshot)
+{
+    if (snapshot.party_missing) return;
+    try
+    {
+        snapshot.party = api.Party();
+        if (!snapshot.party) snapshot.party_missing = true;
+    }
+    catch (const ProfileError& e)
+    {
+        if (e.Cancelled()) throw;
+    }
+    catch (const std::exception&)
+    {
+        // An answer the feed cannot read: asked again with the next.
+    }
+}
+
+void OnlinePanelFeed::FetchParty(ProfileService& api)
+{
+    Snapshot party;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        party.party = snapshot_.party;
+    }
+    AskParty(api, party);
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (party.party_missing) snapshot_.party_missing = true;
+    if (Signature(party.party) != Signature(snapshot_.party))
+    {
+        snapshot_.party = std::move(party.party);
+        ++snapshot_.version;
+    }
+}
+
+void OnlinePanelFeed::SendParty(std::function<ProfileParty(ProfileService&)> action, std::string what)
+{
+    Send(
+        [this, action = std::move(action)](ProfileService& api) {
+            ProfileParty party = action(api);
+            std::lock_guard<std::mutex> lock(mutex_);
+            snapshot_.party = std::move(party);
+            ++snapshot_.version;
+        },
+        std::move(what));
+}
+
+void OnlinePanelFeed::InviteToParty(std::int64_t player)
+{
+    SendParty([player](ProfileService& api) { return api.InviteToParty(player); }, "The party invite");
+}
+
+void OnlinePanelFeed::AnswerPartyInvite(std::int64_t player, bool accept)
+{
+    if (accept) SendParty([player](ProfileService& api) { return api.AcceptPartyInvite(player); }, "Joining the party");
+    else SendParty([player](ProfileService& api) { return api.EndPartyInvite(player); }, "Declining the invite");
+}
+
+void OnlinePanelFeed::WithdrawPartyInvite(std::int64_t player)
+{
+    SendParty([player](ProfileService& api) { return api.EndPartyInvite(player); }, "Withdrawing the invite");
+}
+
+void OnlinePanelFeed::MakePartyLeader(std::int64_t player)
+{
+    SendParty([player](ProfileService& api) { return api.MakePartyLeader(player); }, "Handing the lead over");
+}
+
+void OnlinePanelFeed::KickFromParty(std::int64_t player)
+{
+    SendParty([player](ProfileService& api) { return api.KickFromParty(player); }, "Kicking the player");
+}
+
+void OnlinePanelFeed::LeaveParty()
+{
+    SendParty([](ProfileService& api) { return api.LeaveParty(); }, "Leaving the party");
+}
+
+void OnlinePanelFeed::SetPartyGuest(bool guest)
+{
+    Send(
+        [this, guest](ProfileService& api) {
+            try
+            {
+                ProfileParty party = api.SetPartyGuest(guest);
+                std::lock_guard<std::mutex> lock(mutex_);
+                guest_answer_ = party.guest;
+                snapshot_.party = std::move(party);
+                ++snapshot_.version;
+            }
+            catch (...)
+            {
+                // Refused (or not through): P2 is not in the server's party.
+                std::lock_guard<std::mutex> lock(mutex_);
+                if (guest) guest_answer_ = false;
+                throw;
+            }
+        },
+        guest ? "Player 2 joining the party" : "Player 2 leaving the party");
+}
+
+std::optional<bool> OnlinePanelFeed::TakeGuestAnswer()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return std::exchange(guest_answer_, std::nullopt);
 }
 
 // Which Discord friends play Recharged, with the lists: their online status

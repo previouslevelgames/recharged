@@ -192,7 +192,8 @@ struct FooterButton
 // Draws `count` of them; the one under the hand (`pointer`, if shown) is lit
 // and its index returned (-1 for none), for a click to press it.
 int DrawFooter(const Painter& set, const Fonts& fonts, float half_width, const FooterButton* buttons, int count,
-               ImVec2 pointer, bool pointer_shown);
+               ImVec2 pointer, bool pointer_shown,
+               float* right_x0 = nullptr);
 
 // A page's categories in a column at its left (retail plates): `selected` is
 // the one shown, with a gold edge; the hand lights the one it is over (- and
@@ -222,6 +223,7 @@ enum class Tone
     Solo,    // yellow-orange: playing offline
     Ranked,  // bright red: in a ranked match
     Private, // strong orange: in a private match
+    Party,   // blue: in a party
 };
 // A person's picture: their image (a circle), else their initials on a
 // colour picked by `tint`; the dot of their presence; their country.
@@ -257,6 +259,18 @@ void DrawPerson(const Painter& content, ImFont* initials_font, float cx, float c
 // box, `height` design pixels tall, its left edge at x, centred on y; its
 // width (0 without one).
 float DrawCountry(const Painter& content, ImFont* font, float x, float y, float height, const Person& person);
+// The party bar (2v2) in the footer, its right edge at `right`: each member's
+// picture (the leader's with a crown), then a free place with `free_text`
+// ("HOLD + TO JOIN") when there is one; `hold` (0-1) fills a ring around the
+// place being joined (or the member `hold_member` leaving). The member under
+// the pointer (an index of `members`), -1 for none.
+struct PartyBarMember
+{
+    Person person;
+    bool leader = false;
+};
+int DrawPartyBar(const Painter& set, const Fonts& fonts, float right, const std::vector<PartyBarMember>& members,
+                 const char* free_text, float hold, int hold_member, ImVec2 pointer, bool pointer_shown);
 
 // A rank's icon (a cell of overlay/ranks' atlas; -1 draws nothing), `height`
 // design pixels tall whatever its shape, its tier's glow past that: its
@@ -321,6 +335,8 @@ struct ListState
     std::optional<BoardEntry> own;
     float own_x0 = 0.0f, own_x1 = 0.0f;
 };
+
+struct DraftCardPaint; // ui/draft_card.h
 
 // A page's items on the TV's screen, immediate mode, top to bottom: section
 // captions, plates and rows with a value (bars with their arrow buttons, a
@@ -431,9 +447,17 @@ public:
     // The season in a plate's place, without one: its `logo` at the left (its
     // name as one without a picture), at the right `ends` and the time left,
     // each number (first) with its unit (second). An empty name keeps the
-    // place free.
+    // place free. `small`: less tall, for a page with a Ranked Rush's too.
     void SeasonLine(const std::string& name, ImTextureID logo, const char* ends,
-                    const std::vector<std::pair<std::string, std::string>>& left);
+                    const std::vector<std::pair<std::string, std::string>>& left, bool small = false);
+    // A Ranked Rush as the season, a little taller: its `logo` at the left
+    // (kRushLogoAspect; its name as one without a picture), at the right
+    // `label` and the time `left` (as SeasonLine's), and under them `detail`
+    // (the player's place in it; empty: none). `small`: less tall, for a page
+    // with the season's too.
+    void RushLine(const std::string& name, ImTextureID logo, const char* label,
+                  const std::vector<std::pair<std::string, std::string>>& left, const std::string& detail,
+                  bool small = false);
     // A bracket (LayOutBracket): the winners' section under `winners`, the
     // losers' under `losers`, wider than the screen scrolled sideways by left
     // and right, its arrow buttons or the hand's drag; the player's set
@@ -445,8 +469,34 @@ public:
     // A leaderboard's row, ten of them on the screen; the player's own with
     // a gold edge.
     void BoardRow(const BoardEntry& entry);
+    // A player's card of DOMINATION DRAFT (ui/draft_card.h: PaintDraftCard)
+    // across the list, as tall as the game's rows are for their width. Not
+    // lit.
+    void DraftCard(const DraftCardPaint& card);
+    // A row of DOMINATION DRAFT's search still to come, in a card's place:
+    // its empty picture and `text` ("Searching…"), dim, breathing. Not lit.
+    void DraftSlot(const char* text);
     // The player's own row in the footer, beside BACK (DrawBoardFooter).
     void OwnBoardRow(BoardEntry entry);
+    // A ready check's head: `kicker` (the kind of set), `title` and `line`
+    // beside the person's picture; at the right the time left (`clock`,
+    // `clock_label` above it, none once it ended) and along its bottom a bar
+    // of the part of its time left (`left`, 0-1). Not lit.
+    void ReadyHead(const Person* person, const char* kicker, const char* title, const char* line,
+                   const char* clock_label, const char* clock, float left);
+    // A computer's player in a ready check: picture (none: none), name, a
+    // small `note` after it, at the right a slanted tag in `tone` ("READY");
+    // `you` framed; `top`: the starter's side (a blue edge at its left, the
+    // other side's red). Not lit.
+    void ReadyRow(const Person* person, const char* name, const char* note, const char* tag, Tone tone, bool you,
+                  bool top);
+    // The VS between two sides. Not lit.
+    void Versus(const char* text);
+    // Two plates side by side (no `second`: one, as Plate): 1 or 2 when
+    // pressed, else 0. Left and right go between them.
+    int PlatePair(const char* first, const char* second);
+    // A slanted banner across the list in `tone` (how something ended). Not lit.
+    void Banner(const char* text, Tone tone);
     // Whether the hand is over an item that can be pressed (for its A).
     bool PointerOverItem() const { return pointerOver_; }
 

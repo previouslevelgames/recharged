@@ -2,6 +2,7 @@
 #include "builtin_pad_profiles.h"
 #include "display_shape.h"
 #include "graphics_card.h"
+#include "texts.h"
 #include "platform/path.h"
 #include "platform/wiimote_ids.h"
 #if defined(MSCHARGED_PLATFORM_IOS)
@@ -465,11 +466,9 @@ Settings Decode(const Values& values, bool builtin = false)
     boolean("advanced.log_window", s.log_window);
     choice("launcher.ui_scale", s.ui_scale, {"auto", "75", "100", "125", "150", "175", "200"});
     if (const auto it = values.find("interface.language"); it != values.end()) {
-        const auto& code = it->second;
-        const bool valid = !code.empty() && code.size() <= 16
-            && code.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-") == std::string::npos;
-        if (!valid) throw std::runtime_error("Invalid configuration: unsupported interface.language");
-        s.interface_language = code;
+        if (!texts::LanguageCode(it->second))
+            throw std::runtime_error("Invalid configuration: unsupported interface.language");
+        s.interface_language = it->second;
     }
     boolean("launcher.reopen_after_game", s.reopen_after_game);
     boolean("launcher.show_welcome", s.show_welcome);
@@ -617,16 +616,18 @@ Values Parse(const std::string& contents, std::string* updated = nullptr, Values
                 // HUD's tweak key, now hotkeys.show_hud, the switch for the
                 // update check, which always runs since updates are enforced,
                 // the challenge sound's, which always plays, the texture
-                // packs' preload's, which always runs, and the launcher's
-                // Start training's captains, stadium and side (training
-                // starts from Strikers 101's TRAINING).
+                // packs' preload's, which always runs, the launcher's Start
+                // training's captains, stadium and side (training starts
+                // from Strikers 101's TRAINING), and Defence priority, which
+                // no match has any more (#256).
                 drop = updated && ((OwnedSection(section) && !kept.count(full_key))
                     || full_key == "display.show_fps" || full_key == "controls.deadzone"
                     || full_key == "controls.speaker_format" || full_key == "gameplay.no_hud"
                     || full_key == "launcher.check_updates" || full_key == "online.challenge_sound"
                     || full_key == "mods.preload_textures"
                     || full_key == "gameplay.training_captain" || full_key == "gameplay.training_stadium"
-                    || full_key == "gameplay.training_away_captain" || full_key == "gameplay.training_side");
+                    || full_key == "gameplay.training_away_captain" || full_key == "gameplay.training_side"
+                    || full_key == "gameplay.fair_ball_contests");
                 if (const auto it = replacements.find(full_key); it != replacements.end())
                 {
                     if (it->second != value)

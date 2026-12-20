@@ -2,6 +2,7 @@
 
 #include "platform/wpad_sdl.h"
 #include "platform/desktop_wpad.h"
+#include "platform/start_players.h"
 #include "platform/stm_device.h"
 
 #include <array>
@@ -47,7 +48,8 @@ struct NativePlayers {
     bool free_join = false;
     // controls.mouse_pointer: the mouse also points for player 1 when that
     // player is a Wii Remote or gamepad and keyboard & mouse do not play
-    // (start_players.h, MousePointerChannel).
+    // (start_players.h, MousePointerChannel) or have no use for it now
+    // (SetNativeMouseHand).
     bool mouse_with_controller = false;
 };
 void InitializeNativeHardwareInput(SDL_Window* window, WpadSDLSettings settings,
@@ -92,6 +94,13 @@ bool SetNativeGamepadProfiles(const std::array<GamepadProfile, kGamepadSlots>& p
 // points for player 1's controller at once, or stops. False before the input
 // started, off its thread, or without a lineup.
 bool SetNativeMousePointer(bool on);
+// Whose hand the mouse moves while keyboard & mouse play beside player 1's
+// controller and controls.mouse_pointer is on (owner thread): the host tells
+// what the game shows (match, match_menu, choosing_sides, sides, waiting; the
+// rest is filled in here) after each game frame, and MouseMovesPlayer1
+// (start_players.h) decides. NativeMouseHandOpen: whether that is the case now.
+bool NativeMouseHandOpen();
+void SetNativeMouseHand(MouseHand hand);
 // Whether a match is played now (not the title screen's demo; owner thread).
 // When player 1's controller leaves, keyboard & mouse that play as another
 // player stand in as player 1 only outside a match.

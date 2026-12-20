@@ -193,6 +193,44 @@ int main()
         Require(MousePointerChannel({"gamepad1", "keyboard", "", ""}) == -1 && MousePointerChannel({"keyboard", "", "", ""}) == -1 &&
                     MousePointerChannel({"", "", "", ""}) == -1,
                 "The mouse is keyboard & mouse's while they play, and nobody's without players");
+        // Keyboard & mouse beside player 1's controller: whose hand the mouse
+        // moves by what the game shows.
+        using mscharged::platform::MouseHand;
+        using mscharged::platform::MouseMovesPlayer1;
+        MouseHand hand;
+        hand.keyboard = 2;
+        hand.player1 = true;
+        hand.waiting = 0b1110; // the main menu takes player 1's hand only
+        Require(MouseMovesPlayer1(hand, false) && MouseMovesPlayer1(hand, true), "A menu of player 1's takes the mouse");
+        hand.waiting = 0b1111; // a screen comes or goes
+        Require(!MouseMovesPlayer1(hand, false) && MouseMovesPlayer1(hand, true), "No hand counts: the mouse stays where it is");
+        hand.waiting = 0; // choosing captains
+        Require(!MouseMovesPlayer1(hand, true), "Where every hand counts the mouse is keyboard & mouse's");
+        hand.choosing_sides = true;
+        hand.player1_points = true;
+        Require(!MouseMovesPlayer1(hand, true), "Keyboard & mouse join a side with the mouse");
+        hand.player1_points = false;
+        Require(MouseMovesPlayer1(hand, false), "The mouse joins a side for a Remote without a sensor bar first");
+        hand.sides[0] = 0;
+        Require(!MouseMovesPlayer1(hand, true), "Then keyboard & mouse can join");
+        hand.choosing_sides = false;
+        hand.match = true;
+        Require(MouseMovesPlayer1(hand, false), "Keyboard & mouse without a side: the mouse is player 1's in the match");
+        hand.match_menu = true;
+        Require(MouseMovesPlayer1(hand, false), "And in its pause menu");
+        hand.sides[2] = 1;
+        Require(!MouseMovesPlayer1(hand, true), "Keyboard & mouse's own hand in the pause menu of their match");
+        hand.waiting = 0b1110;
+        Require(MouseMovesPlayer1(hand, false), "A question only player 1 answers takes the mouse");
+        hand.match_menu = false;
+        Require(!MouseMovesPlayer1(hand, true), "Keyboard & mouse that play the match keep their mouse");
+        hand = {};
+        hand.waiting = 0b1110;
+        hand.keyboard = 1;
+        Require(!MouseMovesPlayer1(hand, true), "Nobody's hand to move without player 1's controller");
+        hand.player1 = true;
+        hand.keyboard = 0;
+        Require(!MouseMovesPlayer1(hand, true), "Keyboard & mouse as player 1 have their own mouse");
         std::puts("Launcher player lineup passed (missing remotes and gamepads wait, gamepad order, close-up, "
                   "stand-in, notes, short notes, in-game choices, keyboard alone, the mouse beside player 1).");
         return 0;

@@ -18,7 +18,9 @@
 #include <fstream>
 #include <mutex>
 #include <sstream>
+#include <string_view>
 #include <system_error>
+#include <utility>
 
 #ifndef _WIN32
 #include <fcntl.h>
@@ -164,6 +166,7 @@ ProfilePlayer ParsePlayer(const JsonValue& value)
     player.screen = value["screen"].Text();
     player.searching = value["searching"].Bool();
     player.do_not_disturb = value["do_not_disturb"].Bool();
+    player.party = value["party"].Bool();
     if (const auto& set = value["set"]; !set["stage"].Text().empty())
     {
         ListedSet listed;
@@ -223,10 +226,48 @@ std::vector<ProfilePlayer> ParsePlayers(const JsonValue& value)
     return players;
 }
 
+std::vector<PartyInvite> ParsePartyInvites(const JsonValue& value, const char* who)
+{
+    std::vector<PartyInvite> invites;
+    for (const auto& item : value.Items())
+    {
+        PartyInvite invite;
+        invite.player = ParsePlayer(item[who]);
+        invite.expires_in = int(item["expires_in"].Integer().value_or(0));
+        if (invite.player.id) invites.push_back(std::move(invite));
+    }
+    return invites;
+}
+
+ProfileParty ParseParty(const JsonValue& value)
+{
+    ProfileParty party;
+    party.id = value["id"].Integer().value_or(0);
+    party.leader = value["leader"].Integer().value_or(0);
+    party.members = ParsePlayers(value["members"]);
+    party.guest = value["guest"].Bool();
+    party.invites = ParsePartyInvites(value["invites"], "from");
+    party.invites_sent = ParsePartyInvites(value["invites_sent"], "to");
+    if (const auto& ended = value["ended"]; !ended["why"].Text().empty())
+    {
+        ProfileParty::Ended end;
+        end.by = ParsePlayer(ended["by"]);
+        end.why = ended["why"].Text();
+        end.at = ended["at"].Integer().value_or(0);
+        party.ended = std::move(end);
+    }
+    return party;
+}
+
+// Defence priority: a rule until 1.2.8 that no match plays by any more (issue
+// #256). Rule sets and matches that still name it are played without it.
+constexpr std::string_view kRetiredRule = "fair_ball_contests";
+
 MatchRules ParseRules(const JsonValue& value)
 {
     MatchRules rules;
-    for (const auto& tweak : value["tweaks"].Items()) rules.tweaks.push_back(tweak.Text());
+    for (const auto& tweak : value["tweaks"].Items())
+        if (std::string name = tweak.Text(); name != kRetiredRule) rules.tweaks.push_back(std::move(name));
     rules.skill = value["skill"].Text();
     rules.limit = value["limit"].Text();
     rules.time = int(value["time"].Integer().value_or(0));
@@ -279,6 +320,28 @@ ProfileMatch ParseMatch(const JsonValue& value)
     match.first_pick = value["first_pick"].Text();
     match.random = value["random"].Bool();
     match.forfeited_by = value["forfeited_by"].Text();
+    match.uneven = value["uneven"].Bool();
+    match.coop = value["coop"].Bool();
+    match.coop_result = value["coop_result"].Text();
+    if (const auto& team = value["team"]; team.IsObject())
+    {
+        match.team.you = team["you"].Text();
+        if (team["partner"].IsObject()) match.team.partner = ParsePlayer(team["partner"]);
+        if (team["opponent_partner"].IsObject()) match.team.opponent_partner = ParsePlayer(team["opponent_partner"]);
+        match.team.games = int(team["games"].Integer().value_or(0));
+    }
+    if (const auto& check = value["ready_check"]; check.IsObject())
+    {
+        auto& ready = match.ready_check;
+        ready.shown = true;
+        ready.started_by = check["started_by"].Integer().value_or(0);
+        ready.ended_by = check["ended_by"].Integer().value_or(0);
+        ready.expires_at = check["expires_at"].Integer().value_or(0);
+        ready.expires_in = int(std::max<std::int64_t>(0, check["expires_in"].Integer().value_or(0)));
+        for (const auto& item : check["computers"].Items())
+            ready.computers.push_back({item["player_id"].Integer().value_or(0), item["team"].Text(),
+                                       item["answer"].Text(), int(item["players"].Integer().value_or(1))});
+    }
     if (const auto& tournament = value["tournament"]; tournament.IsObject())
     {
         match.tournament.id = tournament["id"].Integer().value_or(0);
@@ -844,16 +907,20 @@ void ProfileService::SignOut()
     Call("POST", "/api/v1/sign-out", &empty);
 }
 
+// This build's games play two against one (servers from 1.3.39 ask; older
+// ones refuse such a set and don't mind).
+static constexpr const char* kPlaysUneven = ",\"uneven\":true";
+
 ProfileMatch ProfileService::Challenge(const std::string& opponent, std::int64_t rule_set)
 {
     std::string body = "{\"opponent\":";
     AppendJsonString(body, opponent);
-    body += ",\"rule_set\":" + Integer(rule_set) + "}";
+    body += ",\"rule_set\":" + Integer(rule_set) + kPlaysUneven + "}";
     return ParseMatch(Call("POST", "/api/v1/matches", &body).body);
 }
 
 ProfileMatch ProfileService::ChallengePlayer(std::int64_t opponent_id, const MatchRules& rules, const std::string& name,
-                                             bool discord_friend)
+                                             bool discord_friend, bool ready_check)
 {
     std::string body = "{\"opponent_id\":" + Integer(opponent_id) + ",\"rules\":" + RulesJson(rules);
     if (!name.empty())
@@ -862,14 +929,38 @@ ProfileMatch ProfileService::ChallengePlayer(std::int64_t opponent_id, const Mat
         AppendJsonString(body, name);
     }
     if (discord_friend) body += ",\"discord_friend\":true";
+    if (ready_check) body += ",\"ready_check\":true";
+    body += kPlaysUneven;
     body += "}";
     return ParseMatch(Call("POST", "/api/v1/matches", &body).body);
 }
 
-ProfileMatch ProfileService::ChallengePlayer(std::int64_t opponent_id, std::int64_t rule_set, bool discord_friend)
+ProfileMatch ProfileService::ChallengePlayer(std::int64_t opponent_id, std::int64_t rule_set, bool discord_friend,
+                                             bool ready_check)
 {
     std::string body = "{\"opponent_id\":" + Integer(opponent_id) + ",\"rule_set\":" + Integer(rule_set);
     if (discord_friend) body += ",\"discord_friend\":true";
+    if (ready_check) body += ",\"ready_check\":true";
+    body += kPlaysUneven;
+    body += "}";
+    return ParseMatch(Call("POST", "/api/v1/matches", &body).body);
+}
+
+ProfileMatch ProfileService::Coop(std::int64_t rule_set, const MatchRules& rules, const std::string& name,
+                                  bool ready_check)
+{
+    std::string body = "{\"coop\":true";
+    if (ready_check) body += ",\"ready_check\":true";
+    if (rule_set > 0) body += ",\"rule_set\":" + Integer(rule_set);
+    else
+    {
+        body += ",\"rules\":" + RulesJson(rules);
+        if (!name.empty())
+        {
+            body += ",\"name\":";
+            AppendJsonString(body, name);
+        }
+    }
     body += "}";
     return ParseMatch(Call("POST", "/api/v1/matches", &body).body);
 }
@@ -918,6 +1009,72 @@ ProfileSearch ProfileService::StartSearch(std::int64_t rule_set, const MatchRule
 }
 
 void ProfileService::StopSearch() { Call("DELETE", "/api/v1/search", nullptr); }
+
+namespace
+{
+// A Rush as the server says it (its "rush"), and an answer's standings.
+RankedRush ParseRush(const JsonValue& rush)
+{
+    RankedRush result;
+    result.id = rush["id"].Integer().value_or(0);
+    result.name = rush["name"].Text();
+    result.stage = rush["stage"].Text();
+    result.starts_at = rush["starts_at"].Integer().value_or(0);
+    result.ends_at = rush["ends_at"].Integer().value_or(0);
+    result.rule_set = rush["rule_set"]["name"].Text();
+    // A server before 1.3.38 doesn't say: it shows every Rush's standings.
+    const auto& names = rush.Names();
+    result.published = std::find(names.begin(), names.end(), "published_at") == names.end()
+        || !rush["published_at"].IsNull();
+    return result;
+}
+
+RushRow ParseRushRow(const JsonValue& value)
+{
+    RushRow result;
+    result.place = int(value["place"].Integer().value_or(0));
+    result.player_id = value["player_id"].Integer().value_or(0);
+    result.name = value["name"].Text();
+    result.wins = int(value["wins"].Integer().value_or(0));
+    result.losses = int(value["losses"].Integer().value_or(0));
+    return result;
+}
+
+std::optional<RankedRush> ParseRushAnswer(const JsonValue& body)
+{
+    if (!body["rush"].IsObject()) return std::nullopt;
+    RankedRush result = ParseRush(body["rush"]);
+    result.now = body["now"].Integer().value_or(0);
+    result.players = int(body["players"].Integer().value_or(0));
+    for (const auto& value : body["standings"].Items()) result.standings.push_back(ParseRushRow(value));
+    if (body["me"].IsObject()) result.me = ParseRushRow(body["me"]);
+    return result;
+}
+} // namespace
+
+std::optional<RankedRush> ProfileService::CurrentRush()
+{
+    return ParseRushAnswer(Call("GET", "/api/v1/rushes/current", nullptr).body);
+}
+
+std::vector<RankedRush> ProfileService::BoardRushes()
+{
+    const auto answer = Call("GET", "/api/v1/rushes", nullptr);
+    std::vector<RankedRush> rushes;
+    for (const auto& value : answer.body["rushes"].Items())
+    {
+        rushes.push_back(ParseRush(value));
+        rushes.back().now = answer.body["now"].Integer().value_or(0);
+    }
+    return rushes;
+}
+
+RankedRush ProfileService::RushStandings(std::int64_t id)
+{
+    auto rush = ParseRushAnswer(Call("GET", "/api/v1/rushes/" + std::to_string(id), nullptr).body);
+    if (!rush) throw std::runtime_error("The server answered with no Ranked Rush.");
+    return std::move(*rush);
+}
 
 Leaderboard ProfileService::RankedLeaderboard()
 {
@@ -1023,6 +1180,7 @@ PlayerLists ProfileService::Players()
     lists.friends = ParsePlayers(answer.body["friends"]);
     lists.requests = ParsePlayers(answer.body["requests"]);
     lists.requests_sent = ParsePlayers(answer.body["requests_sent"]);
+    if (answer.body["blocked"].IsArray()) lists.blocked = ParsePlayers(answer.body["blocked"]);
     lists.mii_friends = ParseMiis(answer.body["mii_friends"]);
     if (const auto count = answer.body["available_count"].Integer()) lists.available_count = int(*count);
     else if (answer.body["available"].IsArray()) lists.available_count = int(answer.body["available"].Items().size());
@@ -1038,6 +1196,57 @@ std::vector<MiiProfile> ProfileService::AddMiiFriend(std::int32_t profile_id)
 std::vector<MiiProfile> ProfileService::RemoveMiiFriend(std::int32_t profile_id)
 {
     return ParseMiis(Call("DELETE", "/api/v1/friends/miis/" + Integer(profile_id), nullptr).body["mii_friends"]);
+}
+
+std::optional<ProfileParty> ProfileService::Party()
+{
+    try
+    {
+        return ParseParty(Call("GET", "/api/v1/party", nullptr).body);
+    }
+    catch (const ProfileError& e)
+    {
+        if (e.Status() == 404 || e.Status() == 405) return std::nullopt;
+        throw;
+    }
+}
+
+ProfileParty ProfileService::InviteToParty(std::int64_t player)
+{
+    const std::string body = "{\"player_id\":" + Integer(player) + "}";
+    return ParseParty(Call("POST", "/api/v1/party/invites", &body).body);
+}
+
+ProfileParty ProfileService::AcceptPartyInvite(std::int64_t player)
+{
+    return ParseParty(Call("POST", "/api/v1/party/invites/" + Integer(player) + "/accept", nullptr).body);
+}
+
+ProfileParty ProfileService::EndPartyInvite(std::int64_t player)
+{
+    return ParseParty(Call("DELETE", "/api/v1/party/invites/" + Integer(player), nullptr).body);
+}
+
+ProfileParty ProfileService::MakePartyLeader(std::int64_t player)
+{
+    const std::string body = "{\"player_id\":" + Integer(player) + "}";
+    return ParseParty(Call("PUT", "/api/v1/party/leader", &body).body);
+}
+
+ProfileParty ProfileService::KickFromParty(std::int64_t player)
+{
+    return ParseParty(Call("DELETE", "/api/v1/party/members/" + Integer(player), nullptr).body);
+}
+
+ProfileParty ProfileService::LeaveParty()
+{
+    return ParseParty(Call("DELETE", "/api/v1/party", nullptr).body);
+}
+
+ProfileParty ProfileService::SetPartyGuest(bool guest)
+{
+    const std::string body = std::string("{\"guest\":") + (guest ? "true" : "false") + "}";
+    return ParseParty(Call("PUT", "/api/v1/party/guest", &body).body);
 }
 
 bool ProfileService::SetAvailable(bool available)
@@ -1071,6 +1280,17 @@ std::vector<ProfilePlayer> ProfileService::AddFriend(const std::string& name)
 std::vector<ProfilePlayer> ProfileService::RemoveFriend(std::int64_t player_id)
 {
     return ParsePlayers(Call("DELETE", "/api/v1/friends/" + Integer(player_id), nullptr).body["friends"]);
+}
+
+void ProfileService::BlockPlayer(std::int64_t player_id)
+{
+    const std::string body = "{\"player_id\":" + Integer(player_id) + "}";
+    Call("POST", "/api/v1/blocks", &body);
+}
+
+void ProfileService::UnblockPlayer(std::int64_t player_id)
+{
+    Call("DELETE", "/api/v1/blocks/" + Integer(player_id), nullptr);
 }
 
 namespace
@@ -1331,26 +1551,35 @@ ProfileMatch ProfileService::ReadyToPlay(std::int64_t match, bool ready)
 
 namespace
 {
-// A rematch's body, or its accept's: the stadium the player picked, if any.
-std::string StadiumPick(const std::string& stadium)
+// A rematch's body, or its accept's: the stadium the player picked, if any;
+// `extra` (its own fields, each with its comma first) after it.
+std::string StadiumPick(const std::string& stadium, const std::string& extra = {})
 {
-    if (stadium.empty()) return "{}";
+    if (stadium.empty()) return extra.empty() ? "{}" : "{" + extra.substr(1) + "}";
     std::string body = "{\"stadium\":";
     AppendJsonString(body, stadium);
-    return body + "}";
+    return body + extra + "}";
 }
 } // namespace
 
-ProfileMatch ProfileService::Rematch(std::int64_t match, const std::string& stadium)
+ProfileMatch ProfileService::Rematch(std::int64_t match, const std::string& stadium, bool ready_check)
 {
-    const std::string body = StadiumPick(stadium);
+    const std::string body =
+        StadiumPick(stadium, std::string(ready_check ? ",\"ready_check\":true" : "") + kPlaysUneven);
     return ParseMatch(Call("POST", "/api/v1/matches/" + Integer(match) + "/rematch", &body).body);
 }
 
 ProfileMatch ProfileService::Accept(std::int64_t match, const std::string& stadium)
 {
-    const std::string body = StadiumPick(stadium);
+    const std::string body = StadiumPick(stadium, kPlaysUneven);
     return ParseMatch(Call("POST", "/api/v1/matches/" + Integer(match) + "/accept", &body).body);
+}
+
+ProfileMatch ProfileService::AnswerReadyCheck(std::int64_t match, bool ready, const std::string& stadium)
+{
+    const std::string body = ready ? StadiumPick(stadium, std::string(",\"ready\":true") + kPlaysUneven)
+                                   : StadiumPick({}, ",\"ready\":false");
+    return ParseMatch(Call("POST", "/api/v1/matches/" + Integer(match) + "/ready-check", &body).body);
 }
 
 ProfileMatch ProfileService::Decline(std::int64_t match)

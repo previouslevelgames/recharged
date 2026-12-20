@@ -56,6 +56,12 @@ enum class UpdateChannel { Release, Test };
 // launcher.update_channel: release, test, or auto, where test builds follow
 // test builds and every other build follows releases.
 UpdateChannel ResolveChannel(const std::string& setting, const BuildIdentity& build);
+// Whether a saved choice of the test channel is over when `build` starts: an
+// official release runs, so the tested version came out and replaced its test
+// build (or Test was clicked and nothing got installed). Where the build comes
+// from decides, not its commit: a release never has its test build's. The
+// launcher then follows releases again, until Test is chosen anew.
+bool TestChannelOver(const std::string& setting, const BuildIdentity& build);
 
 struct PackageAsset
 {

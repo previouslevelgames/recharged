@@ -121,6 +121,9 @@ void DrawStatus(ImDrawList* draw, ImVec2 center, const ImVec4& color, bool fille
 // An icon on its leaning tile (a card's, a dialog's), `size` around `center`.
 void DrawIconTile(ImDrawList* draw, ImVec2 center, ImVec2 size, Icon icon, float icon_size, const ImVec4& fill,
                   float alpha = 1.0f);
+// A small card at the cursor that leads somewhere: its icon's tile, its title,
+// up to two lines about it and a chevron; true when clicked.
+bool LinkCard(const char* id, Icon icon, const char* title, const char* text, ImVec2 size);
 
 // Animated 0..1 value bound to an ImGui ID (hover/selection transitions).
 float Animate(ImGuiID id, bool target, float speed = 10.0f);
@@ -158,8 +161,9 @@ struct NavTarget
 NavTarget LastNavTarget();
 
 // A page's button in the sidebar, from the window's left edge (`width`
-// without its shadow), `height` tall.
-bool NavItem(const char* label, Icon icon, float width, float height);
+// without its shadow), `height` tall. `pulse`: its icon sends out waves
+// (something goes on there).
+bool NavItem(const char* label, Icon icon, float width, float height, bool pulse = false);
 struct NavPage
 {
     const char* label;
@@ -195,7 +199,7 @@ struct MinSize
 bool PrimaryButton(const char* id, const char* label, MinSize size, bool enabled, Icon icon = Icon::None);
 bool SecondaryButton(const char* id, const char* label, MinSize size, bool enabled = true, Icon icon = Icon::None);
 bool GhostButton(const char* id, const char* label, MinSize size, bool enabled = true, Icon icon = Icon::None);
-// The Play page's: the play sign's box and PLAY's, one button.
+// The Play page's: the play sign and PLAY in one big box.
 bool PlayButton(const char* id, const char* label, ImVec2 size, bool enabled);
 // The width a button `height` tall needs for its label and icon.
 float ButtonWidth(const char* label, Icon icon, float height);

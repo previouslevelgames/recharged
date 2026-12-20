@@ -1,0 +1,49 @@
+From: mscharged-port
+Subject: A RANKED search leaves when the official rules change during it
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A RANKED search keeps the official rules there were at its start (tweak
+patch 0104), and the server pairs it only with searches by the same ones.
+When they change while it still searches (a Ranked Rush with rules of its
+own begins or ends), it would meet nobody who searches by the new ones, and
+its match would not count for the Rush. The search screen, once its search
+can be cancelled and while nobody was met
+(mscharged_competitive_rules_changed), leaves it the way its BACK does, as
+DOMINATION DRAFT's BACK does (tweak patch 0140); the host tells the player
+to search again.
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -79,6 +79,13 @@
+ #endif
+ 
+ #if defined(MSCHARGED_TWEAKS)
++// The RANKED search screen, while its search can be cancelled: true when the
++// official RANKED rules changed since it began and nobody was met yet; it
++// leaves as its BACK does (tweak patch 0141).
++bool mscharged_competitive_rules_changed(void);
++#endif
++
++#if defined(MSCHARGED_TWEAKS)
+ // The RANKED search screen: the player's Back left the search. A set's game
+ // tells the opponent's, which leaves the set (tweak patch 0063).
+ void mscharged_competitive_search_back(void);
+diff --git a/src/Game/SH/SHOnlineMatchmakingDraft.cpp b/src/Game/SH/SHOnlineMatchmakingDraft.cpp
+--- a/src/Game/SH/SHOnlineMatchmakingDraft.cpp
++++ b/src/Game/SH/SHOnlineMatchmakingDraft.cpp
+@@ -476,9 +476,11 @@
+         FrontEndPresentation::GetInstance()->Call("TransitionOnlineMatchToMainMenu");
+         return;
+     }
+-    // Recharged's DOMINATION DRAFT's BACK: the way out the screen's own BACK
+-    // takes (its back scene, the search left).
+-    if (mscharged_tweak_draft_back_taken() && mCanCancel && CanCancelOnlineMatchmaking())
++    // Recharged's DOMINATION DRAFT's BACK, or the official RANKED rules
++    // changed during the search (tweak patch 0141): the way out the screen's
++    // own BACK takes (its back scene, the search left).
++    const bool draftBack = mscharged_tweak_draft_back_taken();
++    if (mCanCancel && CanCancelOnlineMatchmaking() && (draftBack || mscharged_competitive_rules_changed()))
+     {
+         BaseGameSceneManager* manager = GameSceneManager::Instance();
+         if (mBackButton.mPushBackScene && mBackButton.mBackScene != SCENE_INVALID)

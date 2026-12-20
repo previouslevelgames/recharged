@@ -101,8 +101,8 @@ master_volume = 100
 # Sound levels (0-100) of each kind of the game's sounds: music, sound
 # effects, character voices, the crowd, menu and on-screen display sounds,
 # cutscenes (captain introductions, goal celebrations, Mega Strikes) and
-# movies. The music, sound effect and voice settings in the game's own Options
-# menu still apply on top.
+# movies. They replace the game's own music, sound effect and voice settings; a
+# save that has those turned down hands them over to the levels here.
 music_volume = 100
 effects_volume = 100
 voice_volume = 100
@@ -137,9 +137,9 @@ player4 = off
 touch_layout =
 touch_opacity = 100
 touch_haptics = true
-# When player 1 is a Wii Remote or gamepad and nobody plays with the keyboard,
-# the mouse also points for player 1 (left click A, right click B); the
-# controller keeps working.
+# When player 1 is a Wii Remote or gamepad, the mouse also points for player 1
+# (left click A, right click B); the controller keeps working. While keyboard &
+# mouse play as another player, only where they do not use it themselves.
 mouse_pointer = true
 # Windows, continuous scanning: connect a Wii Remote over Bluetooth when you
 # press 1+2 on it, while the game's Bluetooth page is open and during a game
@@ -281,9 +281,8 @@ panel_hint = true
 
 [gameplay]
 # Optional tweaks that change the original game. All off plays it unchanged;
-# --no-tweaks turns them off for one run. Off unless set, except
-# fair_ball_contests and match_point, recommended to every player and on
-# unless set to false.
+# --no-tweaks turns them off for one run. Off unless set, except match_point,
+# recommended to every player and on unless set to false.
 # skip_intro: start at the main menu (no notices, logo, intro or title screen).
 # fast_menus: skip menu transitions, also in the pause menu and on the
 # screens after a match (matches, movies and credits unchanged).
@@ -311,12 +310,6 @@ panel_hint = true
 # super_team: the captain and sidekicks of super_team_side (away, home or both)
 # become the robots of the Super Team from Super Mario Strikers, fitted to each
 # character. Needs [game] gamecube_disc. Bowser, Petey and Boo keep their look.
-# fair_ball_contests: Defence priority. When players of both teams
-# reach a loose ball at once, the defending team (whose goal is on the ball's
-# side of the field) takes it (on the Wii the player order slightly favours
-# the home team, and one-timers, first-time shots off rebounds and pass
-# receptions always favour it). On by default; online matches always play
-# with it.
 # secure_stadiums: the game's Secure Stadium cheat in every offline match (no
 # lightning, wind, debris, solar flares, lava, Storm Ship tilt, Thwomps or
 # sand patches); the electric fences stay. Striker Challenges keep their
@@ -362,7 +355,6 @@ blue_peach = false
 robot_goalies = false
 super_team = false
 super_team_side = away
-fair_ball_contests = true
 secure_stadiums = false
 match_point = true
 override_retail_menus = true

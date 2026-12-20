@@ -13,7 +13,7 @@ its online menu (after an online match or a set, a search left with
 match or a set against a random opponent, **PRIVATE MATCH** after a friend's
 set, else **PLAY ONLINE**. Their **BACK** leads to the main menu. The game's
 friend matches, friend roster, invitations and rankings are closed; Recharged
-finds friends by name on **PRIVATE MATCH**.
+finds friends by name on **FRIEND LIST**.
 
 ## How a match feels
 
@@ -30,9 +30,9 @@ finds friends by name on **PRIVATE MATCH**.
    site's rating in place of the points; that online menu shows your rank and
    rating under your Mii, and the time left of the site's season.
 2. In the game, press **F1** (or HOME) for the **Recharged Game Menu**: its
-   **ONLINE** has your set; its **QUICK PLAY** → **PRIVATE MATCH** has
-   your friends and your recent opponents, and **FIND A PLAYER** finds anyone
-   else by name. Challenge one there. The game shows the key in the
+   **ONLINE** has your set; its **QUICK PLAY** → **PRIVATE MATCH** lists the
+   friends to challenge, and its **FRIEND LIST** has all of your friends and
+   finds anyone else by name (**ADD FRIEND**). The game shows the key in the
    corner while it is in its menus.
 3. They accept on a card over their game, or, with only the launcher open,
    in a dialog there.
@@ -47,7 +47,7 @@ your Discord pictures in place of the Miis, with your rank of the
    [mariostrikers.gg](https://mariostrikers.gg) for Discord players who have
    a profile there. In a challenge the
    challenger drafts first (they picked the stadium); in a tournament the
-   player at home, or the player away when the set has no defence priority.
+   player away. Whoever drafts first always plays away.
 5. You play the series under the set's rules, for example best of 3, three
    minutes per game, no Mega Strikes.
 6. The game stays open after the series and shows the result. Ask for a
@@ -63,7 +63,11 @@ RANKED leaderboards, which only **RANKED MATCH** plays for. In RANKED your
 row shows your mariostrikers.gg rank and title too, in place of the RANKED
 place and record, from the search on, and your opponent's in the draft; the
 rows name you both by your Discord usernames (a player without Discord keeps
-their Mii's name). While you wait or play,
+their Mii's name). With Recharged's menus on, the search and the draft show
+in Recharged's own TV, **DOMINATION DRAFT**: your player card while you
+search (and a row waiting for each opponent still to come), then both players'
+cards; its **BACK** leaves the search while it can. The draft's countdown
+stays in the corner. While you wait or play,
 your Discord status shows it: waiting for an opponent, or in a set against Bob
 with the score.
 
@@ -101,9 +105,9 @@ gave you keeps your title until its date. Needs a server from 1.3.28.
   playing a match; Discord friends count as friends.
 - To make a friend, send them a friend request from their screen in the
   Recharged Game Menu (**SEND FRIEND REQUEST**). They find it under
-  **REQUESTS** in **PRIVATE MATCH**, even if they were offline when you sent
-  it, and **ACCEPT** or **DECLINE** it there; the count on **ONLINE**,
-  **QUICK PLAY** and **PRIVATE MATCH** says how many wait. Accepted, you are
+  **REQUESTS** in **FRIEND LIST**, even if they were offline when you sent
+  it, and **ACCEPT** or **DECLINE** it there; the count on **ONLINE** and
+  **FRIEND LIST** says how many wait. Accepted, you are
   each other's friends. Your own requests show greyed at the end of your
   friends, *Friend request sent*, until they are answered (**WITHDRAW
   REQUEST** takes one back); one nobody answers ends after 30 days. **REMOVE
@@ -111,19 +115,29 @@ gave you keeps your title until its date. Needs a server from 1.3.28.
 - On the main menu, a box in the bottom-right corner tells you about friend
   requests waiting for your answer (also right after the game starts) and
   about your requests accepted while the game runs; its **SHOW** (point at it
-  and press A, or click it) opens **PRIVATE MATCH**. Once **PRIVATE MATCH**
-  has shown them, the box goes until something new comes.
-- **PRIVATE MATCH** lists the requests to you, then your friends (those
-  online first), then **FIND A PLAYER** and, under it, the last five players
-  you played a set against who aren't friends yet, online or not: send them a
-  request.
-- **FIND A PLAYER** finds anyone who has signed in to Recharged: type their
-  name, a part of it, their Discord username or their whole friend code
-  (with a keyboard). Letter case, accents, spaces and marks don't count
-  ("mario bros" finds "Mário_Bros"), and from four letters on a typo or two
-  is forgiven ("mairo" finds "Mario"). The players found show whether they
-  are online; their screen sends them a friend request, or challenges a
-  friend. Nobody is listed without a search.
+  and press A, or click it) opens **FRIEND LIST**. Once **FRIEND LIST** has
+  shown them, the box goes until something new comes.
+- **FRIEND LIST** (on **PLAY ONLINE**) is for your friends and your party: the
+  party invites and friend requests to you, your friends (those online
+  first), **ADD FRIEND**, the last five players you played a set against who
+  aren't friends yet, and the players you blocked. Pick a player to send them
+  a request, invite them to your party, remove or block them.
+- **PRIVATE MATCH** (in **QUICK PLAY**) is for challenges: a challenge to
+  answer, then your friends online and your recent opponents. Pick one,
+  choose the rules and **SEND CHALLENGE**; an opponent who isn't your friend
+  yet shows *Friends only*, and opens their screen to **SEND FRIEND REQUEST**.
+- **BLOCK PLAYER** on a player's screen (press it twice) stops their friend
+  requests, party invites and challenges to you, and ends a friendship or a
+  party between you. Nobody tells them. **BLOCKED PLAYERS** at the end of
+  **FRIEND LIST** has them all; **UNBLOCK PLAYER** takes it back (servers from
+  1.3.41 on).
+- **ADD FRIEND** opens **FIND A PLAYER**, which finds anyone who has signed in
+  to Recharged: type their name, a part of it, their Discord username or their
+  whole friend code (with a keyboard). Letter case, accents, spaces and marks
+  don't count ("mario bros" finds "Mário_Bros"), and from four letters on a
+  typo or two is forgiven ("mairo" finds "Mario"). The players found show
+  whether they are online; their screen sends them a friend request, or
+  challenges a friend. Nobody is listed without a search.
 - A chime plays when someone challenges you or accepts your challenge, and
   the window flashes while it is in the background, so a challenge isn't
   missed.
@@ -134,6 +148,32 @@ gave you keeps your title until its date. Needs a server from 1.3.28.
   **Flag**; servers from 1.2.11 on). For the flag the server keeps only the
   country, not the address. RANKED's search and the DOMINATION DRAFT show the
   players' flags after their names too (servers from 1.3.24 on).
+
+## Play 2v2 in a party
+
+Two players form a **party** and play on one team (from 1.2.9; everyone in the
+set needs it).
+
+- **With a friend online:** **FRIEND LIST** on **PLAY ONLINE** lists your
+  friends; pick one and **INVITE TO PARTY**. They get **ACCEPT** and
+  **DECLINE** on a card over the game's menus.
+- **At the same computer:** on one of the online pages, hold **+** on a second
+  controller. That player needs no profile of their own; holding **−** takes
+  them out again.
+- The party shows at the bottom right of the online pages. Its leader has the
+  crown and starts the matches; pick a player there to make them the leader,
+  take them out, or leave the party.
+- **Against two others:** the leader challenges a friend, who has a party too.
+  The set plays on two, three or four computers. The leaders draft the
+  captains and sidekicks; your party's players are 1 and 2, the others 3
+  and 4, on the pitch and in replays.
+- **Two against one:** a friend without a party can challenge yours, or you
+  them. The set plays on two or three computers.
+- **Against the CPU:** **CO-OP VS CPU** on **QUICK PLAY** is a set for the two
+  of you, at the skill you choose. You draft your team, then the CPU's.
+- A **READY CHECK** comes before a party's set and its rematches: everyone
+  answers within a minute, and the set starts once all are ready.
+- **RANKED** stays one against one, and tournament sets too.
 
 ## Discord friends
 
@@ -220,7 +260,7 @@ already has a Recharged profile can't join another one.
 ## The same rules for both players
 
 Every set has one set of rules, the same for both players: the competitive
-gameplay tweaks (such as defence priority, no Mega Strikes, fast terrain and Thunder Island
+gameplay tweaks (such as no Mega Strikes, fast terrain and Thunder Island
 walls, or mirror match: both players may draft the same captain, and each sees
 their own team in its usual kit and the opponent's in the away kit), the game
 length or goal limit, the number of games, the stadium and the game's stadium,
@@ -235,17 +275,19 @@ rule set's name with a tick, and its help says what the rules are; Match
 Setup's rules list tags it *Official for RANKED*. A RANKED search keeps the
 rules it started with, and the server pairs it only with players who search
 by the same ones, so a game that has not seen new official rules yet never
-meets a game by other rules. Without official rules, RANKED plays by the
-game's own. An older Recharged, which says no rules in its search, never meets
+meets a game by other rules. When the official rules change while you still
+search (a Ranked Rush with rules of its own begins or ends), the game leaves
+the search as its **BACK** would and tells you the new rules: search again to
+play by them. Once an opponent is found, the match keeps the rules it was
+found by. Without official rules, RANKED plays by the game's own. An older Recharged, which says no rules in its search, never meets
 this one in RANKED, whatever rules either plays by.
 
 Who drafts first and who plays at home in a RANKED match outside a set go by
 the players' ELO on mariostrikers.gg, not the game's RANKED points: the lower
-ELO plays at home. They also draft first, unless the official rules have no
-defence priority (the home side then wins the ball contests): the higher ELO
-then drafts first and plays away, as the player with a set's first pick does.
-A player without one there counts as 500, the site's ELO before a first match;
-with the same ELO the game's own order decides.
+ELO plays at home, the side the game favours when both teams reach a ball at
+once. The higher ELO drafts first and plays away, as the player with a set's
+first pick does. A player without one there counts as 500, the site's ELO
+before a first match; with the same ELO the game's own order decides.
 
 No game can tell another ELO than its player's: the Recharged WFC server (from
 1.3.17) signs it. Every 30 seconds in RANKED the game asks for its player's

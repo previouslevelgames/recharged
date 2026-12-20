@@ -35,14 +35,13 @@ void BuiltIn()
     Check(presets.size() == 1 && presets[0].name == "Retail ranked" && presets[0].built_in,
           "Retail ranked is the built-in preset");
     Check(presets[0].settings == MatchSettings{}, "Retail ranked: a new save's settings");
-    Check(presets[0].tweaks == std::vector<std::string>{"fair_ball_contests"} && presets[0].stadium == "random",
-          "Retail ranked: Defence priority");
+    Check(presets[0].tweaks.empty() && presets[0].stadium == "random", "Retail ranked: no tweaks");
     Check(MatchSummary(presets[0].settings) == "Rookie, best of 3, 3 minutes", MatchSummary(presets[0].settings));
     // As the profile server starts with it.
     const auto retail = ChallengeRules(presets[0]);
     Check(retail.skill == "rookie" && retail.limit == "time" && retail.time == 180 && retail.goals == 5
               && retail.games == 3 && retail.stadium == "random"
-              && retail.tweaks == std::vector<std::string>{"fair_ball_contests"} && retail.stadium_cheat == "none",
+              && retail.tweaks.empty() && retail.stadium_cheat == "none",
           "The server's Retail ranked rules");
     MatchSettings odd;
     odd.skill = 7;
@@ -106,21 +105,18 @@ void Text()
     Check(!ParseMatchPreset("name = Mine\nstadium = moon\n"), "A stadium the game hasn't");
     Check(!ParseMatchPreset("name = Mine\ntweaks = fast_terrain, super_team\n"), "A tweak no set has");
     parsed = ParseMatchPreset("name = Mine\n");
-    Check(parsed && parsed->stadium == "random" && parsed->tweaks == std::vector<std::string>{"fair_ball_contests"},
-          "Without them: random, Defence priority");
-    // Defence priority on its own line; a file from before it was a rule has it.
-    parsed = ParseMatchPreset("name = Mine\ntweaks = fast_terrain\nfair_ball_contests = no\n");
-    Check(parsed && parsed->tweaks == std::vector<std::string>{"fast_terrain"}, "Defence priority taken off");
-    parsed = ParseMatchPreset("name = Mine\ntweaks = fast_terrain\n");
-    Check(parsed && parsed->tweaks == std::vector<std::string>{"fast_terrain", "fair_ball_contests"},
-          "An older file has Defence priority");
-    Check(!ParseMatchPreset("name = Mine\nfair_ball_contests = maybe\n"), "Defence priority is yes or no");
-    preset.tweaks = {"fair_ball_contests", "no_mega_strikes"};
-    const auto fair = MatchPresetText(preset);
-    parsed = ParseMatchPreset(fair);
-    Check(fair.find("tweaks = no_mega_strikes\nfair_ball_contests = yes\n") != std::string::npos && parsed
-              && parsed->tweaks == std::vector<std::string>{"no_mega_strikes", "fair_ball_contests"},
-          "Defence priority written and read back");
+    Check(parsed && parsed->stadium == "random" && parsed->tweaks.empty(), "Without them: random, no tweaks");
+    // Defence priority, which no match has any more (issue #256): files of
+    // older builds that name it load without it, and it is not written again.
+    for (const char* retired : {"tweaks = fast_terrain\nfair_ball_contests = yes\n",
+                                "tweaks = fast_terrain\nfair_ball_contests = no\n",
+                                "tweaks = fair_ball_contests, fast_terrain\n"})
+    {
+        parsed = ParseMatchPreset(std::string("name = Mine\n") + retired);
+        Check(parsed && parsed->tweaks == std::vector<std::string>{"fast_terrain"}
+                  && MatchPresetText(*parsed).find("fair_ball_contests") == std::string::npos,
+              std::string("Defence priority ignored: ") + retired);
+    }
     preset.stadium = "random";
     preset.tweaks.clear();
     s.powerup_cheat = 11;

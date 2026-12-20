@@ -59,20 +59,47 @@ void CycleSetting(List& list, PageActions& actions, const char* label, const std
         actions.setting = overlay::GameSettingChange{setting, (chosen + *step + count) % count};
 }
 
-// "2 friend requests" for the menus leading to them; empty for none.
-std::string FriendRequestsText(const PageModel& model)
+// What waits for the player's answer on FRIEND LIST ("1 party invite · 2
+// friend requests"), for the menus leading there; empty for nothing.
+std::string FriendListText(const PageModel& model)
 {
     const auto& online = model.overlay.online;
-    if (online.signed_out || online.friend_requests <= 0) return {};
-    return texts::Count("menus.play.friend_requests", online.friend_requests);
+    if (online.signed_out) return {};
+    std::string text;
+    if (const int invites = int(online.party.invites.size()); invites > 0)
+        text = texts::Count("menus.party.invites_waiting", invites);
+    if (online.friend_requests > 0)
+    {
+        if (!text.empty()) text += " \u00b7 ";
+        text += texts::Count("menus.play.friend_requests", online.friend_requests);
+    }
+    return text;
+}
+
+// The way to FRIEND LIST, with what waits there.
+void FriendListPlate(const PageModel& model, List& list, PageActions& actions)
+{
+    const std::string waiting = FriendListText(model);
+    if (list.Plate(T("menus.online.friends"), nullptr, true, waiting.empty() ? nullptr : waiting.c_str()))
+        actions.open = PageId::Friends;
 }
 
 void DrawMenu(const PageModel& model, List& list, PageActions& actions)
 {
-    const std::string requests = FriendRequestsText(model);
-    if (list.Plate(T("menus.menu.online"), nullptr, true, requests.empty() ? nullptr : requests.c_str()))
-        actions.open = PageId::Online;
-    if (list.Plate(T("menus.menu.options"))) actions.open = PageId::Options;
+    if (model.in_match)
+    {
+        // Nothing of ONLINE can start now, and the match keeps the gameplay
+        // options it started with: of OPTIONS only SETTINGS is left, so it
+        // is here itself.
+        if (list.Plate(T("menus.options.settings"))) actions.open = PageId::Settings;
+    }
+    else
+    {
+        const std::string waiting = FriendListText(model);
+        if (list.Plate(T("menus.menu.online"), nullptr, true, waiting.empty() ? nullptr : waiting.c_str()))
+            actions.open = PageId::Online;
+        if (list.Plate(T("menus.menu.options"))) actions.open = PageId::Options;
+    }
     if (list.Plate(T("menus.menu.quit"))) actions.open = PageId::Quit;
 }
 
@@ -169,7 +196,6 @@ void DrawGameplay(int category, const PageModel& model, List& list, PageActions&
     if (groups.empty()) return;
     const auto& group = groups[std::size_t(std::clamp(category, 0, int(groups.size()) - 1))];
     list.Note(group.about);
-    if (model.overlay.options.in_match) list.Note(T("menus.gameplay.in_match"));
     for (const GameTweak tweak : group.tweaks)
     {
         const std::size_t index = GameTweakIndex(tweak);
@@ -961,6 +987,10 @@ void DrawAdvanced(const PageModel& model, List& list, PageActions& actions)
     const auto& settings = model.overlay.settings;
     const auto cycle = [&](const char* label, const std::vector<std::string>& names, int chosen, const char* about,
                            GameSetting setting) { CycleSetting(list, actions, label, names, chosen, about, setting); };
+    // First, to be found in a language the player cannot read.
+    list.Caption(Upper(T("settings.advanced.interface.title")).c_str());
+    cycle(T("settings.advanced.interface.menu_language.name"), settings.menu_languages, settings.menu_language,
+          T("settings.advanced.interface.menu_language.about"), GameSetting::MenuLanguage);
     list.Caption(T("menus.advanced.discord"));
     if (settings.discord_available)
         SettingSwitch(list, actions, T("menus.advanced.discord_status"), settings.discord_status,
@@ -1026,19 +1056,6 @@ void DrawSound(const PageModel& model, List& list, PageActions& actions)
     if (settings.sound_volumes != DefaultSoundVolumes()
         && list.Plate(T("menus.sound.reset_levels"), T("menus.sound.reset_levels_about")))
         actions.setting = GameSettingChange{GameSetting::ResetSoundLevels};
-    if (model.game.known && !model.network_match)
-    {
-        list.Caption(T("menus.sound.game_levels"));
-        const char* about = T("menus.sound.game_levels_about");
-        // Each bar 0-10, its level as the game shows it.
-        const auto bar = [&](const char* label, int value, std::optional<int>& out) {
-            const std::string text = std::to_string(value);
-            if (const auto next = list.Bars(label, value, 0, 10, 1, 10, text.c_str(), about)) out = *next;
-        };
-        bar(T("menus.sound.game_music"), model.game.music, actions.music);
-        bar(T("menus.sound.game_effects"), model.game.effects, actions.effects);
-        bar(T("menus.sound.game_voices"), model.game.voices, actions.voices);
-    }
 }
 
 // The online pages ---------------------------------------------------------
@@ -1054,6 +1071,7 @@ Tone ToneOf(overlay::Tone tone)
     case overlay::Tone::Solo: return Tone::Solo;
     case overlay::Tone::Ranked: return Tone::Ranked;
     case overlay::Tone::Private: return Tone::Private;
+    case overlay::Tone::Party: return Tone::Party;
     default: return Tone::Neutral;
     }
 }
@@ -1181,31 +1199,88 @@ const overlay::OnlinePanelPreset* ChosenPreset(const overlay::OnlinePanelModel& 
     return online.presets.empty() ? nullptr : &online.presets[std::size_t(overlay::ChosenOnlinePanelPreset(online))];
 }
 
-// ONLINE: the set going on first, then where to go, the same whichever way it
-// opened (TOURNAMENT greyed where it can't go from, issue #192). While online
-// play waits for an update, why first. (The game's own online menu, WII ONLINE
-// (LEGACY), is gone: these pages stand in for it, issue #219.)
+// PLAY ONLINE has the season's line: its place until the ladder came, then
+// while there is a season.
+bool HasSeasonLine(const overlay::RankedModel& ranked)
+{
+    if (ranked.signed_out || ranked.missing) return false;
+    return !ranked.boards || (ranked.season_left && ranked.boards->mariostrikers);
+}
+
 // The season of mariostrikers.gg's ladder and when it ends, in a button's
 // place: kept free until the ladder came; nothing between two seasons.
 void DrawSeasonLine(const PageModel& model, List& list)
 {
     const overlay::RankedModel& ranked = model.overlay.ranked;
-    if (ranked.signed_out || ranked.missing) return;
+    if (!HasSeasonLine(ranked)) return;
+    // With a Ranked Rush's line over it, both are less tall: the page's plates
+    // stay in view.
+    const bool small = ranked.rush.has_value();
     if (!ranked.boards)
     {
-        list.SeasonLine({}, {}, "", {});
+        list.SeasonLine({}, {}, "", {}, small);
         return;
     }
-    if (!ranked.season_left || !ranked.boards->mariostrikers) return;
     const std::int64_t minutes = *ranked.season_left / 60;
     const std::string& season = ranked.boards->mariostrikers->season;
     const ImTextureID logo = model.image ? (*model.image)(std::string(overlay::kSeasonLogo) + season) : ImTextureID(0);
     list.SeasonLine(Upper(season.c_str()), logo, T("menus.online.season_ends"),
                     {{std::to_string(minutes / (24 * 60)), T("menus.online.days")},
                      {std::to_string(minutes / 60 % 24), T("menus.online.hours")},
-                     {std::to_string(minutes % 60), T("menus.online.minutes")}});
+                     {std::to_string(minutes % 60), T("menus.online.minutes")}},
+                    small);
 }
 
+// A Ranked Rush's time left, each number with its unit: its days, hours
+// and minutes, or within the hour its minutes and seconds.
+std::vector<std::pair<std::string, std::string>> RushLeft(std::int64_t seconds)
+{
+    const std::int64_t minutes = seconds / 60;
+    if (minutes < 60)
+        return {{std::to_string(minutes), T("menus.online.minutes")}, {std::to_string(seconds % 60), T("menus.online.seconds")}};
+    std::vector<std::pair<std::string, std::string>> left;
+    if (minutes >= 24 * 60) left.push_back({std::to_string(minutes / (24 * 60)), T("menus.online.days")});
+    left.push_back({std::to_string(minutes / 60 % 24), T("menus.online.hours")});
+    left.push_back({std::to_string(minutes % 60), T("menus.online.minutes")});
+    return left;
+}
+
+// The player's place `me` among a Rush's `players` ("#3 OF 12 · 5 W 2 L"),
+// their wins and losses alone while its standings aren't published, or that
+// they have no result yet.
+std::string RushPlace(const std::optional<platform::RushRow>& me, int players)
+{
+    if (!me) return T("menus.online.rush_no_place");
+    if (!me->place)
+        return T("menus.online.rush_record",
+                 {{"wins", std::to_string(me->wins)}, {"losses", std::to_string(me->losses)}});
+    return T("menus.online.rush_place", {{"place", std::to_string(me->place)},
+                                         {"players", std::to_string(players)},
+                                         {"wins", std::to_string(me->wins)},
+                                         {"losses", std::to_string(me->losses)}});
+}
+
+ImTextureID RushLogo(const PageModel& model, const std::string& name)
+{
+    return model.image ? (*model.image)(std::string(overlay::kRushLogo) + name) : ImTextureID(0);
+}
+
+// The Ranked Rush to come or running, over the season: its logo, when it
+// starts or ends, and the player's place in it.
+void DrawRushLine(const PageModel& model, List& list)
+{
+    const auto& rush = model.overlay.ranked.rush;
+    if (!rush) return;
+    list.RushLine(Upper(rush->name.c_str()), RushLogo(model, rush->name),
+                  rush->running ? T("menus.online.rush_ends") : T("menus.online.rush_starts"), RushLeft(rush->left),
+                  rush->running ? RushPlace(rush->me, rush->players) : std::string(),
+                  HasSeasonLine(model.overlay.ranked));
+}
+
+// ONLINE: the set going on first, then where to go, the same whichever way it
+// opened (TOURNAMENT greyed where it can't go from, issue #192). While online
+// play waits for an update, why first. (The game's own online menu, WII ONLINE
+// (LEGACY), is gone: these pages stand in for it, issue #219.)
 void DrawOnline(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
@@ -1218,14 +1293,24 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
         && (online.set.stage != Stage::Ended || online.set.trophy_room);
     if (online.signed_out) DrawNoProfile(list);
     else if (set) DrawSet(model, state, list, actions);
-    else DrawSeasonLine(model, list);
-    // QUICK PLAY leads to the friend requests: its plate says how many wait.
-    const std::string requests = FriendRequestsText(model);
-    if (list.Plate(T("menus.online.play"), nullptr, true, requests.empty() ? nullptr : requests.c_str()))
-        actions.open = PageId::Play;
+    else
+    {
+        DrawRushLine(model, list);
+        DrawSeasonLine(model, list);
+    }
+    // In a party only its leader starts a match (QUICK PLAY says 2V2).
+    const auto& party = online.party;
+    const bool start = party.start_blocked.empty();
+    const char* play = !start ? party.start_blocked.c_str()
+        : party.two_vs_two    ? T("menus.party.two_vs_two")
+                              : nullptr;
+    if (list.Plate(T("menus.online.play"), nullptr, start, play)) actions.open = PageId::Play;
     if (list.Plate(T("menus.online.profile"))) actions.open = PageId::Profile;
     if (list.Plate(T("menus.online.leaderboard"))) actions.open = PageId::Leaderboard;
     if (TournamentPlate(model, list, T("menus.online.tournament"))) actions.tournament = true;
+    // The friends and the party; how many party invites and friend requests
+    // wait there.
+    if (!online.signed_out) FriendListPlate(model, list, actions);
 }
 
 // Play RANKED: greyed when it can't go now, why on it; else the official
@@ -1243,15 +1328,14 @@ bool RankedPlate(List& list, const char* label, const overlay::RankedModel& rank
 }
 
 // PLAY: a RANKED match (straight away, no page between), or a PRIVATE MATCH
-// against a friend or a recent opponent (PageId::Friends); each with how it
-// stands. How many others are available is not shown. UNRANKED MATCH (the
+// against a friend or a recent opponent (PageId::PrivateMatch); each with how
+// it stands. How many others are available is not shown. UNRANKED MATCH (the
 // server's search, PageId::Random) is hidden: its page stays
 // (RECHARGED_CAPTURE_PAGE=random). What the player sent from this game and
 // waits for (a challenge, a rematch, a search) first, with its cancel; after a
 // set played in this game, REMATCH <name> under the two. Only friends
-// challenge each other, so there is nothing to switch off: PRIVATE MATCH
-// says how many friend requests wait for an answer.
-void DrawPlay(const PageModel& model, List& list, PageActions& actions)
+// challenge each other, so there is nothing to switch off.
+void DrawPlay(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
     if (const auto& request = online.request; request.waiting)
@@ -1262,8 +1346,8 @@ void DrawPlay(const PageModel& model, List& list, PageActions& actions)
         if (list.Plate(request.search ? T("menus.you.stop_searching") : T("menus.play.cancel_request")))
             actions.online.cancel_request = true;
     }
-    std::string friends = FriendRequestsText(model);
-    if (friends.empty() && !online.signed_out)
+    std::string friends;
+    if (!online.signed_out)
     {
         if (const int count = SectionRows(online, overlay::OnlinePanelSection::Id::Online); count > 0)
             friends = texts::Count("menus.play.online_count", count);
@@ -1280,8 +1364,17 @@ void DrawPlay(const PageModel& model, List& list, PageActions& actions)
     {
         if (RankedPlate(list, T("menus.play.ranked"), ranked, true)) actions.ranked.play = true;
     }
+    if (online.party.two_vs_two) friends = T("menus.party.two_vs_two");
     if (list.Plate(T("menus.play.friends"), T("menus.play.friends_about"), true, friends.c_str()))
-        actions.open = PageId::Friends;
+        actions.open = PageId::PrivateMatch;
+    // CO-OP VS CPU: the party's two against the CPU; its leader sets it up.
+    if (const auto& party = online.party; party.coop && !online.signed_out)
+    {
+        const std::string with = party.can_coop ? T("menus.coop.with", {{"name", party.coop_partner}})
+                                                : party.coop_blocked;
+        if (list.Plate(T("menus.coop.plate"), T("menus.coop.about"), party.can_coop, with.c_str()))
+            OpenSetup(model, state, actions, kCoopKey);
+    }
     if (const auto& rematch = online.rematch; rematch.shown && !online.signed_out)
     {
         const std::string label = Upper(T("menus.play.rematch", {{"name", rematch.opponent.name}}).c_str());
@@ -1327,11 +1420,8 @@ void DrawRematch(const PageModel& model, PageState& state, List& list, PageActio
         Choices(list, T("menus.setup.stadium"), platform::StadiumChoices(), pick.pick_stadium);
 }
 
-// A section of the online lists: a player who can be challenged now opens
-// the match's setup, any other their page (why not, and the friend buttons);
-// `to_page`: every player opens their page.
-void DrawSection(const PageModel& model, PageState& state, List& list, PageActions& actions,
-                 overlay::OnlinePanelSection::Id id, bool to_page = false)
+// A section of the online lists, each player to their page.
+void DrawSection(const PageModel& model, List& list, PageActions& actions, overlay::OnlinePanelSection::Id id)
 {
     const auto& online = model.overlay.online;
     if (online.signed_out)
@@ -1354,25 +1444,89 @@ void DrawSection(const PageModel& model, PageState& state, List& list, PageActio
             if (list.PlayerRow(person, row.name.c_str(), row.state.c_str(), ToneOf(row.tone),
                                row.version.empty() ? nullptr : row.version.c_str(), nullptr))
             {
-                if (!to_page && row.can_challenge && !online.presets.empty())
-                    OpenSetup(model, state, actions, row.key);
-                else
-                {
-                    actions.open = PageId::Player;
-                    actions.open_key = row.key;
-                }
+                actions.open = PageId::Player;
+                actions.open_key = row.key;
             }
         }
     }
 }
 
-// PRIVATE MATCH: the friend requests waiting for the player's answer (only
-// while there are any), all of the friends (those online first, the others
-// as offline, then the requests the player sent, greyed), FIND A PLAYER to
-// ask anyone else, then the last opponents of a set who aren't friends (to
-// ask), each from their page.
+// FRIEND LIST (issue #264): everything about the friends and the party. The
+// party invites to answer, the party, the friend requests (each only while
+// there are any), all of the friends (those online first, the others as
+// offline, then the requests the player sent, greyed), ADD FRIEND (FIND A
+// PLAYER), the last opponents of a set who aren't friends, and the players the
+// player blocked; each to their page. Challenges are PRIVATE MATCH's.
 void DrawFriends(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
+    using Id = overlay::OnlinePanelSection::Id;
+    const auto& online = model.overlay.online;
+    if (online.signed_out)
+    {
+        DrawNoProfile(list);
+        return;
+    }
+    const auto& party = online.party;
+    const auto player = [&](const overlay::OnlinePanelRow& row, const char* status, PageId page) {
+        if (!list.PlayerRow(PersonOf(model, row), row.name.c_str(), status, Tone::Party, nullptr, nullptr)) return;
+        actions.open = page;
+        actions.open_key = row.key;
+    };
+    if (!party.invites.empty())
+    {
+        list.Caption(T("menus.party.invites"));
+        for (const auto& row : party.invites) player(row, T("menus.party.invites_you"), PageId::Player);
+    }
+    if (party.full())
+    {
+        // The partner (their page has KICK PLAYER and MAKE PARTY LEADER, for
+        // the leader) or P2, and the way out of a party with a partner.
+        list.Caption(T("menus.party.title"));
+        bool partner = false;
+        for (const auto& member : party.members)
+        {
+            if (member.you) continue;
+            partner |= !member.guest;
+            player(member.row, member.leader ? T("menus.party.leader") : T("menus.party.member"), PageId::Party);
+        }
+        if (partner && list.Plate(T("menus.party.leave"))) actions.online.party_leave = true;
+    }
+    if (SectionRows(online, Id::Requests) > 0)
+    {
+        list.Caption(T("menus.friends.requests"));
+        DrawSection(model, list, actions, Id::Requests);
+    }
+    // An invite or a request coming in above moves no friend from under the hand.
+    list.KeepLitBelow();
+    list.Caption(T("menus.friends.friends"));
+    DrawSection(model, list, actions, Id::Friends);
+#if !defined(__SWITCH__) // a name is typed on a keyboard
+    if (list.Plate(T("menus.party.add_friend")))
+    {
+        actions.open = PageId::FindPlayer;
+        state.find = {};
+    }
+#endif
+    list.Caption(T("menus.friends.recent"));
+    DrawSection(model, list, actions, Id::Recent);
+    if (SectionRows(online, Id::Blocked) > 0)
+    {
+        list.Caption(T("menus.friends.blocked"));
+        DrawSection(model, list, actions, Id::Blocked);
+    }
+}
+
+// PRIVATE MATCH (issue #264): only challenges. The set still to be played
+// first (a challenge to answer, the player's own waiting for its answer), then
+// the friends online and the last opponents of a set, each to the match's
+// setup: its rules, and SEND CHALLENGE (greyed, why on it, when they can't be
+// challenged now). Only friends challenge each other: an opponent who isn't
+// one opens their page, with SEND FRIEND REQUEST. The friends and the party
+// are FRIEND LIST's, linked at the end.
+void DrawPrivateMatch(const PageModel& model, PageState& state, List& list, PageActions& actions)
+{
+    using Id = overlay::OnlinePanelSection::Id;
+    using Stage = overlay::OnlinePanelSet::Stage;
     const auto& online = model.overlay.online;
     if (online.signed_out)
     {
@@ -1380,22 +1534,46 @@ void DrawFriends(const PageModel& model, PageState& state, List& list, PageActio
         return;
     }
     if (!online.note.empty()) list.Note(online.note.c_str());
-    if (SectionRows(online, overlay::OnlinePanelSection::Id::Requests) > 0)
+    if (online.set.stage != Stage::None && online.set.stage != Stage::Ended) DrawSet(model, state, list, actions);
+    // A challenge coming in puts no ACCEPT under a press meant for a friend.
+    list.KeepLitBelow();
+    const auto opponents = [&](const overlay::OnlinePanelSection& section) {
+        bool any = false;
+        for (const auto& row : section.rows)
+        {
+            // A Mii whose player has no Recharged profile plays no sets.
+            if (row.player_id == 0) continue;
+            any = true;
+            // Why a stranger can't be challenged, rather than how they are.
+            const bool stranger = row.stranger;
+            if (!list.PlayerRow(PersonOf(model, row), row.name.c_str(),
+                                stranger ? T("menus.blocked.not_friend") : row.state.c_str(),
+                                stranger ? Tone::Away : ToneOf(row.tone),
+                                row.version.empty() ? nullptr : row.version.c_str(), nullptr))
+                continue;
+            if (!stranger)
+            {
+                OpenSetup(model, state, actions, row.key);
+                continue;
+            }
+            actions.open = PageId::Player;
+            actions.open_key = row.key;
+        }
+        return any;
+    };
+    for (const auto& section : online.sections)
     {
-        list.Caption(T("menus.friends.requests"));
-        DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Requests, true);
+        if (section.id != Id::Online) continue;
+        list.Caption(T("menus.players.online_now"));
+        if (!opponents(section)) list.Note(section.empty.c_str());
     }
-    list.Caption(T("menus.friends.friends"));
-    DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Friends);
-#if !defined(__SWITCH__) // a name is typed on a keyboard
-    if (list.Plate(T("menus.find.title")))
+    for (const auto& section : online.sections)
     {
-        actions.open = PageId::FindPlayer;
-        state.find = {};
+        if (section.id != Id::Recent || section.rows.empty()) continue;
+        list.Caption(T("menus.friends.recent"));
+        opponents(section);
     }
-#endif
-    list.Caption(T("menus.friends.recent"));
-    DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Recent);
+    FriendListPlate(model, list, actions);
 }
 
 // FIND A PLAYER: a name typed (looked for once the typing pauses, or at
@@ -1428,7 +1606,7 @@ void DrawFindPlayer(const PageModel& model, PageState& state, List& list, PageAc
         return;
     }
     list.Caption(T("menus.find.players"));
-    DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Found, true);
+    DrawSection(model, list, actions, overlay::OnlinePanelSection::Id::Found);
 }
 
 // UNRANKED MATCH: the search (its setup: the rules, FIND NOW); the
@@ -1459,8 +1637,10 @@ void DrawRandom(const PageModel& model, PageState& state, List& list, PageAction
     {
         const auto* preset = ChosenPreset(online);
         const bool can = online.can_search && preset;
-        if (list.Plate(T("menus.random.find"), nullptr, can, preset ? preset->name.c_str() : nullptr,
-                       preset && preset->official))
+        const char* about = !online.search_blocked.empty() ? online.search_blocked.c_str()
+                          : preset                         ? preset->name.c_str()
+                                                           : nullptr;
+        if (list.Plate(T("menus.random.find"), nullptr, can, about, preset && preset->official))
             OpenSetup(model, state, actions, kSearchKey);
     }
     if (!online.note.empty()) list.Note(online.note.c_str());
@@ -1523,7 +1703,7 @@ std::optional<List::LineLook> AddCardStanding(const PageModel& model, std::vecto
 }
 
 // PROFILE: the player, their record of all time, and all their friends.
-void DrawProfile(const PageModel& model, PageState& state, List& list, PageActions& actions)
+void DrawProfile(const PageModel& model, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
     if (online.signed_out)
@@ -1562,7 +1742,7 @@ void DrawProfile(const PageModel& model, PageState& state, List& list, PageActio
     }
 
     list.Caption(T("menus.profile.friends"));
-    DrawSection(model, state, list, actions, overlay::OnlinePanelSection::Id::Friends);
+    DrawSection(model, list, actions, overlay::OnlinePanelSection::Id::Friends);
 }
 
 // TITLE: the titles the player can pick on mariostrikers.gg (servers from
@@ -1608,8 +1788,55 @@ void DrawTitles(const PageModel& model, List& list, PageActions& actions)
 // list). A Discord friend stays Discord's: no buttons but a request's. A
 // player's buttons go back to the list they came from, which shows what
 // changed (and a second press can't undo it on the same spot); a request
-// sent or accepted goes back to PRIVATE MATCH's friends, where the player
+// sent or accepted goes back to FRIEND LIST, where the player
 // now is (from FIND A PLAYER too, past its search).
+// The party's buttons on a player's screen: their invite to answer, the
+// player's to withdraw, INVITE TO PARTY (greyed, why on it, when it can't go
+// now), or for the partner MAKE PARTY LEADER and KICK PLAYER (the leader's)
+// or LEAVE PARTY.
+void PartyButtons(const overlay::OnlinePanelRow& row, const overlay::OnlinePanelParty& party, List& list,
+                  PageActions& actions)
+{
+    if (!party.known || row.kind != overlay::OnlinePanelRow::Kind::Player) return;
+    if (row.party_invites_you)
+    {
+        if (list.Plate(T("menus.party.accept"))) actions.online.party_accept = row.player_id;
+        if (list.Plate(T("menus.party.decline")))
+        {
+            actions.online.party_decline = row.player_id;
+            actions.back = true;
+        }
+        return;
+    }
+    if (row.party_invited)
+    {
+        if (list.Plate(T("menus.party.withdraw"), nullptr, true, T("menus.party.invited")))
+            actions.online.party_withdraw = row.player_id;
+        return;
+    }
+    if (row.party_member)
+    {
+        if (party.you_lead)
+        {
+            if (list.Plate(T("menus.party.make_leader"))) actions.online.party_leader = row.player_id;
+            if (list.Plate(T("menus.party.kick")))
+            {
+                actions.online.party_kick = row.player_id;
+                actions.back = true;
+            }
+        }
+        else if (list.Plate(T("menus.party.leave")))
+        {
+            actions.online.party_leave = true;
+            actions.back = true;
+        }
+        return;
+    }
+    const char* why = row.can_party_invite || row.party_blocked.empty() ? nullptr : row.party_blocked.c_str();
+    if (list.Plate(T("menus.party.invite"), nullptr, row.can_party_invite, why))
+        actions.online.party_invite = row.player_id;
+}
+
 void FriendButton(const overlay::OnlinePanelRow& row, List& list, PageActions& actions)
 {
     using Request = overlay::OnlinePanelRow::Request;
@@ -1642,6 +1869,34 @@ void FriendButton(const overlay::OnlinePanelRow& row, List& list, PageActions& a
     else befriend(T("menus.player.send_request"));
 }
 
+// BLOCK PLAYER, pressed twice (it ends the friendship and their party too),
+// or UNBLOCK PLAYER: back to FRIEND LIST, which lists the blocked players.
+void BlockButton(const overlay::OnlinePanelRow& row, PageState& state, List& list, PageActions& actions)
+{
+    if (row.is_blocked)
+    {
+        if (!list.Plate(T("menus.player.unblock"))) return;
+        actions.online.unblock = row.player_id;
+        actions.back_to = PageId::Friends;
+        return;
+    }
+    if (!row.can_block) return;
+    auto& block = state.block;
+    const int frame = ImGui::GetFrameCount();
+    if (block.player != row.player_id || block.drawn + 1 < frame) block.confirm = false;
+    block.player = row.player_id;
+    block.drawn = frame;
+    if (block.confirm) list.Note(T("menus.player.block_note"));
+    if (!list.Plate(block.confirm ? T("menus.player.really_block") : T("menus.player.block"))) return;
+    if (!block.confirm)
+    {
+        block.confirm = true;
+        return;
+    }
+    actions.online.block = row.player_id;
+    actions.back_to = PageId::Friends;
+}
+
 void DrawPlayer(const std::string& key, const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto* row = overlay::FindRow(model.overlay.online, key);
@@ -1663,13 +1918,64 @@ void DrawPlayer(const std::string& key, const PageModel& model, PageState& state
               ToneOf(row->tone), 0, 0, 0, look, rank ? &*rank : nullptr);
     // CHALLENGE: the match's setup, once they can be challenged; greyed
     // until then, why on it. Only friends challenge each other: a stranger's
-    // page has the friend request alone.
+    // page has no CHALLENGE, a blocked player's only UNBLOCK PLAYER.
+    if (row->is_blocked)
+    {
+        BlockButton(*row, state, list, actions);
+        return;
+    }
     const auto& online = model.overlay.online;
     const bool can = row->can_challenge && !online.presets.empty();
     const char* why = can || row->blocked.empty() ? nullptr : row->blocked.c_str();
     if (!row->stranger && list.Plate(T("menus.player.challenge"), nullptr, can, why))
         OpenSetup(model, state, actions, row->key);
+    PartyButtons(*row, online.party, list, actions);
     FriendButton(*row, list, actions);
+    BlockButton(*row, state, list, actions);
+}
+
+// A member of the player's party, from the party bar: the partner's own page;
+// the player (LEAVE PARTY, or how to make one), P2 (KICK PLAYER: they leave
+// this computer's team).
+void DrawParty(const std::string& key, const PageModel& model, PageState& state, List& list, PageActions& actions)
+{
+    const auto& party = model.overlay.online.party;
+    const overlay::OnlinePanelParty::Member* member = nullptr;
+    for (const auto& one : party.members)
+        if (one.row.key == key) member = &one;
+    if (!member)
+    {
+        list.Note(T("menus.party.gone"));
+        return;
+    }
+    if (!member->you && !member->guest)
+    {
+        DrawPlayer(key, model, state, list, actions);
+        return;
+    }
+    const Person person = PersonOf(model, member->row, false);
+    std::vector<std::string> lines;
+    if (member->guest) lines.push_back(T("menus.party.guest_about"));
+    else if (party.full()) lines.push_back(member->leader ? T("menus.party.you_lead") : T("menus.party.they_lead"));
+    else lines.push_back(T("menus.party.how_to"));
+    if (!party.guest_blocked.empty() && !member->guest) lines.push_back(party.guest_blocked);
+    list.Card(&person, member->leader ? T("menus.party.leader") : T("menus.party.member"), member->row.name.c_str(),
+              lines, Tone::Party);
+    if (member->guest)
+    {
+        if (list.Plate(T("menus.party.kick")))
+        {
+            actions.online.party_guest_out = true;
+            actions.back = true;
+        }
+        return;
+    }
+    if (party.full() && list.Plate(T("menus.party.leave")))
+    {
+        actions.online.party_leave = true;
+        actions.back = true;
+    }
+    if (list.Plate(T("menus.online.friends"))) actions.open = PageId::Friends;
 }
 
 std::string GameLength(int seconds)
@@ -1707,19 +2013,53 @@ void Choices(List& list, const char* label, const std::vector<platform::RuleChoi
 void DrawSetup(const std::string& key, const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
+    const bool coop = key == kCoopKey;
     const bool search = key == kSearchKey;
-    const auto* row = search ? nullptr : overlay::FindRow(online, key);
+    const auto* row = search || coop ? nullptr : overlay::FindRow(online, key);
     auto& setup = state.online;
-    if ((!search && !row) || online.presets.empty() || setup.setup_for != key)
+    if ((!search && !coop && !row) || (coop && !online.party.coop) || online.presets.empty()
+        || setup.setup_for != key)
     {
-        list.Note(!search && !row ? T("menus.player.gone") : T("menus.players.no_rules"));
+        list.Note(coop ? T("menus.coop.gone") : !search && !row ? T("menus.player.gone") : T("menus.players.no_rules"));
         return;
     }
     const int count = int(online.presets.size());
     setup.preset = std::clamp(setup.preset, 0, count - 1);
     const auto& preset = online.presets[std::size_t(setup.preset)];
     auto& rules = setup.rules;
-    const bool changed = !(rules == preset.rules);
+    // (The CPU's skill of a co-op set is its own row: no change of the rules.)
+    platform::MatchRules compared = rules;
+    if (coop) compared.skill = preset.rules.skill;
+    const bool changed = !(compared == preset.rules);
+    if (coop)
+    {
+        const auto& party = online.party;
+        std::optional<Person> partner;
+        for (const auto& member : party.members)
+            if (!member.you && !member.guest) partner = PersonOf(model, member.row);
+        const std::string with = T("menus.coop.with", {{"name", party.coop_partner}});
+        list.Card(partner ? &*partner : nullptr, T("menus.coop.kicker"), with.c_str(), {T("menus.coop.card")},
+                  Tone::Party);
+        const std::string going = !party.can_coop ? party.coop_blocked
+            : changed ? T("menus.setup.changed_rules", {{"rules", preset.name}})
+                      : preset.name;
+        if (list.Plate(T("menus.coop.start"), nullptr, party.can_coop, going.c_str(),
+                       preset.official && !changed && party.can_coop))
+        {
+            auto challenge = overlay::MakeOnlinePanelChallenge(preset, compared, 0);
+            if (rules.skill != preset.rules.skill)
+            {
+                challenge.rule_set = 0;
+                challenge.rules = rules;
+            }
+            challenge.opponent = party.coop_partner;
+            actions.online.coop = challenge;
+            actions.online.set_challenge_rules = preset.name;
+            actions.back = true;
+        }
+        list.Caption(T("menus.coop.cpu"));
+        Choices(list, T("menus.coop.cpu_skill"), platform::CpuSkillChoices(), rules.skill);
+    }
     // A search runs from its request until the server has it, or says why not.
     const double now = ImGui::GetTime();
     const bool searching = overlay::OnlinePanelSearchRunning(online, setup, now) && search;
@@ -1730,7 +2070,7 @@ void DrawSetup(const std::string& key, const PageModel& model, PageState& state,
     }
     // The way on first (the rules it goes out with on it, or why it can't go
     // now), the rules under it.
-    const bool can = search ? online.can_search || searching : row->can_challenge;
+    const bool can = coop ? false : search ? online.can_search || searching : row->can_challenge;
     const char* label = !search ? T("menus.setup.send_challenge")
         : searching             ? T("menus.setup.stop_searching")
                                 : T("menus.setup.find_now");
@@ -1739,7 +2079,7 @@ void DrawSetup(const std::string& key, const PageModel& model, PageState& state,
                   : preset.name;
     // The official rules, as they are: with their badge.
     const bool official = preset.official && !changed && (can || !row || row->blocked.empty());
-    if (list.Plate(label, nullptr, can, searching ? nullptr : going.c_str(), official))
+    if (!coop && list.Plate(label, nullptr, can, searching ? nullptr : going.c_str(), official))
     {
         if (searching)
         {
@@ -1771,7 +2111,9 @@ void DrawSetup(const std::string& key, const PageModel& model, PageState& state,
     if (const auto step = list.Cycle(T("menus.setup.start_from"), preset.name.c_str(), nullptr, preset.official))
     {
         setup.preset = (setup.preset + *step + count) % count;
+        const std::string skill = rules.skill;
         rules = online.presets[std::size_t(setup.preset)].rules;
+        if (coop) rules.skill = skill;
     }
     list.Caption(T("menus.setup.match"));
     Values(list, T("menus.setup.series"), {1, 3, 5, 7}, rules.games, [](int n) { return std::to_string(n); });
@@ -1801,12 +2143,6 @@ void DrawSetup(const std::string& key, const PageModel& model, PageState& state,
                 std::sort(rules.tweaks.begin(), rules.tweaks.end());
             }
         }
-    }
-    // The player challenged: a friend added in the game or not.
-    if (row && row->can_befriend)
-    {
-        list.Caption(T("menus.player.friend"));
-        FriendButton(*row, list, actions);
     }
 }
 
@@ -1877,10 +2213,10 @@ std::string Record(const platform::LeaderboardEntry& entry)
         + (entry.losses ? std::to_string(*entry.losses) : std::string("-"));
 }
 
-std::string LadderRecord(const platform::LadderRow& row)
-{
-    return std::to_string(row.wins) + " \xE2\x80\x93 " + std::to_string(row.losses);
-}
+// Wins and losses as the boards show them ("5 – 2").
+std::string WinLoss(int wins, int losses) { return std::to_string(wins) + " \xE2\x80\x93 " + std::to_string(losses); }
+
+std::string LadderRecord(const platform::LadderRow& row) { return WinLoss(row.wins, row.losses); }
 
 // mariostrikers.gg's ladder of the season, whole, its first ten in view: the
 // player's own row also in the footer, and a word when they are not on it.
@@ -1916,9 +2252,63 @@ BoardEntry EntryOf(const platform::LeaderboardEntry& row, bool you)
     return entry;
 }
 
-void DrawLeaderboard(int category, const PageModel& model, List& list)
+// How many of the LEADERBOARD's categories are RANKED's own boards (before
+// the Ranked Rushes'): mariostrikers.gg's ladder (1V1), else the game's
+// season and today.
+std::size_t OwnBoards(const PageModel& model)
+{
+    const auto& boards = model.overlay.ranked.boards;
+    return boards && boards->mariostrikers ? 1 : 2;
+}
+
+// A Ranked Rush's standings on the LEADERBOARD: its logo with its time left
+// (or that it is over), then its players by place once they are published,
+// the player's own row also in the footer.
+void DrawRushBoard(const PageModel& model, const overlay::RankedModel::BoardRush& rush, List& list)
+{
+    const auto& standings = model.overlay.ranked.rush_standings;
+    const bool known = standings && standings->id == rush.id;
+    const bool running = rush.stage == "running", published = known ? standings->published : rush.published;
+    const std::string place = known && standings->me ? RushPlace(standings->me, standings->players) : std::string();
+    list.RushLine(Upper(rush.name.c_str()), RushLogo(model, rush.name),
+                  running ? T("menus.online.rush_ends")
+                  : rush.stage == "settling" ? T("menus.leaderboard.rush_over")
+                  : published ? T("menus.leaderboard.rush_final")
+                              : T("menus.leaderboard.rush_waiting"),
+                  running ? RushLeft(rush.left) : std::vector<std::pair<std::string, std::string>>{}, place);
+    if (!known)
+    {
+        list.Note(T("menus.common.loading"));
+        return;
+    }
+    if (!published) list.Note(T("menus.leaderboard.rush_unpublished"));
+    else if (standings->standings.empty()) list.Note(T("menus.leaderboard.rush_nobody"));
+    for (const auto& row : standings->standings)
+    {
+        BoardEntry entry;
+        entry.place = row.place;
+        entry.name = row.name;
+        entry.record = WinLoss(row.wins, row.losses);
+        entry.points = std::to_string(row.wins);
+        // Not by the place: level players share theirs.
+        entry.you = standings->me && row.player_id && standings->me->player_id == row.player_id;
+        list.BoardRow(entry);
+        if (entry.you) list.OwnBoardRow(std::move(entry));
+    }
+}
+
+void DrawLeaderboard(int category, const PageModel& model, PageState& state, List& list)
 {
     const auto& ranked = model.overlay.ranked;
+    // A Ranked Rush's, after RANKED's own.
+    state.leaderboard_rush = 0;
+    if (const std::size_t own = OwnBoards(model); category >= int(own) && std::size_t(category) - own < ranked.board_rushes.size())
+    {
+        const auto& rush = ranked.board_rushes[std::size_t(category) - own];
+        state.leaderboard_rush = rush.id;
+        DrawRushBoard(model, rush, list);
+        return;
+    }
     if (ranked.signed_out)
     {
         list.Note(T("menus.leaderboard.no_profile"));
@@ -2067,10 +2457,58 @@ void DrawBracket(const PageModel& model, List& list, PageActions& actions)
         list.Note(T("menus.bracket.pick"));
 }
 
+// A ready check: who started it and the time left, each side's computers and
+// their answers (the starter's on top), READY and NOT NOW (CANCEL for the
+// starter); once it ended, how.
+void DrawReadyCheck(const PageModel& model, List& list, PageActions& actions)
+{
+    const auto& prompt = *model.prompt;
+    const auto& card = prompt.ready;
+    const auto pictured = [](const overlay::OnlinePanelRow& row) {
+        return !row.image.empty() || !row.initials.empty();
+    };
+    const Person head = PersonOf(model, prompt.opponent, false);
+    list.ReadyHead(pictured(prompt.opponent) ? &head : nullptr, card.mode.c_str(), prompt.title.c_str(),
+                   prompt.detail.c_str(), card.clock_label.c_str(), card.clock.c_str(), card.left);
+    const auto side = [&](const overlay::OverlayPrompt::ReadySide& side, bool top) {
+        const std::string caption = side.aside.empty() ? side.label : side.label + " \xC2\xB7 " + side.aside;
+        list.Caption(caption.c_str());
+        if (!side.cpu.empty()) list.ReadyRow(nullptr, side.cpu.c_str(), nullptr, nullptr, Tone::Neutral, false, top);
+        for (const auto& player : side.players)
+        {
+            const Person person = PersonOf(model, player.person, false);
+            list.ReadyRow(pictured(player.person) ? &person : nullptr, player.name.c_str(), player.note.c_str(),
+                          player.tag.c_str(), ToneOf(player.tone), player.you, top);
+        }
+    };
+    side(card.top, true);
+    list.Versus(card.versus.c_str());
+    side(card.bottom, false);
+    if (!card.banner.empty()) list.Banner(card.banner.c_str(), ToneOf(card.banner_tone));
+    else if (!prompt.primary.empty())
+    {
+        const std::string primary = Upper(prompt.primary.c_str()), secondary = Upper(prompt.secondary.c_str());
+        if (const int pressed = list.PlatePair(primary.c_str(), secondary.c_str())) actions.answer = pressed;
+        // The player's pick of the stadium goes with READY.
+        if (!prompt.stadium.empty())
+        {
+            std::string key = prompt.stadium;
+            Choices(list, T("menus.setup.stadium"), platform::StadiumChoices(), key);
+            if (key != prompt.stadium) actions.prompt_stadium = key;
+        }
+    }
+    if (!prompt.note.empty()) list.Note(prompt.note.c_str());
+}
+
 void DrawPrompt(const PageModel& model, List& list, PageActions& actions)
 {
     if (!model.prompt) return;
     const auto& prompt = *model.prompt;
+    if (prompt.kind == overlay::OverlayPrompt::Kind::ReadyCheck)
+    {
+        DrawReadyCheck(model, list, actions);
+        return;
+    }
     const Person person = PersonOf(model, prompt.opponent, false);
     std::vector<std::string> lines;
     if (!prompt.detail.empty()) lines.push_back(prompt.detail);
@@ -2092,6 +2530,20 @@ void DrawPrompt(const PageModel& model, List& list, PageActions& actions)
     }
     if (!secondary.empty() && list.Plate(secondary.c_str())) actions.answer = 2;
 }
+// DOMINATION DRAFT: the players' cards as the game's screen has its rows; in a
+// search the player's own, then the rows still to come.
+void DrawDraft(const PageModel& model, List& list)
+{
+    const DraftModel& draft = model.draft;
+    for (const DraftCardPaint& card : draft.cards) list.DraftCard(card);
+    for (int n = 0; n < draft.waiting; ++n)
+        list.DraftSlot(n < draft.connecting ? T("menus.draft.connecting") : T("menus.draft.searching"));
+    // A running Ranked Rush this match counts for: its logo, its time left,
+    // the player's place in it.
+    if (const auto& rush = draft.rush)
+        list.RushLine(Upper(rush->name.c_str()), RushLogo(model, rush->name), T("menus.draft.rush_counts"),
+                      RushLeft(rush->left), RushPlace(rush->me, rush->players));
+}
 } // namespace
 
 std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
@@ -2106,15 +2558,23 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Online: return T("menus.online.title");
     case PageId::Play: return T("menus.play.title");
     case PageId::Rematch: return T("menus.rematch.title");
+    case PageId::PrivateMatch: return T("menus.private_match.title");
     case PageId::Friends: return T("menus.friends.title");
+    case PageId::Party:
+        if (const auto* row = overlay::FindRow(model.overlay.online, key)) return Upper(row->name.c_str());
+        return T("menus.party.title");
     case PageId::Random: return T("menus.random.title");
     case PageId::FindPlayer: return T("menus.find.title");
     case PageId::Profile: return T("menus.profile.title");
     case PageId::Titles: return T("menus.titles.title");
+    case PageId::Draft: return model.draft.title.empty() ? T("menus.draft.title") : model.draft.title;
     case PageId::Player:
         if (const auto* row = overlay::FindRow(model.overlay.online, key)) return row->name;
         return T("menus.player.title");
-    case PageId::Setup: return key == kSearchKey ? T("menus.setup.title_random") : T("menus.setup.title_challenge");
+    case PageId::Setup:
+        return key == kSearchKey ? T("menus.setup.title_random")
+             : key == kCoopKey   ? T("menus.coop.title")
+                                 : T("menus.setup.title_challenge");
     case PageId::Ranked: return T("menus.ranked.title");
     case PageId::Leaderboard: return T("menus.leaderboard.title");
     case PageId::Prompt:
@@ -2161,10 +2621,14 @@ std::vector<std::string> PageCategories(PageId id, const PageModel& model)
                 T("menus.settings.advanced")};
     case PageId::Leaderboard:
     {
-        // The game's two boards; mariostrikers.gg's ladder is one.
+        // RANKED's own (mariostrikers.gg's ladder, 1V1; else the game's two
+        // boards), always, then each Ranked Rush's (RankedModel::board_rushes).
+        std::vector<std::string> names;
         const auto& boards = model.overlay.ranked.boards;
-        if (boards && boards->mariostrikers) return {};
-        return {T("menus.leaderboard.season"), T("menus.leaderboard.today")};
+        if (boards && boards->mariostrikers) names.push_back(T("menus.leaderboard.one_v_one"));
+        else names = {T("menus.leaderboard.season"), T("menus.leaderboard.today")};
+        for (const auto& rush : model.overlay.ranked.board_rushes) names.push_back(Upper(rush.name.c_str()));
+        return names;
     }
     default: return {};
     }
@@ -2208,15 +2672,17 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
         else DrawDisplay(model, list, actions);
         break;
     case PageId::Online: DrawOnline(model, state, list, actions); break;
-    case PageId::Play: DrawPlay(model, list, actions); break;
+    case PageId::Play: DrawPlay(model, state, list, actions); break;
     case PageId::Rematch: DrawRematch(model, state, list, actions); break;
+    case PageId::PrivateMatch: DrawPrivateMatch(model, state, list, actions); break;
     case PageId::Friends: DrawFriends(model, state, list, actions); break;
+    case PageId::Party: DrawParty(key, model, state, list, actions); break;
     case PageId::Random: DrawRandom(model, state, list, actions); break;
-    case PageId::Profile: DrawProfile(model, state, list, actions); break;
+    case PageId::Profile: DrawProfile(model, list, actions); break;
     case PageId::Player: DrawPlayer(key, model, state, list, actions); break;
     case PageId::Setup: DrawSetup(key, model, state, list, actions); break;
     case PageId::Ranked: DrawRanked(model, list, actions); break;
-    case PageId::Leaderboard: DrawLeaderboard(category, model, list); break;
+    case PageId::Leaderboard: DrawLeaderboard(category, model, state, list); break;
     case PageId::Prompt: DrawPrompt(model, list, actions); break;
     case PageId::Tournaments: DrawTournaments(model, list, actions); break;
     case PageId::Tournament: DrawTournament(model, list, actions); break;
@@ -2235,6 +2701,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::PadButtons: DrawPadButtons(key, model, list, actions); break;
     case PageId::PadAction: DrawPadAction(key, model, list, actions); break;
     case PageId::Titles: DrawTitles(model, list, actions); break;
+    case PageId::Draft: DrawDraft(model, list); break;
     }
 }
 } // namespace mscharged::ui

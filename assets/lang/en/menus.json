@@ -62,7 +62,6 @@
   },
   "gameplay": {
     "title": "GAMEPLAY",
-    "in_match": "A match is on: it keeps the options it started with.",
     "menus": {
       "name": "Menus",
       "about": "Changes take effect at once; Skip intro from the next start."
@@ -91,7 +90,7 @@
     "static": "STATIC",
     "dynamic": "DYNAMIC",
     "zoom_level": "Zoom level",
-    "zoom_level_about": "How far the camera stays from the play (1 is nearest).",
+    "zoom_level_about": "How far the camera stays from the play: 1 is zoomed out the most, 5 is zoomed in the most.",
     "window": "WINDOW",
     "window_ios": "SCREEN",
     "fullscreen": "Fullscreen",
@@ -186,11 +185,6 @@
     "master_volume_about": "Everything the game plays.",
     "mute": "Mute",
     "sound_levels": "SOUND LEVELS",
-    "game_levels": "THE GAME'S OWN LEVELS",
-    "game_levels_about": "The game's own volume bars, which Recharged's levels above adjust further.",
-    "game_music": "Game music",
-    "game_effects": "Game sound effects",
-    "game_voices": "Game voices",
     "reset_levels": "RESET THE LEVELS",
     "reset_levels_about": "Every sound level back to its default."
   },
@@ -398,7 +392,14 @@
     "days": "D",
     "hours": "H",
     "minutes": "M",
-    "tournament_main_menu": "From the main menu"
+    "seconds": "S",
+    "rush_starts": "RUSH STARTS IN",
+    "rush_ends": "RUSH ENDS IN",
+    "rush_place": "#{{place}} OF {{players}} · {{wins}} W {{losses}} L",
+    "rush_record": "{{wins}} W {{losses}} L",
+    "rush_no_place": "NO RESULTS YET: PLAY RANKED",
+    "tournament_main_menu": "From the main menu",
+    "friends": "FRIEND LIST"
   },
   "play": {
     "title": "QUICK PLAY",
@@ -423,14 +424,19 @@
     "offline": "{{name}} is offline",
     "gone": "No set to play again."
   },
+  "private_match": {
+    "title": "PRIVATE MATCH"
+  },
   "friends": {
-    "title": "PRIVATE MATCH",
+    "title": "FRIEND LIST",
     "requests": "REQUESTS",
     "friends": "FRIENDS",
     "recent": "RECENT OPPONENTS",
     "no_recent": "Nobody yet: the players you play a set against show here.",
     "request_sent": "Friend request sent",
-    "request_received": "Wants to be your friend"
+    "request_received": "Wants to be your friend",
+    "blocked": "BLOCKED PLAYERS",
+    "is_blocked": "Blocked"
   },
   "find": {
     "title": "FIND A PLAYER",
@@ -515,7 +521,11 @@
     "accept_request": "ACCEPT",
     "decline_request": "DECLINE",
     "withdraw_request": "WITHDRAW REQUEST",
-    "challenge": "CHALLENGE"
+    "challenge": "CHALLENGE",
+    "block": "BLOCK PLAYER",
+    "really_block": "BLOCK: ARE YOU SURE?",
+    "block_note": "They can no longer send you friend requests, party invites or challenges. A friendship between you ends.",
+    "unblock": "UNBLOCK PLAYER"
   },
   "setup": {
     "title_challenge": "CHALLENGE",
@@ -562,9 +572,16 @@
     "place_other": "Place {{place}}  ·  {{record}}  ·  {{count}} points",
     "not_placed": "Not on the board yet",
     "ladder_place": "Place {{place}}  ·  {{rank}}  ·  {{elo}} ELO  ·  {{record}}",
-    "ladder_not_placed": "Not on the mariostrikers.gg ladder yet"
+    "ladder_not_placed": "Not on the mariostrikers.gg ladder yet",
+    "blocked_party": "Not with a party"
   },
   "leaderboard": {
+    "one_v_one": "1V1",
+    "rush_over": "RUSH OVER: LAST MATCHES BEING PLAYED",
+    "rush_final": "FINAL STANDINGS",
+    "rush_waiting": "RUSH OVER: STANDINGS TO COME",
+    "rush_unpublished": "The standings come after the Rush.",
+    "rush_nobody": "Nobody has a result in this Rush yet.",
     "title": "LEADERBOARD",
     "season": "SEASON",
     "today": "TODAY",
@@ -704,6 +721,43 @@
     "your_pick": "Your turn: you pick the stadium and draft first.",
     "their_pick": "{{name}} picked the stadium and drafts first."
   },
+  "ready_check": {
+    "title": "READY CHECK",
+    "cancels_in": "cancels in",
+    "wants_to_play": "{{name}} wants to play",
+    "challenges_party": "{{name}} challenges your party",
+    "challenges_you": "{{name}} challenges you",
+    "wants_rematch": "{{name}} wants a rematch",
+    "you_started": "You started this",
+    "friendly": "FRIENDLY 2V2",
+    "your_party": "YOUR PARTY",
+    "your_side": "YOUR SIDE",
+    "their_party": "{{name}}'S PARTY",
+    "opponent": "OPPONENT",
+    "computers_one": "{{count}} computer",
+    "computers_other": "{{count}} computers",
+    "you": "(you)",
+    "one_answer": "one answer for both",
+    "cpu": "CPU · {{skill}}",
+    "versus": "VS",
+    "tag_ready": "READY",
+    "tag_waiting": "WAITING…",
+    "tag_not_now": "NOT NOW",
+    "tag_no_answer": "NO ANSWER",
+    "tag_called_off": "CALLED OFF",
+    "ready": "Ready",
+    "not_now": "Not now",
+    "cancel": "Cancel",
+    "note": "When every computer says READY, the set starts at once. One NOT NOW, and nothing starts.",
+    "note_ready": "You're ready. The set starts once everyone is.",
+    "note_starter": "The set starts once everyone is ready. BACK hides this, the box in the corner keeps CANCEL.",
+    "ended_not_ready": "{{name}} IS NOT READY",
+    "ended_you_not_now": "NOT NOW · {{name}} SEES YOUR ANSWER",
+    "ended_time": "TIME IS UP",
+    "ended_called_off": "{{name}} CALLED IT OFF",
+    "ended_you_called_off": "YOU CALLED IT OFF",
+    "ended_party_changed": "A PARTY CHANGED"
+  },
   "set_end": {
     "over_kicker": "SET OVER",
     "won": "You won the set",
@@ -713,6 +767,8 @@
     "rematch_your_pick": "Rematch: your turn to pick the stadium and draft first.",
     "rematch_their_pick": "Rematch: {{name}}'s turn to pick the stadium and draft first.",
     "not_now": "Not now",
+    "close": "Close",
+    "leader_decides": "{{name}} leads your party and decides what comes next.",
     "stopped_kicker": "SET STOPPED",
     "stopped": "The set stopped",
     "play_again": "Play it again",
@@ -771,13 +827,20 @@
     "tournament_set_goes_on": "{{tournament}}: {{won}} - {{lost}} in the set. The next game starts from the trophy room.",
     "tournament_set_over": "{{tournament}}: the set ended {{won}} - {{lost}}.",
     "tournament_ready_in_room": "{{tournament}}: press READY in the trophy room.",
-    "tournament_opponent_ready": "{{name}} is READY in the trophy room ({{tournament}})."
+    "tournament_opponent_ready": "{{name}} is READY in the trophy room ({{tournament}}).",
+    "leader_answers": "Your party's leader answers",
+    "ready_check_asks": "Answer the ready check"
   },
   "draft": {
+    "title": "DOMINATION DRAFT",
+    "looking": "LOOKING FOR AN OPPONENT",
+    "searching": "Searching…",
+    "connecting": "Connecting…",
     "choosing": "CHOOSING CAPTAIN",
     "home": "HOME",
     "away": "AWAY",
-    "offline": "OFFLINE"
+    "offline": "OFFLINE",
+    "rush_counts": "COUNTS FOR THE RUSH · ENDS IN"
   },
   "presence": {
     "online": "Online",
@@ -791,7 +854,8 @@
       "main_menu": "Main Menu",
       "offline_play": "Playing Offline",
       "ranked": "In a Ranked Match",
-      "private": "In a Private Match"
+      "private": "In a Private Match",
+      "party": "In a Party"
     },
     "match": {
       "ranked": "Ranked · playing",
@@ -827,7 +891,8 @@
       "playing": "Set vs {{name}} · playing",
       "choosing_teams": "Set vs {{name}} · choosing teams",
       "between_games": "Set vs {{name}} · between games"
-    }
+    },
+    "in_party": "In a party"
   },
   "blocked": {
     "offline": "Offline",
@@ -877,6 +942,7 @@
     "your_challenge_called_off": "Your challenge to {{name}} is called off",
     "your_challenge_match_started": "Your challenge to {{name}} is withdrawn: you started another match",
     "your_challenge_cancelled": "You withdrew your challenge to {{name}}",
+    "coop_not_started": "The co-op set didn't start: {{error}}",
     "your_challenge_not_sent": "Your challenge to {{name}} didn't go out: {{error}}",
     "search_cancelled": "You stopped the search for an opponent",
     "search_ended": "The search for an opponent stopped",
@@ -884,8 +950,11 @@
     "search_not_started": "The search for an opponent didn't start: {{error}}",
     "set_gone": "The set is no longer open.",
     "off_to_ranked": "Off to RANKED",
+    "ranked_rules_changed": "The RANKED rules are now {{rules}}: search again to play by them",
+    "ranked_rules_changed_retail": "The RANKED rules changed: search again to play by them",
     "ranked_not_accepted": "Your opponent didn't accept in time: the search goes on",
     "ranked_waits": "RANKED waits: go back to the main menu or the online menu, and the game takes you there",
+    "ranked_match_started": "RANKED is called off: you started another match",
     "gamecube_not_playing": "{{gamepad}} isn't playing: choose it for a player in OPTIONS > SETTINGS > CONTROLS",
     "wider_view": "Wider view: more of the stadium in matches",
     "stretched": "Picture stretched to fill the window",
@@ -921,6 +990,9 @@
     "watch_results_final_set": "FINAL · BEST OF {{best_of}}",
     "watch_results_won": "{{name}} WINS",
     "watch_results_set_won": "{{name}} WINS THE SET {{wins}}–{{other}}",
+    "watch_results_won_team": "{{name}} & {{partner}} WIN",
+    "watch_results_set_won_team": "{{name}} & {{partner}} WIN THE SET {{wins}}–{{other}}",
+    "watch_guest": "Guest",
     "watch_results_waiting": "Waiting for game {{game}}",
     "watch_results_waiting_any": "Waiting for the next game",
     "watch_results_loading": "Game {{game}} is starting",
@@ -934,12 +1006,23 @@
     "watch_set_best_of": "BEST OF {{best_of}}",
     "watch_set_next": "NEXT UP",
     "watch_set_waiting": "Waiting for the players to start game {{game}}",
-    "watch_set_over": "The set is over"
+    "watch_set_over": "The set is over",
+    "watch_again": "WATCH AGAIN",
+    "watch_again_starting": "The match starts again",
+    "watch_exit": "EXIT",
+    "ready_check_gone": "That ready check is already over.",
+    "ready_check_not_ready": "{{name}} isn't ready right now",
+    "ready_check_no_answer": "Nothing started: {{name}} didn't answer in time",
+    "ready_check_time_up": "Nothing started: the ready check ran out of time",
+    "ready_check_called_off": "{{name}} called it off",
+    "ready_check_party_changed": "A party changed: nothing started"
   },
   "notices": {
     "challenge_sent": "Challenge sent",
     "searching": "Searching for an opponent",
     "search_stopped": "The search stopped",
+    "blocked": "{{name}} is blocked",
+    "unblocked": "{{name}} is no longer blocked",
     "ranked_cannot_start": "RANKED can't start now",
     "option_not_saved": "The option was not saved: {{error}}",
     "setting_not_saved": "The setting was not saved: {{error}}",
@@ -968,11 +1051,90 @@
     "friends_accepted_one": "{{count}} player accepted your friend request",
     "friends_accepted_other": "{{count}} players accepted your friend requests",
     "show": "SHOW",
-    "friends_hint": "or in PRIVATE MATCH ({{keys}})"
+    "friends_hint": "or in FRIEND LIST ({{keys}})"
   },
   "community": {
     "text": "Join the Mario Strikers Discord",
     "opening": "Opening the Mario Strikers Discord in your browser",
     "failed": "Your browser didn't open · the invite: {{link}}"
+  },
+  "coop": {
+    "plate": "CO-OP VS CPU",
+    "about": "Play a set together with your party partner against the CPU. You pick both teams and the CPU's skill.",
+    "title": "CO-OP VS CPU",
+    "kicker": "CO-OP VS CPU",
+    "with": "With {{name}}",
+    "card": "You and your partner on one team. You draft your team, then the CPU's.",
+    "start": "START CO-OP",
+    "cpu": "CPU",
+    "cpu_skill": "CPU skill",
+    "cpu_at": "CPU: {{skill}}",
+    "rules": "{{rules}}, CPU: {{skill}}",
+    "partner_offline": "{{name}} is offline",
+    "gone": "Your party has no partner any more.",
+    "set_title": "Co-op with {{name}}",
+    "against_cpu": "With {{name}} against the CPU",
+    "rematch_note": "A rematch starts the same set again at once, with {{name}}."
+  },
+  "party": {
+    "title": "PARTY",
+    "leader": "PARTY LEADER",
+    "member": "IN YOUR PARTY",
+    "two_vs_two": "2V2",
+    "invite": "INVITE TO PARTY",
+    "invited": "Invite sent",
+    "withdraw": "WITHDRAW INVITE",
+    "accept": "ACCEPT PARTY INVITE",
+    "decline": "DECLINE",
+    "make_leader": "MAKE PARTY LEADER",
+    "kick": "KICK PLAYER",
+    "leave": "LEAVE PARTY",
+    "add_friend": "ADD FRIEND",
+    "invites": "PARTY INVITES",
+    "invites_you": "Invites you to their party",
+    "invites_waiting_one": "{{count}} party invite",
+    "invites_waiting_other": "{{count}} party invites",
+    "gone": "Not in your party any more.",
+    "how_to": "Invite a friend in FRIEND LIST, or hold + on a second controller to play together at this computer.",
+    "how_to_ios": "Invite a friend in FRIEND LIST, or hold + on a second controller to play together on this device.",
+    "you_lead": "You lead the party: you start its matches.",
+    "they_lead": "Your partner leads the party: they start its matches.",
+    "guest_name": "Player 2",
+    "guest_initials": "P2",
+    "guest_status": "At this computer",
+    "guest_status_ios": "On this device",
+    "guest_about": "Plays at this computer, on your team. Holding − on their controller takes them out too.",
+    "guest_about_ios": "Plays on this device, on your team. Holding − on their controller takes them out too.",
+    "hold_to_join": "HOLD + TO JOIN",
+    "only_leader": "The leader starts matches",
+    "search_later": "Not with a partner online yet",
+    "blocked": {
+      "not_friend": "Only friends",
+      "offline": "Offline",
+      "local_player": "Not with a local player in your party",
+      "full": "Your party is full",
+      "in_party": "In another party",
+      "busy": "In a match",
+      "guest_partner": "A second player here can't join while a friend is in your party."
+    },
+    "prompt": {
+      "kicker": "PARTY INVITE",
+      "title": "{{name}} invites you to their party",
+      "detail": "Play 2v2 on one team. {{name}} leads the party and starts its matches.",
+      "accept": "ACCEPT",
+      "decline": "DECLINE"
+    },
+    "messages": {
+      "joined": "{{name}} joined your party",
+      "you_joined": "You joined {{name}}'s party",
+      "left": "{{name}} left the party",
+      "kicked": "{{name}} took you out of the party",
+      "offline": "{{name}} went offline: the party ended",
+      "leader": "{{name}} leads the party now",
+      "you_leader": "You lead the party now",
+      "guest_joined": "Player 2 joined: controller {{number}}",
+      "guest_left": "Player 2 left",
+      "invite_sent": "Party invite sent to {{name}}"
+    }
   }
 }

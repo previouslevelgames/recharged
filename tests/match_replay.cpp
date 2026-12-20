@@ -133,8 +133,10 @@ Bytes Record(const Setup& setup, const std::vector<Packet>& packets)
 constexpr std::size_t kResumeFields = 1 + 4 + 4 + 4;
 // After it, a setup without stats has their empty block (its size, 0), then
 // the series' games won when the match began, then what the series' games
-// before it left in the match.
-constexpr std::size_t kLeftFields = 1;
+// before it left in the match, then whether a party set's players are numbered
+// by party and which computers' first players lead.
+constexpr std::size_t kPartyFields = 2;
+constexpr std::size_t kLeftFields = 1 + kPartyFields;
 constexpr std::size_t kSeriesFields = 2 + kLeftFields;
 constexpr std::size_t kTailFields = 4 + kSeriesFields;
 
@@ -578,9 +580,11 @@ void LiveStartSize()
     setup.online = 1;
     setup.series_game = 2;
     const auto match = MakeMatch(setup, 60, 1, 41);
-    const auto live = [&](int left, int machine, bool counted) {
+    const auto live = [&](int left, int machine, bool counted, int leaders = 0) {
         Setup own = setup;
         own.left = std::int16_t(left);
+        own.party_numbers = leaders ? 1 : 0;
+        own.party_leaders = std::uint8_t(leaders);
         own.local_machine = machine;
         if (counted) own.stats = MakeStats();
         own.skip_count = counted ? 3 : 0;
@@ -595,6 +599,13 @@ void LiveStartSize()
         bytes.insert(bytes.end(), file.begin() + std::ptrdiff_t(steps), file.end());
         return bytes;
     };
+    // A party set's has its leaders beside what the set left, as long as any.
+    Setup party;
+    std::string why;
+    const Bytes numbered = live(kLeftAll, 0, false, 0b1001);
+    Require(ReadSetup(numbered.data(), numbered.size(), party, why) && party.online == 1 && party.left == kLeftAll
+                && party.party_numbers == 1 && party.party_leaders == 0b1001,
+            "a party set's live start says its leaders and what the set left: " + why);
     // One that does not know what the set left (an older version), one that does.
     const Bytes home = live(-1, 0, false), away = live(kLeftAll, 1, true);
     Require(home.size() == away.size(), "both players' live streams are as long");
@@ -612,6 +623,103 @@ void LiveStartSize()
     Require(reader.Open(merged.data(), merged.size(), error) && reader.GetSetup().online == 1
                 && reader.SkipWholeSteps(1000) == 60 && reader.StepsAhead(1) == 0,
             "every step of them can be watched: " + error);
+}
+
+// A party set's player numbers come back, as each computer saw them: its own
+// party 1 and 2, the other 3 and 4, a party's leader first.
+void PartyNumbers()
+{
+    // Three computers: 0 (one player, side 1, not a leader), 1 (two players,
+    // side 0), 2 (one player, side 1, the leader of 0 and 2's party).
+    Setup setup = MakeSetup(3, 1);
+    setup.player_counts[1] = 2;
+    for (int pad = 0; pad < 16; ++pad) setup.playing_sides[pad] = -1;
+    setup.playing_sides[0] = 1;
+    setup.playing_sides[4] = 0;
+    setup.playing_sides[5] = 0;
+    setup.playing_sides[8] = 1;
+    setup.online = 1;
+    setup.party_numbers = 1;
+    setup.party_leaders = 0b110;
+    setup.local_machine = 1;
+    const auto match = MakeMatch(setup, 120, 1, 17);
+    const Bytes stream = Record(setup, match);
+    Setup read;
+    std::string error;
+    Require(ReadSetup(stream.data(), stream.size(), read, error) && read.party_numbers == 1
+                && read.party_leaders == 0b110,
+            "the party numbers come back: " + error);
+    Replay(stream, setup, match);
+    Require(PartyPlayerNumber(read, 1, 0) == 0 && PartyPlayerNumber(read, 1, 1) == 1
+                && PartyPlayerNumber(read, 2, 0) == 2 && PartyPlayerNumber(read, 0, 0) == 3,
+            "computer 1 numbers its own two players 1 and 2, the other party's leader 3");
+    read.local_machine = 2;
+    Require(PartyPlayerNumber(read, 2, 0) == 0 && PartyPlayerNumber(read, 0, 0) == 1
+                && PartyPlayerNumber(read, 1, 0) == 2 && PartyPlayerNumber(read, 1, 1) == 3,
+            "computer 2 numbers its party 1 and 2, the other computer's players 3 and 4");
+    Require(PartyPlayerNumber(read, 3, 0) == -1 && PartyPlayerNumber(read, 0, 1) == -1
+                && PartyPlayerNumber(read, -1, 0) == -1,
+            "no number for a computer or a player not in the match");
+
+    StreamWriter writer;
+    Require(writer.Begin(setup), "the writer takes a numbered party set");
+    Bytes start;
+    writer.StartBytes(start, true);
+    Setup live;
+    Require(ReadSetup(start.data(), start.size(), live, error) && live.party_numbers == 1
+                && live.party_leaders == 0b110,
+            "a live stream's start carries the party numbers");
+
+    // Four computers, one player each: 0 and 3 lead, 0 and 1 on side 0.
+    Setup four = MakeSetup(4, 1);
+    for (int pad = 0; pad < 16; ++pad) four.playing_sides[pad] = -1;
+    four.playing_sides[0] = 0;
+    four.playing_sides[4] = 0;
+    four.playing_sides[8] = 1;
+    four.playing_sides[12] = 1;
+    four.party_numbers = 1;
+    four.party_leaders = 0b1001;
+    four.local_machine = 1;
+    Require(PartyPlayerNumber(four, 0, 0) == 0 && PartyPlayerNumber(four, 1, 0) == 1
+                && PartyPlayerNumber(four, 3, 0) == 2 && PartyPlayerNumber(four, 2, 0) == 3,
+            "four computers: each party's leader first");
+
+    // A computer whose two players are one party (co-op against one player).
+    Setup coop = MakeSetup(2, 1);
+    coop.player_counts[0] = 2;
+    for (int pad = 0; pad < 16; ++pad) coop.playing_sides[pad] = -1;
+    coop.playing_sides[0] = 1;
+    coop.playing_sides[1] = 1;
+    coop.playing_sides[4] = 0;
+    coop.party_numbers = 1;
+    coop.party_leaders = 0b11;
+    coop.local_machine = 1;
+    Require(PartyPlayerNumber(coop, 1, 0) == 0 && PartyPlayerNumber(coop, 0, 0) == 2
+                && PartyPlayerNumber(coop, 0, 1) == 3,
+            "co-op: the other computer's players 3 and 4");
+
+    // Not numbered: a 1v1 set, a replay from before the numbers, bad values.
+    Setup plain = setup;
+    plain.party_numbers = 0;
+    plain.party_leaders = 0;
+    const Bytes one = Record(plain, match);
+    Require(ReadSetup(one.data(), one.size(), read, error) && read.party_numbers == 0
+                && PartyPlayerNumber(read, 1, 0) == -1,
+            "a set without a party keeps the game's numbers");
+    const Bytes older = WithoutSetupEnd(stream, kPartyFields);
+    Require(ReadSetup(older.data(), older.size(), read, error) && read.party_numbers == 0
+                && read.party_leaders == 0 && PartyPlayerNumber(read, 1, 0) == -1,
+            "a replay from before the numbers keeps the game's: " + error);
+    Replay(older, setup, match);
+    Bytes wild(stream);
+    const std::size_t setup_end = 8 + (std::size_t(wild[4]) | std::size_t(wild[5]) << 8);
+    wild[setup_end - 2] = 7;
+    Require(ReadSetup(wild.data(), wild.size(), read, error) && read.party_numbers == 0 && read.party_leaders == 0,
+            "a numbering value not known is dropped");
+    wild = stream;
+    wild[setup_end - 1] = 0x30;
+    Require(ReadSetup(wild.data(), wild.size(), read, error) && read.party_numbers == 0 && read.party_leaders == 0,
+            "leaders past four computers are dropped");
 }
 
 // A network match's live stream: written as it is played (its start as the
@@ -911,6 +1019,7 @@ int main()
         SeriesStanding();
         LeftFromTheSet();
         LiveStartSize();
+        PartyNumbers();
         LiveStreams();
         Refusals();
         Files();

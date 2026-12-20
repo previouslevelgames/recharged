@@ -28,6 +28,7 @@ enum class Tone
     Solo,    // yellow-orange: playing offline
     Ranked,  // bright red: in a ranked match
     Private, // strong orange: in a private match
+    Party,   // blue: in a party
 };
 
 // A player's standing on mariostrikers.gg as their screen shows it: the line
@@ -97,6 +98,10 @@ struct OnlinePanelRow
     // FRIEND REQUEST; ADD or REMOVE FRIEND for a Mii). Discord friends have
     // none: they are friends already.
     bool can_befriend = false;
+    // The player blocked them: nothing but UNBLOCK on their screen. Else
+    // BLOCK PLAYER, where the server can (`can_block`).
+    bool is_blocked = false;
+    bool can_block = false;
     bool can_challenge = false; // to a set, by the player's rules
     // No challenge now: why ("In a set", "Finish your set first"; a Mii's
     // is about the game's online mode).
@@ -109,6 +114,15 @@ struct OnlinePanelRow
     std::string country;
     // Their standing on mariostrikers.gg, for their screen.
     OnlinePanelStanding standing;
+    // The player's party (2v2) and them: in a party of two already (with
+    // someone else), in the player's own party, an invite of theirs to answer
+    // or one of the player's to them waiting. Their screen's INVITE TO PARTY,
+    // greyed with why not (`party_blocked`) when it can't go now.
+    bool in_party = false;
+    bool party_member = false;
+    bool party_invites_you = false, party_invited = false;
+    bool can_party_invite = false;
+    std::string party_blocked;
 };
 
 struct OnlinePanelSection
@@ -119,7 +133,8 @@ struct OnlinePanelSection
         Recent,   // the last opponents of a set who aren't friends, online or not
         Friends,  // all of the friends, online first, then the requests the player sent
         Requests, // the friend requests sent to the player, the latest first
-        Found,   // FIND A PLAYER's players, found by name: anyone, online or not
+        Blocked,  // the players the player blocked, by name
+        Found,    // FIND A PLAYER's players, found by name: anyone, online or not
     };
     Id id = Id::Online;
     std::string title; // "ONLINE NOW"
@@ -255,6 +270,47 @@ struct OnlinePanelRematch
     std::string blocked; // else why not
 };
 
+// The player's party for 2v2: two players who play on one team, an online
+// friend or a second player at this computer (a local "P2", who needs no
+// profile). The one who made it leads (a crown): only they start matches.
+struct OnlinePanelParty
+{
+    // The server knows parties (the 2v2 servers); else nothing of this shows.
+    bool known = false;
+    struct Member
+    {
+        OnlinePanelRow row; // the member as a row ("me" for the player, "guest" for P2)
+        bool you = false;
+        bool guest = false;
+        bool leader = false;
+    };
+    // The player first, then their partner or P2; only the player without a party.
+    std::vector<Member> members;
+    bool full() const { return members.size() >= 2; }
+    bool you_lead = true; // the player leads (or has no party)
+    bool guest = false;   // P2 plays at this computer
+    // Holding + on a second controller makes P2 join now; else why not
+    // ("Not with an online friend in your party"), empty when the bar shows
+    // no free slot at all.
+    bool can_guest = false;
+    std::string guest_blocked;
+    // Party invites to the player, waiting for ACCEPT or DECLINE (the
+    // latest first), and the player's own still waiting.
+    std::vector<OnlinePanelRow> invites;
+    std::vector<OnlinePanelRow> invites_sent;
+    // A match starts from here: by the leader, as a 2v2 when the party has
+    // two; else why not ("The leader starts matches").
+    bool two_vs_two = false;
+    std::string start_blocked;
+    // CO-OP VS CPU (servers from 1.3.31): the party with an online partner
+    // plays a set together against the CPU. `coop` shows it, its leader
+    // starts it (`can_coop`), else why not (`coop_blocked`).
+    bool coop = false;
+    bool can_coop = false;
+    std::string coop_blocked;
+    std::string coop_partner; // their name
+};
+
 struct OnlinePanelModel
 {
     OnlinePanelPlayer me;
@@ -269,7 +325,7 @@ struct OnlinePanelModel
     // online section's aside says so; none while the lists load).
     int friends_offline = 0;
     // The friend requests waiting for the player's answer: the menus' ONLINE
-    // and PRIVATE MATCH say how many.
+    // and FRIEND LIST say how many.
     int friend_requests = 0;
     // What a challenge can start from (the server's rule sets, then the
     // player's presets) and the one its setup opens with: the last one used.
@@ -278,6 +334,8 @@ struct OnlinePanelModel
     // Searching for a random opponent, or whether the player can start.
     OnlinePanelSearch search;
     bool can_search = false;
+    // Why not, where the reason is not the party's or a set's.
+    std::string search_blocked;
     // How many others are open to challenges or search; none while the lists
     // load or from a server that doesn't say.
     std::optional<int> available_count;
@@ -300,6 +358,8 @@ struct OnlinePanelModel
     // The host's: what the player waits for, and the set to play again.
     OnlinePanelRequest request;
     OnlinePanelRematch rematch;
+    // The player's party (2v2).
+    OnlinePanelParty party;
 };
 
 // What the game knows besides the server's lists and set.
@@ -361,6 +421,11 @@ struct OnlinePanelContext
     // No player profile on this computer (the launcher's Player profile
     // page makes one): nothing but what one brings.
     bool signed_out = false;
+    // The player's party as the server has it (none: a server without
+    // parties), and P2 at this computer as the host has them (its hold of +
+    // may run ahead of the server's answer).
+    std::optional<platform::ProfileParty> party;
+    bool guest_here = false;
 };
 
 // The panel's data from the lobby's lists (ProfileService::Players()) and the
@@ -386,7 +451,7 @@ std::string Initials(const std::string& name);
 
 // What the corner's box tells about friends while the menus are closed: the
 // player's friend requests accepted since this game started, then the friend
-// requests waiting for the player's answer, until PRIVATE MATCH shows them.
+// requests waiting for the player's answer, until FRIEND LIST shows them.
 // Fed each answer of the lists as it comes (ProfileService::Players()).
 class FriendNews
 {
@@ -394,7 +459,7 @@ public:
     // A new answer of the lists. The first one brings only the requests
     // waiting: what was accepted before it is not known.
     void Update(const platform::PlayerLists& lists);
-    // PRIVATE MATCH showed (it lists them all): the news so far is seen; a
+    // FRIEND LIST showed (it lists them all): the news so far is seen; a
     // request that comes later, or one sent again, is news again.
     void Seen();
 
@@ -415,7 +480,7 @@ private:
     };
     bool answered_ = false;
     std::vector<std::int64_t> sent_; // the player's requests in the last answer
-    std::vector<std::int64_t> seen_; // requests waiting that PRIVATE MATCH showed
+    std::vector<std::int64_t> seen_; // requests waiting that FRIEND LIST showed
     std::vector<Name> waiting_;      // requests waiting, not seen; the latest first
     std::vector<Name> accepted_;     // the player's requests accepted, not seen; the first first
 };

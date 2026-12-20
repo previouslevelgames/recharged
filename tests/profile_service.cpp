@@ -177,12 +177,7 @@ void Rules()
     rules.stadium_cheat = rules.player_cheat = rules.powerup_cheat = "none";
     CHECK(StadiumCheatChoices().size() == 6 && PlayerCheatChoices().size() == 5 && PowerupCheatChoices().size() == 12
           && StadiumChoices().size() == 17 && std::string(StadiumChoices()[11].label) == "The Palace"
-          && RuleTweakChoices().size() == 5);
-    // Fair ball contests: a rule like the others, the module's tweak bit.
-    rules.tweaks = {"fair_ball_contests"};
-    const auto fair = ModuleRules(rules, opponent);
-    CHECK(fair && fair->tweaks == mscharged::GameTweakBit(mscharged::GameTweak::FairBallContests));
-    CHECK(DescribeRules(rules).find("Defence priority") != std::string::npos);
+          && RuleTweakChoices().size() == 4);
     rules.tweaks = {"fast_terrain", "no_mega_strikes", "thunder_island_walls"};
     rules.limit = "time";
     rules.time = 150;
@@ -641,7 +636,7 @@ void Requests()
     {
         CHECK(sent[1].body == R"({"name":"Nel\"ly"})" && sent[1].content_type == "application/json"
               && sent[1].authorization.empty());
-        CHECK(sent[2].body == R"({"opponent":"sam","rule_set":2})" && sent[2].authorization == "Bearer t0k3n");
+        CHECK(sent[2].body == R"({"opponent":"sam","rule_set":2,"uneven":true})" && sent[2].authorization == "Bearer t0k3n");
         CHECK(sent[3].body == R"({"profile_id":1000000000,"rules_hash":"abc"})");
         CHECK(sent[4].body == R"({"games":[{"my_score":3,"opponent_score":1,"my_captain":"mario",)"
                               R"("opponent_captain":"bowser","stadium":"the_palace","my_stats":{"shots_on_goal":12,)"
@@ -651,11 +646,11 @@ void Requests()
                               R"({"my_score":1,"opponent_score":0,)"
                               R"("my_captain":"mario","opponent_captain":"bowser","stadium":"vice",)"
                               R"("interrupted":true,"played":0.400}]})");
-        CHECK(sent[5].body == "{}");
+        CHECK(sent[5].body == R"({"uneven":true})");
         CHECK(sent[6].body.empty() && sent[6].content_type.empty());
-        CHECK(sent[9].body == R"({"opponent_id":8,"rule_set":2,"discord_friend":true})");
+        CHECK(sent[9].body == R"({"opponent_id":8,"rule_set":2,"discord_friend":true,"uneven":true})");
         CHECK(sent[10].body == R"({"ready":true})");
-        CHECK(sent[11].body == "{}");
+        CHECK(sent[11].body == R"({"uneven":true})");
         CHECK(sent[14].body == R"({"player_id":8})" && sent[14].content_type == "application/json");
         CHECK(sent[15].body == R"({"name":"b\"o"})");
         CHECK(sent[16].authorization == "Bearer t0k3n" && sent[16].activity == "game" && sent[15].activity.empty());
@@ -936,6 +931,8 @@ void FeedDiscordFriends()
          R"({"players":[{"id":8,"name":"Sam","online":true,"busy":false,"activity":"game",)"
          R"("discord_id":"900000000000000210"}]})"},
         {"GET /api/v1/matches/current", 200, none},
+        // A server without parties: not asked again.
+        {"GET /api/v1/party", 404, R"({"error":"not found"})"},
         {"GET /api/v1/rules", 200,
          R"({"rule_sets":[{"id":2,"name":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time",)"
          R"("time":180,"goals":5,"games":3,"stadium":"random"},"hash":"abc","official":true}]})"},
@@ -973,7 +970,7 @@ void FeedDiscordFriends()
             while (std::chrono::steady_clock::now() < deadline)
             {
                 last = feed->Latest();
-                if (last.version == 1 && !first.loaded) first = last;
+                if (last.loaded && !first.loaded) first = last;
                 if (last.version >= 3) break;
                 std::this_thread::sleep_for(20ms);
             }
@@ -1034,6 +1031,8 @@ void FeedChallengeRules()
         {"GET /api/v1/leaderboard", 404, R"({"error":"not found"})"},
         {"GET /api/v1/players", 200, lists},
         {"GET /api/v1/matches/current", 200, none},
+        // A server without parties: not asked again.
+        {"GET /api/v1/party", 404, R"({"error":"not found"})"},
         {"GET /api/v1/rules", 200,
          R"({"rule_sets":[{"id":2,"name":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time",)"
          R"("time":180,"goals":5,"games":3,"stadium":"random"},"hash":"abc"},)"
@@ -1086,11 +1085,56 @@ void FeedChallengeRules()
     for (const auto& request : sent) CHECK(request.expected);
     if (sent.size() == exchanges.size())
     {
-        CHECK(sent[6].body == R"({"opponent_id":8,"rule_set":5})");
-        CHECK(sent[10].body
+        CHECK(sent[7].body == R"({"opponent_id":8,"rule_set":5,"uneven":true})");
+        CHECK(sent[11].body
               == R"({"opponent_id":9,"rules":{"tweaks":[],"skill":"rookie","limit":"time","time":180,"goals":5,)"
                  R"("games":3,"stadium":"random","stadium_cheat":"field_tilt","player_cheat":"none",)"
-                 R"x("powerup_cheat":"none"},"name":"Competitive (changed)","discord_friend":true})x");
+                 R"x("powerup_cheat":"none"},"name":"Competitive (changed)","discord_friend":true,"uneven":true})x");
+    }
+}
+
+// Blocked players (servers from 1.3.41): the lists name them, none from an
+// older server (which can't block); a block and its end by the player's id,
+// and a refusal with its code.
+void Blocks()
+{
+    if (!HttpUnavailable().empty()) return;
+    const std::vector<Exchange> exchanges{
+        {"GET /api/v1/players", 200, R"({"recent":[],"friends":[{"id":9,"name":"Bo","friend":true}]})"},
+        {"GET /api/v1/players", 200, R"({"recent":[],"friends":[],"blocked":[]})"},
+        {"POST /api/v1/blocks", 200, R"({"blocked":[{"id":9,"name":"Bo"}]})"},
+        {"GET /api/v1/players", 200, R"({"recent":[],"friends":[],"blocked":[{"id":9,"name":"Bo"}]})"},
+        {"DELETE /api/v1/blocks/9", 200, R"({"blocked":[]})"},
+        {"POST /api/v1/blocks", 409, R"({"error":"not while your party's set goes on","code":"in_set"})"},
+    };
+    std::vector<Sent> sent;
+    {
+        Server server(exchanges, sent);
+        ProfileService api(server.Url(), "t0k3n");
+        CHECK(!api.Players().blocked);
+        const auto nobody = api.Players();
+        CHECK(nobody.blocked && nobody.blocked->empty());
+        api.BlockPlayer(9);
+        const auto lists = api.Players();
+        CHECK(lists.blocked && lists.blocked->size() == 1 && lists.blocked->front().id == 9
+              && lists.blocked->front().name == "Bo");
+        api.UnblockPlayer(9);
+        try
+        {
+            api.BlockPlayer(9);
+            CHECK(false);
+        }
+        catch (const ProfileError& e)
+        {
+            CHECK(e.Status() == 409 && e.Code() == "in_set");
+        }
+    }
+    CHECK(sent.size() == exchanges.size());
+    for (const auto& request : sent) CHECK(request.expected);
+    if (sent.size() == exchanges.size())
+    {
+        CHECK(sent[2].body == R"({"player_id":9})" && sent[2].content_type == "application/json");
+        CHECK(sent[4].body.empty() && sent[4].authorization == "Bearer t0k3n");
     }
 }
 
@@ -1124,6 +1168,8 @@ void FeedFriendRequests()
         {"GET /api/v1/leaderboard", 404, R"({"error":"not found"})"},
         {"GET /api/v1/players", 200, first},
         {"GET /api/v1/matches/current", 200, none},
+        // A server without parties: not asked again.
+        {"GET /api/v1/party", 404, R"({"error":"not found"})"},
         {"GET /api/v1/rules", 200,
          R"({"rule_sets":[{"id":2,"name":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time",)"
          R"("time":180,"goals":5,"games":3,"stadium":"random"},"hash":"abc"}]})"},
@@ -1208,9 +1254,9 @@ void FeedFriendRequests()
     for (const auto& request : sent) CHECK(request.expected);
     if (sent.size() == exchanges.size())
     {
-        CHECK(sent[10].body == R"({"player_id":12})");
-        CHECK(sent[15].body == R"({"player_id":13})");
-        CHECK(sent[19].body == R"({"player_id":99})");
+        CHECK(sent[11].body == R"({"player_id":12})");
+        CHECK(sent[16].body == R"({"player_id":13})");
+        CHECK(sent[20].body == R"({"player_id":99})");
     }
 }
 
@@ -1642,8 +1688,10 @@ void Turns()
     CHECK(module && module->first_pick == -1);
 #ifndef _WIN32
     if (!HttpUnavailable().empty()) return;
+    // Its rules still name Defence priority (issue #256): played without it.
     const std::string rematch = R"({"id":13,"state":"challenged","side":"challenger","opponent":{"id":8,)"
-                                R"("name":"Bowser"},"rule_set":"Competitive","rules":{"tweaks":[],"skill":"rookie",)"
+                                R"("name":"Bowser"},"rule_set":"Competitive",)"
+                                R"("rules":{"tweaks":["fair_ball_contests","fast_terrain"],"skill":"rookie",)"
                                 R"("limit":"time","time":180,"goals":5,"games":3,"stadium":"the_palace"},)"
                                 R"("rules_hash":"h","stage":"invited","rematch_of":12,"first_pick":"you"})";
     const std::vector<Exchange> exchanges{
@@ -1657,6 +1705,8 @@ void Turns()
         ProfileService api(server.Url());
         const auto asked = api.Rematch(12, "the_palace");
         CHECK(asked.first_pick == "you" && asked.rematch_of == 12 && asked.rules.stadium == "the_palace");
+        CHECK(asked.rules.tweaks == std::vector<std::string>{"fast_terrain"}
+              && ModuleRules(asked.rules, ProfilePlayer{}));
         CHECK(FirstPickOf(asked) == 1);
         api.Accept(14, "random");
         // Not the player's turn: the ended set's stadium stays.
@@ -1664,8 +1714,173 @@ void Turns()
     }
     CHECK(sent.size() == 3);
     if (sent.size() == 3)
-        CHECK(sent[0].body == R"({"stadium":"the_palace"})" && sent[1].body == R"({"stadium":"random"})"
-              && sent[2].body == "{}");
+        CHECK(sent[0].body == R"({"stadium":"the_palace","uneven":true})"
+              && sent[1].body == R"({"stadium":"random","uneven":true})" && sent[2].body == R"({"uneven":true})");
+#endif
+}
+
+// A set of two parties on three or four computers (servers from 1.3.30): the
+// partners' WFC profiles and the set's games go to the module's rules; a set
+// without them, or a team of two computers, adds none.
+void TeamSets()
+{
+    ProfileMatch plain;
+    ChargedCompetitiveRules module{};
+    CHECK(!AddTeam(module, plain) && module.team_games == 0 && module.partner_count == 0);
+    plain.team.you = "leader";
+    plain.team.games = 2;
+    CHECK(!AddTeam(module, plain) && module.team_games == 0);
+#ifndef _WIN32
+    if (!HttpUnavailable().empty()) return;
+    const std::string set =
+        R"({"id":21,"state":"accepted","side":"challenged","opponent":{"id":8,"name":"Bowser",)"
+        R"("wfc":[{"profile_id":1000000008,"game":"R4QE"}]},"rule_set":"Competitive","rules":{"tweaks":[],)"
+        R"("skill":"rookie","limit":"time","time":180,"goals":5,"games":3,"stadium":"random"},)"
+        R"("rules_hash":"h","stage":"go","first_pick":"opponent","uneven":true,"team":{"you":"partner",)"
+        R"("partner":{"id":3,"name":"Peach","wfc":[{"profile_id":1000000003,"game":"R4QE"},)"
+        R"({"profile_id":1000000013,"game":"R4QP"}]},"opponent_partner":{"id":9,"name":"Wario",)"
+        R"("wfc":[{"profile_id":1000000009,"game":"R4QE"}]},"games":4}})";
+    const std::vector<Exchange> exchanges{
+        {"GET /api/v1/matches/current", 200, R"({"match":)" + set + "}"},
+    };
+    std::vector<Sent> sent;
+    Server server(exchanges, sent);
+    ProfileService api(server.Url());
+    const auto current = api.CurrentMatch();
+    CHECK(current && current->Partner() && current->team.games == 4);
+    CHECK(current && current->uneven && !plain.uneven);
+    CHECK(current && current->team.partner.name == "Peach" && current->team.opponent_partner.name == "Wario");
+    if (!current) return;
+    auto rules = ModuleRules(current->rules, current->opponent);
+    CHECK(rules && AddTeam(*rules, *current));
+    if (!rules) return;
+    CHECK(rules->team_games == 4 && rules->leader == 0);
+    CHECK(rules->opponent_count == 1 && rules->opponents[0] == 1000000008u);
+    CHECK(rules->partner_count == 2 && rules->partners[0] == 1000000003u && rules->partners[1] == 1000000013u);
+    CHECK(rules->opponent_partner_count == 1 && rules->opponent_partners[0] == 1000000009u);
+#endif
+}
+
+// A co-op set against the CPU (servers from 1.3.31): the two players of a
+// party on one team; its leader drafts. Asked by a rule set or by rules.
+void CoopSets()
+{
+    ProfileMatch plain;
+    ChargedCompetitiveRules module{};
+    CHECK(!AddCoop(module, plain) && module.coop == 0);
+#ifndef _WIN32
+    if (!HttpUnavailable().empty()) return;
+    const std::string set =
+        R"({"id":31,"state":"accepted","side":"challenged","coop":true,"opponent":{"id":3,"name":"Peach",)"
+        R"("wfc":[{"profile_id":1000000003,"game":"R4QE"}]},"rule_set":"Competitive","rules":{"tweaks":[],)"
+        R"("skill":"legend","limit":"time","time":180,"goals":5,"games":3,"stadium":"random"},)"
+        R"("rules_hash":"h","stage":"go"})";
+    const std::string ended =
+        R"({"id":31,"state":"finished","side":"challenger","coop":true,"coop_result":"cpu","winner":"opponent",)"
+        R"("opponent":{"id":3,"name":"Peach"},"rules":{"tweaks":[],"skill":"legend","limit":"time","time":180,)"
+        R"("goals":5,"games":3,"stadium":"random"},"rules_hash":"h","stage":"over"})";
+    MatchRules rules;
+    rules.skill = "superstar";
+    rules.limit = "goals";
+    rules.time = 180;
+    rules.goals = 5;
+    rules.games = 1;
+    rules.stadium = "the_palace";
+    const std::vector<Exchange> exchanges{
+        {"GET /api/v1/matches/current", 200, R"({"match":)" + set + "}"},
+        {"POST /api/v1/matches", 200, ended},
+        {"POST /api/v1/matches", 200, ended},
+    };
+    std::vector<Sent> sent;
+    {
+        Server server(exchanges, sent);
+        ProfileService api(server.Url());
+        const auto current = api.CurrentMatch();
+        CHECK(current && current->coop && current->CoopPartner() && current->coop_result.empty());
+        if (current)
+        {
+            auto module_rules = ModuleRules(current->rules, current->opponent);
+            CHECK(module_rules && AddCoop(*module_rules, *current));
+            if (module_rules)
+                CHECK(module_rules->coop == 1 && module_rules->leader == 0 && module_rules->team_games == 0
+                      && module_rules->skill == 4);
+        }
+        const auto asked = api.Coop(7, rules, "Mine");
+        CHECK(asked.coop && !asked.CoopPartner() && asked.coop_result == "cpu");
+        api.Coop(0, rules, "Mine (changed)");
+    }
+    CHECK(sent.size() == 3);
+    if (sent.size() == 3)
+    {
+        CHECK(sent[1].body == R"({"coop":true,"rule_set":7})");
+        CHECK(sent[2].body.rfind(R"({"coop":true,"rules":{)", 0) == 0
+              && sent[2].body.find(R"("skill":"superstar")") != std::string::npos
+              && sent[2].body.find(R"x("name":"Mine (changed)")x") != std::string::npos);
+    }
+#endif
+}
+
+// A party's set with a ready check (servers from 1.3.33): asked for on a
+// challenge, a co-op set and a rematch, read back with every computer's
+// answer, answered READY (with a rematch's stadium) or NOT NOW.
+void ReadyChecks()
+{
+#ifndef _WIN32
+    if (!HttpUnavailable().empty()) return;
+    const std::string waiting =
+        R"({"id":40,"state":"challenged","side":"challenged","opponent":{"id":8,"name":"Bowser"},)"
+        R"("rule_set":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time","time":180,"goals":5,)"
+        R"("games":3,"stadium":"random"},"rules_hash":"h","stage":"invited","ready_check":{"started_by":8,)"
+        R"("expires_at":1793000060,"expires_in":48,"computers":[{"player_id":8,"team":"theirs","players":1,)"
+        R"("answer":"ready"},{"player_id":2,"team":"yours","players":2,"answer":"waiting"},{"player_id":9,)"
+        R"("team":"theirs","players":1,"answer":"waiting"}],"ended_by":null}})";
+    const std::string plain = R"({"id":41,"state":"challenged","side":"challenger","opponent":{"id":8,)"
+                              R"("name":"Bowser"},"rules_hash":"h","stage":"invited","ready_check":null})";
+    MatchRules rules;
+    rules.skill = "legend";
+    rules.limit = "time";
+    rules.time = 180;
+    rules.goals = 5;
+    rules.games = 3;
+    rules.stadium = "random";
+    const std::vector<Exchange> exchanges{
+        {"GET /api/v1/matches/current", 200, R"({"match":)" + waiting + "}"},
+        {"POST /api/v1/matches", 200, plain},
+        {"POST /api/v1/matches", 200, plain},
+        {"POST /api/v1/matches/12/rematch", 200, plain},
+        {"POST /api/v1/matches/40/ready-check", 200, waiting},
+        {"POST /api/v1/matches/40/ready-check", 200, waiting},
+    };
+    std::vector<Sent> sent;
+    {
+        Server server(exchanges, sent);
+        ProfileService api(server.Url());
+        const auto current = api.CurrentMatch();
+        CHECK(current && current->ready_check.shown && current->ready_check.started_by == 8);
+        if (current)
+        {
+            const auto& check = current->ready_check;
+            CHECK(check.expires_in == 48 && check.ended_by == 0 && check.computers.size() == 3);
+            if (check.computers.size() == 3)
+                CHECK(check.computers[0].answer == "ready" && check.computers[1].team == "yours"
+                      && check.computers[1].players == 2 && check.computers[2].answer == "waiting");
+        }
+        const auto none = api.ChallengePlayer(8, 7, false, true);
+        CHECK(!none.ready_check.shown);
+        api.Coop(7, rules, "Mine", true);
+        api.Rematch(12, "the_palace", true);
+        api.AnswerReadyCheck(40, true, "the_palace");
+        api.AnswerReadyCheck(40, false, "the_palace");
+    }
+    CHECK(sent.size() == 6);
+    if (sent.size() == 6)
+    {
+        CHECK(sent[1].body.find(R"(,"ready_check":true,"uneven":true)") != std::string::npos);
+        CHECK(sent[2].body == R"({"coop":true,"ready_check":true,"rule_set":7})");
+        CHECK(sent[3].body == R"({"stadium":"the_palace","ready_check":true,"uneven":true})");
+        CHECK(sent[4].body == R"({"stadium":"the_palace","ready":true,"uneven":true})");
+        CHECK(sent[5].body == R"({"ready":false})");
+    }
 #endif
 }
 
@@ -1790,6 +2005,121 @@ void TournamentFeedRounds()
               && sent[10].body == R"({"ready":false})");
 }
 
+// GET /api/v1/rushes/current: the Ranked Rush to show, its first places and
+// the player's own row; none when the server has none to show.
+void CurrentRush()
+{
+    if (!HttpUnavailable().empty()) return;
+    std::atomic<bool> none{false}, hidden{false}, line_was_whole{false};
+    RoutedServer server([&](const std::string& line, const std::string&) -> std::pair<int, std::string> {
+        if (line == "GET /api/v1/rushes")
+            return {200, R"({"rushes":[{"id":2,"name":"Friday","stage":"settling","starts_at":1796900000,)"
+                         R"("ends_at":1796950000,"settled_at":null,"published_at":null,"rule_set":null},{"id":3,)"
+                         R"("name":"Hot Saturday #3","stage":"running","starts_at":1797000000,)"
+                         R"("ends_at":1797172800,"settled_at":null,"rule_set":null}],"now":1797100000})"};
+        if (line == "GET /api/v1/rushes/3") line_was_whole = true;
+        if (line != "GET /api/v1/rushes/current" && line != "GET /api/v1/rushes/3")
+            return {404, R"({"error":"not here"})"};
+        if (none) return {200, R"({"rush":null,"standings":[],"players":0,"me":null,"now":1797100000})"};
+        // A server from 1.3.38, its standings not published: the player's own
+        // row, without its place.
+        if (hidden)
+            return {200, R"({"rush":{"id":3,"name":"Hot Saturday #3","stage":"finished","starts_at":1797000000,)"
+                         R"("ends_at":1797172800,"settled_at":1797174000,"published_at":null,"rule_set":null},)"
+                         R"("standings":[],"players":null,"me":{"place":null,"player_id":7,"name":"Nelly",)"
+                         R"("wins":3,"losses":2,"last_win_at":null},"now":1797180000})"};
+        return {200, R"({"rush":{"id":3,"name":"Hot Saturday #3","stage":"running","starts_at":1797000000,)"
+                     R"("ends_at":1797172800,"settled_at":null,"rule_set":{"id":4,"name":"Provolone"}},)"
+                     R"("standings":[{"place":1,"player_id":12,"name":"Birnen","wins":7,"losses":1,)"
+                     R"("opponents_elo":1093.5,"last_win_at":1797090000}],"players":23,)"
+                     R"("me":{"place":4,"player_id":7,"name":"Nelly","wins":3,"losses":2,"opponents_elo":990.0,)"
+                     R"("last_win_at":null},"now":1797100000})"};
+    });
+    ProfileService api(server.Url(), "t0k3n");
+    const auto rush = api.CurrentRush();
+    CHECK(rush && rush->id == 3 && rush->name == "Hot Saturday #3" && rush->stage == "running"
+          && rush->starts_at == 1797000000 && rush->ends_at == 1797172800 && rush->now == 1797100000
+          && rush->rule_set == "Provolone" && rush->players == 23 && rush->published);
+    CHECK(rush && rush->standings.size() == 1 && rush->standings[0].name == "Birnen" && rush->standings[0].wins == 7
+          && rush->standings[0].losses == 1 && rush->standings[0].place == 1 && rush->standings[0].player_id == 12);
+    CHECK(rush && rush->me && rush->me->place == 4 && rush->me->player_id == 7 && rush->me->wins == 3
+          && rush->me->losses == 2);
+    // The LEADERBOARD's: the Rushes beside RANKED's own, and one's standings.
+    const auto boards = api.BoardRushes();
+    CHECK(boards.size() == 2 && boards[0].name == "Friday" && boards[0].stage == "settling" && boards[1].id == 3
+          && boards[1].ends_at == 1797172800 && boards[1].now == 1797100000 && boards[1].standings.empty()
+          && !boards[0].published && boards[1].published);
+    const auto whole = api.RushStandings(3);
+    CHECK(line_was_whole && whole.id == 3 && whole.standings.size() == 1 && whole.me && whole.me->place == 4);
+    hidden = true;
+    const auto unpublished = api.RushStandings(3);
+    CHECK(!unpublished.published && unpublished.standings.empty() && unpublished.players == 0 && unpublished.me
+          && unpublished.me->place == 0 && unpublished.me->wins == 3 && unpublished.me->losses == 2);
+    none = true;
+    CHECK(!api.CurrentRush());
+}
+
+// RANKED from the main menu: the game is in RANKED a moment before its WFC
+// login (it logs in again on the way). The host asks the player's standing
+// (their Discord name and picture, their rank) once the login comes, and
+// never for no profile.
+void HostAsksRankedAfterLogin()
+{
+    if (!HttpUnavailable().empty()) return;
+    using namespace std::chrono_literals;
+    std::mutex mutex;
+    std::vector<std::string> asked;
+    RoutedServer server([&](const std::string& line, const std::string&) -> std::pair<int, std::string> {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (line.rfind("GET /api/v1/wfc/", 0) == 0)
+        {
+            asked.push_back(line);
+            return {200, R"({"mariostrikers":{"rank":"Silver III","tier":"Silver","elo":871},"country":"IT",)"
+                         R"("avatar_url":"https://cdn.discordapp.com/avatars/1/a.png","name":"Kiki"})"};
+        }
+        return {404, R"({"error":"not here"})"};
+    });
+    const auto folder = std::filesystem::temp_directory_path()
+        / ("recharged-ranked-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::remove_all(folder);
+    const auto session = ProfileSessionFile(folder, "host.ini");
+    SaveProfileSession(session, {server.Url(), "t0k3n", "Virt"});
+    {
+        std::string off;
+        auto host = CompetitiveHost::Start(server.Url(), session, [](const std::string&) {}, &off);
+        CHECK(host && off.empty());
+        if (!host)
+        {
+            std::filesystem::remove_all(folder);
+            return;
+        }
+        std::optional<ChargedCompetitiveRules> rules;
+        ChargedWfcSnapshot wfc{};
+        wfc.set_popup = -1;
+        wfc.ranked_online = 1; // in RANKED, not logged in yet
+        host->Observe(wfc, nullptr, rules);
+        std::this_thread::sleep_for(200ms);
+        CHECK(!host->CurrentRanked() || host->CurrentRanked()->own_name.empty());
+        wfc.logged_in = 1;
+        wfc.profile_id = 1000000005;
+        std::snprintf(wfc.login_ticket, sizeof wfc.login_ticket, "lt");
+        host->Observe(wfc, nullptr, rules);
+        std::optional<CompetitiveHost::RankedStandings> ranked;
+        for (int wait = 0; wait < 100; ++wait)
+        {
+            ranked = host->CurrentRanked();
+            if (ranked && !ranked->own_name.empty()) break;
+            std::this_thread::sleep_for(20ms);
+        }
+        CHECK(ranked && ranked->own_name == "Kiki" && ranked->own.rank == "Silver III"
+              && ranked->own_avatar == "https://cdn.discordapp.com/avatars/1/a.png");
+    }
+    std::filesystem::remove_all(folder);
+    std::lock_guard<std::mutex> lock(mutex);
+    CHECK(!asked.empty());
+    for (const auto& line : asked) CHECK(line == "GET /api/v1/wfc/1000000005/mariostrikers");
+}
+
 int main()
 {
     Addresses();
@@ -1803,12 +2133,18 @@ int main()
     Profiles();
     FeedDiscordFriends();
     FeedChallengeRules();
+    Blocks();
     FeedFriendRequests();
     FeedLeaderboard();
     HostCountsSetSeries();
+    HostAsksRankedAfterLogin();
+    CurrentRush();
     Tournaments();
 #endif
     Turns();
+    TeamSets();
+    CoopSets();
+    ReadyChecks();
     TournamentFeedRounds();
     if (failures)
     {

@@ -76,6 +76,9 @@ void SetNativeWpadSharedPointer(const NativeDpdObservation* observation);
 // `observation` is non-null, and the mouse buttons add A and B. -1 ends it.
 // Call from the SDL owner; original DPD enable/disable still applies.
 void SetNativeWpadMousePlayer(int channel, const NativeDpdObservation* observation, bool a, bool b);
+// Whether the controller on `channel` points by itself now: its own camera (not
+// the mouse's) sees the sensor bar, as a gamepad's stick pointer always does.
+bool NativeWpadCameraSees(int channel);
 // A host card (an incoming challenge) asks the player something: while held,
 // the game sees no buttons and a centred Nunchuk stick from every player, and
 // their new A and B presses (also the mouse buttons of the mouse player) go

@@ -2,12 +2,14 @@
 
 // Sound levels: the volume of each group of the game's sounds, [audio] in
 // recharged.ini, 0-100 % (issue #59). A group's level scales the levels the
-// game itself sets (the music, sound effect and voice settings of its Options
-// menu and the levels of its own mixes) and comes before the master volume.
+// game itself sets (the levels of its own mixes, and its own volume bars where
+// its Audio Options are in use, see GameVolumes) and comes before the master
+// volume.
 // The game module receives them (charged_configure_sound_volumes) before
 // original main starts; its hooks in the tweak series (patch 0020) sort every
 // sound into a group by the game's mix category and sound bank.
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <string>
@@ -53,6 +55,38 @@ inline constexpr SoundVolumes DefaultSoundVolumes()
 {
     SoundVolumes volumes{};
     for (auto& volume : volumes) volume = 100;
+    return volumes;
+}
+
+// The game's own volume bars (its Audio Options, 0-10, kept in its save). With
+// Recharged's menus nothing shows or sets them, so they stay full and the sound
+// levels are the only ones (issue #257).
+struct GameVolumes
+{
+    int music = 10;
+    int effects = 10;
+    int voices = 10;
+
+    constexpr bool Full() const { return music >= 10 && effects >= 10 && voices >= 10; }
+};
+
+// The sound levels with the bars of a save that has them lowered taken over:
+// each group at most as loud as its bar made it (the game's table in decibels,
+// UserOptions.cpp, to the next 5 %). Taking the same bars again changes nothing.
+// The game's effects bar is also the crowd's and the menus'; cutscenes and
+// movies have none.
+inline constexpr SoundVolumes TakeGameVolumes(SoundVolumes volumes, const GameVolumes& game)
+{
+    constexpr std::array<int, 11> kPercent{0, 5, 15, 20, 25, 35, 50, 60, 70, 85, 100};
+    const auto take = [&](SoundGroup group, int bar) {
+        int& volume = volumes[std::size_t(group)];
+        volume = std::min(volume, kPercent[std::size_t(std::clamp(bar, 0, 10))]);
+    };
+    take(SoundGroup::Music, game.music);
+    take(SoundGroup::Effects, game.effects);
+    take(SoundGroup::Crowd, game.effects);
+    take(SoundGroup::Menus, game.effects);
+    take(SoundGroup::Voices, game.voices);
     return volumes;
 }
 

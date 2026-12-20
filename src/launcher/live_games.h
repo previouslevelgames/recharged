@@ -16,11 +16,12 @@
 
 namespace mscharged::launcher
 {
-// The games anyone may watch live, for the launcher's Live page: the RANKED
-// matches being played and the tournament sets under way, from the WFC
-// server's GET /api/v1/wfc/live (Recharged WFC 1.3.22 and later). Each comes
-// with a Watch link (recharged://watch/... or watch-set/...) that the game
-// plays as a spectator.
+// The games anyone may watch live, for the launcher's Live page and its icon
+// in the sidebar, which pulses while there are any: the RANKED matches being
+// played and the tournament sets under way, from the WFC server's
+// GET /api/v1/wfc/live (Recharged WFC 1.3.22 and later). Each comes with a
+// Watch link (recharged://watch/... or watch-set/...) that the game plays as a
+// spectator.
 struct LiveSide
 {
     std::string name;
@@ -65,10 +66,11 @@ std::optional<LiveList> ParseLiveList(std::string_view body);
 // The address LiveGames asks: plain http like the game's own WFC requests.
 std::string LiveGamesUrl(const std::string& server);
 
-// Asks for the list on a thread of its own while the page is shown: at once
-// when it opens, then every `every`. A server without the list (404, 405: an
-// older one, or one that keeps no replays and streams nothing) is not asked
-// again while the launcher runs.
+// Asks for the list on a thread of its own: at once when the page opens, then
+// every `every` while it shows, and every `between` on the other pages (for the
+// sidebar's icon). A server without the list (404, 405: an older one, or one
+// that keeps no replays and streams nothing) is not asked again while the
+// launcher runs.
 class LiveGames
 {
 public:
@@ -82,19 +84,30 @@ public:
         bool unsupported = false; // the server has no list
         bool failing = false;     // the last ask failed
         std::optional<LiveList> list; // of the last answer
+
+        // Games to watch, as far as the server's last answer tells: after a
+        // failed ask nobody knows.
+        bool Playing() const { return list && !failing && !list->games.empty(); }
+    };
+    // How often it asks.
+    enum class Pace
+    {
+        Paused, // not at all (the window is minimized), as it starts
+        Slow,   // every `between`: another page is shown
+        Fast,   // every `every`: the page is shown
     };
 
     // `server`: online.server (a host name or address).
     LiveGames(std::string server, Log log, std::chrono::milliseconds every = std::chrono::seconds(10),
-              Request request = {});
+              Request request = {}, std::chrono::milliseconds between = std::chrono::minutes(1));
     // Stops the ask under way.
     ~LiveGames();
     LiveGames(const LiveGames&) = delete;
     LiveGames& operator=(const LiveGames&) = delete;
 
-    // Whether the page is shown: asks while it is.
-    void SetShown(bool shown);
-    // Asks again now (the page's refresh), if the page is shown.
+    // Fast asks at once, Slow once the last answer is `between` old.
+    void SetPace(Pace pace);
+    // Asks again now (the page's refresh), unless paused.
     void Refresh();
     State Snapshot() const;
 
@@ -105,12 +118,13 @@ private:
     const std::string server_;
     const Log log_;
     const std::chrono::milliseconds every_;
+    const std::chrono::milliseconds between_;
     const Request request_;
     const std::shared_ptr<platform::HttpCancel> cancel_ = std::make_shared<platform::HttpCancel>();
     mutable std::mutex mutex_;
     std::condition_variable wake_;
     bool stop_ = false;
-    bool shown_ = false;
+    Pace pace_ = Pace::Paused;
     bool now_ = false;      // ask at once
     bool answered_ = false; // an answer came (logged once)
     State state_;

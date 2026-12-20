@@ -16,7 +16,8 @@ Every Recharged release has a Switch package.
 - **Your own disc image** of Mario Strikers Charged as `.rvz`, `.iso` or
   `.wbfs`: USA (game ID `R4QE01`, revision 1), Europe, as *Mario Strikers
   Charged Football* (`R4QP01`, revision 1 or 2), Japan (`R4QJ01`) or Korea
-  (`R4QK01`). No game files are included.
+  (`R4QK01`). No game files are included, and for legal reasons we cannot give
+  any information on how to obtain or create them.
 - **Room on the SD card** for the image: about 1.8 GB as `.rvz`, 2.1 GB as
   `.wbfs` and 4.7 GB as `.iso`.
 
@@ -28,9 +29,9 @@ Every Recharged release has a Switch package.
    with `recharged.nro`.
 3. Copy the disc image to `/switch/recharged/game/`. A FAT32 card holds no
    file over 4 GB: an `.rvz` or `.wbfs` fits, an `.iso` needs an exFAT card.
-   A `.wbfs` split into `.wbfs` and `.wbf1` (as Wii Backup Manager makes them)
-   works too. Recharged plays the first supported image in that folder; to
-   pick another one, set `[game] disc` in `recharged.ini`.
+   A `.wbfs` split into `.wbfs` and `.wbf1` works too. Recharged plays the
+   first supported image in that folder; to pick another one, set
+   `[game] disc` in `recharged.ini`.
 
 To update, unpack a newer package the same way and replace the files. Your
 settings, saves and logs stay.

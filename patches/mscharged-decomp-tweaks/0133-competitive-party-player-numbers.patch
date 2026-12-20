@@ -1,0 +1,103 @@
+From: mscharged-port
+Subject: Competitive play: player numbers by party
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+The game numbers another machine's players with the numbers this machine's
+pads leave free, by their channel on their own machine, which starts at 0
+on every machine. That works for two machines; with three or four several
+players got the same number. In a set with a party (src/platform/
+competitive_match.cpp) every machine now numbers by party: its own party P1
+and P2, the other party P3 and P4, each leader before their partner (an
+online partner or a local player 2), above the characters and on the Mega
+Strike save screen. Replays and live streams keep the numbers as the
+recording computer saw them (src/platform/match_replay.cpp). A set of one
+against one, other matches and older replays keep the game's numbers.
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+index b4db2aa..d5573c8 100644
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -269,6 +269,16 @@ unsigned mscharged_competitive_match_flags(unsigned flags);
+ int mscharged_competitive_cpu_side(int* skill);
+ #endif
+ 
++#if defined(MSCHARGED_TWEAKS)
++// The number of a player in a set with a party (tweak patch 0133), shown
++// above their character and on the Mega Strike save screen: 0 to 3 for P1
++// to P4, by their machine and their channel there. This machine's party is
++// P1 and P2, the other party P3 and P4, each leader before their partner (an
++// online partner or a local player 2); a replay's as it was recorded. -1
++// in any other match and older replays: the game's own number.
++int mscharged_competitive_player_number(int machine, int channel);
++#endif
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/Game/AI/GoalieActions.cpp b/src/Game/AI/GoalieActions.cpp
+index b8595c1..f889471 100644
+--- a/src/Game/AI/GoalieActions.cpp
++++ b/src/Game/AI/GoalieActions.cpp
+@@ -2,6 +2,9 @@
+ #if defined(MSCHARGED_TWEAKS)
+ #include "mscharged_sim_profile.h"
+ #endif
++#if defined(MSCHARGED_TWEAKS)
++#include "mscharged_competitive.h"
++#endif
+ #include "NL/nlDLListContainer.inl"
+ #include "NL/plat/PlatPadManager.h"
+ #include "Game/NetworkInputRecording.h"
+@@ -1625,6 +1628,16 @@ void Goalie::ActionMegaStrike(float deltaTime)
+         if (input != 0 && isLocal)
+         {
+             overlay->mPlayerIndex = static_cast<NetworkPeerChannel*>(input->m_pMyUser)->GetLocalChannelPad()->m_padIndex;
++#if defined(MSCHARGED_TWEAKS)
++            // Tweak patch 0133: in a set with a party, the player's number
++            // by party, as above their character.
++            {
++                NetworkPeerChannel* channel = static_cast<NetworkPeerChannel*>(input->m_pMyUser);
++                const int number = mscharged_competitive_player_number(channel->mPeer->mMachineId, channel->mChannelIndex);
++                if (number >= 0)
++                    overlay->mPlayerIndex = number;
++            }
++#endif
+             overlay->mGoalie = this;
+         }
+         else
+diff --git a/src/Game/Render/Indicators.cpp b/src/Game/Render/Indicators.cpp
+index c570c01..d00846b 100644
+--- a/src/Game/Render/Indicators.cpp
++++ b/src/Game/Render/Indicators.cpp
+@@ -28,6 +28,9 @@
+ #include "types.h"
+ #include "Game/NetworkInput.h"
+ #include "mscharged_tweaks.h"
++#if defined(MSCHARGED_TWEAKS)
++#include "mscharged_competitive.h"
++#endif
+ #include <math.h>
+ 
+ static float s_fOverheadSize = 35.0f;
+@@ -148,6 +151,21 @@ int GetIndicatorControllerIndex(cPlayer* pCharacter, bool* pSameMachine)
+         pPeer = g_pNetworkSessionBase->GetLocalPeer();
+         index = -1;
+         pOwner = (NetworkPeerChannel*)pGlobalPad->m_pMyUser;
++#if defined(MSCHARGED_TWEAKS)
++        // Tweak patch 0133: in a set with a party the numbers go by party:
++        // this machine's party P1 and P2, the other P3 and P4, each leader
++        // first. The game counts the free numbers by the players' channels,
++        // which start again at 0 on every other machine, so with three or
++        // four machines several players get the same number.
++        {
++            const int number = mscharged_competitive_player_number(pOwner->mPeer->mMachineId, pOwner->mChannelIndex);
++            if (number >= 0)
++            {
++                *pSameMachine = pOwner->mPeer == pPeer;
++                return number;
++            }
++        }
++#endif
+ 
+         if (pOwner->mPeer == pPeer)
+         {
