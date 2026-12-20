@@ -4,18 +4,22 @@
 [![Downloads](https://img.shields.io/github/downloads/previouslevelgames/recharged/total?label=downloads)](https://github.com/previouslevelgames/recharged/releases)
 [![License CC0 1.0](https://img.shields.io/badge/license-CC0%201.0-lightgrey)](LICENSE)
 
-**Mario Strikers Charged on your PC.** Recharged is a native port of the Wii
-game for Windows, Linux, macOS and Steam Deck, and a homebrew version for
-Nintendo Switch consoles with custom firmware. It is not an emulator: the
-game's own code, reconstructed by
-[mscharged-decomp](https://github.com/yannicksuter/mscharged-decomp), is
-compiled into a PC program, and Recharged provides what the Wii used to:
-graphics, sound, controllers, disc access, saves and the online service
-([how it works](docs/ARCHITECTURE.md)).
+**Mario Strikers Charged, native on your PC and back online.**
+
+Five against five, no referee, electric fences around the pitch, and Mega
+Strikes worth up to six goals: the Wii's wildest football game now runs natively
+on Windows, Linux, macOS and Steam Deck. Climb the RANKED ladder, team up for
+2v2, win a tournament, or hand three friends a controller.
 
 <p align="center">
   <img src="docs/images/match.jpg" width="840" alt="Mario starts his Super Ability during a match at Bowser Stadium">
 </p>
+
+Recharged is not an emulator. The game's own code, reconstructed by
+[mscharged-decomp](https://github.com/yannicksuter/mscharged-decomp), is
+compiled for your computer, so it plays the way you remember it
+([how it works](docs/ARCHITECTURE.md)). There is also a homebrew version for
+Nintendo Switch consoles with custom firmware.
 
 > [!IMPORTANT]
 > **The downloads contain no game files.** You need your own, legally obtained
@@ -74,11 +78,26 @@ your online profile, RANKED and tournaments. Our [install guide](docs/INSTALL.md
 covers the first start on Windows and macOS. Once installed, the launcher keeps
 Recharged up to date.
 
-## New in 1.2: the Competitive Update
+## Back online
 
-Online play now happens inside the game. Press **F1** (or HOME on a Wii Remote)
-for the Recharged Game Menu: friends, RANKED, tournaments and the game's options,
-from any of its menus; during a match, the settings.
+Nintendo closed the Wii's online service in 2014. Recharged brings it back on
+[its own server](https://github.com/previouslevelgames/recharged-wfc-srv), with
+rollback netcode so your players react at once. It all happens inside the game:
+choose **PLAY ONLINE** in the main menu.
+
+- **RANKED.** Climb the ladder of [MarioStrikers.gg](https://mariostrikers.gg),
+  with your rank and title on your player card, and join the timed **Ranked
+  Rush** events.
+- **Friends, 2v2 and co-op.** No more friend codes: find players by name and
+  challenge your friends. Or team up, online or on the same couch, against
+  another pair or the CPU.
+- **Tournaments.** Join from the game, follow the bracket, play your sets and
+  lift the trophy in the trophy room.
+- **Live games and replays.** Watch RANKED and tournament matches live, and
+  your own again, with their stats.
+
+All four versions of the game play each other. A Mii is all you need to start;
+connect Discord for the RANKED ladder and tournaments.
 
 <table>
 <tr>
@@ -87,42 +106,19 @@ from any of its menus; during a match, the settings.
 </tr>
 </table>
 
-- **RANKED** plays by the server's official rules. With Discord connected, your
-  rank, title and rating from [MarioStrikers.gg](https://mariostrikers.gg)
-  show in the game, and its ladder is the leaderboard.
-- **Friends and private matches.** Send a friend request, challenge a friend,
-  and both games go straight to the captain draft. Rematches take turns at
-  picking the stadium and drafting first.
-- **2v2 and co-op.** Form a party with a friend, online or at the same computer,
-  and play another party or the CPU.
-- **Tournaments.** Join from the game, follow the bracket, play your sets from
-  the trophy room and lift the trophy at the end.
-- **Replays.** Every match, offline and online, is kept with its stats. Live
-  matches and whole tournament sets can be watched from the server's **Watch**
-  links.
-- **Cross-region play.** The US, European, Japanese and Korean versions play
-  each other.
-- **Faster rendering.** Older PCs get much higher frame rates with the same
-  picture: an Intel UHD 620 laptop went from 35 fps to a steady 60.
-- **Training** moved into the game: **FREE PLAY** in Strikers 101.
+More in [competitive play](docs/COMPETITIVE.md) and [replays](docs/REPLAYS.md).
 
-[Competitive play](docs/COMPETITIVE.md) and [replays](docs/REPLAYS.md) go into
-the details.
+## The game you remember, at its best
 
-## What you get
-
-- **The whole game**: every mode, all four releases in their own languages,
-  and saves like on the Wii.
-- **Up to four players** on one PC, with keyboard & mouse, gamepads or real Wii
-  Remotes.
-- **A sharp picture**: 3D at your window's resolution, 16:9 or 4:3,
-  antialiasing, and high frame rates while the game keeps its original speed.
-- **Online matches with rollback netcode**, through our own
-  [server](https://github.com/previouslevelgames/recharged-wfc-srv).
-- **Optional tweaks** such as skipping the intro or unlocking everything, fixes
-  for five bugs of the original game, and Dolphin texture packs.
-- **Steam Deck** support ([guide](docs/STEAM_DECK.md)), and a homebrew version
-  for Switch consoles with custom firmware ([guide](docs/SWITCH.md)).
+- **All of it.** Every mode, cup and challenge, in your disc's languages, with
+  saves like on the Wii.
+- **Any controller.** Up to four players on one PC, in any mix of keyboard &
+  mouse, gamepads, GameCube controllers and real Wii Remotes.
+- **Sharp and smooth.** 3D at your window's full resolution, antialiasing, high
+  frame rates at the original game speed, and Dolphin texture packs. A laptop
+  with Intel UHD 620 graphics holds a steady 60 fps.
+- **Your rules.** Skip the intro, unlock everything, play mirror matches or
+  practise in **TRAINING**. The tweaks are optional.
 
 <table>
 <tr>
@@ -137,9 +133,12 @@ The [feature list](docs/FEATURES.md) has the rest, and the
 ## Questions
 
 **Does Recharged change the game?** Rules, physics, timing and presentation
-come from the original code. Recharged adds optional tweaks; only Match point
-is on by default, and with all of them off the game plays as on the Wii. The
-five bug fixes are always on.
+come from the original code. A few of its bugs are always fixed, such as shots
+that went straight through the goalies. The
+[tweaks](docs/FEATURES.md#optional-tweaks) are up to you: only Match point,
+overtime's siren and music when the next goal wins, is on by default.
+
+**Can I play online on a Switch?** Not yet. The Switch version is offline only.
 
 **Something does not work.** See [troubleshooting](docs/TROUBLESHOOTING.md),
 and [CONTRIBUTING](CONTRIBUTING.md) for how to report it.

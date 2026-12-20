@@ -270,8 +270,9 @@ still unfinished, only `super_team = true` in `recharged.ini`:
 ## Launcher
 
 A start window that checks your game image, explains what is missing, and keeps
-every setting in one place: players and controllers, keyboard keys, gamepad
-profiles, display, audio, gameplay tweaks and advanced options. It asks before
+what the game needs before it starts: your player profile, match rules and
+sidekicks, graphics, texture packs and advanced options. Controls, sound and
+the gameplay tweaks are in the game's own **OPTIONS**. It asks before
 playing with unsaved changes. Everything is also stored in `recharged.ini`
 beside the program ([settings](SETTINGS.md)).
 
