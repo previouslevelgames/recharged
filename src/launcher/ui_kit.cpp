@@ -1504,22 +1504,20 @@ bool PlayButton(const char* id, const char* label, ImVec2 size, bool enabled)
 {
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const Press press = ButtonArea("##play", size, enabled, Dp(14));
+    const Press press = ButtonArea("##play", size, enabled, Dp(8));
     auto* draw = ImGui::GetWindowDrawList();
-    const float lean = size.y * 0.242f, sign = size.y * 1.06f; // the play sign's box is about as wide as tall
-    const ImU32 fill = Col(enabled ? Lit(color::accent, press) : color::raised);
+    const float lean = size.y * 0.242f;
+    DrawWidened(draw, pos, size, press, [&](ImVec2 min, ImVec2 max) {
+        LeaningBox(draw, min, max, Col(enabled ? Lit(color::accent, press) : color::raised), 6.0f, lean);
+    });
+    // The play sign and the label, together in the middle.
     const ImU32 ink = Col(enabled ? color::text : color::muted);
-    const ImVec2 max = Add(pos, size), split{pos.x + sign + Dp(8), pos.y};
-    LeaningBox(draw, pos, {pos.x + sign, max.y}, fill, 6.0f, lean);
-    // The longer one reaches out, to the right.
-    DrawWidened(draw, split, {max.x - split.x, size.y}, press,
-                [&](ImVec2, ImVec2 end) { LeaningBox(draw, split, end, fill, 6.0f, lean); });
-    const float middle = pos.y + size.y * 0.5f;
-    DrawIconEdged(draw, Icon::Play, {pos.x + sign * 0.5f, middle}, Dp(18), ink, enabled ? Edge{1.5f, 3.0f} : kShadowed);
     const Edge edge = enabled ? Edge{2.0f, 4.0f} : Edge{0.0f, 3.0f};
-    const Caps caps = FitCaps(label, g_fonts.play, 0.0f, max.x - split.x - 2.0f * lean - Dp(8));
-    DrawFitted(draw, caps, {std::floor((split.x + max.x - caps.width) * 0.5f), std::floor(middle - caps.size * 0.49f)},
-               ink, edge);
+    const float sign = Dp(24), gap = Dp(12), middle = pos.y + size.y * 0.5f;
+    const Caps caps = FitCaps(label, g_fonts.play, 0.0f, size.x - 2.0f * lean - Dp(8) - sign - gap);
+    const float left = std::floor(pos.x + (size.x - (sign + gap + caps.width)) * 0.5f);
+    DrawIconEdged(draw, Icon::Play, {left + sign * 0.5f, middle}, sign, ink, edge);
+    DrawFitted(draw, caps, {left + sign + gap, std::floor(middle - caps.size * 0.49f)}, ink, edge);
     ImGui::PopID();
     return press.pressed;
 }

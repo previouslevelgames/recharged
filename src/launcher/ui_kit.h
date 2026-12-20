@@ -196,7 +196,7 @@ struct MinSize
 bool PrimaryButton(const char* id, const char* label, MinSize size, bool enabled, Icon icon = Icon::None);
 bool SecondaryButton(const char* id, const char* label, MinSize size, bool enabled = true, Icon icon = Icon::None);
 bool GhostButton(const char* id, const char* label, MinSize size, bool enabled = true, Icon icon = Icon::None);
-// The Play page's: the play sign's box and PLAY's, one button.
+// The Play page's: the play sign and PLAY in one big box.
 bool PlayButton(const char* id, const char* label, ImVec2 size, bool enabled);
 // The width a button `height` tall needs for its label and icon.
 float ButtonWidth(const char* label, Icon icon, float height);
