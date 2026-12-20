@@ -53,6 +53,10 @@ struct ChargedDraftRow {
     int colour;
     // 1: they lead a team of two or more, and pick its captain.
     int leader;
+    // Their number in the set's games, 1 to 4 for P1 to P4, as over their
+    // character (tweak patch 0133: by party, this player's P1 and P2); 0
+    // where the game numbers them itself.
+    int number;
 };
 
 // A rectangle in front end units from a row's top left corner, y down.
@@ -119,6 +123,9 @@ int DraftPlayer(const unsigned short* mii_name, const unsigned char* mii_data);
 // As DraftPlayer, and of a set between parties also the partners by their
 // WFC profile `profile`: 2 this player's partner, 3 the opponent's.
 int DraftMember(unsigned profile, const unsigned short* mii_name, const unsigned char* mii_data);
+// The set numbers its players by party in its games (tweak patch 0133):
+// ChargedDraftRow::number says theirs.
+bool DraftNumbers();
 // A texture over the rectangle (left, top) to (right, bottom), y up, of what
 // FERender draws with `matrix` (an nlMatrix4) into `view`: in its own colours,
 // with `alpha`.

@@ -215,6 +215,7 @@ constexpr float kCompactAvatarX = 80.0f, kCompactAvatarY = 72.5f, kCompactAvatar
 constexpr float kCompactTextX = kDraftCompactTextX, kCompactNameEm = 54.0f, kCompactNameBase = 62.0f;
 constexpr float kCompactTitleBase = 108.0f, kCompactFlagY = 44.0f, kCompactFlagHeight = 40.0f;
 constexpr float kCompactStatusFromRight = 36.0f, kCompactStatusGap = 30.0f;
+constexpr float kCompactNumberEm = 64.0f, kCompactNumberGap = 36.0f;
 
 } // namespace
 
@@ -230,10 +231,14 @@ void PaintCompactCard(const Painter& p, float right, const DraftCardPaint& card,
 {
     const ImU32 white = p.Col(255, 255, 255), soft = p.Col(255, 216, 184);
     const float lineEm = fonts.line_em > 0.0f ? fonts.line_em : kLineEm;
+    const float numberWidth = card.number.empty() || !fonts.name
+        ? 0.0f
+        : p.TextWidth(fonts.name, Size(kCompactNumberEm), card.number.c_str()) + kCompactNumberGap;
+    const float statusRight = right - kCompactStatusFromRight - numberWidth;
     const float statusWidth = card.status.empty() || !fonts.line
         ? 0.0f
         : p.TextWidth(fonts.line, Size(lineEm), card.status.c_str()) + kCompactStatusGap;
-    const float room = right - kCompactStatusFromRight - statusWidth - kCompactTextX;
+    const float room = statusRight - statusWidth - kCompactTextX;
     const float flagWidth = kCompactFlagHeight * 4.0f / 3.0f;
     const float nameRoom = card.flag ? room - kFlagGap - flagWidth : room;
     float nameEm = fonts.name_em > 0.0f ? fonts.name_em : kCompactNameEm;
@@ -272,8 +277,12 @@ void PaintCompactCard(const Painter& p, float right, const DraftCardPaint& card,
         p.Title(fonts.title, Size(titleEm), kCompactTextX, Top(fonts.title, Size(titleEm), kCompactTitleBase), 0.0f,
                 card.title.c_str(), card.title_colour, card.title_glow);
     if (!card.status.empty())
-        p.Text(fonts.line, Size(lineEm), right - kCompactStatusFromRight, (kBar + kDraftCompactHeight) * 0.5f,
-               card.status.c_str(), soft, 1.0f);
+        p.Text(fonts.line, Size(lineEm), statusRight, (kBar + kDraftCompactHeight) * 0.5f, card.status.c_str(), soft,
+               1.0f);
+    // Their number over their character in the games, where the rank was.
+    if (numberWidth > 0.0f)
+        p.Text(fonts.name, Size(kCompactNumberEm), right - kCompactStatusFromRight, (kBar + kDraftCompactHeight) * 0.5f,
+               card.number.c_str(), white, 1.0f);
 }
 } // namespace
 

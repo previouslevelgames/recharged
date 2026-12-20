@@ -1238,6 +1238,7 @@ void HostMenus::BuildModel(ui::PageModel& model)
                                                texts::T("menus.draft.choosing"), "")));
             draft.cards.back().leader = true;
             draft.cards.push_back(compact(card("Motchete", "FR", "", 0xFFFFFF, "Bronze III", "Bronze", "", "")));
+            for (std::size_t n = 0; n < draft.cards.size(); ++n) draft.cards[n].number = "P" + std::to_string(n + 1);
             ui::DraftTeam home, away;
             home.side = texts::T("menus.draft.home");
             home.colour = 0xE52521;

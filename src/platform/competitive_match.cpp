@@ -1877,6 +1877,11 @@ int mscharged::platform::DraftMember(unsigned profile, const unsigned short* mii
     }
 }
 
+bool mscharged::platform::DraftNumbers()
+{
+    return Applies();
+}
+
 bool ChargedCompetitiveTeamDraft()
 {
     NetworkDraft* draft = NetworkDraft::Instance();

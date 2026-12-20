@@ -76,6 +76,9 @@ struct DraftCardPaint
     // A compact card's player leads their party (picks its captain): a crown
     // over their picture.
     bool leader = false;
+    // A compact card's player's number in the games ("P1"), at its right
+    // (the status before it); empty: none.
+    std::string number;
 };
 // A team of DOMINATION DRAFT's cards in a draft of more players than teams
 // (a set's two parties, a local player 2): its header over its players' cards.

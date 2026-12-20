@@ -345,6 +345,7 @@ DraftCards::Menu DraftCards::MenuCards(const std::function<ImTextureID(const std
         ui::DraftCardPaint card;
         card.compact = compact;
         card.leader = teams && row.leader;
+        if (teams && row.number > 0) card.number = "P" + std::to_string(row.number);
         card.name = row.guest ? texts::T("menus.party.guest_name")
                   : player && !player->name.empty() ? player->name
                                                     : MiiName(row.name);

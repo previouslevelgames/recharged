@@ -143,9 +143,10 @@ bool TeamRows()
         return nullptr;
     };
     const int drafting = draft->GetCurrentDraftingTeam();
-    int count = 0;
+    int count = 0, firstOf[3] = {0, 0, 0};
     for (int team = 0; team < 2; ++team)
     {
+        firstOf[team] = count;
         NetworkDraftTeam* of = draft->GetDraftTeam(team);
         const int side = mscharged_competitive_draft_team_side(team);
         const int colour = KitColour(of->mCaptain, draft->GetDraftTeam(1 - team)->mCaptain, side);
@@ -203,7 +204,25 @@ bool TeamRows()
             add(guest, true, false, false);
         }
     }
+    firstOf[2] = count;
     if (count <= 2) return false;
+    // The numbers the games give them (as NumberPlayers, competitive_match.
+    // cpp): this player's team P1 and P2, the other P3 and P4, each leader
+    // first.
+    if (mscharged::platform::DraftNumbers())
+    {
+        int own = -1;
+        for (int n = 0; n < count; ++n)
+            if (sRows.rows[n].who == 0) own = n < firstOf[1] ? 0 : 1;
+        for (int team = 0; team < 2 && own >= 0; ++team)
+        {
+            int next = team == own ? 1 : 3;
+            for (int pass = 0; pass < 2; ++pass)
+                for (int n = firstOf[team]; n < firstOf[team + 1]; ++n)
+                    if ((pass == 0) == (sRows.rows[n].leader != 0) && next <= (team == own ? 2 : 4))
+                        sRows.rows[n].number = next++;
+        }
+    }
     sRows.count = count;
     sRows.teams = 1;
     sRows.phase = CHARGED_DRAFT_TEAMS;
