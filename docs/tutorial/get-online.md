@@ -14,7 +14,10 @@ You need a profile, a name and a face. You make it once, in the launcher.
      connect Discord later and keep the same profile.
 
 > [!IMPORTANT]
-> RANKED and tournaments need Discord. Private matches do not.
+> RANKED and tournaments need Discord. Private matches do not. RANKED also needs a
+> profile on MarioStrikers.gg, which keeps your
+> [ELO](play-ranked.md#before-your-first-match): connecting Discord makes it for
+> you.
 
 ## Open PLAY ONLINE
 

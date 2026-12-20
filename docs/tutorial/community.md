@@ -8,7 +8,7 @@ You get better with others: play them, ask them, join their events.
   opponents, ask questions, hear about events.
 - **[MarioStrikers.gg](https://mariostrikers.gg)** is the community's site: the RANKED
   ladder, seasons and tournaments, and a
-  [longer Recharged guide](https://mariostrikers.gg/msc-recharged-guide).
+  [quick guide to Recharged](https://mariostrikers.gg/msc-recharged-guide).
 
 ## Join a Ranked Rush
 

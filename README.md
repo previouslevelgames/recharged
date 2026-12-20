@@ -92,8 +92,8 @@ from the first start to your first RANKED match, in short pages with pictures:
 | [2v2, 2v1 and co-op](https://previouslevelgames.github.io/recharged/play-2v2.html) | | |
 | [Play on one PC](https://previouslevelgames.github.io/recharged/play-on-one-pc.html) | | |
 
-MarioStrikers.gg has a longer
-[Recharged guide](https://mariostrikers.gg/msc-recharged-guide#guide-welcome).
+MarioStrikers.gg has a
+[quick guide](https://mariostrikers.gg/msc-recharged-guide#guide-welcome).
 
 ## Back online
 
@@ -104,7 +104,8 @@ choose **PLAY ONLINE** in the main menu.
 
 - **RANKED.** Climb the ladder of [MarioStrikers.gg](https://mariostrikers.gg),
   with your rank and title on your player card, and join the timed **Ranked
-  Rush** events.
+  Rush** events. The site keeps your ELO, so RANKED needs a profile there:
+  connecting Discord makes it for you.
 - **Friends, 2v2 and co-op.** No more friend codes: find players by name and
   challenge your friends. Or team up, online or on the same couch, against
   another pair or the CPU.

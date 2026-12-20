@@ -5,8 +5,19 @@ One against one, for your rank of the season on
 
 ## Before your first match
 
-Connect Discord on your [profile](get-online.md#make-your-profile). That is all:
-your MarioStrikers.gg profile comes with it, there is no other sign-up.
+**RANKED needs a profile on [MarioStrikers.gg](https://mariostrikers.gg).** The
+site keeps your **ELO**, the number that says how strong you play. It goes up when
+you win and down when you lose, and your rank comes from it.
+
+You do not have to sign up there: connect Discord on your
+[profile](get-online.md#make-your-profile) in the launcher, and you get the
+MarioStrikers.gg profile by itself. If you already have one with the same Discord
+account, Recharged uses it.
+
+> [!NOTE]
+> **RANKED MATCH** is grey and asks for your mariostrikers.gg profile? Start
+> Recharged again. If it stays grey, choose **Switch profile** on the launcher's
+> **Online player profile** page and connect Discord again.
 
 ## Find a match
 
