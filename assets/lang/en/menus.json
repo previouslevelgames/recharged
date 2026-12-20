@@ -1056,7 +1056,8 @@
     "queue_not_arrived": "Your game didn't reach RANKED in time: you left the queue",
     "queue_gone": "You left the RANKED queue: the server stopped hearing from Recharged",
     "queue_not_joined": "The RANKED queue didn't take you: {{error}}",
-    "queue_taken": "You're in the RANKED queue: the game asks you when the match is ready"
+    "queue_taken": "You're in the RANKED queue: the game asks you when the match is ready",
+    "queue_not_in_cup": "The RANKED queue can't stop a cup or a Striker Challenge: join it from the main menu"
   },
   "notices": {
     "challenge_sent": "Challenge sent",

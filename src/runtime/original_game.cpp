@@ -2802,6 +2802,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             ChargedPresenceSnapshot game{};
             return presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.in_match && game.mode!=2;
         };
+        // A cup or Striker Challenges run, which the RANKED queue cannot stop.
+        auto cupUnderWay=[&] {
+            ChargedPresenceSnapshot game{};
+            return presenceSnapshot && presenceSnapshot(&game,sizeof game)
+                && mscharged::platform::CupOrChallengeUnderWay(game);
+        };
         // Play RANKED's way there: the buttons are held while the game passes
         // its menus unseen, and the player hears where it goes on from. Another
         // match started instead calls it off, as a challenge or a search (its
@@ -5126,7 +5132,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             bool started=false;
             // With a server that has the RANKED queue, Play RANKED joins it
             // and leaves the player where they are.
-            if(ranked.play && model.ranked.can_play && queueServer && competitive) {
+            if(ranked.play && model.ranked.can_play && queueServer && competitive && cupUnderWay()) {
+                mscharged::platform::SessionLogLine("Ranked queue: not joined during a cup or Striker Challenges");
+                hostOverlay->ShowMessage(texts::T("menus.messages.queue_not_in_cup"),std::chrono::steady_clock::now(),
+                    std::chrono::seconds(8));
+            } else if(ranked.play && model.ranked.can_play && queueServer && competitive) {
                 competitive->JoinQueue(std::string(release->game_id,4));
                 mscharged::platform::SessionLogLine("Ranked queue: Play RANKED joins the RANKED queue");
                 hostOverlay->ShowMessage(texts::T("menus.messages.queue_joined"),std::chrono::steady_clock::now(),
@@ -7585,7 +7595,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 waitingBoxShown=false;
                 if(!status && competitive && competitive->QueueServer() && startRanked && rankedStage==CHARGED_SET_NONE
                    && !netplaySession && !competitive->CurrentSet() && !competitive->RankedTicketMissing()
-                   && !competitive->RankedNeedsSiteProfile() && !onlineLocked())
+                   && !competitive->RankedNeedsSiteProfile() && !onlineLocked() && !cupUnderWay())
                     if(const auto waiting=competitive->OthersWaiting()) {
                         const long long seconds=std::max<long long>(0,
                             std::chrono::floor<std::chrono::seconds>(now-waiting->since).count());
@@ -7621,7 +7631,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             // A click on TAKE IT: into the RANKED queue, where the one who
             // waits is.
-            if(sStatusTakeIt.exchange(0)>0 && competitive && !competitive->CurrentQueue()) {
+            if(sStatusTakeIt.exchange(0)>0 && competitive && !competitive->CurrentQueue() && !cupUnderWay()) {
                 competitive->JoinQueue(std::string(release->game_id,4),"notice");
                 mscharged::platform::SessionLogLine("Ranked queue: TAKE IT joins the RANKED queue");
                 if(hostOverlay) hostOverlay->ShowMessage(mscharged::texts::T("menus.messages.queue_taken"),now);
