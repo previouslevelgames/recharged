@@ -1,6 +1,6 @@
 # Play with friends
 
-Against each other, side by side in 2v2, or together against the CPU.
+Find your friends, challenge them, and play by your own rules.
 
 ## Add a friend
 
@@ -28,29 +28,7 @@ The challenger picks the stadium, picks their team first and plays away. Every
 > Keep rules you use often as a preset: in the launcher, **Online**, then **Match
 > rules**.
 
-## Team up for 2v2
+## Play as a team
 
-![A party of two on the online pages](images/game-party.jpg)
-
-Two players form a **party** and play in one team:
-
-- **Online:** pick a friend on **FRIEND LIST** and choose **INVITE TO PARTY**.
-- **On one sofa:** on an online page, hold **+** on a second controller. The second
-  player needs no profile.
-
-The party's leader has the crown: they start the matches and pick the team. They
-challenge a friend as in a private match. If that friend has a party too, you play
-2v2. If not, it is two against one.
-
-Everybody answers a **READY CHECK**, then it starts. RANKED and tournaments stay
-one against one.
-
-## Beat the CPU together
-
-With a party, **QUICK PLAY** also has **CO-OP VS CPU**: the two of you against the
-computer, as strong as you want it.
-
-## Play on one PC
-
-Offline, up to four players share one PC, with any mix of controllers, keyboard and
-mouse. [Controllers and keys](controllers.md) shows how to give each a place.
+- [2v2, 2v1 and co-op](play-2v2.md): two of you on one team online, also from one PC.
+- [Play on one PC](play-on-one-pc.md): up to four players offline.

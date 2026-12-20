@@ -169,8 +169,9 @@ set needs it).
   and 4, on the pitch and in replays.
 - **Two against one:** a friend without a party can challenge yours, or you
   them. The set plays on two or three computers.
-- **Against the CPU:** **CO-OP VS CPU** on **QUICK PLAY** is a set for the two
-  of you, at the skill you choose. You draft your team, then the CPU's.
+- **Against the CPU:** with a friend online in your party, **CO-OP VS CPU** on
+  **QUICK PLAY** is a set for the two of you, at the skill you choose. You draft
+  your team, then the CPU's. Two of you at one computer play the CPU offline.
 - A **READY CHECK** comes before a party's set and its rematches: everyone
   answers within a minute, and the set starts once all are ready.
 - **RANKED** stays one against one, and tournament sets too.

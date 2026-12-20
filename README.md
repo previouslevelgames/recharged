@@ -89,6 +89,8 @@ from the first start to your first RANKED match, in short pages with pictures:
 | [Get online](https://previouslevelgames.github.io/recharged/get-online.html) | [Watch and learn](https://previouslevelgames.github.io/recharged/watch-and-learn.html) | [Picture and speed](https://previouslevelgames.github.io/recharged/picture-and-speed.html) |
 | [Play RANKED](https://previouslevelgames.github.io/recharged/play-ranked.html) | [Join the community](https://previouslevelgames.github.io/recharged/community.html) | |
 | [Play with friends](https://previouslevelgames.github.io/recharged/play-with-friends.html) | | |
+| [2v2, 2v1 and co-op](https://previouslevelgames.github.io/recharged/play-2v2.html) | | |
+| [Play on one PC](https://previouslevelgames.github.io/recharged/play-on-one-pc.html) | | |
 
 MarioStrikers.gg has a longer
 [Recharged guide](https://mariostrikers.gg/msc-recharged-guide#guide-welcome).
