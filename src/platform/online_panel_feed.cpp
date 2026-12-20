@@ -777,9 +777,10 @@ void OnlinePanelFeed::SendParty(std::function<ProfileParty(ProfileService&)> act
         std::move(what));
 }
 
-void OnlinePanelFeed::InviteToParty(std::int64_t player)
+void OnlinePanelFeed::InviteToParty(std::int64_t player, bool discord_friend)
 {
-    SendParty([player](ProfileService& api) { return api.InviteToParty(player); }, "The party invite");
+    SendParty([player, discord_friend](ProfileService& api) { return api.InviteToParty(player, discord_friend); },
+              "The party invite");
 }
 
 void OnlinePanelFeed::AnswerPartyInvite(std::int64_t player, bool accept)

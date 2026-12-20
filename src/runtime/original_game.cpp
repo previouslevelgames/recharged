@@ -4774,6 +4774,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             -snapshot.fetched).count());
                 context.loading=panelFeed && !snapshot.loaded;
                 if(!snapshot.party_missing) context.party=snapshot.party;
+                // Party invites between Discord friends (servers 1.3.42 on).
+                context.discord_party=versionAtLeast(snapshot.server_version,1,3,42);
                 context.guest_here=partyGuestPad>=0;
                 // FIND A PLAYER's players, once the answer is for its name.
                 context.find_name=find;
@@ -5034,8 +5036,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
                 // The party (2v2).
                 if(online.party_invite && !locked) {
-                    panelFeed->InviteToParty(*online.party_invite);
-                    if(const auto* row=mscharged::overlay::FindRow(model.online,"p"+std::to_string(*online.party_invite)))
+                    const auto* row=mscharged::overlay::FindRow(model.online,"p"+std::to_string(*online.party_invite));
+                    panelFeed->InviteToParty(*online.party_invite,row && row->discord);
+                    if(row)
                         overlayNotice=texts::T("menus.party.messages.invite_sent",{{"name",row->name}});
                 }
                 if(online.party_accept && !locked) panelFeed->AnswerPartyInvite(*online.party_accept,true);

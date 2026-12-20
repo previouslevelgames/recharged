@@ -1344,6 +1344,41 @@ void TestParty()
     const auto* boo = FindRow(model, "p40");
     CHECK(boo && boo->party_blocked == "Only friends");
 
+    // Discord friends are friends for it too, with the same reasons against
+    // it, wherever they show (FIND A PLAYER), and whatever friend request
+    // waits between the two; a server before 1.3.42 takes friends alone.
+    context.discord_friends = {Online(30, "Toad", "game"), Online(31, "Koopa", "match"), Player(32, "Kamek"),
+                               Online(33, "Yoshi", "game")};
+    context.discord_friends[3].request = "sent";
+    for (auto& player : context.discord_friends) player.do_not_disturb = true;
+    lists.requests_sent = {context.discord_friends[3]};
+    context.find_name = "o";
+    context.found_answered = true;
+    context.found = {context.discord_friends[0], Online(40, "Boo", "game")};
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    for (const auto* toad : {FindRow(model, "p30"), Row(Section(model, OnlinePanelSection::Id::Found), "Toad")})
+        CHECK(toad && toad->discord && !toad->is_friend && toad->can_party_invite && toad->party_blocked.empty());
+    const auto* koopa = FindRow(model, "p31");
+    CHECK(koopa && !koopa->can_party_invite && koopa->party_blocked == "In a match");
+    const auto* kamek = FindRow(model, "p32");
+    CHECK(kamek && !kamek->can_party_invite && kamek->party_blocked == "Offline");
+    const auto* yoshi = FindRow(model, "p33");
+    CHECK(yoshi && yoshi->can_party_invite && yoshi->can_challenge && yoshi->status == "In the game");
+    boo = Row(Section(model, OnlinePanelSection::Id::Found), "Boo");
+    CHECK(boo && !boo->can_party_invite && boo->party_blocked == "Only friends");
+    context.discord_party = false;
+    model = MakeOnlinePanelModel(lists, std::nullopt, context);
+    const auto* toad = FindRow(model, "p30");
+    CHECK(toad && !toad->can_party_invite && toad->party_blocked == "Only friends" && toad->can_challenge);
+    mario = FindRow(model, "p10");
+    CHECK(mario && mario->can_party_invite);
+    context.discord_party = true;
+    context.discord_friends.clear();
+    context.found.clear();
+    context.found_answered = false;
+    context.find_name.clear();
+    lists.requests_sent.clear();
+
     // P2 at this computer: a party of two, no online invites.
     context.guest_here = true;
     model = MakeOnlinePanelModel(lists, std::nullopt, context);

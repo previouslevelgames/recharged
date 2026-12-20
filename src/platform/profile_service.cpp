@@ -1211,9 +1211,11 @@ std::optional<ProfileParty> ProfileService::Party()
     }
 }
 
-ProfileParty ProfileService::InviteToParty(std::int64_t player)
+ProfileParty ProfileService::InviteToParty(std::int64_t player, bool discord_friend)
 {
-    const std::string body = "{\"player_id\":" + Integer(player) + "}";
+    std::string body = "{\"player_id\":" + Integer(player);
+    if (discord_friend) body += ",\"discord_friend\":true";
+    body += "}";
     return ParseParty(Call("POST", "/api/v1/party/invites", &body).body);
 }
 

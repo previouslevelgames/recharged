@@ -117,7 +117,8 @@ struct OnlinePanelRow
     // The player's party (2v2) and them: in a party of two already (with
     // someone else), in the player's own party, an invite of theirs to answer
     // or one of the player's to them waiting. Their screen's INVITE TO PARTY,
-    // greyed with why not (`party_blocked`) when it can't go now.
+    // for friends and Discord friends, greyed with why not (`party_blocked`)
+    // when it can't go now.
     bool in_party = false;
     bool party_member = false;
     bool party_invites_you = false, party_invited = false;
@@ -426,6 +427,8 @@ struct OnlinePanelContext
     // may run ahead of the server's answer).
     std::optional<platform::ProfileParty> party;
     bool guest_here = false;
+    // The server takes party invites between Discord friends (1.3.42).
+    bool discord_party = true;
 };
 
 // The panel's data from the lobby's lists (ProfileService::Players()) and the
