@@ -1,0 +1,91 @@
+From: mscharged-port
+Subject: Recharged's DOMINATION DRAFT stands in for the online draft screen
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+With Recharged's menus on, a RANKED search and its draft show in Recharged's
+own TV (src/runtime/host_menus.cpp: the DOMINATION DRAFT page) with the
+players' cards (src/ui/draft_card.cpp), in the search too. The game's screen
+runs as always (its search, its draft, its countdown in the navigation's
+corner, its errors), only undrawn (mscharged_tweak_menu_scene_hidden), as
+under Recharged's ONLINE (tweak patch 0122). The host reads its rows
+(charged_draft_rows, tweak patch 0136) and the rest of it from the menu
+snapshot (src/platform/menu_snapshot.cpp).
+
+The navigation's BACK stays hidden while the page stands in for the screen:
+the page has its own, which the screen takes at its next update
+(mscharged_tweak_draft_back_taken) and leaves the search as its own BACK
+does: its back scene, the search's way back (tweak patch 0109), the search
+cancelled.
+
+diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
+--- a/include/mscharged_tweaks.h
++++ b/include/mscharged_tweaks.h
+@@ -251,6 +251,14 @@ bool mscharged_tweak_online_menu_held(void);
+ // menus on, issue #219): the menu runs undrawn and waits, as in the trophy
+ // room, its Log Out hidden; Recharged's BACK leaves it for the main menu.
+ bool mscharged_tweak_online_menu_stood_in(void);
++// Recharged's DOMINATION DRAFT stands in for the online draft screen of a
++// RANKED search and its draft (Recharged's menus on): the screen runs undrawn,
++// its navigation's BACK hidden (the page has its own), its countdown left as
++// it is.
++bool mscharged_tweak_draft_stood_in(void);
++// DOMINATION DRAFT's BACK was pressed since the screen's last update (true
++// once): the screen leaves the search as its own BACK does.
++bool mscharged_tweak_draft_back_taken(void);
+ // Recharged's menus on (issue #219): the game's friendly matches (FRIENDLY,
+ // their draft and Choose Sides), its FRIEND ROSTER and friend code entry,
+ // its friends' invitations and its LEADERBOARD are closed. True when `scene`
+diff --git a/src/Game/SH/SHOnlineMatchmakingDraft.cpp b/src/Game/SH/SHOnlineMatchmakingDraft.cpp
+--- a/src/Game/SH/SHOnlineMatchmakingDraft.cpp
++++ b/src/Game/SH/SHOnlineMatchmakingDraft.cpp
+@@ -263,7 +263,15 @@ void SHOnlineMatchmakingDraft::SceneCreated()
+         mScrollWidget.SetValue(0);
+     }
+     SHNavigation* scene = GetNavigationScene();
++#if defined(MSCHARGED_TWEAKS)
++    // Recharged's DOMINATION DRAFT stands in for this screen: its BACK, not
++    // the navigation's.
++    scene->SetButtons(mCanCancel && !mscharged_tweak_draft_stood_in() ? NAVIGATION_BUTTON_BACK
++                                                                      : NAVIGATION_BUTTON_NONE,
++        true);
++#else
+     scene->SetButtons(mCanCancel ? NAVIGATION_BUTTON_BACK : NAVIGATION_BUTTON_NONE, true);
++#endif
+     RefreshPlayerRows();
+     for (int i = 0; i < 4; ++i)
+         GetPointerInstance(i)->SetActiveSlide("waiting", true, false);
+@@ -434,7 +442,12 @@ void SHOnlineMatchmakingDraft::Update(float fDeltaT)
+     }
+     else if (CanCancelOnlineMatchmaking())
+     {
++#if defined(MSCHARGED_TWEAKS)
++        GetNavigationScene()->SetButtons(
++            mscharged_tweak_draft_stood_in() ? NAVIGATION_BUTTON_NONE : NAVIGATION_BUTTON_BACK, true);
++#else
+         GetNavigationScene()->SetButtons(NAVIGATION_BUTTON_BACK, true);
++#endif
+         mBackButton.Enable();
+         mCanCancel = true;
+     }
+@@ -463,6 +476,21 @@ void SHOnlineMatchmakingDraft::Update(float fDeltaT)
+         FrontEndPresentation::GetInstance()->Call("TransitionOnlineMatchToMainMenu");
+         return;
+     }
++    // Recharged's DOMINATION DRAFT's BACK: the way out the screen's own BACK
++    // takes (its back scene, the search left).
++    if (mscharged_tweak_draft_back_taken() && mCanCancel && CanCancelOnlineMatchmaking())
++    {
++        BaseGameSceneManager* manager = GameSceneManager::Instance();
++        if (mBackButton.mPushBackScene && mBackButton.mBackScene != SCENE_INVALID)
++            manager->Push((SceneList)mBackButton.mBackScene, SCREEN_BACK, true);
++        else if (!mBackButton.mPushBackScene && mBackButton.mPopScene)
++            manager->Pop();
++        mscharged_competitive_search_back();
++        CancelOnlineMatchmaking();
++        FEMusic::StartStreamIfDifferent(8);
++        FEAudio::StopAnimAudioEvent(0x89B1FC93, (void*)0x2A);
++        return;
++    }
+ #endif
+     for (int i = 0; i < 4; ++i)
+     {

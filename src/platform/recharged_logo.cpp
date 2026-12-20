@@ -66,19 +66,20 @@ std::uint32_t LibrarySize(std::uint32_t type)
 // The layout of RECHARGED, measured on the title screen's letters (64x64
 // texels at one unit per texel, 31.5 units apart on average) and applied in
 // units of each group's own spacing. R and E keep the word's slope (its
-// letters climb about 0.12 units per unit to the right) and its rhythm: R is
-// as far from E as the letters of CHARGED are apart on average, and E
-// overlaps C as C overlaps h.
+// letters climb about 0.12 units per unit to the right) and its gaps: the
+// shapes of two letters of CHARGED come within 1 to 3 units of each other and
+// touch only while they pulse. The wide E needs 38 units to C for that, R 37
+// to E.
 constexpr float kTitleSpacing = 31.5f;
-constexpr float kRx = -58.0f / kTitleSpacing, kRy = -6.0f / kTitleSpacing;
-constexpr float kEx = -26.0f / kTitleSpacing, kEy = -2.0f / kTitleSpacing;
+constexpr float kRx = -75.0f / kTitleSpacing, kRy = -7.0f / kTitleSpacing;
+constexpr float kEx = -38.0f / kTitleSpacing, kEy = -3.0f / kTitleSpacing;
 // The logo's black backdrop narrows towards the bottom of the word on the
 // left, and the tail of STRIKERS' S comes down over its right end. Nine
-// letters fit between them, all on the black, at 90 % of their size (letters,
+// letters fit between them, all on the black, at 85 % of their size (letters,
 // gaps and the lightning around them alike), the word moved right by this
 // much (before that scale).
-constexpr float kShift = 34.5f / kTitleSpacing;
-constexpr float kWordScale = 0.9f;
+constexpr float kShift = 44.0f / kTitleSpacing;
+constexpr float kWordScale = 0.85f;
 // How far the letters' glyphs reach beyond their centres (texels).
 constexpr float kCLeft = -16.0f, kRLeft = -18.0f, kDRight = 27.0f;
 // R and E start half a loop into their scale animations, so they do not
@@ -501,8 +502,8 @@ bool RechargeGroup(Scene& scene, std::uint32_t slide, std::uint32_t group)
     const std::uint32_t r = AddLetter(scene, letters[3], "Re_R", cx + shift + kRx * spacing, cy + kRy * spacing);
     const std::uint32_t e = AddLetter(scene, letters[5], "Re_E", cx + shift + kEx * spacing, cy + kEy * spacing);
     for (std::size_t i = 0; i < 7; ++i) scene.SetFloat(letters[i] + kInstanceAttributes + kPositionX, x(i) + shift);
-    // In front of C: the front end's view draws in reverse order, so they
-    // overlap C as C overlaps h.
+    // In front of C: the front end's view draws in reverse order, so where
+    // they touch while they pulse, each letter is over the next, as C over h.
     scene.InsertAfter(letters[6], e);
     scene.InsertAfter(letters[6], r);
     // The group draws the word smaller, about its own position (which bobs).

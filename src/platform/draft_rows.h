@@ -41,6 +41,7 @@ struct ChargedDraftRow {
     int captain; // eTeamID, -1 none yet
     int mii;     // 1: the player's Mii has its icon
     unsigned short name[14]; // the Mii's
+    unsigned char mii_data[76]; // its record (RFLStoreData), for DOMINATION DRAFT's picture of it
 };
 
 // A rectangle in front end units from a row's top left corner, y down.
@@ -50,6 +51,11 @@ struct ChargedDraftPlace {
 
 struct ChargedDraftRows {
     int phase; // ChargedDraftPhase
+    // Recharged's DOMINATION DRAFT stands in for the screen (Recharged's
+    // menus on, tweak patch 0140): its scene is undrawn, the menus draw the
+    // rows; the phase is then the screen's whoever its players are (`who`
+    // -1 for one the host didn't name), and no pictures are shown.
+    int stand_in;
     int count;
     ChargedDraftRow rows[kChargedDraftRows];
     // The front end's units in the game's picture; a card's size and the
@@ -87,6 +93,9 @@ namespace mscharged::platform {
 // competitive_match.cpp) and drops them.
 void MakeDraftTextures(GLResourcePool* pool);
 void DropDraftTextures();
+// Recharged's DOMINATION DRAFT stands in for the screen (ChargedDraftRows::
+// stand_in): Recharged's menus on, with a host that reads the rows.
+bool DraftStandsIn();
 // Which player a row's Mii is, of a set or RANKED's match the host gave the
 // names of: 0 this player, 1 the opponent, -1 none (competitive_match.cpp).
 int DraftPlayer(const unsigned short* mii_name, const unsigned char* mii_data);

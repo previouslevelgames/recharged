@@ -568,6 +568,49 @@ std::string Chunked(const std::string& body)
     return out + "0\r\n\r\n";
 }
 
+// A stream that comes in parts, when the test says so (one connection).
+class PacedServer
+{
+public:
+    using Send = std::function<void(const std::string& bytes)>;
+    explicit PacedServer(std::function<void(const Send& send)> stream)
+    {
+        listener_ = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        Require(bind(listener_, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0, "the server binds");
+        Require(listen(listener_, 1) == 0, "the server listens");
+        socklen_t size = sizeof address;
+        getsockname(listener_, reinterpret_cast<sockaddr*>(&address), &size);
+        port_ = ntohs(address.sin_port);
+        thread_ = std::thread([this, stream = std::move(stream)] {
+            const int connection = accept(listener_, nullptr, nullptr);
+            if (connection < 0) return;
+            char request[4096];
+            (void)!recv(connection, request, sizeof request, 0);
+            const Send send = [connection](const std::string& bytes) {
+                (void)!::send(connection, bytes.data(), bytes.size(), MSG_NOSIGNAL);
+            };
+            send("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n");
+            stream(send);
+            close(connection);
+        });
+    }
+    ~PacedServer()
+    {
+        shutdown(listener_, SHUT_RDWR);
+        thread_.join();
+        close(listener_);
+    }
+    std::string Address() const { return "127.0.0.1:" + std::to_string(port_); }
+
+private:
+    int listener_ = -1;
+    int port_ = 0;
+    std::thread thread_;
+};
+
 // A part of a cutscene the player skipped goes beside the stream at once, to
 // its own address; a server that predates skips (404) is asked no more.
 void Skips()
@@ -740,6 +783,76 @@ void Watching()
         Require(std::string(got.begin(), got.end()) + fed() == begin + "abc" && sFedComplete && sSkipsFed.empty(),
                 "game 3 whole, its end, no skips of game 2");
         Require(!live.NextGame() && !live.TakeNextGame(game, got), "no game after it");
+
+        // Watched again: the three games once more from the first, each
+        // whole, with its skips, at its own pace; and as often as one likes.
+        for (int time = 0; time < 2; ++time)
+        {
+            Require(live.CanAgain() && live.Again() == 1 && live.NextGame() && live.Over() && !live.Failed(),
+                    "the match again, from game 1");
+            const struct
+            {
+                int game;
+                std::string stream;
+                std::vector<std::pair<unsigned, unsigned>> skips;
+            } games[] = {{1, begin + steps1, {}}, {2, begin + steps2, {{5, 40}}}, {3, begin + "abc", {}}};
+            for (const auto& expected : games)
+            {
+                bool turned = true, recorded = false;
+                fresh();
+                Require(live.TakeNextGame(game, got, &turned, &recorded) && game == expected.game,
+                        "game " + std::to_string(expected.game) + " again");
+                Require(recorded && !turned, "it plays at its own pace");
+                Require(std::string(got.begin(), got.end()) == expected.stream, "it is there whole");
+                live.Feed(Feed, FeedSkip);
+                Require(fed().empty() && sFedComplete && sSkipsFed == expected.skips, "its end and its skips");
+            }
+            Require(!live.NextGame() && !live.TakeNextGame(game, got), "nothing after the last");
+        }
+    }
+
+    // Watched again while the stream still comes (the players sit at their
+    // results): the game gets its end there and then, nothing that comes later
+    // counts, and it plays again as far as it came. Nothing to watch again
+    // before a game came.
+    {
+        std::atomic<bool> go{false}, more{false}, sent{false};
+        PacedServer server([&](const std::function<void(const std::string&)>& send) {
+            while (!go) std::this_thread::sleep_for(5ms);
+            send(Frame(1, GameNumber(1)) + Frame(2, begin) + Frame(2, "abc"));
+            while (!more) std::this_thread::sleep_for(5ms);
+            send(Frame(2, "later") + Frame(3, "") + Frame(1, GameNumber(2)) + Frame(2, begin) + Frame(3, ""));
+            sent = true;
+        });
+        WatchTicket watch;
+        watch.match = 12;
+        watch.ticket = "00ff";
+        LiveWatch live(server.Address(), watch, nullptr);
+        Require(!live.CanAgain() && live.Again() == 0 && !live.Over(), "no game yet: nothing again");
+        {
+            std::lock_guard lock(sFedMutex);
+            sFed.clear();
+            sFedComplete = false;
+            sSkipsFed.clear();
+        }
+        go = true;
+        int game = 0;
+        std::vector<std::uint8_t> got;
+        Require(live.WaitForGame(5s, game, got, error) && game == 1, "game 1: " + error);
+        live.Feed(Feed, FeedSkip);
+        Require(WaitUntil([&] {
+            std::lock_guard lock(sFedMutex);
+            return std::string(got.begin(), got.end()) + sFed == begin + "abc";
+        }), "the game so far");
+        Require(!sFedComplete && live.Again() == 1 && sFedComplete, "again: the game ends where it is");
+        more = true;
+        Require(WaitUntil([&] { return sent.load(); }), "the rest is sent");
+        std::this_thread::sleep_for(300ms);
+        bool recorded = false;
+        Require(live.TakeNextGame(game, got, nullptr, &recorded) && game == 1 && recorded
+                    && std::string(got.begin(), got.end()) == begin + "abc",
+                "the game again, as far as it came");
+        Require(!live.NextGame() && live.Over() && !live.Failed(), "and nothing after it");
     }
 
     // A ticket naming a game: the server's kept replay of it, and the match's
@@ -814,6 +927,21 @@ void Watching()
         Require(!ReadWatchedMatch("{\"home\": 1}", match, error) && !error.empty()
                     && !ReadWatchedMatch("not json", match, error),
                 "an answer that is not one is refused");
+        Require(match.home.partner.empty() && match.away.partner.empty(), "a side of one has no partner");
+
+        // A set between parties: a side's online partner, with a flag as the side's.
+        const std::string party =
+            "{\"match\": 13, \"best_of\": 1,"
+            " \"home\": {\"name\": \"Birnen\", \"country\": \"CH\","
+            " \"partner\": {\"name\": \"Kiki\", \"country\": \"AT\"}},"
+            " \"away\": {\"name\": \"Sam\", \"partner\": {\"name\": \"Toad\", \"country\": \"it\"}},"
+            " \"games\": []}";
+        Require(ReadWatchedMatch(party, match, error) && match.home.partner == "Kiki"
+                    && match.home.partner_country == "AT" && match.away.partner == "Toad"
+                    && match.away.partner_country.empty(),
+                "each side's partner comes: " + error);
+        const WatchedMatch turned = match.Turned();
+        Require(turned.home.partner == "Toad" && turned.away.partner == "Kiki", "a partner turns with their side");
     }
 
     // A tournament set: its ticket names the set; its stream gives each game

@@ -93,6 +93,21 @@ void Plate(ImDrawList* draw, ImVec2 min, ImVec2 max, float size, int opacity)
                         ImDrawFlags_RoundCornersLeft);
 }
 
+// A button of the host's: a gold outline, filled while it is lit (under the
+// mouse, or selected), its label `size` tall in its middle.
+void Button(ImDrawList* draw, ImFont* font, float size, ImVec2 min, ImVec2 max, const std::string& label, bool lit,
+            int opacity = kOpacitySteps)
+{
+    const float height = max.y - min.y, round = std::round(height * 0.3f);
+    const float stroke = std::max(1.0f, std::round(size * 0.1f));
+    draw->AddRectFilled(min, max, WithAlpha(lit ? kGold : IM_COL32(255, 255, 255, 18), opacity), round);
+    draw->AddRect(min, max, WithAlpha(kGold, opacity), round, 0, stroke);
+    const float width = font->CalcTextSizeA(size, FLT_MAX, 0, label.c_str()).x;
+    draw->AddText(font, size,
+                  {std::round((min.x + max.x - width) * 0.5f), std::round(min.y + (height - size) * 0.5f)},
+                  WithAlpha(lit ? IM_COL32(18, 20, 26, 255) : kNumber, opacity), label.c_str());
+}
+
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
 // The badge's orange, the game's menus' (lighter at its top, under the pointer
 // lighter still).
@@ -437,14 +452,38 @@ void HostOverlay::DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_w
                        std::round(middle - CapitalsMiddle(messageFont_, captionSize))},
                       kNumber, code.c_str());
     };
-    const std::string homeName = fit(scorebug.home.name), awayName = fit(scorebug.away.name);
-    const Country homeCountry = country(scorebug.home.country), awayCountry = country(scorebug.away.country);
-    const auto sideWidth = [&](const std::string& name, const Country& look) {
-        return measure(scorebugName_, nameSize, name) + (look.width > 0 ? look.width + gap : 0.0f);
+    // Each side's players, a line each (a team's second under the first):
+    // the flags in a column at the side's end, the names beside them.
+    struct Line {
+        std::string name, code;
+        Country look;
+        bool guest = false;
+    };
+    const auto lines = [&](const Scorebug::Side& of) {
+        std::vector<Line> out{{fit(of.name), of.country, country(of.country), false}};
+        if (!of.partner.empty()) {
+            const std::string code = of.partner_guest ? std::string() : of.partner_country;
+            out.push_back({fit(of.partner), code, country(code), of.partner_guest});
+        }
+        return out;
+    };
+    const std::vector<Line> homeLines = lines(scorebug.home), awayLines = lines(scorebug.away);
+    const auto flagColumn = [](const std::vector<Line>& of) {
+        float most = 0.0f;
+        for (const Line& line : of) most = std::max(most, line.look.width);
+        return most;
+    };
+    const auto sideWidth = [&](const std::vector<Line>& of) {
+        float widest = 0.0f;
+        for (const Line& line : of) widest = std::max(widest, measure(scorebugName_, nameSize, line.name));
+        const float column = flagColumn(of);
+        return widest + (column > 0 ? column + gap : 0.0f);
     };
     // Both sides as wide as the wider: the middle stays in the picture's middle.
-    const float side =
-        std::ceil(std::max(sideWidth(homeName, homeCountry), sideWidth(awayName, awayCountry)));
+    const float side = std::ceil(std::max(sideWidth(homeLines), sideWidth(awayLines)));
+    // A team's lines this far apart; the plate grows upwards for them.
+    const std::size_t lineRows = std::max(homeLines.size(), awayLines.size());
+    const float lineStep = std::round(nameSize * 1.2f);
     // The middle: each side's games won in a box, or VS for a single game.
     const std::string versus = "VS";
     const float numberBox = std::round(numberSize * 1.35f);
@@ -452,7 +491,8 @@ void HostOverlay::DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_w
         scorebug.set ? 2 * numberBox : std::round(measure(scorebugNumber_, captionSize * 1.15f, versus) + 2 * gap);
     const float total = 2 * pad + 2 * side + 4 * gap + middleWidth;
     const float left = std::round((width - total) * 0.5f), right = left + total;
-    const float bottom = std::round(height - size * 1.3f), top = bottom - rowHeight;
+    const float plateHeight = rowHeight + float(lineRows - 1) * lineStep;
+    const float bottom = std::round(height - size * 1.3f), top = bottom - plateHeight;
     const float middle = std::round((top + bottom) * 0.5f);
     // The caption's tab first: the plate's shadow falls over its foot.
     const float centre = std::round(width * 0.5f);
@@ -498,22 +538,31 @@ void HostOverlay::DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_w
     }
     // Each side in the middle of its half, between its gold end and the
     // middle (a short name beside a long one sits in its half's middle, not
-    // at one end of it): home's flag then name, away's name then flag.
-    const float nameY = std::round(middle - CapitalsMiddle(scorebugName_, nameSize));
-    const auto name = [&](float x, const std::string& text) {
-        draw->AddText(scorebugName_, nameSize, {x + shadow, nameY + shadow}, kShadow, text.c_str());
-        draw->AddText(scorebugName_, nameSize, {x, nameY}, kNumber, text.c_str());
+    // at one end of it): home's flags then names, away's names then flags,
+    // a team's lines around the plate's middle.
+    const auto name = [&](float x, float lineMiddle, const Line& line) {
+        const float y = std::round(lineMiddle - CapitalsMiddle(scorebugName_, nameSize));
+        draw->AddText(scorebugName_, nameSize, {x + shadow, y + shadow}, kShadow, line.name.c_str());
+        draw->AddText(scorebugName_, nameSize, {x, y}, line.guest ? kLabel : kNumber, line.name.c_str());
     };
-    float x = std::round((left + edge + middleLeft - sideWidth(homeName, homeCountry)) * 0.5f);
-    if (homeCountry.width > 0) {
-        drawCountry(scorebug.home.country, homeCountry, x, middle);
-        x += homeCountry.width + gap;
+    const auto lineMiddle = [&](const std::vector<Line>& of, std::size_t n) {
+        return std::round(middle + (float(n) - float(of.size() - 1) * 0.5f) * lineStep);
+    };
+    float x = std::round((left + edge + middleLeft - sideWidth(homeLines)) * 0.5f);
+    float column = flagColumn(homeLines);
+    for (std::size_t n = 0; n < homeLines.size(); ++n) {
+        const Line& line = homeLines[n];
+        if (line.look.width > 0) drawCountry(line.code, line.look, x, lineMiddle(homeLines, n));
+        name(column > 0 ? x + column + gap : x, lineMiddle(homeLines, n), line);
     }
-    name(x, homeName);
-    x = std::round((middleRight + right - edge - sideWidth(awayName, awayCountry)) * 0.5f);
-    name(x, awayName);
-    if (awayCountry.width > 0)
-        drawCountry(scorebug.away.country, awayCountry, x + measure(scorebugName_, nameSize, awayName) + gap, middle);
+    const float end = std::round((middleRight + right - edge - sideWidth(awayLines)) * 0.5f) + sideWidth(awayLines);
+    column = flagColumn(awayLines);
+    for (std::size_t n = 0; n < awayLines.size(); ++n) {
+        const Line& line = awayLines[n];
+        const float nameEnd = column > 0 ? end - column - gap : end;
+        name(nameEnd - measure(scorebugName_, nameSize, line.name), lineMiddle(awayLines, n), line);
+        if (line.look.width > 0) drawCountry(line.code, line.look, end - line.look.width, lineMiddle(awayLines, n));
+    }
 }
 
 namespace {
@@ -635,20 +684,46 @@ void HostOverlay::DrawResults(const Results& results, std::uint32_t surface_widt
     // of its half, between them the games each won (a set) or VS.
     const float flagHeight = std::round(nameSize * 0.8f);
     const float captionSize = std::round(size * 0.85f);
-    const std::string homeName = fit(results.home.name, width * 0.3f), awayName = fit(results.away.name, width * 0.3f);
-    const CountryMark homeMark = MeasureCountry(flagAtlas_, messageFont_, captionSize, results.home.country, flagHeight);
-    const CountryMark awayMark = MeasureCountry(flagAtlas_, messageFont_, captionSize, results.away.country, flagHeight);
-    const auto sideWidth = [&](const std::string& name, const CountryMark& mark) {
-        return measure(resultsName_, nameSize, name) + (mark.width > 0 ? mark.width + gap : 0.0f);
+    // Each side's players, a line each (a team's second under the first),
+    // the flags in a column at the side's end, as the scorebug's.
+    struct Line {
+        std::string name, code;
+        CountryMark mark;
+        bool guest = false;
     };
-    const float side = std::ceil(std::max(sideWidth(homeName, homeMark), sideWidth(awayName, awayMark)));
+    const auto lines = [&](const Results::Side& of) {
+        std::vector<Line> out{{fit(of.name, width * 0.3f), of.country,
+                               MeasureCountry(flagAtlas_, messageFont_, captionSize, of.country, flagHeight), false}};
+        if (!of.partner.empty()) {
+            const std::string code = of.partner_guest ? std::string() : of.partner_country;
+            out.push_back({fit(of.partner, width * 0.3f), code,
+                           MeasureCountry(flagAtlas_, messageFont_, captionSize, code, flagHeight), of.partner_guest});
+        }
+        return out;
+    };
+    const std::vector<Line> homeLines = lines(results.home), awayLines = lines(results.away);
+    const auto flagColumn = [](const std::vector<Line>& of) {
+        float most = 0.0f;
+        for (const Line& line : of) most = std::max(most, line.mark.width);
+        return most;
+    };
+    const auto sideWidth = [&](const std::vector<Line>& of) {
+        float widest = 0.0f;
+        for (const Line& line : of) widest = std::max(widest, measure(resultsName_, nameSize, line.name));
+        const float column = flagColumn(of);
+        return widest + (column > 0 ? column + gap : 0.0f);
+    };
+    const float side = std::ceil(std::max(sideWidth(homeLines), sideWidth(awayLines)));
+    const std::size_t lineRows = std::max(homeLines.size(), awayLines.size());
+    const float lineStep = std::round(nameSize * 1.2f);
     const float numberBox = std::round(numberSize * 1.5f);
     const std::string versus = "VS";
     const float middleWidth = results.set ? 2 * numberBox : std::round(measure(resultsNumber_, numberSize, versus) + 3 * gap);
     const float pad = std::round(size * 1.2f), rowHeight = std::round(nameSize * 2.0f);
     const float plateHalf = std::round(middleWidth * 0.5f + 3 * gap + side + pad);
     const float plateMiddle = std::round(height * 0.2f);
-    const float plateTop = plateMiddle - rowHeight * 0.5f, plateBottom = plateTop + rowHeight;
+    const float plateHeight = rowHeight + float(lineRows - 1) * lineStep;
+    const float plateTop = plateMiddle - std::round(plateHeight * 0.5f), plateBottom = plateTop + plateHeight;
     const float round = std::round(size * 0.4f), edge = std::max(2.0f, std::round(size * 0.18f));
     {
         const float grow = (1.0f - head) * size * 3.0f; // the plate opens out from the middle
@@ -676,27 +751,50 @@ void HostOverlay::DrawResults(const Results& results, std::uint32_t surface_widt
                     plateMiddle - CapitalsMiddle(resultsNumber_, numberSize * 0.7f), kGold, versus, head);
         // Each side in the middle of its half (between its gold end and the
         // middle, as the plate stands once open), sliding in from its end.
-        const float nameY = plateMiddle - CapitalsMiddle(resultsName_, nameSize), away = (1.0f - head) * slide;
+        // A team's lines around the plate's middle.
+        const auto lineMiddle = [&](const std::vector<Line>& of, std::size_t n) {
+            return std::round(plateMiddle + (float(n) - float(of.size() - 1) * 0.5f) * lineStep);
+        };
+        const float away = (1.0f - head) * slide;
         const float plateLeft = centre - plateHalf, plateRight = centre + plateHalf;
-        float x = std::round((plateLeft + edge + middleLeft - sideWidth(homeName, homeMark)) * 0.5f) - away;
-        if (homeMark.width > 0) {
-            DrawCountryMark(draw, flagAtlas_, messageFont_, captionSize, results.home.country, homeMark, x, plateMiddle,
-                            flagHeight, Faded(kNumber, head));
-            x += homeMark.width + gap;
+        const float x = std::round((plateLeft + edge + middleLeft - sideWidth(homeLines)) * 0.5f) - away;
+        float column = flagColumn(homeLines);
+        for (std::size_t n = 0; n < homeLines.size(); ++n) {
+            const Line& line = homeLines[n];
+            const float middle = lineMiddle(homeLines, n);
+            if (line.mark.width > 0)
+                DrawCountryMark(draw, flagAtlas_, messageFont_, captionSize, line.code, line.mark, x, middle, flagHeight,
+                                Faded(kNumber, head));
+            text(resultsName_, nameSize, column > 0 ? x + column + gap : x,
+                 middle - CapitalsMiddle(resultsName_, nameSize), line.guest ? kLabel : kNumber, line.name, head);
         }
-        text(resultsName_, nameSize, x, nameY, kNumber, homeName, head);
-        x = std::round((middleLeft + middleWidth + plateRight - edge - sideWidth(awayName, awayMark)) * 0.5f) + away;
-        text(resultsName_, nameSize, x, nameY, kNumber, awayName, head);
-        if (awayMark.width > 0)
-            DrawCountryMark(draw, flagAtlas_, messageFont_, captionSize, results.away.country, awayMark,
-                            x + measure(resultsName_, nameSize, awayName) + gap, plateMiddle, flagHeight,
-                            Faded(kNumber, head));
+        const float end =
+            std::round((middleLeft + middleWidth + plateRight - edge - sideWidth(awayLines)) * 0.5f) + away
+            + sideWidth(awayLines);
+        column = flagColumn(awayLines);
+        for (std::size_t n = 0; n < awayLines.size(); ++n) {
+            const Line& line = awayLines[n];
+            const float middle = lineMiddle(awayLines, n);
+            const float nameEnd = column > 0 ? end - column - gap : end;
+            text(resultsName_, nameSize, nameEnd - measure(resultsName_, nameSize, line.name),
+                 middle - CapitalsMiddle(resultsName_, nameSize), line.guest ? kLabel : kNumber, line.name, head);
+            if (line.mark.width > 0)
+                DrawCountryMark(draw, flagAtlas_, messageFont_, captionSize, line.code, line.mark,
+                                end - line.mark.width, middle, flagHeight, Faded(kNumber, head));
+        }
     }
     // The set's winner under them.
     centred(resultsRow_, rowSize, centre, plateBottom + rowSize * 0.9f, kGold, results.headline, head);
 
+    // The buttons at the bottom; what stands above them moves up for them.
+    const bool action = !results.actions.empty();
+    const float buttonSize = std::round(size * 0.95f), buttonHeight = std::round(buttonSize * 2.1f);
+    const float buttonBottom = std::round(height * 0.965f), buttonTop = buttonBottom - buttonHeight;
+    const float statusTop = action ? std::round(buttonTop - size * 1.9f) : std::round(height * 0.92f);
+    const float dotsMiddle = action ? std::round(statusTop - size * 1.4f) : std::round(height * 0.885f);
+
     // The page: its title, then its parts, above the page dots.
-    const float pageTop = std::round(height * 0.38f), pageBottom = std::round(height * 0.885f - size * 1.2f);
+    const float pageTop = std::round(height * 0.38f), pageBottom = std::round(dotsMiddle - size * 1.2f);
     const std::string& pageTitle = page == 0 ? results.score_title : page == 1 ? results.stats_title : results.set_title;
     centred(messageFont_, titleSize, centre, pageTop, kLabel, pageTitle, part(0));
     if (page == 0 && !results.score) {
@@ -782,13 +880,27 @@ void HostOverlay::DrawResults(const Results& results, std::uint32_t surface_widt
     // Which page shows (dots), and what comes next.
     if (pages > 1) {
         const float radius = std::max(2.0f, std::round(size * 0.22f)), step = radius * 4.0f;
-        const float y = std::round(height * 0.885f);
         for (int n = 0; n < pages; ++n) {
             const float x = centre + (float(n) - float(pages - 1) * 0.5f) * step;
-            draw->AddCircleFilled({x, y}, radius, Faded(n == pageIndex ? kGold : IM_COL32(255, 255, 255, 70), screen), 16);
+            draw->AddCircleFilled({x, dotsMiddle}, radius, Faded(n == pageIndex ? kGold : IM_COL32(255, 255, 255, 70), screen), 16);
         }
     }
-    centred(messageFont_, size, centre, std::round(height * 0.92f), kLabel, results.status, screen);
+    centred(messageFont_, size, centre, statusTop, kLabel, results.status, screen);
+    if (action) {
+        // All as wide as the widest, in a row around the middle.
+        float widest = 0.0f;
+        for (const std::string& label : results.actions) widest = std::max(widest, measure(messageFont_, buttonSize, label));
+        const float buttonWidth = std::round(widest + buttonSize * 3.2f), between = std::round(buttonSize * 1.2f);
+        const float count = float(results.actions.size());
+        float left = std::round(centre - (count * buttonWidth + (count - 1.0f) * between) * 0.5f);
+        resultsActions_.clear();
+        for (std::size_t n = 0; n < results.actions.size(); ++n) {
+            Button(draw, messageFont_, buttonSize, {left, buttonTop}, {left + buttonWidth, buttonBottom},
+                   results.actions[n], int(n) == results.selected, int(std::lround(screen * float(kOpacitySteps))));
+            resultsActions_.push_back({left, buttonTop, left + buttonWidth, buttonBottom});
+            left += buttonWidth + between;
+        }
+    }
 }
 
 void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_height, Clock::time_point now)
@@ -881,8 +993,9 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         resultsMoving = results->motion
             && (into < kResultsEnter + 12 * kResultsStagger || (pages > 1 && into > kResultsPage - kResultsLeave));
     }
-    // (Its button is where it was drawn last, until it is drawn no more.)
+    // (Each button is where it was drawn last, until it is drawn no more.)
     if (!status || status->action.empty()) statusAction_.reset();
+    if (!results || results->actions.empty()) resultsActions_.clear();
     if (!community) communityArea_.reset();
     if (!showing) {
         if (drawn_) aurora_imgui_clear_overlay();
@@ -1048,16 +1161,11 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         if (action) {
             const ImVec2 min{layout.text_x + edge, layout.action_y};
             const ImVec2 max{min.x + buttonWidth, min.y + buttonHeight};
-            const float round = std::round(buttonHeight * 0.3f);
-            const float stroke = std::max(1.0f, std::round(actionSize * 0.1f));
-            if (statusHover_) draw->AddRectFilled(min, max, kGold, round);
-            else draw->AddRectFilled(min, max, IM_COL32(255, 255, 255, 18), round);
-            draw->AddRect(min, max, kGold, round, 0, stroke);
-            const float labelY = std::round(min.y + (buttonHeight - actionSize) * 0.5f);
-            draw->AddText(messageFont_, actionSize, {min.x + buttonPadding, labelY},
-                          statusHover_ ? IM_COL32(18, 20, 26, 255) : kNumber, status->action.c_str());
+            Button(draw, messageFont_, actionSize, min, max, status->action, statusHover_);
             if (!status->hint.empty())
-                draw->AddText(messageFont_, titleSize, {max.x + hintGap, labelY}, kLabel, status->hint.c_str());
+                draw->AddText(messageFont_, titleSize,
+                              {max.x + hintGap, std::round(min.y + (buttonHeight - actionSize) * 0.5f)}, kLabel,
+                              status->hint.c_str());
             statusAction_ = std::array<float, 4>{min.x, min.y, max.x, max.y};
         }
     }

@@ -7,13 +7,18 @@
     python3 tools/bump_version.py 1.2.3   # an explicit version
 
 The project() line in CMakeLists.txt is the only source of the version.
+The names on the launcher's About page are refreshed first (see
+update_issue_reporters.py); the version stays as it is when that fails.
 Merging the pull request into stable drafts the release v<version>; publish
 the draft under Releases.
 """
 
 import re
+import subprocess
 import sys
 from pathlib import Path
+
+import update_issue_reporters
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = re.compile(r"^(project\(mscharged_port VERSION )(\d+)\.(\d+)\.(\d+)( )", re.MULTILINE)
@@ -49,9 +54,12 @@ def main():
     if new <= old:
         raise SystemExit(f"{'.'.join(map(str, new))} is not newer than {'.'.join(map(str, old))}.")
     version = ".".join(map(str, new))
+    try:
+        update_issue_reporters.main()
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"The About page's names could not be refreshed, so the version stays: {error}")
     cmake.write_text(PROJECT.sub(lambda m: f"{m.group(1)}{version}{m.group(5)}", cmake_text, count=1))
     print(f"{'.'.join(map(str, old))} -> {version}")
-    print("Refresh the issue reporters on the About page: python3 tools/update_issue_reporters.py")
     print(f"Commit, open the main -> stable pull request and merge it; then publish the drafted release v{version}")
 
 

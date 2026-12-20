@@ -57,6 +57,8 @@ int main()
     })");
     Write(folder / "pt-BR/common.json", R"j({"language": {"name": "Português (Brasil)"}})j");
     Write(folder / "broken/menus.json", R"({"pause": )");
+    // Not a name [interface] language takes.
+    Write(folder / "de old/common.json", R"({"language": {"name": "Deutsch alt"}})");
 
     // The shared tables' English is common.json's (built in).
     for (const auto& info : mscharged::kGameTweaks)
@@ -134,11 +136,14 @@ int main()
     CHECK(texts::Load(folder, "broken") == "broken");
     CHECK(std::string(texts::T("menus.pause.resume")) == "RESUME");
 
-    // The choices: English first, folders without a name left out.
+    // The choices: English first, folders without a name and those the
+    // setting cannot name left out.
     const auto choices = texts::Languages(folder);
     CHECK(choices.size() == 4);
     CHECK(!choices.empty() && choices[0].code == "en" && choices[0].name == "English");
     CHECK(choices.size() > 1 && choices[1].code == "de" && choices[1].name == "Deutsch");
+    CHECK(texts::LanguageCode("pt-BR") && !texts::LanguageCode("") && !texts::LanguageCode("../en")
+          && !texts::LanguageCode("a-code-of-17-long"));
 
     // Plural rules.
     CHECK(texts::PluralForm("en", 1) == "one" && texts::PluralForm("en", 0) == "other");

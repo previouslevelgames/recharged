@@ -59,6 +59,15 @@ public:
     EnglishScope& operator=(const EnglishScope&) = delete;
 };
 
+// Whether `code` can be a language folder's name ([interface] language):
+// letters, digits and hyphens, at most 16.
+inline bool LanguageCode(std::string_view code)
+{
+    return !code.empty() && code.size() <= 16
+        && code.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-")
+        == std::string_view::npos;
+}
+
 // A language `folder` has: its folder's name and its own name for itself
 // ("Deutsch"), English first.
 struct LanguageChoice {

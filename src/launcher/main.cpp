@@ -903,6 +903,8 @@ public:
             if (!capture_ && config_ok_) AskReplay(fs::absolute(*options_.launch.replay));
             options_.launch.replay.reset();
         }
+        // Back from the game, which could not show the replay or match it was started for.
+        not_shown_ = platform::TakeLauncherNotice();
         // Development captures of a replay's match stats (--page replays):
         // RECHARGED_CAPTURE_STATS names the replay.
         if (const char* stats = capture_ ? std::getenv("RECHARGED_CAPTURE_STATS") : nullptr; stats && *stats)
@@ -1410,19 +1412,10 @@ private:
         notice_kind_ = kind;
     }
 
-    // A language folder's name the settings take ([interface] language, as
-    // bootstrap/config.cpp checks it): letters, digits and hyphens, at most 16.
-    static bool MenuLanguageCode(const std::string& code)
-    {
-        return !code.empty() && code.size() <= 16
-            && code.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-")
-            == std::string::npos;
-    }
-
     // Recharged's texts in the menu language ([interface] language): at the
     // start, before the fonts are built, and again when the setting changes
-    // (the Game page, Revert). Their characters are noted for the fonts, which
-    // the next frame builds again when some are new to them.
+    // (the Advanced page, Revert). Their characters are noted for the fonts,
+    // which the next frame builds again when some are new to them.
     void LoadTexts()
     {
         if (texts_language_ == draft_.interface_language) return;
@@ -1431,12 +1424,10 @@ private:
         // The languages there are, each by its own name (read once: a new
         // folder shows at the next start).
         if (first)
-            for (auto& choice : texts::Languages(folder))
-                if (MenuLanguageCode(choice.code))
-                {
-                    platform::NoteNameGlyphs(choice.name);
-                    menu_languages_.push_back(std::move(choice));
-                }
+        {
+            menu_languages_ = texts::Languages(folder);
+            for (const auto& choice : menu_languages_) platform::NoteNameGlyphs(choice.name);
+        }
         texts_language_ = draft_.interface_language;
         const std::string loaded = texts::Load(folder, *texts_language_, pc_languages_);
         platform::NoteNameGlyphs(texts::AllTexts());
@@ -1750,6 +1741,8 @@ private:
                     Notice(text, NoticeKind::Success);
             }
             catch (const std::exception& error) { Notice(error.what(), NoticeKind::Warning); }
+            // The tested version is released and runs now: the switch goes back to Release.
+            if (config_ok_ && TestChannelOver(draft_.update_channel, updates_->Build())) SaveUpdateChoice("release", 0);
         }
         // Every start looks for a newer build: updates are enforced (StartEnforcedUpdate).
         if (config_ok_) CheckForUpdates(UpdatePrompt::Newer, UpdateChannelSetting());
@@ -4060,6 +4053,9 @@ private:
         if (disc_check_.Busy() || search_.Busy()) return;
         fs::path image;
         const bool chosen = check_.info && check_.selection == DiscSelection() && PinnedMissing().empty();
+        // Any other image than the best one waits for the game folder's scan,
+        // which may still find that (a Watch link opens the launcher anew).
+        if (!(chosen && fits(*check_.info, 0)) && !FolderScanned()) return;
         for (const int pass : {0, 1, 2})
         {
             if (chosen && fits(*check_.info, pass)) image = EffectiveLaunch().disc_path;
@@ -4074,7 +4070,6 @@ private:
         }
         if (image.empty())
         {
-            if (library_scan_.Busy()) return;
             // The region alone: a release's revisions all play its replays (a
             // watch ticket names its release by the first 4 characters).
             const std::string id = wanted.game_id.size() == 4 ? wanted.game_id + "01" : wanted.game_id;
@@ -4136,6 +4131,7 @@ private:
         DrawImportedProfiles();
         DrawDisconnectPrompt();
         DrawRegionPrompt();
+        DrawNotShown();
         DrawChallengeDialog();
         DrawWelcome();
         DrawUpdateDialog();
@@ -4417,7 +4413,10 @@ private:
             }
             else
             {
-                if (NavItem(PageName(i), page_icons[i], button_w, button)) page_ = i;
+                // Live: its icon pulses while there are games to watch, until
+                // its page is open.
+                const bool pulse = i == PageLive && page_ != PageLive && live_state_.Playing();
+                if (NavItem(PageName(i), page_icons[i], button_w, button, pulse)) page_ = i;
                 nav_rows_[i] = LastNavTarget();
             }
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y + row - button);
@@ -4590,13 +4589,26 @@ private:
         const bool message = ServerMessageShown();
         const float top = origin.y + Dp(84); // under the top line (which ends at 56), with air
         const float above = message ? message_height_ + message_gap : Dp(4);
+        // The cards stand over the Play button, as wide as it or narrower,
+        // clear of the title (its narrowest, the tagline on two lines); none
+        // where too little room is left.
+        const float cards_gap = Dp(24);
+        const float title_width = std::max(smallest * logo_aspect_, std::min(line_width, two_width));
+        const float cards_width = std::min(button_width, right - left - title_width - cards_gap);
+        const float cards_bottom = button_y - Dp(16);
+        const auto cards = cards_width < Dp(kCardNarrowest)
+            ? std::vector<PlayCard>{}
+            : PlayCards(std::size_t(std::max(0.0f, cards_bottom - top - above + Dp(kCardPitch - kCardHeight))
+                                    / Dp(kCardPitch)));
+        const float cards_left = right - cards_width;
         // Room beside the status on the bottom line, for the tagline (and the
         // logo where the status reaches up beside it).
         const float beside = (status.x < status_right ? status.x : button_x) - Dp(32) - left;
         const auto logo_for = [&](float logo_bottom) {
             return std::clamp(logo_bottom - top - above, smallest, largest);
         };
-        bool low = false, one_line = line_width <= size.x * 0.75f - pad;
+        bool low = false, one_line = line_width <= size.x * 0.75f - pad
+            && (cards.empty() || line_width <= cards_left - cards_gap - left);
         for (const bool one : {true, false})
         {
             const float width = one ? line_width : two_width;
@@ -4616,6 +4628,8 @@ private:
         float logo = logo_for(logo_bottom);
         // On the bottom line a logo reaching down beside the status keeps left of it.
         if (low && status.y < logo_bottom) logo = std::max(smallest, std::min(logo, (beside + Dp(8)) / logo_aspect_));
+        if (!cards.empty())
+            logo = std::max(smallest, std::min(logo, (cards_left - cards_gap - left + Dp(8)) / logo_aspect_));
         float y = logo_bottom - logo;
         // Above the Play row the title stands higher, in the artwork rather
         // than on its fading foot: part of the room above the logo goes under
@@ -4692,12 +4706,53 @@ private:
         if (!blocker.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", blocker.c_str());
         DrawPlayStatus(blocker, status_right, bottom, left);
+        DrawPlayCards(cards, {cards_left, cards_bottom}, cards_width);
 
         // The server's message under the top line, as wide as the page (in a
         // wide window no wider than a line reads well).
         if (message) ServerMessageBanner({left, top}, std::min(right - left, Dp(900)));
         else
             message_height_ = 0.0f;
+    }
+
+    // A box over the Play button that opens a page in the browser.
+    struct PlayCard
+    {
+        const char* id;
+        Icon icon;
+        std::string title;
+        std::string text;    // what is there, on up to two lines
+        std::string tooltip; // where it leads
+        std::string url;
+    };
+    static constexpr float kCardHeight = 72.0f, kCardPitch = 84.0f, kCardNarrowest = 220.0f;
+
+    // The cards, the most important one first (the one right over the Play
+    // button), at most `room` of them. Events and the season belong here too.
+    std::vector<PlayCard> PlayCards(std::size_t room) const
+    {
+        std::vector<PlayCard> cards;
+        cards.push_back({"tutorial", Icon::Bulb, texts::T("launcher.play.cards.tutorial.title"),
+                         texts::T("launcher.play.cards.tutorial.text"),
+                         texts::T("launcher.play.cards.tutorial.about"), platform::kTutorial});
+        if (cards.size() > room) cards.resize(room);
+        return cards;
+    }
+
+    // The cards from `foot` (their bottom left corner) up.
+    void DrawPlayCards(const std::vector<PlayCard>& cards, ImVec2 foot, float width)
+    {
+        ImGui::PushID("play_cards");
+        ImVec2 pos{std::floor(foot.x), std::floor(foot.y - Dp(kCardHeight))};
+        for (const auto& card : cards)
+        {
+            ImGui::SetCursorScreenPos(pos);
+            if (LinkCard(card.id, card.icon, card.title.c_str(), card.text.c_str(), {width, Dp(kCardHeight)}))
+                SDL_OpenURL(card.url.c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", card.tooltip.c_str());
+            pos.y -= Dp(kCardPitch);
+        }
+        ImGui::PopID();
     }
 
     // Something to know before playing, beside the Play button: a strip that
@@ -5085,6 +5140,33 @@ private:
                 || CancelPressed()
                 || ImGui::IsKeyPressed(ImGuiKey_Enter))
                 ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
+        ImGui::PopStyleVar();
+    }
+
+    // Why the game came back instead of showing a replay or a match.
+    void DrawNotShown()
+    {
+        if (not_shown_.empty()) return;
+        if (!DialogOpen()) ImGui::OpenPopup("Not shown"); // again after one that took its place
+        const auto& fonts = CurrentFonts();
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({Dp(520), 0});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
+        if (BeginDialog("Not shown"))
+        {
+            SectionTitle(texts::T("launcher.replay.not_shown"));
+            ImGui::Dummy({0, Dp(4)});
+            TextWrappedColored(fonts.body, color::text, not_shown_.c_str());
+            ImGui::Dummy({0, Dp(10)});
+            if (PrimaryButton("not_shown_ok", texts::T("launcher.region_prompt.ok"), MinSize{Dp(120, 42)}, true)
+                || CancelPressed()
+                || ImGui::IsKeyPressed(ImGuiKey_Enter))
+            {
+                ImGui::CloseCurrentPopup();
+                not_shown_.clear();
+            }
             ImGui::EndPopup();
         }
         ImGui::PopStyleVar();
@@ -11213,19 +11295,20 @@ private:
 
     // ---------------------------------------------------------- live games
     // The RANKED matches and tournament sets anyone may watch now, from the
-    // WFC server (launcher/live_games.h), asked while the page shows. A line
-    // asks "Tune in?", then plays the game's Watch link like the WFC
-    // dashboard's Watch: the game opens as a spectator. Development captures
-    // stay offline: RECHARGED_CAPTURE_LIVE=<file> shows the list in the file
-    // (an answer of the server), RECHARGED_CAPTURE_LIVE_PROMPT=1 with the
-    // prompt about its first game.
+    // WFC server (launcher/live_games.h), asked often while the page shows and
+    // once a minute on the others: its icon in the sidebar pulses while there
+    // are any. A line asks "Tune in?", then plays the game's Watch link like
+    // the WFC dashboard's Watch: the game opens as a spectator. Development
+    // captures stay offline: RECHARGED_CAPTURE_LIVE=<file> shows the list in
+    // the file (an answer of the server), RECHARGED_CAPTURE_LIVE_PROMPT=1 with
+    // the prompt about its first game.
     void UpdateLiveGames()
     {
         const bool shown = page_ == PageLive;
         if (capture_)
         {
             const char* file = std::getenv("RECHARGED_CAPTURE_LIVE");
-            if (shown && !live_captured_ && file && *file)
+            if (!live_captured_ && file && *file)
             {
                 live_captured_ = true;
                 std::ifstream in(PathFromUtf8(file), std::ios::binary);
@@ -11233,7 +11316,7 @@ private:
                 live_state_.asked = true;
                 live_state_.list = ParseLiveList(body);
                 const char* prompt = std::getenv("RECHARGED_CAPTURE_LIVE_PROMPT");
-                if (prompt && *prompt && live_state_.list && !live_state_.list->games.empty())
+                if (shown && prompt && *prompt && live_state_.list && !live_state_.list->games.empty())
                 {
                     tune_in_ = live_state_.list->games.front();
                     tune_in_prompt_ = true;
@@ -11247,7 +11330,7 @@ private:
             live_games_.reset();
             live_state_ = {};
         }
-        if (!live_games_ && shown && !server.empty())
+        if (!live_games_ && !server.empty())
         {
             live_server_ = server;
             live_games_ = std::make_unique<LiveGames>(server, [](const std::string& line) {
@@ -11255,7 +11338,10 @@ private:
             });
         }
         if (!live_games_) return;
-        live_games_->SetShown(shown && !(SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED));
+        using Pace = LiveGames::Pace;
+        live_games_->SetPace(SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED ? Pace::Paused
+                             : shown                                          ? Pace::Fast
+                                                                              : Pace::Slow);
         live_state_ = live_games_->Snapshot();
     }
 
@@ -13294,8 +13380,8 @@ private:
         PersonTile(second, width);
     }
 
-    // Names on leaning boxes, flowing over as many lines as they need. With `links`
-    // each opens the person's GitHub page.
+    // Names on small leaning boxes, flowing over as many lines as they need. With
+    // `links` each opens the person's GitHub page.
     void NamePills(const char* id, const char* const* names, std::size_t count, bool links)
     {
         const auto& fonts = CurrentFonts();
@@ -13303,14 +13389,16 @@ private:
         ImGui::PushID(id);
         const float left = ImGui::GetCursorScreenPos().x;
         const float right = left + ImGui::GetContentRegionAvail().x;
-        const float gap = Dp(8);
-        const float height = Dp(32);
+        const float gap = Dp(6);
+        const float height = Dp(26);
+        const float pad = Dp(12);
+        const float link = Dp(10);
         ImVec2 at = ImGui::GetCursorScreenPos();
         for (std::size_t i = 0; i < count; ++i)
         {
-            const ImVec2 label = TextSize(fonts.body, names[i]);
-            const float icon = links ? Dp(12) + Dp(8) : 0.0f;
-            const ImVec2 size{Dp(16) + label.x + icon + Dp(16), height};
+            const ImVec2 label = TextSize(fonts.caption, names[i]);
+            const float icon = links ? link + Dp(6) : 0.0f;
+            const ImVec2 size{pad + label.x + icon + pad, height};
             if (i && at.x + size.x > right)
                 at = {left, at.y + height + gap};
             ImGui::SetCursorScreenPos(at);
@@ -13329,9 +13417,9 @@ private:
             const ImVec2 max{at.x + size.x, at.y + size.y};
             FillLeaning(draw, at, max, Col(Mix(color::raised, color::accent_dark, hover)));
             const ImU32 ink = Col(Mix(color::text, color::accent_hi, 0.4f * hover));
-            DrawLabel(draw, fonts.body, {at.x + Dp(16), at.y + (height - label.y) * 0.5f}, ink, names[i]);
+            DrawLabel(draw, fonts.caption, {at.x + pad, at.y + (height - label.y) * 0.5f}, ink, names[i]);
             if (links)
-                DrawIcon(draw, Icon::Link, {max.x - Dp(16) - Dp(6), at.y + height * 0.5f}, Dp(12),
+                DrawIcon(draw, Icon::Link, {max.x - pad - link * 0.5f, at.y + height * 0.5f}, link,
                          Col(Mix(color::muted, color::accent_hi, hover)));
             at.x += size.x + gap;
         }
@@ -13340,14 +13428,21 @@ private:
         ImGui::PopID();
     }
 
-    // Who writes Recharged, as the commits show. tools/update_issue_reporters.py
-    // leaves the developers and the special thanks out of the issue reporters.
+    // Who writes Recharged: the developers, then everyone else whose pull request
+    // was merged (kContributors). tools/update_issue_reporters.py lists those and
+    // knows the developers and the special thanks named here.
     void AboutDevelopers()
     {
         BeginCard("##developers", texts::T("settings.about.developers.title"),
                   texts::T("settings.about.developers.about"), Icon::Code);
         PeopleTiles({"Yannick Suter", texts::T("settings.about.developers.yannick"), color::accent_hi},
                     {"GoldenPalazzo", texts::T("settings.about.developers.goldenpalazzo"), color::info});
+
+        AboutDivider();
+        AboutOverline(texts::T("settings.about.developers.contributors.overline"));
+        TextWrappedColored(CurrentFonts().body, color::text, texts::T("settings.about.developers.contributors.about"));
+        ImGui::Dummy({0, Dp(4)});
+        NamePills("##contributors", kContributors, std::size(kContributors), true);
         EndCard();
     }
 
@@ -13360,8 +13455,8 @@ private:
         AboutOverline(texts::T("settings.about.thanks.special.overline"));
         TextWrappedColored(fonts.body, color::text, texts::T("settings.about.thanks.special.about"));
         ImGui::Dummy({0, Dp(4)});
-        PeopleTiles({"einBirnenbaum", texts::T("settings.about.thanks.special.tester"), color::accent},
-                    {"GoldCobra", texts::T("settings.about.thanks.special.tester"), color::warning});
+        static constexpr const char* testers[] = {"einBirnenbaum", "GoldCobra"};
+        NamePills("##testers", testers, std::size(testers), true);
 
         AboutDivider();
         AboutOverline(texts::T("settings.about.thanks.reporters.overline"));
@@ -13390,8 +13485,8 @@ private:
         AboutOverline(texts::T("settings.about.thanks.decompilation.overline"));
         TextWrappedColored(fonts.body, color::text, texts::T("settings.about.thanks.decompilation.about"));
         ImGui::Dummy({0, Dp(4)});
-        static constexpr const char* contributors[] = {"Jasu14", "vZylev", "GoldenPalazzo"};
-        NamePills("##contributors", contributors, std::size(contributors), true);
+        static constexpr const char* decompilers[] = {"Jasu14", "vZylev", "GoldenPalazzo"};
+        NamePills("##decompilers", decompilers, std::size(decompilers), true);
         EndCard();
     }
 
@@ -13703,6 +13798,8 @@ private:
     std::int64_t competitive_started_go_ = 0; // GoKey of the set's go this launcher started the game for
     NoticeKind notice_kind_ = NoticeKind::Info;
     std::string notice_;
+    // Why the game could not show what it was started for (DrawNotShown).
+    std::string not_shown_;
     int page_ = PagePlay;
 #if defined(MSCHARGED_PLATFORM_IOS)
     TouchScroll touch_scroll_{true}; // finger drags scroll the lists
@@ -13882,7 +13979,7 @@ private:
     // The WFC server's count of players online (top bar of the Play page).
     std::unique_ptr<PlayersOnline> players_online_;
     std::optional<PlayersOnline::Count> online_count_;
-    // The games anyone may watch live (the Live page), asked while it shows.
+    // The games anyone may watch live (the Live page and its icon).
     std::unique_ptr<LiveGames> live_games_;
     std::string live_server_; // the server live_games_ asks
     LiveGames::State live_state_;

@@ -30,6 +30,7 @@
 #include <cstring>
 
 extern "C" bool mscharged_competitive_set_game(void); // competitive_match.cpp
+extern "C" bool mscharged_competitive_team_partner(void);
 extern "C" int mscharged_competitive_search_rules(void);
 
 namespace
@@ -125,7 +126,9 @@ void Begin()
     sSeries.series = ++sSeriesCount;
     sSeriesClosed = false;
     GameInfoManager* info = nlSingleton<GameInfoManager>::Instance();
-    sSeries.profile_id = ProfileId();
+    // A partner in a set of two parties reports nothing (no profile: no
+    // events, recordings or dossiers); their leader's game reports the series.
+    sSeries.profile_id = mscharged_competitive_team_partner() ? 0 : ProfileId();
     // A Recharged set's games meet in RANKED but are unranked: they put no
     // points on its boards (tweak patch 0082).
     sSeries.ranked = IsOnlineRankedMatch() && !mscharged_competitive_set_game() ? 1 : 0;

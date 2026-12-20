@@ -72,11 +72,41 @@ inline std::array<std::string, 4> ChoosePlayer(std::array<std::string, 4> lineup
 // controls.mouse_pointer: the WPAD channel of the player the mouse also points
 // for, `players` being each channel's device ("" or "off": nobody). Player 1
 // on a Wii Remote or gamepad, however many others play (issue #235); -1 while
-// keyboard & mouse play: the mouse is theirs.
+// keyboard & mouse play: the mouse is theirs, except where only player 1 can
+// use it (MouseMovesPlayer1).
 inline int MousePointerChannel(const std::array<std::string, 4>& players) {
     for (const auto& device : players)
         if (device == "keyboard") return -1;
     return players[0].empty() || players[0] == "off" ? -1 : 0;
+}
+
+// Keyboard & mouse play beside player 1's controller (player 2 in the default
+// lineup once a controller joins): whose hand the mouse moves then. Most of the
+// game's menus listen to player 1's hand only, and a player who has no side
+// points at nothing in a match. Channels are players - 1.
+struct MouseHand {
+    int keyboard = -1;                  // keyboard & mouse's channel
+    bool player1 = false;               // player 1's controller is connected
+    bool player1_points = false;        // it points by itself (a stick, or a Remote that sees the sensor bar)
+    bool match = false;                 // a match is loaded or played
+    bool match_menu = false;            // one of its menus is open
+    bool choosing_sides = false;        // a Choose Sides screen is on top
+    std::array<int, 4> sides{-1, -1, -1, -1}; // each player's side, there or in the match; -1: none
+    unsigned waiting = 0;               // bit n: the screen does not take player n + 1's hand
+};
+// True: player 1's hand; false: keyboard & mouse's own. `now` is the answer so
+// far, kept while a screen comes or goes (no hand counts).
+inline bool MouseMovesPlayer1(const MouseHand& hand, bool now) {
+    if (!hand.player1 || hand.keyboard <= 0 || hand.keyboard > 3) return false;
+    // Each player joins a side with their own hand. A Remote without a sensor
+    // bar has none: the mouse joins for player 1 first.
+    if (hand.choosing_sides) return hand.sides[0] < 0 && !hand.player1_points;
+    if (hand.match) {
+        if (hand.sides[std::size_t(hand.keyboard)] < 0) return true;
+        if (!hand.match_menu) return false;
+    }
+    if (!(hand.waiting >> hand.keyboard & 1u)) return false;
+    return hand.waiting & 1u ? now : true;
 }
 
 // connected(device): whether that controller is connected (keyboard & mouse

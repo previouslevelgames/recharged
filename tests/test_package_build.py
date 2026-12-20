@@ -54,6 +54,8 @@ class PackageFixture(unittest.TestCase):
             self.write(self.source, f"assets/ranks/{ranks}", b"ranks")
         for seasons in ("rise.png", "burst.png", "dusk.png", "chill.png", "README.md"):
             self.write(self.source, f"assets/seasons/{seasons}", b"seasons")
+        for rushes in ("hot_saturday.png", "README.md"):
+            self.write(self.source, f"assets/rushes/{rushes}", b"rushes")
         self.write(self.source, "assets/lang/README.md", b"texts")
         self.write(self.source, "assets/lang/en/menus.json", b"{}")
         for public in PACKAGER.PUBLIC_FILES:
@@ -219,6 +221,7 @@ class PackageBuildTests(PackageFixture):
             self.assertIn("assets/flags/flags.png", manifest["files"])
             self.assertIn("assets/ranks/ranks.png", manifest["files"])
             self.assertIn("assets/seasons/chill.png", manifest["files"])
+            self.assertIn("assets/rushes/hot_saturday.png", manifest["files"])
             self.assertIn("assets/lang/en/menus.json", manifest["files"])
             self.assertFalse(any("MUST NOT BE PACKAGED" in archive.extractfile(member).read().decode(errors="ignore")
                                  for member in members if member.isfile()))

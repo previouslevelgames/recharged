@@ -49,6 +49,10 @@ struct WatchedMatch
     {
         std::string name;    // the Recharged player, else the Mii
         std::string country; // the player's flag: two capital letters, or empty
+        // A set between parties: the side's online partner, as name and
+        // country (servers from 1.3.34); empty for none.
+        std::string partner;
+        std::string partner_country;
     };
     Side home, away;
     int best_of = 1;
@@ -121,6 +125,14 @@ public:
     // the spectator goes on watching in the same window). Its further bytes
     // wait until Feed. False while none has.
     bool TakeNextGame(int& game, std::vector<std::uint8_t>& start, bool* turned = nullptr, bool* recorded = nullptr);
+    // The viewer wants to see it again: the games that came so far are the
+    // next games once more, from the first, each whole and `recorded` (at its
+    // own pace), for TakeNextGame. Nothing more is read from the server: what
+    // the followed game has is all it gets, and after them it is over. The
+    // first one's number, or 0 when none came (then nothing changes).
+    int Again();
+    // Whether a game came that Again could give.
+    bool CanAgain();
     // A later game of the match began; the match is over (the server ended
     // the stream); the server refused it, or it stayed away too long.
     bool NextGame() const { return next_game_; }
@@ -203,7 +215,11 @@ private:
         std::vector<std::pair<unsigned, unsigned>> skips;
         bool complete = false;
     };
+    static bool Playable(const Later& game);
     std::deque<Later> later_;
+    // Every game that came, as it came, for Again: the last one is the one
+    // whose frames come now.
+    std::vector<Later> had_;
     // The game whose frames come now (the followed one, or the last later
     // one): its key, the bytes of it taken, and whether it is complete. A game
     // that comes again takes none of the first `dup_left_` bytes; one had

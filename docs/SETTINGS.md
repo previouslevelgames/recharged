@@ -5,8 +5,8 @@ beside the program; [`recharged.ini.example`](../recharged.ini.example)
 explains every key. The launcher keeps what the game must know before it starts
 or needs files and folders; everything that can change while the game runs is
 in the game: **OPTIONS** in its main menu, or **F1** (HOME) → **OPTIONS** from
-anywhere, with **GAMEPLAY** and **SETTINGS** (*Display*, *Sound*, *Controls*,
-*Advanced*). This
+any menu, with **GAMEPLAY** and **SETTINGS** (*Display*, *Sound*, *Controls*,
+*Advanced*); during a match **F1** (HOME) → **SETTINGS**. This
 page covers the settings that need more than a label: game images, graphics,
 audio, Wii Remotes, saves, texture packs, updates and command-line options. For installing, see the
 [install guide](INSTALL.md); for the full list of features and controls, the
@@ -213,10 +213,12 @@ the music down for a recording while voices and effects stay:
 
 They change at once, for what plays on the PC only: the sounds the
 game also plays on a Wii Remote's speaker keep their level there, which the
-Remote's **Speaker volume** sets. The music, sound effect and voice settings
-in the game's own *Options* menu still apply on top and stay saved with your
-game; cutscenes and movies have no setting there. The log's `Sound levels:`
-line lists the levels in use.
+Remote's **Speaker volume** sets. They replace the music, sound effect and
+voice settings of the game's own *Audio Options*, which open this page: a save
+that has those turned down hands them over to the levels here (its effects
+also to Crowd and Menus & HUD) and gets them back to full. Only with the game's
+own menus (`override_retail_menus = false`, the Switch version) do they still
+apply on top. The log's `Sound levels:` line lists the levels in use.
 
 ## Wii Remotes
 
@@ -402,7 +404,9 @@ resolution (`resolution_up`, `resolution_down`), and **Alt+Enter**
 (`fullscreen`); the last four last for the run. **F1** opens and closes the
 **Recharged Game Menu** (`panel`) in the game's own look; HOME on any controller
 does the same, and **F2** opens it on the gameplay options (`game_options`). It
-has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
+has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**. During a match it has only
+**SETTINGS** and **QUIT RECHARGED** (with **F2** too): nothing online can start
+then, and the match keeps the gameplay options it started with.
 
 - **ONLINE** (the **PLAY ONLINE** page): your set, then **QUICK PLAY** with
   **RANKED MATCH** (the game's online RANKED from anywhere in its menus: it
@@ -411,25 +415,28 @@ has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**:
   shows); from another menu it goes on once you are back on the main
   menu or the online menu (or the screen after its RANKED MATCH or FRIEND
   MATCH), and until then **RANKED MATCH** opens a page with
-  **STOP**; it is grey when the game started without the launcher signed in
+  **STOP** (starting another match calls it off too); it is grey when the game started without the launcher signed in
   to the server (*Needs signing in*), since a RANKED draft needs the
   server's ticket of your ELO; on a server where RANKED is for Discord
   players, from WFC server 1.3.9, it is grey without Discord: *Needs
   Discord*, connect it in the launcher; the game's own RANKED MATCH in its
   online menu says so in a popup instead of searching),
-  **PRIVATE MATCH** (friend requests to you, while there are any; your
-  friends, online or not, and your requests waiting for an answer; **FIND A
-  PLAYER**, which finds anyone by a name typed, as forgiving as it can be;
-  and your last opponents of a set who aren't friends; a player's page
-  challenges a friend, or sends, accepts or declines a friend request), and
-  after a set played in this game **REMATCH** with your opponent's name (the
-  set again by its rules; whose turn it is picks the stadium). A challenge or a
-  rematch you send closes the menu: a box in the bottom-right
-  corner shows it until it is answered (a challenge or rematch at most a
-  minute), with **CANCEL** (a click, or **CANCEL REQUEST** on QUICK PLAY),
+  **PRIVATE MATCH** (a challenge to answer, your friends online and your last
+  opponents of a set, to challenge by rules you choose), and after a set
+  played in this game **REMATCH** with your opponent's name (the set again by
+  its rules; whose turn it is picks the stadium). A challenge or a rematch you
+  send closes the menu: a box in the bottom-right corner shows it until it is
+  answered (a challenge or rematch at most a minute), with **CANCEL** (a
+  click, or **CANCEL REQUEST** on QUICK PLAY),
   **LEADERBOARD** (this season's and today's leaders and your place, with a
   player profile; on a server with mariostrikers.gg, its MSC 1v1 ladder of
-  the season instead, whole: place, name, rank, record and ELO). Wherever
+  the season instead, whole: place, name, rank, record and ELO), and
+  **FRIEND LIST** (party invites and friend requests to you, while there are
+  any; your friends, online or not, and your requests waiting for an answer;
+  **ADD FRIEND**, which finds anyone by a name typed, as forgiving as it can
+  be; your last opponents of a set who aren't friends; and the players you
+  blocked; a player's page sends, accepts or declines a friend request,
+  invites to your party, and removes or blocks them). Wherever
   the game comes back to its own online menu (after an online match or a set,
   a search left with **Back**, an error), ONLINE shows in its place:
   **QUICK PLAY** after a RANKED match or a set against a random opponent,
@@ -454,14 +461,17 @@ gamepad's pointer stick or gyro (not a stick shared with the Nunchuk stick):
 the player's hand shows once it moves, and A presses what it points at; after
 the D-pad, A presses the lit item until the hand moves again. The mouse points
 only as in the game: for the keyboard & mouse player, or with **Mouse pointer**
-on for player 1's controller (Settings → Controls, at once). When the game's menus first show
+on for player 1's controller (Settings → Controls, at once). With both, the mouse
+is player 1's on the menus that listen to player 1 only and in a match that
+keyboard & mouse do not play. A Wii Remote without a sensor bar joins a side
+with the mouse first, then keyboard & mouse can. When the game's menus first show
 after the start, the top-left corner shows the menu's keys (F1 or HOME) for a
 few seconds, until you have opened the menu once (`panel_hint` in
 `[hotkeys]`; set it to `true` to see it again). A challenge you sent from the
 menu closes it when it is
 accepted: the game goes on into the set. While it is open the game behind it is
-blurred and gets no input: online matches go on, and in an offline match it
-presses the game's pause. In an online match the game's pause button (1 on a
+blurred and gets no input: online matches go on, and an offline match is
+paused (opened during a goal's celebration, from the next kick-off on). In an online match the game's pause button (1 on a
 Wii Remote) opens a small menu instead, **CONTINUE** or **FORFEIT**: the match
 goes on meanwhile, and a forfeit ends it for both players as a loss for you (a
 set's opponent wins the set; their game tells them).
@@ -799,8 +809,8 @@ level is only for the CPU).
    and once they accept, the next set goes on into RANKED. The rematch is the
    other player's turn: whoever drafted second in the set picks the stadium
    on the card (or in the launcher's dialog) with their **Rematch** or
-   **Accept**, and drafts first; the side changes with the first pick (at
-   home with defence priority, away without it). A new challenge is its
+   **Accept**, and drafts first; the side changes with the first pick (whoever
+   drafts first plays away). A new challenge is its
    challenger's turn (they set up the stadium). A forfeited set has a rematch
    too. A set that stopped
    (a message in the game, or the games didn't meet) offers **Play it again**,
@@ -830,8 +840,8 @@ level is only for the CPU).
 Your **friends** are kept on the server, so they follow you to every
 computer. A friend request from a player's screen in the Recharged Game Menu
 makes one once they accept it, and **REMOVE FRIEND** ends a friendship for
-both. Playing someone doesn't make them a friend; only friends challenge each
-other.
+both. The players you blocked (**BLOCK PLAYER**) are kept there too. Playing
+someone doesn't make them a friend; only friends challenge each other.
 
 With Discord you need no Mii of your own: the launcher makes one from your
 Discord account, named after your Discord name, the same on every computer,
@@ -866,8 +876,9 @@ in the original. The log's `Competitive:` lines tell what it did.
 
 ## The launcher
 
-**Menu language** (Advanced → Interface, `[interface] language`, `auto` by default) is the
-language of Recharged's own menus and messages, in the launcher and in the game:
+**Menu language** (Advanced → Interface, also in the game's Settings → Advanced,
+`[interface] language`, `auto` by default) is the language of Recharged's own
+menus and messages, in the launcher and in the game, and changes at once:
 `auto` follows the PC's language when Recharged has it, else English. The game's
 own texts follow its text language. The translations are files in
 `assets/lang` beside the program (one folder per language); `assets/lang/README.md`
@@ -918,7 +929,7 @@ whether to install the other channel's build; *Later* keeps the build and
 the choice you had. With no test build to switch to, Test goes back to
 Release by itself. On a test build, *Release*
 offers the way back to the latest release. A test build moves on to the
-release that contains it.
+release that contains it, and the switch then goes back to Release.
 
 Several changes can be tested at once, such as the next bug-fix release and a
 bigger feature release. Then **Test** gets a menu (click it again) listing the

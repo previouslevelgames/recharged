@@ -37,6 +37,7 @@ notices for everything it includes:
 | `assets/flags/` | The flags beside players' names, drawn from [flag-icons](https://github.com/lipis/flag-icons) with its MIT license |
 | `assets/ranks/` | The rank icons of mariostrikers.gg's ladder, which the site made for Recharged and gave the project to ship |
 | `assets/seasons/` | The logos of mariostrikers.gg's seasons, the site's own work |
+| `assets/rushes/` | The logos of Recharged's Ranked Rushes |
 | `LICENSES/discord-social-sdk/` | The open source notices of the Discord Social SDK, in packages that include it (see below) |
 | `SOURCE-MANIFEST.json` | The exact source commits, patches and file hashes of the build |
 
@@ -98,10 +99,11 @@ conversion) comes from
 [SteamGridDB icon 103028, uploaded by roryypc](https://www.steamgriddb.com/icon/103028).
 Both are third-party artwork outside the CC0 dedication; their sources do not
 specify a redistribution license. The Recharged logo
-(`assets/launcher/logo.png`) is outside the CC0 dedication too. The screenshot
-`docs/images/launcher.jpg` shows the launcher with this header and the logo. The
-other screenshots in `docs/images/` show the game: its characters, stadiums and
-artwork belong to Nintendo and are outside the CC0 dedication too. See
+(`assets/launcher/logo.png`) is outside the CC0 dedication too. The screenshots
+`docs/images/launcher.jpg` and `docs/tutorial/images/launcher-*.jpg` show the
+launcher with this header and the logo. The other screenshots in `docs/images/`
+and `docs/tutorial/images/` show the game: its characters, stadiums and artwork
+belong to Nintendo and are outside the CC0 dedication too. See
 [artwork provenance](../assets/launcher/README.md).
 
 Discord's logo (the outline of its symbol in `src/launcher/discord_symbol.cpp`,

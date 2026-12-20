@@ -37,7 +37,8 @@ Wii does, ideally with a video or a way to reproduce it, and say whether any
 tweaks were on.
 
 Never attach disc images, extracted game files or other people's saves. The
-log, screenshots and your own description are all we need.
+log, screenshots and your own description are all we need. For legal reasons,
+we cannot answer questions about how to obtain or create a disc image.
 
 ## Ideas
 
@@ -56,6 +57,8 @@ We review every pull request with care and expect the same care in return.
   every intended change to how the game plays belongs in
   `mscharged-decomp-tweaks/` ([patch rules](patches/README.md)).
 - A change players can notice has been tried in the game, not only in tests.
+- No text explains, or links to, how to obtain or create a disc image: players
+  provide their own game.
 - Commits follow the repository's style, with the issue number, e.g.
   `fix(input): ... (#46)`.
 

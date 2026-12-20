@@ -194,12 +194,31 @@ OnlinePanelRow PlayerRow(const ProfilePlayer& player)
     else
     {
         row.presence = Presence::Free;
-        if (player.set) row.status = SetText(*player.set, player);
+        // In a party of two (2v2): blue, as their friends see it.
+        const bool party = player.party && !player.set && !player.searching;
+        if (party) row.status = T("menus.presence.in_party");
+        else if (player.set) row.status = SetText(*player.set, player);
         else if (player.searching) row.status = T("menus.presence.searching");
         else if (const std::string screen = ScreenText(player.screen); !screen.empty()) row.status = screen;
         else row.status = ActivityText(player);
-        SetScreenState(row, player);
+        if (party) SetState(row, T("menus.presence.state.party"), Tone::Party);
+        else SetScreenState(row, player);
     }
+    return row;
+}
+
+// A player the player blocked: who they are, not how they are.
+OnlinePanelRow BlockedRow(const ProfilePlayer& player)
+{
+    ProfilePlayer away = player;
+    away.online = false;
+    away.request.clear();
+    OnlinePanelRow row = PlayerRow(away);
+    row.is_friend = false;
+    row.is_blocked = true;
+    row.status = T("menus.friends.is_blocked");
+    SetState(row, row.status, Tone::Away);
+    row.blocked = row.status;
     return row;
 }
 
@@ -282,6 +301,13 @@ OnlinePanelSet MakeSet(const ProfileMatch& match, const OnlinePanelContext& cont
         : rules.empty()                ? match.rule_set
                                        : T("menus.sets.rules", {{"rule_set", match.rule_set}, {"rules", rules}});
     set.games = match.rules.games;
+    // A co-op set: the player and their partner against the CPU at its skill.
+    if (match.coop)
+    {
+        const std::string skill = platform::RuleChoiceLabel(platform::CpuSkillChoices(), match.rules.skill);
+        set.rules = set.rules.empty() ? T("menus.coop.cpu_at", {{"skill", skill}})
+                                      : T("menus.coop.rules", {{"rules", set.rules}, {"skill", skill}});
+    }
     const OnlinePanelContext::Score reported = Reported(match);
     set.won = reported.won;
     set.lost = reported.lost;
@@ -289,6 +315,19 @@ OnlinePanelSet MakeSet(const ProfileMatch& match, const OnlinePanelContext& cont
     if (match.state == "challenged")
     {
         set.games = 0; // no score before it starts
+        if (match.Partner() || match.CoopPartner())
+        {
+            // A partner's view: their leader answers for the party (the
+            // server takes no answer of theirs), or its ready check, on its
+            // card, asks every computer.
+            set.stage = OnlinePanelSet::Stage::Waiting;
+            set.title = match.coop                ? T("menus.coop.set_title", {opponent})
+                      : match.side == "challenged" ? T("menus.sets.challenges_you", {opponent})
+                                                   : T("menus.sets.your_challenge", {opponent});
+            set.status = match.ready_check.shown ? T("menus.sets.ready_check_asks") : T("menus.sets.leader_answers");
+            set.tone = Tone::Busy;
+            return set;
+        }
         if (match.side == "challenged")
         {
             set.stage = OnlinePanelSet::Stage::Challenged;
@@ -315,7 +354,7 @@ OnlinePanelSet MakeSet(const ProfileMatch& match, const OnlinePanelContext& cont
     }
     if (match.state == "accepted")
     {
-        set.title = T("menus.sets.your_set", {opponent});
+        set.title = match.coop ? T("menus.coop.set_title", {opponent}) : T("menus.sets.your_set", {opponent});
         set.can_cancel = true;
         set.cancel_label = T("menus.sets.cancel_set");
         if (match.stage == "open")
@@ -435,6 +474,15 @@ OnlinePanelSet MakeSet(const ProfileMatch& match, const OnlinePanelContext& cont
             set.tone = match.winner == "you" ? Tone::Good : match.winner == "opponent" ? Tone::Bad : Tone::Neutral;
             return set;
         }
+        else if (match.coop)
+        {
+            // Won or lost together against the CPU.
+            const bool won = match.coop_result.empty() ? match.winner == "you" : match.coop_result == "players";
+            const bool lost = match.coop_result.empty() ? match.winner == "opponent" : match.coop_result == "cpu";
+            set.title = won ? T("menus.sets.won") : lost ? T("menus.sets.lost") : T("menus.sets.draw");
+            set.status = T("menus.coop.against_cpu", {opponent});
+            set.tone = won ? Tone::Good : lost ? Tone::Bad : Tone::Neutral;
+        }
         else
         {
             set.title = match.winner == "you" ? T("menus.sets.won")
@@ -444,6 +492,13 @@ OnlinePanelSet MakeSet(const ProfileMatch& match, const OnlinePanelContext& cont
             set.tone = match.winner == "you" ? Tone::Good : match.winner == "opponent" ? Tone::Bad : Tone::Neutral;
         }
         set.can_rematch = sets && match.opponent_online && !context.in_match && !locked;
+        // A co-op set's rematch is its leader's, who picks the stadium.
+        if (match.coop)
+        {
+            set.can_rematch = set.can_rematch && !match.CoopPartner();
+            set.stadium = match.rules.stadium;
+            return set;
+        }
         // The rematch is the other player's turn.
         set.you_pick = set.can_rematch && match.first_pick == "opponent";
         set.stadium = match.rules.stadium;
@@ -453,6 +508,103 @@ OnlinePanelSet MakeSet(const ProfileMatch& match, const OnlinePanelContext& cont
     return {};
 }
 
+// The player's party has an online partner (not P2).
+bool HasPartner(const OnlinePanelContext& context)
+{
+    if (!context.party) return false;
+    for (const auto& member : context.party->members)
+        if (member.id != context.me.id) return true;
+    return false;
+}
+
+// The party's buttons on a player's screen: INVITE TO PARTY (a friend who is
+// online, free and in no party, while the player's party has room and no
+// P2), or the invite waiting either way, or their place in the player's party.
+void PartyFields(OnlinePanelRow& row, const ProfilePlayer& player, const OnlinePanelContext& context)
+{
+    if (row.kind != OnlinePanelRow::Kind::Player || !context.party) return;
+    const platform::ProfileParty& party = *context.party;
+    row.in_party = player.party;
+    for (const auto& member : party.members)
+        if (member.id == player.id) row.party_member = row.in_party = true;
+    for (const auto& invite : party.invites)
+        if (invite.player.id == player.id) row.party_invites_you = true;
+    for (const auto& invite : party.invites_sent)
+        if (invite.player.id == player.id) row.party_invited = true;
+    if (row.party_member || row.party_invites_you || row.party_invited) return;
+    if (!row.is_friend) row.party_blocked = T("menus.party.blocked.not_friend");
+    else if (row.presence == Presence::Offline) row.party_blocked = T("menus.party.blocked.offline");
+    else if (party.guest || context.guest_here) row.party_blocked = T("menus.party.blocked.local_player");
+    else if (HasPartner(context)) row.party_blocked = T("menus.party.blocked.full");
+    else if (row.in_party) row.party_blocked = T("menus.party.blocked.in_party");
+    else if (row.presence == Presence::Busy) row.party_blocked = T("menus.party.blocked.busy");
+    else if (context.update_lock != UpdateLock::None) row.party_blocked = UpdateLockReason(context.update_lock);
+    else row.can_party_invite = true;
+}
+
+// The party as the bar and the pages show it: the player, then their
+// partner or P2, the invites either way, and who starts a match.
+OnlinePanelParty MakeParty(const OnlinePanelContext& context, const OnlinePanelPlayer& me)
+{
+    OnlinePanelParty shown;
+    if (!context.party) return shown;
+    const platform::ProfileParty& party = *context.party;
+    shown.known = true;
+    const bool partner = HasPartner(context);
+    shown.guest = party.guest || context.guest_here;
+    shown.you_lead = !partner || party.leader == context.me.id;
+    OnlinePanelParty::Member you;
+    you.you = true;
+    you.leader = shown.you_lead && (partner || shown.guest);
+    you.row.key = "me";
+    you.row.player_id = context.me.id;
+    you.row.name = me.name;
+    you.row.image = me.image;
+    you.row.initials = me.initials;
+    you.row.tint_seed = me.tint_seed;
+    you.row.country = me.country;
+    you.row.party_member = true;
+    shown.members.push_back(std::move(you));
+    for (const auto& player : party.members)
+    {
+        if (player.id == context.me.id) continue;
+        OnlinePanelParty::Member member;
+        member.row = PlayerRow(player);
+        member.row.party_member = member.row.in_party = true;
+        member.leader = party.leader == player.id;
+        shown.members.push_back(std::move(member));
+        break;
+    }
+    if (!partner && shown.guest)
+    {
+        OnlinePanelParty::Member guest;
+        guest.guest = true;
+        guest.row.key = "guest";
+        guest.row.name = T("menus.party.guest_name");
+        guest.row.initials = T("menus.party.guest_initials");
+        guest.row.tint_seed = 4;
+        guest.row.party_member = true;
+        guest.row.status = T("menus.party.guest_status");
+        shown.members.push_back(std::move(guest));
+    }
+    if (partner) shown.guest_blocked = T("menus.party.blocked.guest_partner");
+    else shown.can_guest = !shown.guest;
+    for (const auto& invite : party.invites)
+    {
+        OnlinePanelRow row = PlayerRow(invite.player);
+        row.party_invites_you = true;
+        shown.invites.push_back(std::move(row));
+    }
+    for (const auto& invite : party.invites_sent)
+    {
+        OnlinePanelRow row = PlayerRow(invite.player);
+        row.party_invited = true;
+        shown.invites_sent.push_back(std::move(row));
+    }
+    shown.two_vs_two = shown.full();
+    if (partner && !shown.you_lead) shown.start_blocked = T("menus.party.only_leader");
+    return shown;
+}
 // Whether the player can challenge anyone from this game now, and if not why.
 std::string ChallengeBlocker(const std::optional<ProfileMatch>& match, const OnlinePanelContext& context)
 {
@@ -460,6 +612,7 @@ std::string ChallengeBlocker(const std::optional<ProfileMatch>& match, const Onl
     if (context.update_lock != UpdateLock::None) return UpdateLockReason(context.update_lock);
     if (match && match->Busy()) return T("menus.blocked.finish_set");
     if (!context.can_challenge) return T("menus.blocked.no_rules");
+    if (HasPartner(context) && context.party->leader != context.me.id) return T("menus.party.only_leader");
     return {};
 }
 
@@ -514,7 +667,9 @@ void Challengeable(OnlinePanelRow& row, const ProfilePlayer& player, const std::
         row.status = T("menus.friends.request_received");
         SetState(row, row.status, Tone::Good);
     }
-    if (row.presence != Presence::Free) return;
+    PartyFields(row, player, context);
+    // The player's own partner plays on their side.
+    if (row.presence != Presence::Free || row.party_member) return;
     if (!blocker.empty()) row.blocked = blocker;
     else if (row.stranger) row.blocked = T("menus.blocked.not_friend");
     else row.can_challenge = true;
@@ -569,6 +724,7 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
     model.me.tint_seed = me.id;
     model.me.available = me.available;
     model.me.can_set_available = context.random_games;
+    model.party = MakeParty(context, model.me);
     // Only where the server has rule sets to play by: the built-in presets,
     // the server's other rule sets, the player's own presets.
     if (!context.rule_sets.empty())
@@ -606,14 +762,43 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
     }
     model.can_search = context.searches && !context.search && !context.in_match
         && context.update_lock == UpdateLock::None && !model.presets.empty()
-        && !(match && match->Busy());
+        && !(match && match->Busy()) && model.party.start_blocked.empty();
+    // A party with a partner online plays sets it challenges: the server
+    // searches for one player or a pair at one computer.
+    if (HasPartner(context))
+    {
+        model.can_search = false;
+        model.search_blocked = T("menus.party.search_later");
+    }
 
     if (match) model.set = MakeSet(*match, context);
     const std::string blocker = ChallengeBlocker(match, context);
+    // CO-OP VS CPU: the party's partner online, the rules a match plays by.
+    if (HasPartner(context) && !model.presets.empty())
+    {
+        auto& party = model.party;
+        party.coop = true;
+        const OnlinePanelParty::Member* partner = nullptr;
+        for (const auto& member : party.members)
+            if (!member.you && !member.guest) partner = &member;
+        if (partner) party.coop_partner = partner->row.name;
+        if (!blocker.empty()) party.coop_blocked = blocker;
+        else if (!partner || partner->row.presence == Presence::Offline)
+            party.coop_blocked = T("menus.coop.partner_offline",
+                                   {{"name", partner ? partner->row.name : std::string()}});
+        party.can_coop = party.coop_blocked.empty();
+    }
     if (context.in_match) model.note = T("menus.players.in_match");
     else if (context.update_lock != UpdateLock::None)
         model.note = UpdateLockNote(context.update_lock);
     else if (!context.can_challenge) model.note = T("menus.players.no_rules");
+
+    // The players the player blocked show among the blocked ones alone, a
+    // Discord friend or Mii friend too.
+    std::set<std::int64_t> blocked;
+    if (lists.blocked)
+        for (const auto& player : *lists.blocked) blocked.insert(player.id);
+    const auto hidden = [&](std::int64_t player) { return blocked.count(player) != 0; };
 
     // Online now: the friends with Recharged open, the Discord friends who
     // play it, and the Mii friends in the game's online mode.
@@ -621,12 +806,14 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
     online.id = OnlinePanelSection::Id::Online;
     online.title = T("menus.players.online_now");
     online.empty = context.loading ? T("menus.common.loading") : T("menus.players.no_friends_online");
-    std::set<std::int64_t> listed{me.id};
+    std::set<std::int64_t> listed = blocked;
+    listed.insert(me.id);
     // The others are offline: each player once (as the lists below take
     // them), the player not among them.
     if (!context.loading)
     {
-        std::set<std::int64_t> seen{me.id};
+        std::set<std::int64_t> seen = blocked;
+        seen.insert(me.id);
         for (const auto* list : {&lists.friends, &context.discord_friends})
             for (const auto& player : *list)
                 if (seen.insert(player.id).second && !player.online) ++model.friends_offline;
@@ -673,7 +860,7 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
     requests.title = T("menus.friends.requests");
     for (const auto& player : lists.requests)
     {
-        if (player.id == me.id) continue;
+        if (player.id == me.id || hidden(player.id)) continue;
         OnlinePanelRow row = PlayerRow(player);
         row.discord = discord.count(player.id) != 0;
         row.can_befriend = true;
@@ -691,7 +878,8 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
     friends.id = OnlinePanelSection::Id::Friends;
     friends.title = T("menus.profile.friends");
     friends.empty = context.loading ? T("menus.common.loading") : T("menus.profile.no_friends");
-    std::set<std::int64_t> befriended{me.id};
+    std::set<std::int64_t> befriended = blocked;
+    befriended.insert(me.id);
     for (const auto* list : {&lists.friends, &context.discord_friends})
         for (const auto& player : *list)
         {
@@ -743,6 +931,16 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
     }
     model.sections.push_back(std::move(recent));
 
+    // The players the player blocked, as the server lists them, to take it
+    // back; how they are is nobody's business any more.
+    OnlinePanelSection blocked_players;
+    blocked_players.id = OnlinePanelSection::Id::Blocked;
+    blocked_players.title = T("menus.friends.blocked");
+    if (lists.blocked)
+        for (const auto& player : *lists.blocked)
+            if (player.id != me.id) blocked_players.rows.push_back(BlockedRow(player));
+    model.sections.push_back(std::move(blocked_players));
+
     // FIND A PLAYER's players, in the server's order (the name itself
     // first): anyone who has signed in, online or not, a friend or not, each
     // as the lists show them (a Discord friend stays Discord's).
@@ -756,6 +954,11 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
         for (const auto& player : context.found)
         {
             if (player.id == me.id) continue;
+            if (hidden(player.id))
+            {
+                found.rows.push_back(BlockedRow(player));
+                continue;
+            }
             OnlinePanelRow row = PlayerRow(player);
             row.discord = discord.count(player.id) != 0;
             row.can_befriend = !row.discord;
@@ -763,6 +966,16 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
             found.rows.push_back(std::move(row));
         }
     model.sections.push_back(std::move(found));
+
+    // BLOCK PLAYER, for everyone but the blocked, where the server can.
+    const auto blockable = [&](OnlinePanelRow& row) {
+        row.can_block = lists.blocked && !row.is_blocked && row.player_id != 0 && row.player_id != me.id;
+    };
+    for (auto& section : model.sections)
+        for (auto& row : section.rows) blockable(row);
+    for (auto* rows : {&model.party.invites, &model.party.invites_sent})
+        for (auto& row : *rows) blockable(row);
+    for (auto& member : model.party.members) blockable(member.row);
     if (!context.loading) model.available_count = lists.available_count;
     return model;
 }
@@ -781,6 +994,11 @@ const OnlinePanelRow* FindRow(const OnlinePanelModel& model, const std::string& 
         for (const auto& row : section.rows)
             if (row.key == key) return &row;
     if (model.set.stage != OnlinePanelSet::Stage::None && model.set.opponent.key == key) return &model.set.opponent;
+    for (const auto& member : model.party.members)
+        if (member.row.key == key) return &member.row;
+    for (const auto* list : {&model.party.invites, &model.party.invites_sent})
+        for (const auto& row : *list)
+            if (row.key == key) return &row;
     return nullptr;
 }
 
@@ -789,7 +1007,7 @@ void FriendNews::Update(const platform::PlayerLists& lists)
     const auto has = [](const std::vector<std::int64_t>& ids, std::int64_t id) {
         return std::find(ids.begin(), ids.end(), id) != ids.end();
     };
-    // Requests: those waiting now that PRIVATE MATCH didn't show (one taken
+    // Requests: those waiting now that FRIEND LIST didn't show (one taken
     // back and sent again is news again).
     std::vector<std::int64_t> seen;
     waiting_.clear();

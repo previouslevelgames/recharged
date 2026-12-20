@@ -1,6 +1,8 @@
 #include "runtime/host_menus.h"
 
 #include "bootstrap/texts.h"
+#include "overlay/flags.h"
+#include "overlay/ranks.h"
 #include "platform/name_glyphs.h"
 #include "platform/session_log.h"
 
@@ -8,6 +10,7 @@
 #include <aurora/video.h>
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <revolution/wpad/WPAD.h>
 
 #include <algorithm>
 #include <string_view>
@@ -110,11 +113,13 @@ bool OnlinePage(ui::PageId id)
     case ui::PageId::Online:
     case ui::PageId::Play:
     case ui::PageId::Rematch:
+    case ui::PageId::PrivateMatch:
     case ui::PageId::Friends:
     case ui::PageId::Random:
     case ui::PageId::FindPlayer:
     case ui::PageId::Profile:
     case ui::PageId::Titles:
+    case ui::PageId::Party:
     case ui::PageId::Player:
     case ui::PageId::Setup:
     case ui::PageId::Ranked:
@@ -122,6 +127,15 @@ bool OnlinePage(ui::PageId id)
     default: return false;
     }
 }
+
+// The pages the Recharged menu leaves out of a match (issue #259): nothing
+// starts online then, and the match keeps the gameplay options it started
+// with. (SETTINGS is on the menu itself, without the OPTIONS hub.)
+bool LeftOutOfMatch(ui::PageId id)
+{
+    return id == ui::PageId::Options || id == ui::PageId::Gameplay || OnlinePage(id);
+}
+
 // How long the game may take to take the trophy room's command before
 // TOURNAMENT gives up.
 constexpr auto kTournamentGiveUp = std::chrono::seconds(3);
@@ -141,6 +155,10 @@ constexpr auto kTournamentSettle = std::chrono::milliseconds(500);
 // it: a RANKED, a challenge or a BACK sent from the hub's pages takes the game
 // away from the menu in its next frame or two.
 constexpr auto kOnlineMenuSettle = std::chrono::milliseconds(400);
+// A party joined (ShowParty): ONLINE within this long, else never mind; the
+// game's screen settles this long before ONLINE comes over another one.
+constexpr auto kPartyShowWait = std::chrono::seconds(8);
+constexpr auto kPartyShowSettle = std::chrono::milliseconds(600);
 
 const char* TournamentWayName(int way)
 {
@@ -269,15 +287,72 @@ void HostMenus::CloseAll()
 void HostMenus::OpenFriends()
 {
     if (!pages_.empty() || prompt_) return;
-    platform::SessionLogLine("Menus: PRIVATE MATCH from the corner's box");
+    platform::SessionLogLine("Menus: FRIEND LIST from the corner's box");
     channel_ = -1;
     Push(ui::PageId::Menu, 0, {}, Origin::Recharged);
     Push(ui::PageId::Online);
-    Push(ui::PageId::Play);
     Push(ui::PageId::Friends);
     // Over a match in play the game pauses (not a network match: it can't).
     pausePress_ = !menu_.network_match;
     Play(ui::Sound::Select);
+}
+
+void HostMenus::ShowParty()
+{
+    partyShow_ = Clock::now();
+    partyShowLeftOptions_ = false;
+}
+
+void HostMenus::ServicePartyShow(Clock::time_point now)
+{
+    if (!partyShow_ || prompt_) return;
+    // The game's menus give no way there (a match, the switch off, TOURNAMENT
+    // on its way), or the game never came to one: never mind.
+    const bool late = now - *partyShow_ > kPartyShowWait;
+    if (!known_ || !menu_.front_end || menu_.network_match || tournament_ != TournamentWay::None || late) {
+        if (late) platform::SessionLogLine("Menus: the party joined; ONLINE never came");
+        partyShow_.reset();
+        return;
+    }
+    auto shown = [&](const char* how) {
+        platform::SessionLogLine(std::string("Menus: the party joined; ONLINE ") + how);
+        partyShow_.reset();
+    };
+    // ONLINE under the pages: back to it.
+    if (HasPage(ui::PageId::Online)) {
+        if (pages_.back().id != ui::PageId::Online) BackTo(ui::PageId::Online);
+        shown("(back to it)");
+        return;
+    }
+    // The front end's Options: out to the main menu first, as their BACK.
+    if (menu_.menu == CHARGED_MENU_OPTIONS) {
+        if (menu_.ready && !menu_.leaving && !partyShowLeftOptions_) {
+            partyShowLeftOptions_ = true;
+            anchorDone_ = true;
+            ClearPages();
+            Command(CHARGED_MENU_BACK);
+        }
+        return;
+    }
+    // The game's online menu: its ONLINE comes by itself (ServiceOnlineMenu).
+    if (menu_.online_stand_in) return;
+    if (menu_.main_menu) {
+        channel_ = -1;
+        Push(ui::PageId::Online, 0, {}, Origin::Wheel);
+        Play(ui::Sound::Select);
+        shown("over the main menu");
+        return;
+    }
+    // On the way somewhere (out of the Options, into the main menu): a moment.
+    if (partyShowLeftOptions_ || now - *partyShow_ < kPartyShowSettle) return;
+    // Over pages of ours, or another screen of the front end: the Recharged
+    // menu's ONLINE (B goes back to what was there).
+    const bool over = !pages_.empty();
+    channel_ = -1;
+    if (!RechargedOpen()) Push(ui::PageId::Menu, 0, {}, Origin::Recharged);
+    Push(ui::PageId::Online);
+    Play(ui::Sound::Select);
+    shown(over ? "over the pages" : "over the game's screen");
 }
 
 bool HostMenus::HasPage(ui::PageId id) const
@@ -305,7 +380,7 @@ bool HostMenus::InTrophyRoom() const { return menu_.trophy_room == CHARGED_TROPH
 
 void HostMenus::SetOnlineLanding(ui::PageId page)
 {
-    onlineLanding_ = page == ui::PageId::Play || page == ui::PageId::Friends ? page : ui::PageId::Online;
+    onlineLanding_ = page == ui::PageId::Play || page == ui::PageId::PrivateMatch ? page : ui::PageId::Online;
 }
 
 void HostMenus::ServiceOnlineMenu(Clock::time_point now)
@@ -329,13 +404,28 @@ void HostMenus::ServiceOnlineMenu(Clock::time_point now)
     if (now - *onlineRestSince_ < kOnlineMenuSettle) return;
     onlineRestSince_.reset();
     const ui::PageId landing = std::exchange(onlineLanding_, ui::PageId::Online);
-    platform::SessionLogLine(landing == ui::PageId::Friends ? "Menus: the game's online menu; PRIVATE MATCH in its place"
-                             : landing == ui::PageId::Play  ? "Menus: the game's online menu; QUICK PLAY in its place"
-                                                            : "Menus: the game's online menu; ONLINE in its place");
+    platform::SessionLogLine(landing == ui::PageId::PrivateMatch
+                                 ? "Menus: the game's online menu; PRIVATE MATCH in its place"
+                             : landing == ui::PageId::Play ? "Menus: the game's online menu; QUICK PLAY in its place"
+                                                           : "Menus: the game's online menu; ONLINE in its place");
     channel_ = -1;
     Push(ui::PageId::Online, 0, {}, Origin::OnlineMenu);
     if (landing != ui::PageId::Online) Push(ui::PageId::Play);
-    if (landing == ui::PageId::Friends) Push(ui::PageId::Friends);
+    if (landing == ui::PageId::PrivateMatch) Push(ui::PageId::PrivateMatch);
+}
+
+void HostMenus::ServiceDraft()
+{
+    // The screen gone (into the match, back from the search, an error over
+    // it): the page in its place goes too.
+    if (!menu_.draft) {
+        if (Opened(Origin::Draft)) ClearPages();
+        return;
+    }
+    if (Opened(Origin::Draft) || !pages_.empty() || prompt_) return;
+    platform::SessionLogLine("Menus: the game's online draft screen; DOMINATION DRAFT in its place");
+    channel_ = -1;
+    Push(ui::PageId::Draft, 0, {}, Origin::Draft);
 }
 
 void HostMenus::LeaveMatch() { Command(CHARGED_MENU_FORFEIT); }
@@ -384,7 +474,8 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
     channel_ = channel;
     Push(ui::PageId::Menu, 0, {}, Origin::Recharged);
     keyOpened_ = true;
-    // F2: straight to Recharged's gameplay options.
+    // F2: straight to Recharged's gameplay options (in a match only the menu
+    // opens: ServiceMatchPages).
     if (key == MenuInput::MenuKey::Options) {
         Push(ui::PageId::Options);
         Push(ui::PageId::Gameplay);
@@ -392,8 +483,9 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
     // Development captures: RECHARGED_CAPTURE_PAGE=settings:N or gameplay:N
     // opens that category of the page under the menu the first time it opens
     // (with RECHARGED_CAPTURE_PANEL, without any key); play ONLINE → PLAY,
-    // friends, random or rematch that page of it (with
-    // RECHARGED_CAPTURE_ONLINE's sample); find:NAME FIND A PLAYER with NAME typed.
+    // private, random or rematch that page of it, friends ONLINE → FRIEND LIST
+    // (with RECHARGED_CAPTURE_ONLINE's sample); find:NAME FIND A PLAYER with
+    // NAME typed; draft DOMINATION DRAFT's search with made-up players, draft:1 its draft.
     else if (const char* page = std::getenv("RECHARGED_CAPTURE_PAGE"); page && *page && !capturePageShown_) {
         capturePageShown_ = true;
         const std::string_view text(page);
@@ -405,17 +497,24 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
             Push(ui::PageId::Options);
             Push(name == "settings" ? ui::PageId::Settings : ui::PageId::Gameplay, category);
         }
-        else if (name == "play" || name == "friends" || name == "random" || name == "rematch") {
+        else if (name == "play" || name == "private" || name == "random" || name == "rematch") {
             Push(ui::PageId::Online);
             Push(ui::PageId::Play);
             if (name != "play")
-                Push(name == "friends" ? ui::PageId::Friends
+                Push(name == "private" ? ui::PageId::PrivateMatch
                      : name == "random" ? ui::PageId::Random
                                         : ui::PageId::Rematch);
         }
+        else if (name == "friends") {
+            Push(ui::PageId::Online);
+            Push(ui::PageId::Friends);
+        }
+        else if (name == "draft") {
+            draftSample_ = category;
+            Push(ui::PageId::Draft);
+        }
         else if (name == "find") {
             Push(ui::PageId::Online);
-            Push(ui::PageId::Play);
             Push(ui::PageId::Friends);
             Push(ui::PageId::FindPlayer);
             pageState_.find = {};
@@ -522,6 +621,16 @@ void HostMenus::PushRoomPages(bool own)
 void HostMenus::Back()
 {
     if (pages_.empty() || Leaving()) return;
+    // DOMINATION DRAFT: out of the search, as the game's screen's own BACK,
+    // once it can (not while it connects, nor in the draft); the page goes
+    // with the screen.
+    if (pages_.size() == 1 && pages_.front().origin == Origin::Draft) {
+        if (!menu_.draft_can_cancel) return;
+        Play(ui::Sound::Back);
+        platform::SessionLogLine("Menus: BACK from DOMINATION DRAFT; the game leaves the search");
+        Command(CHARGED_MENU_DRAFT_BACK);
+        return;
+    }
     Play(ui::Sound::Back);
     // TOURNAMENT: back out of the trophy room; the page goes with the camera
     // leaving, the game's online menu shows again once it is back.
@@ -585,15 +694,15 @@ void HostMenus::Apply(const ui::PageActions& actions, bool live, const overlay::
         } else pendingSave_.reset();
     }
     if (actions.option && host_.option) host_.option(*actions.option);
-    if (actions.music) Command(CHARGED_MENU_VOLUME, 0, *actions.music);
-    if (actions.effects) Command(CHARGED_MENU_VOLUME, 1, *actions.effects);
-    if (actions.voices) {
-        Command(CHARGED_MENU_VOLUME, 2, *actions.voices);
-        Command(CHARGED_MENU_VOICE);
-    }
+    // Sound levels set after the game's bars were taken over: the game's save
+    // gets its full bars with them, else the next start takes the old ones again.
+    if (gameVolumesTaken_ && actions.setting
+        && (actions.setting->setting == overlay::GameSetting::SoundVolume
+            || actions.setting->setting == overlay::GameSetting::ResetSoundLevels))
+        gameChanged_ = true;
     if (actions.auto_zoom) Command(CHARGED_MENU_AUTO_ZOOM, 0, *actions.auto_zoom ? 1 : 0);
     if (actions.zoom) Command(CHARGED_MENU_ZOOM, 0, *actions.zoom);
-    if (actions.music || actions.effects || actions.voices || actions.auto_zoom || actions.zoom) gameChanged_ = true;
+    if (actions.auto_zoom || actions.zoom) gameChanged_ = true;
     if (actions.open) Push(*actions.open, actions.open_category, actions.open_key);
     if (actions.answer) promptAnswer_ = actions.answer;
     if (actions.prompt_stadium && prompt_ && !prompt_->stadium.empty()) {
@@ -690,12 +799,45 @@ void HostMenus::ShowPrompt(Clock::time_point now)
     else if (pages_.size() != before) pageAt_ = now;
 }
 
+void HostMenus::ServiceMatchPages(Clock::time_point now)
+{
+    const bool match = menu_.match != 0;
+    // The Recharged menu has other buttons now: its first one is lit, not
+    // whichever took the place of the one that was.
+    if (match != inMatch_) {
+        inMatch_ = match;
+        for (Page& page : pages_)
+            if (page.id == ui::PageId::Menu) page.list = {};
+    }
+    if (!match || std::none_of(pages_.begin(), pages_.end(), [](const Page& page) { return LeftOutOfMatch(page.id); }))
+        return;
+    // The gameplay options' key (F2) opens the menu, and a match that starts
+    // under the pages (one found online) leaves those it has.
+    const ui::PageId top = pages_.back().id;
+    std::erase_if(pages_, [](const Page& page) { return LeftOutOfMatch(page.id); });
+    if (pages_.empty() || pages_.back().id != top) pageAt_ = now;
+}
+
+void HostMenus::ServiceGameVolumes()
+{
+    // Only where Recharged's menus stand in for the game's (else its Audio
+    // Options set them), and not in a network match, where the module refuses.
+    const bool standIn = menu_.main_menu != 0 || menu_.menu != CHARGED_MENU_NONE;
+    if (!standIn || menu_.network_match || !host_.game_volumes) return;
+    const GameVolumes volumes{menu_.music_volume, menu_.effects_volume, menu_.voice_volume};
+    if (volumes.Full()) return;
+    host_.game_volumes(volumes);
+    for (int bar = 0; bar < 3; ++bar) Command(CHARGED_MENU_VOLUME, bar, 10);
+    gameVolumesTaken_ = true;
+}
+
 void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
 {
     known_ = menu != nullptr;
     menu_ = known_ ? *menu : ChargedMenuSnapshot{};
     if (menu_.fe_height > 0.0f) feHeight_ = menu_.fe_height;
     if (menu_.fe_width > 0.0f) feWidth_ = menu_.fe_width;
+    ServiceGameVolumes();
     const int scene = menu_.menu;
     // The pause menu's title and buttons are the game's texts in its language:
     // characters the shipped font lacks (Japanese, Korean) come from the
@@ -762,6 +904,7 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
         anchorDone_ = false;
         if (Opened(Origin::Anchored)) ClearPages();
     }
+    ServiceMatchPages(now);
     // On the way to the Credits from the main menu: no OPTIONS page over the
     // Options on the way, their Credits pressed once they take input.
     if (creditsWalk_) {
@@ -771,6 +914,8 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
             creditsWalk_.reset();
         } else if (now > *creditsWalk_) creditsWalk_.reset();
     }
+    if (menu_.draft) platform::NoteNameGlyphs(menu_.draft_title);
+    ServiceDraft();
     ServiceTournament(now);
     ServiceOnlineMenu(now);
     if (host_.tournament) {
@@ -787,6 +932,7 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
     // Made up without a tournament feed (built once).
     else if (!tournamentModel_.sample) tournamentModel_ = SampleTournament();
     ShowPrompt(now);
+    ServicePartyShow(now);
 
     // The game's results screen over the trophy room: the pages wait under
     // it, the TV and the input go to the game until its DONE.
@@ -987,13 +1133,16 @@ HostMenus::ModelNeeds HostMenus::Needs() const
 {
     ModelNeeds needs;
     const ui::PageId top = pages_.empty() ? ui::PageId::Menu : pages_.back().id;
-    // The menu too: its ONLINE says how many friend requests wait.
-    needs.online = top == ui::PageId::Menu
+    // The menu too: its ONLINE says what waits on FRIEND LIST (in a match it
+    // has none).
+    needs.online = (top == ui::PageId::Menu && !inMatch_)
         || std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return OnlinePage(page.id); });
     needs.leaderboard = top == ui::PageId::Online || top == ui::PageId::Leaderboard || top == ui::PageId::Ranked
         || top == ui::PageId::Profile;
     needs.stats = top == ui::PageId::Profile;
     needs.titles = top == ui::PageId::Titles;
+    needs.draft = top == ui::PageId::Draft;
+    if (top == ui::PageId::Leaderboard) needs.rush_standings = pageState_.leaderboard_rush;
     if (std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return page.id == ui::PageId::FindPlayer; }))
         needs.find_players = pageState_.find.looked_for;
     needs.settings = !pages_.empty()
@@ -1013,6 +1162,7 @@ void HostMenus::BuildModel(ui::PageModel& model)
     model.image = host_.image ? &host_.image : nullptr;
     model.prompt = prompt_ ? &*prompt_ : nullptr;
     model.front_end = known_ ? menu_.front_end != 0 : true;
+    model.in_match = inMatch_;
     using Reach = ui::PageModel::TournamentReach;
     model.tournament_reach = Opened(Origin::TrophyRoom) || tournament_ != TournamentWay::None ? Reach::There
         : menu_.online_menu || menu_.room_walk                                                ? Reach::Go
@@ -1025,11 +1175,60 @@ void HostMenus::BuildModel(ui::PageModel& model)
     model.forfeiting = menu_.forfeiting != 0 || forfeitAsked_;
     model.credits = known_ && ((menu_.menu == CHARGED_MENU_OPTIONS && menu_.ready) || menu_.main_menu);
     model.game.known = known_;
-    model.game.music = menu_.music_volume;
-    model.game.effects = menu_.effects_volume;
-    model.game.voices = menu_.voice_volume;
     model.game.auto_zoom = menu_.auto_zoom != 0;
     model.game.zoom = menu_.zoom_level;
+    // RECHARGED_CAPTURE_PAGE=draft: made-up players, as in a search or a draft.
+    if (!menu_.draft && draftSample_ && !pages_.empty() && pages_.back().id == ui::PageId::Draft) {
+        const auto image = [&](std::string_view key) {
+            return host_.image ? host_.image(std::string(key)) : ImTextureID(0);
+        };
+        const auto card = [&](const char* name, const char* country, const char* title, std::uint32_t colour,
+                              const char* rank, const char* tier, const char* status, const char* elo) {
+            ui::DraftCardPaint card;
+            card.name = name;
+            card.title = title;
+            card.title_colour = colour;
+            card.title_glow = colour;
+            card.status = status;
+            card.elo = elo;
+            if (const ImTextureID flags = image(overlay::kFlagAtlas); flags && overlay::FlagCell(country) >= 0) {
+                const overlay::FlagUv uv = overlay::FlagCellUv(overlay::FlagCell(country));
+                card.flag = flags;
+                card.flag_uv0 = {uv.u0, uv.v0};
+                card.flag_uv1 = {uv.u1, uv.v1};
+            }
+            if (const ImTextureID ranks = image(overlay::kRankAtlas))
+                card.rank = [ranks, cell = overlay::RankCell(rank, tier)](const ui::Painter& p, float x, float y,
+                                                                         float height) {
+                    ui::DrawRankIcon(p, ranks, cell, x, y, height);
+                };
+            card.avatar = image("mii:own");
+            return card;
+        };
+        ui::DraftModel& draft = model.draft;
+        draft = {};
+        draft.title = texts::T("menus.draft.title");
+        const bool teams = *draftSample_ != 0;
+        draft.cards.push_back(card("Yannick", "CH", "TOURNAMENT WINNER", 0xFFC94A, "Gold II", "Gold",
+                                   teams ? texts::T("menus.draft.home") : texts::T("menus.draft.looking"), "1312"));
+        if (teams)
+            draft.cards.push_back(card("Birnen", "IT", "RECHARGED DEV", 0x7FD8FF, "Diamond I", "Diamond",
+                                       texts::T("menus.draft.choosing"), ""));
+        else draft.waiting = 1;
+    }
+    // DOMINATION DRAFT: the screen's title, and in a search its rows still to
+    // come (the cards are the host's, Host::model).
+    if (menu_.draft) {
+        ui::DraftModel& draft = model.draft;
+        draft.title = menu_.draft_title;
+        const int cards = int(draft.cards.size());
+        draft.waiting = std::max(0, menu_.draft_slots - cards);
+        draft.connecting = std::max(0, menu_.draft_connected - cards);
+        for (const ui::DraftCardPaint& card : draft.cards) {
+            platform::NoteNameGlyphs(card.name.c_str());
+            platform::NoteNameGlyphs(card.title.c_str());
+        }
+    }
 }
 
 ui::Input HostMenus::ReadInput()
@@ -1102,6 +1301,55 @@ ui::Input HostMenus::ReadInput()
     return in;
 }
 
+bool HostMenus::PartyBarShown(const ui::PageModel& model) const
+{
+    const auto& online = model.overlay.online;
+    if (!online.party.known || online.signed_out || pages_.empty() || ui::PageCompact(pages_.back().id)) return false;
+    // The leaderboard has the player's own row there.
+    if (pages_.back().id == ui::PageId::Leaderboard) return false;
+    for (const Page& page : pages_)
+        if (OnlinePage(page.id)) return true;
+    return false;
+}
+
+float HostMenus::ServicePartyHolds(const ui::PageModel& model, Clock::time_point now, int* member)
+{
+    // A second's hold: + on a channel after player 1's joins it as P2 (while
+    // the party has room for them), - on P2's takes them out.
+    constexpr auto kHold = std::chrono::milliseconds(1000);
+    const auto& party = model.overlay.online.party;
+    const auto& down = input_.ChannelsDown();
+    *member = -1;
+    if (partyHold_ >= 0) {
+        const std::uint16_t button = partyHoldLeave_ ? WPAD_BUTTON_MINUS : WPAD_BUTTON_PLUS;
+        if (!(down[std::size_t(partyHold_)] & button)) partyHold_ = -1;
+    }
+    if (partyHold_ < 0) {
+        partyHoldDone_ = false;
+        for (int channel = 1; channel < 4; ++channel) {
+            const bool leave = channel == partyGuest_ && (down[std::size_t(channel)] & WPAD_BUTTON_MINUS);
+            const bool join = partyGuest_ < 0 && party.can_guest && (down[std::size_t(channel)] & WPAD_BUTTON_PLUS);
+            if (!leave && !join) continue;
+            partyHold_ = channel;
+            partyHoldLeave_ = leave;
+            partyHoldSince_ = now;
+            break;
+        }
+    }
+    if (partyHold_ < 0) return 0.0f;
+    const float held = std::chrono::duration<float>(now - partyHoldSince_) / kHold;
+    if (held >= 1.0f && !partyHoldDone_) {
+        partyHoldDone_ = true;
+        partyGuestTaken_ = partyHoldLeave_ ? -1 : partyHold_;
+        Play(partyHoldLeave_ ? ui::Sound::Back : ui::Sound::Select);
+    }
+    if (partyHoldDone_) return 0.0f;
+    if (partyHoldLeave_)
+        for (std::size_t n = 0; n < party.members.size(); ++n)
+            if (party.members[n].guest) *member = int(n);
+    return held;
+}
+
 bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Input& in, const ui::PageModel& model,
                             Clock::time_point now)
 {
@@ -1109,6 +1357,9 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
     Page& page = pages_.back();
     const bool pauseUnder = PauseUnder();
     const auto categories = ui::PageCategories(page.id, model);
+    // Fewer categories than before (a Ranked Rush's board gone from the
+    // LEADERBOARD): back to the first.
+    if (page.category >= int(categories.size()) && !categories.empty()) page.category = 0;
     const float iw = tv.half - ui::kBezel;
     const float top = tv.contentTop, bottom = tv.screenBottom - 14.0f;
     ui::Area rows{-iw + 24.0f, iw - 24.0f, top, bottom};
@@ -1138,16 +1389,43 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
     // has none: its answers are on its screen. The leaderboard has the
     // player's own row in the way on's place.
     int under = -1;
+    float footerRight = tv.half - 40.0f;
     if (!tv.compact) {
         ui::FooterButton buttons[2] = {{texts::T("menus.footer.back"), false}};
-        int count = 1;
+        // (DOMINATION DRAFT's BACK only while the search can be left.)
+        int count = page.id == ui::PageId::Draft && !menu_.draft_can_cancel ? 0 : 1;
         if (page.list.own)
             ui::DrawBoardFooter(tv.screen, fonts, tv.half, page.list.own_x0, page.list.own_x1, *page.list.own,
                                 buttons[0].label);
         else if (pauseUnder) buttons[count++] = {texts::T("menus.footer.resume"), true};
         else if (RechargedOpen()) buttons[count++] = {texts::T("menus.footer.close"), true};
-        under = ui::DrawFooter(tv.screen, fonts, tv.half, buttons, count, in.pointer, in.pointer_shown);
+        under = ui::DrawFooter(tv.screen, fonts, tv.half, buttons, count, in.pointer, in.pointer_shown, &footerRight);
     }
+    // The party bar (2v2) before the way on: the members (a click: their
+    // page), the free place for a second player here, and the holds of + and -.
+    const bool partyBar = PartyBarShown(model);
+    input_.SetPartyButtons(partyBar);
+    if (partyBar) {
+        const auto& party = model.overlay.online.party;
+        int holdMember = -1;
+        const float hold = ServicePartyHolds(model, now, &holdMember);
+        std::vector<ui::PartyBarMember> members;
+        for (const auto& member : party.members) {
+            ui::PartyBarMember shown;
+            if (model.image && !member.row.image.empty()) shown.person.image = (*model.image)(member.row.image);
+            shown.person.initials = member.row.initials;
+            shown.person.tint = member.row.tint_seed;
+            shown.leader = member.leader;
+            members.push_back(std::move(shown));
+        }
+        const char* free = !party.full() && party.can_guest ? texts::T("menus.party.hold_to_join") : nullptr;
+        const int overMember = ui::DrawPartyBar(tv.screen, fonts, footerRight - 40.0f, members, free, hold,
+                                                holdMember, in.pointer, in.pointer_shown);
+        if (in.click && overMember >= 0 && page.id != ui::PageId::Party) {
+            actions.open = ui::PageId::Party;
+            actions.open_key = party.members[std::size_t(overMember)].row.key;
+        }
+    } else partyHold_ = -1;
     const bool backPressed = in.back || (in.click && under == 0);
     const bool resumePressed = pauseUnder && (in.resume || (in.click && under == 1));
     // An online match's MATCH menu (nothing paused under it): the pause
@@ -1202,7 +1480,7 @@ void HostMenus::DrawPauseButtons(const Frame& frame, const Tv& tv, const ui::Fon
 
 const std::vector<ChargedMenuSnapshot::Quad>& HostMenus::MouseHand() const
 {
-    int pad = input_.KeyboardChannel();
+    int pad = input_.MouseChannel();
     if (pad < 0 || pad > 3 || hands_[std::size_t(pad)].empty()) pad = menu_.controller;
     if (pad < 0 || pad > 3 || hands_[std::size_t(pad)].empty())
         for (pad = 0; pad < 3 && hands_[std::size_t(pad)].empty(); ++pad) {}

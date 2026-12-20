@@ -6,11 +6,15 @@ You do not need to build anything. On a Steam Deck, follow the
 firmware the [Switch guide](SWITCH.md), and on an iPhone or iPad the
 [iPhone and iPad guide](IOS.md).
 
-> **The packages contain no game files.** You need your own copy of
-> **Mario Strikers Charged** as an `.iso`, `.rvz` or `.wbfs` disc image: USA
-> (game ID `R4QE01`, revision 1), Europe (`R4QP01`, revision 1 or 2), Japan
-> (`R4QJ01`) or Korea (`R4QK01`). Renaming a file does not make another game
-> work. An image patched for Wiimmfi plays too.
+> **The packages contain no game files.** You need your own, legally obtained
+> copy of **Mario Strikers Charged** and provide its disc image yourself. For
+> legal reasons, we cannot supply game files or give any information on how to
+> obtain or create them.
+
+Recharged reads `.iso`, `.rvz` and `.wbfs` images: USA (game ID `R4QE01`,
+revision 1), Europe (`R4QP01`, revision 1 or 2), Japan (`R4QJ01`) and Korea
+(`R4QK01`). Renaming a file does not make another game work. An image patched
+for Wiimmfi plays too.
 
 ## 1. Download
 

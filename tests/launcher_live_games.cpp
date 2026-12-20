@@ -119,7 +119,7 @@ void Parsing()
     Require(LiveGamesUrl("2.31.48.136") == "http://2.31.48.136/api/v1/wfc/live", "The address");
 }
 
-void AsksOnlyWhileShown()
+void AsksWhileShown()
 {
     FakeServer server;
     server.answers = {Answer(200, R"({"games": [], "seats": {"taken": 0, "total": null}})"), Answer(200, kList)};
@@ -132,7 +132,7 @@ void AsksOnlyWhileShown()
     std::this_thread::sleep_for(60ms);
     Require(server.asks == 0 && !live.Snapshot().asked, "Not asked before the page shows");
 
-    live.SetShown(true);
+    live.SetPace(LiveGames::Pace::Fast);
     Require(WaitFor([&] { return live.Snapshot().list.has_value(); }), "Asked when the page shows");
     {
         std::lock_guard lock(server.mutex);
@@ -144,15 +144,44 @@ void AsksOnlyWhileShown()
             }),
             "Asked again while it shows");
 
-    live.SetShown(false);
+    live.SetPace(LiveGames::Pace::Paused);
     std::this_thread::sleep_for(30ms);
     const int asks = server.asks;
     std::this_thread::sleep_for(80ms);
-    Require(server.asks == asks, "Not asked while the page is hidden");
-    live.SetShown(true);
+    Require(server.asks == asks, "Not asked while paused");
+    live.SetPace(LiveGames::Pace::Fast);
     Require(WaitFor([&] { return server.asks > asks; }), "Asked again when it shows again");
     std::lock_guard lock(log_mutex);
     Require(log.size() == 1 && log[0] == "Live games: from 192.0.2.7", "One log line for the answers");
+}
+
+// On the launcher's other pages, for the sidebar's icon.
+void AsksNowAndThen()
+{
+    {
+        FakeServer server;
+        server.answers = {Answer(200, kList), Answer(200, R"({"games": [], "seats": {"taken": 0}})")};
+        LiveGames live("192.0.2.7", {}, 1min, server.Request(), 100ms);
+        Require(!live.Snapshot().Playing(), "Nothing to watch before an answer");
+        live.SetPace(LiveGames::Pace::Slow);
+        Require(WaitFor([&] { return live.Snapshot().Playing(); }), "Asked at the start, games to watch");
+        Require(WaitFor([&] { return server.asks >= 2 && !live.Snapshot().Playing(); }), "Asked again, none left");
+    }
+    FakeServer server;
+    server.answers = {Answer(200, kList)};
+    LiveGames live("192.0.2.7", {}, 1min, server.Request(), 1min);
+    live.SetPace(LiveGames::Pace::Slow);
+    Require(WaitFor([&] { return live.Snapshot().Playing(); }), "Asked once");
+    // Minimized and back: the last answer is new enough.
+    live.SetPace(LiveGames::Pace::Paused);
+    live.SetPace(LiveGames::Pace::Slow);
+    std::this_thread::sleep_for(60ms);
+    Require(server.asks == 1, "Not asked again before its time");
+    live.SetPace(LiveGames::Pace::Fast);
+    Require(WaitFor([&] { return server.asks == 2; }), "The page asks at once");
+    live.SetPace(LiveGames::Pace::Slow);
+    std::this_thread::sleep_for(60ms);
+    Require(server.asks == 2, "Leaving the page does not ask");
 }
 
 void FailureKeepsTheList()
@@ -161,9 +190,10 @@ void FailureKeepsTheList()
     server.answers = {Answer(200, kList), [](const HttpRequest&) -> HttpResponse { throw HttpError("Could not connect"); },
                       Answer(200, R"({"games": [], "seats": {"taken": 0}})")};
     LiveGames live("192.0.2.7", {}, 20ms, server.Request());
-    live.SetShown(true);
+    live.SetPace(LiveGames::Pace::Fast);
     Require(WaitFor([&] { return live.Snapshot().failing; }), "The failure shows");
     Require(live.Snapshot().list && live.Snapshot().list->games.size() == 2, "The last list stays");
+    Require(!live.Snapshot().Playing(), "But nobody knows whether they still play");
     Require(WaitFor([&] {
                 const auto state = live.Snapshot();
                 return !state.failing && state.list && state.list->games.empty();
@@ -178,7 +208,7 @@ void ServerWithoutList()
         FakeServer server;
         server.answers = {Answer(status, R"({"error": "no streams here"})")};
         LiveGames live("192.0.2.7", {}, 5ms, server.Request());
-        live.SetShown(true);
+        live.SetPace(LiveGames::Pace::Fast);
         Require(WaitFor([&] { return live.Snapshot().unsupported; }), "A server without the list says so");
         live.Refresh();
         std::this_thread::sleep_for(60ms);
@@ -195,7 +225,7 @@ void StopsWhileAsking()
             while (!request.cancel->Cancelled()) std::this_thread::sleep_for(1ms);
             throw HttpError("cancelled", true);
         });
-        live.SetShown(true);
+        live.SetPace(LiveGames::Pace::Fast);
         Require(WaitFor([&] { return asked.load(); }), "Asking");
     }
     const auto start = std::chrono::steady_clock::now();
@@ -203,7 +233,7 @@ void StopsWhileAsking()
         FakeServer server;
         server.answers = {Answer(200, kList)};
         LiveGames live("192.0.2.7", {}, 1min, server.Request());
-        live.SetShown(true);
+        live.SetPace(LiveGames::Pace::Fast);
         Require(WaitFor([&] { return live.Snapshot().list.has_value(); }), "Answered");
         live.Refresh();
         Require(WaitFor([&] { return server.asks >= 2; }), "Refresh asks at once");
@@ -217,7 +247,8 @@ int main()
     try
     {
         Parsing();
-        AsksOnlyWhileShown();
+        AsksWhileShown();
+        AsksNowAndThen();
         FailureKeepsTheList();
         ServerWithoutList();
         StopsWhileAsking();

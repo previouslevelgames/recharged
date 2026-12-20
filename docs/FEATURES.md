@@ -71,8 +71,9 @@ come from the reconstructed source, unchanged.
   sensitivity and speaker volume settings
   ([#60](https://github.com/previouslevelgames/recharged/issues/60)).
 - **Mouse beside a controller**: player 1 on a Wii Remote or gamepad can
-  also point and press A/B with the mouse, unless somebody plays with
-  keyboard & mouse.
+  also point and press A/B with the mouse. With keyboard & mouse as another
+  player, it stays theirs where they use it: choosing teams and sides, and in
+  a match they play.
 - **Controllers join while the game runs**, as on a Wii: one switched on
   later takes its player or the next free one (player 1 while keyboard &
   mouse play alone, so a Steam Deck needs no setup), and **SETTINGS →
@@ -91,14 +92,15 @@ come from the reconstructed source, unchanged.
 
 | Wii input | Keyboard / mouse | Gamepad (Xbox names) |
 | --- | --- | --- |
-| Pointer | Mouse | Right stick or gyro |
-| A / B | Enter or left click / Esc or right click | A / B |
-| D-pad | Arrow keys | D-pad |
+| Pointer | Mouse | Left stick or gyro |
+| A | Enter, Space or left click | A |
+| B | Esc, Backspace or right click | B or RT |
+| D-pad | Arrow keys | D-pad or right stick; RB is right |
 | Nunchuk stick | W A S D | Left stick |
-| Nunchuk C / Z | C / V | LB / LT |
-| 1 / 2 | Z / X | X / Y |
+| Nunchuk C / Z | C / V | X / LT |
+| 1 (pause) / 2 | Z / X | Start or Back / none |
 | + / − / HOME | Tab / - / Home | Start / Back / Guide |
-| Shake Remote / Nunchuk | E / Q | RT / RB |
+| Shake Remote / Nunchuk | E / Q | Y / LB |
 
 **Hotkeys** work whoever plays: **P** saves a screenshot, **H** shows or hides
 the HUD in a match, **F** stretches the picture over the window or gives it
@@ -106,9 +108,11 @@ back its shape, **Page Up** and **Page Down** raise and lower the 3D resolution,
 **Alt+Enter** (Option+Return on a Mac) switches between fullscreen and a
 window, and **F1** (or HOME on a controller) opens the **Recharged Game Menu** over the
 blurred game, in the game's own look (point at it with a Wii Remote, as at the game's menus): on **ONLINE** your set, a RANKED match from anywhere in the menus,
-a private match against a friend or anyone found by name, and the leaderboards; on **OPTIONS** the gameplay options (**F2** opens them there) and
+a private match against a friend or anyone found by name, [2v2 in a party](COMPETITIVE.md#play-2v2-in-a-party), and the leaderboards; on **OPTIONS** the gameplay options (**F2** opens them there) and
 the display, sound, controller and advanced settings, which change while the
-game runs (the launcher keeps only what the game needs before it starts). In an online match
+game runs (the launcher keeps only what the game needs before it starts). During
+a match it has what a match can use: those settings, and quitting. An offline
+match pauses while it is open; in an online match
 the game's pause button opens a menu to continue or forfeit. Each can be changed under the game's Settings → Controls → Hotkeys, to a key alone or with
 Ctrl, Shift or Alt.
 
@@ -155,12 +159,12 @@ play.
 - V-sync and a performance overlay (FPS, CPU and GPU load) in any corner.
 - Master volume, mute and **sound levels** (the game's Settings → Sound): music, sound effects,
   voices, the crowd, menus and HUD, cutscenes and movies each from 0 to 100 %,
-  on top of the game's own music, effect and voice options.
+  in place of the game's own music, effect and voice options.
 - **Screenshots** with the P key, or the one chosen under Settings → Controls → Hotkeys.
 
 ## Optional tweaks
 
-Off by default, except Defence priority and Match point; with all
+Off by default, except Match point; with all
 of them off the game plays as on the Wii. Eight fixes of the original game are always
 on: a goal net no longer stays dented after a
 goal ([#19](https://github.com/previouslevelgames/recharged/issues/19)),
@@ -239,21 +243,6 @@ still unfinished, only `super_team = true` in `recharged.ini`:
   once it lets go), the fielders and a goalie put back from the next
   kickoff, and they are kept for the next training. Leaving the match goes back to the lessons.
   Every other match is unchanged.
-- **Defence priority**: when players of both teams reach a loose
-  ball in the same instant, the one the Wii game updates first takes it. It
-  shuffles that order at every kickoff in a way that puts the home team
-  first slightly more often (52 % of the time on average, up to 55 %).
-  One-timers, first-time shots and passes off a loose ball (a rebound off
-  the goalie or the post) and pass receptions are settled after the physics
-  step instead, always home team first. With this option the defending
-  team goes first, the one whose goal is on the ball's side of the field,
-  again every simulation step and for those contests too (at kickoff, with
-  the ball on the center line, the order is only shuffled). Based on
-  Feder's Gecko code for the Wii. On by default, as it is
-  recommended to every player; online matches always play with it, except a
-  Recharged set, which plays with it when its rules have it. A tournament
-  set without it, where the home team wins those contests, has the player
-  away draft first.
 - **Mirror match**: both teams can pick the same captain in Domination. The
   away team wears an away kit, in the menus as on the field: the game's own,
   or for Mario, Luigi, Wario and Waluigi, who have none, one made from their
@@ -289,8 +278,9 @@ still unfinished, only `super_team = true` in `recharged.ini`:
 ## Launcher
 
 A start window that checks your game image, explains what is missing, and keeps
-every setting in one place: players and controllers, keyboard keys, gamepad
-profiles, display, audio, gameplay tweaks and advanced options. It asks before
+what the game needs before it starts: your player profile, match rules and
+sidekicks, graphics, texture packs and advanced options. Controls, sound and
+the gameplay tweaks are in the game's own **OPTIONS**. It asks before
 playing with unsaved changes. Everything is also stored in `recharged.ini`
 beside the program ([settings](SETTINGS.md)).
 

@@ -93,6 +93,20 @@ int main()
         Require(Settings{}.sound_volumes == DefaultSoundVolumes()
             && DescribeSoundVolumes(Settings{}.sound_volumes) == "original"
             && DescribeSoundVolumes(settings.sound_volumes).find("Music 20%") == 0, "Sound group volumes");
+        {
+            // A save's own volume bars (music, effects, voices, 0-10) become sound levels: each group at most as
+            // loud as its bar, the effects bar also the crowd's and the menus', cutscenes and movies none; once.
+            constexpr auto full = DefaultSoundVolumes();
+            static_assert(GameVolumes{}.Full() && !GameVolumes{10, 9, 10}.Full());
+            static_assert(TakeGameVolumes(full, {})[0] == 100);
+            const auto taken = TakeGameVolumes(full, {5, 8, 0});
+            Require(TakeGameVolumes(full, {}) == full && taken == SoundVolumes{35, 70, 0, 70, 70, 100, 100}
+                && TakeGameVolumes(taken, {5, 8, 0}) == taken, "The game's own volume bars taken over");
+            Require(TakeGameVolumes({20, 80, 35, 50, 70, 0, 60}, {5, 8, 10}) == SoundVolumes{20, 70, 35, 50, 70, 0, 60},
+                "Lower sound levels stay");
+            Require(TakeGameVolumes(full, {-3, 12, 1}) == SoundVolumes{0, 100, 5, 100, 100, 100, 100},
+                "Bars out of range");
+        }
         const auto missing = directory / "new.ini";
         auto fresh = LoadConfig(missing, true);
         Require(!fs::exists(missing), "Opening defaults must not create a file");
@@ -831,15 +845,27 @@ int main()
         // [gameplay] tweaks: only the recommended ones on by default and
         // without the section, and those turn off; each round trips on its
         // own and invalid values are rejected.
-        const unsigned recommended = GameTweakBit(GameTweak::FairBallContests) | GameTweakBit(GameTweak::MatchPoint)
-            | GameTweakBit(GameTweak::OverrideRetailMenus);
+        const unsigned recommended = GameTweakBit(GameTweak::MatchPoint) | GameTweakBit(GameTweak::OverrideRetailMenus);
         Require(defaults.GameTweakMask() == recommended, "Only recommended tweaks are on by default");
         std::ofstream(path) << "[game]\ndisc = game.rvz\n";
         Require(LoadConfig(path).settings.GameTweakMask() == recommended,
             "No [gameplay] section means the recommended tweaks");
-        std::ofstream(path) << "[game]\ndisc = game.rvz\n[gameplay]\nfair_ball_contests = false\nmatch_point = false\n"
+        std::ofstream(path) << "[game]\ndisc = game.rvz\n[gameplay]\nmatch_point = false\n"
                                 "override_retail_menus = false\n";
         Require(LoadConfig(path).settings.GameTweakMask() == 0, "A recommended tweak turns off");
+        // Defence priority, which no match has any more (issue #256): an old
+        // INI's key does nothing and goes with the next save.
+        {
+            Require(GameTweakIndex(GameTweak::FairBallContests) == kGameTweaks.size(), "Defence priority is listed");
+            std::ofstream(path) << "[game]\ndisc = game.rvz\n[gameplay]\nfair_ball_contests = true\n";
+            auto old = LoadConfig(path);
+            Require(old.settings.ModuleTweakMask() == recommended, "gameplay.fair_ball_contests did something");
+            SaveConfig(old, old.settings);
+            const auto saved = LoadConfig(path);
+            Require(saved.contents.find("fair_ball_contests") == std::string::npos
+                    && saved.contents.find("match_point = true") != std::string::npos,
+                    "gameplay.fair_ball_contests was kept");
+        }
         for (std::size_t n = 0; n < kGameTweaks.size(); ++n)
         {
             const auto tweaks = directory / ("tweaks" + std::to_string(n) + ".ini");

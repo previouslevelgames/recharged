@@ -43,10 +43,6 @@
       "name": "Blue Peach",
       "about": "Peach's team wears her unused blue kit, in the menus and on the field."
     },
-    "fair_ball_contests": {
-      "name": "Defence priority",
-      "about": "When both teams reach a loose ball at once, the defending team gets it. Based on Feder's Gecko code for the Wii."
-    },
     "robot_goalies": {
       "name": "Robot goalies",
       "about": "Both goalies wear the unused robot Kritter skin from the game's disc."

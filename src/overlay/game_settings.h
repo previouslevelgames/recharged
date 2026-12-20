@@ -186,8 +186,11 @@ struct GameSettingsModel
     bool reopen_launcher = false; // the launcher opens again when the game closes
     bool reopen_known = true;     // the game was started from the launcher: it can open again
     // The launcher's Advanced settings (not its files and folders): the
-    // launcher's own (its size), the next start's graphics and the
-    // diagnostics. Lists hold their choices' names, the int the one chosen.
+    // language of Recharged's own texts, the launcher's own (its size), the
+    // next start's graphics and the diagnostics. Lists hold their choices'
+    // names, the int the one chosen.
+    std::vector<std::string> menu_languages; // "Automatic" first, then each by its own name
+    int menu_language = 0;
     std::vector<std::string> launcher_sizes;
     int launcher_size = 0;
     std::vector<std::string> graphics_apis; // one name only: nothing to choose (Linux, macOS)
@@ -225,6 +228,7 @@ enum class GameSetting
     Mute,
     SoundVolume,    // group: the kSoundGroups index; value: 0-100
     ResetSoundLevels,
+    MenuLanguage,       // value: the index in menu_languages
     ReopenLauncher,
     LauncherSize,       // value: the index in launcher_sizes
     GraphicsApi,        // value: the index in graphics_apis

@@ -132,6 +132,8 @@ def common_files(build, source):
     files += [(source, Path("assets/ranks") / ranks) for ranks in ("ranks.png", "README.md")]
     files += [(source, Path("assets/seasons") / seasons)
               for seasons in ("rise.png", "burst.png", "dusk.png", "chill.png", "README.md")]
+    # The Ranked Rushes' logos (Recharged's own).
+    files += [(source, Path("assets/rushes") / rushes) for rushes in ("hot_saturday.png", "README.md")]
     # Recharged's texts in every language (assets/lang/<language>/*.json).
     files += [(source, Path("assets/lang/README.md"))]
     files += [(source, text.relative_to(source)) for text in sorted((source / "assets" / "lang").glob("*/*.json"))]

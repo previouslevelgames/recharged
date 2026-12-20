@@ -1,0 +1,64 @@
+From: mscharged-port
+Subject: Competitive play: a party's local player 2 plays the set's games
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A player whose party has a local player 2 (who held + on a second controller
+in Recharged's ONLINE pages) plays their sets as two players on one Wii, 2v2
+against another such pair. The set's RANKED search (tweak patches 0056,
+0109) starts as the player count screen's TWO PLAYERS and the guest's
+controller screen would: InitializeOnlineMatch for two local players, the
+guest on their controller, the player on the one the menus follow
+(mscharged_competitive_initialize_online_match in
+src/platform/competitive_match.cpp). Retail does the rest: RANKED meets only
+Wiis with two players, each machine is one team of two and its first player
+drafts. Without a local player 2 nothing changes.
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -56,6 +56,9 @@
+ // The login succeeded, before the RANKED step: true while the set's game
+ // waits for DWC's friend list sync after the login (no search starts then).
+ bool mscharged_competitive_ranked_waits(void);
++// The walk's RANKED search starts (tweak patches 0056, 0109, 0129): for one
++// player, or for two with the party's local player 2 on their controller.
++void mscharged_competitive_initialize_online_match(void);
+ // The connection check with these two machines' WFC profiles: 0 accept (the
+ // set's opponent), 1 reject (anybody else), -1 the player decides.
+ int mscharged_competitive_connection(unsigned first, unsigned second);
+diff --git a/src/Game/SH/SHOnlinePlayerCount.cpp b/src/Game/SH/SHOnlinePlayerCount.cpp
+--- a/src/Game/SH/SHOnlinePlayerCount.cpp
++++ b/src/Game/SH/SHOnlinePlayerCount.cpp
+@@ -153,7 +153,7 @@
+         {
+             scene->HideButtons();
+         }
+-        InitializeOnlineMatch(false, false, true);
++        mscharged_competitive_initialize_online_match();
+         GameSceneManager::Instance()->Push(SCENE_ONLINE_MATCHMAKING_DRAFT, SCREEN_FORWARD, true);
+         return;
+     }
+diff --git a/src/Game/SH/SHOnlineHub.cpp b/src/Game/SH/SHOnlineHub.cpp
+--- a/src/Game/SH/SHOnlineHub.cpp
++++ b/src/Game/SH/SHOnlineHub.cpp
+@@ -194,7 +194,7 @@
+         SHNavigation* scene = GetNavigationScene();
+         if (scene != 0)
+             scene->HideButtons();
+-        InitializeOnlineMatch(false, false, true);
++        mscharged_competitive_initialize_online_match();
+         GameSceneManager::Instance()->Push(SCENE_ONLINE_MATCHMAKING_DRAFT, SCREEN_FORWARD, true);
+         return;
+     }
+diff --git a/src/Game/SH/SHOnlineLogin.cpp b/src/Game/SH/SHOnlineLogin.cpp
+--- a/src/Game/SH/SHOnlineLogin.cpp
++++ b/src/Game/SH/SHOnlineLogin.cpp
+@@ -143,7 +143,7 @@
+         if (mscharged_competitive_ranked_waits()) break;
+         if (mscharged_competitive_take_ranked())
+         {
+-            InitializeOnlineMatch(false, false, true);
++            mscharged_competitive_initialize_online_match();
+             GameSceneManager::Instance()->Push(SCENE_ONLINE_MATCHMAKING_DRAFT, SCREEN_FORWARD, true);
+             FEAudio::StopAnimAudioEvent(0x71D9CD2F, this);
+             FEAudio::PlayAnimAudioEvent(0x37A9934D, 0, 0, true);

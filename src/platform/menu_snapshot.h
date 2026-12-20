@@ -77,12 +77,16 @@ struct ChargedMenuSnapshot
     // menu (ChargedMenu), button and player.
     unsigned taken;
     int taken_menu, taken_button, taken_pad;
-    // The game's own options, as its save holds them: its volume bars (0-10)
-    // and the match camera (auto zoom, the zoom level 0-4).
+    // The game's own options, as its save holds them: its volume bars (0-10,
+    // full with Recharged's menus, whose sound levels take them over) and the
+    // match camera (auto zoom, the zoom level 0-4).
     int music_volume, effects_volume, voice_volume;
     int auto_zoom, zoom_level;
     // The front end (the game's menus), not a match.
     int front_end;
+    // A match is played, from its loading until the game unloads it; not the
+    // title screen's demo (neither this nor front_end then).
+    int match;
     // The main menu is the front end's top scene and takes a press (nothing
     // chosen on it yet), with Recharged's menus on: its OPTIONS can be pressed
     // (CHARGED_MENU_MAIN_OPTIONS) on the way to the Credits.
@@ -141,6 +145,20 @@ struct ChargedMenuSnapshot
     // matches, FRIEND ROSTER, friends' invitations or LEADERBOARD. It only
     // grows; the module logs each, a development build stops (the host).
     unsigned legacy_refused;
+    // Recharged's DOMINATION DRAFT stands in for the game's online draft
+    // screen, a RANKED search and its draft (Recharged's menus on, tweak
+    // patch 0140): the screen is on top, undrawn, and the page draws its
+    // rows (charged_draft_rows) in the menus' TV. The game's countdown stays
+    // where it is (the navigation's).
+    int draft;
+    // Its BACK leaves the search now (CHARGED_MENU_DRAFT_BACK), as the
+    // screen's own would.
+    int draft_can_cancel;
+    // The screen's rows: the match's players (two in RANKED); in a search,
+    // how many of them are connecting already (the player's own counts).
+    int draft_slots, draft_connected;
+    // Its title as the game says it (DOMINATION DRAFT, CUP DRAFT), UTF-8.
+    char draft_title[64];
 };
 
 // A row of mariostrikers.gg's ladder for the game's LEADERBOARD: its place,
@@ -192,7 +210,7 @@ inline constexpr int kChargedPauseMenuOrder[7] = {0, 1, 2, 3, 4, 6, 5};
 enum ChargedMenuCommandKind
 {
     CHARGED_MENU_SOUND = 1,     // the front end's sound `which` (ChargedMenuSound)
-    CHARGED_MENU_VOICE = 2,     // a voice at the voice volume, as the game's Audio Options plays one
+    // (2 was a voice at the game's voice volume: gone with its bars, issue #257.)
     CHARGED_MENU_VOLUME = 3,    // the game's volume bar `which` (0 music, 1 effects, 2 voices) to `value` (0-10)
     CHARGED_MENU_AUTO_ZOOM = 4, // the match camera's auto zoom on (`value` 1) or off
     CHARGED_MENU_ZOOM = 5,      // the match camera's zoom level (`value` 0-4)
@@ -220,6 +238,8 @@ enum ChargedMenuCommandKind
     CHARGED_MENU_GAME_STATS = 18, // before CHARGED_MENU_GAME_RESULTS: a team's stats for its results screen,
                                   // side and part in `which` (side * 2 + part), the part in `value`
                                   // (ChargedMenuGameStatsPart0/1); without all four parts it shows noughts
+    CHARGED_MENU_DRAFT_BACK = 19, // Recharged's DOMINATION DRAFT's BACK: the search is left, as the online
+                                  // draft screen's own BACK leaves it (when it can: draft_can_cancel)
 };
 
 #ifdef __cplusplus
@@ -330,6 +350,10 @@ bool ChargedCompetitiveSearchBackToOnlineMenu();
 bool ChargedCompetitiveRoomWalk();
 // That walk stops where it is (the screens are the player's again).
 void ChargedCompetitiveRoomWalkStop();
+// Game module (competitive_match.cpp): the game's draft is a set's between
+// two parties on three or four computers, which drafts on the friends' draft
+// screen (tweak patch 0131).
+bool ChargedCompetitiveTeamDraft();
 // The game's online menu, at rest, leaves for the main menu as its Back
 // does (`why`, a static text for the log). Nothing while a walk is on.
 void ChargedCompetitiveLeaveOnline(const char* why);

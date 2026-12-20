@@ -23,7 +23,9 @@ The steps in detail:
   *Settings → System*.
 - Your own **Mario Strikers Charged disc image**, as `.iso`, `.rvz` or
   `.wbfs`: the USA version (game ID `R4QE01`, revision 1) or the European version
-  (`R4QP01`, revision 1 or 2). Renaming a file changes nothing.
+  (`R4QP01`, revision 1 or 2). Renaming a file changes nothing. For legal
+  reasons, we cannot supply game files or give any information on how to obtain
+  or create them.
 - Optional: a USB or Bluetooth mouse and keyboard make the setup easier.
 
 ## 2. Switch to Desktop Mode
