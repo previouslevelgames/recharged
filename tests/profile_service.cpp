@@ -2046,6 +2046,56 @@ void TournamentFeedRounds()
 
 // GET /api/v1/rushes/current: the Ranked Rush to show, its first places and
 // the player's own row; none when the server has none to show.
+// The RANKED queue's calls and answers (servers from 1.3.43).
+void RankedQueueCalls()
+{
+    if (!HttpUnavailable().empty()) return;
+    std::mutex mutex;
+    std::vector<std::string> bodies, lines;
+    RoutedServer server([&](const std::string& line, const std::string& body) -> std::pair<int, std::string> {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            lines.push_back(line);
+            bodies.push_back(body);
+        }
+        if (line == "POST /api/v1/ranked/queue")
+            return {200, R"({"ranked_queue":{"since":1797100000,"via":"game","state":"waiting","offer":null,)"
+                         R"("notice":null},"ranked_queue_ended":null,"ranked_waiting":{"count":2,"since":1797099000}})"};
+        if (line == "GET /api/v1/matches/current")
+            return {200, R"({"match":null,"server_time":1797100030,"ranked_queue":{"since":1797100000,"via":"game",)"
+                         R"("state":"offered","offer":{"expires_in":25,"accepted":false,"opponent_accepted":true},)"
+                         R"("notice":null},"ranked_queue_ended":null,"ranked_waiting":null})"};
+        if (line == "POST /api/v1/ranked/queue/answer")
+            return {200, R"({"ranked_queue":{"since":1797100000,"via":"game","state":"going",)"
+                         R"("offer":{"expires_in":150,"accepted":true,"opponent_accepted":true},)"
+                         R"("notice":"opponent_gone"},"ranked_queue_ended":null,"ranked_waiting":null})"};
+        if (line == "POST /api/v1/ranked/queue/ready") return {200, R"({"paired":true})"};
+        if (line == "DELETE /api/v1/ranked/queue?for=cup" || line == "DELETE /api/v1/ranked/queue") return {204, ""};
+        return {404, R"({"error":"not here"})"};
+    });
+    ProfileService api(server.Url(), "t0k3n");
+    const auto joined = api.JoinRankedQueue("R4QE", "game");
+    CHECK(joined.entry && joined.entry->state == "waiting" && joined.entry->since == 1797100000
+          && joined.entry->via == "game" && !joined.entry->offer && joined.entry->notice.empty() && !joined.ended
+          && joined.others_waiting == 2 && joined.others_since == 1797099000);
+    RankedQueueStatus queue;
+    std::int64_t server_time = 0;
+    CHECK(!api.CurrentMatch(nullptr, nullptr, &server_time, &queue));
+    CHECK(server_time == 1797100030 && queue.entry && queue.entry->state == "offered" && queue.entry->offer
+          && queue.entry->expires_in == 25 && !queue.entry->accepted && queue.entry->opponent_accepted
+          && queue.others_waiting == 0);
+    const auto answered = api.AnswerRankedQueue(true);
+    CHECK(answered.entry && answered.entry->state == "going" && answered.entry->accepted
+          && answered.entry->notice == "opponent_gone" && answered.entry->expires_in == 150);
+    CHECK(api.RankedQueueReady(1000000001));
+    api.LeaveRankedQueue("cup");
+    api.LeaveRankedQueue({});
+    std::lock_guard<std::mutex> lock(mutex);
+    CHECK(lines.size() == 6 && bodies[0] == R"({"game":"R4QE","via":"game"})" && bodies[2] == R"({"accept":true})"
+          && bodies[3] == R"({"profile_id":1000000001})" && lines[4] == "DELETE /api/v1/ranked/queue?for=cup"
+          && lines[5] == "DELETE /api/v1/ranked/queue");
+}
+
 void CurrentRush()
 {
     if (!HttpUnavailable().empty()) return;
@@ -2179,6 +2229,7 @@ int main()
     HostCountsSetSeries();
     HostAsksRankedAfterLogin();
     CurrentRush();
+    RankedQueueCalls();
     Tournaments();
 #endif
     Turns();

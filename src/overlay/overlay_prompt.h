@@ -23,6 +23,7 @@ struct OverlayPrompt
         Rematch,    // the last opponent asks for a rematch
         PartyInvite, // a friend invites the player to their party (2v2)
         ReadyCheck,  // a party's set waits until every computer says READY (2v2)
+        Queue,       // the RANKED queue: an opponent found, or the last one gone (nobody shown)
     };
     Kind kind = Kind::SetOver;
     std::string kicker, title, detail; // "SET OVER", "You won the set", the rules or why it stopped

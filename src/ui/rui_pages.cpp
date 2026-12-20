@@ -1349,9 +1349,10 @@ void DrawPlay(const PageModel& model, PageState& state, List& list, PageActions&
     // RANKED MATCH is PLAY RANKED itself (greyed, why on it, when it can't
     // go now); on the way, the RANKED page with its STOP.
     const auto& ranked = model.overlay.ranked;
-    if (ranked.going)
+    if (ranked.going || ranked.queued)
     {
-        if (list.Plate(T("menus.play.ranked"), nullptr, true, T("menus.play.on_the_way")))
+        if (list.Plate(T("menus.play.ranked"), nullptr, true,
+                       ranked.going ? T("menus.play.on_the_way") : ranked.queue_status.c_str()))
             actions.open = PageId::Ranked;
     }
     else
@@ -2148,7 +2149,14 @@ std::string LadderRecord(const platform::LadderRow& row);
 void DrawRanked(const PageModel& model, List& list, PageActions& actions)
 {
     const auto& ranked = model.overlay.ranked;
-    if (ranked.going)
+    if (ranked.queued && !ranked.going)
+    {
+        // In the queue: the player plays on meanwhile.
+        list.Card(nullptr, T("menus.ranked.queue_title"), ranked.queue_status.c_str(), {}, Tone::Busy);
+        if (list.Plate(T("menus.ranked.leave_queue"))) actions.ranked.leave_queue = true;
+        list.Note(T("menus.ranked.queue_note"));
+    }
+    else if (ranked.going)
     {
         // Waiting: the player has to go back to a menu the game goes on from.
         if (ranked.waiting) list.Note(T("menus.ranked.waiting"));
@@ -2507,8 +2515,10 @@ void DrawPrompt(const PageModel& model, List& list, PageActions& actions)
     std::vector<std::string> lines;
     if (!prompt.detail.empty()) lines.push_back(prompt.detail);
     if (!prompt.turn.empty()) lines.push_back(prompt.turn);
-    // Its kind ("CHALLENGE") is the page's title.
-    list.Card(&person, nullptr, prompt.title.c_str(), lines, Tone::Neutral,
+    // Its kind ("CHALLENGE") is the page's title. The RANKED queue's shows
+    // nobody: who the opponent is stays unsaid until RANKED.
+    const bool queue = prompt.kind == overlay::OverlayPrompt::Kind::Queue;
+    list.Card(queue ? nullptr : &person, nullptr, prompt.title.c_str(), lines, Tone::Neutral,
               prompt.has_score ? prompt.games : 0, prompt.won, prompt.lost);
     const std::string primary = Upper(prompt.primary.c_str()), secondary = Upper(prompt.secondary.c_str());
     // The player's pick of the stadium: the first answer goes with the one
@@ -2523,6 +2533,7 @@ void DrawPrompt(const PageModel& model, List& list, PageActions& actions)
         if (key != prompt.stadium) actions.prompt_stadium = key;
     }
     if (!secondary.empty() && list.Plate(secondary.c_str())) actions.answer = 2;
+    if (queue && !prompt.note.empty()) list.Note(prompt.note.c_str());
 }
 // DOMINATION DRAFT: the players' cards as the game's screen has its rows; in a
 // search the player's own, then the rows still to come.

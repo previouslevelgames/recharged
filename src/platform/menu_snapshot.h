@@ -240,6 +240,17 @@ enum ChargedMenuCommandKind
                                   // (ChargedMenuGameStatsPart0/1); without all four parts it shows noughts
     CHARGED_MENU_DRAFT_BACK = 19, // Recharged's DOMINATION DRAFT's BACK: the search is left, as the online
                                   // draft screen's own BACK leaves it (when it can: draft_can_cancel)
+    CHARGED_MENU_QUIT_MATCH = 20, // the paused offline match is quit, as its pause menu's QUIT and the
+                                  // question's YES: a friendly match or a Strikers 101 lesson the player
+                                  // leaves for the RANKED match the queue found (not a cup's or a
+                                  // challenge's); only while the pause menu is at rest (pause_under)
+    CHARGED_MENU_QUEUE_ASKS = 21, // the player waits in Recharged's RANKED queue (`value` 1) or not (0): the
+                                  // main menu's ROAD TO THE STRIKER CUP and STRIKER CHALLENGES are taken
+                                  // then (`taken_menu` CHARGED_MENU_MAIN, `taken_button` the item), for
+                                  // the host to ask first (tweak patch 0143)
+    CHARGED_MENU_MAIN_ITEM = 22,  // the main menu's item `which` (2 the cup, 3 the Striker Challenges) is
+                                  // pressed as its player pressed it, let through: the player left the
+                                  // queue for it; only while the main menu is at rest
 };
 
 #ifdef __cplusplus

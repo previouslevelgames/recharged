@@ -564,7 +564,10 @@
     "not_placed": "Not on the board yet",
     "ladder_place": "Place {{place}}  ·  {{rank}}  ·  {{elo}} ELO  ·  {{record}}",
     "ladder_not_placed": "Not on the mariostrikers.gg ladder yet",
-    "blocked_party": "Not with a party"
+    "blocked_party": "Not with a party",
+    "queue_title": "RANKED QUEUE",
+    "leave_queue": "LEAVE THE QUEUE",
+    "queue_note": "Play on meanwhile: a match against the CPU, training or Strikers 101. When an opponent is found, the game pauses and asks you."
   },
   "leaderboard": {
     "one_v_one": "1V1",
@@ -710,7 +713,32 @@
     "note": "Accept, and your game goes straight to the set.",
     "random_note": "They searched for an opponent by these rules. Accept, and your game goes straight to the set.",
     "your_pick": "Your turn: you pick the stadium and draft first.",
-    "their_pick": "{{name}} picked the stadium and drafts first."
+    "their_pick": "{{name}} picked the stadium and drafts first.",
+    "queue_kicker": "RANKED",
+    "queue_found": "OPPONENT FOUND",
+    "queue_found_detail": "Someone wants to play RANKED. Accept, and once they accept too, your game goes to RANKED.",
+    "queue_found_match": "Someone wants to play RANKED. Accept, and once they accept too, this match ends and your game goes to RANKED.",
+    "queue_seconds": "{{seconds}} s to answer. NOT NOW leaves the queue.",
+    "not_now": "Not now",
+    "queue_waiting": "WAITING FOR YOUR OPPONENT",
+    "queue_waiting_detail": "You accepted. Your opponent has {{seconds}} s to accept too.",
+    "queue_going": "OFF TO RANKED",
+    "queue_going_detail": "Your opponent accepted: this match ends and your game goes to RANKED.",
+    "leave_queue": "Leave the queue",
+    "queue_fled": "YOUR OPPONENT FLED THE PIT",
+    "queue_fled_detail": "They may be up for a match later. You stay in the queue and keep your place.",
+    "queue_no_connection": "NO CONNECTION",
+    "queue_no_connection_detail": "Your games couldn't connect. You stay in the queue and keep your place.",
+    "queue_start_title": "YOU'RE IN THE RANKED QUEUE",
+    "queue_cup_detail": "A cup can't stop for a RANKED match, so starting it takes you out of the queue.",
+    "queue_challenges_detail": "A Striker Challenge can't stop for a RANKED match, so starting one takes you out of the queue.",
+    "start_cup": "Start the cup",
+    "start_challenges": "Go to the challenges",
+    "stay_in_queue": "Stay in the queue",
+    "queue_couch_detail": "No RANKED match stops a match of players at one PC: you keep your place in the queue, and the game asks you after this match when an opponent is found.",
+    "queue_couch_note": "LEAVE in the corner takes you out of the queue.",
+    "play_on": "Play on",
+    "ok": "OK"
   },
   "ready_check": {
     "title": "READY CHECK",
@@ -1019,7 +1047,16 @@
     "ready_check_no_answer": "Nothing started: {{name}} didn't answer in time",
     "ready_check_time_up": "Nothing started: the ready check ran out of time",
     "ready_check_called_off": "{{name}} called it off",
-    "ready_check_party_changed": "A party changed: nothing started"
+    "ready_check_party_changed": "A party changed: nothing started",
+    "queue_joined": "You're in the RANKED queue: play on meanwhile, the game asks you when an opponent is found",
+    "queue_accepted": "Accepted: waiting for your opponent",
+    "queue_left": "You left the RANKED queue",
+    "queue_left_party": "You left the RANKED queue: RANKED is one against one, not with a party",
+    "queue_unanswered": "You didn't answer the RANKED offer in time: you left the queue",
+    "queue_not_arrived": "Your game didn't reach RANKED in time: you left the queue",
+    "queue_gone": "You left the RANKED queue: the server stopped hearing from Recharged",
+    "queue_not_joined": "The RANKED queue didn't take you: {{error}}",
+    "queue_taken": "You're in the RANKED queue: the game asks you when the match is ready"
   },
   "notices": {
     "challenge_sent": "Challenge sent",
@@ -1055,7 +1092,17 @@
     "friends_accepted_one": "{{count}} player accepted your friend request",
     "friends_accepted_other": "{{count}} players accepted your friend requests",
     "show": "SHOW",
-    "friends_hint": "or in FRIEND LIST ({{keys}})"
+    "friends_hint": "or in FRIEND LIST ({{keys}})",
+    "queue_title": "RANKED QUEUE",
+    "queue_searching": "Searching for an opponent · {{time}}",
+    "queue_offered": "Opponent found · answer in {{seconds}} s",
+    "queue_accepted": "Waiting for your opponent · {{seconds}} s",
+    "queue_going": "Off to RANKED",
+    "leave": "LEAVE",
+    "queue_hint": "or in RANKED ({{keys}})",
+    "waiting_title": "RANKED",
+    "waiting_text": "Someone wants to play RANKED · waiting {{time}}",
+    "take_it": "TAKE IT"
   },
   "community": {
     "text": "Join the Mario Strikers Discord",

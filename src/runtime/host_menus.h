@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace mscharged::runtime {
@@ -137,8 +138,28 @@ public:
 
     // A question over everything (a challenge, a set's end) while `prompt`
     // has one, as the prompt page; its answer once given (1 its first
-    // button, 2 its second: B and BACK too), once.
-    void SetPrompt(std::optional<overlay::OverlayPrompt> prompt);
+    // button, 2 its second: B and BACK too), once. `pause`: a new one pauses
+    // the offline match in play (the RANKED queue's offer).
+    void SetPrompt(std::optional<overlay::OverlayPrompt> prompt, bool pause = false);
+    // The offline match in play is quit for the RANKED match the queue found,
+    // as its pause menu's QUIT and YES: true once sent (the game's pause
+    // menu is at rest); else false (a prompt that paused it shows first).
+    bool QuitMatch();
+    // A match plays (offline or online), as the game's last snapshot says.
+    bool InMatch() const { return menu_.match != 0; }
+    // The paused offline match goes on (as its pause menu's Resume), if its
+    // pause menu is at rest.
+    void ResumeMatch();
+    // The player waits in the RANKED queue: the game's main menu then hands
+    // its cup and Striker Challenges over (tweak patch 0143) for a question
+    // first (TakeStartQuestion).
+    void SetQueueAsks(bool asks);
+    // The main menu item (2 the cup, 3 the Striker Challenges) the player
+    // pressed while queued, once: the question whether to leave the queue
+    // for it.
+    std::optional<int> TakeStartQuestion() { return std::exchange(startQuestion_, std::nullopt); }
+    // The main menu item goes on as the player pressed it (the queue left).
+    void PressMainItem(int item);
     std::optional<int> TakePromptAnswer();
     // The stadium the player stepped to on the prompt's row (OverlayPrompt::
     // stadium; the prompt shows it at once), once.
@@ -392,6 +413,8 @@ private:
     bool cursorsOnTop_ = false;
     ui::PageState pageState_;
     std::optional<unsigned> taken_; // the module's count of taken presses, once known
+    std::optional<bool> queueAsks_; // what the module was told (CHARGED_MENU_QUEUE_ASKS)
+    std::optional<int> startQuestion_; // a main menu item taken for the queue's question
     std::optional<unsigned> mainPresses_; // its count of the main menu's presses (TakeMainMenuPress), once known
     int channel_ = -1;
     bool pausePress_ = false;

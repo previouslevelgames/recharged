@@ -1,0 +1,31 @@
+From: mscharged-port
+Subject: The main menu's cup and Striker Challenges ask a player in the RANKED queue
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A player who waits in Recharged's RANKED queue plays on while they wait;
+a match against the computer or a Strikers 101 lesson stops when an
+opponent is found. A cup or a Striker Challenge can't stop for it, so the
+main menu's ROAD TO THE STRIKER CUP and STRIKER CHALLENGES are taken while
+the player waits (mscharged_tweak_menu_press_taken, as the ONLINE globe
+is, tweak patch 0070): Recharged asks whether to leave the queue for it,
+and starting it presses the item again, let through.
+
+diff --git a/src/Game/SH/SHMainMenu.cpp b/src/Game/SH/SHMainMenu.cpp
+--- a/src/Game/SH/SHMainMenu.cpp
++++ b/src/Game/SH/SHMainMenu.cpp
+@@ -476,6 +476,15 @@
+     }
+     else
+     {
++#if defined(MSCHARGED_TWEAKS)
++        // A player in Recharged's RANKED queue: the cup and the Striker
++        // Challenges can't stop for a RANKED match, so Recharged asks first
++        // (tweak patch 0143); starting it presses the item again.
++        if (mscharged_tweak_menu_press_taken(3, (int)item, (int)index))
++        {
++            return;
++        }
++#endif
+         ApplyItem(item);
+     }
+ }

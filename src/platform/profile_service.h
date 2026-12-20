@@ -480,6 +480,45 @@ struct ProfileSearch
     int asked = 0;
 };
 
+// The player's place in the RANKED queue (servers from 1.3.43): they wait
+// for a RANKED opponent while doing something else, and the server puts the
+// two who waited longest together in an offer both accept.
+struct RankedQueueEntry
+{
+    std::int64_t since = 0; // when they joined (Unix seconds)
+    std::string via;        // "game", "launcher" or "notice"
+    std::string state;      // "waiting", "offered" (accept?) or "going" (both accepted)
+    // The offer, while there is one: seconds left to answer it (offered) or
+    // for the games to meet in RANKED (going), and who accepted it.
+    bool offer = false;
+    int expires_in = 0;
+    bool accepted = false, opponent_accepted = false;
+    // Told once: "opponent_gone" (the last offer's opponent declined, did
+    // not answer, left or never reached RANKED) or "no_connection" (both
+    // reached it but found no connection); empty for none.
+    std::string notice;
+};
+
+// How the player's last stay in the RANKED queue ended, told for a minute:
+// "played", "left", "declined", "unanswered", "gone" or "not_arrived"; what
+// they left for (empty: nothing said).
+struct RankedQueueEnded
+{
+    std::string outcome, left_for;
+    int secs_ago = 0;
+};
+
+// The RANKED queue as the server tells it: the player's place, their last
+// stay's end, and how many others wait (and since when the longest does).
+struct RankedQueueStatus
+{
+    bool known = false; // the server has the queue (it said where the player stands)
+    std::optional<RankedQueueEntry> entry;
+    std::optional<RankedQueueEnded> ended;
+    int others_waiting = 0;
+    std::int64_t others_since = 0;
+};
+
 // What the game's results screen shows of a team in one game besides its
 // goals: shots on goal, Skillshots tried, hits, steals, Mega Strikes tried
 // and scored, and the hundredths of a second it had the ball (servers from
@@ -1007,15 +1046,28 @@ public:
     // gets how soon (seconds) the server wants to be asked again.
     // `search`: the player's search for a random opponent (none when they
     // don't search), `server_time` the server's clock (Unix seconds).
+    // `queue`: the RANKED queue (empty from a server without it).
     std::optional<ProfileMatch> CurrentMatch(int* poll_interval = nullptr,
                                              std::optional<ProfileSearch>* search = nullptr,
-                                             std::int64_t* server_time = nullptr);
+                                             std::int64_t* server_time = nullptr,
+                                             RankedQueueStatus* queue = nullptr);
     // Search for a random opponent by one of the server's rule sets as it is
     // (`rule_set`), else by `rules` under `name`; `game` the first four
     // characters of the game's id (R4QE). And stop searching.
     ProfileSearch StartSearch(std::int64_t rule_set, const MatchRules& rules, const std::string& name,
                               const std::string& game);
     void StopSearch();
+    // The RANKED queue (servers from 1.3.43): join it (`game` as for a
+    // search, `via` where from: "game", "launcher" or "notice"; a
+    // ProfileError with the code "ranked_needs_discord" or
+    // "mariostrikers_profile" where RANKED needs them), leave it (`left_for`:
+    // what for, "cup", "challenge", "local", or empty), answer its offer, and
+    // say the game is online for the offer both accepted with its WFC login
+    // `profile_id` (true: the opponent's game said so too).
+    RankedQueueStatus JoinRankedQueue(const std::string& game, const std::string& via);
+    void LeaveRankedQueue(const std::string& left_for);
+    RankedQueueStatus AnswerRankedQueue(bool accept);
+    bool RankedQueueReady(unsigned profile_id);
     PlayerLists Players();
     // 404 from a server before 1.2.1.
     Leaderboard RankedLeaderboard();

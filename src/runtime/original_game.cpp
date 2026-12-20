@@ -232,6 +232,7 @@ std::atomic<unsigned> sWatchEndPresses{0};
 // the SHOW of the box about friends.
 std::atomic<int> sStatusCancels{0};
 std::atomic<int> sStatusFriends{0};
+std::atomic<int> sStatusTakeIt{0}; // the box's TAKE IT: someone waits in the RANKED queue
 // Presses on the community's Discord badge on the main menu (its player's A
 // there, which the game's main menu takes as well), for the host loop.
 std::atomic<int> sCommunityClicks{0};
@@ -2838,13 +2839,20 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // (accept, and the set starts in this game; or decline), or after a set
         // the same set again (a rematch, or Ready to play! again for one that
         // stopped; or not now).
-        enum class CardKind { None, Challenge, AfterSet };
+        // The RANKED queue's cards come after AfterSet: its offer, the wait
+        // for the opponent's answer, the way out of an offline match, and an
+        // offer that fell through.
+        // Last, the queue's question before a cup or the Striker Challenges
+        // (or its word at a match of players at one PC).
+        enum class CardKind { None, Challenge, AfterSet, QueueOffer, QueueAccepted, QueueGoing, QueueFled,
+                              QueueStart };
         CardKind cardKind=CardKind::None;
         std::int64_t cardMatch=0;
         // What it asks, and the answer (1 its first button, 2 the second, 0
         // none yet).
         struct CardPrompt {
-            enum class Kind { Challenge, Rematch, SetOver, SetStopped } kind=Kind::Challenge;
+            enum class Kind { Challenge, Rematch, SetOver, SetStopped, QueueOffer, QueueAccepted, QueueGoing,
+                              QueueFled, QueueStart } kind=Kind::Challenge;
             bool shown=false;
             int answer=0;
             std::string opponent, rules, reason;
@@ -2866,9 +2874,33 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // A partner's set (2v2): their leader's name, who answers for
             // both; the card then has one button and says so.
             std::string leader;
+            // The RANKED queue's: the seconds left to answer (or for the
+            // opponent's answer), whether it came over a match, and why an
+            // offer fell through (CompetitiveHost::TakeQueueNotice).
+            int seconds=0;
+            bool inMatch=false;
+            std::string fled;
+            // QueueStart's: what starts (2 the cup, 3 the Striker
+            // Challenges, 4 a match of players at one PC).
+            int start=0;
         } cardPrompt;
         // Counts the prompts asked: the menus get a new one only when it changes.
         int cardPromptVersion=0;
+        // The RANKED queue (servers from 1.3.43): the server has it; the last
+        // offer that fell through until its card is answered; both accepted,
+        // the game still to go (out of an offline match first, its next try
+        // to quit it); a card of it paused an offline match, which goes on
+        // once it is gone (queueResume: now).
+        bool queueServer=false;
+        std::optional<std::string> queueFled;
+        bool queueGo=false, queuePaused=false, queueResume=false;
+        std::chrono::steady_clock::time_point queueQuitNext{};
+        // The question before the main menu's cup or Striker Challenges
+        // (their press taken while queued, tweak patch 0143), or the word at
+        // a match of players at one PC (queueCouchSeen: said once a match);
+        // the item to press once the queue was left for it.
+        std::optional<int> queueStart, queuePress;
+        bool queueCouchSeen=false;
         // The player's party (2v2) as the feed last had it (see below); in
         // one, the sets the player starts ask every computer READY first.
         std::optional<mscharged::platform::ProfileParty> partyNow;
@@ -2906,12 +2938,33 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 : RequestWords{texts::T("menus.status.rematch_title"),
                                texts::T("menus.status.rematch_waiting",{{"name",name},{"seconds",left}})};
         };
+        // The RANKED queue as the box in the corner says it.
+        auto describeQueue=[&](const mscharged::platform::CompetitiveHost::QueueStatus& queue,
+                               std::chrono::steady_clock::time_point now) {
+            using State=mscharged::platform::CompetitiveHost::QueueStatus::State;
+            namespace texts=mscharged::texts;
+            const std::string left=std::to_string(std::max<long long>(0,
+                std::chrono::ceil<std::chrono::seconds>(queue.deadline-now).count()));
+            if(queue.state==State::Offered)
+                return RequestWords{texts::T("menus.status.queue_title"),queue.accepted
+                    ? texts::T("menus.status.queue_accepted",{{"seconds",left}})
+                    : texts::T("menus.status.queue_offered",{{"seconds",left}})};
+            if(queue.state==State::Going)
+                return RequestWords{texts::T("menus.status.queue_title"),texts::T("menus.status.queue_going")};
+            const long long seconds=std::max<long long>(0,
+                std::chrono::floor<std::chrono::seconds>(now-queue.since).count());
+            const std::string time=std::to_string(seconds/60)+(seconds%60<10 ? ":0" : ":")+std::to_string(seconds%60);
+            return RequestWords{texts::T("menus.status.queue_title"),
+                                texts::T("menus.status.queue_searching",{{"time",time}})};
+        };
         std::chrono::steady_clock::time_point rematchShown{};
         // The box about friends when nothing waits (FriendNews: requests to
         // answer, the player's accepted), its SHOW opening FRIEND LIST; and
         // whether the box shown is it.
         std::optional<mscharged::runtime::HostOverlay::Status> friendBox;
         bool friendBoxShown=false;
+        // The box says someone waits in the RANKED queue (its TAKE IT joins it).
+        bool waitingBoxShown=false;
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
         // RECHARGED_CAPTURE_ONLINE=request's box: since when, and cancelled.
         std::chrono::steady_clock::time_point sampleRequestSince{};
@@ -2926,9 +2979,45 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(!competitive || !hostOverlay)return;
             if(const auto notice=competitive->TakeNotice()) hostOverlay->ShowMessage(*notice,now);
             const auto invitation=competitive->PendingInvitation();
+            // The RANKED queue: an offer that fell through, both accepted.
+            using QueueState=mscharged::platform::CompetitiveHost::QueueStatus::State;
+            const auto queue=competitive->CurrentQueue();
+            if(auto fled=competitive->TakeQueueNotice()) {
+                queueFled=*fled;
+                mscharged::platform::SessionLogLine("Ranked queue: the offer fell through ("+*fled
+                    +"); the player still waits");
+            }
+            if(competitive->TakeQueueGo()) {
+                queueGo=true;
+                queueFled.reset();
+                mscharged::platform::SessionLogLine("Ranked queue: both accepted the offer; off to RANKED");
+            }
+            if(!queue) queueFled.reset();
+            if(!queue || queue->state!=QueueState::Going) queueGo=false;
+            // The question without the queue (left meanwhile): the cup or the
+            // Challenges go on at once; on the way to RANKED, nothing starts.
+            if(queueStart && (!queue || queue->state==QueueState::Going)) {
+                if(!queue && *queueStart!=4) queuePress=*queueStart;
+                queueStart.reset();
+            }
+            const bool playing=inMatch();
+            const int queueSeconds=queue ? int(std::max<long long>(0,
+                std::chrono::ceil<std::chrono::seconds>(queue->deadline-now).count())) : 0;
             CardKind kind=CardKind::None;
             std::int64_t match=0;
-            if(invitation) {
+            if(queue && queue->state==QueueState::Offered) {
+                kind=queue->accepted ? CardKind::QueueAccepted : CardKind::QueueOffer;
+                match=-1;
+            } else if(queue && queue->state==QueueState::Going && playing) {
+                kind=CardKind::QueueGoing;
+                match=-1;
+            } else if(queueFled) {
+                kind=CardKind::QueueFled;
+                match=-1;
+            } else if(queueStart) {
+                kind=CardKind::QueueStart;
+                match=-1-*queueStart;
+            } else if(invitation) {
                 // A challenge (their rematch, too) takes the place of the
                 // card that offers the last set again.
                 kind=CardKind::Challenge;
@@ -2944,12 +3033,33 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // the opponent's rematch (their invitation) takes over.
                 const std::string picking=cardKind==CardKind::AfterSet && cardPrompt.pick ? cardPrompt.stadium
                     : std::string();
+                // The queue's cards gone: the match they paused goes on.
+                if(cardKind>=CardKind::QueueOffer && kind<CardKind::QueueOffer && queuePaused) {
+                    queueResume=playing && !queueGo;
+                    queuePaused=false;
+                }
                 cardKind=kind;
                 cardMatch=match;
                 cardPrompt=CardPrompt{};
                 cardPrompt.shown=kind!=CardKind::None;
                 ++cardPromptVersion;
-                if(kind==CardKind::Challenge) {
+                if(kind>=CardKind::QueueOffer) {
+                    cardPrompt.kind=kind==CardKind::QueueOffer ? CardPrompt::Kind::QueueOffer
+                        : kind==CardKind::QueueAccepted        ? CardPrompt::Kind::QueueAccepted
+                        : kind==CardKind::QueueGoing           ? CardPrompt::Kind::QueueGoing
+                        : kind==CardKind::QueueFled            ? CardPrompt::Kind::QueueFled
+                                                               : CardPrompt::Kind::QueueStart;
+                    cardPrompt.seconds=queueSeconds;
+                    cardPrompt.inMatch=playing;
+                    cardPrompt.fled=queueFled ? *queueFled : std::string();
+                    cardPrompt.start=queueStart ? *queueStart : 0;
+                    if(playing) queuePaused=true;
+                    if(kind==CardKind::QueueOffer) {
+                        mscharged::platform::SessionLogLine(std::string("Ranked queue: an opponent found")
+                            +(playing ? " (the match pauses)" : ""));
+                        alert();
+                    }
+                } else if(kind==CardKind::Challenge) {
                     cardPrompt.kind=invitation->rematch ? CardPrompt::Kind::Rematch : CardPrompt::Kind::Challenge;
                     cardPrompt.random=invitation->random;
                     cardPrompt.opponent=invitation->from;
@@ -3010,12 +3120,58 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     cardPrompt.coop=end.coop;
                 }
             }
+            // The queue's countdown: the card again each second.
+            if((kind==CardKind::QueueOffer || kind==CardKind::QueueAccepted) && queueSeconds!=cardPrompt.seconds) {
+                cardPrompt.seconds=queueSeconds;
+                ++cardPromptVersion;
+            }
             if(kind==CardKind::None)return;
             // The prompt's buttons (B or BACK: the second).
             if(!cardPrompt.answer)return;
+            const int answered=cardPrompt.answer;
             // Locked, the prompt's one button is its second answer (buildPrompt).
             const bool accept=cardPrompt.answer==1 && !onlineLocked() && cardPrompt.leader.empty();
             cardPrompt.answer=0;
+            // The queue's offer: NOT NOW (B too) leaves the queue.
+            if(kind==CardKind::QueueOffer) {
+                competitive->AnswerQueue(accept);
+                mscharged::platform::SessionLogLine(accept ? "Ranked queue: ACCEPT" : "Ranked queue: NOT NOW (out of the queue)");
+                hostOverlay->ShowMessage(accept ? texts::T("menus.messages.queue_accepted")
+                    : texts::T("menus.messages.queue_left"),now);
+                return;
+            }
+            // Waiting for the opponent, or on the way out of a match: its one
+            // button leaves the queue (B does nothing: it only takes seconds).
+            if(kind==CardKind::QueueAccepted || kind==CardKind::QueueGoing) {
+                if(answered==1) {
+                    competitive->LeaveQueue();
+                    mscharged::platform::SessionLogLine("Ranked queue: left on the offer's card");
+                    hostOverlay->ShowMessage(texts::T("menus.messages.queue_left"),now);
+                }
+                return;
+            }
+            // An offer that fell through: OK (B too); the player waits on.
+            if(kind==CardKind::QueueFled) {
+                queueFled.reset();
+                return;
+            }
+            // Before the cup or the Striker Challenges: the first answer
+            // leaves the queue and starts it, the second (B too) stays in the
+            // queue on the main menu. At a match of players at one PC: PLAY
+            // ON (B too), in the queue.
+            if(kind==CardKind::QueueStart) {
+                const int item=*queueStart;
+                queueStart.reset();
+                if(item!=4 && answered==1) {
+                    competitive->LeaveQueue(item==2 ? "cup" : "challenge");
+                    queuePress=item;
+                    hostOverlay->ShowMessage(texts::T("menus.messages.queue_left"),now);
+                } else if(item!=4) {
+                    mscharged::platform::SessionLogLine(std::string("Ranked queue: stays; the ")
+                        +(item==2 ? "cup" : "Striker Challenges")+" not started");
+                }
+                return;
+            }
             if(kind==CardKind::Challenge) {
                 competitive->Answer(cardMatch,accept,cardPrompt.pick ? cardPrompt.stadium : std::string());
                 hostOverlay->ShowMessage(accept ? texts::T("menus.messages.challenge_accepted")
@@ -4857,10 +5013,19 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 {
                     auto& ranked=model.ranked;
                     ranked.going=rankedStage!=CHARGED_SET_NONE;
+                    // The RANKED queue (servers from 1.3.43): Play RANKED joins it.
+                    queueServer=competitive && competitive->QueueServer();
+                    ranked.queued=false;
+                    if(const auto queue=competitive ? competitive->CurrentQueue() : std::nullopt) {
+                        ranked.queued=true;
+                        ranked.queue_status=describeQueue(*queue,std::chrono::steady_clock::now()).text;
+                    }
                     ranked.waiting=rankedStage==CHARGED_SET_BOOT
                         && std::chrono::steady_clock::now()-rankedSince>=std::chrono::seconds(2);
                     if(!startRanked) ranked.blocked=texts::T("menus.ranked.blocked_game");
-                    else if(context.in_match) ranked.blocked=texts::T("menus.ranked.blocked_match");
+                    // (The queue waits through an offline match.)
+                    else if(context.in_match && !(queueServer && !netplaySession))
+                        ranked.blocked=texts::T("menus.ranked.blocked_match");
                     else if(context.update_lock!=ov::UpdateLock::None)
                         ranked.blocked=ov::UpdateLockReason(context.update_lock);
                     else if(competitive && competitive->CurrentSet())
@@ -4885,7 +5050,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     // without it the draft would end at once.
                     else if(competitive->RankedTicketMissing())
                         ranked.blocked=texts::T("menus.ranked.blocked_ticket");
-                    ranked.can_play=ranked.blocked.empty() && !ranked.going;
+                    ranked.can_play=ranked.blocked.empty() && !ranked.going && !ranked.queued;
                     ranked.official=rankedOfficial ? rankedOfficial->name : std::string();
                     ranked.official_rules=rankedOfficial ? rankedOfficial->about : std::string();
                     ranked.signed_out=!panelFeed;
@@ -4954,7 +5119,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                              const mscharged::overlay::RankedActions& ranked,
                              const mscharged::overlay::GameOverlayModel& model)->bool {
             bool started=false;
-            if(ranked.play && startRanked && model.ranked.can_play) {
+            // With a server that has the RANKED queue, Play RANKED joins it
+            // and leaves the player where they are.
+            if(ranked.play && model.ranked.can_play && queueServer && competitive) {
+                competitive->JoinQueue(std::string(release->game_id,4));
+                mscharged::platform::SessionLogLine("Ranked queue: Play RANKED joins the RANKED queue");
+                hostOverlay->ShowMessage(texts::T("menus.messages.queue_joined"),std::chrono::steady_clock::now(),
+                    std::chrono::seconds(8));
+                started=true;
+            } else if(ranked.play && startRanked && model.ranked.can_play) {
                 if(startRanked(ownMii ? launch.competitive_mii.data() : nullptr,
                                ownMii ? unsigned(launch.competitive_mii.size()) : 0u)) {
                     mscharged::platform::SessionLogLine(std::string("Ranked: Play RANKED")
@@ -4972,6 +5145,13 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 stopRanked();
                 mscharged::platform::SessionLogLine("Ranked: the way to RANKED stopped");
                 rankedStage=CHARGED_SET_NONE;
+                // On the way for the queue's offer: its opponent hears it at once.
+                if(competitive && competitive->CurrentQueue()) competitive->LeaveQueue();
+            }
+            if(ranked.leave_queue && competitive && competitive->CurrentQueue()) {
+                competitive->LeaveQueue();
+                mscharged::platform::SessionLogLine("Ranked queue: left on the RANKED page");
+                hostOverlay->ShowMessage(texts::T("menus.messages.queue_left"),std::chrono::steady_clock::now());
             }
             const std::int64_t set=model.online.set.match;
             // Online play waits for an update: the pages offer nothing that
@@ -5146,6 +5326,56 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     prompt.note=texts::T("menus.coop.rematch_note",{{"name",who}});
                 }
                 break;
+            case Kind::QueueOffer:
+                prompt.kind=ov::OverlayPrompt::Kind::Queue;
+                prompt.kicker=texts::T("menus.prompt.queue_kicker");
+                prompt.title=texts::T("menus.prompt.queue_found");
+                prompt.detail=cardPrompt.inMatch ? texts::T("menus.prompt.queue_found_match")
+                    : texts::T("menus.prompt.queue_found_detail");
+                if(rankedOfficial) prompt.turn=texts::T("menus.ranked.official",{{"rules",rankedOfficial->about}});
+                prompt.primary=texts::T("menus.prompt.accept");
+                prompt.secondary=texts::T("menus.prompt.not_now");
+                prompt.note=texts::T("menus.prompt.queue_seconds",{{"seconds",std::to_string(cardPrompt.seconds)}});
+                break;
+            case Kind::QueueAccepted:
+                prompt.kind=ov::OverlayPrompt::Kind::Queue;
+                prompt.kicker=texts::T("menus.prompt.queue_kicker");
+                prompt.title=texts::T("menus.prompt.queue_waiting");
+                prompt.detail=texts::T("menus.prompt.queue_waiting_detail",{{"seconds",std::to_string(cardPrompt.seconds)}});
+                prompt.primary=texts::T("menus.prompt.leave_queue");
+                break;
+            case Kind::QueueGoing:
+                prompt.kind=ov::OverlayPrompt::Kind::Queue;
+                prompt.kicker=texts::T("menus.prompt.queue_kicker");
+                prompt.title=texts::T("menus.prompt.queue_going");
+                prompt.detail=texts::T("menus.prompt.queue_going_detail");
+                prompt.primary=texts::T("menus.prompt.leave_queue");
+                break;
+            case Kind::QueueStart:
+                prompt.kind=ov::OverlayPrompt::Kind::Queue;
+                prompt.kicker=texts::T("menus.prompt.queue_kicker");
+                prompt.title=texts::T("menus.prompt.queue_start_title");
+                if(cardPrompt.start==4) {
+                    prompt.detail=texts::T("menus.prompt.queue_couch_detail");
+                    prompt.primary=texts::T("menus.prompt.play_on");
+                    prompt.note=texts::T("menus.prompt.queue_couch_note");
+                } else {
+                    prompt.detail=cardPrompt.start==2 ? texts::T("menus.prompt.queue_cup_detail")
+                        : texts::T("menus.prompt.queue_challenges_detail");
+                    prompt.primary=cardPrompt.start==2 ? texts::T("menus.prompt.start_cup")
+                        : texts::T("menus.prompt.start_challenges");
+                    prompt.secondary=texts::T("menus.prompt.stay_in_queue");
+                }
+                break;
+            case Kind::QueueFled:
+                prompt.kind=ov::OverlayPrompt::Kind::Queue;
+                prompt.kicker=texts::T("menus.prompt.queue_kicker");
+                prompt.title=cardPrompt.fled=="no_connection" ? texts::T("menus.prompt.queue_no_connection")
+                    : texts::T("menus.prompt.queue_fled");
+                prompt.detail=cardPrompt.fled=="no_connection" ? texts::T("menus.prompt.queue_no_connection_detail")
+                    : texts::T("menus.prompt.queue_fled_detail");
+                prompt.primary=texts::T("menus.prompt.ok");
+                break;
             case Kind::SetStopped:
                 prompt.kind=ov::OverlayPrompt::Kind::SetStopped;
                 prompt.kicker=cardPrompt.kicker.empty() ? std::string(texts::T("menus.set_end.stopped_kicker"))
@@ -5180,8 +5410,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 prompt.note=texts::T("menus.set_end.leader_decides",{{"name",cardPrompt.leader}});
             }
             // Online play waits for an update: every first answer here would
-            // start a set, so only the second one is offered, and why.
-            if(onlineLocked()) {
+            // start a set, so only the second one is offered, and why (the
+            // queue's cards: an update ends its stay anyway).
+            if(onlineLocked() && prompt.kind!=ov::OverlayPrompt::Kind::Queue) {
                 using Gate=mscharged::launcher::OnlineGateState;
                 using Lock=ov::UpdateLock;
                 const auto gate=static_cast<Gate>(onlineGateState.load());
@@ -6948,6 +7179,57 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // A challenge or the last set again: the menus' prompt page, over
             // whatever shows; B or BACK is its second answer.
             if(hostMenus) {
+                // The RANKED queue's offer both accepted: out of an offline
+                // match first (as its pause menu's QUIT, once the card paused
+                // it), then the walk to RANKED from the menus. A match its
+                // card paused goes on once the card is gone.
+                if(queueGo) {
+                    if(inMatch()) {
+                        if(now>=queueQuitNext && hostMenus->QuitMatch()) queueQuitNext=now+std::chrono::seconds(3);
+                    } else if(startRanked && rankedStage==CHARGED_SET_NONE) {
+                        queueGo=false;
+                        if(startRanked(ownMii ? launch.competitive_mii.data() : nullptr,
+                                       ownMii ? unsigned(launch.competitive_mii.size()) : 0u)) {
+                            mscharged::platform::SessionLogLine("Ranked queue: the game goes to RANKED for the offer");
+                            rankedStage=CHARGED_SET_BOOT;
+                            rankedSince=now;
+                            if(onlineLanding) onlineLanding(true);
+                            if(hostOverlay) hostOverlay->ShowMessage(texts::T("menus.messages.off_to_ranked"),now);
+                        } else mscharged::platform::SessionLogLine("Ranked queue: the way to RANKED did not start");
+                    } else queueGo=false;
+                }
+                if(queueResume) {
+                    queueResume=false;
+                    hostMenus->ResumeMatch();
+                }
+                // Queued (not yet on the way to RANKED): the main menu's cup
+                // and Striker Challenges ask first; the one the player starts
+                // anyway goes on once the queue is left.
+                {
+                    using QueueState=mscharged::platform::CompetitiveHost::QueueStatus::State;
+                    const auto queue=competitive ? competitive->CurrentQueue() : std::nullopt;
+                    const bool queued=queue && queue->state!=QueueState::Going;
+                    hostMenus->SetQueueAsks(queued);
+                    if(const auto item=hostMenus->TakeStartQuestion()) {
+                        if(queued) queueStart=*item;
+                        else hostMenus->PressMainItem(*item);
+                    }
+                    if(queuePress) {
+                        hostMenus->PressMainItem(*queuePress);
+                        queuePress.reset();
+                    }
+                    // A match of players on both teams at this PC: the server
+                    // offers nothing during it, which the card says once.
+                    ChargedPresenceSnapshot game{};
+                    const char* kind=presenceSnapshot && presenceSnapshot(&game,sizeof game)
+                        ? mscharged::platform::MatchKindOf(game) : nullptr;
+                    const bool couch=kind && std::string_view(kind)=="local";
+                    if(couch && !queueCouchSeen && queued && !queueStart) {
+                        queueStart=4;
+                        mscharged::platform::SessionLogLine("Ranked queue: a match at one PC; offers wait until after it");
+                    }
+                    queueCouchSeen=couch;
+                }
                 // A ready check (a party's set) comes first; once it went,
                 // how it ended as a message.
                 const auto readyCheck=competitive ? competitive->CurrentReadyCheck() : std::nullopt;
@@ -6994,7 +7276,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     } else if(want) {
                         mscharged::overlay::OverlayPrompt prompt;
                         buildPrompt(prompt);
-                        hostMenus->SetPrompt(std::move(prompt));
+                        // The RANKED queue's cards pause an offline match.
+                        hostMenus->SetPrompt(std::move(prompt),cardKind>=CardKind::QueueOffer);
                     } else if(partyAsk) {
                         namespace ov=mscharged::overlay;
                         const auto& from=partyInvite->player;
@@ -7236,6 +7519,18 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     status=mscharged::runtime::HostOverlay::Status{words.title,words.text,
                         mscharged::texts::T("menus.status.cancel"),hint};
                 }
+                // The RANKED queue: how long the player waits, LEAVE under it.
+                else if(const auto queue=competitive ? competitive->CurrentQueue() : std::nullopt) {
+                    const auto words=describeQueue(*queue,now);
+                    std::string hint;
+                    if(menuInput) {
+                        const std::string key=mscharged::platform::HotkeyLabel(hotkeys[mscharged::HotkeyPanel]);
+                        hint=mscharged::texts::T("menus.status.queue_hint",
+                            {{"keys",key.empty() ? std::string("HOME") : key+" / HOME"}});
+                    }
+                    status=mscharged::runtime::HostOverlay::Status{words.title,words.text,
+                        mscharged::texts::T("menus.status.leave"),hint};
+                }
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
                 // RECHARGED_CAPTURE_ONLINE=request without competitive play:
                 // the box of a challenge waiting a minute, until its CANCEL.
@@ -7249,13 +7544,38 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             mscharged::texts::T("menus.status.cancel_hint",{{"keys","F1 / HOME"}})};
                 }
 #endif
+                // Someone waits in the RANKED queue, and the player could
+                // join it now: TAKE IT does (the server then offers them to
+                // each other at once). Not in a network match or a set.
+                waitingBoxShown=false;
+                if(!status && competitive && competitive->QueueServer() && startRanked && rankedStage==CHARGED_SET_NONE
+                   && !netplaySession && !competitive->CurrentSet() && !competitive->RankedTicketMissing()
+                   && !competitive->RankedNeedsSiteProfile() && !onlineLocked())
+                    if(const auto waiting=competitive->OthersWaiting()) {
+                        const long long seconds=std::max<long long>(0,
+                            std::chrono::floor<std::chrono::seconds>(now-waiting->since).count());
+                        const std::string time=std::to_string(seconds/60)+(seconds%60<10 ? ":0" : ":")
+                            +std::to_string(seconds%60);
+                        std::string hint;
+                        status=mscharged::runtime::HostOverlay::Status{
+                            mscharged::texts::T("menus.status.waiting_title"),
+                            mscharged::texts::T("menus.status.waiting_text",{{"time",time}}),
+                            mscharged::texts::T("menus.status.take_it"),hint};
+                        waitingBoxShown=true;
+                    }
                 friendBoxShown=!status && friendBox;
                 if(friendBoxShown) status=friendBox;
                 hostOverlay->SetStatus(std::move(status));
             }
             // A click on its CANCEL (taken from the game).
             if(sStatusCancels.exchange(0)>0) {
-                if(competitive) competitive->CancelRequest();
+                if(competitive && competitive->PendingRequest()) competitive->CancelRequest();
+                // (The queue's LEAVE.)
+                else if(competitive && competitive->CurrentQueue()) {
+                    competitive->LeaveQueue();
+                    mscharged::platform::SessionLogLine("Ranked queue: left with the box's LEAVE");
+                    if(hostOverlay) hostOverlay->ShowMessage(mscharged::texts::T("menus.messages.queue_left"),now);
+                }
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
                 else if(menuSamples.variant=="request") {
                     sampleRequestCancelled=true;
@@ -7263,6 +7583,13 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     mscharged::platform::SessionLogLine("Menus: the sample challenge's CANCEL was clicked");
                 }
 #endif
+            }
+            // A click on TAKE IT: into the RANKED queue, where the one who
+            // waits is.
+            if(sStatusTakeIt.exchange(0)>0 && competitive && !competitive->CurrentQueue()) {
+                competitive->JoinQueue(std::string(release->game_id,4),"notice");
+                mscharged::platform::SessionLogLine("Ranked queue: TAKE IT joins the RANKED queue");
+                if(hostOverlay) hostOverlay->ShowMessage(mscharged::texts::T("menus.messages.queue_taken"),now);
             }
             // A click on the friend news's SHOW: FRIEND LIST.
             if(sStatusFriends.exchange(0)>0) {
@@ -7359,7 +7686,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     communityHover=within(badge,pointer);
                     hover=hover || within(statusArea,pointer);
                     if(within(badge,press)) sCommunityClicks.fetch_add(1);
-                    else if(within(statusArea,press)) (friendBoxShown ? sStatusFriends : sStatusCancels).fetch_add(1);
+                    else if(within(statusArea,press))
+                        (waitingBoxShown ? sStatusTakeIt : friendBoxShown ? sStatusFriends : sStatusCancels).fetch_add(1);
                 }
 #endif
 #if defined(MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE) && !defined(__SWITCH__)
@@ -7385,7 +7713,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(const auto button=statusButton())
                     mscharged::platform::SetHotkeyClickArea(mscharged::platform::HostClickStatus,
                         (*button)[0],(*button)[1],(*button)[2],(*button)[3],
-                        friendBoxShown ? +[] { sStatusFriends.fetch_add(1); } : +[] { sStatusCancels.fetch_add(1); });
+                        waitingBoxShown ? +[] { sStatusTakeIt.fetch_add(1); }
+                        : friendBoxShown ? +[] { sStatusFriends.fetch_add(1); } : +[] { sStatusCancels.fetch_add(1); });
                 else mscharged::platform::SetHotkeyClickArea(mscharged::platform::HostClickStatus,0,0,0,0,nullptr);
 #ifdef MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE
                 // The last of them is EXIT, before it WATCH AGAIN.

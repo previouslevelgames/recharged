@@ -440,11 +440,40 @@ bool HostMenus::Leaving() const
     return (menu_.forfeiting || forfeitAsked_) && !pages_.empty() && pages_.back().id == ui::PageId::Forfeit;
 }
 
-void HostMenus::SetPrompt(std::optional<overlay::OverlayPrompt> prompt)
+void HostMenus::SetPrompt(std::optional<overlay::OverlayPrompt> prompt, bool pause)
 {
     const bool had = prompt_.has_value();
     prompt_ = std::move(prompt);
     if (prompt_ && !had) Play(ui::Sound::Select);
+    // Over a match in play the game pauses (not a network match: it can't).
+    if (prompt_ && !had && pause && menu_.match) pausePress_ = !menu_.network_match;
+}
+
+void HostMenus::ResumeMatch()
+{
+    if (menu_.match && !menu_.network_match && PauseUnder()) Command(CHARGED_MENU_RESUME);
+}
+
+bool HostMenus::QuitMatch()
+{
+    if (!menu_.match || menu_.network_match || !PauseUnder()) return false;
+    Command(CHARGED_MENU_QUIT_MATCH);
+    platform::SessionLogLine("Menus: the offline match is quit for RANKED");
+    return true;
+}
+
+void HostMenus::SetQueueAsks(bool asks)
+{
+    if (queueAsks_ == asks) return;
+    queueAsks_ = asks;
+    Command(CHARGED_MENU_QUEUE_ASKS, 0, asks ? 1 : 0);
+}
+
+void HostMenus::PressMainItem(int item)
+{
+    Command(CHARGED_MENU_MAIN_ITEM, item);
+    platform::SessionLogLine(item == 2 ? "Menus: the cup starts; the RANKED queue was left"
+                                       : "Menus: the Striker Challenges start; the RANKED queue was left");
 }
 
 std::optional<int> HostMenus::TakePromptAnswer() { return std::exchange(promptAnswer_, std::nullopt); }
@@ -868,7 +897,14 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
     // TRAINING OPTIONS (the training page, also over the game's own pause
     // menu), the main menu's globe (the ONLINE hub over the wheel).
     if (known_) {
-        if (taken_ && menu_.taken != *taken_ && pages_.empty()) {
+        // The cup or the Striker Challenges pressed while queued: the
+        // question first (tweak patch 0143), whatever shows.
+        const bool startItem
+            = menu_.taken_menu == CHARGED_MENU_MAIN && (menu_.taken_button == 2 || menu_.taken_button == 3);
+        if (taken_ && menu_.taken != *taken_ && startItem) {
+            startQuestion_ = menu_.taken_button;
+            channel_ = menu_.taken_pad;
+        } else if (taken_ && menu_.taken != *taken_ && pages_.empty()) {
             if (menu_.taken_menu == CHARGED_MENU_PAUSE && menu_.taken_button == 4 && PauseUnder()) {
                 Push(ui::PageId::Training, 0, {}, Origin::Pause);
                 channel_ = menu_.taken_pad;
@@ -876,7 +912,7 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
                 Push(ui::PageId::Settings, menu_.taken_button == 2 ? ui::kSettingsSound : ui::kSettingsDisplay, {},
                      Origin::Pause);
                 channel_ = menu_.taken_pad;
-            } else if (menu_.taken_menu == CHARGED_MENU_MAIN) {
+            } else if (menu_.taken_menu == CHARGED_MENU_MAIN && menu_.taken_button == 1) {
                 Push(ui::PageId::Online, 0, {}, Origin::Wheel);
                 channel_ = menu_.taken_pad;
             }

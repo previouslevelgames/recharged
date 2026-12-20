@@ -36,7 +36,9 @@
 #include "Game/FE/tlTextInstance.h"
 #include "Game/GameInfo.h"
 #include "Game/GameSceneManager.h"
+#include "Game/FE/feManager.h"
 #include "Game/Render/RLViewLayers.h"
+#include "Game/Render/ShootToScoreArrow.h"
 #include "Game/FE/fePopupMenu.h"
 #include "Game/NetworkSession.h"
 #include "Game/SH/SHMainMenu.h"
@@ -273,6 +275,12 @@ SHOnlineFriendsDraft* StoodInFriendsDraft()
 // DOMINATION DRAFT's BACK, for the draft screen's next update (it takes it,
 // mscharged_tweak_draft_back_taken).
 bool sDraftBack = false;
+
+// The player waits in Recharged's RANKED queue (CHARGED_MENU_QUEUE_ASKS):
+// the main menu's cup and Striker Challenges are taken (tweak patch 0143),
+// except while the host presses them again (CHARGED_MENU_MAIN_ITEM).
+bool sQueueAsks = false;
+bool sItemLetThrough = false;
 
 // The match against another machine running (ChargedNetworkMatch).
 ChargedNetworkMatch NetworkMatch()
@@ -764,6 +772,19 @@ void Run(const ChargedMenuCommand& command)
         if (SHMainMenu* menu = RestingMainMenu())
             menu->SelectItem(gFEControllerIndex, reinterpret_cast<void*>(static_cast<std::intptr_t>(MAIN_MENU_OPTIONS)));
         break;
+    case CHARGED_MENU_QUEUE_ASKS:
+        sQueueAsks = command.value != 0;
+        break;
+    case CHARGED_MENU_MAIN_ITEM:
+        // As the wheel's cup or Striker Challenges pressed by its player
+        // (SHMainMenu::SelectItem), the RANKED queue left for it.
+        if (SHMainMenu* menu = RestingMainMenu();
+            menu && (command.which == MAIN_MENU_CUP || command.which == MAIN_MENU_CHALLENGE)) {
+            sItemLetThrough = true;
+            menu->SelectItem(gFEControllerIndex, reinterpret_cast<void*>(static_cast<std::intptr_t>(command.which)));
+            sItemLetThrough = false;
+        }
+        break;
     case CHARGED_MENU_CURSORS:
         sCursors = command.value != 0;
         break;
@@ -787,6 +808,23 @@ void Run(const ChargedMenuCommand& command)
             // The match reports say so (the server books it for the opponent).
             ChargedOnlineSeriesForfeit();
             g_pNetworkSession->DisconnectOnlineMatch();
+        }
+        break;
+    case CHARGED_MENU_QUIT_MATCH:
+        // As its QUIT and the question's YES (PauseMenuScene::OnSelectQUIT,
+        // OnSelectPopupYESFORFEIT): the match quits after the pause menu's
+        // own delay and the game goes back to its menus.
+        if (PauseMenuScene* scene = RestingPauseMenu();
+            scene && scene->mInitialized && !scene->mIsInTransition && !scene->mSelectionMade && info
+            && !info->IsOnline() && !info->IsInCupOrTournamentMode() && !info->IsInChallengeMode()
+            && (info->IsInFriendlyMode() || info->mIsInStrikers101Mode)) {
+            scene->mQuittingController = PauseMenuScene::mControllingInput;
+            if (FrontEnd::m_bGameOver) scene->OnSelectQUIT();
+            else {
+                WorldDarkening::Instance().Fade(100.0f, 1.0f);
+                scene->OnSelectPopupYESFORFEIT();
+            }
+            std::fputs("Menus: the offline match is quit for RANKED\n", stderr);
         }
         break;
     case CHARGED_MENU_TROPHY_ROOM:
@@ -868,14 +906,19 @@ bool mscharged_tweak_menu_press_taken(int menu, int button, int pad)
     // A training match's TRAINING OPTIONS (in place of the Statistics, tweak
     // patch 0095): Recharged's training page, its menus on or off.
     const bool training = menu == CHARGED_MENU_PAUSE && button == PAUSE_MATCH_INFO;
-    if (!training && !Replaced()) return false;
+    // The main menu's cup and Striker Challenges while the player waits in
+    // Recharged's RANKED queue (tweak patch 0143): Recharged asks first, its
+    // menus on or off.
+    const bool queue = menu == CHARGED_MENU_MAIN && (button == MAIN_MENU_CUP || button == MAIN_MENU_CHALLENGE)
+                       && sQueueAsks && !sItemLetThrough;
+    if (!training && !queue && !Replaced()) return false;
     // The pause menu's Audio and Visual Options: Recharged's Settings on its
     // Sound and Display instead of the game's pages. The main menu's ONLINE:
     // Recharged's online menu (a set's or Play RANKED's walk into the game's
     // online screens presses it again, let through).
     const bool pause = menu == CHARGED_MENU_PAUSE && (button == 2 || button == 3);
-    const bool online = menu == CHARGED_MENU_MAIN && !ChargedCompetitiveWalking();
-    if (!training && !pause && !online) return false;
+    const bool online = menu == CHARGED_MENU_MAIN && button == MAIN_MENU_ONLINE && !ChargedCompetitiveWalking();
+    if (!training && !pause && !online && !queue) return false;
     ++sTaken;
     sTakenMenu = menu;
     sTakenButton = button;
