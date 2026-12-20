@@ -249,7 +249,9 @@ void CompetitiveService::Signed(ProfileService& api, const std::string& token, c
     api.SetToken(token);
     const auto sets = api.RuleSets();
     int interval = 0;
-    const auto match = api.CurrentMatch(&interval);
+    std::int64_t server_time = 0;
+    platform::RankedQueueStatus queue;
+    const auto match = api.CurrentMatch(&interval, nullptr, &server_time, &queue);
     // What brings the profile back on this computer, if it isn't here.
     std::optional<platform::ProfileRestore> restore;
     if (Snapshot().info.Profiles())
@@ -273,6 +275,7 @@ void CompetitiveService::Signed(ProfileService& api, const std::string& token, c
     status_.player = player;
     status_.rule_sets = sets;
     status_.match = match;
+    TakeQueue(status_, queue, server_time);
     status_.code.clear();
     status_.url.clear();
     status_.error.clear();
@@ -415,7 +418,9 @@ void CompetitiveService::Poll(ProfileService& api)
         }
     }
     int interval = 0;
-    const auto match = api.CurrentMatch(&interval);
+    std::int64_t server_time = 0;
+    platform::RankedQueueStatus queue;
+    const auto match = api.CurrentMatch(&interval, nullptr, &server_time, &queue);
     std::optional<platform::ProfilePlayer> player;
     if (me) player = api.Me();
     // Which of the Discord friends play Recharged.
@@ -431,6 +436,7 @@ void CompetitiveService::Poll(ProfileService& api)
     }
     Change([&](Status& status) {
         status.match = match;
+        TakeQueue(status, queue, server_time);
         if (player) status.player = *player;
         if (discord) status.discord_players = std::move(*discord);
         status.error.clear();
@@ -760,6 +766,94 @@ void CompetitiveService::Decline(std::int64_t match_id)
         if (!current || current->id != match_id) return;
         const auto match = api.Decline(current->id);
         Change([&](Status& status) { status.match = match; });
+    }, true);
+}
+
+void CompetitiveService::TakeQueue(Status& status, const platform::RankedQueueStatus& queue,
+                                   std::int64_t server_time)
+{
+    const auto now = Clock::now();
+    const auto ago = [&](std::int64_t since) {
+        return now - std::chrono::seconds(std::max<std::int64_t>(0, since > 0 ? server_time - since : 0));
+    };
+    if (queue.known) status.queue_server = true;
+    if (server_time > 0)
+    {
+        status.others_since = ago(queue.others_since);
+        status.others_since_at = queue.others_waiting > 0 ? queue.others_since : 0;
+        status.others_waiting = queue.others_waiting;
+    }
+    if (queue.entry)
+    {
+        const auto& entry = *queue.entry;
+        if (!status.queue) status.queue_since = now;
+        if (server_time > 0 && entry.since > 0) status.queue_since = ago(entry.since);
+        status.queue_deadline = entry.offer ? now + std::chrono::seconds(entry.expires_in) : Clock::time_point{};
+        if (!entry.notice.empty())
+        {
+            status.queue_notice = entry.notice;
+            ++status.queue_notice_serial;
+        }
+        status.queue = entry;
+        return;
+    }
+    if (!status.queue) return;
+    status.queue.reset();
+    // Its end, when it wasn't the player's doing here.
+    const std::string outcome = queue.ended ? queue.ended->outcome : std::string();
+    if (outcome == "unanswered" || outcome == "not_arrived" || outcome == "gone")
+    {
+        status.queue_ended = outcome;
+        ++status.queue_ended_serial;
+    }
+}
+
+void CompetitiveService::JoinQueue(std::string game, std::string via)
+{
+    Post([this, game, via](ProfileService& api) {
+        try
+        {
+            const auto queue = api.JoinRankedQueue(game, via);
+            platform::SessionLogLine("Online: joined the RANKED queue from " + via + " ("
+                                     + std::to_string(queue.others_waiting) + " others waiting)");
+            Change([&](Status& status) { TakeQueue(status, queue, 0); });
+        }
+        catch (const ProfileError& e)
+        {
+            if (e.Cancelled() || e.SignedOut()) throw;
+            platform::SessionLogLine(std::string("Online: the RANKED queue was not joined: ") + e.what());
+            const std::string why = e.Status() == 0 ? std::string(texts::T("match_setup.service.no_answer"))
+                : e.Code() == "ranked_needs_discord" ? std::string(texts::T("launcher.queue.needs_discord"))
+                : e.Code() == "mariostrikers_profile" ? std::string(texts::T("launcher.queue.needs_site_profile"))
+                                                      : std::string(e.what());
+            Change([&](Status& status) {
+                status.queue_error = why;
+                ++status.queue_error_serial;
+            });
+        }
+    }, true);
+}
+
+void CompetitiveService::AnswerQueue(bool accept)
+{
+    Post([this, accept](ProfileService& api) {
+        const auto queue = api.AnswerRankedQueue(accept);
+        platform::SessionLogLine(accept ? "Online: accepted the RANKED queue's offer"
+                                        : "Online: NOT NOW to the RANKED queue's offer");
+        Change([&](Status& status) {
+            // NOT NOW leaves the queue: no notice of it.
+            if (!accept) status.queue.reset();
+            TakeQueue(status, queue, 0);
+        });
+    }, true);
+}
+
+void CompetitiveService::LeaveQueue()
+{
+    Post([this](ProfileService& api) {
+        api.LeaveRankedQueue({});
+        platform::SessionLogLine("Online: left the RANKED queue");
+        Change([](Status& status) { status.queue.reset(); });
     }, true);
 }
 

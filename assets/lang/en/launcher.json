@@ -393,6 +393,32 @@
       "empty": "The shader cache is already empty."
     }
   },
+  "queue": {
+    "overline": "RANKED",
+    "someone_waits": "Someone wants to play RANKED",
+    "waiting_for": "waiting {{time}}",
+    "take_it": "TAKE IT",
+    "hide": "HIDE",
+    "queued_overline": "RANKED QUEUE",
+    "searching": "Searching for an opponent",
+    "queued_note": "Play meanwhile: the game asks you when an opponent is found.",
+    "play_meanwhile": "PLAY WHILE YOU WAIT",
+    "leave": "LEAVE",
+    "found": "OPPONENT FOUND",
+    "found_detail": "Someone wants to play RANKED. Accept, and the game starts and goes to RANKED once they accept too.",
+    "seconds": "{{seconds}} s to answer. NOT NOW leaves the queue.",
+    "accept": "ACCEPT",
+    "not_now": "NOT NOW",
+    "starting": "Accepted: starting the game",
+    "fled": "Your opponent fled the pit: maybe up for a match later.",
+    "no_connection": "Your games couldn't connect: you stay in the queue.",
+    "ended_unanswered": "You didn't answer the RANKED offer in time: you left the queue.",
+    "ended_not_arrived": "Your game didn't reach RANKED in time: you left the queue.",
+    "ended_gone": "You left the RANKED queue: the server stopped hearing from Recharged.",
+    "needs_discord": "RANKED needs Discord: connect it on Online, Player profile",
+    "needs_site_profile": "RANKED needs your mariostrikers.gg profile",
+    "not_joined": "The RANKED queue didn't take you: {{error}}"
+  },
   "challenge": {
     "ended": {
       "declined": "{{name}} declined your challenge.",

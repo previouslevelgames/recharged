@@ -54,6 +54,20 @@ public:
         platform::ProfilePlayer player;
         std::vector<platform::RuleSet> rule_sets;
         std::optional<platform::ProfileMatch> match;
+        // The RANKED queue (servers from 1.3.43, `queue_server`): the
+        // player's place in it, since when they wait and until when its offer
+        // runs (this computer's clock), and how many others wait, the longest
+        // since `others_since`. Told once each (their serials change): the
+        // last offer's opponent who went (`queue_notice`: "opponent_gone",
+        // "no_connection"), how the player's stay ended when it wasn't their
+        // doing (`queue_ended`, its outcome), and why a join failed.
+        bool queue_server = false;
+        std::optional<platform::RankedQueueEntry> queue;
+        std::chrono::steady_clock::time_point queue_since{}, queue_deadline{}, others_since{};
+        int others_waiting = 0;
+        std::int64_t others_since_at = 0; // the longest waiter's since by the server's clock (who it is)
+        std::string queue_notice, queue_ended, queue_error;
+        std::uint64_t queue_notice_serial = 0, queue_ended_serial = 0, queue_error_serial = 0;
         // The Discord friends (SetDiscordFriends) who have signed in to
         // Recharged, by name.
         std::vector<platform::ProfilePlayer> discord_players;
@@ -165,6 +179,12 @@ public:
     // The flag beside the player's name: "auto", "none" or a country's two
     // capital letters (ProfileService::ChooseCountry).
     void ChooseCountry(std::string choice);
+    // The RANKED queue: join it (`game`: the image's first four characters,
+    // `via`: "launcher", or "notice" for the TAKE IT of someone waiting; a
+    // failure goes to Status::queue_error), answer its offer, leave it.
+    void JoinQueue(std::string game, std::string via);
+    void AnswerQueue(bool accept);
+    void LeaveQueue();
     // The titles the player can pick on mariostrikers.gg (Status::titles),
     // and their pick of `code` (empty: no title) with a Discord token from
     // the link this computer keeps (platform::FreshDiscordAccessToken).
@@ -191,6 +211,9 @@ private:
     void Fail(const std::exception& error);
     void SignedOutHere(const char* reason);
     void Change(const std::function<void(Status&)>& change);
+    // The queue as the server told it (`server_time`: its clock, 0 when the
+    // answer has none) into `status`.
+    static void TakeQueue(Status& status, const platform::RankedQueueStatus& queue, std::int64_t server_time);
 
     const std::filesystem::path session_file_;
     const std::filesystem::path discord_link_file_;
