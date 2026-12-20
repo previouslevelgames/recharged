@@ -6,6 +6,7 @@
 #include "overlay/flags.h"
 #include "overlay/ranks.h"
 #include "platform/base64.h"
+#include "platform/competitive_rules.h"
 #include "platform/path.h"
 #include "platform/session_log.h"
 #include "ui/draft_card.h"
@@ -121,7 +122,16 @@ void DraftCards::ReadAssets()
 
 const DraftCards::Player* DraftCards::PlayerOf(const ChargedDraftRow& row) const
 {
-    return !players_ ? nullptr : row.who == 1 ? &players_->opponent : &players_->own;
+    if (!players_ || row.guest) return nullptr;
+    switch (row.who)
+    {
+    case 0: return &players_->own;
+    case 1: return &players_->opponent;
+    // A party's partner the server named (else their Mii's name).
+    case 2: return players_->partner.name.empty() ? nullptr : &players_->partner;
+    case 3: return players_->opponent_partner.name.empty() ? nullptr : &players_->opponent_partner;
+    default: return nullptr;
+    }
 }
 
 void DraftCards::Drop(Shown& shown)
@@ -313,21 +323,31 @@ const DraftCards::HeadTexture* DraftCards::MenuHead(int captain)
     return made->texture ? &*made : nullptr;
 }
 
-std::vector<ui::DraftCardPaint> DraftCards::MenuCards(const std::function<ImTextureID(const std::string&)>& image)
+DraftCards::Menu DraftCards::MenuCards(const std::function<ImTextureID(const std::string&)>& image)
 {
-    std::vector<ui::DraftCardPaint> cards;
-    if (!rows_.stand_in || rows_.phase == CHARGED_DRAFT_NONE) return cards;
+    Menu menu;
+    if (!rows_.stand_in || rows_.phase == CHARGED_DRAFT_NONE) return menu;
     const bool search = rows_.phase == CHARGED_DRAFT_SEARCH;
+    // A draft of teams: their headers say their sides.
+    const bool teams = rows_.teams && !search
+        && std::all_of(rows_.rows, rows_.rows + std::min(rows_.count, kChargedDraftRows),
+                       [](const ChargedDraftRow& row) { return row.side == 0 || row.side == 1; });
+    // Compact: four players' cards fit the page.
+    const bool compact = teams;
     const ImTextureID flags = image(std::string(overlay::kFlagAtlas)), ranks = image(std::string(overlay::kRankAtlas));
-    for (int n = 0; n < rows_.count && n < kChargedDraftRows; ++n)
-    {
-        const ChargedDraftRow& row = rows_.rows[n];
-        // A search shows the player's own row alone.
-        if (search && n > 0) break;
+    const auto paint = [&](const ChargedDraftRow& row) {
         const Player* player = row.who >= 0 ? PlayerOf(row) : nullptr;
-        ui::DraftCardPaint& card = cards.emplace_back();
-        card.name = player && !player->name.empty() ? player->name : MiiName(row.name);
-        card.status = search ? texts::T("menus.draft.looking") : StatusText(row);
+        ui::DraftCardPaint card;
+        card.compact = compact;
+        card.leader = teams && row.leader;
+        card.name = row.guest ? texts::T("menus.party.guest_name")
+                  : player && !player->name.empty() ? player->name
+                                                    : MiiName(row.name);
+        card.status = search ? texts::T("menus.draft.looking")
+                    : !teams ? StatusText(row)
+                    : row.status == CHARGED_DRAFT_GONE     ? texts::T("menus.draft.offline")
+                    : row.status == CHARGED_DRAFT_CHOOSING ? texts::T("menus.draft.choosing")
+                                                           : "";
         if (player)
         {
             const auto& standing = player->standing;
@@ -350,8 +370,9 @@ std::vector<ui::DraftCardPaint> DraftCards::MenuCards(const std::function<ImText
                 };
             if (!player->avatar.empty()) card.avatar = image(player->avatar);
         }
-        // Their Mii's head where they have no other picture (yet).
-        if (!card.avatar)
+        // Their Mii's head where they have no other picture (yet); a local
+        // player 2 has none of their own.
+        if (!card.avatar && !row.guest)
             card.avatar = image("miidata:"
                                 + platform::Base64Encode({reinterpret_cast<const char*>(row.mii_data), 74}));
         if (const HeadTexture* head = row.status == CHARGED_DRAFT_CHOSEN ? MenuHead(row.captain) : nullptr)
@@ -361,8 +382,47 @@ std::vector<ui::DraftCardPaint> DraftCards::MenuCards(const std::function<ImText
             card.captain_uv1 = head->uv1;
             card.captain_aspect = head->aspect;
         }
+        return card;
+    };
+    const int count = std::min(rows_.count, kChargedDraftRows);
+    if (!teams)
+    {
+        // A search shows the player's own row alone.
+        for (int n = 0; n < count && !(search && n > 0); ++n) menu.cards.push_back(paint(rows_.rows[n]));
+        return menu;
     }
-    return cards;
+    // Home first, then away: each team's captain's name for it (before
+    // its captain, its side) and kit colour, its players.
+    for (const int side : {0, 1})
+    {
+        ui::DraftTeam team;
+        int captain = -1;
+        for (int n = 0; n < count; ++n)
+        {
+            const ChargedDraftRow& row = rows_.rows[n];
+            if (row.side != side) continue;
+            menu.cards.push_back(paint(row));
+            if (row.captain >= 0) captain = row.captain;
+            if (row.colour >= 0) team.colour = std::uint32_t(row.colour);
+            // Its captain on its header (the cards have none).
+            if (const HeadTexture* head = row.status == CHARGED_DRAFT_CHOSEN ? MenuHead(row.captain) : nullptr)
+            {
+                team.captain = head->texture;
+                team.captain_uv0 = head->uv0;
+                team.captain_uv1 = head->uv1;
+                team.captain_aspect = head->aspect;
+            }
+            ++team.cards;
+        }
+        if (!team.cards) continue;
+        team.side = texts::T(side == 0 ? "menus.draft.home" : "menus.draft.away");
+        if (const std::string key = platform::CaptainKey(captain); !key.empty())
+            team.name = texts::T("menus.draft.teams." + key);
+        else
+            team.name = std::exchange(team.side, std::string());
+        menu.teams.push_back(std::move(team));
+    }
+    return menu;
 }
 
 void DraftCards::Service()

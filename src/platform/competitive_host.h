@@ -216,6 +216,14 @@ public:
         MarioStrikersStanding own_standing, opponent_standing;
         std::string own_country, opponent_country;
         std::string own_avatar, opponent_avatar;
+        // A set between parties: this player's partner and the opponent's
+        // (no name: none, or a local player 2), for its draft's cards.
+        struct Member
+        {
+            std::string name, country, avatar;
+            MarioStrikersStanding standing;
+        };
+        Member partner, opponent_partner;
     };
     std::optional<SetStatus> CurrentSet();
 
@@ -517,6 +525,7 @@ private:
     std::string set_cpu_skill_;
     MarioStrikersStanding set_own_standing_, set_opponent_standing_;
     std::string set_own_country_, set_opponent_country_;
+    SetStatus::Member set_partner_, set_opponent_partner_;
     int set_games_ = 0;
     // Its turn and stadium (ProfileMatch::first_pick, MatchRules::stadium),
     // for the rematch's.

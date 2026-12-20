@@ -35,13 +35,24 @@ enum ChargedDraftPicture {
 };
 
 struct ChargedDraftRow {
-    int who;     // 0 this player, 1 the opponent (charged_configure_display_names)
+    // 0 this player, 1 the opponent (charged_configure_display_names); in a
+    // team draft also 2 this player's partner, 3 the opponent's (DraftMember)
+    int who;
     int side;    // 0 home, 1 away, -1 not said
     int status;  // ChargedDraftStatus
     int captain; // eTeamID, -1 none yet
     int mii;     // 1: the player's Mii has its icon
     unsigned short name[14]; // the Mii's
     unsigned char mii_data[76]; // its record (RFLStoreData), for DOMINATION DRAFT's picture of it
+    // A team draft's (ChargedDraftRows::teams): a local player 2 (the name and
+    // Mii are their computer's player's), the computer's WFC profile, and
+    // the team's kit colour as the match will show it (0xRRGGBB; -1 before
+    // its captain).
+    int guest;
+    unsigned profile;
+    int colour;
+    // 1: they lead a team of two or more, and pick its captain.
+    int leader;
 };
 
 // A rectangle in front end units from a row's top left corner, y down.
@@ -56,6 +67,10 @@ struct ChargedDraftRows {
     // rows; the phase is then the screen's whoever its players are (`who`
     // -1 for one the host didn't name), and no pictures are shown.
     int stand_in;
+    // Where DOMINATION DRAFT stands in, a draft with more players than teams
+    // (two parties of a set, a local player 2): a row for each player, the
+    // teams' own together (their side), from the draft itself.
+    int teams;
     int count;
     ChargedDraftRow rows[kChargedDraftRows];
     // The front end's units in the game's picture; a card's size and the
@@ -99,6 +114,9 @@ bool DraftStandsIn();
 // Which player a row's Mii is, of a set or RANKED's match the host gave the
 // names of: 0 this player, 1 the opponent, -1 none (competitive_match.cpp).
 int DraftPlayer(const unsigned short* mii_name, const unsigned char* mii_data);
+// As DraftPlayer, and of a set between parties also the partners by their
+// WFC profile `profile`: 2 this player's partner, 3 the opponent's.
+int DraftMember(unsigned profile, const unsigned short* mii_name, const unsigned char* mii_data);
 // A texture over the rectangle (left, top) to (right, bottom), y up, of what
 // FERender draws with `matrix` (an nlMatrix4) into `view`: in its own colours,
 // with `alpha`.

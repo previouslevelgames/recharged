@@ -49,6 +49,9 @@ public:
     struct Players
     {
         Player own, opponent;
+        // A set between parties: this player's partner and the opponent's
+        // (no name: their Mii's).
+        Player partner, opponent_partner;
 
         bool operator==(const Players&) const = default;
     };
@@ -67,7 +70,15 @@ public:
     // search, their pictures from `image` (a picture's URL, "miidata:<record>",
     // the flags' and the ranks' atlases: the menus' textures) and the
     // captains' heads made here. Empty while it doesn't.
-    std::vector<ui::DraftCardPaint> MenuCards(const std::function<ImTextureID(const std::string&)>& image);
+    // A draft of more players than teams (two parties, a local player 2):
+    // the cards a team at a time, home first, each team with its captain's
+    // team name and kit colour (ui::DraftTeam).
+    struct Menu
+    {
+        std::vector<ui::DraftCardPaint> cards;
+        std::vector<ui::DraftTeam> teams; // none: the cards as the screen has its rows
+    };
+    Menu MenuCards(const std::function<ImTextureID(const std::string&)>& image);
 
 private:
     // One of the module's pictures: what it shows, and the one before it,

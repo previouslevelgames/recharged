@@ -1864,6 +1864,19 @@ extern "C" bool mscharged_competitive_team_draft(const NetMessageDraft* message)
     return message && RankedOnline() && TeamDraft(*message);
 }
 
+int mscharged::platform::DraftMember(unsigned profile, const unsigned short* mii_name, const unsigned char* mii_data)
+{
+    if (const int who = RowPlayer(mii_name, mii_data); who >= 0) return who;
+    // A party's other players: by their WFC profile, as the set's parties.
+    if (!RankedOnline() || Coop()) return -1;
+    switch (PartyOf(profile))
+    {
+    case 0: return profile == LoginProfile() ? 0 : 2;
+    case 1: return IsOpponent(profile) ? 1 : 3;
+    default: return -1;
+    }
+}
+
 bool ChargedCompetitiveTeamDraft()
 {
     NetworkDraft* draft = NetworkDraft::Instance();

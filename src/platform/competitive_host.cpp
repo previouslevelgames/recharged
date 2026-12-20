@@ -600,6 +600,11 @@ std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
         set_opponent_standing_ = match_->opponent.mariostrikers;
         set_own_country_ = match_->you_country;
         set_opponent_country_ = match_->opponent.country;
+        const auto member = [](const ProfilePlayer& player) {
+            return SetStatus::Member{player.name, player.country, player.avatar_url, player.mariostrikers};
+        };
+        set_partner_ = member(match_->team.partner);
+        set_opponent_partner_ = member(match_->team.opponent_partner);
         set_games_ = match_->rules.games;
         set_first_pick_ = match_->tournament.id ? std::string() : match_->first_pick;
         set_stadium_ = match_->rules.stadium;
@@ -614,6 +619,8 @@ std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
     status.opponent_country = set_opponent_country_;
     status.own_avatar = own_avatar_;
     status.opponent_avatar = set_opponent_avatar_;
+    status.partner = set_partner_;
+    status.opponent_partner = set_opponent_partner_;
     status.games = set_games_;
     // The games this game counted (the game's thread keeps them).
     if (series_match_ == set_)

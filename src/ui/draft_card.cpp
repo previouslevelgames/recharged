@@ -207,8 +207,73 @@ CardCircle DraftCardCircle(float height)
     return {kAvatarX * scale, kAvatarY * scale, kAvatarRadius * scale};
 }
 
+namespace
+{
+// A compact card's layout (kDraftCompactHeight tall): two lines beside the
+// picture, the status at the right end, centred.
+constexpr float kCompactAvatarX = 80.0f, kCompactAvatarY = 72.5f, kCompactAvatarRadius = 55.0f;
+constexpr float kCompactTextX = kDraftCompactTextX, kCompactNameEm = 54.0f, kCompactNameBase = 62.0f;
+constexpr float kCompactTitleBase = 108.0f, kCompactFlagY = 44.0f, kCompactFlagHeight = 40.0f;
+constexpr float kCompactStatusFromRight = 36.0f, kCompactStatusGap = 30.0f;
+
+void PaintCompactCard(const Painter& p, float right, const DraftCardPaint& card, const DraftCardFonts& fonts)
+{
+    const ImU32 white = p.Col(255, 255, 255), soft = p.Col(255, 216, 184);
+    const float lineEm = fonts.line_em > 0.0f ? fonts.line_em : kLineEm;
+    const float statusWidth = card.status.empty() || !fonts.line
+        ? 0.0f
+        : p.TextWidth(fonts.line, Size(lineEm), card.status.c_str()) + kCompactStatusGap;
+    const float room = right - kCompactStatusFromRight - statusWidth - kCompactTextX;
+    const float flagWidth = kCompactFlagHeight * 4.0f / 3.0f;
+    const float nameRoom = card.flag ? room - kFlagGap - flagWidth : room;
+    float nameEm = fonts.name_em > 0.0f ? fonts.name_em : kCompactNameEm;
+    float titleEm = fonts.title_em > 0.0f ? fonts.title_em : kLineEm;
+    if (fonts.fit)
+    {
+        const auto fitted = [&](ImFont* font, float em, const std::string& text, float width) {
+            const float wide = font && !text.empty() ? p.TextWidth(font, Size(em), text.c_str()) : 0.0f;
+            return wide > width && width > 0.0f ? em * width / wide : em;
+        };
+        nameEm = fitted(fonts.name, nameEm, card.name, nameRoom);
+        titleEm = fitted(fonts.title, titleEm, card.title, room);
+    }
+    const float s = p.s;
+    p.Gradient(0.0f, kBar, right, kDraftCompactHeight, p.Col(28, 39, 45, 240), p.Col(10, 16, 18, 240));
+    p.Rect(0.0f, 0.0f, right, kBar, p.Col(204, 84, 0));
+    const ImVec2 centre = p.At(kCompactAvatarX, kCompactAvatarY);
+    const float radius = kCompactAvatarRadius * s;
+    p.draw->AddCircleFilled(centre, radius + 3.0f * s, p.Col(10, 12, 14));
+    if (card.avatar)
+        p.draw->AddImageRounded(card.avatar, {centre.x - radius, centre.y - radius},
+                                {centre.x + radius, centre.y + radius}, {0, 0}, {1, 1}, white, radius);
+    // The party leader's crown on their head, over the ring's top.
+    if (card.leader) DrawCrown(p, kCompactAvatarX, kCompactAvatarY - kCompactAvatarRadius + 16.0f, 24.0f, 30.0f);
+    p.Text(fonts.name, Size(nameEm), kCompactTextX, Middle(fonts.name, Size(nameEm), kCompactNameBase),
+           card.name.c_str(), white, 0.0f);
+    if (card.flag)
+    {
+        const float x = kCompactTextX + p.TextWidth(fonts.name, Size(nameEm), card.name.c_str()) + kFlagGap;
+        const float y0 = kCompactFlagY - kCompactFlagHeight * 0.5f, y1 = y0 + kCompactFlagHeight;
+        p.draw->AddImageRounded(card.flag, p.At(x, y0), p.At(x + flagWidth, y1), card.flag_uv0, card.flag_uv1, white,
+                                4.0f * s);
+        p.Frame(x, y0, x + flagWidth, y1, p.Col(240, 240, 240, 150), 4.0f, 1.5f);
+    }
+    if (!card.title.empty())
+        p.Title(fonts.title, Size(titleEm), kCompactTextX, Top(fonts.title, Size(titleEm), kCompactTitleBase), 0.0f,
+                card.title.c_str(), card.title_colour, card.title_glow);
+    if (!card.status.empty())
+        p.Text(fonts.line, Size(lineEm), right - kCompactStatusFromRight, (kBar + kDraftCompactHeight) * 0.5f,
+               card.status.c_str(), soft, 1.0f);
+}
+} // namespace
+
 void PaintDraftCard(const Painter& p, float right, const DraftCardPaint& card, const DraftCardFonts& fonts)
 {
+    if (card.compact)
+    {
+        PaintCompactCard(p, right, card, fonts);
+        return;
+    }
     const ImU32 white = p.Col(255, 255, 255), soft = p.Col(255, 216, 184);
     // The name (its flag after it) and the title end before the rank's icon.
     const float room = right - kRankFromRight - kRankHeight * 0.5f - kRoomBeforeRank - kTextX;

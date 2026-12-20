@@ -485,7 +485,8 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
     // (with RECHARGED_CAPTURE_PANEL, without any key); play ONLINE → PLAY,
     // private, random or rematch that page of it, friends ONLINE → FRIEND LIST
     // (with RECHARGED_CAPTURE_ONLINE's sample); find:NAME FIND A PLAYER with
-    // NAME typed; draft DOMINATION DRAFT's search with made-up players, draft:1 its draft.
+    // NAME typed; draft DOMINATION DRAFT's search with made-up players, draft:1 its draft,
+    // draft:2 a draft of two parties.
     else if (const char* page = std::getenv("RECHARGED_CAPTURE_PAGE"); page && *page && !capturePageShown_) {
         capturePageShown_ = true;
         const std::string_view text(page);
@@ -1209,6 +1210,30 @@ void HostMenus::BuildModel(ui::PageModel& model)
         draft = {};
         draft.title = texts::T("menus.draft.title");
         const bool teams = *draftSample_ != 0;
+        // A party's draft: compact cards.
+        const auto compact = [](ui::DraftCardPaint card) {
+            card.compact = true;
+            return card;
+        };
+        if (*draftSample_ == 2) {
+            // Two parties: Mario's team has its captain, the other drafts.
+            draft.cards.push_back(compact(card("Yannick", "CH", "TOURNAMENT WINNER", 0xFFC94A, "Gold II", "Gold", "", "")));
+            draft.cards.back().leader = true;
+            draft.cards.push_back(compact(card("Feder", "IT", "", 0xFFFFFF, "Silver I", "Silver", "", "")));
+            draft.cards.push_back(compact(card("Birnen", "IT", "RECHARGED DEV", 0x7FD8FF, "Diamond I", "Diamond",
+                                               texts::T("menus.draft.choosing"), "")));
+            draft.cards.back().leader = true;
+            draft.cards.push_back(compact(card("Motchete", "FR", "", 0xFFFFFF, "Bronze III", "Bronze", "", "")));
+            ui::DraftTeam home, away;
+            home.side = texts::T("menus.draft.home");
+            home.colour = 0xE52521;
+            home.cards = 2;
+            home.name = texts::T("menus.draft.teams.mario");
+            away.name = texts::T("menus.draft.away"); // no captain yet
+            away.cards = 2;
+            draft.teams = {home, away};
+            return;
+        }
         draft.cards.push_back(card("Yannick", "CH", "TOURNAMENT WINNER", 0xFFC94A, "Gold II", "Gold",
                                    teams ? texts::T("menus.draft.home") : texts::T("menus.draft.looking"), "1312"));
         if (teams)

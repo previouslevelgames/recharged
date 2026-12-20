@@ -44,6 +44,9 @@ Picture DrawDraftCard(const DraftCard& card, const std::vector<unsigned char>& f
 
 // A card's height in its own units, those PaintDraftCard lays it out in.
 inline constexpr float kDraftCardHeight = 190.0f;
+// A compact card's (DraftCardPaint::compact), as wide: a draft of four
+// players fits the page without scrolling.
+inline constexpr float kDraftCompactHeight = 140.0f, kDraftCompactTextX = 164.0f;
 // Its orange bar along the top, and the column of its name and title (at
 // that height).
 inline constexpr float kDraftCardBar = 5.0f, kDraftCardTextX = 231.0f;
@@ -66,7 +69,28 @@ struct DraftCardPaint
     ImVec2 captain_pixels{0.0f, 0.0f}; // drawn this large on the screen (a picture made for it); 0: by the box
     // Draws the rank's icon `height` units tall about (x, y); none: no icon.
     std::function<void(const Painter&, float x, float y, float height)> rank;
+    // Compact (kDraftCompactHeight tall): the picture, the name with its
+    // flag, the title and the status at the right; no captain, rank or ELO
+    // (a team's header shows its captain).
+    bool compact = false;
+    // A compact card's player leads their party (picks its captain): a crown
+    // over their picture.
+    bool leader = false;
 };
+// A team of DOMINATION DRAFT's cards in a draft of more players than teams
+// (a set's two parties, a local player 2): its header over its players' cards.
+struct DraftTeam
+{
+    std::string name; // its captain's team's (menus.draft.teams), else its side
+    std::string side; // HOME or AWAY; empty when the name says it
+    std::optional<std::uint32_t> colour; // its captain's kit colour (0xRRGGBB); none before its captain
+    // Its captain's head (as DraftCardPaint's); 0 none yet.
+    ImTextureID captain = 0;
+    ImVec2 captain_uv0{0.0f, 0.0f}, captain_uv1{1.0f, 1.0f};
+    float captain_aspect = 1.0f;
+    int cards = 0;    // its players' cards: the next ones after the teams' before it
+};
+
 // The fonts of a card's name, title and smaller lines, and their ems in its
 // units (the card's own: kNameEm and the others where they fit). `fit`: the
 // name and the title shrink to the room they have (the fonts' measures at
@@ -80,7 +104,7 @@ struct DraftCardFonts
     bool fit = true;
 };
 // The card with its top left corner at the painter's (0, 0), in its own units
-// (kDraftCardHeight tall), `width` of them wide: as DrawDraftCard draws it, on
+// (kDraftCardHeight tall, a compact one kDraftCompactHeight), `width` of them wide: as DrawDraftCard draws it, on
 // any draw list (Recharged's DOMINATION DRAFT page draws it in the menus).
 void PaintDraftCard(const Painter& p, float width, const DraftCardPaint& card, const DraftCardFonts& fonts);
 
