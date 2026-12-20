@@ -1,7 +1,7 @@
 # Recharged manual
 
-From the first start to your first RANKED match, and on to getting better: short
-pages, one topic each.
+From the first start to your first RANKED match, and on to getting better. And every
+option, explained one by one.
 
 ![The launcher's Play page](images/launcher-play.jpg)
 
@@ -24,6 +24,20 @@ pages, one topic each.
 
 1. [Controllers and keys](controllers.md): who plays with what, and every button.
 2. [Picture and speed](picture-and-speed.md): a smooth match, and texture packs.
+
+## Every option
+
+1. [How options work](options.md): where they are, and why one may be missing.
+2. [Gameplay options](options-gameplay.md): faster menus, new looks, fairer matches.
+3. [Display options](options-display.md): camera, window, sharpness and frame rate.
+4. [Sound options](options-sound.md): how loud each kind of sound is.
+5. [Control options](options-controls.md): players, sticks, dead zones and rumble.
+6. [Advanced options](options-advanced.md): Discord, graphics card and diagnostics.
+7. [Match options and cheats](options-match.md): length, cheats, presets and TRAINING.
+8. [Launcher options](options-launcher.md): your game, saves, antialiasing and updates.
+9. [Extras and texture packs](options-extras.md): new images, their order and memory.
+10. [The settings file](options-file.md): what no menu has, and the start options.
+11. [Options A to Z](options-a-z.md): every option by its name.
 
 ## Stuck?
 

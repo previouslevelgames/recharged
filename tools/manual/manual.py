@@ -42,8 +42,10 @@ SITE = "https://previouslevelgames.github.io/recharged/"
 WIKI = REPOSITORY + "/wiki"
 WIKI_FILES = REPOSITORY.replace("github.com", "raw.githubusercontent.com/wiki")
 
-# Short pages, short subtitles: a subtitle is a bar on one line.
+# Short pages, short subtitles: a subtitle is a bar on one line. The pages that
+# explain every option (options*.md) are for looking things up, and may be longer.
 MAX_WORDS = 500
+MAX_REFERENCE_WORDS = 1000
 MAX_TITLE = 28
 MAX_SUBTITLE = 28
 MAX_IMAGE_BYTES = 400 * 1024
@@ -268,8 +270,9 @@ class Manual:
     def check_page(self, page, used):
         where = f"{page.name}.md"
         words = sum(len(plain(text).split()) for text in texts(page.blocks))
-        if words > MAX_WORDS:
-            self.problems.append(f"{where}: {words} words, more than {MAX_WORDS}: split the page or say it shorter")
+        most = MAX_REFERENCE_WORDS if page.name.startswith("options") else MAX_WORDS
+        if words > most:
+            self.problems.append(f"{where}: {words} words, more than {most}: split the page or say it shorter")
         if len(page.title) > MAX_TITLE:
             self.problems.append(f"{where}: the title is longer than {MAX_TITLE} letters")
         if re.search(r'[\\/:*?"<>|]', page.title):

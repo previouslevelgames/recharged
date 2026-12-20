@@ -53,6 +53,8 @@ you want for it. On the same page:
 - **Gyro:** point by turning the controller, if yours can do that.
 - **Pointer speed:** raise it if the balls of a Mega Strike are too fast for your stick.
 
+All of them, one by one: [Control options](options-controls.md).
+
 ## Handy hotkeys
 
 | Key | What it does |
