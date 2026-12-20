@@ -16,6 +16,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 
 namespace mscharged::rollback
 {
@@ -382,21 +383,32 @@ bool Settled(unsigned frame)
 // match and could go back before the oldest step predicted, through as many
 // frames as it keeps and without a disc read in between, and no disc read
 // waits for the steps predicted to get their inputs.
-bool CanPredict(unsigned frame)
+// Why not (CanPredict), as the log says it; null: it may.
+const char* NoPrediction(unsigned frame)
 {
     State& s = *sState;
-    if (!s.active || s.latest + 1 != frame || frame <= s.net.waitThrough) return false;
-    if (s.net.readWaiting && s.hostFrame <= s.net.readWaitFrame + 1) return false;
-    if (!Settled(frame)) return false;
+    if (!s.active) return "not tracking";
+    if (s.latest + 1 != frame) return "not the next step";
+    if (frame <= s.net.waitThrough) return "steps undone run again";
+    if (s.net.readWaiting && s.hostFrame <= s.net.readWaitFrame + 1) return "a disc read waits";
+    if (frame <= s.trackingFrom + kSettleSteps) return "settling after tracking starts";
+    if (frame <= s.net.readStartedAt + kQuietSteps) return "quiet after a disc read";
     const Phases phases = CurrentPhases();
-    if (!PredictablePhases(phases) || !PhasesContinue(s.steps[s.latest % kRing].phases, phases)) return false;
+    if (!PredictablePhases(phases)) return "a phase without prediction";
+    if (!PhasesContinue(s.steps[s.latest % kRing].phases, phases)) return "a phase change";
     const unsigned oldest = OldestPredicted();
     const unsigned target = oldest ? oldest - 1 : s.latest;
-    if (frame - target > static_cast<unsigned>(kMaxDepth)) return false;
+    if (frame - target > static_cast<unsigned>(kMaxDepth)) return "deeper than a rollback goes";
     const Step& from = s.steps[target % kRing];
-    if (from.frame != target || s.hostFrame - from.hostFrame >= kFrameRing - 2) return false;
+    if (from.frame != target || s.hostFrame - from.hostFrame >= kFrameRing - 2) return "frames kept run out";
     const auto producers = mscharged::platform::CurrentGameByteProducers();
-    return !producers.pending && producers.started == from.readsStarted;
+    if (producers.pending || producers.started != from.readsStarted) return "a disc read in flight";
+    return nullptr;
+}
+
+bool CanPredict(unsigned frame)
+{
+    return !NoPrediction(frame);
 }
 } // namespace
 
@@ -678,8 +690,9 @@ bool StillWaits(std::uint64_t now)
 }
 
 // A step waits for another machine's inputs: from its first frame until it
-// runs (EndWait). `window`: with as many steps predicted as may be.
-bool Wait(bool window)
+// runs (EndWait). `window`: with as many steps predicted as may be; `why`:
+// why it could not predict (NoPrediction).
+bool Wait(bool window, const char* why)
 {
     Waits& waits = sState->net.waits;
     const std::uint64_t now = NowNs();
@@ -687,6 +700,8 @@ bool Wait(bool window)
     {
         waits.sinceNs = now;
         waits.window = window;
+        waits.why = why;
+        waits.frame = CurrentStep() + 1;
         ++(window ? sState->net.windowWaits : sState->net.lockstepWaits);
     }
     waits.triedNs = now;
@@ -702,16 +717,88 @@ void EndWait()
     waits.sinceNs = 0;
     (waits.window ? waits.windowNs : waits.lockstepNs) += ns;
     waits.longestNs = std::max(waits.longestNs, ns);
-    if (ns >= kSeenWaitNs)
+    if (ns < kSeenWaitNs) return;
+    ++waits.seen;
+    waits.seenNs += ns;
+    if (ns >= kLongWaitNs)
     {
-        ++waits.seen;
-        waits.seenNs += ns;
+        ++waits.longOnes;
+        waits.lastLongNs = ns;
     }
-    if (ns < kLongWaitNs) return;
-    ++waits.longOnes;
-    waits.lastLongNs = ns;
-    Log("WAITED %.0f ms for inputs before frame %u (%s)\n", ns / 1e6, CurrentStep() + 1,
-        waits.window ? "prediction window full" : "a phase without prediction");
+    // Each wait players see: why its step waited, and where the match was.
+    char tracking[64];
+    if (s.active)
+        std::snprintf(tracking, sizeof tracking, "%u steps after tracking from %u", waits.frame - s.trackingFrom,
+                      s.trackingFrom);
+    else
+        std::snprintf(tracking, sizeof tracking, "not tracking");
+    Log("WAITED %.0f ms for inputs before frame %u (%s: %s; %s; input delay %d; time sync lead %.2f steps)\n", ns / 1e6,
+        waits.frame, waits.window ? "prediction window full" : "a phase without prediction",
+        waits.why ? waits.why : "-", tracking, s.net.delay, s.net.lead);
+}
+
+// The steps after tracking starts (AfterStart): followed at each frame start,
+// logged as they end or when tracking starts again first.
+void LogAfterStart()
+{
+    State& s = *sState;
+    AfterStart& a = s.net.afterStart;
+    if (!a.from) return;
+    const Waits& w = s.net.waits;
+    const auto count = [](std::uint64_t now, std::uint64_t then) { return static_cast<unsigned long long>(now - then); };
+    Log("AFTER TRACKING FROM %u, %u steps: %llu corrections (%llu steps replayed), deepest prediction %u steps; "
+        "waits: %llu with the window full (%.0f ms), %llu without prediction (%.0f ms), %llu of %.0f ms or more; "
+        "time sync lead %.2f -> %.2f steps (farthest %.2f), slowed %.0f ms, hurried %.0f ms; input delay %d -> %d\n",
+        a.from, a.lastStep - a.from, count(s.net.correctionRollbacks, a.corrections), count(s.stats.replayed, a.replayed),
+        a.deepest, count(s.net.windowWaits, a.windowWaits), (w.windowNs - a.windowNs) / 1e6,
+        count(s.net.lockstepWaits, a.lockstepWaits), (w.lockstepNs - a.lockstepNs) / 1e6, count(w.seen, a.seen),
+        kSeenWaitNs / 1e6, a.leadAtStart, s.net.lead, a.farthestLead, (s.net.slowedSeconds - a.slowed) * 1e3,
+        (s.net.hurriedSeconds - a.hurried) * 1e3, a.delayAtStart, s.net.delay);
+    a.logged = a.from;
+    a.from = 0;
+}
+
+void FollowAfterStart()
+{
+    State& s = *sState;
+    AfterStart& a = s.net.afterStart;
+    if (a.from != s.trackingFrom && a.logged != s.trackingFrom)
+    {
+        LogAfterStart(); // the last one's, cut short
+        const Waits& w = s.net.waits;
+        a.from = s.trackingFrom;
+        a.corrections = s.net.correctionRollbacks;
+        a.replayed = s.stats.replayed;
+        a.windowWaits = s.net.windowWaits;
+        a.lockstepWaits = s.net.lockstepWaits;
+        a.windowNs = w.windowNs;
+        a.lockstepNs = w.lockstepNs;
+        a.seen = w.seen;
+        a.slowed = s.net.slowedSeconds;
+        a.hurried = s.net.hurriedSeconds;
+        a.leadAtStart = a.farthestLead = s.net.lead;
+        a.deepest = 0;
+        a.delayAtStart = s.net.delay;
+        // The time sync's measures as tracking starts: how far ahead each
+        // other machine's inputs come here, and ours there (with its delay).
+        char measures[192] = "";
+        int length = 0;
+        const int local = g_pNetworkSessionBase->GetLocalMachineId();
+        for (int machine = 0; machine < MachineCount() && length < int(sizeof measures); ++machine)
+            if (machine != local)
+                length += std::snprintf(measures + length, sizeof measures - length,
+                                        "%s machine %d %.2f here, %.2f there (delay %d)", length ? "," : "", machine,
+                                        s.net.queuedAhead[machine], s.net.reportedAhead[machine],
+                                        s.net.reportedDelay[machine]);
+        Log("time sync as tracking starts from %u: lead %.2f steps, input delay %d (%d to give back);%s\n", a.from,
+            s.net.lead, s.net.delay, s.net.delayChange < 0 ? -s.net.delayChange : s.net.addedStepsInLockstep, measures);
+    }
+    if (a.from != s.trackingFrom) return;
+    a.lastStep = s.latest;
+    const unsigned oldest = OldestPredicted();
+    if (oldest && s.latest >= oldest) a.deepest = std::max(a.deepest, s.latest - oldest + 1);
+    if (std::fabs(s.net.lead) > std::fabs(a.farthestLead)) a.farthestLead = s.net.lead;
+    if (s.latest >= a.from + kAfterStartSteps) LogAfterStart();
 }
 } // namespace
 
@@ -758,6 +845,7 @@ void NetplayFrameStart()
                                 std::memory_order_relaxed);
     }
     SyncTime();
+    FollowAfterStart();
     // A divergence ends the match as the game's own check did (which the
     // prediction bypasses): the network error, kept by objects no rollback
     // restores.
@@ -896,6 +984,7 @@ extern "C" int mscharged_rollback_network_reset(void)
     s.net.delayChangedAt = 0;
     s.net.lead = 0;
     s.net.waits.sinceNs = 0;
+    s.net.afterStart = AfterStart{};
     s.net.addedStepsInLockstep = 0;
     s.net.isPrevFramePhasePredictable = true;
     s.net.readWaiting = false;
@@ -935,10 +1024,10 @@ extern "C" bool mscharged_rollback_has_input(void)
             const StepInputs& kept = InputsFor(frame);
             ready = (kept.frame == frame && !kept.predicted[machine]) || router->m_InputQueue[machine].GetCount() > 0;
         }
-        return ready || Wait(false);
+        return ready || Wait(false, NoPrediction(frame));
     }
     if (const unsigned oldest = OldestPredicted(); oldest && frame - oldest + 1 >= static_cast<unsigned>(kMaxDepth))
-        return Wait(true);
+        return Wait(true, "as many steps predicted as a rollback goes back");
     return true;
 }
 

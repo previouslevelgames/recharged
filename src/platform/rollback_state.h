@@ -122,6 +122,7 @@ constexpr int kMaxLockstepDelay = 10;    // RECHARGED_ROLLBACK: steps, in a phas
 constexpr int kAccelHysteresis = 6;
 constexpr std::uint64_t kSeenWaitNs = 40'000'000;  // RECHARGED_ROLLBACK: a wait for inputs that shows
 constexpr std::uint64_t kLongWaitNs = 100'000'000; // RECHARGED_ROLLBACK: one that players see as a freeze
+constexpr unsigned kAfterStartSteps = 300; // RECHARGED_ROLLBACK: steps after tracking starts (a kickoff) logged together
 
 // The parts of a machine's inputs a misprediction can get wrong: the fields of
 // PackedDetInput (include/Game/PackedDetInput.h), the player states, the
@@ -362,6 +363,25 @@ struct Waits
     std::uint64_t windowNs, lockstepNs, longestNs;
     std::uint64_t seen, seenNs;         // of kSeenWaitNs or more
     std::uint64_t longOnes, lastLongNs; // of kLongWaitNs or more
+    // The one now: why its step could not predict (window: the window is
+    // full), and the step.
+    const char* why;
+    unsigned frame;
+};
+
+// RECHARGED_ROLLBACK: the first kAfterStartSteps steps after tracking starts
+// (the kickoff after a goal, a NIS or a pause), logged in one line as they
+// end: how the match predicted, waited and kept time there.
+struct AfterStart
+{
+    unsigned from;     // the tracking's first step; 0: none followed
+    unsigned logged;   // the last tracking's first step whose line went out
+    unsigned lastStep; // the last step seen
+    std::uint64_t corrections, replayed, windowWaits, lockstepWaits, windowNs, lockstepNs, seen;
+    double slowed, hurried;
+    float leadAtStart, farthestLead;
+    unsigned deepest; // the most steps predicted at once
+    int delayAtStart;
 };
 
 // RECHARGED_ROLLBACK: network matches that predict (rollback_netplay.cpp).
@@ -393,6 +413,7 @@ struct Netplay
     unsigned matchedFrame;
     std::uint64_t predictedSteps, lockstepWaits, windowWaits, mispredictions[kMachines], correctionRollbacks;
     Waits waits;
+    AfterStart afterStart;
     std::uint64_t mispredictedParts[kInputParts]; // mispredicted steps that got each part wrong
     std::uint64_t undone, truncated, impossible, desyncs, remoteChecks, predictedDepth[kMaxDepth + 1];
     // Predicted steps kept although a misprediction in them can no longer be
