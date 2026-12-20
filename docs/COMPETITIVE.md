@@ -169,6 +169,10 @@ set needs it).
   and 4, on the pitch and in replays.
 - **Two against one:** a friend without a party can challenge yours, or you
   them. The set plays on two or three computers.
+- **DOMINATION DRAFT** shows the teams apart, home first, the party
+  leaders with a crown: once a team has its captain, it takes the captain's
+  team name (Mario's Mega Mustaches, Luigi's Green Giants…), kit colour and
+  head over its players.
 - **Against the CPU:** with a friend online in your party, **CO-OP VS CPU** on
   **QUICK PLAY** is a set for the two of you, at the skill you choose. You draft
   your team, then the CPU's. Two of you at one computer play the CPU offline.

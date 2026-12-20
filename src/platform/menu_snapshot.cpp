@@ -42,6 +42,7 @@
 #include "Game/SH/SHMainMenu.h"
 #include "Game/SH/SHGameResults.h"
 #include "Game/SH/SHNavigation.h"
+#include "Game/SH/SHOnlineFriendsDraft.h"
 #include "Game/SH/SHOnlineHub.h"
 #include "Game/SH/SHOnlineMatchmakingDraft.h"
 #include "Game/SH/SHOptions.h"
@@ -256,6 +257,16 @@ SHOnlineMatchmakingDraft* StoodInDraft()
     if (!mscharged::platform::DraftStandsIn()) return nullptr;
     auto* scene = static_cast<SHOnlineMatchmakingDraft*>(
         TopScene(GameSceneManager::Instance(), SCENE_ONLINE_MATCHMAKING_DRAFT));
+    return scene && scene->IsSceneReady() ? scene : nullptr;
+}
+
+// The friends' draft screen, where a set's parties draft (tweak patch 0131),
+// on top, its scene created, where DOMINATION DRAFT stands in for it as well
+// (tweak patch 0142); null otherwise.
+SHOnlineFriendsDraft* StoodInFriendsDraft()
+{
+    if (!mscharged::platform::DraftStandsIn()) return nullptr;
+    auto* scene = static_cast<SHOnlineFriendsDraft*>(TopScene(GameSceneManager::Instance(), SCENE_ONLINE_FRIENDS_DRAFT));
     return scene && scene->IsSceneReady() ? scene : nullptr;
 }
 
@@ -550,14 +561,9 @@ void ReadPausePresentation(PauseMenuScene* scene, ChargedMenuSnapshot& s)
     }
 }
 
-// What DOMINATION DRAFT shows of the draft screen besides its rows.
-void ReadDraft(SHOnlineMatchmakingDraft* scene, ChargedMenuSnapshot& s)
+// A draft screen's title as the game says it (both screens have the same file).
+void ReadDraftTitle(BaseSceneHandler* scene, ChargedMenuSnapshot& s)
 {
-    s.draft = 1;
-    // As the screen's own BACK: once its rows came in, no error over them.
-    s.draft_can_cancel = scene->mCanCancel && scene->mIntroFinished && !scene->mErrorPopupOpen ? 1 : 0;
-    s.draft_slots = std::clamp(scene->mPlayerCount, 0, 4);
-    s.draft_connected = scene->mDraftStarted ? s.draft_slots : std::clamp(scene->mConnectionCount, 0, 4);
     if (!scene->mFEScene || !scene->mFEScene->m_pFEPackage) return;
     FEPresentation* presentation = scene->mFEScene->m_pFEPackage->GetPresentation();
     if (!presentation) return;
@@ -566,6 +572,26 @@ void ReadDraft(SHOnlineMatchmakingDraft* scene, ChargedMenuSnapshot& s)
     if (TLSlide* slide = heading ? heading->GetActiveSlide() : nullptr)
         if (TLTextInstance* text = FEFinder<TLTextInstance, 2>::Find(slide, InlineHasher("Title")))
             CopyUtf8(text->GetString(), s.draft_title, sizeof s.draft_title);
+}
+
+// What DOMINATION DRAFT shows of the draft screen besides its rows.
+void ReadDraft(SHOnlineMatchmakingDraft* scene, ChargedMenuSnapshot& s)
+{
+    s.draft = 1;
+    // As the screen's own BACK: once its rows came in, no error over them.
+    s.draft_can_cancel = scene->mCanCancel && scene->mIntroFinished && !scene->mErrorPopupOpen ? 1 : 0;
+    s.draft_slots = std::clamp(scene->mPlayerCount, 0, 4);
+    s.draft_connected = scene->mDraftStarted ? s.draft_slots : std::clamp(scene->mConnectionCount, 0, 4);
+    ReadDraftTitle(scene, s);
+}
+
+// The friends' draft screen's (a set's parties' draft): no way out of it.
+void ReadFriendsDraft(SHOnlineFriendsDraft* scene, ChargedMenuSnapshot& s)
+{
+    s.draft = 1;
+    s.draft_can_cancel = 0;
+    s.draft_slots = s.draft_connected = std::clamp(scene->mPlayerCount, 0, 4);
+    ReadDraftTitle(scene, s);
 }
 
 void ReadPause(PauseMenuScene* scene, ChargedMenuSnapshot& s)
@@ -930,13 +956,10 @@ bool mscharged_tweak_menu_scene_hidden(unsigned long scene)
     static const unsigned long onlineMenu = nlStringLowerHash("art/fe/online_menu.fen");
     if (scene == onlineMenu && (OnlineMenuStoodIn() || ChargedTrophyRoomHidesOnlineMenu())) return true;
     // A RANKED search and its draft: Recharged's DOMINATION DRAFT draws them
-    // (tweak patch 0140). The friends' draft has the same file and shows: a
-    // set with a party drafts there (tweak patches 0131 and 0132).
+    // (tweak patch 0140), and the friends' draft (the same file) where a set
+    // with a party drafts (tweak patches 0131, 0132 and 0142).
     static const unsigned long draft = nlStringLowerHash("art/fe/online_draft_screen.fen");
-    if (scene == draft && mscharged::platform::DraftStandsIn()) {
-        BaseGameSceneManager* manager = GameSceneManager::Instance();
-        return !manager || !manager->IsOnStack(SCENE_ONLINE_FRIENDS_DRAFT);
-    }
+    if (scene == draft && mscharged::platform::DraftStandsIn()) return true;
     return (scene == pauseMenu || scene == options) && Replaced();
 }
 
@@ -1148,6 +1171,7 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_snapshot(Cha
     s.legacy_refused = sLegacyRefused;
     if (SHOnlineMatchmakingDraft* draft = StoodInDraft()) ReadDraft(draft, s);
     else sDraftBack = false;
+    if (SHOnlineFriendsDraft* draft = StoodInFriendsDraft()) ReadFriendsDraft(draft, s);
     s.taken_button = sTakenButton;
     s.taken_pad = sTakenPad;
     ReadGameOptions(s);
