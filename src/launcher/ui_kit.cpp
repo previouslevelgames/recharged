@@ -1258,6 +1258,29 @@ void DrawIconTile(ImDrawList* draw, ImVec2 center, ImVec2 size, Icon icon, float
                   kOnAccent);
 }
 
+bool LinkCard(const char* id, Icon icon, const char* title, const char* text, ImVec2 size)
+{
+    const auto& fonts = CurrentFonts();
+    auto* draw = ImGui::GetWindowDrawList();
+    const ImVec2 pos = ImGui::GetCursorScreenPos(), max = Add(pos, size), drop = Dp(4, 4);
+    const bool pressed = ClickArea(id, size);
+    const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 12.0f);
+    FillCut(draw, Add(pos, drop), Add(max, drop), Col(color::ink), Dp(14));
+    FillCut(draw, pos, max, Col(Mix(color::card, color::raised, hover)), Dp(14));
+    const float middle = pos.y + size.y * 0.5f, left = pos.x + Dp(68), room = max.x - Dp(30) - left;
+    DrawIconTile(draw, {pos.x + Dp(35), middle}, Dp(40, 38), icon, Dp(18), color::accent);
+    const float line = FontSize(fonts.caption);
+    const float lines = std::min(fonts.caption->CalcTextSizeA(line, FLT_MAX, room, text).y, line * 2.0f);
+    const Caps caps = FitCaps(title, fonts.caps, ButtonTracking(), room);
+    const float top = std::floor(middle - (caps.size + Dp(4) + lines) * 0.5f);
+    DrawFitted(draw, caps, {left, top}, Col(color::text), kShadowed);
+    const ImVec2 at{left, std::floor(top + caps.size + Dp(4))};
+    const ImVec4 clip{at.x, at.y, max.x, at.y + line * 2.0f + Dp(1)};
+    draw->AddText(fonts.caption, line, at, Col(Mix(color::soft, color::text, hover)), text, nullptr, room, &clip);
+    DrawChevron(draw, {max.x - Dp(18) + Dp(2) * hover, middle}, Dp(10), Col(Mix(color::muted, color::text, hover)));
+    return pressed;
+}
+
 namespace
 {
 // How far a sidebar button reaches out under the pointer.

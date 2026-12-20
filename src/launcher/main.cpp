@@ -4417,13 +4417,26 @@ private:
         const bool message = ServerMessageShown();
         const float top = origin.y + Dp(84); // under the top line (which ends at 56), with air
         const float above = message ? message_height_ + message_gap : Dp(4);
+        // The cards stand over the Play button, as wide as it or narrower,
+        // clear of the title (its narrowest, the tagline on two lines); none
+        // where too little room is left.
+        const float cards_gap = Dp(24);
+        const float title_width = std::max(smallest * logo_aspect_, std::min(line_width, two_width));
+        const float cards_width = std::min(button_width, right - left - title_width - cards_gap);
+        const float cards_bottom = button_y - Dp(16);
+        const auto cards = cards_width < Dp(kCardNarrowest)
+            ? std::vector<PlayCard>{}
+            : PlayCards(std::size_t(std::max(0.0f, cards_bottom - top - above + Dp(kCardPitch - kCardHeight))
+                                    / Dp(kCardPitch)));
+        const float cards_left = right - cards_width;
         // Room beside the status on the bottom line, for the tagline (and the
         // logo where the status reaches up beside it).
         const float beside = (status.x < status_right ? status.x : button_x) - Dp(32) - left;
         const auto logo_for = [&](float logo_bottom) {
             return std::clamp(logo_bottom - top - above, smallest, largest);
         };
-        bool low = false, one_line = line_width <= size.x * 0.75f - pad;
+        bool low = false, one_line = line_width <= size.x * 0.75f - pad
+            && (cards.empty() || line_width <= cards_left - cards_gap - left);
         for (const bool one : {true, false})
         {
             const float width = one ? line_width : two_width;
@@ -4443,6 +4456,8 @@ private:
         float logo = logo_for(logo_bottom);
         // On the bottom line a logo reaching down beside the status keeps left of it.
         if (low && status.y < logo_bottom) logo = std::max(smallest, std::min(logo, (beside + Dp(8)) / logo_aspect_));
+        if (!cards.empty())
+            logo = std::max(smallest, std::min(logo, (cards_left - cards_gap - left + Dp(8)) / logo_aspect_));
         float y = logo_bottom - logo;
         // Above the Play row the title stands higher, in the artwork rather
         // than on its fading foot: part of the room above the logo goes under
@@ -4518,12 +4533,53 @@ private:
         if (!blocker.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", blocker.c_str());
         DrawPlayStatus(blocker, status_right, bottom, left);
+        DrawPlayCards(cards, {cards_left, cards_bottom}, cards_width);
 
         // The server's message under the top line, as wide as the page (in a
         // wide window no wider than a line reads well).
         if (message) ServerMessageBanner({left, top}, std::min(right - left, Dp(900)));
         else
             message_height_ = 0.0f;
+    }
+
+    // A box over the Play button that opens a page in the browser.
+    struct PlayCard
+    {
+        const char* id;
+        Icon icon;
+        std::string title;
+        std::string text;    // what is there, on up to two lines
+        std::string tooltip; // where it leads
+        std::string url;
+    };
+    static constexpr float kCardHeight = 72.0f, kCardPitch = 84.0f, kCardNarrowest = 220.0f;
+
+    // The cards, the most important one first (the one right over the Play
+    // button), at most `room` of them. Events and the season belong here too.
+    std::vector<PlayCard> PlayCards(std::size_t room) const
+    {
+        std::vector<PlayCard> cards;
+        cards.push_back({"tutorial", Icon::Bulb, texts::T("launcher.play.cards.tutorial.title"),
+                         texts::T("launcher.play.cards.tutorial.text"),
+                         texts::T("launcher.play.cards.tutorial.about"), platform::kTutorial});
+        if (cards.size() > room) cards.resize(room);
+        return cards;
+    }
+
+    // The cards from `foot` (their bottom left corner) up.
+    void DrawPlayCards(const std::vector<PlayCard>& cards, ImVec2 foot, float width)
+    {
+        ImGui::PushID("play_cards");
+        ImVec2 pos{std::floor(foot.x), std::floor(foot.y - Dp(kCardHeight))};
+        for (const auto& card : cards)
+        {
+            ImGui::SetCursorScreenPos(pos);
+            if (LinkCard(card.id, card.icon, card.title.c_str(), card.text.c_str(), {width, Dp(kCardHeight)}))
+                SDL_OpenURL(card.url.c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", card.tooltip.c_str());
+            pos.y -= Dp(kCardPitch);
+        }
+        ImGui::PopID();
     }
 
     // Something to know before playing, beside the Play button: a strip that

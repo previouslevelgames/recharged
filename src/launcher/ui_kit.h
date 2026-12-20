@@ -121,6 +121,9 @@ void DrawStatus(ImDrawList* draw, ImVec2 center, const ImVec4& color, bool fille
 // An icon on its leaning tile (a card's, a dialog's), `size` around `center`.
 void DrawIconTile(ImDrawList* draw, ImVec2 center, ImVec2 size, Icon icon, float icon_size, const ImVec4& fill,
                   float alpha = 1.0f);
+// A small card at the cursor that leads somewhere: its icon's tile, its title,
+// up to two lines about it and a chevron; true when clicked.
+bool LinkCard(const char* id, Icon icon, const char* title, const char* text, ImVec2 size);
 
 // Animated 0..1 value bound to an ImGui ID (hover/selection transitions).
 float Animate(ImGuiID id, bool target, float speed = 10.0f);

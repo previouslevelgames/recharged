@@ -229,6 +229,13 @@
       "about_other": "{{count}} players online, {{playing}} in a match"
     },
     "button": "PLAY",
+    "cards": {
+      "tutorial": {
+        "title": "Tutorial",
+        "text": "First steps, RANKED and getting better.",
+        "about": "Opens the tutorial on MarioStrikers.gg."
+      }
+    },
     "status": {
       "searching": "Looking for your game image",
       "checking": "Checking your game image",
