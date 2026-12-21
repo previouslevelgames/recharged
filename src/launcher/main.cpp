@@ -6311,12 +6311,13 @@ private:
 
     // ------------------------------------------------------- RANKED queue
     // Someone waits for RANKED (servers from 1.3.43): a flyout at the bottom
-    // right says so, never who; TAKE IT joins the queue, where the server
-    // offers the two to each other at once. The offer is a dialog with its
-    // countdown; ACCEPT starts the game, which takes the queue over and goes
-    // to RANKED once both accepted (or plays on while the player still waits,
-    // when the opponent went). Queued without an offer, the flyout has PLAY
-    // WHILE YOU WAIT and LEAVE.
+    // right says so, never who; TAKE IT joins the queue with the player's yes
+    // to their match and starts the game, which takes the queue over and goes
+    // to RANKED once the one who waits accepted too (or plays on while the
+    // player still waits, when the opponent went). For a player who waits
+    // themselves the offer is a dialog with its countdown; ACCEPT starts the
+    // game the same way. Queued without an offer, the flyout has PLAY WHILE
+    // YOU WAIT and LEAVE.
     bool QueueOpen() const
     {
         const auto& status = competitive_status_;
@@ -6376,8 +6377,8 @@ private:
             queue_chimed_ = status.others_since_at;
             Alert();
         }
-        // The answer is in: the game starts (not when the queue was left or
-        // the offer was gone meanwhile).
+        // The answer is in: the game starts (not when the queue was left, or
+        // the offer or the player who waited was gone meanwhile).
         if (queue_start_ && !status.busy)
         {
             const bool accepted = queue_start_ == 2;
@@ -6431,11 +6432,9 @@ private:
         ImGui::Dummy({0, Dp(2)});
         TextColored(fonts.caption, color::muted, (queued ? time : texts::T("launcher.queue.waiting_for",
                                                                            {{"time", time}})).c_str());
-        if (queued)
-        {
-            ImGui::Dummy({0, Dp(6)});
-            TextWrappedColored(fonts.caption, color::muted, texts::T("launcher.queue.queued_note"));
-        }
+        ImGui::Dummy({0, Dp(6)});
+        TextWrappedColored(fonts.caption, color::muted,
+                           texts::T(queued ? "launcher.queue.queued_note" : "launcher.queue.take_note"));
         ImGui::Dummy({0, Dp(14)});
         const float height = Dp(36);
         const bool busy = status.busy;
@@ -6444,8 +6443,8 @@ private:
         if (PrimaryButton("queue_go", go, {ButtonWidth(go, Icon::Play, height), height}, !busy && !queue_start_,
                           Icon::Play))
         {
-            if (queued) queue_start_ = 1;
-            else competitive_->JoinQueue(check_.info->game_id.substr(0, 4), "notice");
+            queue_start_ = queued ? 1 : 2;
+            if (!queued) competitive_->JoinQueue(check_.info->game_id.substr(0, 4), "notice");
         }
         ImGui::SameLine(0, Dp(10));
         if (GhostButton("queue_other", other, {ButtonWidth(other, Icon::Close, height), height}, !busy, Icon::Close))
@@ -6506,7 +6505,10 @@ private:
         SectionTitle(asks ? question.title : texts::T("launcher.queue.found"));
         ImGui::Dummy({0, Dp(3)});
         TextWrappedColored(fonts.body, Mix(color::muted, color::text, 0.45f),
-                           asks ? question.detail : texts::T("launcher.queue.found_detail"));
+                           asks                      ? question.detail
+                           : entry.accepted          ? texts::T("launcher.queue.accepted_detail")
+                           : entry.opponent_accepted ? texts::T("launcher.queue.found_ready_detail")
+                                                     : texts::T("launcher.queue.found_detail"));
         ImGui::EndGroup();
         ImGui::SetCursorScreenPos({top.x, std::max(top.y + disc + Dp(4), ImGui::GetItemRectMax().y)});
         ImGui::Dummy({0, Dp(18)});
@@ -13762,7 +13764,7 @@ private:
     std::int64_t queue_hidden_ = 0, queue_chimed_ = 0;
     std::uint64_t queue_ends_ = 0, queue_errors_ = 0;
     bool queue_offer_chimed_ = false;
-    int queue_start_ = 0; // 1: PLAY WHILE YOU WAIT, 2: ACCEPT
+    int queue_start_ = 0; // 1: PLAY WHILE YOU WAIT, 2: TAKE IT or ACCEPT
     float bottom_bar_ = 0.0f; // the bottom bar's height this frame
     std::int64_t countdown_go_ = 0;     // the go counting down (GoKey), and when the game starts (SDL ticks)
     std::uint64_t countdown_end_ = 0;

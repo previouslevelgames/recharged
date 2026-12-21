@@ -157,6 +157,11 @@ struct ChargedMenuSnapshot
     // The screen's rows: the match's players (two in RANKED); in a search,
     // how many of them are connecting already (the player's own counts).
     int draft_slots, draft_connected;
+    // The RANKED queue's match, its two games connected (tweak patch 0146):
+    // `draft` stays set, with the search's rows, while its connection is
+    // checked (1), or accepted and the opponent's answer still to come (2);
+    // the game's own screen for it is undrawn. 0 otherwise.
+    int draft_connection;
     // Its title as the game says it (DOMINATION DRAFT, CUP DRAFT), UTF-8.
     char draft_title[64];
 };

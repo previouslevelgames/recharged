@@ -718,10 +718,13 @@
     "queue_found": "OPPONENT FOUND",
     "queue_found_detail": "Someone wants to play RANKED. Accept, and once they accept too, your game goes to RANKED.",
     "queue_found_match": "Someone wants to play RANKED. Accept, and once they accept too, this match ends and your game goes to RANKED.",
+    "queue_found_ready": "Someone is ready to play RANKED. Accept, and your game goes to RANKED.",
+    "queue_found_ready_match": "Someone is ready to play RANKED. Accept, and this match ends and your game goes to RANKED.",
     "queue_seconds": "{{seconds}} s to answer. NOT NOW leaves the queue.",
     "not_now": "Not now",
     "queue_waiting": "WAITING FOR YOUR OPPONENT",
     "queue_waiting_detail": "You accepted. Your opponent has {{seconds}} s to accept too.",
+    "queue_waiting_match": "You accepted. Your opponent has {{seconds}} s to accept too, then this match ends and your game goes to RANKED.",
     "queue_going": "OFF TO RANKED",
     "queue_going_detail": "Your opponent accepted: this match ends and your game goes to RANKED.",
     "leave_queue": "Leave the queue",
@@ -859,6 +862,9 @@
     "searching": "Searching…",
     "coming": "YOUR OPPONENT IS ON THE WAY",
     "on_the_way": "On the way · {{time}} at most",
+    "here": "YOUR OPPONENT IS HERE",
+    "checking": "Checking the connection…",
+    "their_answer": "Waiting for their answer…",
     "connecting": "Connecting…",
     "choosing": "CHOOSING CAPTAIN",
     "home": "HOME",
@@ -1108,7 +1114,8 @@
     "queue_hint": "or in RANKED ({{keys}})",
     "waiting_title": "RANKED",
     "waiting_text": "Someone wants to play RANKED · waiting {{time}}",
-    "take_it": "TAKE IT"
+    "take_it": "TAKE IT",
+    "take_it_match": "Your match ends once they accept"
   },
   "community": {
     "text": "Join the Mario Strikers Discord",

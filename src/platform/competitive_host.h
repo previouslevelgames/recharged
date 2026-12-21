@@ -194,7 +194,8 @@ public:
 
     // The RANKED queue (servers from 1.3.43): Play RANKED puts the player in
     // it and leaves them where they are. The server offers the two who
-    // waited longest to each other; once both accepted, the game goes to
+    // waited longest to each other (who took a notice that someone waits has
+    // accepted with that); once both accepted, the game goes to
     // RANKED (TakeQueueGo) and the server lists the two games only to each
     // other there. A place in the queue taken elsewhere (the launcher, or
     // before this game started) shows here too.
@@ -214,7 +215,8 @@ public:
     };
     std::optional<QueueStatus> CurrentQueue();
     // Joins the queue; `game` the first four characters of the game's id,
-    // `via` where from ("game": Play RANKED, "notice": TAKE IT).
+    // `via` where from ("game": Play RANKED; "notice": TAKE IT, the player's
+    // yes to the match with the one who waits as well).
     void JoinQueue(const std::string& game, const std::string& via = "game");
     // Leaves it; `left_for`: what for, as the server keeps it ("cup",
     // "challenge", "local"; empty: only left).

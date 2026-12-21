@@ -1,10 +1,11 @@
 #pragma once
 
 // The match the RANKED queue found, from the way to RANKED up to its kickoff
-// (tweak patch 0145). When it falls through after both players accepted the
-// queue's offer, nobody is left on the search: the game goes back to the main
-// menu by itself, and the host, told why (charged_netplay_snapshot), asks the
-// player whether they stay in the queue.
+// (tweak patches 0145 and 0146). Both players said yes to it before their games
+// went there, so nothing asks them again but a poor connection. When it falls
+// through after both accepted the queue's offer, nobody is left on the search:
+// the game goes back to the main menu by itself, and the host, told why
+// (charged_netplay_snapshot), asks the player whether they stay in the queue.
 
 // Why it fell through, as this game saw it (the hook's enum
 // MschargedQueueMatchEnd has the same numbers).
@@ -34,6 +35,8 @@ namespace mscharged::queue_match {
 bool On();
 // It fell through; the first word on a match counts. Outside one: nothing.
 void Over(int why);
+// It did: the game is only on its way out of RANKED.
+bool FellThrough();
 // How often one fell through since the game's start, and why the last did.
 unsigned Failures();
 int Failure();
@@ -43,6 +46,22 @@ int Failure();
 // queue's match, nor for the player who didn't answer in time: their popup
 // waits for them.
 bool AnswersPopup(bool lost);
+
+// Its connection (tweak patch 0146, connection_check.h), from the time the two
+// games are connected up to the draft.
+enum class Connection
+{
+    None,     // not connected yet
+    Checking, // good or poor? The game's screen for it stays undrawn
+    Accepted, // good: accepted for the player
+    Asked,    // poor: the game's screen asks the player
+};
+Connection ConnectionState();
+// The game's screen for the connection runs undrawn, or stays so until the
+// draft: Recharged's DOMINATION DRAFT shows in its place.
+bool ConnectionUnseen();
+// The screen is gone.
+void ConnectionGone();
 
 } // namespace mscharged::queue_match
 #endif

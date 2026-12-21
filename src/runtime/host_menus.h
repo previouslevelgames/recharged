@@ -84,6 +84,7 @@ public:
         bool stats = false;       // the player's records show (they are fetched)
         bool titles = false;      // the titles to pick show (they are fetched)
         bool draft = false;       // DOMINATION DRAFT shows: its players' cards (ui::PageModel::draft)
+        int draft_connection = 0; // and the RANKED queue's match is there (ChargedMenuSnapshot::draft_connection)
         std::int64_t rush_standings = 0; // the LEADERBOARD shows this Ranked Rush's standings (0: none)
         bool settings = false;    // the settings: the Settings or Training page shows
         // FIND A PLAYER looks for players by this part of a name (empty: it

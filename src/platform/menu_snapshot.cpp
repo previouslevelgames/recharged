@@ -12,6 +12,7 @@
 #include "platform/menu_snapshot.h"
 #include "platform/draft_rows.h"
 #include "platform/online_match_snapshot.h"
+#include "platform/queue_match.h"
 #include "platform/trophy_room.h"
 
 #include "Game/BaseGameSceneManager.h"
@@ -291,9 +292,25 @@ SHOnlineFriendsDraft* StoodInFriendsDraft()
     return scene && scene->IsSceneReady() ? scene : nullptr;
 }
 
+// The RANKED queue's match between its search and its draft (tweak patch
+// 0146): the screen for its connection runs undrawn, or the draft's comes up,
+// and DOMINATION DRAFT stays. ChargedMenuSnapshot::draft_connection.
+int HeldDraft()
+{
+    using mscharged::queue_match::Connection;
+    if (!mscharged::queue_match::ConnectionUnseen()) return 0;
+    const bool accepted = mscharged::queue_match::ConnectionState() == Connection::Accepted;
+    const auto* manager = GameSceneManager::Instance();
+    if (TopScene(manager, SCENE_ONLINE_CONNECTION_QUALITY)) return accepted ? 2 : 1;
+    const BaseSceneHandler* draft = accepted ? TopScene(manager, SCENE_ONLINE_MATCHMAKING_DRAFT) : nullptr;
+    return draft && !draft->IsSceneReady() ? 2 : 0;
+}
+
 // DOMINATION DRAFT's BACK, for the draft screen's next update (it takes it,
 // mscharged_tweak_draft_back_taken).
 bool sDraftBack = false;
+// The screen's title as last read (it stays while the draft is held).
+char sDraftTitle[sizeof ChargedMenuSnapshot::draft_title];
 
 // The player waits in Recharged's RANKED queue (CHARGED_MENU_QUEUE_ASKS):
 // the main menu's cup and Striker Challenges are taken (tweak patch 0143),
@@ -614,6 +631,17 @@ void ReadDraft(SHOnlineMatchmakingDraft* scene, ChargedMenuSnapshot& s)
     s.draft_slots = std::clamp(scene->mPlayerCount, 0, 4);
     s.draft_connected = scene->mDraftStarted ? s.draft_slots : std::clamp(scene->mConnectionCount, 0, 4);
     ReadDraftTitle(scene, s);
+    std::memcpy(sDraftTitle, s.draft_title, sizeof sDraftTitle);
+}
+
+// The same between the RANKED queue's search and its match's draft: both games
+// are here, and nothing goes back any more.
+void ReadHeldDraft(int connection, ChargedMenuSnapshot& s)
+{
+    s.draft = 1;
+    s.draft_slots = s.draft_connected = 2;
+    s.draft_connection = connection;
+    std::memcpy(s.draft_title, sDraftTitle, sizeof s.draft_title);
 }
 
 // The friends' draft screen's (a set's parties' draft): no way out of it.
@@ -1035,6 +1063,10 @@ bool mscharged_tweak_menu_scene_hidden(unsigned long scene)
     // with a party drafts (tweak patches 0131, 0132 and 0142).
     static const unsigned long draft = nlStringLowerHash("art/fe/online_draft_screen.fen");
     if (scene == draft && mscharged::platform::DraftStandsIn()) return true;
+    // The connection quality of the RANKED queue's match, until it has to ask
+    // (tweak patch 0146).
+    static const unsigned long connection = nlStringLowerHash("art/fe/online_connection_quality.fen");
+    if (scene == connection && mscharged::queue_match::ConnectionUnseen()) return true;
     return (scene == pauseMenu || scene == options) && Replaced();
 }
 
@@ -1244,8 +1276,14 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_snapshot(Cha
         : 0;
     s.online_stand_in = StoodInOnlineMenu() ? 1 : 0;
     s.legacy_refused = sLegacyRefused;
-    if (SHOnlineMatchmakingDraft* draft = StoodInDraft()) ReadDraft(draft, s);
-    else sDraftBack = false;
+    if (SHOnlineMatchmakingDraft* draft = StoodInDraft()) {
+        // (Not when the RANKED queue's match fell through: the game only
+        // passes here on its way out.)
+        if (!mscharged::queue_match::FellThrough()) ReadDraft(draft, s);
+    } else {
+        sDraftBack = false;
+        if (const int connection = HeldDraft()) ReadHeldDraft(connection, s);
+    }
     if (SHOnlineFriendsDraft* draft = StoodInFriendsDraft()) ReadFriendsDraft(draft, s);
     s.taken_button = sTakenButton;
     s.taken_pad = sTakenPad;

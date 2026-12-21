@@ -92,7 +92,13 @@ void mscharged_competitive_question(bool open)
     sOpen = open;
 }
 
-int mscharged_competitive_answer_grace(void) { return 5; }
+int mscharged_competitive_answer_grace(void)
+{
+    // The RANKED queue's match, accepted for this player at once: a game that
+    // asks the other one comes to it later (connection_check.h, its screen's
+    // opening), and says itself when their time is up.
+    return mscharged::queue_match::ConnectionState() == mscharged::queue_match::Connection::Accepted ? 20 : 5;
+}
 
 void mscharged_competitive_unanswered(bool own)
 {

@@ -563,6 +563,11 @@ if(BUILD_TESTING)
     target_include_directories(connection_ping_tests PRIVATE src)
     target_compile_features(connection_ping_tests PRIVATE cxx_std_17)
     add_test(NAME connection_ping COMMAND connection_ping_tests)
+    # The connection of the RANKED queue's match: accepted when good, asked about when poor.
+    add_executable(connection_check_tests tests/connection_check.cpp)
+    target_include_directories(connection_check_tests PRIVATE src)
+    target_compile_features(connection_check_tests PRIVATE cxx_std_17)
+    add_test(NAME connection_check COMMAND connection_check_tests)
     # A match needs both players' ACCEPT: its texts, its counters and the
     # answer's message (issue #249; the SDK's types are Aurora's and the decomp's),
     # and the RANKED queue's match that falls through there.

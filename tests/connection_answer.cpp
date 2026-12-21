@@ -1,16 +1,20 @@
 // A match needs both players' ACCEPT (issue #249): the texts in the game's
 // languages, the counters the host reads, and the answer's message, read from
 // a release that sends only the game's own two bytes too. And the match the
-// RANKED queue found, which falls through there: back to the menus, told once.
+// RANKED queue found: its good connection is accepted unseen, and when it falls
+// through there, it leads back to the menus, told once.
 #include "Game/NetworkMessages.h"
 #include "Game/NetworkMessageSerializer.h"
 #include "NL/nlLocalization.h"
 #include "mscharged_competitive.h"
 #include "platform/connection_answer.h"
+#include "platform/connection_ping.h"
+#include "platform/draft_rows.h"
 #include "platform/queue_match.h"
 
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 #include <string>
 
 // What the message's source and header ask of the rest of the game.
@@ -21,6 +25,14 @@ void NetworkMessage::operator delete(void* pointer) { std::free(pointer); }
 extern "C" void charged_configure_queue_match(bool on, unsigned opponent);
 unsigned leaves = 0;
 void ChargedCompetitiveLeaveOnline(const char*) { ++leaves; }
+
+// The connection as the transport measured it, and Recharged's draft page.
+std::optional<unsigned> roundTrip;
+std::optional<unsigned> mscharged::connection_ping::RoundTrip() { return roundTrip; }
+bool standsIn = true;
+bool mscharged::platform::DraftStandsIn() { return standsIn; }
+unsigned dropped = 0;
+void mscharged::platform::DropKeptDraftRows() { ++dropped; }
 
 namespace
 {
@@ -107,8 +119,10 @@ int main()
           "A match the queue didn't find is told as the queue's");
     // The opponent's profile isn't known yet: whoever is there is the one.
     charged_configure_queue_match(true, 0);
+    Check(!queue::FellThrough(), "The queue's match fell through before it began");
     Check(queue::On() && mscharged_competitive_queue_match_over(MSCHARGED_QUEUE_OPPONENT_DECLINED, 11, 22)
-              && queue::Failures() == 1 && queue::Failure() == CHARGED_QUEUE_OPPONENT_DECLINED && leaves == 1,
+              && queue::Failures() == 1 && queue::Failure() == CHARGED_QUEUE_OPPONENT_DECLINED && leaves == 1
+              && queue::FellThrough(),
           "The opponent's REJECT doesn't lead back to the menus");
     Check(queue::AnswersPopup(false) && queue::AnswersPopup(true), "A popup waits for the player");
     // The first word counts: the lost connection after it is its result.
@@ -117,10 +131,12 @@ int main()
           "One match fell through twice");
     charged_configure_queue_match(false, 0);
     queue::Over(CHARGED_QUEUE_LOST);
-    Check(!queue::On() && queue::Failures() == 1 && !queue::AnswersPopup(true), "A match that is over fell through");
+    Check(!queue::On() && queue::Failures() == 1 && !queue::AnswersPopup(true) && !queue::FellThrough(),
+          "A match that is over fell through");
     // The next one, against a known opponent.
     charged_configure_queue_match(true, 22);
-    Check(!mscharged_competitive_queue_match_over(MSCHARGED_QUEUE_DECLINED, 11, 33) && queue::Failures() == 1,
+    Check(!mscharged_competitive_queue_match_over(MSCHARGED_QUEUE_DECLINED, 11, 33) && queue::Failures() == 1
+              && !queue::FellThrough(),
           "Somebody else on the way ends the queue's match");
     charged_configure_queue_match(true, 22);
     const unsigned searches = answer::SearchesOn();
@@ -134,6 +150,59 @@ int main()
     Check(mscharged_competitive_queue_match_over(MSCHARGED_QUEUE_UNANSWERED, 22, 11) && !queue::AnswersPopup(false)
               && queue::Failures() == 3 && queue::Failure() == CHARGED_QUEUE_UNANSWERED && leaves == 3,
           "The popup that the search is over closes by itself");
+    charged_configure_queue_match(false, 0);
+
+    // Its connection: another match's screen shows and asks as always.
+    using queue::Connection;
+    roundTrip = 40;
+    Check(!mscharged_competitive_queue_connection_unseen()
+              && mscharged_competitive_queue_connection(11, 22) == MSCHARGED_QUEUE_CONNECTION_ASKS
+              && queue::ConnectionState() == Connection::None && mscharged_competitive_answer_grace() == 5,
+          "A match the queue didn't find is accepted by itself");
+    // The queue's stays undrawn until the opponent is known, and is accepted.
+    dropped = 0;
+    charged_configure_queue_match(true, 0);
+    Check(dropped == 0 && queue::ConnectionUnseen()
+              && mscharged_competitive_queue_connection(11, 22) == MSCHARGED_QUEUE_CONNECTION_CHECKING
+              && queue::ConnectionState() == Connection::Checking,
+          "The connection isn't checked unseen");
+    charged_configure_queue_match(true, 22);
+    Check(mscharged_competitive_queue_connection(11, 22) == MSCHARGED_QUEUE_CONNECTION_GOOD
+              && queue::ConnectionState() == Connection::Accepted && queue::ConnectionUnseen()
+              && mscharged_competitive_answer_grace() == 20,
+          "A good connection isn't accepted");
+    Check(mscharged_competitive_queue_connection(11, 22) == MSCHARGED_QUEUE_CONNECTION_ASKS,
+          "A good connection is accepted twice");
+    queue::ConnectionGone();
+    Check(queue::ConnectionState() == Connection::Accepted && queue::ConnectionUnseen(),
+          "The page goes between the connection and the draft");
+    charged_configure_queue_match(false, 0);
+    Check(dropped == 1 && queue::ConnectionState() == Connection::None && !queue::ConnectionUnseen()
+              && mscharged_competitive_answer_grace() == 5,
+          "The accepted connection outlives its match");
+    // Somebody else's game: the player is asked, on the game's screen.
+    charged_configure_queue_match(true, 22);
+    Check(mscharged_competitive_queue_connection(11, 33) == MSCHARGED_QUEUE_CONNECTION_POOR
+              && queue::ConnectionState() == Connection::Asked && !queue::ConnectionUnseen()
+              && mscharged_competitive_answer_grace() == 5,
+          "Another game than the opponent's doesn't ask");
+    Check(mscharged_competitive_queue_connection(11, 33) == MSCHARGED_QUEUE_CONNECTION_ASKS,
+          "The screen comes up twice");
+    // The next screen checks anew.
+    queue::ConnectionGone();
+    Check(queue::ConnectionState() == Connection::None && queue::ConnectionUnseen()
+              && mscharged_competitive_queue_connection(11, 22) == MSCHARGED_QUEUE_CONNECTION_GOOD,
+          "The next connection isn't checked");
+    charged_configure_queue_match(false, 0);
+    // Without Recharged's page the screen shows, and asks until the check is done.
+    standsIn = false;
+    charged_configure_queue_match(true, 0);
+    Check(!queue::ConnectionUnseen()
+              && mscharged_competitive_queue_connection(11, 22) == MSCHARGED_QUEUE_CONNECTION_ASKS,
+          "The game's own screen hides without a page in its place");
+    charged_configure_queue_match(true, 22);
+    Check(mscharged_competitive_queue_connection(11, 22) == MSCHARGED_QUEUE_CONNECTION_GOOD,
+          "The game's own screen doesn't accept a good connection");
     charged_configure_queue_match(false, 0);
 
     std::printf("%u checks, %u failures\n", checks, failures);

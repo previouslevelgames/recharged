@@ -1190,6 +1190,7 @@ HostMenus::ModelNeeds HostMenus::Needs() const
     needs.stats = top == ui::PageId::Profile;
     needs.titles = top == ui::PageId::Titles;
     needs.draft = top == ui::PageId::Draft;
+    needs.draft_connection = needs.draft ? menu_.draft_connection : 0;
     if (top == ui::PageId::Leaderboard) needs.rush_standings = pageState_.leaderboard_rush;
     if (std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return page.id == ui::PageId::FindPlayer; }))
         needs.find_players = pageState_.find.looked_for;
