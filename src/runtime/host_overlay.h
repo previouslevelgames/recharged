@@ -69,29 +69,47 @@ public:
         bool operator==(const Hint&) const = default;
     };
     void SetHint(std::optional<Hint> hint);
-    // A lasting status in the bottom-right corner (a request that waits for
-    // its answer): a small gold title above its text, on a plate in the
-    // menus' look; above the performance numbers when they share the corner.
-    // With `action`, a button under them (its label; `hint` beside it), which
-    // the host makes clickable (StatusActionArea). Hidden while the menus
-    // show. None hides it.
+    // Status cards in the bottom-right corner, on plates in the menus' look:
+    // a small gold title above the text; with `action` a button under them
+    // (its label; `hint` beside it), which the host makes clickable
+    // (StatusButtons). The player's own waits (`lasting`: a request that waits
+    // for its answer, their RANKED search) stay at the corner until they are
+    // gone. News (someone waits for RANKED, a friend's) stack above them, the
+    // newest lowest and the older ones moving up, and fade out after
+    // kNewsTime; one that did stays gone while the host gives its `key`. A
+    // card fades in and out, and the cards over a card that goes move down.
+    // Above the performance numbers when they share the corner. Hidden while
+    // the menus show, and the cards' clocks wait meanwhile.
     struct Status {
         std::string title;
         std::string text;
         std::string action; // the button's label, or empty for none
         std::string hint;   // small, beside the button
+        std::string key;    // which card it is, while its words change
+        bool lasting = false;
         bool operator==(const Status&) const = default;
     };
-    void SetStatus(std::optional<Status> status);
-    // The mouse (or on the main menu its player's hand) is over the status's
-    // button: it lights up.
-    void SetStatusHover(bool hover);
-    // Where the status's button was drawn last, in surface pixels (left, top,
-    // right, bottom); none while it is not shown.
-    std::optional<std::array<float, 4>> StatusActionArea() const { return statusAction_; }
+    static constexpr Clock::duration kNewsTime = std::chrono::seconds(15);
+    void SetStatuses(std::vector<Status> statuses);
+    // The player came back (to the main menu): news that faded out show
+    // again, and those still shown get their whole time again.
+    void RenewNews(Clock::time_point now);
+    // The mouse (or on the main menu its player's hand) is over the button of
+    // the card `key` (empty: of none): it lights up.
+    void SetStatusHover(std::string key);
+    // The cards' buttons where they were drawn last, in surface pixels (left,
+    // top, right, bottom), with their card's key; none while none shows.
+    // `ready` once the card has stood still a moment: a click on a card that
+    // just came or moved under the pointer does nothing.
+    struct StatusButton {
+        std::string key;
+        std::array<float, 4> area{};
+        bool ready = false;
+    };
+    const std::vector<StatusButton>& StatusButtons() const { return statusButtons_; }
     // The community's Discord server on the game's main menu: Discord's logo
-    // on a round badge in the picture's bottom-right (where the menu's BACK
-    // is on the left; a status stands above it). Under the mouse it lights up
+    // on a round badge in the picture's top-right (as far in as the menu's
+    // BACK is on the left at the bottom). Under the mouse it lights up
     // and a plate beside it says what it is: `title` small and gold above
     // `text`, `hint` small under them. The host makes it clickable
     // (CommunityArea). It fades in; hidden while the menus show. None hides
@@ -220,9 +238,33 @@ private:
     Network network_;
     std::string message_;
     std::optional<Hint> hint_, shownHint_;
-    std::optional<Status> status_, shownStatus_;
-    bool statusHover_ = false, shownStatusHover_ = false;
-    std::optional<std::array<float, 4>> statusAction_;
+    // The status cards: as the host gives them, and as shown (bottom first),
+    // each with when it came, since when it fades out, and its lift above
+    // the corner (now, at the start of its move, its goal).
+    struct Card {
+        Status status;
+        Clock::time_point since{}, news{}; // came; a news card's time counts from `news`
+        std::optional<Clock::time_point> leaving;
+        bool given = true, spent = false, placed = false, ready = false;
+        float raise = 0, from = 0, target = 0;
+        Clock::time_point moved{};
+        int opacity = 0;
+    };
+    struct DrawnCard {
+        Status status;
+        int opacity = 0;
+        float raise = 0;
+        bool hover = false;
+        bool operator==(const DrawnCard&) const = default;
+    };
+    void UpdateCards(Clock::time_point now, bool shown, float messageSize);
+    std::vector<Status> statuses_;
+    std::vector<Card> cards_;
+    std::vector<std::string> spent_; // news that faded out, while the host still gives them
+    std::optional<Clock::time_point> cardsHidden_;
+    std::vector<DrawnCard> shownCards_;
+    std::string statusHover_;
+    std::vector<StatusButton> statusButtons_;
     std::optional<Community> community_, shownCommunity_;
     Clock::time_point communitySince_{};
     bool communityHover_ = false, shownCommunityHover_ = false;

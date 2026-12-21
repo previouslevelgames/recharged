@@ -112,12 +112,23 @@ int main()
                         && withButton.action_y >= withButton.text_y + font
                         && (withButton.top == 0 || withButton.action_y + button < withButton.bottom)
                         && withButton.action_y == std::round(withButton.action_y), "Status button row inside its panel");
+                    // Cards stacked on it: each one's raise lifts it over those
+                    // under it, a gap between; the corner and the width stay.
+                    const float gap = OverlayStatusGap(font);
+                    Check(OverlayStatusHeight(font, title, button) == withButton.bottom - withButton.top
+                        && OverlayStatusHeight(font, title) == status.bottom - status.top, "A card's height");
+                    const auto second = LayoutOverlayStatus(size[0], size[1], font, title, words,
+                                                            below ? &layout : nullptr, button,
+                                                            OverlayStatusHeight(font, title, button) + gap);
+                    Check(second.right == withButton.right && second.left == withButton.left
+                        && (second.top == 0 || second.bottom == withButton.top - gap), "A card stacked on another");
                     // The community's badge on the main menu, for the picture
                     // filling the surface, pillarboxed (4:3 in a wider one)
-                    // and letterboxed: where BACK is on the other side, round
-                    // and whole, inside the surface, above the performance
-                    // numbers it would meet; a status that reaches over it
-                    // stands above it.
+                    // and letterboxed: in the top-right corner, where BACK is
+                    // on the other side and at the bottom, round and whole,
+                    // inside the surface, below the performance numbers it
+                    // would meet, and clear of a status card in the corner.
+                    const bool above = corner == OverlayCorner::TopRight;
                     const float wide = std::min(float(size[0]), size[1] * 4.0f / 3.0f);
                     const float tall = std::min(float(size[1]), size[0] * 9.0f / 16.0f);
                     const float pictures[][4] = {{0, 0, float(size[0]), float(size[1])},
@@ -125,27 +136,26 @@ int main()
                                                  {0, std::round((size[1] - tall) * 0.5f), float(size[0]), tall}};
                     for (const auto& picture : pictures) {
                         const auto badge = LayoutOverlayBadge(size[0], size[1], picture[0], picture[1], picture[2],
-                                                              picture[3], below ? &layout : nullptr);
+                                                              picture[3], above ? &layout : nullptr);
                         const float unit = picture[3] / 448.0f;
                         Check(badge.radius >= 16 && badge.radius == std::round(badge.radius)
                             && badge.right - badge.left == 2 * badge.radius
                             && badge.bottom - badge.top == 2 * badge.radius
                             && badge.centre_x == badge.left + badge.radius
                             && badge.centre_y == badge.top + badge.radius, "The badge is round and whole");
-                        Check(badge.left >= 0 && badge.top >= 0 && badge.right <= size[0] - margin
-                            && badge.bottom <= size[1] - margin, "The badge stays inside the surface's margin");
+                        Check(badge.left >= 0 && badge.top >= margin && badge.right <= size[0] - margin
+                            && badge.bottom <= size[1], "The badge stays inside the surface's margin");
                         if (picture[0] + picture[2] - 34 * unit <= size[0] - margin && picture[2] > 4 * badge.radius)
                             Check(std::abs(picture[0] + picture[2] - badge.right - 34 * unit) <= 1,
                                   "The badge is as far in from the picture's side as BACK");
-                        if (below && badge.right > layout.left)
-                            Check(badge.bottom < layout.top, "The badge stands above the performance numbers");
-                        const auto over = LayoutOverlayStatus(size[0], size[1], font, title, words,
-                                                              below ? &layout : nullptr, button, &badge);
-                        if (over.left < badge.right && over.right > badge.left && over.top > 0)
-                            Check(over.bottom < badge.top && over.right == status.right,
-                                  "A status reaching over the badge stands above it");
-                        else if (over.left >= badge.right || over.right <= badge.left)
-                            Check(over.bottom == withButton.bottom, "A status beside the badge keeps its place");
+                        if (!above && picture[1] + 37 * unit - badge.radius >= margin)
+                            Check(std::abs(badge.centre_y - picture[1] - 37 * unit) <= 1,
+                                  "The badge is as far down from the picture's top as BACK is up from its bottom");
+                        if (above && badge.right > layout.left)
+                            Check(badge.top > layout.bottom, "The badge stands below the performance numbers");
+                        if (size[1] >= 540)
+                            Check(badge.bottom < withButton.top || badge.left >= withButton.right
+                                || badge.right <= withButton.left, "The badge and a status card never meet");
                     }
                 }
             }

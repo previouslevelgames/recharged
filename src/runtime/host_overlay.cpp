@@ -47,6 +47,15 @@ constexpr auto kHintFade = std::chrono::milliseconds(1000);
 constexpr int kOpacitySteps = 16;
 // The community's badge fades in over this long.
 constexpr auto kCommunityFade = std::chrono::milliseconds(300);
+// A status card fades in and out over these; the cards over one that comes or
+// goes move over kCardSlide; and a card's button takes a click once the card
+// stood still for kCardClickGuard (not a click meant for what was there).
+constexpr auto kCardFadeIn = std::chrono::milliseconds(250);
+constexpr auto kCardFadeOut = std::chrono::milliseconds(500);
+constexpr auto kCardSlide = std::chrono::milliseconds(300);
+constexpr auto kCardClickGuard = std::chrono::milliseconds(350);
+// At most this many cards show: older news give way.
+constexpr std::size_t kMaxCards = 4;
 // The catch-up screen's score, in message sizes.
 constexpr float kCatchUpScoreScale = 2.0f;
 // The scorebug's names and games won, in message sizes; a name is cut to
@@ -267,9 +276,110 @@ void HostOverlay::SetPerformance(std::optional<OverlayCorner> corner)
 
 void HostOverlay::SetHint(std::optional<Hint> hint) { hint_ = std::move(hint); }
 
-void HostOverlay::SetStatus(std::optional<Status> status) { status_ = std::move(status); }
+void HostOverlay::SetStatuses(std::vector<Status> statuses) { statuses_ = std::move(statuses); }
 
-void HostOverlay::SetStatusHover(bool hover) { statusHover_ = hover; }
+void HostOverlay::RenewNews(Clock::time_point now)
+{
+    spent_.clear();
+    const auto t = cardsHidden_ ? *cardsHidden_ : now;
+    for (auto& card : cards_)
+        if (!card.status.lasting && !card.leaving) card.news = t;
+}
+
+void HostOverlay::SetStatusHover(std::string key) { statusHover_ = std::move(key); }
+
+void HostOverlay::UpdateCards(Clock::time_point now, bool shown, float messageSize)
+{
+    // Hidden, the cards' clock waits; shown again, it goes on from there.
+    if (!shown && !cardsHidden_) cardsHidden_ = now;
+    else if (shown && cardsHidden_) {
+        const auto away = now - *cardsHidden_;
+        for (auto& card : cards_) {
+            card.since += away;
+            card.news += away;
+            card.moved += away;
+            if (card.leaving) *card.leaving += away;
+        }
+        cardsHidden_.reset();
+    }
+    const auto t = cardsHidden_ ? *cardsHidden_ : now;
+    // The host's cards: their words; new ones come (news that faded out not
+    // again while the host gives them), the others go.
+    for (auto& card : cards_) card.given = false;
+    for (const auto& status : statuses_) {
+        const auto card = std::find_if(cards_.begin(), cards_.end(),
+                                       [&](const Card& held) { return held.status.key == status.key; });
+        if (card != cards_.end()) {
+            card->status = status;
+            card->given = true;
+            if (card->leaving && !card->spent) card->leaving.reset();
+        } else if (status.lasting || std::find(spent_.begin(), spent_.end(), status.key) == spent_.end()) {
+            Card made;
+            made.status = status;
+            made.since = made.news = t;
+            cards_.push_back(std::move(made));
+        }
+    }
+    std::erase_if(spent_, [&](const std::string& key) {
+        return std::none_of(statuses_.begin(), statuses_.end(), [&](const Status& given) { return given.key == key; });
+    });
+    const auto spend = [&](Card& card) {
+        card.leaving = t;
+        card.spent = true;
+        spent_.push_back(card.status.key);
+    };
+    for (auto& card : cards_) {
+        if (!card.given && !card.leaving) card.leaving = t;
+        else if (!card.status.lasting && !card.leaving && t - card.news >= kNewsTime) spend(card);
+    }
+    // Faded out, or gone while hidden (nobody saw them go).
+    std::erase_if(cards_, [&](const Card& card) {
+        return card.leaving && (cardsHidden_ || t - *card.leaving >= kCardFadeOut);
+    });
+    // Bottom first: the player's own waits, then the news, the newest lowest.
+    std::stable_sort(cards_.begin(), cards_.end(), [](const Card& a, const Card& b) {
+        if (a.status.lasting != b.status.lasting) return a.status.lasting;
+        return a.status.lasting ? a.since < b.since : a.since > b.since;
+    });
+    std::size_t staying = 0;
+    for (auto& card : cards_)
+        if (!card.leaving && ++staying > kMaxCards && !card.status.lasting) spend(card);
+    // Their places: each above those under it, a card that has to move
+    // easing there; whole once faded in, fading out once it goes.
+    const auto along = [](Clock::duration part, Clock::duration whole) {
+        return std::clamp(std::chrono::duration<double>(part).count() / std::chrono::duration<double>(whole).count(),
+                          0.0, 1.0);
+    };
+    const float titleSize = std::round(messageSize * 0.78f);
+    const float buttonHeight = std::round(titleSize * 1.9f);
+    float lift = 0;
+    for (auto& card : cards_) {
+        if (!card.placed) {
+            card.placed = true;
+            card.raise = card.from = card.target = lift;
+            card.moved = t - kCardSlide;
+        } else if (card.target != lift) {
+            card.from = card.raise;
+            card.target = lift;
+            card.moved = t;
+        }
+        const double moved = 1.0 - std::pow(1.0 - along(t - card.moved, kCardSlide), 3.0);
+        card.raise = std::round(card.from + float((card.target - card.from) * moved));
+        const double in = along(t - card.since, kCardFadeIn);
+        const double out = card.leaving ? 1.0 - along(t - *card.leaving, kCardFadeOut) : 1.0;
+        card.opacity = std::clamp(int(std::ceil(std::min(in, out) * kOpacitySteps)), 0, kOpacitySteps);
+        card.ready = shown && !card.leaving && t >= std::max(card.since + kCardFadeIn, card.moved + kCardSlide)
+                                                        + kCardClickGuard;
+        lift += OverlayStatusHeight(messageSize, titleSize, card.status.action.empty() ? 0.0f : buttonHeight)
+              + OverlayStatusGap(messageSize);
+    }
+    if (!shown) statusButtons_.clear();
+    for (auto& button : statusButtons_) {
+        const auto card = std::find_if(cards_.begin(), cards_.end(),
+                                       [&](const Card& held) { return held.status.key == button.key; });
+        button.ready = card != cards_.end() && card->ready;
+    }
+}
 
 void HostOverlay::SetCommunity(std::optional<Community> community, Clock::time_point now)
 {
@@ -943,7 +1053,15 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
             hintOpacity = std::clamp(int(std::ceil(left * kOpacitySteps / double(kHintFade.count()))), 1, kOpacitySteps);
         }
     }
-    const std::optional<Status> status = menus || catchUp || results ? std::nullopt : status_;
+    // The status cards (their clocks wait while they are hidden).
+    const bool cardsShown = !menus && !catchUp && !results;
+    UpdateCards(now, cardsShown, MessageFontSize(FpsOverlayFontSize(surface_width, surface_height)));
+    std::vector<DrawnCard> cards;
+    if (cardsShown)
+        for (const auto& card : cards_)
+            if (card.opacity > 0)
+                cards.push_back({card.status, card.opacity, card.raise,
+                                 !card.status.action.empty() && statusHover_ == card.status.key});
     const std::optional<Scorebug> scorebug = menus || catchUp || results ? std::nullopt : scorebug_;
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
     const std::optional<Community> community = menus || catchUp || results ? std::nullopt : community_;
@@ -971,8 +1089,8 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
 #else
     const bool cursors = false;
 #endif
-    const bool showing = performance_ || opacity > 0 || menus || hint || status || catchUp || scorebug || results
-                      || community || cursors;
+    const bool showing = performance_ || opacity > 0 || menus || hint || !cards.empty() || catchUp || scorebug
+                      || results || community || cursors;
     // The results' page now, and whether its parts move (then every frame).
     int resultsPage = -1;
     bool resultsMoving = false;
@@ -985,7 +1103,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
             && (into < kResultsEnter + 12 * kResultsStagger || (pages > 1 && into > kResultsPage - kResultsLeave));
     }
     // (Each button is where it was drawn last, until it is drawn no more.)
-    if (!status || status->action.empty()) statusAction_.reset();
+    if (cards.empty()) statusButtons_.clear();
     if (!results || results->actions.empty()) resultsActions_.clear();
     if (!community) communityArea_.reset();
     if (!showing) {
@@ -996,8 +1114,8 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     // The menus are live: every frame while they show.
     if (drawn_ && !menus && !shownMenus_ && !cursors && values == shownValues_ && count == shownCount_ && message_ == shownMessage_
         && opacity == shownOpacity_ && hint == shownHint_ && hintOpacity == shownHintOpacity_
-        && status == shownStatus_ && catchUp == shownCatchUp_
-        && scorebug == shownScorebug_ && flagAtlas_ == shownFlagAtlas_ && statusHover_ == shownStatusHover_
+        && cards == shownCards_ && catchUp == shownCatchUp_
+        && scorebug == shownScorebug_ && flagAtlas_ == shownFlagAtlas_
         && community == shownCommunity_ && communityHover_ == shownCommunityHover_
         && communityOpacity == shownCommunityOpacity_ && (!community || picture == shownPicture_)
         && surface_width == shownWidth_
@@ -1092,26 +1210,25 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         draw->AddText(messageFont_, messageSize, {layout.text_x + edge, layout.text_y}, WithAlpha(kNumber, opacity),
                       message_.c_str());
     }
-    // The community's badge, bottom right in the game's picture, and while
-    // it is lit its one line on a plate to its left.
-    std::optional<OverlayBadgeLayout> badge;
+    // The community's badge, top right in the game's picture, and while it
+    // is lit its one line on a plate to its left.
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
     if (community) {
-        const bool bottomRight = performance_ && *performance_ == OverlayCorner::BottomRight;
-        badge = LayoutOverlayBadge(surface_width, surface_height, picture[0], picture[1], picture[2], picture[3],
-                                   bottomRight ? &*performanceLayout : nullptr);
+        const bool topRight = performance_ && *performance_ == OverlayCorner::TopRight;
+        const auto badge = LayoutOverlayBadge(surface_width, surface_height, picture[0], picture[1], picture[2],
+                                              picture[3], topRight ? &*performanceLayout : nullptr);
         const bool lit = communityHover_ && communityOpacity == kOpacitySteps;
-        CommunityBadge(draw, *badge, lit, communityOpacity);
-        communityArea_ = std::array<float, 4>{badge->left, badge->top, badge->right, badge->bottom};
+        CommunityBadge(draw, badge, lit, communityOpacity);
+        communityArea_ = std::array<float, 4>{badge.left, badge.top, badge.right, badge.bottom};
         if (lit) {
             const float padding = std::round(messageSize * 0.7f), vertical = std::round(messageSize * 0.5f);
             const float width =
                 std::ceil(messageFont_->CalcTextSizeA(messageSize, FLT_MAX, 0, community->text.c_str()).x) + edge;
             const float height = 2 * vertical + std::round(messageSize * 1.1f);
             const float margin = std::max(8.0f, std::round(FpsOverlayShortSide(surface_width, surface_height) * 0.015f));
-            const float right = badge->left - std::round(badge->radius * 0.6f);
+            const float right = badge.left - std::round(badge.radius * 0.6f);
             const float left = std::max(margin, right - width - 2 * padding);
-            const float top = std::clamp(std::round(badge->centre_y - height * 0.5f), margin,
+            const float top = std::clamp(std::round(badge.centre_y - height * 0.5f), margin,
                                          std::max(margin, float(surface_height) - margin - height));
             Plate(draw, {left, top}, {right, top + height}, messageSize, kOpacitySteps);
             draw->AddText(messageFont_, messageSize, {left + padding + edge, top + vertical}, kNumber,
@@ -1119,40 +1236,45 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         }
     }
 #endif
-    // The status: its gold title above its text, bottom right; its button
-    // (a gold outline, filled under the mouse) and the hint beside it under
-    // them.
-    if (status) {
+    // The status cards, bottom right, the first at the corner: each its gold
+    // title above its text, its button (a gold outline, filled under the
+    // mouse) and the hint beside it under them.
+    statusButtons_.clear();
+    const bool bottomRight = performance_ && *performance_ == OverlayCorner::BottomRight;
+    for (const auto& card : cards_) {
+        if (!cardsShown || card.opacity <= 0) continue;
+        const auto& status = card.status;
+        const int fade = card.opacity;
         const float titleSize = std::round(messageSize * 0.78f);
         const auto measure = [&](float pixels, const std::string& text) {
             return messageFont_->CalcTextSizeA(pixels, FLT_MAX, 0, text.c_str()).x;
         };
-        const bool action = !status->action.empty();
+        const bool action = !status.action.empty();
         const float actionSize = titleSize;
         const float buttonPadding = std::round(actionSize * 0.9f), hintGap = std::round(messageSize * 0.6f);
-        const float buttonWidth = action ? std::ceil(measure(actionSize, status->action)) + 2 * buttonPadding : 0.0f;
+        const float buttonWidth = action ? std::ceil(measure(actionSize, status.action)) + 2 * buttonPadding : 0.0f;
         const float buttonHeight = action ? std::round(actionSize * 1.9f) : 0.0f;
-        const float actionRow = action ? buttonWidth + (status->hint.empty() ? 0.0f
-                                                         : hintGap + measure(titleSize, status->hint))
+        const float actionRow = action ? buttonWidth + (status.hint.empty() ? 0.0f
+                                                        : hintGap + measure(titleSize, status.hint))
                                        : 0.0f;
-        const float width = std::max({measure(titleSize, status->title), measure(messageSize, status->text), actionRow})
+        const float width = std::max({measure(titleSize, status.title), measure(messageSize, status.text), actionRow})
                           + edge;
-        const bool bottomRight = performance_ && *performance_ == OverlayCorner::BottomRight;
         const auto layout = LayoutOverlayStatus(surface_width, surface_height, messageSize, titleSize, width,
-                                                bottomRight ? &*performanceLayout : nullptr, buttonHeight,
-                                                badge ? &*badge : nullptr);
-        Plate(draw, {layout.left, layout.top}, {layout.right, layout.bottom}, messageSize, kOpacitySteps);
-        draw->AddText(messageFont_, titleSize, {layout.text_x + edge, layout.title_y}, kGold, status->title.c_str());
-        draw->AddText(messageFont_, messageSize, {layout.text_x + edge, layout.text_y}, kNumber, status->text.c_str());
+                                                bottomRight ? &*performanceLayout : nullptr, buttonHeight, card.raise);
+        Plate(draw, {layout.left, layout.top}, {layout.right, layout.bottom}, messageSize, fade);
+        draw->AddText(messageFont_, titleSize, {layout.text_x + edge, layout.title_y}, WithAlpha(kGold, fade),
+                      status.title.c_str());
+        draw->AddText(messageFont_, messageSize, {layout.text_x + edge, layout.text_y}, WithAlpha(kNumber, fade),
+                      status.text.c_str());
         if (action) {
             const ImVec2 min{layout.text_x + edge, layout.action_y};
             const ImVec2 max{min.x + buttonWidth, min.y + buttonHeight};
-            Button(draw, messageFont_, actionSize, min, max, status->action, statusHover_);
-            if (!status->hint.empty())
+            Button(draw, messageFont_, actionSize, min, max, status.action, statusHover_ == status.key, fade);
+            if (!status.hint.empty())
                 draw->AddText(messageFont_, titleSize,
-                              {max.x + hintGap, std::round(min.y + (buttonHeight - actionSize) * 0.5f)}, kLabel,
-                              status->hint.c_str());
-            statusAction_ = std::array<float, 4>{min.x, min.y, max.x, max.y};
+                              {max.x + hintGap, std::round(min.y + (buttonHeight - actionSize) * 0.5f)},
+                              WithAlpha(kLabel, fade), status.hint.c_str());
+            statusButtons_.push_back({status.key, {min.x, min.y, max.x, max.y}, card.ready});
         }
     }
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
@@ -1165,8 +1287,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     shownMessage_ = message_;
     shownHint_ = hint;
     shownHintOpacity_ = hintOpacity;
-    shownStatus_ = status;
-    shownStatusHover_ = statusHover_;
+    shownCards_ = std::move(cards);
     shownCommunity_ = community;
     shownCommunityHover_ = communityHover_;
     shownCommunityOpacity_ = communityOpacity;

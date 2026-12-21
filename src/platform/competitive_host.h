@@ -255,6 +255,7 @@ public:
     {
         int count = 0;
         std::chrono::steady_clock::time_point since{};
+        std::int64_t started = 0; // since when, by the server's clock (unix seconds): who it is
     };
     std::optional<QueueWaiting> OthersWaiting();
     // The server has the RANKED queue (it said so in a match check).

@@ -115,8 +115,11 @@ gave you keeps your title until its date. Needs a server from 1.3.28.
 - On the main menu, a box in the bottom-right corner tells you about friend
   requests waiting for your answer (also right after the game starts) and
   about your requests accepted while the game runs; its **SHOW** (point at it
-  and press A, or click it) opens **FRIEND LIST**. Once **FRIEND LIST** has
-  shown them, the box goes until something new comes.
+  and press A, or click it) opens **FRIEND LIST**. It fades out after 15
+  seconds and comes back each time you return to the main menu, until
+  **FRIEND LIST** has shown them. Several boxes stack up: one for what you
+  wait for (a challenge you sent) stays at the corner until it is over, and
+  news come in above it, the newest lowest.
 - **FRIEND LIST** (on **PLAY ONLINE**) is for your friends and your party: the
   party invites and friend requests to you, your friends (those online
   first), **ADD FRIEND**, the last five players you played a set against who

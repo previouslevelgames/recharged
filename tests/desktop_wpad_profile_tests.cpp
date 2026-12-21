@@ -929,6 +929,7 @@ bool MouseButtonAt(Uint8 button, bool down, float x, float y) {
     return SDL_PushEvent(&e);
 }
 int sStatusClicks = 0;
+int sOtherCardClicks = 0;
 // The host's button over the game (the status box's CANCEL): a left click on
 // it never reaches the game, press or release, and its release there acts;
 // beside it, and with the right button, the mouse is the player's as before.
@@ -956,6 +957,22 @@ void StatusButtonCycle() {
     Check(!MouseButtonAt(SDL_BUTTON_LEFT, true, 330, 230), "A second press on the button reached the game");
     Check(!MouseButtonAt(SDL_BUTTON_LEFT, false, 10, 10), "The release of a press on the button reached the game");
     Check(sStatusClicks == 1, "A press on the button released beside it acted");
+    // A second card's button: its own action. One that takes no click yet
+    // (its card just came or moved under the mouse): the click does nothing
+    // and still stays out of the game.
+    const auto second = HostClickArea(HostClickStatus + 1);
+    sOtherCardClicks = 0;
+    SetHotkeyClickArea(second, 300, 150, 340, 190, [] { ++sOtherCardClicks; });
+    Check(!MouseButtonAt(SDL_BUTTON_LEFT, true, 320, 170) && !MouseButtonAt(SDL_BUTTON_LEFT, false, 320, 170),
+          "A click on the second card's button reached the game");
+    Check(sOtherCardClicks == 1 && sStatusClicks == 1, "A click on the second card's button acted elsewhere");
+    SetHotkeyClickArea(second, 300, 150, 340, 190, [] {});
+    Check(!MouseButtonAt(SDL_BUTTON_LEFT, true, 320, 170) && !MouseButtonAt(SDL_BUTTON_LEFT, false, 320, 170),
+          "A click on a card that just moved reached the game");
+    for (int n = 0; n < 10; ++n) { Service(); SDL_Delay(2); }
+    Check(Report().button == 0 && sOtherCardClicks == 1 && sStatusClicks == 1,
+          "A click on a card that just moved acted or pressed A");
+    SetHotkeyClickArea(second, 0, 0, 0, 0, nullptr);
     // Beside it: A, as without the button; its right button: B.
     Check(MouseButtonAt(SDL_BUTTON_LEFT, true, 10, 10), "A click beside the host's button was taken out");
     Until([&] { return Report().button == WPAD_BUTTON_A; }, "A click beside the host's button did not press A");

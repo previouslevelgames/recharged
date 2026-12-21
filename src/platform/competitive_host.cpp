@@ -1058,7 +1058,8 @@ void CompetitiveHost::TakeQueue(const RankedQueueStatus& status, std::int64_t se
             others_waiting_ = QueueWaiting{status.others_waiting,
                                            now - std::chrono::seconds(std::max<std::int64_t>(
                                                      0, status.others_since > 0 ? server_time - status.others_since
-                                                                                : 0))};
+                                                                                : 0)),
+                                           status.others_since};
     }
     // The player's newer word, or their game's, goes first (sent next).
     if (queue_join_ || queue_stay_ || queue_leave_ || queue_answer_ || queue_failed_) return;

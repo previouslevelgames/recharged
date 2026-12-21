@@ -2989,13 +2989,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                 texts::T("menus.status.queue_searching",{{"time",clockText(seconds)}})};
         };
         std::chrono::steady_clock::time_point rematchShown{};
-        // The box about friends when nothing waits (FriendNews: requests to
-        // answer, the player's accepted), its SHOW opening FRIEND LIST; and
-        // whether the box shown is it.
+        // The card about friends (FriendNews: requests to answer, the
+        // player's accepted), its SHOW opening FRIEND LIST.
         std::optional<mscharged::runtime::HostOverlay::Status> friendBox;
-        bool friendBoxShown=false;
-        // The box says someone waits in the RANKED queue (its TAKE IT joins it).
-        bool waitingBoxShown=false;
+        // The player comes back to the main menu: the news cards (which fade
+        // out) show again, while they are news.
+        bool wasOnMainMenu=false;
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
         // RECHARGED_CAPTURE_ONLINE=request's box: since when, and cancelled.
         std::chrono::steady_clock::time_point sampleRequestSince{};
@@ -7581,7 +7580,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         hint=texts::T("menus.status.friends_hint",{{"keys",none ? std::string("HOME") : key+" / HOME"}});
                     }
                     box=mscharged::runtime::HostOverlay::Status{news->title,news->text,
-                        texts::T("menus.status.show"),hint};
+                        texts::T("menus.status.show"),hint,
+                        "friends:"+news->title+"\n"+news->text};
                 }
                 friendBox=std::move(box);
             }
@@ -7644,6 +7644,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 ChargedPresenceSnapshot game{};
                 onMainMenu=presenceSnapshot && presenceSnapshot(&game,sizeof game) && !game.in_match
                     && game.scene_count>0 && game.scenes[0]==kMainMenu;
+                if(onMainMenu && !wasOnMainMenu) hostOverlay->RenewNews(now);
+                wasOnMainMenu=onMainMenu;
                 std::optional<mscharged::runtime::HostOverlay::Community> community;
                 if(onMainMenu)
                     community=mscharged::runtime::HostOverlay::Community{mscharged::texts::T("menus.community.text")};
@@ -7659,13 +7661,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 mscharged::platform::SessionLogLine("Game options: changed in the overlay");
             }
 #endif
-            // What the player asked for and waits for (a rematch, a challenge,
-            // a search): for whom, and the seconds until the game calls it off
-            // (a search: how long it runs); CANCEL under it, and where else.
-            // Else the friend news, its SHOW opening FRIEND LIST.
+            // The corner's cards. What the player asked for and waits for (a
+            // rematch, a challenge, a search): for whom, and the seconds until
+            // the game calls it off (a search: how long it runs); CANCEL under
+            // it, and where else. These stay until done. News above them,
+            // which fade out after a while: someone waits for RANKED, the
+            // friend news (SHOW opens FRIEND LIST).
             if(hostOverlay && now-rematchShown>=std::chrono::milliseconds(250)) {
                 rematchShown=now;
-                std::optional<mscharged::runtime::HostOverlay::Status> status;
+                std::vector<mscharged::runtime::HostOverlay::Status> cards;
                 if(const auto asked=competitive ? competitive->PendingRequest() : std::nullopt) {
                     const auto words=describeRequest(*asked,now);
                     std::string hint;
@@ -7675,8 +7679,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         hint=mscharged::texts::T("menus.status.cancel_hint",
                             {{"keys",none ? std::string("HOME") : key+" / HOME"}});
                     }
-                    status=mscharged::runtime::HostOverlay::Status{words.title,words.text,
-                        mscharged::texts::T("menus.status.cancel"),hint};
+                    cards.push_back({words.title,words.text,mscharged::texts::T("menus.status.cancel"),hint,
+                                     "request",true});
                 }
                 // The RANKED queue: how long the player waits, LEAVE under it.
                 // None once both games met in RANKED's search (its draft).
@@ -7689,8 +7693,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         hint=mscharged::texts::T("menus.status.queue_hint",
                             {{"keys",key.empty() ? std::string("HOME") : key+" / HOME"}});
                     }
-                    status=mscharged::runtime::HostOverlay::Status{words.title,words.text,
-                        mscharged::texts::T("menus.status.leave"),hint};
+                    cards.push_back({words.title,words.text,mscharged::texts::T("menus.status.leave"),hint,
+                                     "queue",true});
                 }
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
                 // RECHARGED_CAPTURE_ONLINE=request without competitive play:
@@ -7699,33 +7703,34 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     if(sampleRequestSince==std::chrono::steady_clock::time_point{}) sampleRequestSince=now;
                     const auto left=std::max<long long>(0,60-std::chrono::floor<std::chrono::seconds>(now-sampleRequestSince).count());
                     if(!sampleRequestCancelled && left)
-                        status=mscharged::runtime::HostOverlay::Status{mscharged::texts::T("menus.status.challenge_title"),
+                        cards.push_back({mscharged::texts::T("menus.status.challenge_title"),
                             mscharged::texts::T("menus.status.challenge_waiting",{{"name","Luigi"},{"seconds",std::to_string(left)}}),
                             mscharged::texts::T("menus.status.cancel"),
-                            mscharged::texts::T("menus.status.cancel_hint",{{"keys","F1 / HOME"}})};
+                            mscharged::texts::T("menus.status.cancel_hint",{{"keys","F1 / HOME"}}),"request",true});
                 }
 #endif
                 // Someone waits in the RANKED queue, and the player could
                 // play them now: TAKE IT says yes to that, and only the one
-                // who waits is still asked. Not in a network match or a set,
-                // nor in a match of players at one PC (none is offered then).
-                waitingBoxShown=false;
-                if(!status && competitive && competitive->QueueServer() && startRanked && rankedStage==CHARGED_SET_NONE
-                   && !netplaySession && !competitive->CurrentSet() && !competitive->RankedTicketMissing()
-                   && !competitive->RankedNeedsSiteProfile() && !onlineLocked() && !cupUnderWay() && !queueCouchSeen)
+                // who waits is still asked. Not while the player waits for
+                // their own, in a network match or a set, nor in a match of
+                // players at one PC (none is offered then). News: it shows
+                // when they come and each time the player comes back to the
+                // main menu.
+                if(cards.empty() && competitive && competitive->QueueServer() && startRanked
+                   && rankedStage==CHARGED_SET_NONE && !netplaySession && !competitive->CurrentSet()
+                   && !competitive->RankedTicketMissing() && !competitive->RankedNeedsSiteProfile() && !onlineLocked()
+                   && !cupUnderWay() && !queueCouchSeen)
                     if(const auto waiting=competitive->OthersWaiting()) {
                         const long long seconds=std::max<long long>(0,
                             std::chrono::floor<std::chrono::seconds>(now-waiting->since).count());
-                        status=mscharged::runtime::HostOverlay::Status{
-                            mscharged::texts::T("menus.status.waiting_title"),
+                        cards.push_back({mscharged::texts::T("menus.status.waiting_title"),
                             mscharged::texts::T("menus.status.waiting_text",{{"time",clockText(seconds)}}),
                             mscharged::texts::T("menus.status.take_it"),
-                            inMatch() ? std::string(mscharged::texts::T("menus.status.take_it_match")) : std::string()};
-                        waitingBoxShown=true;
+                            inMatch() ? std::string(mscharged::texts::T("menus.status.take_it_match")) : std::string(),
+                            "waiting:"+std::to_string(waiting->started)});
                     }
-                friendBoxShown=!status && friendBox;
-                if(friendBoxShown) status=friendBox;
-                hostOverlay->SetStatus(std::move(status));
+                if(friendBox) cards.push_back(*friendBox);
+                hostOverlay->SetStatuses(std::move(cards));
             }
             // A click on its CANCEL (taken from the game).
             if(sStatusCancels.exchange(0)>0) {
@@ -7804,8 +7809,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
 #endif
                 if(const auto rate=frameRate.Sample(frames,now)) hostOverlay->SetRate(*rate);
                 const auto size=aurora_get_window_size();
-                // The status's button, in the window's coordinates (the mouse's):
-                // lit under the mouse, and its click the host's.
+                // The cards' buttons, in the window's coordinates (the mouse's):
+                // lit under the mouse, and their clicks the host's.
                 int windowWidth=0,windowHeight=0;
                 SDL_GetWindowSize(host.window,&windowWidth,&windowHeight);
                 const float toWindowX=size.native_fb_width ? float(windowWidth)/float(size.native_fb_width) : 1.0f;
@@ -7815,13 +7820,23 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     return std::array<float,4>{(*area)[0]*toWindowX,(*area)[1]*toWindowY,(*area)[2]*toWindowX,
                                                (*area)[3]*toWindowY};
                 };
-                const auto statusButton=[&] { return inWindow(hostOverlay->StatusActionArea()); };
-                bool hover=false,communityHover=false;
+                // A card's button: what its click does (by the card's key).
+                const auto statusAction=[](const std::string& key) -> void(*)() {
+                    if(key.rfind("waiting:",0)==0) return +[] { sStatusTakeIt.fetch_add(1); };
+                    if(key.rfind("friends:",0)==0) return +[] { sStatusFriends.fetch_add(1); };
+                    return +[] { sStatusCancels.fetch_add(1); };
+                };
+                [[maybe_unused]] const auto& statusButtons=hostOverlay->StatusButtons();
+                std::string hover;
+                bool communityHover=false;
 #if !defined(__SWITCH__) // no mouse there (and sdl3on2 has no SDL_GetMouseFocus)
-                if(const auto button=statusButton(); button && SDL_GetMouseFocus()==host.window) {
+                if(!statusButtons.empty() && SDL_GetMouseFocus()==host.window) {
                     float mouseX=0,mouseY=0;
                     SDL_GetMouseState(&mouseX,&mouseY);
-                    hover=mouseX>=(*button)[0] && mouseX<(*button)[2] && mouseY>=(*button)[1] && mouseY<(*button)[3];
+                    for(const auto& button:statusButtons)
+                        if(const auto area=*inWindow(button.area); mouseX>=area[0] && mouseX<area[2]
+                           && mouseY>=area[1] && mouseY<area[3])
+                            hover=button.key;
                 }
 #endif
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
@@ -7829,9 +7844,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // game's buttons there do (issue #189): their hand over it
                 // (a Wii Remote, a gamepad's pointer, the mouse only where it
                 // is their pointer) lights it, their A on it opens it. The
-                // status's button too (SHOW, CANCEL), which the mouse alone
-                // pressed before: the system's cursor is hidden over the
-                // window (issue #218). Both in surface pixels, as the hand.
+                // cards' buttons too (SHOW, CANCEL, LEAVE, TAKE IT), which the
+                // mouse alone pressed before: the system's cursor is hidden
+                // over the window (issue #218). Both in surface pixels, as the
+                // hand.
                 if(hostMenus) {
                     const auto within=[](const std::optional<std::array<float,4>>& area,
                                          const std::optional<ImVec2>& at) {
@@ -7840,14 +7856,19 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     };
                     const float surfaceWidth=float(size.native_fb_width),surfaceHeight=float(size.native_fb_height);
                     const auto badge=hostOverlay->CommunityArea();
-                    const auto statusArea=hostOverlay->StatusActionArea();
                     const auto pointer=hostMenus->MainMenuPointer(surfaceWidth,surfaceHeight);
                     const auto press=hostMenus->TakeMainMenuPress(surfaceWidth,surfaceHeight);
                     communityHover=within(badge,pointer);
-                    hover=hover || within(statusArea,pointer);
+                    for(const auto& button:statusButtons)
+                        if(within(button.area,pointer)) hover=button.key;
                     if(within(badge,press)) sCommunityClicks.fetch_add(1);
-                    else if(within(statusArea,press))
-                        (waitingBoxShown ? sStatusTakeIt : friendBoxShown ? sStatusFriends : sStatusCancels).fetch_add(1);
+                    else
+                        for(const auto& button:statusButtons)
+                            if(within(button.area,press)) {
+                                // (A card that just came or moved under the hand takes no press.)
+                                if(button.ready) statusAction(button.key)();
+                                break;
+                            }
                 }
 #endif
 #if defined(MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE) && !defined(__SWITCH__)
@@ -7867,15 +7888,20 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     }
                 }
 #endif
-                hostOverlay->SetStatusHover(hover);
+                hostOverlay->SetStatusHover(std::move(hover));
                 hostOverlay->SetCommunityHover(communityHover);
                 hostOverlay->Update(size.native_fb_width,size.native_fb_height,now);
-                if(const auto button=statusButton())
-                    mscharged::platform::SetHotkeyClickArea(mscharged::platform::HostClickStatus,
-                        (*button)[0],(*button)[1],(*button)[2],(*button)[3],
-                        waitingBoxShown ? +[] { sStatusTakeIt.fetch_add(1); }
-                        : friendBoxShown ? +[] { sStatusFriends.fetch_add(1); } : +[] { sStatusCancels.fetch_add(1); });
-                else mscharged::platform::SetHotkeyClickArea(mscharged::platform::HostClickStatus,0,0,0,0,nullptr);
+                // The mouse's clicks on the cards' buttons (taken from the
+                // game; one on a card that just came or moved does nothing).
+                for(int n=0;n<=mscharged::platform::HostClickStatusLast-mscharged::platform::HostClickStatus;++n) {
+                    const auto which=mscharged::platform::HostClickArea(mscharged::platform::HostClickStatus+n);
+                    const auto& buttons=hostOverlay->StatusButtons();
+                    if(std::size_t(n)<buttons.size()) {
+                        const auto area=*inWindow(buttons[n].area);
+                        mscharged::platform::SetHotkeyClickArea(which,area[0],area[1],area[2],area[3],
+                            buttons[n].ready ? statusAction(buttons[n].key) : +[] {});
+                    } else mscharged::platform::SetHotkeyClickArea(which,0,0,0,0,nullptr);
+                }
 #ifdef MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE
                 // The last of them is EXIT, before it WATCH AGAIN.
                 if(spectating) {
