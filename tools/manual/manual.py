@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Checks and styles Recharged's tutorial (docs/tutorial).
+"""Checks and styles Recharged's manual (docs/manual).
 
-The tutorial is plain Markdown: README.md is its table of contents, and each
+The manual is plain Markdown: README.md is its table of contents, and each
 other .md file is one page. Nothing in the pages says how they look. This
 tool gives them the launcher's look, the same for every page, each time it runs:
 
-  tutorial.py check        checks the pages (also what the other two do first)
-  tutorial.py site OUT     a website: one HTML file per page; published from
-                           main (.github/workflows/tutorial.yml)
-  tutorial.py wiki OUT     the pages of a GitHub wiki, with its sidebar; needs
+  manual.py check        checks the pages (also what the other two do first)
+  manual.py site OUT     a website: one HTML file per page; published from
+                           main (.github/workflows/manual.yml)
+  manual.py wiki OUT     the pages of a GitHub wiki, with its sidebar; needs
                            rsvg-convert (librsvg) for the headings' pictures
 
 What a page may use is kept small, so that it reads the same on GitHub, on
@@ -30,20 +30,22 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGES = ROOT / "docs" / "tutorial"
+PAGES = ROOT / "docs" / "manual"
 FRONT_PAGE = ROOT / "README.md"
 STYLE = Path(__file__).resolve().parent / "style.css"
 FONT = ROOT / "assets" / "launcher" / "LiberationSans-Bold.ttf"
 FONT_LICENSE = ROOT / "LICENSES" / "OFL-Liberation.txt"
 REPOSITORY = "https://github.com/previouslevelgames/recharged"
 BRANCH = "main"
-# Where .github/workflows/tutorial.yml publishes `site`.
+# Where .github/workflows/manual.yml publishes `site`.
 SITE = "https://previouslevelgames.github.io/recharged/"
 WIKI = REPOSITORY + "/wiki"
 WIKI_FILES = REPOSITORY.replace("github.com", "raw.githubusercontent.com/wiki")
 
-# Short pages, short subtitles: a subtitle is a bar on one line.
+# Short pages, short subtitles: a subtitle is a bar on one line. The pages that
+# explain every option (options*.md) are for looking things up, and may be longer.
 MAX_WORDS = 500
+MAX_REFERENCE_WORDS = 1000
 MAX_TITLE = 28
 MAX_SUBTITLE = 28
 MAX_IMAGE_BYTES = 400 * 1024
@@ -124,7 +126,7 @@ def parse(text, where, problems):
         lines = chunk.split("\n")
         first = lines[0]
         if re.search(r"<[A-Za-z/!]", INLINE.sub("", chunk)):
-            problems.append(f"{where}: HTML in a page (the look comes from tools/tutorial): {first[:60]}")
+            problems.append(f"{where}: HTML in a page (the look comes from tools/manual): {first[:60]}")
         if match := re.fullmatch(r"(#+) +(.+)", first):
             if len(lines) > 1:
                 problems.append(f"{where}: an empty line belongs after the heading {first!r}")
@@ -198,7 +200,7 @@ def anchors(path):
     return {slug(match[1]) for match in re.finditer(r"^#+ +(.+?) *$", text, re.M)}
 
 
-class Tutorial:
+class Manual:
     """The pages in the order of README.md, and what is wrong with them."""
 
     def __init__(self, folder):
@@ -268,8 +270,9 @@ class Tutorial:
     def check_page(self, page, used):
         where = f"{page.name}.md"
         words = sum(len(plain(text).split()) for text in texts(page.blocks))
-        if words > MAX_WORDS:
-            self.problems.append(f"{where}: {words} words, more than {MAX_WORDS}: split the page or say it shorter")
+        most = MAX_REFERENCE_WORDS if page.name.startswith("options") else MAX_WORDS
+        if words > most:
+            self.problems.append(f"{where}: {words} words, more than {most}: split the page or say it shorter")
         if len(page.title) > MAX_TITLE:
             self.problems.append(f"{where}: the title is longer than {MAX_TITLE} letters")
         if re.search(r'[\\/:*?"<>|]', page.title):
@@ -384,10 +387,10 @@ def html_cards(page):
     return "".join(cards)
 
 
-def html_contents(tutorial):
+def html_contents(manual):
     """The start page: its picture, and the pages by section."""
-    out, sections = [], iter(tutorial.sections)
-    blocks = tutorial.index.blocks
+    out, sections = [], iter(manual.sections)
+    blocks = manual.index.blocks
     for at, block in enumerate(blocks):
         if block.kind == "heading":
             follows = blocks[at + 1] if at + 1 < len(blocks) else None
@@ -395,7 +398,7 @@ def html_contents(tutorial):
                 title, entries = next(sections)
                 tiles = "".join(
                     f'<a class="tile" href="{name}.html"><b>{number}</b><span><strong>'
-                    f'{html.escape(tutorial.pages[name].title)}</strong>{inline(summary)}</span></a>'
+                    f'{html.escape(manual.pages[name].title)}</strong>{inline(summary)}</span></a>'
                     for number, (name, summary) in enumerate(entries, 1))
                 out.append(f'<section class="card"><h2 id="{slug(title)}"><span>{html.escape(title)}</span></h2>'
                            f'<div class="tiles">{tiles}</div></section>')
@@ -412,15 +415,15 @@ def html_contents(tutorial):
     return "".join(out)
 
 
-def html_page(tutorial, page):
+def html_page(manual, page):
     nav = []
-    for title, entries in tutorial.sections:
+    for title, entries in manual.sections:
         items = "".join(
             f'<a href="{name}.html"{" aria-current=page" if name == page.name else ""}>'
-            f"{html.escape(tutorial.pages[name].title)}</a>" for name, _ in entries)
+            f"{html.escape(manual.pages[name].title)}</a>" for name, _ in entries)
         nav.append(f"<h3><span>{html.escape(title)}</span></h3>{items}")
-    start = page is tutorial.index
-    order = [tutorial.index, *tutorial.order()]
+    start = page is manual.index
+    order = [manual.index, *manual.order()]
     at = order.index(page)
     steps = []
     if at > 0:
@@ -429,8 +432,8 @@ def html_page(tutorial, page):
     if at + 1 < len(order):
         steps.append(f'<a class="button next" href="{order[at + 1].name}.html"><span>'
                      f"{html.escape(order[at + 1].title)}</span></a>")
-    body = html_contents(tutorial) if start else html_cards(page)
-    title = page.title if start else f"{page.title} - {tutorial.index.title}"
+    body = html_contents(manual) if start else html_cards(page)
+    title = page.title if start else f"{page.title} - {manual.index.title}"
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -442,7 +445,7 @@ def html_page(tutorial, page):
 </head>
 <body>
 <header class="sidebar">
-<a class="logo" href="index.html"><small><span>Tutorial</span></small><b>Recharged</b><i>Mario Strikers Charged</i></a>
+<a class="logo" href="index.html"><small><span>Manual</span></small><b>Recharged</b><i>Mario Strikers Charged</i></a>
 <input type="checkbox" id="menu" aria-label="Show the contents"><label for="menu"><span>Contents</span></label>
 <nav aria-label="Contents">{"".join(nav)}</nav>
 </header>
@@ -458,14 +461,14 @@ def html_page(tutorial, page):
 """
 
 
-def write_site(tutorial, out):
-    for page in tutorial.pages.values():
-        name = "index" if page is tutorial.index else page.name
-        (out / f"{name}.html").write_text(html_page(tutorial, page), encoding="utf-8")
+def write_site(manual, out):
+    for page in manual.pages.values():
+        name = "index" if page is manual.index else page.name
+        (out / f"{name}.html").write_text(html_page(manual, page), encoding="utf-8")
     shutil.copyfile(STYLE, out / "style.css")
     for file in (FONT, FONT_LICENSE):
         shutil.copyfile(file, out / file.name)
-    shutil.copytree(tutorial.folder / "images", out / "images")
+    shutil.copytree(manual.folder / "images", out / "images")
 
 
 # --- The wiki ----------------------------------------------------------------
@@ -534,7 +537,7 @@ def bar_svg(text, width_of):
 def write_bars(headings, out):
     """The headings' pictures, drawn with the launcher's own font whatever fonts the computer has."""
     if not shutil.which("rsvg-convert"):
-        raise SystemExit("tutorial.py wiki needs rsvg-convert (librsvg) to draw the headings")
+        raise SystemExit("manual.py wiki needs rsvg-convert (librsvg) to draw the headings")
     width_of = advances(FONT)
     out.mkdir(parents=True)
     with tempfile.TemporaryDirectory() as scratch:
@@ -551,19 +554,19 @@ def wiki_name(page):
     return "Home" if page.name == "README" else page.title.replace(" ", "-")
 
 
-def wiki_target(tutorial, page, target):
+def wiki_target(manual, page, target):
     if target.startswith("https://"):
         return target
     name, _, anchor = target.partition("#")
     if "/" in name:
         return outside(target)
-    other = tutorial.pages[Path(name).stem] if name else page
+    other = manual.pages[Path(name).stem] if name else page
     return f"{WIKI}/{wiki_name(other)}" + (f"#{anchor}" if anchor else "")
 
 
-def wiki_page(tutorial, page, headings):
+def wiki_page(manual, page, headings):
     """The page's Markdown with GitHub's own addresses, and its subtitles as pictures."""
-    text = (tutorial.folder / f"{page.name}.md").read_text(encoding="utf-8")
+    text = (manual.folder / f"{page.name}.md").read_text(encoding="utf-8")
     # A wiki page shows its name as the title.
     text = re.sub(r"\A# .+\n+", "", text)
 
@@ -578,34 +581,34 @@ def wiki_page(tutorial, page, headings):
     text = re.sub(r"^## +(.+?) *$", heading, text, flags=re.M)
     text = IMAGE.sub(lambda m: f"![{m[1]}]({WIKI_FILES}/{m[2]})", text)
     text = re.sub(r"(?<!\!)(\[(?:[^\]\[]|\[[^\]]*\])+\])\((?!https://)([^)\s]+)\)",
-                  lambda m: f"{m[1]}({wiki_target(tutorial, page, m[2])})", text)
-    order = tutorial.order()
+                  lambda m: f"{m[1]}({wiki_target(manual, page, m[2])})", text)
+    order = manual.order()
     if page in order and order.index(page) + 1 < len(order):
         following = order[order.index(page) + 1]
         text += f"\n**Next:** [{following.title}]({WIKI}/{wiki_name(following)})\n"
     return text
 
 
-def write_wiki(tutorial, out):
+def write_wiki(manual, out):
     headings = {}
-    for page in tutorial.pages.values():
-        (out / f"{wiki_name(page)}.md").write_text(wiki_page(tutorial, page, headings), encoding="utf-8")
-    sidebar = [f"### [{tutorial.index.title}]({WIKI})"]
-    for title, entries in tutorial.sections:
+    for page in manual.pages.values():
+        (out / f"{wiki_name(page)}.md").write_text(wiki_page(manual, page, headings), encoding="utf-8")
+    sidebar = [f"### [{manual.index.title}]({WIKI})"]
+    for title, entries in manual.sections:
         sidebar.append(f"**{title.upper()}**\n\n" + "\n".join(
-            f"- [{tutorial.pages[name].title}]({WIKI}/{wiki_name(tutorial.pages[name])})" for name, _ in entries))
+            f"- [{manual.pages[name].title}]({WIKI}/{wiki_name(manual.pages[name])})" for name, _ in entries))
     (out / "_Sidebar.md").write_text("\n\n".join(sidebar) + "\n", encoding="utf-8")
     (out / "_Footer.md").write_text(
-        f"These pages are made from [docs/tutorial]({REPOSITORY}/tree/{BRANCH}/docs/tutorial): "
+        f"These pages are made from [docs/manual]({REPOSITORY}/tree/{BRANCH}/docs/manual): "
         "changes made here are overwritten.\n", encoding="utf-8")
-    shutil.copytree(tutorial.folder / "images", out / "images")
+    shutil.copytree(manual.folder / "images", out / "images")
     write_bars(headings, out / "images" / "headings")
 
 
 def output_folder(path):
     """An empty folder at `path`: one this tool made before and a clone of the wiki are cleared, another is
     left alone."""
-    mark = path / ".recharged-tutorial"
+    mark = path / ".recharged-manual"
     if path.exists():
         config = path / ".git" / "config"
         wiki = config.is_file() and WIKI.replace("/wiki", ".wiki.git") in config.read_text(encoding="utf-8")
@@ -616,7 +619,7 @@ def output_folder(path):
                 continue  # a clone of the wiki
             shutil.rmtree(entry) if entry.is_dir() and not entry.is_symlink() else entry.unlink()
     path.mkdir(parents=True, exist_ok=True)
-    mark.write_text("Made by tools/tutorial/tutorial.py; cleared when it runs again.\n", encoding="utf-8")
+    mark.write_text("Made by tools/manual/manual.py; cleared when it runs again.\n", encoding="utf-8")
     return path
 
 
@@ -628,16 +631,16 @@ def main():
     commands.add_parser("wiki", help="make the GitHub wiki's pages").add_argument("out", type=Path)
     arguments = parser.parse_args()
 
-    tutorial = Tutorial(PAGES)
-    for problem in tutorial.problems:
-        print(f"docs/tutorial/{problem}", file=sys.stderr)
-    if tutorial.problems:
+    manual = Manual(PAGES)
+    for problem in manual.problems:
+        print(f"docs/manual/{problem}", file=sys.stderr)
+    if manual.problems:
         return 1
     if arguments.command == "site":
-        write_site(tutorial, output_folder(arguments.out))
+        write_site(manual, output_folder(arguments.out))
     elif arguments.command == "wiki":
-        write_wiki(tutorial, output_folder(arguments.out))
-    print(f"{len(tutorial.pages)} pages, {len(list((PAGES / 'images').glob('*')))} pictures"
+        write_wiki(manual, output_folder(arguments.out))
+    print(f"{len(manual.pages)} pages, {len(list((PAGES / 'images').glob('*')))} pictures"
           + (f": {arguments.out}" if arguments.command != "check" else ""))
     return 0
 

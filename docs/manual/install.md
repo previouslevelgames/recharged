@@ -69,7 +69,7 @@ Two options save you a lot of waiting. In the game, press `F2`, or open **OPTION
 - **Fast menus:** no more waiting between the menu screens.
 - **Skip intro:** the game starts right in the main menu, from the next start on.
 
-Have a look at the others too, the game explains each one. **Stats first** opens the
+Have a look at [the others](options-gameplay.md) too. **Stats first** opens the
 results of a match on its stats, **Unlock everything** gives you all characters and
 stadiums.
 

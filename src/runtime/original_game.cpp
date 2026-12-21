@@ -2737,10 +2737,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                       const mscharged::platform::MarioStrikersStanding& standing) {
                     return Cards::Player{name,country,avatars ? avatar : std::string(),standing};
                 };
+                const auto member=[&](const mscharged::platform::CompetitiveHost::SetStatus::Member& of) {
+                    return player(of.name,of.country,of.avatar,of.standing);
+                };
                 if(set)
                     draftCards.SetPlayers(Cards::Players{
                         player(competitive->PlayerName(),set->own_country,set->own_avatar,set->own_standing),
-                        player(set->opponent,set->opponent_country,set->opponent_avatar,set->opponent_standing)});
+                        player(set->opponent,set->opponent_country,set->opponent_avatar,set->opponent_standing),
+                        member(set->partner),member(set->opponent_partner),false,set->players});
                 else if(const auto ranked=competitive->CurrentRanked(); ranked && configureRankedOpponent)
                     draftCards.SetPlayers(Cards::Players{
                         player(ranked->own_name,ranked->own_country,ranked->own_avatar,ranked->own),
@@ -4833,6 +4837,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             -snapshot.fetched).count());
                 context.loading=panelFeed && !snapshot.loaded;
                 if(!snapshot.party_missing) context.party=snapshot.party;
+                // Party invites between Discord friends (servers 1.3.42 on).
+                context.discord_party=versionAtLeast(snapshot.server_version,1,3,42);
                 context.guest_here=partyGuestPad>=0;
                 // FIND A PLAYER's players, once the answer is for its name.
                 context.find_name=find;
@@ -5093,8 +5099,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
                 // The party (2v2).
                 if(online.party_invite && !locked) {
-                    panelFeed->InviteToParty(*online.party_invite);
-                    if(const auto* row=mscharged::overlay::FindRow(model.online,"p"+std::to_string(*online.party_invite)))
+                    const auto* row=mscharged::overlay::FindRow(model.online,"p"+std::to_string(*online.party_invite));
+                    panelFeed->InviteToParty(*online.party_invite,row && row->discord);
+                    if(row)
                         overlayNotice=texts::T("menus.party.messages.invite_sent",{{"name",row->name}});
                 }
                 if(online.party_accept && !locked) panelFeed->AnswerPartyInvite(*online.party_accept,true);
@@ -5535,7 +5542,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 buildOverlayModel(model.overlay,needs.leaderboard,needs.online,needs.settings,needs.stats,
                                   needs.find_players,needs.titles);
                 // DOMINATION DRAFT's cards (the game's draft screen's rows).
-                if(needs.draft) model.draft.cards=draftCards.MenuCards(overlayImage);
+                if(needs.draft) {
+                    auto menu=draftCards.MenuCards(overlayImage);
+                    model.draft.cards=std::move(menu.cards);
+                    model.draft.teams=std::move(menu.teams);
+                    model.draft.players=menu.players;
+                    model.draft.search=menu.search;
+                    model.draft.compact=menu.compact;
+                }
                 // PLAY ONLINE's Rush and DOMINATION DRAFT's: asked while they show.
                 if(panelFeed) panelFeed->WantRush(needs.online || needs.draft);
                 if(panelFeed) panelFeed->WantRushStandings(needs.rush_standings);

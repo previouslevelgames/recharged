@@ -840,7 +840,21 @@
     "home": "HOME",
     "away": "AWAY",
     "offline": "OFFLINE",
-    "rush_counts": "COUNTS FOR THE RUSH · ENDS IN"
+    "rush_counts": "COUNTS FOR THE RUSH · ENDS IN",
+    "teams": {
+      "mario": "Mega Mustaches",
+      "luigi": "Green Giants",
+      "peach": "Freeze Force",
+      "daisy": "Crystal Crushers",
+      "yoshi": "Evil Eggs",
+      "wario": "Gas Goblins",
+      "waluigi": "Wall Wizards",
+      "donkey_kong": "Thunder Thumpers",
+      "diddy_kong": "Red Reapers",
+      "bowser": "Fire Force",
+      "bowser_jr": "Roaring Rebels",
+      "petey": "Mud Monsters"
+    }
   },
   "presence": {
     "online": "Online",

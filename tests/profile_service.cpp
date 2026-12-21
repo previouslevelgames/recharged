@@ -1093,6 +1093,45 @@ void FeedChallengeRules()
     }
 }
 
+// Party invites: a friend by the player's id alone; a Discord friend by the
+// player's word (servers from 1.3.42), which an older server refuses as any
+// stranger.
+void PartyInvites()
+{
+    if (!HttpUnavailable().empty()) return;
+    const std::string invited = R"({"id":0,"leader":1,"members":[],"guest":false,"invites":[],)"
+                                R"("invites_sent":[{"to":{"id":9,"name":"Bo"},"expires_in":60}],"ended":null})";
+    const std::vector<Exchange> exchanges{
+        {"POST /api/v1/party/invites", 200, invited},
+        {"POST /api/v1/party/invites", 200, invited},
+        {"POST /api/v1/party/invites", 403, R"({"error":"Only friends.","code":"not_friends"})"},
+    };
+    std::vector<Sent> sent;
+    {
+        Server server(exchanges, sent);
+        ProfileService api(server.Url(), "t0k3n");
+        const auto party = api.InviteToParty(8);
+        CHECK(!party.InParty() && party.invites_sent.size() == 1 && party.invites_sent[0].player.id == 9);
+        CHECK(api.InviteToParty(9, true).invites_sent.size() == 1);
+        try
+        {
+            api.InviteToParty(9, true);
+            CHECK(false);
+        }
+        catch (const ProfileError& e)
+        {
+            CHECK(e.Status() == 403 && e.Code() == "not_friends");
+        }
+    }
+    CHECK(sent.size() == exchanges.size());
+    for (const auto& request : sent) CHECK(request.expected);
+    if (sent.size() == exchanges.size())
+    {
+        CHECK(sent[0].body == R"({"player_id":8})");
+        CHECK(sent[1].body == R"({"player_id":9,"discord_friend":true})");
+    }
+}
+
 // Blocked players (servers from 1.3.41): the lists name them, none from an
 // older server (which can't block); a block and its end by the player's id,
 // and a refusal with its code.
@@ -2133,6 +2172,7 @@ int main()
     Profiles();
     FeedDiscordFriends();
     FeedChallengeRules();
+    PartyInvites();
     Blocks();
     FeedFriendRequests();
     FeedLeaderboard();

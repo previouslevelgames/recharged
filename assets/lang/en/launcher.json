@@ -235,10 +235,13 @@
     },
     "button": "PLAY",
     "cards": {
-      "tutorial": {
-        "title": "Tutorial",
-        "text": "First steps, RANKED and getting better.",
-        "about": "Opens the tutorial on MarioStrikers.gg."
+      "quick_guide": {
+        "title": "Quick guide",
+        "text": "First steps, RANKED and getting better."
+      },
+      "manual": {
+        "title": "Manual",
+        "text": "All options and features, described in detail."
       }
     },
     "status": {

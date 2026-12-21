@@ -1263,12 +1263,18 @@ bool LinkCard(const char* id, Icon icon, const char* title, const char* text, Im
     const auto& fonts = CurrentFonts();
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec2 pos = ImGui::GetCursorScreenPos(), max = Add(pos, size), drop = Dp(4, 4);
-    const bool pressed = ClickArea(id, size);
-    const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 12.0f);
-    FillCut(draw, Add(pos, drop), Add(max, drop), Col(color::ink), Dp(14));
-    FillCut(draw, pos, max, Col(Mix(color::card, color::raised, hover)), Dp(14));
+    const bool pressed = ClickArea(id, size), held = ImGui::IsItemActive();
+    const ImGuiID item = ImGui::GetItemID();
+    const float hover = Animate(item, ImGui::IsItemHovered(), 12.0f);
+    // Under the pointer it widens and lights up, as the buttons do.
+    const Press press{pressed, held, hover,
+                      ButtonReach(size.y) * (hover + 0.5f * Animate(ImHashStr("##held", 0, item), held, 18.0f))};
+    DrawWidened(draw, pos, size, press, [&](ImVec2 from, ImVec2 to) {
+        FillCut(draw, Add(from, drop), Add(to, drop), Col(color::ink), Dp(14));
+        FillCut(draw, from, to, Col(Mix(color::card, color::raised, hover)), Dp(14));
+    });
     const float middle = pos.y + size.y * 0.5f, left = pos.x + Dp(68), room = max.x - Dp(30) - left;
-    DrawIconTile(draw, {pos.x + Dp(35), middle}, Dp(40, 38), icon, Dp(18), color::accent);
+    DrawIconTile(draw, {pos.x + Dp(35), middle}, Dp(40, 38), icon, Dp(18), Lit(color::accent, press));
     const float line = FontSize(fonts.caption);
     const float lines = std::min(fonts.caption->CalcTextSizeA(line, FLT_MAX, room, text).y, line * 2.0f);
     const Caps caps = FitCaps(title, fonts.caps, ButtonTracking(), room);
