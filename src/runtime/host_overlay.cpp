@@ -336,7 +336,7 @@ void HostOverlay::UpdateCards(Clock::time_point now, bool shown, float messageSi
     std::erase_if(cards_, [&](const Card& card) {
         return card.leaving && (cardsHidden_ || t - *card.leaving >= kCardFadeOut);
     });
-    // Bottom first: the player's own waits, then the news, the newest lowest.
+    // Bottom first: the lasting cards, then the news, the newest lowest.
     std::stable_sort(cards_.begin(), cards_.end(), [](const Card& a, const Card& b) {
         if (a.status.lasting != b.status.lasting) return a.status.lasting;
         return a.status.lasting ? a.since < b.since : a.since > b.since;

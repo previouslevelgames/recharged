@@ -7664,9 +7664,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // The corner's cards. What the player asked for and waits for (a
             // rematch, a challenge, a search): for whom, and the seconds until
             // the game calls it off (a search: how long it runs); CANCEL under
-            // it, and where else. These stay until done. News above them,
-            // which fade out after a while: someone waits for RANKED, the
-            // friend news (SHOW opens FRIEND LIST).
+            // it, and where else. Or someone who waits for RANKED (TAKE IT).
+            // These stay until done. News above them, which fade out after a
+            // while: the friend news (SHOW opens FRIEND LIST).
             if(hostOverlay && now-rematchShown>=std::chrono::milliseconds(250)) {
                 rematchShown=now;
                 std::vector<mscharged::runtime::HostOverlay::Status> cards;
@@ -7713,9 +7713,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // play them now: TAKE IT says yes to that, and only the one
                 // who waits is still asked. Not while the player waits for
                 // their own, in a network match or a set, nor in a match of
-                // players at one PC (none is offered then). News: it shows
-                // when they come and each time the player comes back to the
-                // main menu.
+                // players at one PC (none is offered then). It stays while
+                // they wait (owner's choice: no chance to play them missed).
                 if(cards.empty() && competitive && competitive->QueueServer() && startRanked
                    && rankedStage==CHARGED_SET_NONE && !netplaySession && !competitive->CurrentSet()
                    && !competitive->RankedTicketMissing() && !competitive->RankedNeedsSiteProfile() && !onlineLocked()
@@ -7727,7 +7726,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             mscharged::texts::T("menus.status.waiting_text",{{"time",clockText(seconds)}}),
                             mscharged::texts::T("menus.status.take_it"),
                             inMatch() ? std::string(mscharged::texts::T("menus.status.take_it_match")) : std::string(),
-                            "waiting:"+std::to_string(waiting->started)});
+                            "waiting:"+std::to_string(waiting->started),true});
                     }
                 if(friendBox) cards.push_back(*friendBox);
                 hostOverlay->SetStatuses(std::move(cards));

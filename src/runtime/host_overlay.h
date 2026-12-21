@@ -72,10 +72,10 @@ public:
     // Status cards in the bottom-right corner, on plates in the menus' look:
     // a small gold title above the text; with `action` a button under them
     // (its label; `hint` beside it), which the host makes clickable
-    // (StatusButtons). The player's own waits (`lasting`: a request that waits
-    // for its answer, their RANKED search) stay at the corner until they are
-    // gone. News (someone waits for RANKED, a friend's) stack above them, the
-    // newest lowest and the older ones moving up, and fade out after
+    // (StatusButtons). Lasting cards (`lasting`: a request that waits for its
+    // answer, the player's RANKED search, someone who waits for RANKED) stay
+    // at the corner while the host gives them. News (a friend's) stack above
+    // them, the newest lowest and the older ones moving up, and fade out after
     // kNewsTime; one that did stays gone while the host gives its `key`. A
     // card fades in and out, and the cards over a card that goes move down.
     // Above the performance numbers when they share the corner. Hidden while
