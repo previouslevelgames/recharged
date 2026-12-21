@@ -1063,10 +1063,20 @@ RankedQueueStatus ProfileService::AnswerRankedQueue(bool accept)
     return ParseRankedQueue(Call("POST", "/api/v1/ranked/queue/answer", &body).body);
 }
 
-bool ProfileService::RankedQueueReady(unsigned profile_id)
+RankedQueuePairing ProfileService::RankedQueueReady(unsigned profile_id, bool met)
 {
-    std::string body = "{\"profile_id\":" + std::to_string(profile_id) + "}";
-    return Call("POST", "/api/v1/ranked/queue/ready", &body).body["paired"].Bool();
+    std::string body = "{\"profile_id\":" + std::to_string(profile_id) + ",\"met\":" + (met ? "true" : "false") + "}";
+    const auto answer = Call("POST", "/api/v1/ranked/queue/ready", &body);
+    return {answer.body["paired"].Bool(),
+            unsigned(std::max<std::int64_t>(0, answer.body["opponent_profile"].Integer().value_or(0)))};
+}
+
+RankedQueueStatus ProfileService::RankedQueueFailed(const std::string& why)
+{
+    std::string body = "{\"why\":";
+    AppendJsonString(body, why);
+    body += "}";
+    return ParseRankedQueue(Call("POST", "/api/v1/ranked/queue/failed", &body).body);
 }
 
 namespace

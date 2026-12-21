@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -493,10 +494,31 @@ struct RankedQueueEntry
     bool offer = false;
     int expires_in = 0;
     bool accepted = false, opponent_accepted = false;
-    // Told once: "opponent_gone" (the last offer's opponent declined, did
-    // not answer, left or never reached RANKED) or "no_connection" (both
-    // reached it but found no connection); empty for none.
+    // The player still waits and is asked whether they stay, until they join
+    // again, leave or have the next offer: "already_gone" (a join with
+    // "notice": whoever waited had left or found another match),
+    // "opponent_gone" (the last offer's opponent declined, did not answer,
+    // left or never reached RANKED), "turned_down" (the player turned the
+    // match down on the way there) or "no_connection" (their games found no
+    // connection, or lost it before the match); empty for none.
     std::string notice;
+};
+
+// Who waited already (`since`) when a player last said NOT NOW to an offer or
+// left the queue (`refused`) isn't news to them for five minutes: neither the
+// game nor the launcher tells them that someone waits.
+inline bool RankedQueueWaiterRefused(std::chrono::steady_clock::time_point since,
+                                     std::chrono::steady_clock::time_point refused,
+                                     std::chrono::steady_clock::time_point now)
+{
+    return since < refused && now - refused < std::chrono::minutes(5);
+}
+
+// The server's answer to a game that is ready for the queue's offer.
+struct RankedQueuePairing
+{
+    bool paired = false;            // the opponent's game is ready too
+    unsigned opponent_profile = 0;  // and its WFC profile (0: not said)
 };
 
 // How the player's last stay in the RANKED queue ended, told for a minute:
@@ -1063,11 +1085,15 @@ public:
     // "mariostrikers_profile" where RANKED needs them), leave it (`left_for`:
     // what for, "cup", "challenge", "local", or empty), answer its offer, and
     // say the game is online for the offer both accepted with its WFC login
-    // `profile_id` (true: the opponent's game said so too).
+    // `profile_id` (`met`: it is connected to the opponent's game).
     RankedQueueStatus JoinRankedQueue(const std::string& game, const std::string& via);
     void LeaveRankedQueue(const std::string& left_for);
     RankedQueueStatus AnswerRankedQueue(bool accept);
-    bool RankedQueueReady(unsigned profile_id);
+    RankedQueuePairing RankedQueueReady(unsigned profile_id, bool met);
+    // The match of the offer both accepted fell through before it began:
+    // `why` "declined", "opponent_declined", "unanswered",
+    // "opponent_unanswered" (the connection's question) or "lost".
+    RankedQueueStatus RankedQueueFailed(const std::string& why);
     PlayerLists Players();
     // 404 from a server before 1.2.1.
     Leaderboard RankedLeaderboard();

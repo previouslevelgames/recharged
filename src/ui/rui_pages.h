@@ -139,6 +139,9 @@ struct DraftModel
     // In a search: the rows still to come (the match's other players), and
     // how many of them are connecting already.
     int waiting = 0, connecting = 0;
+    // What a row still to come says instead of that it is searched for (the
+    // RANKED queue's opponent, on the way); empty: that.
+    std::string coming;
     // The running Ranked Rush the match counts for (none: none), as PLAY
     // ONLINE shows it.
     std::optional<overlay::RankedModel::Rush> rush;

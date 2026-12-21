@@ -55,19 +55,21 @@ public:
         std::vector<platform::RuleSet> rule_sets;
         std::optional<platform::ProfileMatch> match;
         // The RANKED queue (servers from 1.3.43, `queue_server`): the
-        // player's place in it, since when they wait and until when its offer
-        // runs (this computer's clock), and how many others wait, the longest
-        // since `others_since`. Told once each (their serials change): the
-        // last offer's opponent who went (`queue_notice`: "opponent_gone",
-        // "no_connection"), how the player's stay ended when it wasn't their
-        // doing (`queue_ended`, its outcome), and why a join failed.
+        // player's place in it (its `notice`: there was no match, the player
+        // says whether they stay, JoinQueue, or leave), since when they wait
+        // and until when its offer runs (this computer's clock), and how many
+        // others wait, the longest since `others_since`; `queue_refused`: when
+        // the player last said NOT NOW or left (RankedQueueWaiterRefused).
+        // Told once each (their serials change): how the player's stay ended
+        // when it wasn't their doing (`queue_ended`, its outcome), and why a
+        // join failed.
         bool queue_server = false;
         std::optional<platform::RankedQueueEntry> queue;
-        std::chrono::steady_clock::time_point queue_since{}, queue_deadline{}, others_since{};
+        std::chrono::steady_clock::time_point queue_since{}, queue_deadline{}, others_since{}, queue_refused{};
         int others_waiting = 0;
         std::int64_t others_since_at = 0; // the longest waiter's since by the server's clock (who it is)
-        std::string queue_notice, queue_ended, queue_error;
-        std::uint64_t queue_notice_serial = 0, queue_ended_serial = 0, queue_error_serial = 0;
+        std::string queue_ended, queue_error;
+        std::uint64_t queue_ended_serial = 0, queue_error_serial = 0;
         // The Discord friends (SetDiscordFriends) who have signed in to
         // Recharged, by name.
         std::vector<platform::ProfilePlayer> discord_players;

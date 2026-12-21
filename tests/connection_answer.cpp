@@ -1,11 +1,13 @@
 // A match needs both players' ACCEPT (issue #249): the texts in the game's
 // languages, the counters the host reads, and the answer's message, read from
-// a release that sends only the game's own two bytes too.
+// a release that sends only the game's own two bytes too. And the match the
+// RANKED queue found, which falls through there: back to the menus, told once.
 #include "Game/NetworkMessages.h"
 #include "Game/NetworkMessageSerializer.h"
 #include "NL/nlLocalization.h"
 #include "mscharged_competitive.h"
 #include "platform/connection_answer.h"
+#include "platform/queue_match.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -15,6 +17,10 @@
 nlLocalization* g_pLocalization;
 bool IsOnlineRankedMatch() { return true; }
 void NetworkMessage::operator delete(void* pointer) { std::free(pointer); }
+
+extern "C" void charged_configure_queue_match(bool on, unsigned opponent);
+unsigned leaves = 0;
+void ChargedCompetitiveLeaveOnline(const char*) { ++leaves; }
 
 namespace
 {
@@ -93,6 +99,42 @@ int main()
     received.Serialize(&older);
     Check(!received.mAccepted && received.mMachineIndex == 1 && received.mTimedOut == 0 && older.GetLength() == 2,
           "An older release's message is read past its end");
+
+    // The queue's match: outside one the screen keeps its own ways.
+    namespace queue = mscharged::queue_match;
+    Check(!mscharged_competitive_queue_match_over(MSCHARGED_QUEUE_DECLINED, 11, 22) && !queue::AnswersPopup(true)
+              && queue::Failures() == 0 && leaves == 0,
+          "A match the queue didn't find is told as the queue's");
+    // The opponent's profile isn't known yet: whoever is there is the one.
+    charged_configure_queue_match(true, 0);
+    Check(queue::On() && mscharged_competitive_queue_match_over(MSCHARGED_QUEUE_OPPONENT_DECLINED, 11, 22)
+              && queue::Failures() == 1 && queue::Failure() == CHARGED_QUEUE_OPPONENT_DECLINED && leaves == 1,
+          "The opponent's REJECT doesn't lead back to the menus");
+    Check(queue::AnswersPopup(false) && queue::AnswersPopup(true), "A popup waits for the player");
+    // The first word counts: the lost connection after it is its result.
+    queue::Over(CHARGED_QUEUE_LOST);
+    Check(queue::Failures() == 1 && queue::Failure() == CHARGED_QUEUE_OPPONENT_DECLINED && leaves == 1,
+          "One match fell through twice");
+    charged_configure_queue_match(false, 0);
+    queue::Over(CHARGED_QUEUE_LOST);
+    Check(!queue::On() && queue::Failures() == 1 && !queue::AnswersPopup(true), "A match that is over fell through");
+    // The next one, against a known opponent.
+    charged_configure_queue_match(true, 22);
+    Check(!mscharged_competitive_queue_match_over(MSCHARGED_QUEUE_DECLINED, 11, 33) && queue::Failures() == 1,
+          "Somebody else on the way ends the queue's match");
+    charged_configure_queue_match(true, 22);
+    const unsigned searches = answer::SearchesOn();
+    mscharged_competitive_unanswered(false);
+    Check(answer::SearchesOn() == searches, "The queue's match searches on");
+    Check(queue::AnswersPopup(true) && queue::Failures() == 2 && queue::Failure() == CHARGED_QUEUE_LOST && leaves == 2,
+          "The lost connection's popup doesn't end the queue's match");
+    charged_configure_queue_match(false, 0);
+    // Who didn't answer in time reads the popup themselves.
+    charged_configure_queue_match(true, 22);
+    Check(mscharged_competitive_queue_match_over(MSCHARGED_QUEUE_UNANSWERED, 22, 11) && !queue::AnswersPopup(false)
+              && queue::Failures() == 3 && queue::Failure() == CHARGED_QUEUE_UNANSWERED && leaves == 3,
+          "The popup that the search is over closes by itself");
+    charged_configure_queue_match(false, 0);
 
     std::printf("%u checks, %u failures\n", checks, failures);
     return failures ? 1 : 0;

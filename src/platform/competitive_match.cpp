@@ -56,6 +56,7 @@
 #include "platform/login_sync_wait.h"
 #include "platform/menu_snapshot.h"
 #include "platform/party_numbers.h"
+#include "platform/queue_match.h"
 #include "platform/ranked_ticket.h"
 #include "platform/row_picture.h"
 #include "platform/title_picture.h"
@@ -2398,6 +2399,15 @@ int SetPopupAnswer(int type)
 extern "C" int mscharged_competitive_popup(int type)
 {
     const int answer = SetPopupAnswer(type);
+    // The RANKED queue's match that fell through: Recharged asks the player.
+    // (The connection screen says why once its popup is gone, tweak patch
+    // 0145; the search and the teams' screens only have the popup.)
+    if (answer < 0 && (type == POPUP_NETWORK_CONNECTION_LOST || type == POPUP_NETWORK_CONNECTION_REJECTED))
+    {
+        GameSceneManager* scenes = GameSceneManager::Instance();
+        const bool said = scenes && scenes->IsOnStack(SCENE_ONLINE_CONNECTION_QUALITY);
+        if (mscharged::queue_match::AnswersPopup(type == POPUP_NETWORK_CONNECTION_LOST && !said)) return 0;
+    }
     // Else the network popup of a match the player forfeited (Recharged's
     // match menu): answered for them, back to the menus.
     return answer < 0 && ChargedMenuAnswersPopup(type) ? 0 : answer;

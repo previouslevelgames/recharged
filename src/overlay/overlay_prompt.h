@@ -10,7 +10,7 @@
 // challenges the player or asks for a rematch. A kicker and a title, the
 // opponent (with the series' score for a played set), a line of detail, and
 // two buttons: the primary answer and the secondary one ("Not now",
-// "Decline"), which B and BACK give too.
+// "Decline"), which B and BACK give too (else `back` says so).
 namespace mscharged::overlay
 {
 struct OverlayPrompt
@@ -39,6 +39,7 @@ struct OverlayPrompt
     bool has_score = false;
     int won = 0, lost = 0, games = 0;
     std::string primary, secondary; // the buttons' labels; no secondary: one button
+    int back = 2;                   // the answer B and BACK give: 1 the primary, 2 the secondary
     std::string note;               // a small line under the buttons (optional)
 
     // A ready check (Kind::ReadyCheck): `opponent` is who it is about (the

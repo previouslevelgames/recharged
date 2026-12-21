@@ -138,7 +138,7 @@ public:
 
     // A question over everything (a challenge, a set's end) while `prompt`
     // has one, as the prompt page; its answer once given (1 its first
-    // button, 2 its second: B and BACK too), once. `pause`: a new one pauses
+    // button, 2 its second; B and BACK: its `back`), once. `pause`: a new one pauses
     // the offline match in play (the RANKED queue's offer).
     void SetPrompt(std::optional<overlay::OverlayPrompt> prompt, bool pause = false);
     // The offline match in play is quit for the RANKED match the queue found,
@@ -160,9 +160,10 @@ public:
     std::optional<int> TakeStartQuestion() { return std::exchange(startQuestion_, std::nullopt); }
     // The main menu item goes on as the player pressed it (the queue left).
     void PressMainItem(int item);
-    // The RANKED queue's offer fell through on the way: DOMINATION DRAFT's
-    // search is left for the main menu, as its BACK leaves it (when it can).
-    // 1: left; 0: not yet (it connects); -1: no DOMINATION DRAFT.
+    // The RANKED queue's match fell through on the way: DOMINATION DRAFT's
+    // search is left for the main menu, as its BACK leaves it (when it can),
+    // whatever lies over it. 1: left; 0: not yet (it connects); -1: no
+    // DOMINATION DRAFT.
     int LeaveDraftForQueue();
     std::optional<int> TakePromptAnswer();
     // The stadium the player stepped to on the prompt's row (OverlayPrompt::

@@ -726,9 +726,13 @@
     "queue_going_detail": "Your opponent accepted: this match ends and your game goes to RANKED.",
     "leave_queue": "Leave the queue",
     "queue_fled": "YOUR OPPONENT FLED THE PIT",
-    "queue_fled_detail": "They may be up for a match later. You stay in the queue and keep your place.",
+    "queue_fled_detail": "They may be up for a match later. Stay in the queue and keep your place?",
+    "queue_already_gone": "YOUR OPPONENT IS GONE",
+    "queue_already_gone_detail": "The player who was waiting has left or found another match. Stay in the queue and wait for the next one?",
+    "queue_turned_down": "YOU TURNED THE MATCH DOWN",
+    "queue_turned_down_detail": "Stay in the queue and keep your place?",
     "queue_no_connection": "NO CONNECTION",
-    "queue_no_connection_detail": "Your games couldn't connect. You stay in the queue and keep your place.",
+    "queue_no_connection_detail": "Your games couldn't connect. Stay in the queue and keep your place?",
     "queue_start_title": "YOU'RE IN THE RANKED QUEUE",
     "queue_cup_detail": "A cup can't stop for a RANKED match, so starting it takes you out of the queue.",
     "queue_challenges_detail": "A Striker Challenge can't stop for a RANKED match, so starting one takes you out of the queue.",
@@ -737,8 +741,7 @@
     "stay_in_queue": "Stay in the queue",
     "queue_couch_detail": "No RANKED match stops a match of players at one PC: you keep your place in the queue, and the game asks you after this match when an opponent is found.",
     "queue_couch_note": "LEAVE in the corner takes you out of the queue.",
-    "play_on": "Play on",
-    "ok": "OK"
+    "play_on": "Play on"
   },
   "ready_check": {
     "title": "READY CHECK",
@@ -854,6 +857,8 @@
     "title": "DOMINATION DRAFT",
     "looking": "LOOKING FOR AN OPPONENT",
     "searching": "Searching…",
+    "coming": "YOUR OPPONENT IS ON THE WAY",
+    "on_the_way": "On the way · {{time}} at most",
     "connecting": "Connecting…",
     "choosing": "CHOOSING CAPTAIN",
     "home": "HOME",
@@ -1056,7 +1061,7 @@
     "queue_not_arrived": "Your game didn't reach RANKED in time: you left the queue",
     "queue_gone": "You left the RANKED queue: the server stopped hearing from Recharged",
     "queue_not_joined": "The RANKED queue didn't take you: {{error}}",
-    "queue_taken": "You're in the RANKED queue: the game asks you when the match is ready",
+    "queue_taken": "Taking the match: one moment",
     "queue_not_in_cup": "The RANKED queue can't stop a cup or a Striker Challenge: join it from the main menu"
   },
   "notices": {

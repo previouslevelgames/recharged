@@ -39,6 +39,14 @@ struct ChargedNetplaySnapshot
     // often their search went on because the other one didn't answer in time.
     unsigned questions;
     unsigned searches_on;
+    // The RANKED search and what follows it up to the match's loading (the
+    // connection's question, the draft, the captains and sidekicks): 1.
+    int ranked_flow;
+    // The RANKED queue's match fell through on the way there (queue_match.h):
+    // how often since the game's start, and why the last one did
+    // (ChargedQueueFailure).
+    unsigned queue_failures;
+    int queue_failure;
 };
 
 #ifdef __cplusplus

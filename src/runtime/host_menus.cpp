@@ -478,9 +478,11 @@ void HostMenus::PressMainItem(int item)
 
 int HostMenus::LeaveDraftForQueue()
 {
-    if (pages_.size() != 1 || pages_.front().origin != Origin::Draft) return -1;
+    // (The game's screen says so: a question may lie over the page in its
+    // place.)
+    if (!menu_.draft) return -1;
     if (!menu_.draft_can_cancel) return 0;
-    platform::SessionLogLine("Menus: DOMINATION DRAFT left; the RANKED queue's offer fell through");
+    platform::SessionLogLine("Menus: DOMINATION DRAFT left; the RANKED queue's match fell through");
     Command(CHARGED_MENU_DRAFT_BACK, 0, 1);
     return 1;
 }
@@ -678,9 +680,9 @@ void HostMenus::Back()
         ClearPages();
         return;
     }
-    // The prompt: its second answer ("Decline", "Not now").
+    // The prompt: its second answer ("Decline", "Not now"), or the one it says.
     if (pages_.back().id == ui::PageId::Prompt) {
-        promptAnswer_ = 2;
+        promptAnswer_ = prompt_ ? prompt_->back : 2;
         return;
     }
     // The front end's Options hub: back to the main menu, the game's own way.

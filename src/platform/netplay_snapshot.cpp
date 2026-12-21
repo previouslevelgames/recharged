@@ -8,8 +8,11 @@
 #include "platform/netplay_snapshot.h"
 
 #include "platform/connection_answer.h"
+#include "platform/queue_match.h"
 #include "platform/rollback_state.h"
 
+#include "Game/GameInfo.h"
+#include "Game/GameSceneManager.h"
 #include "Game/NetworkDebug.h"
 #include "NL/nlTime.h"
 #include "NL/plat/TransportConnection.h"
@@ -17,6 +20,19 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+
+namespace {
+bool RankedFlow()
+{
+    GameSceneManager* scenes = GameSceneManager::Instance();
+    if (!scenes) return false;
+    if (scenes->IsOnStack(SCENE_ONLINE_MATCHMAKING_DRAFT) || scenes->IsOnStack(SCENE_ONLINE_CONNECTION_QUALITY))
+        return true;
+    const GameInfoManager* game = nlSingleton<GameInfoManager>::Instance();
+    return game && game->IsOnline()
+        && (scenes->IsOnStack(SCENE_CHOOSE_CAPTAINS_DOMINATION) || scenes->IsOnStack(SCENE_CHOOSE_SIDEKICKS_DOMINATION));
+}
+} // namespace
 
 extern "C" __attribute__((visibility("default"))) bool charged_netplay_snapshot(ChargedNetplaySnapshot* snapshot,
                                                                                 unsigned size)
@@ -56,6 +72,9 @@ extern "C" __attribute__((visibility("default"))) bool charged_netplay_snapshot(
     mscharged::rollback::SnapshotCounts(s);
     s.questions = mscharged::connection_answer::Questions();
     s.searches_on = mscharged::connection_answer::SearchesOn();
+    s.ranked_flow = RankedFlow() ? 1 : 0;
+    s.queue_failures = mscharged::queue_match::Failures();
+    s.queue_failure = mscharged::queue_match::Failure();
     *snapshot = s;
     return true;
 }

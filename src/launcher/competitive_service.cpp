@@ -789,11 +789,6 @@ void CompetitiveService::TakeQueue(Status& status, const platform::RankedQueueSt
         if (!status.queue) status.queue_since = now;
         if (server_time > 0 && entry.since > 0) status.queue_since = ago(entry.since);
         status.queue_deadline = entry.offer ? now + std::chrono::seconds(entry.expires_in) : Clock::time_point{};
-        if (!entry.notice.empty())
-        {
-            status.queue_notice = entry.notice;
-            ++status.queue_notice_serial;
-        }
         status.queue = entry;
         return;
     }
@@ -842,7 +837,11 @@ void CompetitiveService::AnswerQueue(bool accept)
                                         : "Online: NOT NOW to the RANKED queue's offer");
         Change([&](Status& status) {
             // NOT NOW leaves the queue: no notice of it.
-            if (!accept) status.queue.reset();
+            if (!accept)
+            {
+                status.queue.reset();
+                status.queue_refused = Clock::now();
+            }
             TakeQueue(status, queue, 0);
         });
     }, true);
@@ -853,7 +852,10 @@ void CompetitiveService::LeaveQueue()
     Post([this](ProfileService& api) {
         api.LeaveRankedQueue({});
         platform::SessionLogLine("Online: left the RANKED queue");
-        Change([](Status& status) { status.queue.reset(); });
+        Change([](Status& status) {
+            status.queue.reset();
+            status.queue_refused = Clock::now();
+        });
     }, true);
 }
 

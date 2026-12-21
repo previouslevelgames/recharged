@@ -907,7 +907,11 @@ std::optional<CompetitiveHost::QueueStatus> CompetitiveHost::CurrentQueue()
 {
     std::lock_guard<std::mutex> lock(mutex_);
     auto queue = queue_;
-    if (queue) queue->paired = queue->state == QueueStatus::State::Going && queue_paired_;
+    if (queue && queue->state == QueueStatus::State::Going)
+    {
+        queue->paired = queue_paired_;
+        queue->opponent = queue_opponent_;
+    }
     return queue;
 }
 
@@ -924,6 +928,7 @@ void CompetitiveHost::JoinQueue(const std::string& game, const std::string& via)
         queue_answer_.reset();
         queue_go_ = false;
         queue_notice_.reset();
+        queue_told_.clear();
         next_match_ = {};
     }
     Kick();
@@ -935,8 +940,11 @@ void CompetitiveHost::LeaveQueue(const std::string& left_for)
         std::lock_guard<std::mutex> lock(mutex_);
         if (!queue_) return;
         queue_.reset();
+        queue_refused_ = Clock::now();
         queue_go_ = false;
         queue_answer_.reset();
+        queue_stay_.reset();
+        queue_notice_.reset();
         // Not on the server yet: nothing to leave.
         if (queue_join_) queue_join_.reset();
         else queue_leave_ = left_for;
@@ -953,7 +961,11 @@ void CompetitiveHost::AnswerQueue(bool accept)
         queue_answer_ = accept;
         // NOT NOW leaves the queue (no word of its end needed).
         if (accept) queue_->accepted = true;
-        else queue_.reset();
+        else
+        {
+            queue_.reset();
+            queue_refused_ = Clock::now();
+        }
         next_match_ = {};
     }
     Kick();
@@ -971,6 +983,53 @@ std::optional<std::string> CompetitiveHost::TakeQueueNotice()
     return std::exchange(queue_notice_, std::nullopt);
 }
 
+void CompetitiveHost::QueueMet()
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!queue_ || queue_->state != QueueStatus::State::Going || queue_met_) return;
+        queue_met_ = true;
+        next_queue_ready_ = {};
+    }
+    Kick();
+}
+
+void CompetitiveHost::QueueFailed(const std::string& why)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        // (The server's word that it fell through came first.)
+        if (!queue_ || queue_->state != QueueStatus::State::Going) return;
+        queue_failed_ = why;
+        queue_go_ = false;
+        if (why == "unanswered")
+        {
+            queue_.reset();
+            notice_ = texts::T("menus.messages.queue_unanswered");
+        }
+        else
+        {
+            queue_->state = QueueStatus::State::Waiting;
+            queue_->deadline = {};
+            queue_->accepted = queue_->opponent_accepted = false;
+            queue_notice_ = queue_told_ = why == "declined" ? "turned_down" : why == "lost" ? "no_connection"
+                                                                                           : "opponent_gone";
+        }
+        next_match_ = {};
+    }
+    Kick();
+}
+
+void CompetitiveHost::StayInQueue(const std::string& game)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!queue_) return;
+        queue_stay_ = game;
+    }
+    Kick();
+}
+
 bool CompetitiveHost::QueueServer()
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -980,7 +1039,9 @@ bool CompetitiveHost::QueueServer()
 std::optional<CompetitiveHost::QueueWaiting> CompetitiveHost::OthersWaiting()
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (queue_) return std::nullopt;
+    if (queue_ || !others_waiting_
+        || RankedQueueWaiterRefused(others_waiting_->since, queue_refused_, Clock::now()))
+        return std::nullopt;
     return others_waiting_;
 }
 
@@ -999,8 +1060,8 @@ void CompetitiveHost::TakeQueue(const RankedQueueStatus& status, std::int64_t se
                                                      0, status.others_since > 0 ? server_time - status.others_since
                                                                                 : 0))};
     }
-    // The player's newer word goes first (sent next).
-    if (queue_join_ || queue_leave_ || queue_answer_) return;
+    // The player's newer word, or their game's, goes first (sent next).
+    if (queue_join_ || queue_stay_ || queue_leave_ || queue_answer_ || queue_failed_) return;
     if (status.entry)
     {
         const auto& entry = *status.entry;
@@ -1014,15 +1075,17 @@ void CompetitiveHost::TakeQueue(const RankedQueueStatus& status, std::int64_t se
         made.deadline = entry.offer ? now + std::chrono::seconds(entry.expires_in) : Clock::time_point{};
         made.accepted = entry.offer && entry.accepted;
         made.opponent_accepted = entry.offer && entry.opponent_accepted;
-        made.others_waiting = status.others_waiting;
         if (made.state == State::Going && (adopted || before != State::Going))
         {
             queue_go_ = true;
-            queue_paired_ = false;
+            queue_paired_ = queue_met_ = false;
+            queue_opponent_ = 0;
             next_queue_ready_ = {};
         }
         else if (made.state != State::Going) queue_go_ = false;
-        if (!entry.notice.empty()) queue_notice_ = entry.notice;
+        // (It stands on the server until the player says, and is told once.)
+        if (!entry.notice.empty() && entry.notice != queue_told_) queue_notice_ = entry.notice;
+        queue_told_ = entry.notice;
         queue_ = made;
         return;
     }
@@ -1043,15 +1106,42 @@ void CompetitiveHost::TakeQueue(const RankedQueueStatus& status, std::int64_t se
 
 void CompetitiveHost::QueueCalls(ProfileService& api)
 {
-    std::optional<std::string> join, leave;
+    std::optional<std::string> join, stay, leave, failed;
     std::optional<bool> answer;
     std::string via;
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        failed = std::exchange(queue_failed_, std::nullopt);
         join = std::exchange(queue_join_, std::nullopt);
+        stay = std::exchange(queue_stay_, std::nullopt);
         via = queue_via_;
         leave = std::exchange(queue_leave_, std::nullopt);
         answer = std::exchange(queue_answer_, std::nullopt);
+    }
+    // Neither gets lost without an answer: both go again at the next try.
+    const auto unanswered = [](const ProfileError& e) { return e.Status() == 0 || e.Status() >= 500; };
+    if (failed)
+    {
+        std::optional<RankedQueueStatus> status;
+        bool again = false;
+        try
+        {
+            status = api.RankedQueueFailed(*failed);
+            Said("told the server that the RANKED queue's match fell through (" + *failed + ")");
+        }
+        catch (const ProfileError& e)
+        {
+            if (e.Cancelled()) throw;
+            again = unanswered(e);
+            Said(std::string("the server did not take that the RANKED queue's match fell through: ") + e.what());
+        }
+        std::lock_guard<std::mutex> lock(mutex_);
+        // The player is asked already, in this game's words for it.
+        if (status && status->entry) queue_told_ = status->entry->notice;
+        if (again && !queue_failed_) queue_failed_ = failed;
+        // (What the player said meanwhile goes first, below.)
+        if (status && !join && !stay && !leave) TakeQueue(*status, 0);
+        next_match_ = {};
     }
     if (leave)
     {
@@ -1097,6 +1187,27 @@ void CompetitiveHost::QueueCalls(ProfileService& api)
         if (status) TakeQueue(*status, 0);
         else if (queue_ && queue_->state == QueueStatus::State::Joining && !queue_join_) queue_.reset();
         if (notice) notice_ = notice;
+        next_match_ = {};
+    }
+    if (stay)
+    {
+        std::optional<RankedQueueStatus> status;
+        bool again = false;
+        try
+        {
+            status = api.JoinRankedQueue(*stay, "game");
+            Said("stays in the RANKED queue");
+        }
+        catch (const ProfileError& e)
+        {
+            if (e.Cancelled()) throw;
+            again = unanswered(e);
+            Said(std::string("the server did not hear that the player stays in the RANKED queue: ") + e.what());
+        }
+        std::lock_guard<std::mutex> lock(mutex_);
+        // (Not when the player left it meanwhile.)
+        if (again && queue_ && !queue_stay_) queue_stay_ = stay;
+        if (status) TakeQueue(*status, 0);
         next_match_ = {};
     }
     if (answer)
@@ -2122,20 +2233,21 @@ void CompetitiveHost::Work(ProfileService& api)
     // The RANKED queue's offer both accepted: the game says it is online for
     // it with its proven WFC login, so the server lists the two games only to
     // each other in RANKED.
-    bool queue_ready;
+    bool queue_ready, queue_met;
     unsigned queue_profile;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         queue_ready = queue_ && queue_->state == QueueStatus::State::Going && proven_profile_
                    && proven_profile_ == login_profile_ && Clock::now() >= next_queue_ready_;
         queue_profile = proven_profile_;
+        queue_met = queue_met_;
     }
     if (queue_ready)
     {
-        bool paired = false;
+        RankedQueuePairing pairing;
         try
         {
-            paired = api.RankedQueueReady(queue_profile);
+            pairing = api.RankedQueueReady(queue_profile, queue_met);
         }
         catch (const ProfileError& e)
         {
@@ -2146,9 +2258,11 @@ void CompetitiveHost::Work(ProfileService& api)
         bool paired_now;
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            paired_now = paired && !queue_paired_;
-            queue_paired_ = paired;
-            next_queue_ready_ = Clock::now() + kQueueReadyEvery;
+            paired_now = pairing.paired && !queue_paired_;
+            queue_paired_ = pairing.paired;
+            if (pairing.opponent_profile) queue_opponent_ = pairing.opponent_profile;
+            // (Met meanwhile: said at once.)
+            next_queue_ready_ = queue_met_ == queue_met ? Clock::now() + kQueueReadyEvery : Clock::time_point{};
         }
         if (paired_now) Said("both games are on their way to RANKED for the queue's offer");
     }
