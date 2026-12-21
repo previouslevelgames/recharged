@@ -3957,6 +3957,7 @@ private:
         ImGui::PopStyleVar();
         TurnPageWithShoulders();
         nav_play_ = {};
+        queue_in_place_ = false;
         const float sidebar = Dp(240);
         DrawSidebar(sidebar, size.y);
         PrepareNavEnter();
@@ -4433,12 +4434,17 @@ private:
         const float cards_gap = Dp(24);
         const float title_width = std::max(smallest * logo_aspect_, std::min(line_width, two_width));
         const float cards_width = std::min(button_width, right - left - title_width - cards_gap);
-        const float cards_bottom = button_y - Dp(16);
+        // Right over the Play button, as wide as the cards: the RANKED queue's
+        // button (DrawRankedSlot), the cards over it.
+        const bool ranked = RankedSlotShown() && cards_width >= Dp(kCardNarrowest);
+        const float ranked_y = button_y - Dp(kRankedGap + kRankedHeight);
+        const float cards_bottom = (ranked ? ranked_y : button_y) - Dp(16);
         const auto cards = cards_width < Dp(kCardNarrowest)
             ? std::vector<PlayCard>{}
             : PlayCards(std::size_t(std::max(0.0f, cards_bottom - top - above + Dp(kCardPitch - kCardHeight))
                                     / Dp(kCardPitch)));
         const float cards_left = right - cards_width;
+        const bool column = ranked || !cards.empty(); // the title keeps clear of it
         // Room beside the status on the bottom line, for the tagline (and the
         // logo where the status reaches up beside it).
         const float beside = (status.x < status_right ? status.x : button_x) - Dp(32) - left;
@@ -4446,7 +4452,7 @@ private:
             return std::clamp(logo_bottom - top - above, smallest, largest);
         };
         bool low = false, one_line = line_width <= size.x * 0.75f - pad
-            && (cards.empty() || line_width <= cards_left - cards_gap - left);
+            && (!column || line_width <= cards_left - cards_gap - left);
         for (const bool one : {true, false})
         {
             const float width = one ? line_width : two_width;
@@ -4466,7 +4472,7 @@ private:
         float logo = logo_for(logo_bottom);
         // On the bottom line a logo reaching down beside the status keeps left of it.
         if (low && status.y < logo_bottom) logo = std::max(smallest, std::min(logo, (beside + Dp(8)) / logo_aspect_));
-        if (!cards.empty())
+        if (column)
             logo = std::max(smallest, std::min(logo, (cards_left - cards_gap - left + Dp(8)) / logo_aspect_));
         float y = logo_bottom - logo;
         // Above the Play row the title stands higher, in the artwork rather
@@ -4543,6 +4549,7 @@ private:
         if (!blocker.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", blocker.c_str());
         DrawPlayStatus(blocker, status_right, bottom, left);
+        if (ranked) DrawRankedSlot({cards_left, ranked_y}, cards_width);
         DrawPlayCards(cards, {cards_left, cards_bottom}, cards_width);
 
         // The server's message under the top line, as wide as the page (in a
@@ -5618,7 +5625,8 @@ private:
     }
 
     // Made-up online data for a development capture: a profile and Discord
-    // friends, and with "preview-challenge..." a challenge.
+    // friends, and with "preview-challenge..." a challenge, with
+    // "preview-queue..." the RANKED queue.
     void PreviewDiscordFriends(const std::string& mode)
     {
         using Presence = DiscordFriends::Presence;
@@ -5718,6 +5726,21 @@ private:
                 countdown_end_ = SDL_GetTicks() + 2400; // a "3"
             }
             competitive_status_.match = set;
+        }
+        // The Play page's RANKED button with "preview-queue", the search under
+        // way for 42 s with "preview-queued".
+        if (mode.rfind("preview-queue", 0) == 0)
+        {
+            queue_preview_ = true;
+            competitive_status_.queue_server = true;
+            if (mode == "preview-queued")
+            {
+                platform::RankedQueueEntry entry;
+                entry.via = "launcher";
+                entry.state = "waiting";
+                competitive_status_.queue = entry;
+                competitive_status_.queue_since = std::chrono::steady_clock::now() - std::chrono::seconds(42);
+            }
         }
     }
 
@@ -6321,8 +6344,8 @@ private:
     bool QueueOpen() const
     {
         const auto& status = competitive_status_;
-        return competitive_ && !capture_ && status.state == CompetitiveService::State::SignedIn && status.queue_server
-            && !(status.match && status.match->Open()) && check_.info && StartBlocker().empty();
+        return competitive_ && (!capture_ || queue_preview_) && status.state == CompetitiveService::State::SignedIn
+            && status.queue_server && !(status.match && status.match->Open()) && check_.info && StartBlocker().empty();
     }
 
     // Who RANKED is for (outside a set: Discord players, where the server says so).
@@ -6350,6 +6373,84 @@ private:
             && status.others_since_at != queue_hidden_
             && !platform::RankedQueueWaiterRefused(status.others_since, status.queue_refused,
                                                    std::chrono::steady_clock::now());
+    }
+
+    // "4:05": how long since `since`.
+    static std::string QueueTime(std::chrono::steady_clock::time_point since)
+    {
+        const long long seconds = std::max<long long>(
+            0, std::chrono::floor<std::chrono::seconds>(std::chrono::steady_clock::now() - since).count());
+        return std::to_string(seconds / 60) + (seconds % 60 < 10 ? ":0" : ":") + std::to_string(seconds % 60);
+    }
+
+    // The Play page's RANKED button, right over its Play button, where the
+    // queue is open to the player.
+    static constexpr float kRankedHeight = 46.0f, kRankedGap = 14.0f;
+    bool RankedSlotShown() const { return QueueOpen(); }
+
+    // A tooltip over the RANKED button, its right edge at `right` and its
+    // bottom just over `top`, as the pointer would put it over the Play button.
+    static void TooltipOver(float right, float top, const char* text)
+    {
+        ImGui::SetNextWindowPos({right, top - Dp(8)}, ImGuiCond_Always, {1.0f, 1.0f});
+        ImGui::SetTooltip("%s", text);
+    }
+
+    // At `pos`, `width` wide: PLAY RANKED, which joins the RANKED queue from
+    // here (the launcher asks the player when an opponent is found; the game
+    // does once PLAY under it started that), or the player's search with its
+    // time and LEAVE, which the flyout leaves out then.
+    void DrawRankedSlot(ImVec2 pos, float width)
+    {
+        const auto& fonts = CurrentFonts();
+        const auto& status = competitive_status_;
+        const float height = Dp(kRankedHeight);
+        const bool busy = status.busy;
+        ImGui::SetCursorScreenPos(pos);
+        if (!status.queue)
+        {
+            const bool playable = RankedPlayable();
+            if (SecondaryButton("play_ranked", texts::T("launcher.queue.play_ranked"), {width, height},
+                                playable && !busy && !queue_start_, Icon::Trophy))
+                competitive_->JoinQueue(check_.info->game_id.substr(0, 4), "launcher");
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                TooltipOver(pos.x + width, pos.y, texts::T(playable ? "launcher.queue.play_ranked_about"
+                                                                    : "launcher.queue.needs_discord"));
+            return;
+        }
+        queue_in_place_ = true;
+        const bool searching = status.queue->state == "waiting";
+        auto* draw = ImGui::GetWindowDrawList();
+        const ImVec2 max{pos.x + width, pos.y + height};
+        const float lean = Lean(height), middle = pos.y + height * 0.5f;
+        LeaningBox(draw, pos, max, Col(color::card), 4.0f);
+        OutlineLeaning(draw, pos, max, Col(color::accent), Dp(2));
+        Spinner({pos.x + lean + Dp(13), middle}, Dp(7), Col(color::accent));
+        // LEAVE at the right end, inside the box's leaning side.
+        const float left = pos.x + lean + Dp(31);
+        float room = max.x - lean - Dp(10) - left;
+        if (searching)
+        {
+            const char* leave = texts::T("launcher.queue.leave");
+            const float leave_height = Dp(32), leave_width = ButtonWidth(leave, Icon::Close, leave_height);
+            const ImVec2 at{std::floor(max.x - lean - Dp(4) - leave_width), std::floor(middle - leave_height * 0.5f)};
+            room = at.x - Dp(4) - left;
+            ImGui::SetCursorScreenPos(at);
+            if (GhostButton("ranked_leave", leave, {leave_width, leave_height}, !busy, Icon::Close))
+                competitive_->LeaveQueue();
+            if (ImGui::IsItemHovered()) TooltipOver(max.x, pos.y, texts::T("launcher.queue.leave_about"));
+        }
+        // What goes on: the search and its time, or the offer (its dialog is over the page).
+        const std::string label = texts::Upper(
+            searching ? texts::T("launcher.queue.searching_time", {{"time", QueueTime(status.queue_since)}})
+                      : std::string(texts::T("launcher.queue.found")));
+        ImFont* font = TrackedWidth(fonts.caps, label.c_str(), Dp(0.5f)) <= room ? fonts.caps : fonts.small_caps;
+        DrawCaps(draw, font, {left, std::floor(middle - FontSize(font) * 0.49f)}, Col(color::text), label.c_str(),
+                 Dp(0.5f), kShadowed);
+        if (ImGui::IsMouseHoveringRect(pos, {left + room, max.y}) && ImGui::IsWindowHovered())
+            TooltipOver(max.x, pos.y, texts::T("launcher.queue.queued_note"));
+        ImGui::SetCursorScreenPos(pos);
+        ImGui::Dummy({width, height});
     }
 
     // Every frame: the queue's news as notices, a chime for a new waiter and
@@ -6396,8 +6497,10 @@ private:
     void DrawQueueFlyout()
     {
         const auto& status = competitive_status_;
-        // Not beside the queue's question whether to stay.
-        const bool queued = QueueOpen() && status.queue && status.queue->state == "waiting" && !QueueAsks();
+        // Not beside the queue's question whether to stay, nor where the Play
+        // page shows the search over its Play button.
+        const bool queued = QueueOpen() && status.queue && status.queue->state == "waiting" && !QueueAsks()
+            && !queue_in_place_;
         const bool waiter = !queued && QueueWaiterShown();
         if (!queued && !waiter) return;
         const auto& fonts = CurrentFonts();
@@ -6420,10 +6523,7 @@ private:
             | ImGuiWindowFlags_NoFocusOnAppearing);
         DrawDialogCard(color::accent);
         auto* draw = ImGui::GetWindowDrawList();
-        const long long seconds = std::max<long long>(0, std::chrono::floor<std::chrono::seconds>(
-            std::chrono::steady_clock::now() - (queued ? status.queue_since : status.others_since)).count());
-        const std::string time = std::to_string(seconds / 60) + (seconds % 60 < 10 ? ":0" : ":")
-            + std::to_string(seconds % 60);
+        const std::string time = QueueTime(queued ? status.queue_since : status.others_since);
         DrawTracked(draw, fonts.caption, ImGui::GetCursorScreenPos(), Col(color::accent, 0.95f),
                     texts::T(queued ? "launcher.queue.queued_overline" : "launcher.queue.overline"), Dp(1.4f));
         ImGui::Dummy({0, FontSize(fonts.caption) + Dp(6)});
@@ -13765,6 +13865,10 @@ private:
     std::uint64_t queue_ends_ = 0, queue_errors_ = 0;
     bool queue_offer_chimed_ = false;
     int queue_start_ = 0; // 1: PLAY WHILE YOU WAIT, 2: TAKE IT or ACCEPT
+    // This frame the Play page shows the player's search over its Play button
+    // (DrawRankedSlot), so the flyout leaves it out; a development capture's
+    // made-up queue ("preview-queue...") shows although captures stay offline.
+    bool queue_in_place_ = false, queue_preview_ = false;
     float bottom_bar_ = 0.0f; // the bottom bar's height this frame
     std::int64_t countdown_go_ = 0;     // the go counting down (GoKey), and when the game starts (SDL ticks)
     std::uint64_t countdown_end_ = 0;
