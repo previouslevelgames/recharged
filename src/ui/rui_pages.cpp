@@ -2535,9 +2535,15 @@ void DrawPrompt(const PageModel& model, List& list, PageActions& actions)
 void DrawDraft(const PageModel& model, List& list)
 {
     const DraftModel& draft = model.draft;
-    for (const DraftCardPaint& card : draft.cards) list.DraftCard(card);
+    std::size_t next = 0;
+    for (const DraftTeam& team : draft.teams)
+    {
+        list.TeamHeader(team);
+        for (int n = 0; n < team.cards && next < draft.cards.size(); ++n) list.DraftCard(draft.cards[next++]);
+    }
+    for (; next < draft.cards.size(); ++next) list.DraftCard(draft.cards[next]);
     for (int n = 0; n < draft.waiting; ++n)
-        list.DraftSlot(n < draft.connecting ? T("menus.draft.connecting") : T("menus.draft.searching"));
+        list.DraftSlot(n < draft.connecting ? T("menus.draft.connecting") : T("menus.draft.searching"), draft.compact);
     // A running Ranked Rush this match counts for: its logo, its time left,
     // the player's place in it.
     if (const auto& rush = draft.rush)

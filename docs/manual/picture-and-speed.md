@@ -12,7 +12,8 @@ In the game, press `F1` (HOME on a controller) and open **OPTIONS**, **SETTINGS*
 **Graphics**.
 
 Switch on **Performance numbers** at the bottom of the page to see your frame rate
-while you play. 60 FPS is what you want.
+while you play. 60 FPS is what you want. [Display options](options-display.md) explains
+everything on this page.
 
 ## Make it smoother
 
@@ -36,7 +37,7 @@ Try these in this order, and stop when it is smooth:
 - **Antialiasing** 4x SSAA has the smoothest edges, and needs the most power.
 - **Frame rate:** matches look smoother at your display's rate. Online matches stay at
   60.
-- **Ultrawide screen or Steam Deck?** [Wider view](../SETTINGS.md#graphics) shows more
+- **Ultrawide screen or Steam Deck?** [Wider view](options-file.md#the-picture) shows more
   of the stadium in matches, instead of black bars.
 
 ## Add a texture pack
@@ -54,7 +55,7 @@ game looks much newer. It changes only the look, not how the game plays.
 
 > [!NOTE]
 > A large pack needs about 1 GB of memory, and makes the start a little longer.
-> [More about texture packs](../SETTINGS.md#texture-packs).
+> [More about texture packs](options-extras.md).
 
 ## Smooth online matches
 

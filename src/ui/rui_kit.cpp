@@ -550,13 +550,8 @@ int DrawPartyBar(const Painter& p, const Fonts& fonts, float right, const std::v
         if (int(n) == hold_member) ring(x, hold);
         if (members[n].leader)
         {
-            // A crown over the picture: three points on a band.
-            const float cy = kFooterY - kRadius - 2.0f, w = 15.0f, h = 12.0f;
-            const ImVec2 crown[] = {p.At(x - w, cy), p.At(x - w, cy - h), p.At(x - w * 0.5f, cy - h * 0.45f),
-                                    p.At(x, cy - h * 1.15f), p.At(x + w * 0.5f, cy - h * 0.45f), p.At(x + w, cy - h),
-                                    p.At(x + w, cy)};
-            p.draw->AddConcavePolyFilled(crown, IM_ARRAYSIZE(crown), gold);
-            p.draw->AddPolyline(crown, IM_ARRAYSIZE(crown), p.Col(40, 26, 0), ImDrawFlags_Closed, 1.5f * p.s);
+            // A crown over the picture.
+            DrawCrown(p, x, kFooterY - kRadius - 2.0f, 15.0f, 12.0f);
         }
     }
     if (free_text)
@@ -1579,6 +1574,16 @@ void DrawRankIcon(const Painter& p, ImTextureID atlas, int cell, float x, float 
                      p.Col(255, 255, 255));
 }
 
+void DrawCrown(const Painter& p, float x, float base, float half, float height)
+{
+    const float w = half, h = height / 1.15f;
+    const ImVec2 crown[] = {p.At(x - w, base), p.At(x - w, base - h), p.At(x - w * 0.5f, base - h * 0.45f),
+                            p.At(x, base - h * 1.15f), p.At(x + w * 0.5f, base - h * 0.45f), p.At(x + w, base - h),
+                            p.At(x + w, base)};
+    p.draw->AddConcavePolyFilled(crown, IM_ARRAYSIZE(crown), p.Col(255, 200, 60));
+    p.draw->AddPolyline(crown, IM_ARRAYSIZE(crown), p.Col(40, 26, 0), ImDrawFlags_Closed, 1.5f * p.s);
+}
+
 void DrawStatsIcon(const Painter& p, float x, float bottom, float height, ImU32 ground)
 {
     // In units of its height: the bars' ends, their slanted tops.
@@ -1612,34 +1617,72 @@ constexpr float kDraftCardAspect = 542.0f / 63.33f;
 
 void List::DraftCard(const DraftCardPaint& card)
 {
-    const float width = rows_.x1 - rows_.x0, height = width / kDraftCardAspect;
+    // A compact card is as wide, less tall (its units as large).
+    const float units = card.compact ? kDraftCompactHeight : kDraftCardHeight;
+    const float width = rows_.x1 - rows_.x0, height = width / kDraftCardAspect * units / kDraftCardHeight;
     const Slot slot = Place(height, false);
     // The card in its own units, its top left corner at the slot's.
     Painter at = p_;
-    at.s = p_.s * height / kDraftCardHeight;
+    at.s = p_.s * height / units;
     at.c = p_.At(rows_.x0, slot.top);
     at.outline = 0.078f / 1.117f; // the cards' own: a little thinner than the menus'
-    PaintDraftCard(at, width * kDraftCardHeight / height, card, {fonts_.plate, fonts_.row, fonts_.row});
+    PaintDraftCard(at, width * units / height, card, {fonts_.plate, fonts_.row, fonts_.row});
 }
 
-void List::DraftSlot(const char* text)
+void List::TeamHeader(const DraftTeam& team)
 {
-    const float width = rows_.x1 - rows_.x0, height = width / kDraftCardAspect;
+    constexpr float kHeight = 56.0f;
+    const Slot slot = Place(kHeight, false);
+    const float x0 = rows_.x0, x1 = rows_.x1, top = slot.top, bottom = slot.bottom, mid = (top + bottom) * 0.5f;
+    if (team.colour)
+    {
+        // The kit's colour, a little darker towards the bottom, in a dark rim.
+        const int r = int(*team.colour >> 16 & 0xFF), g = int(*team.colour >> 8 & 0xFF), b = int(*team.colour & 0xFF);
+        const auto shade = [](int c) { return int(float(c) * 0.62f); };
+        p_.Rect(x0 - 2, top - 2, x1 + 2, bottom + 2, p_.Col(8, 12, 14, 230), 8.0f);
+        p_.RoundGradient(x0, top, x1, bottom, p_.Col(r, g, b), p_.Col(shade(r), shade(g), shade(b)), 6.0f);
+        p_.Rect(x0 + 6, top, x1 - 6, top + 2, p_.Col(255, 255, 255, 70));
+    }
+    else
+        // No captain yet: the rows' dark bar.
+        Bar(p_, x0, top, x1, bottom, false, false);
+    // Its captain's head at the left, as tall as the plate leaves room for.
+    float textX = x0 + 24.0f;
+    if (team.captain)
+    {
+        const float tall = kHeight - 10.0f, aspect = team.captain_aspect > 0.0f ? team.captain_aspect : 1.0f;
+        const float w = tall * std::min(1.0f, aspect), h = tall * std::min(1.0f, 1.0f / aspect);
+        const float cx = x0 + 16.0f + tall * 0.5f;
+        p_.draw->AddImage(team.captain, p_.At(cx - w * 0.5f, mid - h * 0.5f), p_.At(cx + w * 0.5f, mid + h * 0.5f),
+                          team.captain_uv0, team.captain_uv1, p_.Col(255, 255, 255));
+        textX = x0 + 16.0f + tall + 14.0f;
+    }
+    // White capitals in their black outline: legible on any kit.
+    const std::string name = Upper(team.name.c_str()), side = Upper(team.side.c_str());
+    p_.Text(fonts_.row, kRowSize, textX, mid, name.c_str(), p_.Col(255, 255, 255), 0.0f);
+    if (!side.empty()) p_.Text(fonts_.small, kSmallSize, x1 - 24.0f, mid, side.c_str(), p_.Col(255, 255, 255, 235), 1.0f);
+}
+
+void List::DraftSlot(const char* text, bool compact)
+{
+    // (A compact one as a compact card: as wide, its units as large.)
+    const float units = compact ? kDraftCompactHeight : kDraftCardHeight;
+    const float width = rows_.x1 - rows_.x0, height = width / kDraftCardAspect * units / kDraftCardHeight;
     const Slot slot = Place(height, false);
     // As a card without a player, a little transparent, breathing as it waits.
     const float breath = 0.72f + 0.18f * std::sin(float(ImGui::GetTime()) * 3.0f);
     const Painter p = p_.Faded(breath);
-    const float unit = height / kDraftCardHeight; // design pixels a card's unit
+    const float unit = height / units; // design pixels a card's unit
     p.Gradient(rows_.x0, slot.top + kDraftCardBar * unit, rows_.x1, slot.bottom, p.Col(28, 39, 45, 170),
                p.Col(10, 16, 18, 170));
     p.Rect(rows_.x0, slot.top, rows_.x1, slot.top + kDraftCardBar * unit, p.Col(204, 84, 0, 150));
-    const CardCircle circle = DraftCardCircle(height);
+    const CardCircle circle = compact ? DraftCompactCircle(height) : DraftCardCircle(height);
     const ImVec2 centre = p.At(rows_.x0 + circle.x, slot.top + circle.y);
     p.draw->AddCircleFilled(centre, (circle.radius + 3.0f * unit) * p.s, p.Col(10, 12, 14, 200));
     p.draw->AddCircle(centre, circle.radius * p.s, p.Col(255, 255, 255, 40), 0, 2.0f * p.s);
     if (text && *text)
-        p.Text(fonts_.plate, kPlateSize, rows_.x0 + kDraftCardTextX * unit, (slot.top + slot.bottom) * 0.5f, text,
-               p.Col(226, 240, 246), 0.0f);
+        p.Text(fonts_.plate, kPlateSize, rows_.x0 + (compact ? kDraftCompactTextX : kDraftCardTextX) * unit,
+               (slot.top + slot.bottom) * 0.5f, text, p.Col(226, 240, 246), 0.0f);
 }
 
 void List::Card(const Person* person, const char* kicker, const char* title, const std::vector<std::string>& lines,

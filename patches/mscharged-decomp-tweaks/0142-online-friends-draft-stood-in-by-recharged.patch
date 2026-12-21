@@ -1,0 +1,50 @@
+From: mscharged-port
+Subject: Recharged's DOMINATION DRAFT stands in for the friends' draft screen too
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A set between parties on three or four computers drafts on the game's
+friends' draft screen (tweak patch 0131), which shows the game's own rows
+after Recharged's search. It hands its rows over after each update and
+calls _rows_gone as it goes, as the online draft screen does (tweak patch
+0136): with Recharged's menus on, DOMINATION DRAFT stands in for it (the
+screen runs undrawn, src/platform/menu_snapshot.cpp) and shows each team's
+players together (src/platform/draft_rows.cpp).
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -280,7 +280,8 @@ const unsigned short* mscharged_competitive_take_unanswered_message(void);
+ // after each update the screen hands over its four rows (`instances`, an array
+ // of TLComponentInstance*) and what they show (`rows`, FEOnlinePlayerRows),
+ // whether the draft is on (`draft`) or a search still runs, and its scroll bar
+-// (a TLComponentInstance); it calls _rows_gone as it goes.
++// (a TLComponentInstance); it calls _rows_gone as it goes. The friends' draft
++// screen, where a set's parties draft, does as well (tweak patch 0142).
+ void mscharged_competitive_draft_rows(bool draft, const void* instances, const void* rows, void* scrollbar);
+ void mscharged_competitive_draft_rows_gone(void);
+ // FERender is about to draw component `instance` with `matrix`, as for
+diff --git a/src/Game/SH/SHOnlineFriendsDraft.cpp b/src/Game/SH/SHOnlineFriendsDraft.cpp
+--- a/src/Game/SH/SHOnlineFriendsDraft.cpp
++++ b/src/Game/SH/SHOnlineFriendsDraft.cpp
+@@ -88,6 +88,9 @@ void SHOnlineFriendsDraft::UpdateDraftStatuses()
+ 
+ SHOnlineFriendsDraft::~SHOnlineFriendsDraft()
+ {
++#if defined(MSCHARGED_TWEAKS)
++    mscharged_competitive_draft_rows_gone();
++#endif
+     SHNavigation* scene = GetNavigationScene();
+     if (scene != 0)
+         scene->mTimer->m_bVisible = false;
+@@ -179,6 +182,11 @@ void SHOnlineFriendsDraft::RefreshPlayerRows()
+     for (int i = 0; i < 4; ++i)
+         UpdateOnlinePlayerRow(&mPlayerRows[i], mPlayerRowInstances[i], mRankText[i], 0x20,
+             mRecordText[i], 0x30, i, mIntroComplete);
++#if defined(MSCHARGED_TWEAKS)
++    // Tweak patch 0142: Recharged's DOMINATION DRAFT stands in for this
++    // screen too (a set's parties draft here); it reads the rows.
++    mscharged_competitive_draft_rows(true, mPlayerRowInstances, mPlayerRows, mScrollBar.mComponent);
++#endif
+ }
+ 
+ void SHOnlineFriendsDraft::UpdateCountdown(int countdown)

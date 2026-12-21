@@ -517,9 +517,10 @@ bool HasPartner(const OnlinePanelContext& context)
     return false;
 }
 
-// The party's buttons on a player's screen: INVITE TO PARTY (a friend who is
-// online, free and in no party, while the player's party has room and no
-// P2), or the invite waiting either way, or their place in the player's party.
+// The party's buttons on a player's screen: INVITE TO PARTY (a friend, or a
+// Discord friend where the server takes those, who is online, free and in no
+// party, while the player's party has room and no P2), or the invite waiting
+// either way, or their place in the player's party.
 void PartyFields(OnlinePanelRow& row, const ProfilePlayer& player, const OnlinePanelContext& context)
 {
     if (row.kind != OnlinePanelRow::Kind::Player || !context.party) return;
@@ -532,7 +533,8 @@ void PartyFields(OnlinePanelRow& row, const ProfilePlayer& player, const OnlineP
     for (const auto& invite : party.invites_sent)
         if (invite.player.id == player.id) row.party_invited = true;
     if (row.party_member || row.party_invites_you || row.party_invited) return;
-    if (!row.is_friend) row.party_blocked = T("menus.party.blocked.not_friend");
+    const bool is_friend = row.is_friend || (row.discord && context.discord_party);
+    if (!is_friend) row.party_blocked = T("menus.party.blocked.not_friend");
     else if (row.presence == Presence::Offline) row.party_blocked = T("menus.party.blocked.offline");
     else if (party.guest || context.guest_here) row.party_blocked = T("menus.party.blocked.local_player");
     else if (HasPartner(context)) row.party_blocked = T("menus.party.blocked.full");
@@ -647,7 +649,7 @@ void ChallengeableMii(OnlinePanelRow& row, const MiiProfile& mii, const std::str
 // from the player (`do_not_disturb`); a Discord friend's goes through on the
 // challenger's word, which its challenge gives. A friend request waiting
 // for its answer says so instead of how they are, greyed when the player
-// sent it.
+// sent it; not to a Discord friend, who is a friend already.
 void Challengeable(OnlinePanelRow& row, const ProfilePlayer& player, const std::string& blocker,
                    const OnlinePanelContext& context)
 {
@@ -656,7 +658,7 @@ void Challengeable(OnlinePanelRow& row, const ProfilePlayer& player, const std::
         && player.game.compare(0, 4, context.game, 0, 4) != 0;
     if (other) row.version = VersionTag(player.game);
     row.stranger = player.do_not_disturb && !row.discord;
-    if (row.request == OnlinePanelRow::Request::Sent)
+    if (row.request == OnlinePanelRow::Request::Sent && !row.discord)
     {
         row.presence = Presence::Offline;
         row.status = T("menus.friends.request_sent");

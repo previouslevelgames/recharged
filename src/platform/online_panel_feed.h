@@ -177,7 +177,7 @@ public:
     // The party (ProfileService's party calls): invite a friend, answer an
     // invite (accept, or decline it), withdraw one sent, hand the lead over,
     // kick the partner, leave, and the local player 2 in or out.
-    void InviteToParty(std::int64_t player);
+    void InviteToParty(std::int64_t player, bool discord_friend);
     void AnswerPartyInvite(std::int64_t player, bool accept);
     void WithdrawPartyInvite(std::int64_t player);
     void MakePartyLeader(std::int64_t player);

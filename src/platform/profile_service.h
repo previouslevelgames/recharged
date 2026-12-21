@@ -972,7 +972,9 @@ public:
     // "in_party", "party_full", "too_many_invites", "invite_gone",
     // "not_leader", "not_member").
     std::optional<ProfileParty> Party();
-    ProfileParty InviteToParty(std::int64_t player);
+    // `discord_friend`: the two are Discord friends, which the server takes
+    // for friends here (from 1.3.42; older ones ignore it: "not_friends").
+    ProfileParty InviteToParty(std::int64_t player, bool discord_friend = false);
     ProfileParty AcceptPartyInvite(std::int64_t player);
     // Declines the player's invite, or withdraws the one sent to them.
     ProfileParty EndPartyInvite(std::int64_t player);

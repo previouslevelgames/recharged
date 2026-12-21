@@ -22,8 +22,12 @@
 #include "Game/FE/tlImageInstance.h"
 #include "Game/FE/tlSlide.h"
 #include "Game/FE/tlTextInstance.h"
+#include "Game/DB/CharacterInfo.h"
+#include "Game/DB/PlayerStats.h"
 #include "Game/GameInfo.h"
 #include "Game/MiiManager.h"
+#include "Game/NetworkDraft.h"
+#include "Game/NetworkMessages.h"
 #include "Game/Render/RLViewLayers.h"
 #include "NL/gl/glDraw2.h"
 #include "NL/gl/glMatrix.h"
@@ -109,6 +113,116 @@ bool MiiShows(TLComponentInstance* instance)
     return mii && mii->m_bVisible;
 }
 
+// A team's kit colour (0xRRGGBB) as the match will show it, its captain
+// `captain` on `side` against `opponent` (-1 none yet); -1 without a captain.
+int KitColour(int captain, int opponent, int side)
+{
+    if (captain < TEAM_MARIO || captain > TEAM_PETEY) return -1;
+    if (opponent < TEAM_MARIO || opponent > TEAM_PETEY) opponent = -1;
+    const CharacterInfo& team = GetCharacterInfo(GetCharacterIndexFromCaptain(captain));
+    // Alone, the team's own colour (as the game's screens show one team).
+    const CharacterInfo& other = GetCharacterInfo(GetCharacterIndexFromCaptain(opponent >= 0 ? opponent : TEAM_MARIO));
+    nlColour colour = GetTeamColour(team, other, opponent >= 0);
+    if (side >= 0 && CaptainsWearAwayKit(side, captain, opponent)) colour = GetAwayKitColour(team);
+    return int(unsigned(colour.c[0]) << 16 | unsigned(colour.c[1]) << 8 | unsigned(colour.c[2]));
+}
+
+// A draft with more players than teams (two parties of a set on three or four
+// computers, a local player 2 against one player) as DOMINATION DRAFT shows
+// it: a row for each player from the draft itself (the game's screens show one
+// row a team, or none for a local player 2), the side each team will play on.
+// False for a draft of one player a team.
+bool TeamRows()
+{
+    NetworkDraft* draft = NetworkDraft::Instance();
+    if (!draft || draft->mState == NET_DRAFT_IDLE || draft->mTeamCount != 2) return false;
+    const NetMessageDraft& message = draft->GetDraftMessage();
+    const auto entryOf = [&](int machine) -> const NetworkDraftMachineInfo* {
+        for (int n = 0; n < message.mMachineCount && n < 4; ++n)
+            if (message.mEntries[n].mMachineIndex == machine) return &message.mEntries[n];
+        return nullptr;
+    };
+    const int drafting = draft->GetCurrentDraftingTeam();
+    int count = 0, firstOf[3] = {0, 0, 0};
+    for (int team = 0; team < 2; ++team)
+    {
+        firstOf[team] = count;
+        NetworkDraftTeam* of = draft->GetDraftTeam(team);
+        const int side = mscharged_competitive_draft_team_side(team);
+        const int colour = KitColour(of->mCaptain, draft->GetDraftTeam(1 - team)->mCaptain, side);
+        const auto add = [&](const NetworkDraftPlayer& player, bool guest, bool drafts, bool leads) {
+            if (count >= kChargedDraftRows) return;
+            ChargedDraftRow& to = sRows.rows[count++];
+            to = {};
+            const NetworkDraftMachineInfo* entry = entryOf(player.mPeerIndex);
+            to.profile = entry ? entry->mProfileId : 0;
+            to.guest = guest ? 1 : 0;
+            static_assert(sizeof player.mName <= sizeof to.name);
+            std::memcpy(to.name, player.mName, sizeof player.mName);
+            to.name[std::size(player.mName) - 1] = 0;
+            static_assert(sizeof to.mii_data == sizeof player.mMiiData);
+            std::memcpy(to.mii_data, player.mMiiData, sizeof to.mii_data);
+            to.who = guest ? -1 : mscharged::platform::DraftMember(to.profile, to.name, to.mii_data);
+            to.side = side;
+            to.captain = of->mCaptain;
+            to.colour = colour;
+            to.status = player.mDisconnected  ? CHARGED_DRAFT_GONE
+                      : of->mCaptain != -1    ? CHARGED_DRAFT_CHOSEN
+                      : team == drafting && drafts ? CHARGED_DRAFT_CHOOSING
+                                              : CHARGED_DRAFT_WAITING;
+            to.mii = guest ? 0 : 1;
+            to.leader = leads ? 1 : 0;
+        };
+        // The team's leader, who picks its captain: its drafter (a set's
+        // party leader, tweak patch 0131); in RANKED's draft (none) the
+        // computer's own player. (The draft's mCurrentDraftingPeer says who
+        // picks now on the picking computer alone.)
+        const auto leads = [&](const NetworkDraftPlayer& player) {
+            const int machine = draft->mDraftingMachines[team];
+            return machine >= 0 ? player.mPeerIndex == machine && player.mGuest == draft->mDraftingGuests[team]
+                                : !player.mGuest;
+        };
+        // RANKED's draft (one computer a team) leaves a local player 2 out of
+        // its team: they play on it.
+        const NetworkDraftMachineInfo* host = of->mPlayerCount == 1 ? entryOf(of->mPlayers[0].mPeerIndex) : nullptr;
+        bool guests = false;
+        for (int n = 0; n < of->mPlayerCount && n < 3; ++n) guests = guests || of->mPlayers[n].mGuest;
+        const bool withGuest = !guests && host && host->mGuestEnabled;
+        const bool party = of->mPlayerCount > 1 || withGuest;
+        for (int n = 0; n < of->mPlayerCount && n < 3; ++n)
+            add(of->mPlayers[n], of->mPlayers[n].mGuest, leads(of->mPlayers[n]), party && leads(of->mPlayers[n]));
+        if (withGuest)
+        {
+            NetworkDraftPlayer guest = of->mPlayers[0];
+            guest.mGuest = true;
+            add(guest, true, false, false);
+        }
+    }
+    firstOf[2] = count;
+    if (count <= 2) return false;
+    // The numbers the games give them (as NumberPlayers, competitive_match.
+    // cpp): this player's team P1 and P2, the other P3 and P4, each leader
+    // first.
+    if (mscharged::platform::DraftNumbers())
+    {
+        int own = -1;
+        for (int n = 0; n < count; ++n)
+            if (sRows.rows[n].who == 0) own = n < firstOf[1] ? 0 : 1;
+        for (int team = 0; team < 2 && own >= 0; ++team)
+        {
+            int next = team == own ? 1 : 3;
+            for (int pass = 0; pass < 2; ++pass)
+                for (int n = firstOf[team]; n < firstOf[team + 1]; ++n)
+                    if ((pass == 0) == (sRows.rows[n].leader != 0) && next <= (team == own ? 2 : 4))
+                        sRows.rows[n].number = next++;
+        }
+    }
+    sRows.count = count;
+    sRows.teams = 1;
+    sRows.phase = CHARGED_DRAFT_TEAMS;
+    return true;
+}
+
 // What the screen shows: where Recharged's DOMINATION DRAFT stands in for it,
 // whoever its players are; else CHARGED_DRAFT_NONE unless the host knows all
 // of them (its pictures go in the game's rows).
@@ -117,7 +231,10 @@ void Read(bool draft, TLComponentInstance* const* instances, const FEOnlinePlaye
     const bool standIn = mscharged::platform::DraftStandsIn();
     sRows.phase = CHARGED_DRAFT_NONE;
     sRows.stand_in = standIn ? 1 : 0;
+    sRows.teams = 0;
+    sRows.local_players = rows[0].mVisible && rows[0].mSide == ONLINE_ROW_GUEST ? 2 : 1;
     sRows.count = 0;
+    if (standIn && draft && TeamRows()) return;
     for (int n = 0; n < kChargedDraftRows; ++n)
     {
         const FEOnlinePlayerRow& row = rows[n];
@@ -129,6 +246,8 @@ void Read(bool draft, TLComponentInstance* const* instances, const FEOnlinePlaye
         const int who = mscharged::platform::DraftPlayer(row.mName, row.mMiiData);
         if (who < 0 && !standIn) return;
         ChargedDraftRow& to = sRows.rows[n];
+        to = {};
+        to.colour = -1;
         to.who = who;
         to.side = row.mSide == ONLINE_ROW_HOME ? 0 : row.mSide == ONLINE_ROW_AWAY ? 1 : -1;
         to.status = StatusOf(row);

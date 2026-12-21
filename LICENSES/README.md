@@ -100,9 +100,9 @@ conversion) comes from
 Both are third-party artwork outside the CC0 dedication; their sources do not
 specify a redistribution license. The Recharged logo
 (`assets/launcher/logo.png`) is outside the CC0 dedication too. The screenshots
-`docs/images/launcher.jpg` and `docs/tutorial/images/launcher-*.jpg` show the
+`docs/images/launcher.jpg` and `docs/manual/images/launcher-*.jpg` show the
 launcher with this header and the logo. The other screenshots in `docs/images/`
-and `docs/tutorial/images/` show the game: its characters, stadiums and artwork
+and `docs/manual/images/` show the game: its characters, stadiums and artwork
 belong to Nintendo and are outside the CC0 dedication too. See
 [artwork provenance](../assets/launcher/README.md).
 
