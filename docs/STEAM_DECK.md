@@ -118,7 +118,9 @@ Start the game from your library. The launcher appears first.
 In Gaming Mode the game runs fullscreen. Use the right stick as the Wii
 pointer and A to select. Steam's layout makes the Deck a gamepad, and while
 keyboard & mouse play alone (the default) a gamepad that connects plays as
-player 1. Who plays is set in the game's **Settings → Controls**.
+player 1. With a controller connected to the Deck as well, press a button on it
+before using the Deck's own controls: it then plays as player 1. Who plays is
+set in the game's main menu → **OPTIONS** → **SETTINGS** → *Controls*.
 
 The default mapping (the Classic Controller mod's, Xbox-style as on the Deck):
 
@@ -163,6 +165,7 @@ chosen on the **Game** page. Clear it again to change settings or to update.
 | Problem | Check |
 | --- | --- |
 | Buttons do nothing | Steam layout is *Gamepad*, and the game's Settings → Controls has the gamepad as player 1 |
+| A connected controller does nothing in the menus | Press a button on it before using the Deck's own controls, or give it player 1 in the game's Settings → Controls |
 | The game ignores the gamepad | Quit and start the game through Steam in Gaming Mode |
 | The launcher ignores the buttons | Steam layout is *Gamepad* (step 7); holding STEAM, the right trackpad is a mouse and R2 clicks |
 | Disc is rejected | It must be the USA version (R4QE01, revision 1) or the European one (R4QP01, revision 1 or 2) |

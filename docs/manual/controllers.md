@@ -17,8 +17,12 @@ Play with keyboard and mouse, a gamepad, a GameCube controller or a real Wii Rem
 ![The players in SETTINGS, CONTROLS](images/game-controls.jpg)
 
 In the game, press `F1` (HOME on a controller) and open **OPTIONS**, **SETTINGS**,
-**CONTROLS**. Pick a player, 1 to 4, and give them a controller, keyboard and mouse, or
-nothing.
+**CONTROLS**, or choose **OPTIONS** in the main menu. Pick a player, 1 to 4, and give them
+a controller, keyboard and mouse, or nothing.
+
+Until you choose, keyboard and mouse play alone and the first controller that connects
+becomes player 1. With two controllers, for example a pad beside a Steam Deck's own
+controls, press a button on the one you play with first: it becomes player 1.
 
 ## Default buttons
 

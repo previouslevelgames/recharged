@@ -297,11 +297,14 @@ later keyboard & mouse take over player 1 until it is back. A Wii Remote or
 gamepad that is not in the lineup takes the next free player when it
 connects, as on a Wii; that does not change the lineup. Only while keyboard &
 mouse play alone (the default lineup: player 1 `keyboard`, the others `off`)
-does such a controller play as player 1 instead, with keyboard & mouse as
-player 2, so a Steam Deck or a PC played with a controller needs no setup
-(not during a match, where it would swap the sides). A lineup chosen with a
-controller in it, such as keyboard & mouse as player 1 and a gamepad as player
-2, stays as it is. Controllers in a
+does the first such controller play as player 1 instead, with keyboard & mouse
+as player 2, so a Steam Deck or a PC played with a controller needs no setup.
+With more than one, such as a Steam Deck's own controls and a pad in your
+hands, the others keep playing, and as long as player 1's controller has not
+been used, a button pressed on another one gives that one player 1 (they swap
+players). Neither happens during a match, where it would swap the sides. A
+lineup chosen with a controller in it, such as keyboard & mouse as player 1 and
+a gamepad as player 2, stays as it is. Controllers in a
 [GameCube adapter in Wii U mode](#gamecube-controller-adapters) never join by
 themselves: choose them for a player first.
 

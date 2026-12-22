@@ -182,6 +182,23 @@ int main()
         Require(!KeyboardAlone({"keyboard", "gamepad1", "off", "off"}) && !KeyboardAlone({"gamepad1", "off", "off", "off"})
                     && !KeyboardAlone({"keyboard", "off", "off", kRemote}),
                 "A lineup with a controller stays as chosen");
+        // A Steam Deck with a pad: its built-in controls and the pad join
+        // together. The first takes player 1, the other keeps playing; the
+        // one pressed first takes player 1 while player 1's is unused.
+        using mscharged::platform::ControllerForPlayer1;
+        const Lineup deck{"keyboard", "gamepad1", "gamepad2", "off"};
+        const std::array<bool, 4> none{};
+        Require(ControllerForPlayer1(deck, none, 0xE) == 1, "The controller that joined first takes player 1");
+        const auto handed = ChoosePlayer(deck, 0, "gamepad1");
+        Require(handed == Lineup{"gamepad1", "keyboard", "gamepad2", "off"},
+                "Keyboard & mouse take its place, the other controller keeps playing");
+        Require(ControllerForPlayer1(handed, none, 1u << 2) == 2 &&
+                    ChoosePlayer(handed, 0, "gamepad2") == Lineup{"gamepad2", "keyboard", "gamepad1", "off"},
+                "The controller pressed first takes player 1 from the unused one");
+        Require(ControllerForPlayer1(handed, none, 1u << 1) == -1 && ControllerForPlayer1(handed, none, 0) == -1 &&
+                    ControllerForPlayer1(handed, {false, false, true, false}, 1u << 2) == -1 &&
+                    ControllerForPlayer1({"keyboard", "off", kRemote, "off"}, none, 0xE) == 2,
+                "Keyboard & mouse, nobody or a controller not connected never take player 1; a Remote does");
         // The mouse beside a controller (issue #235): player 1's, however many
         // play; keyboard & mouse keep it for themselves.
         using mscharged::platform::MousePointerChannel;
