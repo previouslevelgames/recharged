@@ -238,6 +238,7 @@ private:
     void* flagAtlas_ = nullptr, *shownFlagAtlas_ = nullptr;
     HostMenus* menus_ = nullptr;
     bool shownMenus_ = false;
+    bool shownCursors_ = false;
     Clock::time_point messageShown_{};
     Clock::duration messageTime_ = kMessageTime;
     std::array<std::optional<int>, kMaxPerformanceMetrics> shownValues_{};

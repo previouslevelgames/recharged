@@ -994,7 +994,9 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         return;
     }
     // The menus are live: every frame while they show.
-    if (drawn_ && !menus && !shownMenus_ && !cursors && values == shownValues_ && count == shownCount_ && message_ == shownMessage_
+    // (So are the game's hands, and the frame after the last one takes it away:
+    // the game draws its own again, issue #271.)
+    if (drawn_ && !menus && !shownMenus_ && !cursors && !shownCursors_ && values == shownValues_ && count == shownCount_ && message_ == shownMessage_
         && opacity == shownOpacity_ && hint == shownHint_ && hintOpacity == shownHintOpacity_
         && status == shownStatus_ && catchUp == shownCatchUp_
         && scorebug == shownScorebug_ && flagAtlas_ == shownFlagAtlas_ && statusHover_ == shownStatusHover_
@@ -1177,6 +1179,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     shownResultsPage_ = resultsPage;
     shownFlagAtlas_ = flagAtlas_;
     shownMenus_ = menus;
+    shownCursors_ = cursors;
     shownOpacity_ = opacity;
     shownWidth_ = surface_width;
     shownHeight_ = surface_height;
