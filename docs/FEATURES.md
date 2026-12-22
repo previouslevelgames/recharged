@@ -153,6 +153,8 @@ play.
 - Master volume, mute and **sound levels** (the game's Settings → Sound): music, sound effects,
   voices, the crowd, menus and HUD, cutscenes and movies each from 0 to 100 %,
   in place of the game's own music, effect and voice options.
+- A notification sound for challenges and RANKED, on or off in Settings → Sound
+  or with the bell in the launcher's RANKED box.
 - **Screenshots** with the P key, or the one chosen under Settings → Controls → Hotkeys.
 
 ## Optional tweaks

@@ -116,6 +116,9 @@ struct Settings
     // order), 0-100 % of the levels the game sets itself.
     SoundVolumes sound_volumes = DefaultSoundVolumes();
     bool mute = false;
+    // audio.notification_sound: the chime for a challenge, an accepted one and
+    // someone who wants to play RANKED (at the master volume, not when muted).
+    bool notification_sound = true;
     // controls.player1-4: keyboard, remote1-remote4 (Wii Remote in that
     // DolphinBar slot), remote-<Bluetooth address> (a Wii Remote paired over
     // Bluetooth, e.g. remote-9ce635c69076), gamepad1-gamepad4, gamecube1-

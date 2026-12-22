@@ -713,6 +713,16 @@ int main()
         const auto soundSaved = LoadConfig(path).contents;
         Require(soundSaved.find("challenge_sound") == std::string::npos
             && soundSaved.find("rollback = true") != std::string::npos, "The challenge sound's old switch is removed");
+        // [audio] notification_sound (the queue's bell): on by default, off read and saved.
+        Require(defaults.notification_sound, "Notification sound default");
+        std::ofstream(path) << "[audio]\nnotification_sound = false\n";
+        auto bellFile = LoadConfig(path);
+        Require(!bellFile.settings.notification_sound, "Notification sound off read");
+        bellFile.settings.notification_sound = true;
+        SaveConfig(bellFile, bellFile.settings);
+        Require(LoadConfig(path).settings.notification_sound
+                    && LoadConfig(path).contents.find("notification_sound = true") != std::string::npos,
+                "Saving wrote the notification sound");
         // [online] mii: none by default; a create ID read in lowercase and
         // saved, anything else refused.
         Require(defaults.online_mii.empty(), "Online Mii default");

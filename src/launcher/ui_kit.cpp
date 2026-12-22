@@ -508,6 +508,21 @@ void PaintIcon(ImDrawList* draw, Icon icon, ImVec2 c, float s, ImU32 color, floa
         draw->PathStroke(color, 0, t);
         draw->AddCircleFilled(c, 0.14f * s, color);
         break;
+    case Icon::Bell:
+    case Icon::BellOff:
+        // A bell (the notification sound): its dome flaring to the rim, the
+        // clapper under it and the knob on top; off, its outline crossed out.
+        draw->PathArcTo(p(0.0f, -0.08f), 0.28f * s, IM_PI, 2.0f * IM_PI, 14);
+        draw->PathLineTo(p(0.30f, 0.16f));
+        draw->PathLineTo(p(0.42f, 0.28f));
+        draw->PathLineTo(p(-0.42f, 0.28f));
+        draw->PathLineTo(p(-0.30f, 0.16f));
+        if (icon == Icon::Bell) draw->PathFillConcave(color);
+        else draw->PathStroke(color, ImDrawFlags_Closed, t);
+        draw->AddCircleFilled(p(0.0f, 0.38f), 0.09f * s, color);
+        draw->AddCircleFilled(p(0.0f, -0.42f), 0.06f * s, color);
+        if (icon == Icon::BellOff) draw->AddLine(p(-0.44f, -0.44f), p(0.44f, 0.44f), color, t * 1.2f);
+        break;
     case Icon::Lock:
         // A padlock (rules that stay as they are): the shackle over its body.
         draw->PathArcTo(p(0.0f, -0.10f), 0.20f * s, IM_PI, 2.0f * IM_PI, 12);

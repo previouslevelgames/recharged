@@ -5543,11 +5543,12 @@ private:
             countdown_go_ = 0;
     }
 
-    // A challenge's chime at the master volume (not when muted), and the
-    // window flashes while it is in the background.
+    // A challenge's chime at the master volume (not when muted, nor with the
+    // notification sound off: the queue's bell), and the window flashes while
+    // it is in the background.
     void Alert()
     {
-        if (!draft_.mute)
+        if (!draft_.mute && draft_.notification_sound)
         {
             if (!alert_sound_) alert_sound_.emplace();
             alert_sound_->Play(float(draft_.master_volume) / 100.0f);
@@ -6599,6 +6600,7 @@ private:
         const std::string time = QueueTime(queued     ? status.queue_since
                                            : searcher ? status.searching_since
                                                       : status.others_since);
+        DrawQueueBell(draw, FontSize(fonts.caption));
         DrawTracked(draw, fonts.caption, ImGui::GetCursorScreenPos(), Col(color::accent, 0.95f),
                     texts::T(queued ? "launcher.queue.queued_overline" : "launcher.queue.overline"), Dp(1.4f));
         ImGui::Dummy({0, FontSize(fonts.caption) + Dp(6)});
@@ -6641,6 +6643,38 @@ private:
         }
         ImGui::End();
         ImGui::PopStyleVar(2);
+    }
+
+    // The bell at the flyout's top right, level with its overline (`line`
+    // tall): a click turns the notification sound off or on (also on the
+    // game's Options, Sound page). The cursor stays where it was.
+    void DrawQueueBell(ImDrawList* draw, float line)
+    {
+        const float size = Dp(30);
+        const float right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
+        const ImVec2 cursor = ImGui::GetCursorScreenPos();
+        const ImVec2 center{std::floor(right - size * 0.5f + Dp(8)), std::floor(cursor.y + line * 0.5f)};
+        const bool on = draft_.notification_sound;
+        ImGui::SetCursorScreenPos({center.x - size * 0.5f, center.y - size * 0.5f});
+        if (ClickArea("##queue_bell", {size, size}))
+        {
+            platform::SessionLogLine(std::string("Online: the notification sound turned ") + (on ? "off" : "on")
+                                     + " (the queue's bell)");
+            SaveNow([on](Settings& settings) { settings.notification_sound = !on; });
+        }
+        const bool hovered = ImGui::IsItemHovered();
+        const float hover = Animate(ImGui::GetItemID(), hovered, 14.0f);
+        if (hover > 0.0f)
+            FillLeaning(draw, {center.x - size * 0.5f, center.y - Dp(13)}, {center.x + size * 0.5f, center.y + Dp(13)},
+                        Col(color::accent, 0.16f * hover));
+        DrawIcon(draw, on ? Icon::Bell : Icon::BellOff, center, Dp(17),
+                 Col(Mix(on && !draft_.mute ? color::text : color::muted, color::accent, hover)));
+        if (hovered)
+            TooltipOver(center.x + size * 0.5f, center.y - size * 0.5f,
+                        texts::T(!on           ? "launcher.queue.bell_off"
+                                 : draft_.mute ? "launcher.queue.bell_muted"
+                                               : "launcher.queue.bell_on"));
+        ImGui::SetCursorScreenPos(cursor);
     }
 
     // The queue's offer, accepted for the player (UpdateQueue), over any page

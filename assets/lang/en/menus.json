@@ -178,6 +178,8 @@
     "master_volume": "Master volume",
     "master_volume_about": "Everything the game plays.",
     "mute": "Mute",
+    "notification_sound": "Notification sound",
+    "notification_sound_about": "A chime when someone challenges you, accepts your challenge or wants to play RANKED.",
     "sound_levels": "SOUND LEVELS",
     "reset_levels": "RESET THE LEVELS",
     "reset_levels_about": "Every sound level back to its default."

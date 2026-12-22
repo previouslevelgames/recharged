@@ -2529,10 +2529,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         bool tournamentSetOn=false;
         auto holdButtons = [&] { mscharged::platform::SetNativeWpadHold(walkHold); };
         std::optional<mscharged::platform::AlertSound> challengeSound;
-        // A challenge's chime at the master volume (not when muted), and the
-        // window flashes while it is in the background.
+        // A challenge's chime at the master volume (not when muted, nor with
+        // the notification sound off), and the window flashes while it is in
+        // the background.
         auto alert = [&] {
-            if(!launch.settings.mute) {
+            if(!launch.settings.mute && launch.settings.notification_sound) {
                 if(!challengeSound) challengeSound.emplace();
                 challengeSound->Play(float(launch.settings.master_volume)/100.0f);
             }
@@ -4253,6 +4254,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             settings.discord_pictures=launch.settings.discord_pictures;
             settings.master_volume=launch.settings.master_volume;
             settings.mute=launch.settings.mute;
+            settings.notification_sound=launch.settings.notification_sound;
             settings.sound_volumes=launch.settings.sound_volumes;
             settings.reopen_launcher=mscharged::platform::LauncherReopenOn();
             settings.reopen_known=mscharged::platform::LauncherReopenKnown();
@@ -4339,6 +4341,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     s.master_volume=volume;
                     s.mute=mute;
                 };
+                break;
+            case GameSetting::NotificationSound:
+                launch.settings.notification_sound=on;
+                save=[on](mscharged::Settings& s) { s.notification_sound=on; };
                 break;
             case GameSetting::SoundVolume:
                 if(change.group>=0 && std::size_t(change.group)<launch.settings.sound_volumes.size()) {

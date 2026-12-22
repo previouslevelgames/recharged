@@ -1042,6 +1042,8 @@ void DrawSound(const PageModel& model, List& list, PageActions& actions)
                                        T("menus.sound.master_volume_about")))
         actions.setting = GameSettingChange{GameSetting::MasterVolume, *volume};
     SettingSwitch(list, actions, T("menus.sound.mute"), settings.mute, GameSetting::Mute);
+    SettingSwitch(list, actions, T("menus.sound.notification_sound"), settings.notification_sound,
+                  GameSetting::NotificationSound, T("menus.sound.notification_sound_about"));
     list.Caption(T("menus.sound.sound_levels"));
     for (std::size_t n = 0; n < kSoundGroups.size(); ++n)
         if (const auto volume = VolumeBars(list, texts::SoundGroupName(kSoundGroups[n]), settings.sound_volumes[n],

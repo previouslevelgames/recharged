@@ -92,6 +92,7 @@ Values Encode(const Settings& s)
             {"display.antialiasing", s.antialiasing}, {"display.resolution", s.resolution},
             {"audio.master_volume", std::to_string(s.master_volume)},
             {"audio.mute", s.mute ? "true" : "false"},
+            {"audio.notification_sound", s.notification_sound ? "true" : "false"},
             {"controls.player1", s.players[0]}, {"controls.player2", s.players[1]},
             {"controls.player3", s.players[2]}, {"controls.player4", s.players[3]},
             {"controls.rumble", s.rumble ? "true" : "false"},
@@ -269,6 +270,7 @@ Settings Decode(const Values& values, bool builtin = false)
     for (std::size_t n = 0; n < kSoundGroups.size(); ++n)
         number((std::string("audio.") + kSoundGroups[n].key).c_str(), s.sound_volumes[n], 0, 100);
     boolean("audio.mute", s.mute);
+    boolean("audio.notification_sound", s.notification_sound);
     for (int n = 0; n < 4; ++n)
     {
         const auto key = "controls.player" + std::to_string(n + 1);
