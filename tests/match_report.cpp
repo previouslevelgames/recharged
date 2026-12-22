@@ -331,12 +331,49 @@ void Report()
 }
 } // namespace
 
+// A set's sides of two players: the partner beside each side's name, a local
+// player 2 as a guest, the CPU's side of a co-op set as the CPU.
+void Teams()
+{
+    replay::Setup setup;
+    setup.machine_count = 3;
+    setup.player_counts[0] = setup.player_counts[1] = 1;
+    setup.player_counts[2] = 2;
+    for (auto& side : setup.playing_sides) side = -1;
+    setup.playing_sides[0] = setup.playing_sides[4] = 0;
+    setup.playing_sides[8] = setup.playing_sides[9] = 1;
+    setup.online = 1;
+    replay::MatchStats& stats = setup.stats;
+    stats.kept = 1;
+    std::strcpy(stats.names[0], "Leader");
+    std::strcpy(stats.names[1], "Rival");
+    stats.name_kinds[0] = stats.name_kinds[1] = replay::kNameProfile;
+    std::strcpy(stats.partners[0], "Partner");
+    stats.partner_kinds[0] = replay::kNameProfile;
+    const MatchReport report = BuildMatchReport(setup);
+    Require(report.sides[0].name == "Leader" && report.sides[0].partner == "Partner"
+                && report.sides[0].partner_kind == replay::kNameProfile && report.sides[1].name == "Rival"
+                && report.sides[1].partner.empty() && report.sides[1].partner_kind == replay::kNameGuest,
+            "each side's leader and partner, a local player 2 a guest");
+
+    setup.machine_count = 2;
+    setup.player_counts[2] = 0;
+    setup.playing_sides[8] = setup.playing_sides[9] = -1;
+    stats.names[1][0] = 0;
+    stats.name_kinds[1] = replay::kNameNone;
+    const MatchReport coop = BuildMatchReport(setup);
+    Require(coop.sides[1].name.empty() && coop.sides[1].name_kind == replay::kNameCpu
+                && coop.sides[1].partner_kind == replay::kNameNone && coop.sides[0].partner == "Partner",
+            "a co-op set: the CPU's side");
+}
+
 int main()
 {
     try
     {
         Pictures();
         Report();
+        Teams();
     }
     catch (const std::exception& error)
     {

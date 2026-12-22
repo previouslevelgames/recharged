@@ -462,6 +462,124 @@ void Stats()
             "a file without stats has no names: " + error);
 }
 
+// A set's sides of two players (2v2, co-op): each side's partner comes back
+// in the stats and the file's header; a local player 2 shows as a guest, the
+// CPU's side of a co-op set as the CPU; damaged partners are left out with
+// the stats kept; a replay without partners keeps its old bytes.
+void PartyNames()
+{
+    // Three computers: 0 and 1 the home party (0 leads), 2 the away leader
+    // with a local player 2.
+    Setup setup = MakeSetup(3, 1);
+    setup.player_counts[2] = 2;
+    for (int pad = 0; pad < 16; ++pad) setup.playing_sides[pad] = -1;
+    setup.playing_sides[0] = 0;
+    setup.playing_sides[4] = 0;
+    setup.playing_sides[8] = 1;
+    setup.playing_sides[9] = 1;
+    setup.online = 1;
+    setup.stats = MakeStats();
+    std::strcpy(setup.stats.names[0], "einBirnenbaum");
+    std::strcpy(setup.stats.names[1], "BKXO");
+    setup.stats.name_kinds[1] = kNameProfile;
+    std::strcpy(setup.stats.partners[0], "Zo\xC3\xAB");
+    setup.stats.partner_kinds[0] = kNameProfile;
+    const auto match = MakeMatch(setup, 40, 1, 23);
+    const Bytes stream = Record(setup, match);
+    Setup read;
+    std::string error;
+    Require(ReadSetup(stream.data(), stream.size(), read, error) && read.stats.kept
+                && std::string(read.stats.partners[0]) == "Zo\xC3\xAB" && read.stats.partner_kinds[0] == kNameProfile
+                && read.stats.partners[1][0] == 0 && read.stats.partner_kinds[1] == kNameNone
+                && read.stats.event_count == 3,
+            "the partners come back after the moments: " + error);
+    Replay(stream, setup, match);
+    Require(PartnerKind(read, 0) == kNameProfile && PartnerKind(read, 1) == kNameGuest && NameKind(read, 1) == kNameProfile,
+            "a named partner, and a guest where two shared the away computer");
+
+    FileInfo info;
+    info.build = "1.2.11";
+    info.game_id = "R4QE01";
+    Summarize(read, info);
+    Require(info.partners[0] == "Zo\xC3\xAB" && info.partner_kinds[0] == kNameProfile && info.partners[1].empty()
+                && info.partner_kinds[1] == kNameGuest,
+            "the summary has the partners");
+    const auto file = EncodeFile(info, stream.data(), stream.size());
+    FileInfo back;
+    Require(DecodeFileInfo(file.data(), file.size(), back, error) && back.names[0] == "einBirnenbaum"
+                && back.names[1] == "BKXO" && back.partners[0] == "Zo\xC3\xAB" && back.partner_kinds[0] == kNameProfile
+                && back.partners[1].empty() && back.partner_kinds[1] == kNameGuest,
+            "the file's header has the partners: " + error);
+
+    // Damaged partners (a name longer than the block): left out, the stats kept.
+    Setup unstated = setup;
+    unstated.stats = MatchStats{};
+    const Bytes none = Record(unstated, match);
+    const std::size_t block_at = 8 + (std::size_t(none[4]) | std::size_t(none[5]) << 8) - kTailFields;
+    const std::size_t block_size = std::size_t(stream[block_at]) | std::size_t(stream[block_at + 1]) << 8;
+    Bytes damaged(stream);
+    damaged[block_at + 4 + block_size - 1] = 40; // away's partner: 40 bytes, none there
+    Require(ReadSetup(damaged.data(), damaged.size(), read, error) && read.stats.kept && read.stats.event_count == 3
+                && read.stats.partner_kinds[0] == kNameNone && read.stats.partners[0][0] == 0,
+            "damaged partners are left out: " + error);
+
+    // Without partners the block is as before them: it ends with the moments.
+    Setup single = setup;
+    single.stats.partner_kinds[0] = kNameNone;
+    single.stats.partners[0][0] = 0;
+    const Bytes plain = Record(single, match);
+    Require(plain.size() + (2 + 4) + 2 == stream.size(), "a block without partners has no bytes for them");
+
+    // Co-op: the party's two computers home, the CPU away.
+    Setup coop = MakeSetup(2, 1);
+    for (int pad = 0; pad < 16; ++pad) coop.playing_sides[pad] = -1;
+    coop.playing_sides[0] = 0;
+    coop.playing_sides[4] = 0;
+    coop.online = 1;
+    coop.stats = MakeStats();
+    coop.stats.names[1][0] = 0;
+    coop.stats.name_kinds[1] = kNameNone;
+    std::strcpy(coop.stats.partners[0], "Partner");
+    coop.stats.partner_kinds[0] = kNameProfile;
+    FileInfo coop_info;
+    Summarize(coop, coop_info);
+    Require(coop_info.name_kinds[1] == kNameCpu && coop_info.names[1].empty() && coop_info.partner_kinds[1] == kNameNone
+                && coop_info.names[0] == "Anosch" && coop_info.partners[0] == "Partner",
+            "a co-op set: the party home, the CPU away");
+    const auto coop_stream = Record(coop, MakeMatch(coop, 10, 1, 5));
+    const auto coop_file = EncodeFile(coop_info, coop_stream.data(), coop_stream.size());
+    Require(DecodeFileInfo(coop_file.data(), coop_file.size(), back, error) && back.name_kinds[1] == kNameCpu
+                && back.names[1].empty() && back.partners[0] == "Partner",
+            "the file's header says the CPU: " + error);
+
+    // Offline, two players at the one computer have no names: no guest.
+    Setup couch = MakeSetup(1, 2);
+    couch.playing_sides[1] = 0;
+    couch.stats = MakeStats();
+    couch.stats.names[0][0] = couch.stats.names[1][0] = 0;
+    couch.stats.name_kinds[0] = couch.stats.name_kinds[1] = kNameNone;
+    Require(PartnerKind(couch, 0) == kNameNone && NameKind(couch, 1) == kNameNone, "an offline match has no names");
+
+    // The longest header (a long build, four names of the most bytes) reads
+    // from the header alone.
+    FileInfo longest = info;
+    longest.build = std::string(200, 'b');
+    for (int side = 0; side < 2; ++side)
+    {
+        longest.names[side] = std::string(kMaxNameBytes - 1, char('m' + side));
+        longest.partners[side] = std::string(kMaxNameBytes - 1, char('p' + side));
+        longest.partner_kinds[side] = kNameProfile;
+    }
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("recharged-party-test-" + std::to_string(std::random_device{}()));
+    const fs::path path = WriteReplay(folder, "replay_long.msc", EncodeFile(longest, stream.data(), stream.size()),
+                                      error);
+    Require(!path.empty() && ReadReplayInfo(path, back, error) && back.partners[1] == longest.partners[1]
+                && back.names[1] == longest.names[1],
+            "the longest header reads alone: " + error);
+    fs::remove_all(folder);
+}
+
 // The series' games won when the match began (a set's game 2 or 3): they
 // come back, in a live stream's start too, and after stats; a replay from
 // before them does not know them, and the rest of it reads as before.
@@ -1016,6 +1134,7 @@ int main()
         CutsceneSkips();
         ResumedGames();
         Stats();
+        PartyNames();
         SeriesStanding();
         LeftFromTheSet();
         LiveStartSize();

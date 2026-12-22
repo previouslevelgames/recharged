@@ -10628,8 +10628,7 @@ private:
                     detail = LocalTime(info.created) + "  \xC2\xB7  " + replay::MatchLength(info.steps);
                     if (info.training) detail += std::string("  \xC2\xB7  ") + texts::T("settings.replays.training");
                     if (!info.names[0].empty() || !info.names[1].empty())
-                        names = (info.names[0].empty() ? std::string("?") : info.names[0]) + "  vs  "
-                            + (info.names[1].empty() ? std::string("?") : info.names[1]);
+                        names = ReplaySideNames(info, 0) + "  vs  " + ReplaySideNames(info, 1);
                 }
                 else
                 {
@@ -11627,12 +11626,29 @@ private:
         return texts::T("settings.replays.stats.players.goalie");
     }
 
-    // Who played a side: their name online (the captain in replays from
+    // A side's players by name, a party's two as "Leader & Partner" (a local
+    // player 2 a guest), "?" for none.
+    static std::string TeamNames(const std::string& name, int name_kind, const std::string& partner, int partner_kind)
+    {
+        std::string names = name_kind == replay::kNameCpu ? std::string(texts::T("settings.replays.stats.cpu"))
+                          : name.empty()                  ? std::string("?")
+                                                          : name;
+        if (partner_kind == replay::kNameGuest) names += std::string(" & ") + texts::T("settings.replays.stats.guest");
+        else if (!partner.empty()) names += " & " + partner;
+        return names;
+    }
+    static std::string ReplaySideNames(const replay::FileInfo& info, int side)
+    {
+        return TeamNames(info.names[side], info.name_kinds[side], info.partners[side], info.partner_kinds[side]);
+    }
+
+    // Who played a side: their names online (the captain in replays from
     // before names), else the controllers (Player 1) or the CPU.
     static std::string SideLabel(const ReplayStats& stats, int side)
     {
         const SideReport& report = stats.report.sides[std::size_t(side)];
-        if (!report.name.empty()) return report.name;
+        if (!report.name.empty() || report.name_kind == replay::kNameCpu)
+            return TeamNames(report.name, report.name_kind, report.partner, report.partner_kind);
         if (stats.online) return CaptainName(report.captain);
         if (report.pads.empty()) return texts::T("settings.replays.stats.cpu");
         std::string label;

@@ -2374,6 +2374,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto configureNames=reinterpret_cast<ChargedConfigureDisplayNamesFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_names"));
         std::optional<std::pair<std::u16string,std::u16string>> namesGiven;
+        // The set's sides for its replays' stats: each its leader and its
+        // second player (a party's partner), this player's side first.
+        auto configureTeams=reinterpret_cast<ChargedConfigureDisplayTeamsFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_display_teams"));
+        std::optional<std::array<std::u16string,4>> teamsGiven;
         // And their rank and title on mariostrikers.gg, in place of RANKED's
         // rank and record: this player's, then the opponent's; and the
         // titles' colours and glows there.
@@ -2596,6 +2601,31 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     if(names) configureNames(units(names->first),units(names->second));
                     else configureNames(nullptr,nullptr);
                     namesGiven=std::move(names);
+                }
+            }
+            if(configureTeams) {
+                std::optional<std::array<std::u16string,4>> teams;
+                if(set) {
+                    using mscharged::platform::ScreenName;
+                    const std::u16string own=ScreenName(competitive->PlayerName());
+                    // A co-op set: the party against the CPU, whose side has no names.
+                    if(set->coop)
+                        teams=set->led ? std::array{ScreenName(set->opponent),own,std::u16string(),std::u16string()}
+                                       : std::array{own,ScreenName(set->opponent),std::u16string(),std::u16string()};
+                    else
+                        teams=set->led ? std::array{ScreenName(set->partner.name),own,ScreenName(set->opponent),
+                                                    ScreenName(set->opponent_partner.name)}
+                                       : std::array{own,ScreenName(set->partner.name),ScreenName(set->opponent),
+                                                    ScreenName(set->opponent_partner.name)};
+                }
+                if(teams!=teamsGiven) {
+                    const auto units=[&](std::size_t n) {
+                        const std::u16string& name=(*teams)[n];
+                        return name.empty() ? nullptr : reinterpret_cast<const unsigned short*>(name.c_str());
+                    };
+                    if(teams) configureTeams(units(0),units(1),units(2),units(3));
+                    else configureTeams(nullptr,nullptr,nullptr,nullptr);
+                    teamsGiven=std::move(teams);
                 }
             }
             if(configureStandings) {

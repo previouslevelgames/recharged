@@ -60,7 +60,9 @@ void PutName(Bytes& out, const char (&name)[kMaxNameBytes])
 
 // The stats block (version 1): the names, the field, the first frame, each
 // player's counts that are not 0 (how many, then stat and count each), the
-// events.
+// events, then (later replays, with a side of two players) the partners, as
+// the names. A reader stops where it knows no more: the block's size says
+// where it ends.
 void PutStats(Bytes& out, const MatchStats& s)
 {
     Put8(out, 1);
@@ -100,6 +102,12 @@ void PutStats(Bytes& out, const MatchStats& s)
         Put8(out, e.flags);
         PutFloat(out, e.x);
         PutFloat(out, e.y);
+    }
+    if (s.partner_kinds[0] == kNameNone && s.partner_kinds[1] == kNameNone) return;
+    for (int side = 0; side < 2; ++side)
+    {
+        Put8(out, s.partner_kinds[side]);
+        PutName(out, s.partners[side]);
     }
 }
 
@@ -277,6 +285,20 @@ bool GetStats(Cursor& in, MatchStats& s)
     if (in.failed) return false;
     s.event_count = std::uint16_t(events);
     s.kept = 1;
+    // A block from before the partners ends here: none. Damaged partners are
+    // left out, the stats kept.
+    if (in.at == in.size) return true;
+    for (int side = 0; side < 2 && !in.failed; ++side)
+    {
+        s.partner_kinds[side] = in.Get8();
+        GetName(in, s.partners[side]);
+    }
+    if (in.failed)
+        for (int side = 0; side < 2; ++side)
+        {
+            s.partner_kinds[side] = kNameNone;
+            s.partners[side][0] = 0;
+        }
     return true;
 }
 
@@ -613,6 +635,52 @@ bool ReadSetup(const std::uint8_t* data, std::size_t size, Setup& setup, std::st
 {
     Cursor in{data, data ? size : 0};
     return ParseStart(in, setup, error);
+}
+
+void SidePlayers(const Setup& setup, int side, int& players, int& computers)
+{
+    players = computers = 0;
+    for (int machine = 0; machine < setup.machine_count && machine < kMaxMachines; ++machine)
+    {
+        bool on = false;
+        for (int channel = 0; channel < setup.player_counts[machine] && channel < kMaxPlayers; ++channel)
+            if (setup.playing_sides[machine * kMaxPlayers + channel] == side)
+            {
+                ++players;
+                on = true;
+            }
+        computers += on ? 1 : 0;
+    }
+}
+
+namespace
+{
+// A side's name the stats keep (online), not empty.
+bool Named(const MatchStats& stats, int side)
+{
+    return stats.name_kinds[side] != kNameNone && stats.names[side][0];
+}
+bool Network(const Setup& setup) { return setup.online || setup.machine_count > 1; }
+} // namespace
+
+int NameKind(const Setup& setup, int side)
+{
+    const MatchStats& stats = setup.stats;
+    if (!stats.kept || side < 0 || side > 1) return kNameNone;
+    if (Named(stats, side)) return stats.name_kinds[side];
+    int players = 0, computers = 0;
+    SidePlayers(setup, side, players, computers);
+    return Network(setup) && players == 0 && Named(stats, 1 - side) ? kNameCpu : kNameNone;
+}
+
+int PartnerKind(const Setup& setup, int side)
+{
+    const MatchStats& stats = setup.stats;
+    if (!stats.kept || side < 0 || side > 1) return kNameNone;
+    if (stats.partner_kinds[side] != kNameNone && stats.partners[side][0]) return stats.partner_kinds[side];
+    int players = 0, computers = 0;
+    SidePlayers(setup, side, players, computers);
+    return Network(setup) && Named(stats, side) && players == 2 && computers == 1 ? kNameGuest : kNameNone;
 }
 
 int PartyPlayerNumber(const Setup& setup, int machine, int channel)
