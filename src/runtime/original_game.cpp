@@ -128,6 +128,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "runtime/host_overlay.h"
 #include "runtime/parallel_jobs.h"
 #include "runtime/menu_input.h"
+#include "platform/match_kind.h" // also without in-game menus (Switch): the RANKED queue asks it
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
 #include "runtime/draft_cards.h"
 #include "runtime/host_menus.h"
@@ -142,7 +143,6 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "overlay/queue_notice.h"
 #include "platform/mii_head.h"
 #include "platform/save_import.h"
-#include "platform/match_kind.h"
 #include "platform/online_panel_feed.h"
 #include "platform/tournament_feed.h"
 #include <aurora/imgui.h>
