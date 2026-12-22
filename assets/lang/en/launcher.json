@@ -399,6 +399,7 @@
     "waiting_for": "waiting {{time}}",
     "take_it": "TAKE IT",
     "take_note": "The game starts and goes to RANKED.",
+    "take_search_note": "You leave the queue. The game starts and goes to RANKED.",
     "hide": "HIDE",
     "play_ranked": "QUEUE RANKED",
     "play_ranked_about": "Wait in the RANKED queue: you're asked when an opponent is found, and PLAY lets you play meanwhile.",

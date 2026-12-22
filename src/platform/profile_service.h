@@ -539,6 +539,12 @@ struct RankedQueueStatus
     std::optional<RankedQueueEnded> ended;
     int others_waiting = 0;
     std::int64_t others_since = 0;
+    // Others in the game's own RANKED search whom this program's game would
+    // meet there (servers from 1.3.44, when its requests say how the game
+    // would search: SetRankedSearch), and since when the longest of them
+    // searches.
+    int others_searching = 0;
+    std::int64_t searching_since = 0;
 };
 
 // What the game's results screen shows of a team in one game besides its
@@ -949,6 +955,12 @@ public:
     // as R4QE): sets pair only players of one version, as RANKED does. Empty
     // says nothing (the launcher before its image is checked).
     static void SetPlayedGame(std::string game);
+    // ...and from then on how its game would search RANKED (the
+    // Recharged-Ranked-Search header): the online version word (the AP of its
+    // matchmaking, kOnlineVersionWord) and the key of the rules it plays
+    // RANKED by (RR, 0 the game's own). The server then says who searches
+    // there whom that search would meet (RankedQueueStatus::others_searching).
+    static void SetRankedSearch(std::uint32_t version, int rules);
 
     // Without a session. StartSignIn with the session of a Mii player
     // connects Discord to their profile; PollSignIn then refuses a Discord

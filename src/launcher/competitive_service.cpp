@@ -2,6 +2,8 @@
 
 #include "bootstrap/texts.h"
 #include "overlay/ranks.h"
+#include "platform/competitive_rules.h"
+#include "platform/game_release.h"
 #include "platform/http_client.h"
 #include "platform/session_log.h"
 
@@ -248,6 +250,9 @@ void CompetitiveService::Signed(ProfileService& api, const std::string& token, c
     // Everything the page shows signed in, before it shows it.
     api.SetToken(token);
     const auto sets = api.RuleSets();
+    // The server hears from now on how the game would search RANKED (by the
+    // official rules), which shows who searches there.
+    ProfileService::SetRankedSearch(kOnlineVersionWord, platform::OfficialRankedKey(sets));
     int interval = 0;
     std::int64_t server_time = 0;
     platform::RankedQueueStatus queue;
@@ -417,6 +422,19 @@ void CompetitiveService::Poll(ProfileService& api)
             connecting = false;
         }
     }
+    // The rule sets again with the player (the official ones may change),
+    // before the queue's state, which depends on them.
+    std::optional<std::vector<platform::RuleSet>> sets;
+    if (me)
+        try
+        {
+            sets = api.RuleSets();
+            ProfileService::SetRankedSearch(kOnlineVersionWord, platform::OfficialRankedKey(*sets));
+        }
+        catch (const ProfileError& e)
+        {
+            if (e.Cancelled() || e.SignedOut()) throw;
+        }
     int interval = 0;
     std::int64_t server_time = 0;
     platform::RankedQueueStatus queue;
@@ -449,6 +467,7 @@ void CompetitiveService::Poll(ProfileService& api)
     Change([&](Status& status) {
         status.match = match;
         TakeQueue(status, queue, server_time);
+        if (sets) status.rule_sets = std::move(*sets);
         if (player) status.player = *player;
         if (site_blocked) status.needs_site_profile = *site_blocked;
         if (discord) status.discord_players = std::move(*discord);
@@ -795,6 +814,9 @@ void CompetitiveService::TakeQueue(Status& status, const platform::RankedQueueSt
         status.others_since = ago(queue.others_since);
         status.others_since_at = queue.others_waiting > 0 ? queue.others_since : 0;
         status.others_waiting = queue.others_waiting;
+        status.searching_since = ago(queue.searching_since);
+        status.searching_since_at = queue.others_searching > 0 ? queue.searching_since : 0;
+        status.others_searching = queue.others_searching;
     }
     if (queue.entry)
     {
@@ -860,11 +882,11 @@ void CompetitiveService::AnswerQueue(bool accept)
     }, true);
 }
 
-void CompetitiveService::LeaveQueue()
+void CompetitiveService::LeaveQueue(std::string left_for)
 {
-    Post([this](ProfileService& api) {
-        api.LeaveRankedQueue({});
-        platform::SessionLogLine("Online: left the RANKED queue");
+    Post([this, left_for](ProfileService& api) {
+        api.LeaveRankedQueue(left_for);
+        platform::SessionLogLine("Online: left the RANKED queue" + (left_for.empty() ? "" : " for " + left_for));
         Change([](Status& status) {
             status.queue.reset();
             status.queue_refused = Clock::now();

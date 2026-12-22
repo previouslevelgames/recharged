@@ -246,6 +246,7 @@ namespace mscharged::platform
 struct MatchRules;
 struct ProfileMatch;
 struct ProfilePlayer;
+struct RuleSet;
 
 // The module's rules for a match against `opponent`, or nullopt with `error`
 // naming a rule this build does not know (the server is newer). Without a
@@ -256,6 +257,11 @@ std::optional<ChargedCompetitiveRules> ModuleRules(const MatchRules& rules, cons
 // in matchmaking (charged_configure_ranked_rules): the hash's first 31 bits,
 // 1 for none of them set; 0 for a hash that isn't one.
 int RankedRulesKey(std::string_view hash);
+// The key a RANKED search by this build's game says (RR, 0 the game's own
+// rules): the official rule set's among `sets`, when this build knows all of
+// its rules and the server gave its hash, as CompetitiveHost gives the game
+// module (charged_configure_ranked_rules).
+int OfficialRankedKey(const std::vector<RuleSet>& sets);
 // The set's turn for ChargedCompetitiveRules::first_pick: 1 the player's, 0
 // the opponent's, -1 none (a tournament's set, whose bracket gives the side,
 // or a server before turns).

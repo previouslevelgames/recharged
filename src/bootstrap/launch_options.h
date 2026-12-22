@@ -65,6 +65,10 @@ struct ResolvedLaunch
     bool start_competitive = false;
     std::int64_t competitive_set = 0;
     std::array<unsigned char, 8> competitive_mii{};
+    // The launcher's TAKE IT of someone in the game's own RANKED search: the
+    // game goes from the title into RANKED's search against anybody (with
+    // competitive_mii, the player's own Mii, when it has one).
+    bool start_ranked = false;
     // The player's Discord friends as the launcher knows them (their Discord
     // account ids; none while Discord isn't linked): the game's online panel
     // shows those who play Recharged.

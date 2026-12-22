@@ -72,6 +72,12 @@ public:
         std::chrono::steady_clock::time_point queue_since{}, queue_deadline{}, others_since{}, queue_refused{};
         int others_waiting = 0;
         std::int64_t others_since_at = 0; // the longest waiter's since by the server's clock (who it is)
+        // Others in the game's own RANKED search (games before the queue,
+        // servers from 1.3.44) whom this player's game would meet there, the
+        // longest since `searching_since` (by the server's clock too).
+        int others_searching = 0;
+        std::chrono::steady_clock::time_point searching_since{};
+        std::int64_t searching_since_at = 0;
         std::string queue_ended, queue_error;
         std::uint64_t queue_ended_serial = 0, queue_error_serial = 0;
         // The Discord friends (SetDiscordFriends) who have signed in to
@@ -187,10 +193,11 @@ public:
     void ChooseCountry(std::string choice);
     // The RANKED queue: join it (`game`: the image's first four characters,
     // `via`: "launcher", or "notice" for the TAKE IT of someone waiting; a
-    // failure goes to Status::queue_error), answer its offer, leave it.
+    // failure goes to Status::queue_error), answer its offer, leave it
+    // (`left_for`: what for, as the server keeps it; empty: only left).
     void JoinQueue(std::string game, std::string via);
     void AnswerQueue(bool accept);
-    void LeaveQueue();
+    void LeaveQueue(std::string left_for = {});
     // The launcher closes for good (the game, started instead, keeps the
     // place): the player's place in the RANKED queue is left, so nobody
     // is offered a match against them. Waits at most `wait`.

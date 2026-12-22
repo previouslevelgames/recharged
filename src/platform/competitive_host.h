@@ -262,6 +262,13 @@ public:
         std::int64_t started = 0; // since when, by the server's clock (unix seconds): who it is
     };
     std::optional<QueueWaiting> OthersWaiting();
+    // Others in the game's own RANKED search whom the player's game would
+    // meet there (servers from 1.3.44: older Recharged's players, or anyone
+    // who searches RANKED from the game's menus), as the server said it
+    // last: how many and since when the longest of them searches. Also
+    // while the player waits in the queue, not while they have an offer or
+    // are on the way to its match, nor for a while whom they said no to.
+    std::optional<QueueWaiting> OthersSearching();
     // The server has the RANKED queue (it said so in a match check).
     bool QueueServer();
     // On the game's thread: the player gives up the set this game plays, in
@@ -541,7 +548,7 @@ private:
     std::chrono::steady_clock::time_point next_queue_ready_{};
     bool queue_met_ = false;
     unsigned queue_opponent_ = 0;
-    std::optional<QueueWaiting> others_waiting_;
+    std::optional<QueueWaiting> others_waiting_, others_searching_;
     std::chrono::steady_clock::time_point queue_refused_{}; // the last NOT NOW or leave
     bool queue_server_ = false;
     bool queue_paired_ = false;

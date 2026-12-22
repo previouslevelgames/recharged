@@ -612,7 +612,8 @@ ProfileService::ProfileService(std::string server, std::string token)
 namespace
 {
 std::mutex gPlayedGameMutex;
-std::string gPlayedGame; // SetPlayedGame
+std::string gPlayedGame;   // SetPlayedGame
+std::string gRankedSearch; // SetRankedSearch: "<AP> <RR>"
 } // namespace
 
 std::string MarioStrikersStanding::RankShown() const
@@ -649,6 +650,12 @@ void ProfileService::SetPlayedGame(std::string game)
     gPlayedGame = std::move(game);
 }
 
+void ProfileService::SetRankedSearch(std::uint32_t version, int rules)
+{
+    std::lock_guard<std::mutex> lock(gPlayedGameMutex);
+    gRankedSearch = std::to_string(version) + " " + std::to_string(std::max(0, rules));
+}
+
 ProfileService::Answer ProfileService::Call(const char* method, const std::string& path, const std::string* body)
 {
     HttpRequest request;
@@ -670,6 +677,7 @@ ProfileService::Answer ProfileService::Call(const char* method, const std::strin
     {
         std::lock_guard<std::mutex> lock(gPlayedGameMutex);
         if (!gPlayedGame.empty()) request.headers.push_back("Recharged-Game: " + gPlayedGame);
+        if (!gRankedSearch.empty()) request.headers.push_back("Recharged-Ranked-Search: " + gRankedSearch);
     }
     request.connect_timeout = 10;
     request.stall_timeout = 20;
@@ -1000,6 +1008,10 @@ static RankedQueueStatus ParseRankedQueue(const JsonValue& body)
     if (const auto& waiting = body["ranked_waiting"]; waiting.IsObject()) {
         status.others_waiting = int(waiting["count"].Integer().value_or(0));
         status.others_since = waiting["since"].Integer().value_or(0);
+    }
+    if (const auto& searching = body["ranked_searching"]; searching.IsObject()) {
+        status.others_searching = int(searching["count"].Integer().value_or(0));
+        status.searching_since = searching["since"].Integer().value_or(0);
     }
     return status;
 }

@@ -1115,7 +1115,8 @@
     "waiting_title": "RANKED",
     "waiting_text": "Someone wants to play RANKED · waiting {{time}}",
     "take_it": "TAKE IT",
-    "take_it_match": "Your match ends once they accept"
+    "take_it_match": "Your match ends once they accept",
+    "take_it_search_match": "Your match ends at once"
   },
   "community": {
     "text": "Join the Mario Strikers Discord",

@@ -2,6 +2,7 @@
 
 #include "bootstrap/texts.h"
 
+#include "platform/game_release.h"
 #include "platform/http_client.h"
 #include "platform/game_screen.h"
 #include "platform/match_kind.h"
@@ -1057,21 +1058,32 @@ std::optional<CompetitiveHost::QueueWaiting> CompetitiveHost::OthersWaiting()
     return others_waiting_;
 }
 
+std::optional<CompetitiveHost::QueueWaiting> CompetitiveHost::OthersSearching()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if ((queue_ && queue_->state != QueueStatus::State::Waiting) || !others_searching_
+        || RankedQueueWaiterRefused(others_searching_->since, queue_refused_, Clock::now()))
+        return std::nullopt;
+    return others_searching_;
+}
+
 void CompetitiveHost::TakeQueue(const RankedQueueStatus& status, std::int64_t server_time)
 {
     using State = QueueStatus::State;
     const auto now = Clock::now();
     if (status.known) queue_server_ = true;
-    // Who else waits (the match check's, by the server's clock).
+    // Who else waits, and who searches in the game's own RANKED search (the
+    // match check's, by the server's clock).
     if (server_time > 0)
     {
-        if (status.others_waiting <= 0) others_waiting_.reset();
-        else
-            others_waiting_ = QueueWaiting{status.others_waiting,
-                                           now - std::chrono::seconds(std::max<std::int64_t>(
-                                                     0, status.others_since > 0 ? server_time - status.others_since
-                                                                                : 0)),
-                                           status.others_since};
+        const auto seen = [&](int count, std::int64_t since) -> std::optional<QueueWaiting> {
+            if (count <= 0) return std::nullopt;
+            return QueueWaiting{count,
+                                now - std::chrono::seconds(std::max<std::int64_t>(0, since > 0 ? server_time - since : 0)),
+                                since};
+        };
+        others_waiting_ = seen(status.others_waiting, status.others_since);
+        others_searching_ = seen(status.others_searching, status.searching_since);
     }
     // The player's newer word, or their game's, goes first (sent next).
     if (queue_join_ || queue_stay_ || queue_leave_ || queue_answer_ || queue_failed_) return;
@@ -1516,6 +1528,9 @@ void CompetitiveHost::AskRankedRules(ProfileService& api, Clock::time_point now)
     {
         return;
     }
+    // The server hears from now on how the game would search RANKED: by
+    // these rules (no matter whether they changed), in this protocol.
+    ProfileService::SetRankedSearch(kOnlineVersionWord, official ? official->key : 0);
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (SameRanked(official, official_)) return;
