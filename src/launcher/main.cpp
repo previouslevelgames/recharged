@@ -792,7 +792,7 @@ public:
 
     ~Launcher()
     {
-        wii_probe_.Close();
+        wii_probes_.reset();    // a probe in progress closes its devices
         remote_lights_.reset(); // a remote that still rumbles stops first
         mii_faces_.reset();     // its textures, before the renderer goes
         if (renderer_ui_ready_) ImGui_ImplSDLRenderer3_Shutdown();
@@ -10381,25 +10381,24 @@ private:
         ImGui::EndDisabled();
     }
 
+    // The probes run on their own thread: on this one each stopped the window
+    // for a quarter second with a Bluetooth remote (#273).
     void PollWiimotes()
     {
         const Uint64 now = SDL_GetTicksNS();
-        if (wii_probe_.Active())
+        if (!wii_probes_) wii_probes_ = std::make_unique<platform::WiimoteHidProbeThread>();
+        if (auto status = wii_probes_->Take())
         {
-            if (wii_probe_.Poll())
-            {
-                AcceptWiimoteProbe(wii_probe_.Result());
-                wii_known_ = true;
-                wii_next_probe_ns_ = now + 2000000000ull;
-            }
+            AcceptWiimoteProbe(std::move(*status));
+            wii_known_ = true;
+            wii_next_probe_ns_ = now + 2000000000ull;
         }
-        else if (now >= wii_next_probe_ns_)
+        else if (!wii_probes_->Active() && now >= wii_next_probe_ns_)
         {
             wii_next_probe_ns_ = now + 2000000000ull;
-            wii_probe_.Start(250);
-            // HID unavailable (the probe did not start): no remotes, and the
-            // Play page stops looking instead of trying every frame.
-            if (!wii_probe_.Active())
+            // HID unavailable (no probe starts): no remotes, and the Play page
+            // stops looking instead of trying every frame.
+            if (!wii_probes_->Start(250))
             {
                 AcceptWiimoteProbe({});
                 wii_known_ = true;
@@ -12986,8 +12985,8 @@ private:
     bool nav_dialog_ = false;
     ImGuiID nav_home_ = 0;
     bool nav_started_ = false;
-    // Wii Remote / DolphinBar detection for the Play page (non-blocking).
-    platform::WiimoteHidProbe wii_probe_;
+    // Wii Remote / DolphinBar detection for the Play page (its own thread).
+    std::unique_ptr<platform::WiimoteHidProbeThread> wii_probes_;
     platform::WiimoteHidStatus wii_status_{};
     // The player each connected remote shows on its lights (-1: none).
     std::map<std::string, int> remote_players_;
