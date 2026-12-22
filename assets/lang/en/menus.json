@@ -1122,6 +1122,10 @@
     "opening": "Opening the Mario Strikers Discord in your browser",
     "failed": "Your browser didn't open · the invite: {{link}}"
   },
+  "tips": {
+    "label": "TIP",
+    "queue_practice": "While you wait for RANKED, warm up against the computer or in Strikers 101."
+  },
   "coop": {
     "plate": "CO-OP VS CPU",
     "about": "Play a set together with your party partner against the CPU. You pick both teams and the CPU's skill.",

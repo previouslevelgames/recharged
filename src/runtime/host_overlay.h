@@ -125,6 +125,12 @@ public:
     // Where the badge was drawn last, in surface pixels (left, top, right,
     // bottom); none while it is not shown.
     std::optional<std::array<float, 4>> CommunityArea() const { return communityArea_; }
+    // Tips on the game's main menu: words on its background in the row of
+    // its BACK, `label` small and gold before them. One at a time: it fades
+    // in, stays a while, fades out and is away for longer, then the next
+    // comes. None hides them; another list starts with its first. Hidden
+    // while the menus show.
+    void SetTips(std::string label, std::vector<std::string> tips, Clock::time_point now);
     // A live replay that catches up with its match: a screen over the whole
     // picture (the match draws nothing behind it) with a gold title, the
     // score, how far it got and when it is live, and a bar for that. Over it
@@ -257,7 +263,7 @@ private:
         bool hover = false;
         bool operator==(const DrawnCard&) const = default;
     };
-    void UpdateCards(Clock::time_point now, bool shown, float messageSize);
+    void UpdateCards(Clock::time_point now, bool shown, float cardSize);
     std::vector<Status> statuses_;
     std::vector<Card> cards_;
     std::vector<std::string> spent_; // news that faded out, while the host still gives them
@@ -269,6 +275,11 @@ private:
     Clock::time_point communitySince_{};
     bool communityHover_ = false, shownCommunityHover_ = false;
     int shownCommunityOpacity_ = 0;
+    std::string tipLabel_;
+    std::vector<std::string> tips_;
+    Clock::time_point tipsSince_{};
+    std::string shownTip_;
+    int shownTipOpacity_ = 0;
     int shownHintOpacity_ = 0;
     std::array<float, 4> shownPicture_{};
     std::optional<std::array<float, 4>> communityArea_;

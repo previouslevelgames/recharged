@@ -7653,6 +7653,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(onMainMenu)
                     community=mscharged::runtime::HostOverlay::Community{mscharged::texts::T("menus.community.text")};
                 hostOverlay->SetCommunity(std::move(community),now);
+                // A tip under the main menu while the player waits in the
+                // RANKED queue (not once an opponent is found): they can
+                // practise meanwhile.
+                std::vector<std::string> tips;
+                if(onMainMenu)
+                    if(const auto queue=competitive ? competitive->CurrentQueue() : std::nullopt;
+                       queue && queue->state==mscharged::platform::CompetitiveHost::QueueStatus::State::Waiting)
+                        tips.push_back(mscharged::texts::T("menus.tips.queue_practice"));
+                hostOverlay->SetTips(mscharged::texts::T("menus.tips.label"),std::move(tips),now);
                 // The game's hands over the badge and the status, not under
                 // them: the host draws them there.
                 if(hostMenus) hostMenus->SetCursorsOnTop(onMainMenu);

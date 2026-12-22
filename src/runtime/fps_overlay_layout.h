@@ -229,4 +229,41 @@ inline OverlayStatusLayout LayoutOverlayStatus(std::uint32_t surface_width, std:
     return layout;
 }
 
+// The corner's status cards read larger than the messages, and their buttons
+// are tall: they are clicked with the game's large pointer. A card's words
+// for the messages' size, and its button's height for the size of its label.
+inline float StatusCardFontSize(float message_font_size) { return std::round(message_font_size * 1.35f); }
+inline float StatusButtonHeight(float action_size) { return std::round(action_size * 2.1f); }
+
+// A tip on the game's main menu: in the row of its BACK (whose middle is 411
+// down in the front end's units, the picture 448 high), in the picture's
+// middle, between BACK (up to 135 in) and as far in on the other side, and
+// left of the corner's cards in that row (`cards_left`; none: the surface's
+// width). Its words are `text_width` wide at `font_size`; where they don't
+// fit they are smaller, not under `min_size`. `left` and `top` are where the
+// words start, `size` and `width` what they are then.
+struct OverlayTipLayout {
+    float left, top, size, width;
+};
+
+inline OverlayTipLayout LayoutOverlayTip(float picture_x, float picture_y, float picture_width, float picture_height,
+    float font_size, float text_width, float cards_left, float min_size)
+{
+    const float unit = picture_height / 448.0f;
+    const float from = std::round(picture_x + 135.0f * unit);
+    const float to = std::min(std::round(picture_x + picture_width - 135.0f * unit), std::round(cards_left - 12.0f * unit));
+    OverlayTipLayout layout{};
+    layout.size = font_size;
+    layout.width = text_width;
+    const float room = std::max(0.0f, to - from);
+    if (text_width > room && text_width > 0.0f) {
+        layout.size = std::max(min_size, std::floor(font_size * room / text_width));
+        layout.width = text_width * layout.size / font_size;
+    }
+    const float middle = picture_x + picture_width * 0.5f;
+    layout.left = std::round(std::clamp(middle - layout.width * 0.5f, from, std::max(from, to - layout.width)));
+    layout.top = std::round(picture_y + 411.0f * unit - layout.size * 0.5f);
+    return layout;
+}
+
 } // namespace mscharged::runtime
