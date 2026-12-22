@@ -2120,6 +2120,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 mscharged::platform::StopFreezeWatch();
                 if(sReplayExit && *sReplayExit)(*sReplayExit)();
                 // The last calls get a few seconds; a stuck one doesn't hold the close.
+                // A RANKED search stays for the launcher when it opens again.
+                if(sCompetitive && *sCompetitive)
+                    (*sCompetitive)->KeepQueueForLauncher(mscharged::platform::LauncherReopenOn());
                 if(sCompetitive && *sCompetitive && !(*sCompetitive)->StopForExit(std::chrono::seconds(1)))
                     mscharged::platform::SessionLogLine("Competitive: the game closes without waiting for the server");
                 mscharged::runtime::FrameTimingLog::FinishForProcessExit();

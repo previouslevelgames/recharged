@@ -191,6 +191,10 @@ public:
     void JoinQueue(std::string game, std::string via);
     void AnswerQueue(bool accept);
     void LeaveQueue();
+    // The launcher closes for good (the game, started instead, keeps the
+    // place): the player's place in the RANKED queue is left, so nobody
+    // is offered a match against them. Waits at most `wait`.
+    void LeaveQueueForExit(std::chrono::milliseconds wait);
     // The titles the player can pick on mariostrikers.gg (Status::titles),
     // and their pick of `code` (empty: no title) with a Discord token from
     // the link this computer keeps (platform::FreshDiscordAccessToken).

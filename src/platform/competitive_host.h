@@ -43,6 +43,10 @@ public:
     // won't give up) is left to the process's end instead of being joined.
     // True when it ended.
     bool StopForExit(std::chrono::milliseconds wait);
+    // The launcher opens again once the game has closed ([launcher]
+    // reopen_after_game): a place in the RANKED queue that only waits stays
+    // for it, which shows the search on and can leave it. Before Stop.
+    void KeepQueueForLauncher(bool keep);
     CompetitiveHost& operator=(const CompetitiveHost&) = delete;
 
     const std::string& PlayerName() const { return player_; }
@@ -541,7 +545,7 @@ private:
     std::chrono::steady_clock::time_point queue_refused_{}; // the last NOT NOW or leave
     bool queue_server_ = false;
     bool queue_paired_ = false;
-    bool leave_queue_on_stop_ = false;
+    bool leave_queue_on_stop_ = false, keep_queue_for_launcher_ = false;
     // With mutex_ held: the server's word on the queue (an answer of its
     // own, or the match check's: `server_time` its clock, 0 none).
     void TakeQueue(const RankedQueueStatus& status, std::int64_t server_time);

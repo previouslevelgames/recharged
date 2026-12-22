@@ -1146,6 +1146,10 @@ public:
             const auto elapsed = SDL_GetTicks() - frame_start;
             if (elapsed < 16) SDL_Delay(Uint32(16 - elapsed));
         }
+        // Closed for good (not for the game, nor to restart after an update):
+        // the player's place in the RANKED queue goes with the launcher.
+        if (competitive_ && !capture_ && !frontend_launch_ && !restart_)
+            competitive_->LeaveQueueForExit(std::chrono::seconds(2));
         if (options_.smoke_test)
             std::cout << "Launcher rendered all " << int(PageCount) << " pages and loaded its resources.\n";
         if (options_.smoke_test && mii_editor_frames_)

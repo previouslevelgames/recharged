@@ -872,6 +872,34 @@ void CompetitiveService::LeaveQueue()
     }, true);
 }
 
+void CompetitiveService::LeaveQueueForExit(std::chrono::milliseconds wait)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (status_.state != State::SignedIn || !status_.queue) return;
+    }
+    auto left = std::make_shared<bool>(false);
+    Post([this, left](ProfileService& api) {
+        try
+        {
+            api.LeaveRankedQueue("closed");
+            platform::SessionLogLine("Online: the launcher closes; it leaves the RANKED queue");
+        }
+        catch (const ProfileError& e)
+        {
+            // No answer: the server drops the place of a player gone.
+            if (e.Cancelled()) throw;
+        }
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            *left = true;
+        }
+        wake_.notify_all();
+    }, false);
+    std::unique_lock<std::mutex> lock(mutex_);
+    wake_.wait_for(lock, wait, [&] { return *left; });
+}
+
 void CompetitiveService::ChooseCountry(std::string choice)
 {
     Post([this, choice](ProfileService& api) {

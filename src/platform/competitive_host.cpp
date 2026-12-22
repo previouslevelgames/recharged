@@ -290,8 +290,15 @@ bool CompetitiveHost::StopForExit(std::chrono::milliseconds wait)
     return wake_.wait_for(lock, wait, [this] { return finished_; });
 }
 
+void CompetitiveHost::KeepQueueForLauncher(bool keep)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    keep_queue_for_launcher_ = keep;
+}
+
 void CompetitiveHost::Stop()
 {
+    bool kept = false;
     {
         std::unique_lock<std::mutex> lock(mutex_);
         if (stop_) return;
@@ -305,8 +312,12 @@ void CompetitiveHost::Stop()
         withdraw_ask_ = ask_ && ask_->kind != RequestKind::Search ? ask_->match : 0;
         stop_search_on_stop_ = ask_ && ask_->kind == RequestKind::Search;
         // A place in the RANKED queue: left, so nobody is offered a game
-        // that has gone.
-        leave_queue_on_stop_ = queue_.has_value() && !queue_join_;
+        // that has gone; one that only waits stays for the launcher when it
+        // opens again (it shows the search on). An offer or a match on its
+        // way is left: its opponent waits again at once.
+        kept = keep_queue_for_launcher_ && queue_ && !queue_join_ && !queue_leave_
+            && queue_->state == QueueStatus::State::Waiting;
+        leave_queue_on_stop_ = queue_.has_value() && !queue_join_ && !kept;
         // During its match: the series with the game in play broken off, so
         // the server settles the set now and both players are free.
         if (!series_done_ && series_match_ != 0 && playing_)
@@ -324,6 +335,7 @@ void CompetitiveHost::Stop()
         if (cancel_) cancel_->Cancel();
     }
     wake_.notify_all();
+    if (kept) Said("the game closes; its place in the RANKED queue stays for the launcher");
 }
 
 void CompetitiveHost::Kick()
