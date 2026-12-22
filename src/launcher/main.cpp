@@ -5728,11 +5728,13 @@ private:
             competitive_status_.match = set;
         }
         // The Play page's RANKED button with "preview-queue", the search under
-        // way for 42 s with "preview-queued".
+        // way for 42 s with "preview-queued", the button greyed for a player
+        // without a mariostrikers.gg profile with "preview-queue-noprofile".
         if (mode.rfind("preview-queue", 0) == 0)
         {
             queue_preview_ = true;
             competitive_status_.queue_server = true;
+            competitive_status_.needs_site_profile = mode == "preview-queue-noprofile";
             if (mode == "preview-queued")
             {
                 platform::RankedQueueEntry entry;
@@ -6348,11 +6350,12 @@ private:
             && status.queue_server && !(status.match && status.match->Open()) && check_.info && StartBlocker().empty();
     }
 
-    // Who RANKED is for (outside a set: Discord players, where the server says so).
+    // Who RANKED is for (outside a set: Discord players with a profile on
+    // mariostrikers.gg, where the server says so).
     bool RankedPlayable() const
     {
         const auto& status = competitive_status_;
-        return !status.info.ranked_needs_discord || status.player.account == "discord";
+        return (!status.info.ranked_needs_discord || status.player.account == "discord") && !status.needs_site_profile;
     }
 
     // There was no match for the queued player after all (the one who waited
@@ -6414,8 +6417,10 @@ private:
                                 playable && !busy && !queue_start_, Icon::Trophy))
                 competitive_->JoinQueue(check_.info->game_id.substr(0, 4), "launcher");
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                TooltipOver(pos.x + width, pos.y, texts::T(playable ? "launcher.queue.play_ranked_about"
-                                                                    : "launcher.queue.needs_discord"));
+                TooltipOver(pos.x + width, pos.y,
+                            texts::T(playable                    ? "launcher.queue.play_ranked_about"
+                                     : status.needs_site_profile ? "launcher.queue.needs_site_profile"
+                                                                 : "launcher.queue.needs_discord"));
             return;
         }
         queue_in_place_ = true;

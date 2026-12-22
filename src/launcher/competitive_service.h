@@ -52,6 +52,10 @@ public:
         // no answer...), for the page that asked; empty after a new one.
         std::string mii_error;
         platform::ProfilePlayer player;
+        // Where RANKED needs a mariostrikers.gg profile and the site has none
+        // for the player (its answer for one of their WFC profiles, servers
+        // from 1.3.20): the RANKED queue would refuse them.
+        bool needs_site_profile = false;
         std::vector<platform::RuleSet> rule_sets;
         std::optional<platform::ProfileMatch> match;
         // The RANKED queue (servers from 1.3.43, `queue_server`): the

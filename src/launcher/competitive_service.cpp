@@ -423,6 +423,18 @@ void CompetitiveService::Poll(ProfileService& api)
     const auto match = api.CurrentMatch(&interval, nullptr, &server_time, &queue);
     std::optional<platform::ProfilePlayer> player;
     if (me) player = api.Me();
+    // Whether mariostrikers.gg has the player's profile, where RANKED needs
+    // one: asked with the player's details (unknown keeps what was known).
+    std::optional<bool> site_blocked;
+    if (player && !player->wfc.empty())
+        try
+        {
+            site_blocked = api.WfcOwnStanding(unsigned(player->wfc.front().profile_id)).needs_site_profile;
+        }
+        catch (const ProfileError& e)
+        {
+            if (e.Cancelled() || e.SignedOut()) throw;
+        }
     // Which of the Discord friends play Recharged.
     std::optional<std::vector<platform::ProfilePlayer>> discord;
     if (discord_due)
@@ -438,6 +450,7 @@ void CompetitiveService::Poll(ProfileService& api)
         status.match = match;
         TakeQueue(status, queue, server_time);
         if (player) status.player = *player;
+        if (site_blocked) status.needs_site_profile = *site_blocked;
         if (discord) status.discord_players = std::move(*discord);
         status.error.clear();
     });
