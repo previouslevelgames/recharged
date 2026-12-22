@@ -40,7 +40,8 @@ controls, press a button on the one you play with first: it becomes player 1.
 | Pause | `Z` | `Start` | `1` |
 | Recharged Game Menu | `F1` or `Home` | `Guide` | `HOME` |
 
-On a gamepad, `RB` is a deke too.
+On a gamepad, `RB` is a deke too. On a Steam Deck, Steam keeps `Guide`: press both sticks in
+together (`L3` + `R3`) for the Recharged Game Menu.
 
 ## Change the buttons
 

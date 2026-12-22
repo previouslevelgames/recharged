@@ -164,13 +164,16 @@ void CommunityBadge(ImDrawList* draw, const OverlayBadgeLayout& badge, bool hove
 float KeyGlyphWidth(ImFont* font, float size, const std::string& key)
 {
     const float height = std::round(size * 1.45f);
-    if (key == "HOME") return height;
+    if (key == "HOME" || key == "L3" || key == "R3") return height;
+    if (key == " + ") return std::round(font->CalcTextSizeA(size, FLT_MAX, 0, "+").x);
     return std::max(height, std::round(font->CalcTextSizeA(size * 0.82f, FLT_MAX, 0, key.c_str()).x + size * 0.9f));
 }
 
 // A key as the player presses it, left-aligned at `at` and centred on
-// `middle`: the Wii Remote's round HOME button with its house; else a key of
-// the keyboard, with depth, its name on its top face.
+// `middle`: the Wii Remote's round HOME button with its house; a stick pressed
+// in (L3, R3: a Steam Deck's buttons for HOME) and the + between two keys
+// pressed together; else a key of the keyboard, with depth, its name on its
+// top face.
 void KeyGlyph(ImDrawList* draw, ImFont* font, float size, float x, float middle, const std::string& key,
               int opacity = kOpacitySteps)
 {
@@ -193,6 +196,28 @@ void KeyGlyph(ImDrawList* draw, ImFont* font, float size, float x, float middle,
         draw->AddRectFilled({centre.x - w * 0.38f, roof - 0.5f}, {centre.x + w * 0.38f, ground}, blue);
         draw->AddRectFilled({centre.x - w * 0.1f, centre.y + h * 0.12f}, {centre.x + w * 0.1f, ground},
                             color(IM_COL32(236, 238, 242, 255)));
+        return;
+    }
+    if (key == "L3" || key == "R3")
+    {
+        // The stick's round top with its grip ring, the click's name on it.
+        const ImVec2 centre{x + height * 0.5f, middle};
+        const float radius = height * 0.5f;
+        draw->AddCircleFilled({centre.x, centre.y + size * 0.08f}, radius, color(IM_COL32(0, 0, 0, 120)), 32);
+        draw->AddCircleFilled(centre, radius, color(IM_COL32(86, 91, 102, 255)), 32);
+        draw->AddCircleFilled(centre, radius * 0.86f, color(IM_COL32(30, 33, 40, 255)), 32);
+        draw->AddCircle(centre, radius * 0.7f, color(IM_COL32(150, 156, 168, 200)), 32, 1.0f);
+        const float text = size * 0.66f;
+        const ImVec2 measured = font->CalcTextSizeA(text, FLT_MAX, 0, key.c_str());
+        draw->AddText(font, text, {std::round(centre.x - measured.x * 0.5f), std::round(centre.y - measured.y * 0.5f)},
+                      color(IM_COL32(250, 250, 250, 255)), key.c_str());
+        return;
+    }
+    if (key == " + ")
+    {
+        const ImVec2 measured = font->CalcTextSizeA(size, FLT_MAX, 0, "+");
+        draw->AddText(font, size, {x, std::round(middle - measured.y * 0.5f)}, color(IM_COL32(250, 250, 250, 255)),
+                      "+");
         return;
     }
     const float round = std::round(size * 0.28f), lip = std::max(2.0f, std::round(size * 0.2f));

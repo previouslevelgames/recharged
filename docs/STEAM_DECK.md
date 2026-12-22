@@ -120,7 +120,8 @@ pointer and A to select. Steam's layout makes the Deck a gamepad, and while
 keyboard & mouse play alone (the default) a gamepad that connects plays as
 player 1. With a controller connected to the Deck as well, press a button on it
 before using the Deck's own controls: it then plays as player 1. Who plays is
-set in the game's main menu → **OPTIONS** → **SETTINGS** → *Controls*.
+set in the game's main menu → **OPTIONS** → **SETTINGS** → *Controls* (or
+L3 + R3 → **OPTIONS**).
 
 The default mapping (the Classic Controller mod's, Xbox-style as on the Deck):
 
@@ -136,6 +137,11 @@ The default mapping (the Classic Controller mod's, Xbox-style as on the Deck):
 | L2 | Nunchuk Z |
 | Y | Shake Wii Remote (hit an opponent) |
 | L1 | Shake Nunchuk (switch items) |
+| L3 + R3 (both sticks pressed in) | HOME: the Recharged Game Menu |
+
+Steam keeps the Deck's STEAM button for itself, so the Recharged Game Menu
+(all settings, online play) opens with both sticks pressed in together; F1 on
+a keyboard opens it too. The top-left corner shows these buttons after the start.
 
 The built-in *Classic 1.1* profile keeps the mapping of versions up to 1.1.5.
 

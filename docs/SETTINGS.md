@@ -405,7 +405,8 @@ resolution (`resolution_up`, `resolution_down`), and **Alt+Enter**
 (Option+Return on a Mac) switches between fullscreen and a window
 (`fullscreen`); the last four last for the run. **F1** opens and closes the
 **Recharged Game Menu** (`panel`) in the game's own look; HOME on any controller
-does the same, and **F2** opens it on the gameplay options (`game_options`). It
+does the same (on a Steam Deck, whose Guide button Steam keeps, both sticks
+pressed in together: L3 + R3), and **F2** opens it on the gameplay options (`game_options`). It
 has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**. During a match it has only
 **SETTINGS** and **QUIT RECHARGED** (with **F2** too): nothing online can start
 then, and the match keeps the gameplay options it started with.
@@ -467,7 +468,7 @@ on for player 1's controller (Settings → Controls, at once). With both, the mo
 is player 1's on the menus that listen to player 1 only and in a match that
 keyboard & mouse do not play. A Wii Remote without a sensor bar joins a side
 with the mouse first, then keyboard & mouse can. When the game's menus first show
-after the start, the top-left corner shows the menu's keys (F1 or HOME) for a
+after the start, the top-left corner shows the menu's keys (F1 or HOME; L3 + R3 on a Steam Deck) for a
 few seconds, until you have opened the menu once (`panel_hint` in
 `[hotkeys]`; set it to `true` to see it again). A challenge you sent from the
 menu closes it when it is

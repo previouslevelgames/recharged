@@ -69,6 +69,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "platform/ios_device.h"
 #include "platform/hardware_owner.h"
 #include "platform/start_players.h"
+#include "platform/steam_deck.h"
 #include "platform/gamecube_ports.h"
 #include "platform/wiimote_ids.h"
 #include "platform/desktop_presented_dpd.h"
@@ -1413,7 +1414,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 +", HUD "+key(mscharged::HotkeyHud)+" (matches start with the HUD "+(s.show_hud ? "shown)" : "hidden)")
                 +", stretch "+key(mscharged::HotkeyStretch)+", 3D resolution "+key(mscharged::HotkeyResolutionUp)
                 +"/"+key(mscharged::HotkeyResolutionDown)+", fullscreen "+key(mscharged::HotkeyFullscreen)
-                +", game menu "+key(mscharged::HotkeyPanel)+" (and HOME), game options "
+                +", game menu "+key(mscharged::HotkeyPanel)+" (and "+mscharged::platform::GameMenuKeysText("")+"), game options "
                 +key(mscharged::HotkeyOptions));
             for (const auto& device : s.players) {
                 const int pad = mscharged::GamepadSlotOf(device);
@@ -5422,9 +5423,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     +" Discord friends from the launcher");
             if(launch.settings.panel_hint) {
                 const std::string key=mscharged::platform::HotkeyLabel(hotkeys[mscharged::HotkeyPanel]);
-                const bool none=key.empty();
-                panelHint=mscharged::runtime::HostOverlay::Hint{
-                    none ? std::vector<std::string>{"HOME"} : std::vector<std::string>{key,"HOME"},
+                panelHint=mscharged::runtime::HostOverlay::Hint{mscharged::platform::GameMenuKeys(key),
                     texts::T("menus.hint.game_menu")};
             }
         }
@@ -7135,8 +7134,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     std::string hint;
                     if(menuInput) {
                         const std::string key=mscharged::platform::HotkeyLabel(hotkeys[mscharged::HotkeyPanel]);
-                        const bool none=key.empty();
-                        hint=texts::T("menus.status.friends_hint",{{"keys",none ? std::string("HOME") : key+" / HOME"}});
+                        hint=texts::T("menus.status.friends_hint",{{"keys",mscharged::platform::GameMenuKeysText(key)}});
                     }
                     box=mscharged::runtime::HostOverlay::Status{news->title,news->text,
                         texts::T("menus.status.show"),hint};
@@ -7229,9 +7227,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     std::string hint;
                     if(menuInput) {
                         const std::string key=mscharged::platform::HotkeyLabel(hotkeys[mscharged::HotkeyPanel]);
-                        const bool none=key.empty();
                         hint=mscharged::texts::T("menus.status.cancel_hint",
-                            {{"keys",none ? std::string("HOME") : key+" / HOME"}});
+                            {{"keys",mscharged::platform::GameMenuKeysText(key)}});
                     }
                     status=mscharged::runtime::HostOverlay::Status{words.title,words.text,
                         mscharged::texts::T("menus.status.cancel"),hint};
