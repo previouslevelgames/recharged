@@ -7693,14 +7693,13 @@ private:
         }
         const float text_end = right - box - (ranked ? Dp(14) : 0.0f);
         const float text_left = at.x + avatar + Dp(18);
-        // Under the name: its Discord account, else its friend code; then
-        // the title in its look.
+        // Under the name: its Discord account; then the title in its look.
         const std::string under = !player.discord.empty()
             ? texts::T("match_setup.profile.account_discord", {{"name", player.discord}})
-            : player.test               ? std::string(texts::T("match_setup.test_player.title"))
-            : !player.friend_code.empty() ? texts::T("match_setup.profile.account_mii", {{"code", player.friend_code}})
-                                        : std::string(texts::T("match_setup.profile.account_mii_no_code"));
-        const float block = FontSize(fonts.heading) + Dp(4) + FontSize(fonts.body)
+            : player.test ? std::string(texts::T("match_setup.test_player.title"))
+                          : std::string();
+        const float under_height = under.empty() ? 0.0f : Dp(4) + FontSize(fonts.body);
+        const float block = FontSize(fonts.heading) + under_height
             + (titled ? Dp(6) + FontSize(fonts.label) : 0.0f);
         const float top = center.y - block * 0.5f;
         draw->PushClipRect({text_left - TextGlowRoom(fonts.label), at.y}, {text_end - Dp(4), at.y + height}, true);
@@ -7722,7 +7721,7 @@ private:
                   under.c_str());
         if (titled)
             DrawTitle(draw, fonts.label,
-                      {text_left + Dp(2), top + FontSize(fonts.heading) + Dp(4) + FontSize(fonts.body) + Dp(6)},
+                      {text_left + Dp(2), top + FontSize(fonts.heading) + under_height + Dp(6)},
                       standing.title, standing.title_style);
         draw->PopClipRect();
         ImGui::SetCursorScreenPos(at);
@@ -7768,50 +7767,10 @@ private:
             DrawLabel(draw, fonts.label, {x, start.y}, Col(tint), text.c_str());
             ImGui::Dummy({x - start.x + TextSize(fonts.label, text.c_str()).x, line});
         };
-        // The rows' actions (Change and Edit of your Mii) start in one column
-        // right after the widest of their values, so each reads with its value.
-        {
-            const float mii = own && (own->here || !ChosenOwnMii())
-                ? Dp(30) + Dp(10) + TextSize(fonts.label, own->name.c_str()).x
-                : TextSize(fonts.label, texts::T("match_setup.profile.no_mii")).x;
-            const float name = TextSize(fonts.label, player.name.c_str()).x;
-            profile_actions_ = std::max({mii, name, Dp(48)}) + Dp(18);
-        }
         if (BeginRows("##online_settings_rows"))
         {
             NameRow();
             OwnMiiRow(own);
-
-            // The friend code of the Mii that plays online, others in the tooltip.
-            std::string code = player.friend_code;
-            if (code.empty() && !player.wfc.empty()) code = player.wfc.front().friend_code;
-            if (code.empty() && mii_account && own && own->friend_code)
-                code = platform::FriendCodeText(own->friend_code);
-            Row(texts::T("match_setup.profile.friend_code"),
-                !code.empty() ? texts::T("match_setup.profile.friend_code_about")
-                : mii_account ? texts::T("match_setup.profile.friend_code_mii_later")
-                              : texts::T("match_setup.profile.friend_code_later"));
-            if (code.empty())
-                value(mii_account ? texts::T("match_setup.profile.after_first_game")
-                                  : texts::T("match_setup.profile.none_yet"),
-                      color::muted, nullptr);
-            else
-            {
-                // On a button that copies it.
-                const std::string shown =
-                    code + (player.wfc.size() > 1 ? "  +" + std::to_string(player.wfc.size() - 1) : std::string());
-                if (SecondaryButton("copy_friend_code", shown.c_str(), MinSize{Dp(0, 34)}, true, Icon::Copy)
-                    && SDL_SetClipboardText(code.c_str()))
-                    Notice(texts::T("match_setup.profile.code_copied", {{"code", code}}), NoticeKind::Success);
-                if (ImGui::IsItemHovered() && !player.wfc.empty())
-                {
-                    std::string codes;
-                    for (const auto& profile : player.wfc)
-                        codes += (codes.empty() ? "" : "\n") + profile.friend_code + "  "
-                            + (profile.mii.empty() ? profile.game : profile.mii + ", " + profile.game);
-                    ImGui::SetTooltip("%s", codes.c_str());
-                }
-            }
 
             DiscordRow();
 
@@ -7854,7 +7813,7 @@ private:
             const ImVec2 sign_out{ButtonWidth(switch_label, Icon::Close, Dp(38)), Dp(38)};
             ImGui::Dummy({0, Dp(4)});
             ImGui::SetCursorScreenPos({right - sign_out.x, ImGui::GetCursorScreenPos().y});
-            if (GhostButton("sign_out", switch_label, sign_out, !status.busy, Icon::Close))
+            if (SecondaryButton("sign_out", switch_label, sign_out, !status.busy, Icon::Close))
             {
                 if (mii_account) sign_out_prompt_ = true;
                 else SignOutPlayer();
@@ -7912,30 +7871,28 @@ private:
                 TextColored(fonts.caption, color::warning, status.profile_error.c_str());
             return;
         }
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const float line = std::max(Dp(30), FontSize(fonts.label));
-        DrawLabel(ImGui::GetWindowDrawList(), fonts.label, {at.x, at.y + (line - FontSize(fonts.label)) * 0.5f},
-                  Col(color::text), status.player.name.c_str());
-        ImGui::Dummy({TextSize(fonts.label, status.player.name.c_str()).x, line});
-        if (!status.info.Profiles()) return;
-        const char* rename = texts::T("match_setup.profile_page.rows.rename");
-        PlaceAction(at, line, profile_actions_, ButtonWidth(rename, Icon::Paint, Dp(32)));
-        if (SecondaryButton("profile_rename", rename, MinSize{{0.0f, Dp(32)}}, !status.busy,
-                            Icon::Paint))
+        const auto name = [&](ImDrawList* draw, ImVec2 min, ImVec2 max) {
+            DrawLabel(draw, fonts.label, {min.x, (min.y + max.y - FontSize(fonts.label)) * 0.5f}, Col(color::text),
+                      status.player.name.c_str());
+        };
+        if (!status.info.Profiles()) PlainValue(name);
+        else if (ValueButton("profile_rename", texts::T("match_setup.profile_page.rows.edit_name"), RowBoxWidth(),
+                             !status.busy, name))
         {
             profile_renaming_ = true;
             rename_text_ = status.player.name;
         }
     }
 
-    // Puts the cursor for a row's action, `width` wide and 32 dp tall: `x` after
-    // the start of its value (drawn last, at `at`, `line` high), or under the
-    // value where the row is too narrow for that.
-    static void PlaceAction(ImVec2 at, float line, float x, float width)
+    // The profile rows' boxes: as wide as its drop-downs, so all of them line up.
+    static float RowBoxWidth() { return std::min(ImGui::GetContentRegionAvail().x, Dp(360)); }
+
+    // A row's value that no click changes: without a box.
+    template <typename Paint> static void PlainValue(Paint paint)
     {
-        if (x + width > ImGui::GetContentRegionAvail().x) return;
-        ImGui::SameLine(0, 0);
-        ImGui::SetCursorScreenPos({at.x + x, at.y + (line - Dp(32)) * 0.5f});
+        const ImVec2 at = ImGui::GetCursorScreenPos(), size{RowBoxWidth(), ImGui::GetFrameHeight()};
+        paint(ImGui::GetWindowDrawList(), at, ImVec2{at.x + size.x, at.y + size.y});
+        ImGui::Dummy(size);
     }
 
     // The row of the profile's face: its Mii (the one chosen with the profile,
@@ -7947,36 +7904,24 @@ private:
         Row(texts::T("match_setup.profile_page.rows.face"),
             own && (own->here || !chosen_kind) ? texts::T("match_setup.profile_page.rows.face_about")
                                                : texts::T("match_setup.profile.own_mii.elsewhere"));
-        auto* draw = ImGui::GetWindowDrawList();
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const float figure = Dp(30), line = std::max(figure, FontSize(fonts.label));
-        if (own && (own->here || !chosen_kind))
-        {
-            DrawMii(draw, {at.x + figure * 0.5f, at.y + line * 0.5f}, figure, own->color, own->record);
-            DrawLabel(draw, fonts.label, {at.x + figure + Dp(10), at.y + (line - FontSize(fonts.label)) * 0.5f},
-                      Col(color::text), own->name.c_str());
-            ImGui::Dummy({figure + Dp(10) + TextSize(fonts.label, own->name.c_str()).x, line});
-        }
-        else
-        {
-            const char* none = texts::T("match_setup.profile.no_mii");
-            DrawLabel(draw, fonts.label, {at.x, at.y + (line - FontSize(fonts.label)) * 0.5f}, Col(color::muted), none);
-            ImGui::Dummy({TextSize(fonts.label, none).x, line});
-        }
-        // Edit in the actions' column: its face in the Mii editor (an older
-        // profile's Mii made from its account is added with it when it isn't
-        // here yet). The name is the profile's: Rename changes it.
-        if (own && (own->here || !chosen_kind) && own->record.size() == platform::mii::kMiiRecordBytes)
-        {
-            const char* edit = texts::T("match_setup.wizard.edit_face");
-            PlaceAction(at, line, profile_actions_, ButtonWidth(edit, Icon::Paint, Dp(32)));
-            if (SecondaryButton("own_mii_edit", edit, MinSize{{0.0f, Dp(32)}}, true, Icon::Paint))
-                OpenMiiEditor(false, own->record, !own->here, true);
-        }
+        const bool shown = own && (own->here || !chosen_kind);
+        const auto face = [&](ImDrawList* draw, ImVec2 min, ImVec2 max) {
+            const float middle = (min.y + max.y) * 0.5f, figure = Dp(28);
+            if (shown) DrawMii(draw, {min.x + figure * 0.5f, middle}, figure, own->color, own->record);
+            else
+                DrawLabel(draw, fonts.label, {min.x, middle - FontSize(fonts.label) * 0.5f}, Col(color::muted),
+                          texts::T("match_setup.profile.no_mii"));
+        };
+        // Its face in the Mii editor (an older profile's Mii made from its
+        // account is added with it when it isn't here yet). The name is the
+        // profile's: the row above changes it.
+        if (!shown || own->record.size() != platform::mii::kMiiRecordBytes) PlainValue(face);
+        else if (ValueButton("own_mii_edit", texts::T("match_setup.wizard.edit_face"), RowBoxWidth(), true, face))
+            OpenMiiEditor(false, own->record, !own->here, true);
     }
 
-    // The profile's Discord row: connected (as whom, its Discord friends, and
-    // Disconnect from servers 1.3.0 on), or Connect Discord (the sign-in with
+    // The profile's Discord row: one box that says as whom it is connected and
+    // disconnects it (servers from 1.3.0 on), or Connect Discord (the sign-in with
     // the session joins Discord to this profile), and its code while it runs.
     void DiscordRow()
     {
@@ -8008,48 +7953,42 @@ private:
                                                              ? texts::T("match_setup.profile_page.rows.discord_about")
                                                              : texts::T("match_setup.discord.not_offered"));
             if (status.info.discord && !player.test
-                && DiscordButton("connect_discord", texts::T("match_setup.discord.connect"), Dp(200, 36))
+                && DiscordButton("connect_discord", texts::T("match_setup.discord.connect"),
+                                 {RowBoxWidth(), Dp(36)})
                 && !status.busy)
                 competitive_->SignIn();
             return;
         }
-        // Connected: as whom, then its Discord friends.
+        // Under its name: how many Discord friends came with it, once they are linked.
         using DiscordState = DiscordFriends::State;
         const DiscordState discord = discord_friends_ ? discord_status_.state : DiscordState::Missing;
-        const bool linked = discord == DiscordState::Ready;
-        const bool waiting = discord == DiscordState::Connecting || discord == DiscordState::Linking;
-        Row(texts::T("match_setup.profile.discord"), texts::T("match_setup.profile_page.rows.discord_connected_about"));
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const float line = std::max(Dp(30), FontSize(fonts.label));
-        const std::string as = texts::T("match_setup.profile_page.rows.discord_as", {{"name", player.discord}});
-        DrawStatus(draw, {at.x + Dp(8), at.y + line * 0.5f}, color::success);
-        DrawLabel(draw, fonts.label, {at.x + Dp(23), at.y + (line - FontSize(fonts.label)) * 0.5f}, Col(color::text),
-                  as.c_str());
-        ImGui::Dummy({Dp(23) + TextSize(fonts.label, as.c_str()).x, line});
-        if (status.info.Profiles())
+        const std::string friends = discord == DiscordState::Ready
+            ? texts::T("match_setup.profile.discord_friends",
+                       {{"friends", texts::Count("match_setup.profile.friends", discord_status_.friends.size())},
+                        {"players", std::to_string(status.discord_players.size())}})
+            : std::string(texts::T("match_setup.profile_page.rows.discord_connected_about"));
+        Row(texts::T("match_setup.profile.discord"), friends.c_str());
+        const auto account = [&](ImDrawList* list, ImVec2 min, ImVec2 max) {
+            const float middle = (min.y + max.y) * 0.5f;
+            DrawStatus(list, {min.x + Dp(6), middle}, color::success);
+            DrawLabel(list, fonts.label, {min.x + Dp(21), middle - FontSize(fonts.label) * 0.5f}, Col(color::text),
+                      player.discord.c_str());
+        };
+        if (!status.info.Profiles()) PlainValue(account);
+        else if (ValueButton("discord_disconnect", texts::T("match_setup.profile_page.rows.disconnect"), RowBoxWidth(),
+                             !status.busy, account, &color::discord))
+            disconnect_prompt_ = true;
+        // Linking them needs a click of its own, only until they are.
+        if (discord == DiscordState::NotLinked || discord == DiscordState::Failed)
         {
-            const char* off = texts::T("match_setup.profile_page.rows.disconnect");
-            PlaceAction(at, line, std::max(profile_actions_, Dp(23) + TextSize(fonts.label, as.c_str()).x + Dp(18)),
-                        ButtonWidth(off, Icon::Close, Dp(32)));
-            if (GhostButton("discord_disconnect", off, MinSize{{0.0f, Dp(32)}}, !status.busy,
-                            Icon::Close))
-                disconnect_prompt_ = true;
-        }
-        std::string friends;
-        if (linked)
-            friends = texts::T("match_setup.profile.linked",
-                               {{"friends", texts::Count("match_setup.profile.friends", discord_status_.friends.size())},
-                                {"players", std::to_string(status.discord_players.size())}});
-        else if (waiting) friends = texts::T("match_setup.profile.connecting");
-        else if (discord == DiscordState::Missing) friends = texts::T("match_setup.profile.not_in_build");
-        else friends = texts::T("match_setup.profile.not_linked");
-        TextColored(fonts.caption, linked || waiting || discord == DiscordState::Missing ? color::muted : color::warning,
-                    friends.c_str());
-        if (!linked && !waiting && discord != DiscordState::Missing)
-        {
-            ImGui::SameLine(0, Dp(10));
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Dp(6));
-            if (DiscordButton("link_discord_friends", texts::T("match_setup.profile.link"), Dp(96, 28)))
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const char* link = texts::T("match_setup.profile.link");
+            const float button = ButtonWidth(link, Icon::Link, Dp(28));
+            DrawLabel(ImGui::GetWindowDrawList(), fonts.caption,
+                      {at.x, at.y + (Dp(28) - FontSize(fonts.caption)) * 0.5f}, Col(color::warning),
+                      texts::T("match_setup.profile.friends_not_linked"));
+            ImGui::SetCursorScreenPos({at.x + RowBoxWidth() - button, at.y});
+            if (SecondaryButton("link_discord_friends", link, ImVec2{button, Dp(28)}, true, Icon::Link))
                 discord_friends_->Connect();
         }
     }
@@ -13285,8 +13224,6 @@ private:
     // Play pressed while the online sign-in was still on its way (StartWaitsForSignIn).
     std::optional<std::chrono::steady_clock::time_point> start_after_sign_in_;
     static constexpr std::chrono::seconds kSignInWait{6};
-    float profile_actions_ = 0.0f; // Player profile: where the rows' actions start, from the value
-    // A set's go seen: start its game (once per set and launcher).
     bool competitive_go_ = false;
     std::int64_t competitive_started_go_ = 0; // GoKey of the set's go this launcher started the game for
     NoticeKind notice_kind_ = NoticeKind::Info;

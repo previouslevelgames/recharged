@@ -721,9 +721,9 @@ writes `rollback_test` or `rollback_log`.
 
 Sets against other Recharged players are played by the rules of the project's
 online server, `https://rechargedwfc.net`. The launcher's **Online** pages set
-them up: **Player profile** (who you are signed in as, your Mii, your friend
-code, your Discord friends or Connect Discord, your flag, the server, and
-Sign out, which also ends the Discord link on this computer),
+them up: **Player profile** (your name and face, your Discord account or
+Connect Discord, your title, your flag, the server, and
+Switch profile, which also ends the Discord link on this computer),
 **Match rules** (the presets a challenge starts from, see *Match settings*,
 and the server's rule sets) and **Sidekicks**. Your friends, quick
 matches, your set, the RANKED leaderboards and the events are in the
@@ -758,8 +758,8 @@ level is only for the CPU).
      been online there come into this computer's save with their friend codes;
      their profiles then show under Welcome back.
 
-   Signed in, the profile shows its name (**Rename**), its face (**Edit
-   face**), its friend code and Discord: **Connect Discord** keeps the
+   Signed in, the profile shows its name (**Edit name**), its face (**Edit
+   face**) and Discord: **Connect Discord** keeps the
    profile on any computer and brings your Discord friends, **Disconnect**
    takes it off again (once your Mii has played online). Connecting a Discord
    account that has a profile of its own: a profile made a moment ago goes
