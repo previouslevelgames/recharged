@@ -443,7 +443,9 @@ bool HostMenus::Leaving() const
 void HostMenus::SetPrompt(std::optional<overlay::OverlayPrompt> prompt, bool pause)
 {
     const bool had = prompt_.has_value();
+    if (had && !prompt) promptGone_ = std::move(prompt_);
     prompt_ = std::move(prompt);
+    if (prompt_) promptGone_.reset();
     if (prompt_ && !had) Play(ui::Sound::Select);
     // Over a match in play the game pauses (not a network match: it can't).
     if (prompt_ && !had && pause && menu_.match) pausePress_ = !menu_.network_match;
@@ -831,6 +833,7 @@ void HostMenus::Apply(const ui::PageActions& actions, bool live, const overlay::
 void HostMenus::ShowPrompt(Clock::time_point now)
 {
     const bool onTop = !pages_.empty() && pages_.back().id == ui::PageId::Prompt;
+    promptGone_.reset();
     if (prompt_ && onTop) return;
     const auto before = pages_.size();
     pages_.erase(std::remove_if(pages_.begin(), pages_.end(),
@@ -1209,7 +1212,7 @@ void HostMenus::BuildModel(ui::PageModel& model)
 {
     if (host_.model) host_.model(model, Needs());
     model.image = host_.image ? &host_.image : nullptr;
-    model.prompt = prompt_ ? &*prompt_ : nullptr;
+    model.prompt = prompt_ ? &*prompt_ : promptGone_ ? &*promptGone_ : nullptr;
     model.front_end = known_ ? menu_.front_end != 0 : true;
     model.in_match = inMatch_;
     using Reach = ui::PageModel::TournamentReach;
@@ -1717,7 +1720,8 @@ void HostMenus::Draw(float width, float height, const ui::Fonts& fonts)
     ui::Input in;
     bool overItem = false;
     if (pages) {
-        if (!leaving_) in = ReadInput();
+        // (Not on a prompt that went: its answer would come too late.)
+        if (!leaving_ && !(promptGone_ && pages_.back().id == ui::PageId::Prompt)) in = ReadInput();
         overItem = DrawTopPage(tv, fonts, in, model, now);
     } else {
         if (scene == CHARGED_MENU_PAUSE) DrawPauseButtons(frame, tv, fonts);

@@ -372,8 +372,11 @@ private:
     float ServicePartyHolds(const ui::PageModel& model, Clock::time_point now, int* member);
     // The bar shows: an online page is in the stack, the server knows parties.
     bool PartyBarShown(const ui::PageModel& model) const;
-    // The prompt: its question, its answer to take.
-    std::optional<overlay::OverlayPrompt> prompt_;
+    // The prompt: its question, its answer to take. One that went still
+    // shows on its page until the next Service takes the page away: the
+    // frame between (which a game loading can hold on the screen) would
+    // otherwise show an empty page.
+    std::optional<overlay::OverlayPrompt> prompt_, promptGone_;
     std::optional<int> promptAnswer_;
     std::optional<std::string> promptStadium_;
     // TOURNAMENT's way into the trophy room, since when.
