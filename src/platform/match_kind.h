@@ -14,7 +14,7 @@ inline const char* MatchKindOf(const ChargedPresenceSnapshot& s)
     // GameInfoManager::eGameMode, as ChargedPresenceSnapshot::mode has it.
     constexpr int kOnlineTournament = 1, kDemo = 2, kCup = 3, kChallenge = 4;
     if (!s.in_match || s.mode == kDemo) return nullptr;
-    if (s.strikers101) return "training";
+    if (s.strikers101 || s.training) return "training";
     if (s.online) return s.ranked ? "ranked" : s.mode == kOnlineTournament ? "tournament" : "friends";
     if (s.mode == kCup) return "cup";
     if (s.mode == kChallenge) return "challenge";

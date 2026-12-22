@@ -159,6 +159,14 @@ void Texts()
     const auto l = presence.Describe(lesson, 1090);
     Require(l.details == "Strikers 101" && l.state == "In a lesson", "Strikers 101 lesson");
 
+    // Strikers 101's FREE PLAY and the launcher's Start training run as
+    // Domination matches (#272).
+    auto training = Match(5, 10);
+    training.training = 1;
+    const auto t = presence.Describe(training, 1095);
+    Require(t.details == "Training \xC2\xB7 Thunder Island" && t.state == "Luigi 2 - 1 Bowser",
+            "Training match: " + t.details + " / " + t.state);
+
     auto cup = Match(5, 10);
     cup.mode = 3;
     Require(presence.Describe(cup, 1100).details == "Road to the Striker Cup \xC2\xB7 Thunder Island", "Cup match");

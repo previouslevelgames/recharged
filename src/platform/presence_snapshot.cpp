@@ -104,6 +104,10 @@ extern "C" __attribute__((visibility("default"))) bool charged_presence_snapshot
         s.strikers101 = info->mIsInStrikers101Mode != 0
             || (info->IsInChallengeMode() && g_pStrikerChallenge
                 && g_pStrikerChallenge->mCurrentChallenge < STRIKER_CHALLENGE_MARIO);
+#if defined(MSCHARGED_TWEAKS)
+        // As the in-game menus tell a training match (menu_snapshot.cpp).
+        s.training = g_bTrainingMatch && info->IsInFriendlyMode() && !info->IsOnline();
+#endif
     }
 
     const SHChooseSides2* choosing = ChooseSidesOn(g_pOverlayManager);

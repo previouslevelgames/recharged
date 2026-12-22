@@ -118,6 +118,7 @@ bool Paused(const ChargedPresenceSnapshot& s)
 std::string MatchMode(const ChargedPresenceSnapshot& s)
 {
     if (s.strikers101) return "Strikers 101";
+    if (s.training) return "Training";
     if (s.online)
         return s.ranked ? "Online ranked match"
             : s.mode == kOnlineTournament ? "Online tournament"
