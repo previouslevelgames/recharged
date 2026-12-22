@@ -2154,7 +2154,7 @@ void DrawRanked(const PageModel& model, List& list, PageActions& actions)
         // In the queue: the player plays on meanwhile.
         list.Card(nullptr, T("menus.ranked.queue_title"), ranked.queue_status.c_str(), {}, Tone::Busy);
         if (list.Plate(T("menus.ranked.leave_queue"))) actions.ranked.leave_queue = true;
-        list.Note(T("menus.ranked.queue_note"));
+        list.Note(T("menus.ranked.queue_note_auto"));
     }
     else if (ranked.going)
     {

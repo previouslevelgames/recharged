@@ -1,10 +1,12 @@
 #pragma once
 
 // The match the RANKED queue found, from the way to RANKED up to its kickoff
-// (tweak patches 0145 and 0146). Both players said yes to it before their games
-// went there, so nothing asks them again but a poor connection. When it falls
-// through after both accepted the queue's offer, nobody is left on the search:
-// the game goes back to the main menu by itself, and the host, told why
+// (tweak patches 0145 and 0146). Nobody is asked before the games go there: the
+// game accepts the queue's offer for the player, and the connection's screen in
+// RANKED asks them. Who took the match with TAKE IT said yes with that, so for
+// them the screen asks only on a poor connection. When it falls through after
+// both games accepted the offer, nobody is left on the search: the game goes
+// back to the main menu by itself, and the host, told why
 // (charged_netplay_snapshot), asks the player whether they stay in the queue.
 
 // Why it fell through, as this game saw it (the hook's enum
@@ -25,7 +27,9 @@ extern "C" {
 // Host entry, between frames: the game is on its way to RANKED for the queue's
 // offer (`on`), or no longer: its match began, or it fell through and the game
 // is back. `opponent`: the WFC profile of the opponent's game, 0 until known.
-typedef void (*ChargedConfigureQueueMatchFunction)(bool on, unsigned opponent);
+// `asks`: the player didn't take the match with TAKE IT, so the connection's
+// screen asks them whatever the connection.
+typedef void (*ChargedConfigureQueueMatchFunction)(bool on, unsigned opponent, bool asks);
 #ifdef __cplusplus
 }
 
@@ -54,7 +58,7 @@ enum class Connection
     None,     // not connected yet
     Checking, // good or poor? The game's screen for it stays undrawn
     Accepted, // good: accepted for the player
-    Asked,    // poor: the game's screen asks the player
+    Asked,    // poor, or the player didn't take the match: the game's screen asks them
 };
 Connection ConnectionState();
 // The game's screen for the connection runs undrawn, or stays so until the

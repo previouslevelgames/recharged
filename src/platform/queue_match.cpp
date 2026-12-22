@@ -23,6 +23,7 @@ static_assert(int(MSCHARGED_QUEUE_DECLINED) == CHARGED_QUEUE_DECLINED
 namespace {
 bool sOn;
 unsigned sOpponent;
+bool sAsks; // the screen asks the player, whatever the connection
 bool sOver; // this match fell through already
 unsigned sFailures;
 int sFailure;
@@ -90,7 +91,8 @@ void ConnectionGone()
 
 } // namespace mscharged::queue_match
 
-extern "C" __attribute__((visibility("default"))) void charged_configure_queue_match(bool on, unsigned opponent)
+extern "C" __attribute__((visibility("default"))) void charged_configure_queue_match(bool on, unsigned opponent,
+                                                                                     bool asks)
 {
     if (on != sOn)
     {
@@ -99,6 +101,7 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_queue_m
     }
     sOn = on;
     sOpponent = on ? opponent : 0;
+    sAsks = on && asks;
     // (The search's rows, which stay for the connection's check.)
     if (!on) mscharged::platform::DropKeptDraftRows();
 }
@@ -118,7 +121,8 @@ extern "C" int mscharged_competitive_queue_connection(unsigned int first, unsign
         sScreen = true;
         sScreenSince = now;
         sCheck = check::Check{};
-        sConnection = Connection::Checking;
+        sConnection = sAsks ? Connection::Asked : Connection::Checking;
+        if (sAsks) std::fprintf(stderr, "Ranked queue: the player didn't take this match, the screen asks them\n");
     }
     if (sConnection != Connection::Checking) return MSCHARGED_QUEUE_CONNECTION_ASKS;
     const bool unseen = mscharged::queue_match::ConnectionUnseen();

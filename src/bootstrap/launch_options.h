@@ -69,6 +69,10 @@ struct ResolvedLaunch
     // game goes from the title into RANKED's search against anybody (with
     // competitive_mii, the player's own Mii, when it has one).
     bool start_ranked = false;
+    // The launcher's TAKE IT of someone who waits in the RANKED queue started
+    // the game: that was the player's yes to the match, so the connection's
+    // screen in RANKED asks them only on a poor connection.
+    bool queue_took = false;
     // The player's Discord friends as the launcher knows them (their Discord
     // account ids; none while Discord isn't linked): the game's online panel
     // shows those who play Recharged.
