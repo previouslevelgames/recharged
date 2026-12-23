@@ -1087,14 +1087,17 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
                 ui::kSideButtonWidth, ui::kSideButtonHeight, ui::SideButtonTexels().data()));
         ImFont* font = menuFonts_.row ? menuFonts_.row : messageFont_;
         const float text = ui::SideButtonTextSize(picture[3]);
+        const std::string* const labels[kSideButtonCount] = {&side->watch, &side->replays, &side->community};
+        // All as long as the longest name needs.
+        float width = 0.0f;
+        for (const std::string* label : labels)
+            if (!label->empty()) width = std::max(width, ui::SideButtonTextWidth(font, text, label->c_str()));
         for (int n = 0; n < kSideButtonCount; ++n) {
-            const std::string& label = n == kWatchLive ? side->watch
-                                     : n == kReplays ? side->replays : side->community;
+            const std::string& label = *labels[n];
             sideAreas_[n].reset();
             if (label.empty()) continue;
             const float lit = 1.0f - (1.0f - sideLit_[n]) * (1.0f - sideLit_[n]);
-            const auto layout = LayoutSideButton(n, picture[0], picture[1], picture[2], picture[3],
-                                                 ui::SideButtonTextWidth(font, text, label.c_str()), lit);
+            const auto layout = LayoutSideButton(n, picture[0], picture[1], picture[2], picture[3], width, lit);
             ui::SideButtonLook look;
             look.icon = n == kWatchLive ? ui::SideButtonIcon::Live
                 : n == kReplays ? ui::SideButtonIcon::Replays : ui::SideButtonIcon::Discord;

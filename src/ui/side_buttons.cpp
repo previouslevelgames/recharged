@@ -109,7 +109,8 @@ void Label(ImDrawList* draw, const SideButtonLook& look, ImVec2 at, float size, 
 std::vector<unsigned char> SideButtonTexels()
 {
     // The title bar's red over orange to yellow, long dark and light streaks
-    // across it, and a grain. Two texels for each pixel of a 720-row picture.
+    // across it, and a grain, all faint: the names stay what is seen first.
+    // Two texels for each pixel of a 720-row picture.
     constexpr float kStops[3][3] = {{212, 80, 46}, {236, 138, 38}, {248, 184, 50}};
     std::vector<unsigned char> rgba(std::size_t(kSideButtonWidth) * kSideButtonHeight * 4);
     const auto over = [](float (&c)[3], float r, float g, float b, float a) {
@@ -132,9 +133,9 @@ std::vector<unsigned char> SideButtonTexels()
                 const float part = std::clamp((noise - 0.46f) / 0.30f, 0.0f, 1.0f);
                 return part * part * (3.0f - 2.0f * part);
             };
-            over(c, 110, 30, 0, 0.42f * streak(0.004f, 0.34f, 11));
-            over(c, 255, 232, 150, 0.42f * streak(0.004f, 0.40f, 47));
-            over(c, 50, 14, 0, 0.24f * Hash(x, y, 101));
+            over(c, 110, 30, 0, 0.22f * streak(0.004f, 0.34f, 11));
+            over(c, 255, 232, 150, 0.20f * streak(0.004f, 0.40f, 47));
+            over(c, 50, 14, 0, 0.10f * Hash(x, y, 101));
             unsigned char* texel = &rgba[(std::size_t(y) * kSideButtonWidth + std::size_t(x)) * 4];
             for (int n = 0; n < 3; ++n) texel[n] = static_cast<unsigned char>(std::clamp(c[n] + 0.5f, 0.0f, 255.0f));
             texel[3] = 255;

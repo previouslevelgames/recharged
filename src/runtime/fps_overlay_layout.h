@@ -153,8 +153,8 @@ inline OverlayMessageLayout LayoutOverlayMessage(std::uint32_t surface_width, st
 // to the next, starting at the picture's left edge and leaning at their right
 // end by 0.3 of their height. In a 4:3 picture, which has no room for their
 // names beside the menu, they are their icons until lit. A lit one reaches
-// out further (`reach`, 0 to 1). `text_width`: its name's, in pixels of the
-// surface.
+// out further (`reach`, 0 to 1). `text_width`: the longest name's (they are
+// all as long), in pixels of the surface.
 struct SideButtonLayout {
     float left, top, right, bottom; // `right`: at the top edge
     float lean;

@@ -132,6 +132,8 @@ int main()
                         const auto watch = button(0, 0), replays = button(1, 0), community = button(2, 0), lit = button(0, 1);
                         Check(watch.left == std::round(picture[0]) && community.left == watch.left,
                               "The buttons start at the picture's left edge");
+                        Check(watch.right == replays.right && replays.right == community.right,
+                              "The buttons are equally long");
                         Check(watch.bottom < replays.top && replays.bottom < community.top && community.bottom < picture[1] + picture[3] * 0.87f,
                               "One under the other, over BACK");
                         Check(lit.right >= watch.right && lit.right <= picture[0] + picture[2]
