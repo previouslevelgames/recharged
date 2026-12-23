@@ -143,6 +143,13 @@ typedef void (*ChargedConfigureCompetitiveGuestFunction)(int pad);
 // (UTF-16, ScreenName) for its RANKED screens, this player's and the
 // opponent's (null or empty: the Mii name stays); both null: none.
 typedef void (*ChargedConfigureDisplayNamesFunction)(const unsigned short* own, const unsigned short* opponent);
+// Game module entry, between frames: the set's sides by their players' profile
+// names (UTF-16, ScreenName) for its replays' stats: this player's side's
+// leader and second player, then the other side's (null or empty: none, a
+// local player 2, the CPU); all null: none.
+typedef void (*ChargedConfigureDisplayTeamsFunction)(const unsigned short* own_leader, const unsigned short* own_partner,
+                                                     const unsigned short* other_leader,
+                                                     const unsigned short* other_partner);
 // Game module entry, between frames: the set's players' rank and title on
 // mariostrikers.gg (UTF-16, ScreenName) and the title's colour and glow there
 // (0xRRGGBB, kChargedNoTitleGlow for no glow), this player's and the

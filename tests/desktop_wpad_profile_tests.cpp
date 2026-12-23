@@ -2616,6 +2616,36 @@ void FullscreenShortcutCycle() {
     mscharged::platform::SetHotkeyAction(mscharged::HotkeyScreenshot, nullptr);
     mscharged::platform::SetHotkeys({});
 
+    // F11 switches beside the hotkey (Alt+Enter here) where it is free: alone,
+    // not with a modifier, and not once it is off or a game key.
+    Check(Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F11, SDL_KMOD_NONE) && Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_F11, SDL_KMOD_NONE),
+          "F11 was taken out before it was a key");
+    mscharged::platform::SetFullscreenF11(true);
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F11, SDL_KMOD_NONE) && !Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_F11, SDL_KMOD_NONE),
+          "F11 beside Alt+Enter reached the game");
+    Check(ServiceFullscreenHotkey() == FullscreenSwitch::Fullscreen && fullscreen(), "F11 did not go fullscreen beside Alt+Enter");
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_RETURN, SDL_KMOD_LALT) && !Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_RETURN, SDL_KMOD_NONE)
+              && ServiceFullscreenHotkey() == FullscreenSwitch::Windowed && !fullscreen(),
+          "Alt+Enter no longer switched beside F11");
+    Check(Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F11, SDL_KMOD_LSHIFT) && Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_F11, SDL_KMOD_NONE)
+              && ServiceFullscreenHotkey() == FullscreenSwitch::None,
+          "Shift+F11 switched");
+    mscharged::platform::Hotkeys shot;
+    shot[mscharged::HotkeyScreenshot] = {SDL_SCANCODE_F11};
+    mscharged::platform::SetHotkeys(shot);
+    Check(!Key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F11, SDL_KMOD_NONE) && !Key(SDL_EVENT_KEY_UP, SDL_SCANCODE_F11, SDL_KMOD_NONE)
+              && ServiceFullscreenHotkey() == FullscreenSwitch::None,
+          "F11 switched as another hotkey's key");
+    mscharged::platform::SetHotkeys({});
+    mscharged::platform::SetFullscreenF11(false);
+    std::array<std::string, mscharged::KeyActionCount> keyTexts{};
+    for (std::size_t n = 0; n < keyTexts.size(); ++n) keyTexts[n] = mscharged::kKeyActions[n].defaults;
+#if !defined(__APPLE__)
+    Check(mscharged::platform::F11Free(keyTexts), "F11 is not free with the default keys");
+#endif
+    keyTexts[0] = "Return | F11";
+    Check(!mscharged::platform::F11Free(keyTexts), "F11 is free as a game key");
+
     // In the Recharged Game Menu F is the menu's (its search), not Stretch;
     // closed, F stretches again.
     mscharged::platform::SetHotkeyAction(mscharged::HotkeyStretch, [] { ++gHotkeyActions; });

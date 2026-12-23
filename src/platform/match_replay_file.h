@@ -11,8 +11,10 @@
 // captain, i16 stadium, u16 home and away score, u8 flags, bit 0 Training, bit 1
 // a network match, bit 2 the match's stats are in the stream; then, in later
 // replays, home's and away's player names: each its kind (match_replay_stream.h
-// kName*), u8 length and UTF-8 bytes),
-// then the zlib stream. A reader skips header bytes it does not know.
+// kName*), u8 length and UTF-8 bytes; then, in a replay whose sides had two
+// players, home's and away's second players the same way, a guest by its
+// kind alone), then the zlib stream. A reader skips header bytes it does not
+// know.
 
 #include "platform/match_replay_stream.h"
 
@@ -44,9 +46,13 @@ struct FileInfo
     bool training = false;
     bool network = false; // online or LAN: every machine's inputs
     bool stats = false;   // the stream has the match's stats (MatchStats)
-    // Who played home and away, by name (online), and the names' kinds.
+    // Who played home and away, by name (online), and the names' kinds; a
+    // side's second player (a party's partner, a guest: kNameGuest without a
+    // name), kNameNone for none.
     std::string names[2];
     int name_kinds[2] = {};
+    std::string partners[2];
+    int partner_kinds[2] = {};
 };
 
 // The game's fixed steps a second.

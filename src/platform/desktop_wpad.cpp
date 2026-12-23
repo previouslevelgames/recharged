@@ -6,6 +6,7 @@
 #include "platform/desktop_nunchuk.h"
 #include "platform/gamecube_ports.h"
 #include "platform/gyro_pointer.h"
+#include "platform/steam_deck.h"
 #include "platform/wpad_sdl.h"
 #include <revolution/wpad/WPAD.h>
 #include <SDL3/SDL.h>
@@ -1160,6 +1161,12 @@ void ServiceDesktopWpad() {
         // WPAD order: A, B, 1, 2, +, -, HOME, up, down, left, right.
         if (pad_focused) for (std::size_t n = 0; n < buttons.size(); ++n)
             buttons[n] = PadHeld(*pad, mscharged::GamepadActionA + n);
+        // Steam keeps the Guide button on a Steam Deck: there both sticks
+        // pressed in together are HOME (steam_deck.h).
+        if (pad_focused && mscharged::platform::RunningOnSteamDeck()
+                && SDL_GetGamepadButton(pad->input, SDL_GAMEPAD_BUTTON_LEFT_STICK)
+                && SDL_GetGamepadButton(pad->input, SDL_GAMEPAD_BUTTON_RIGHT_STICK))
+            buttons[mscharged::GamepadActionHome - mscharged::GamepadActionA] = true;
         if (!state.settings.gamepad_players) { Report(*pad, buttons, now); continue; }
         if (pad->channel < 0) {
             // A pad outside the lineup: say which player it became.

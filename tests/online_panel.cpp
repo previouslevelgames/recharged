@@ -787,6 +787,12 @@ void TestMatchKinds()
     CHECK(kind_of(0, 0, 0, 0, 1) == "cpu");
     CHECK(kind_of(0, 0, 0, 0, 0) == "cpu"); // CPU vs CPU
     CHECK(kind_of(0, 0, 0, 0, 3) == "local");
+    ChargedPresenceSnapshot training{}; // Strikers 101's FREE PLAY, a Domination match
+    training.in_match = 1;
+    training.mode = 0;
+    training.training = 1;
+    training.human_sides = 1;
+    CHECK(platform::MatchKindOf(training) == std::string("training"));
     ChargedPresenceSnapshot menus{};
     menus.mode = 0;
     CHECK(platform::MatchKindOf(menus) == nullptr);

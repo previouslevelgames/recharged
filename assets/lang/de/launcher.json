@@ -229,6 +229,16 @@
       "about_other": "{{count}} Spieler online, {{playing}} in einem Spiel"
     },
     "button": "SPIELEN",
+    "cards": {
+      "quick_guide": {
+        "title": "Kurzanleitung",
+        "text": "Erste Schritte, PUNKTSPIEL und wie du besser wirst."
+      },
+      "manual": {
+        "title": "Handbuch",
+        "text": "Alle Optionen und Funktionen im Detail erklärt."
+      }
+    },
     "status": {
       "searching": "Suche nach deiner Spieldatei",
       "checking": "Deine Spieldatei wird geprüft",
@@ -241,6 +251,17 @@
       "not_ready": "Noch nicht bereit",
       "signing_in": "Anmeldung für das Online-Spiel",
       "signing_in_what": "Das Spiel startet gleich..."
+    },
+    "controllers": {
+      "one_missing": "{{controller}} nicht verbunden",
+      "players_missing": "Spieler {{player}}: {{controller}} nicht verbunden",
+      "missing_one": "{{count}} Controller nicht verbunden",
+      "missing_other": "{{count}} Controller nicht verbunden",
+      "keyboard_plays": "bis dahin spielt Tastatur & Maus",
+      "joins_one": "spielt mit, sobald verbunden",
+      "joins_other": "spielen mit, sobald verbunden",
+      "joins_as": "Spieler {{player}}: {{controller}} ist nicht verbunden und steigt als Spieler {{joins}} ein, sobald die Verbindung steht.",
+      "keyboard_until_then": "Bis dahin spielt Tastatur & Maus als Spieler 1."
     },
     "notes": {
       "connect_controllers_one": "Verbinde ihn oder wähle auf der Seite Steuerung aus, wer spielt.",

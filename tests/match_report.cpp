@@ -1,9 +1,11 @@
 // The launcher's match stats: the game's pictures read from a front-end
 // bundle (names, hashes, the three texture formats, damaged bundles) and the
 // report a replay's stats make (totals side by side, goals in order with the
-// score, which shots scored, items, possession, the players' table).
+// score, which shots scored, items, possession, the players' table), and the
+// words the Replays page and the game's REPLAYS put it in.
 #include "launcher/game_pictures.h"
 #include "launcher/match_report.h"
+#include "launcher/replay_match.h"
 
 #include <cstdio>
 #include <cstring>
@@ -331,12 +333,109 @@ void Report()
 }
 } // namespace
 
+// A set's sides of two players: the partner beside each side's name, a local
+// player 2 as a guest, the CPU's side of a co-op set as the CPU.
+void Teams()
+{
+    replay::Setup setup;
+    setup.machine_count = 3;
+    setup.player_counts[0] = setup.player_counts[1] = 1;
+    setup.player_counts[2] = 2;
+    for (auto& side : setup.playing_sides) side = -1;
+    setup.playing_sides[0] = setup.playing_sides[4] = 0;
+    setup.playing_sides[8] = setup.playing_sides[9] = 1;
+    setup.online = 1;
+    replay::MatchStats& stats = setup.stats;
+    stats.kept = 1;
+    std::strcpy(stats.names[0], "Leader");
+    std::strcpy(stats.names[1], "Rival");
+    stats.name_kinds[0] = stats.name_kinds[1] = replay::kNameProfile;
+    std::strcpy(stats.partners[0], "Partner");
+    stats.partner_kinds[0] = replay::kNameProfile;
+    const MatchReport report = BuildMatchReport(setup);
+    Require(report.sides[0].name == "Leader" && report.sides[0].partner == "Partner"
+                && report.sides[0].partner_kind == replay::kNameProfile && report.sides[1].name == "Rival"
+                && report.sides[1].partner.empty() && report.sides[1].partner_kind == replay::kNameGuest,
+            "each side's leader and partner, a local player 2 a guest");
+
+    setup.machine_count = 2;
+    setup.player_counts[2] = 0;
+    setup.playing_sides[8] = setup.playing_sides[9] = -1;
+    stats.names[1][0] = 0;
+    stats.name_kinds[1] = replay::kNameNone;
+    const MatchReport coop = BuildMatchReport(setup);
+    Require(coop.sides[1].name.empty() && coop.sides[1].name_kind == replay::kNameCpu
+                && coop.sides[1].partner_kind == replay::kNameNone && coop.sides[0].partner == "Partner",
+            "a co-op set: the CPU's side");
+}
+
+// How the match is told: who played, the rules, the goals, the items.
+void Words()
+{
+    ReplayMatch match;
+    match.stadium = 0;
+    match.skill = 4;
+    match.game_time = 240;
+    match.report.length = 271.0f;
+    auto& home = match.report.sides[0];
+    auto& away = match.report.sides[1];
+    home.captain = 4;
+    home.sidekicks = {0, 7, 9};
+    home.pads = {0, 2};
+    away.captain = 1;
+    const auto joined = [&] {
+        std::string facts;
+        for (const auto& fact : MatchFacts(match)) facts += (facts.empty() ? "" : ", ") + fact;
+        return facts;
+    };
+    Require(joined() == "Battle Dome, 4:31 played, 4:00 match, Legend", "an offline match's facts: " + joined());
+    Require(SideLabel(match, 0) == "Player 1, Player 3" && SideLabel(match, 1) == "CPU", "who played offline");
+    match.online = true;
+    match.limit_type = 1;
+    match.goal_limit = 7;
+    match.info.network = true;
+    match.stadium = 99;
+    Require(joined() == "4:31 played, First to 7, Online", "an online match's facts: " + joined());
+    Require(SideLabel(match, 0) == "Luigi", "a replay from before names: the captain");
+    home.name = "Toadette";
+    home.partner_kind = replay::kNameGuest;
+    Require(SideLabel(match, 0) == "Toadette & Guest", "a party by its names");
+    Require(PlayerName(home, 0) == "Luigi" && PlayerName(home, 2) == "Shy Guy" && PlayerName(home, 3) == "?"
+                && PlayerName(home, 4) == "Goalie",
+            "a side's players");
+    Require(ItemName(4, 1) == "Banana" && ItemName(9, 1) == "Mario's ability" && ItemName(99, 1) == "Item"
+                && ItemName(6, 2) == std::string(ItemName(6, 1)) + " \xC3\x97" "2",
+            "the items: " + ItemName(4, 1) + ", " + ItemName(9, 1) + ", " + ItemName(6, 2));
+    GoalLine goal;
+    goal.player = 1;
+    goal.assist = 0;
+    goal.kind = 1;
+    Require(GoalScorer(match.report, goal) == "Toad" && GoalNote(match.report, goal) == "assist Luigi  \xC2\xB7  One-timer",
+            "a goal: " + GoalNote(match.report, goal));
+    goal = {};
+    goal.kind = 6;
+    goal.count = 3;
+    Require(GoalScorer(match.report, goal) == "Luigi" && GoalNote(match.report, goal) == "Mega Strike, 3 goals", "a Mega Strike");
+    goal.own_goal = true;
+    Require(GoalScorer(match.report, goal) == "Own goal", "an own goal");
+    // Rows neither side has are left out, but goals, shots and possession.
+    Require(StatLines(match.report).size() == 3, "an empty match's rows");
+    match.report.rows[std::size_t(StatRow::Fouls)] = {0, 1};
+    const auto lines = StatLines(match.report);
+    Require(lines.size() == 4 && std::string(lines[2].label) == "Possession" && lines[2].percent
+                && std::string(lines[3].label) == "Fouls" && lines[3].values[1] == 1,
+            "its rows with a foul");
+    Require(!ReadReplayMatch("no such replay.msc").error.empty(), "a missing replay");
+}
+
 int main()
 {
     try
     {
         Pictures();
         Report();
+        Teams();
+        Words();
     }
     catch (const std::exception& error)
     {

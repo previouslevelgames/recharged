@@ -3,6 +3,7 @@
 #include "overlay/game_overlay.h"
 #include "overlay/overlay_prompt.h"
 #include "ui/draft_card.h"
+#include "ui/replay_stats.h"
 #include "ui/rui_kit.h"
 
 #include <functional>
@@ -60,6 +61,10 @@ enum class PageId
     Titles,      // the player's title on mariostrikers.gg: those they can pick
     Party,       // one of the player's party (key: "me", "guest" or a player's row): from the party bar
     Draft,       // DOMINATION DRAFT: a RANKED search and its draft, in place of the game's screen
+    Live,        // WATCH LIVE: the games being played online now, to watch (the main menu's button)
+    Replays,     // REPLAYS: the player's own matches, to watch again (the main menu's button)
+    TuneIn,      // watch this game (key: its LiveModel::Game::key)?
+    Replay,      // a match of REPLAYS (its key): WATCH, and its match stats under it
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual
@@ -144,6 +149,22 @@ struct DraftModel
     std::optional<overlay::RankedModel::Rush> rush;
 };
 
+// WATCH LIVE: the RANKED matches and tournament sets being played now.
+struct LiveModel
+{
+    struct Game
+    {
+        std::string key;
+        List::LiveGame row;
+    };
+    std::string note; // loading, none, the server failing
+    std::vector<Game> games;
+};
+
+// What a replay's key begins with (REPLAYS lists its matches in a LiveModel too).
+inline constexpr std::string_view kReplayKey = "replay:";
+inline bool IsReplayKey(std::string_view key) { return key.substr(0, kReplayKey.size()) == kReplayKey; }
+
 // The game's own options, as its save holds them.
 struct GameValues
 {
@@ -194,6 +215,12 @@ struct PageModel
     const overlay::OverlayPrompt* prompt = nullptr;
     // DOMINATION DRAFT, while it stands in for the game's draft screen.
     DraftModel draft;
+    // WATCH LIVE's games, while it or its question shows.
+    LiveModel live;
+    // REPLAYS' matches, while it or one of them shows, and that one's match
+    // stats (the host's, for this frame).
+    const LiveModel* replays = nullptr;
+    const ReplayStats* replay = nullptr;
 };
 
 // What the pages keep between frames besides their lists: the challenge
@@ -251,6 +278,7 @@ struct PageActions
     overlay::RankedActions ranked;
     int answer = 0;    // the prompt: 1 its first button, 2 its second
     std::optional<std::string> prompt_stadium; // the prompt's stadium row stepped: its new key
+    std::optional<std::string> watch; // the live game or replay to watch (its key), in a window of its own
     bool forfeit = false; // the online match is left
     bool close = false; // the Recharged menu closes
     bool back = false;  // back a page (CANCEL)

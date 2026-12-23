@@ -267,6 +267,15 @@ KeyBindings ParseKeyBindings(const std::array<std::string, KeyActionCount>& text
     return bindings;
 }
 
+bool F11Free(const std::array<std::string, KeyActionCount>& texts) {
+#if defined(__APPLE__)
+    (void)texts;
+    return false;
+#else
+    return !BindsInput(ParseKeyBindings(texts, {}), SDL_SCANCODE_F11);
+#endif
+}
+
 KeyBindings DefaultKeyBindings() {
     KeyBindings bindings{};
     for (std::size_t n = 0; n < KeyActionCount; ++n) bindings[n] = ParseKeyBinding(kKeyActions[n].defaults);

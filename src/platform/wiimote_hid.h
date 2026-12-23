@@ -150,10 +150,29 @@ bool WiimoteHidCanStreamSpeaker(std::uint32_t joystick_id);
 bool WiimoteHidStreamSpeaker(std::uint32_t joystick_id, const void* data, std::uint16_t size);
 
 
+// The Wii Remote HID devices a launcher probe asks (SDL_hid_enumerate).
+struct WiimoteHidListing {
+    struct Device {
+        std::string path, id;
+        int slot = -1;        // DolphinBar slot
+        bool plus = false;    // Wii Remote Plus
+        bool adapter = false; // a DolphinBar interface
+    };
+    std::vector<Device> devices;
+    bool dolphinbar = false, dolphinbar_other_mode = false;
+    int adapter_slots = 0;
+};
+// On the thread that holds an SDL_hid_init reference: on Windows listing
+// opens every HID device, and on macOS it changes the HID manager that SDL's
+// controllers use on the main thread.
+WiimoteHidListing ListWiimoteHid();
+
 // Standalone detection for the launcher (no game input owner): opens each Wii
-// Remote HID path, asks for a status report and closes it again. Start() and
-// Poll() never block, so a UI can probe from its frame loop. Lives in
-// wiimote_scan.cpp, which needs only SDL's HID API.
+// Remote HID path, asks for a status report and closes it again. Poll() never
+// blocks; Start() lists the devices and writes each remote, which can take a
+// quarter second over Bluetooth on Windows, so a window asks on another
+// thread (WiimoteHidProbeThread). Lives in wiimote_scan.cpp, which needs only
+// SDL's HID API.
 class WiimoteHidProbe {
 public:
     WiimoteHidProbe() = default;
@@ -161,6 +180,9 @@ public:
     WiimoteHidProbe& operator=(const WiimoteHidProbe&) = delete;
     ~WiimoteHidProbe();
     void Start(int timeout_ms = 300);
+    // Asks the remotes of a listing; another thread holds the SDL_hid_init
+    // reference (SDL counts its HID users without a lock).
+    void Ask(const WiimoteHidListing& listing, int timeout_ms = 300);
     // True once every remote answered or the timeout passed; Result() is then final.
     bool Poll();
     bool Active() const { return active_; }
@@ -169,6 +191,7 @@ public:
     void Close();
 
 private:
+    void Request(const WiimoteHidListing& listing, int timeout_ms);
     struct Device;
     std::vector<Device*> devices_;
     WiimoteHidStatus result_{};
@@ -176,6 +199,30 @@ private:
     bool active_ = false, initialized_ = false;
 };
 WiimoteHidStatus ScanWiimoteHid(int timeout_ms = 400);
+
+// The launcher's Play page probes with a thread of its own: on the window's
+// thread each probe stopped the launcher for a quarter second (#273). The
+// thread that makes it holds the SDL_hid_init reference (as for
+// WiimotePlayerLights) and lists the devices when SDL saw HID devices come
+// or go; the probe thread opens and asks them.
+class WiimoteHidProbeThread {
+public:
+    WiimoteHidProbeThread();
+    ~WiimoteHidProbeThread(); // waits for a probe in progress, which closes its devices
+    WiimoteHidProbeThread(const WiimoteHidProbeThread&) = delete;
+    WiimoteHidProbeThread& operator=(const WiimoteHidProbeThread&) = delete;
+    // Starts a probe unless one runs. False: SDL has no HID, nothing runs.
+    bool Start(int timeout_ms = 300);
+    // A probe runs; its result is not in Take() yet.
+    bool Active() const;
+    // The last finished probe's result, once.
+    std::optional<WiimoteHidStatus> Take();
+
+    struct State;
+
+private:
+    std::unique_ptr<State> state_;
+};
 
 // Launcher: a connected remote shows on its lights which player it would be
 // (player 0-3; -1: not a player, lights off), as the game shows it once it

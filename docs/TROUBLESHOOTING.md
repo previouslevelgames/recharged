@@ -128,6 +128,9 @@ already connected stays silent until it is opened again.
 - Its **Gamepad N** page shows the sticks and triggers move.
 - A gamepad that is not connected when the game starts joins when it connects;
   until then the next controller, or keyboard & mouse, plays as player 1.
+- Many menus listen to player 1 only. With keyboard & mouse alone in the lineup
+  (the default) and two controllers, such as a pad beside a Steam Deck's own
+  controls, press a button on the one you play with first: it takes player 1.
 - On a Steam Deck, or with Steam running, Steam Input must present the
   controller as a gamepad.
 

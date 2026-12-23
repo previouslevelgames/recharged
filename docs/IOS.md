@@ -82,6 +82,9 @@ Then press **Play**.
 - **Rumble**: on an iPhone, the game's rumble and a light tap on each press
   are felt in the phone (iPads have no Taptic Engine). **OPTIONS** in the
   Recharged Game Menu sets the rumble and its strength.
+- **Live matches and replays**: watch them from the launcher's **Live** and
+  **Replays** pages. The game's main menu has no **WATCH LIVE** and
+  **REPLAYS** there: they open a second window, which an iOS app cannot do.
 - **Leaving**: tap the small cross at the top left and confirm
   *Quit the game?*. The game shuts down like a Wii does, and the app closes:
   open it again to come back to the launcher.
