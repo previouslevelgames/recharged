@@ -17,8 +17,9 @@
 namespace mscharged::runtime
 {
 // The player's replays for the main menu's REPLAYS page: the launcher's list,
-// read when the page opens, and the game image one plays on. On the host
-// loop's thread; the files are read on others.
+// read when the page opens, a replay's match stats when its own opens, and the
+// game image one plays on. On the host loop's thread; the files are read on
+// others.
 class ReplayPage
 {
 public:
@@ -32,10 +33,12 @@ public:
     ReplayPage(const ReplayPage&) = delete;
     ReplayPage& operator=(const ReplayPage&) = delete;
 
-    // The list is read as the page opens.
-    void Show(bool page);
+    // The list is read as the page opens, the replay `key` as its own does.
+    void Show(bool page, const std::optional<std::string>& key);
     // The page's rows, or why there are none.
     const ui::LiveModel& Model() const { return model_; }
+    // The match stats of the replay last opened.
+    const ui::ReplayStats& Stats() const { return stats_; }
 
     // What it takes to watch the replay of a row's key: looked for beside the
     // game, then told by Take, once.
@@ -60,6 +63,8 @@ private:
         }
     };
     void MakeRows();
+    void ShowStats(const std::string& key);
+    const replay::Listing* Find(const std::string& key) const;
 
     const std::filesystem::path folder_, disc_;
     const launcher::LibraryFolder library_;
@@ -70,5 +75,9 @@ private:
     bool shown_ = false, listed_ = false, pictured_ = false;
     std::unique_ptr<Job<std::vector<replay::Listing>>> reading_;
     std::unique_ptr<Job<Ready>> preparing_;
+    ui::ReplayStats stats_;
+    // The replay being read, and whose it is.
+    std::unique_ptr<Job<std::shared_ptr<const launcher::ReplayMatch>>> opening_;
+    std::string opening_key_;
 };
 } // namespace mscharged::runtime

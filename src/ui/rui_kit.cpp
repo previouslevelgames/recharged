@@ -1380,8 +1380,33 @@ bool List::LiveRow(const LiveGame& game, const char* about)
     const bool lit = slot.lit;
     // (A long list of replays: only those in view are drawn.)
     if (!lit && (slot.bottom < rows_.top || slot.top > listBottom_)) return false;
-    Bar(p_, rows_.x0, slot.top, rows_.x1, slot.bottom, lit && !game.full, lit);
     Help(about, lit);
+    LiveFacts(slot, game);
+    return Pressed(slot, !game.full);
+}
+
+void List::LiveHead(const LiveGame& game, const std::string& facts)
+{
+    const Slot slot = Place(facts.empty() ? 152.0f : 190.0f, false);
+    LiveFacts(slot, game);
+    if (facts.empty()) return;
+    const float room = rows_.x1 - rows_.x0 - 48.0f, wide = p_.TextWidth(fonts_.small, kSmallSize * 0.92f, facts.c_str());
+    p_.Text(fonts_.small, kSmallSize * 0.92f * (wide > room ? room / wide : 1.0f), (rows_.x0 + rows_.x1) * 0.5f,
+            slot.top + 164.0f, facts.c_str(), p_.Col(206, 212, 216));
+}
+
+List::Panel List::Block(float height)
+{
+    Slot slot = Place(height, true, false);
+    LightUnderPointer(slot);
+    const bool shown = slot.bottom >= rows_.top && slot.top <= listBottom_;
+    if (shown) Bar(p_, rows_.x0, slot.top, rows_.x1, slot.bottom, false, slot.lit);
+    return {p_, fonts_, rows_.x0, rows_.x1, slot.top, slot.bottom, shown};
+}
+
+void List::LiveFacts(const Slot& slot, const LiveGame& game)
+{
+    Bar(p_, rows_.x0, slot.top, rows_.x1, slot.bottom, slot.lit && !game.full, slot.lit);
     const Painter p = game.full ? p_.Faded(0.5f) : p_;
     const float middle = (rows_.x0 + rows_.x1) * 0.5f, top = slot.top + 26.0f;
     const float names = slot.top + 66.0f, heads = slot.top + 116.0f;
@@ -1431,7 +1456,6 @@ bool List::LiveRow(const LiveGame& game, const char* about)
     };
     side(game.home, -1.0f);
     side(game.away, 1.0f);
-    return Pressed(slot, !game.full);
 }
 
 namespace

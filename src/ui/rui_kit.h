@@ -420,6 +420,20 @@ public:
     // Its row: what it is and how many watch above, the sides around the
     // score. True when pressed.
     bool LiveRow(const LiveGame& game, const char* about = nullptr);
+    // The same at the top of a game's own page, `facts` along its bottom
+    // (where, by which rules; empty: none). Not lit.
+    void LiveHead(const LiveGame& game, const std::string& facts);
+    // A dark panel across the list for a page's own drawing (a replay's match
+    // stats), `height` tall: lit as a row, so the D-pad scrolls to it, but
+    // nothing to press. Not `shown` while it is out of view.
+    struct Panel
+    {
+        const Painter& p;
+        const Fonts& fonts;
+        float x0, x1, top, bottom;
+        bool shown;
+    };
+    Panel Block(float height);
     // A controller (PLAYERS): its picture (dim when `tone` is Away), `title`
     // and a status line under it in its tone, its battery at the right
     // (percent; -1: none); `chosen`: a picker's current one (a tick); `opens`:
@@ -544,6 +558,8 @@ private:
     // drawn, its help kept; its slot.
     Slot ValueRow(const char* label, const char* about);
     void RowBar(const Slot& slot, const char* label);
+    // A game's bar and what is on it (LiveRow, LiveHead).
+    void LiveFacts(const Slot& slot, const LiveGame& game);
     void Help(const char* about, bool lit);
     // Pressed: A on the lit item (`right` too: a page beside), or a click on it.
     bool Pressed(const Slot& slot, bool right);

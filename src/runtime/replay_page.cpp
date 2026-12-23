@@ -1,7 +1,7 @@
 #include "runtime/replay_page.h"
 
 #include "bootstrap/texts.h"
-#include "launcher/replay_texts.h"
+#include "launcher/replay_match.h"
 #include "platform/game_presence.h"
 #include "platform/path.h"
 #include "platform/replay_image.h"
@@ -83,7 +83,7 @@ ReplayPage::ReplayPage(std::filesystem::path folder, std::filesystem::path disc,
 
 ReplayPage::~ReplayPage() = default;
 
-void ReplayPage::Show(bool page)
+void ReplayPage::Show(bool page, const std::optional<std::string>& key)
 {
     if (page && !shown_)
     {
@@ -108,6 +108,45 @@ void ReplayPage::Show(bool page)
         MakeRows();
     }
     else if (listed_ && !pictured_ && pictures_.Ready()) MakeRows();
+    if (key && *key != stats_.key) ShowStats(*key);
+    if (opening_ && opening_->done)
+    {
+        opening_->thread.join();
+        if (opening_key_ == stats_.key) stats_.Take(std::move(opening_->result));
+        opening_.reset();
+    }
+    // (One at a time: the replay of a page left again is read to its end first.)
+    if (!opening_ && !stats_.key.empty() && !stats_.match)
+        if (const auto* listing = Find(stats_.key))
+        {
+            opening_key_ = stats_.key;
+            opening_ = std::make_unique<Job<std::shared_ptr<const launcher::ReplayMatch>>>();
+            opening_->thread = std::thread([job = opening_.get(), path = listing->path] {
+                job->result = std::make_shared<launcher::ReplayMatch>(launcher::ReadReplayMatch(path));
+                job->done = true;
+            });
+        }
+    if (stats_.match && pictures_.Ready())
+        for (std::size_t side = 0; side < 2; ++side)
+        {
+            const auto& team = stats_.match->report.sides[side];
+            stats_.heads[side][0] = pictures_.Captain(team.captain);
+            for (std::size_t n = 0; n < team.sidekicks.size(); ++n)
+                stats_.heads[side][n + 1] = pictures_.Sidekick(team.captain, team.sidekicks[n]);
+        }
+}
+
+void ReplayPage::ShowStats(const std::string& key)
+{
+    stats_ = {};
+    stats_.key = key;
+}
+
+const replay::Listing* ReplayPage::Find(const std::string& key) const
+{
+    const auto found = std::find_if(listings_.begin(), listings_.end(),
+                                    [&](const replay::Listing& listing) { return KeyOf(listing) == key; });
+    return found == listings_.end() ? nullptr : &*found;
 }
 
 void ReplayPage::MakeRows()
@@ -151,9 +190,8 @@ void ReplayPage::MakeRows()
 bool ReplayPage::Prepare(const std::string& key)
 {
     if (preparing_) return false;
-    const auto found = std::find_if(listings_.begin(), listings_.end(),
-                                    [&](const replay::Listing& listing) { return KeyOf(listing) == key; });
-    if (found == listings_.end()) return false;
+    const auto* found = Find(key);
+    if (!found) return false;
     preparing_ = std::make_unique<Job<Ready>>();
     preparing_->thread = std::thread([job = preparing_.get(), path = found->path, disc = disc_, library = library_,
                                       log = log_] {

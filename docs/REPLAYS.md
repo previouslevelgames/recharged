@@ -38,10 +38,10 @@ match's length and whether it was Training; click one to watch it. The chart
 button at the end of a line shows the match's stats. **Open folder** opens the
 `replays` folder.
 
-In the game, **REPLAYS** at the left edge of the main menu shows the same list,
-without the stats. The replay you pick opens in a new window and your game stays
-open, as with [WATCH LIVE](#live-games). A replay of another region's game plays
-when its image is in your game folder.
+In the game, **REPLAYS** at the left edge of the main menu shows the same list.
+Pick a match to see its stats; **WATCH** plays it in a new window and your game
+stays open, as with [WATCH LIVE](#live-games). A replay of another region's game
+plays when its image is in your game folder.
 
 You can also:
 
@@ -145,8 +145,10 @@ the score then) and the pages' movement (they show still).
 
 ## Match stats
 
-The chart button of a replay's line opens its stats on the Replays page
-(**Replays**, Escape or B go back to the list; **Watch** plays it):
+In the launcher, the chart button of a replay's line opens its stats on the
+Replays page (**Replays**, Escape or B go back to the list; **Watch** plays it).
+In the game, they are on the match's page in **REPLAYS**, under **WATCH**: scroll
+down through them.
 
 - **The match:** who played (online, their names; offline, the controllers
   or the CPU), the captains and sidekicks, the score, the date, the stadium,
@@ -157,17 +159,18 @@ The chart button of a replay's line opens its stats on the Replays page
 - **Goals:** each goal in order, with its time, scorer, assist, kind
   (one-timer, Skillshot, Mega Strike, own goal) and the score after it.
 - **Timeline:** the goals, items, hits, steals and fouls of both sides along
-  the match; point at one to see what it was.
+  the match; in the launcher, point at one to see what it was.
 - **Shots:** where each shot was taken, on the field to scale; a filled dot
-  scored. Point at a dot for its time, kind and shooter.
+  scored. In the launcher, point at a dot for its time, kind and shooter.
 - **Items:** each side's items, the most used first.
 - **Players:** each player's goals, assists, shots, passes, hits, steals and
   items.
 
-The numbers are the game's own: its stats keeper counts them while the match
-is played, and Recharged keeps them in the replay. Replays from before match
-stats have none (their chart button stays grey). The captains' faces and the
-sidekicks' pictures come from your game image; without one, initials stand in.
+The numbers are the game's own: its stats keeper counts them while the match is
+played, and Recharged keeps them in the replay. Replays from before match stats
+have none (their chart button in the launcher stays grey). The captains' faces
+and the sidekicks' pictures come from your game image; without one, initials
+stand in.
 
 ### The game image a replay needs
 

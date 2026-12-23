@@ -3,6 +3,7 @@
 #include "overlay/game_overlay.h"
 #include "overlay/overlay_prompt.h"
 #include "ui/draft_card.h"
+#include "ui/replay_stats.h"
 #include "ui/rui_kit.h"
 
 #include <functional>
@@ -62,7 +63,8 @@ enum class PageId
     Draft,       // DOMINATION DRAFT: a RANKED search and its draft, in place of the game's screen
     Live,        // WATCH LIVE: the games being played online now, to watch (the main menu's button)
     Replays,     // REPLAYS: the player's own matches, to watch again (the main menu's button)
-    TuneIn,      // watch this game or replay (key: its LiveModel::Game::key)?
+    TuneIn,      // watch this game (key: its LiveModel::Game::key)?
+    Replay,      // a match of REPLAYS (its key): WATCH, and its match stats under it
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual
@@ -215,8 +217,10 @@ struct PageModel
     DraftModel draft;
     // WATCH LIVE's games, while it or its question shows.
     LiveModel live;
-    // REPLAYS' matches, while it or its question shows (the host's, for this frame).
+    // REPLAYS' matches, while it or one of them shows, and that one's match
+    // stats (the host's, for this frame).
     const LiveModel* replays = nullptr;
+    const ReplayStats* replay = nullptr;
 };
 
 // What the pages keep between frames besides their lists: the challenge

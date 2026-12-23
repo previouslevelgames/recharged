@@ -2550,21 +2550,26 @@ void DrawLive(const LiveModel& model, const char* about, const char* full, List&
 {
     if (!model.note.empty()) list.Note(model.note.c_str());
     for (const auto& game : model.games)
+        // (A full game's question says so; a damaged replay has nothing to show.)
         if (list.LiveRow(game.row, game.row.full ? full : about) && !(game.row.full && IsReplayKey(game.key)))
         {
-            actions.open = PageId::TuneIn;
+            actions.open = IsReplayKey(game.key) ? PageId::Replay : PageId::TuneIn;
             actions.open_key = game.key;
         }
 }
 
-// TUNE IN? (WATCH REPLAY? for a replay): the game, and that it plays in a window of its own.
+const LiveModel::Game* FindGame(const LiveModel& model, const std::string& key)
+{
+    const auto game = std::find_if(model.games.begin(), model.games.end(),
+                                   [&](const LiveModel::Game& entry) { return entry.key == key; });
+    return game == model.games.end() ? nullptr : &*game;
+}
+
+// TUNE IN?: the game, and that it plays in a window of its own.
 void DrawTuneIn(const std::string& key, const PageModel& model, List& list, PageActions& actions)
 {
-    static const LiveModel kNone;
-    const auto& games = (!IsReplayKey(key) ? model.live : model.replays ? *model.replays : kNone).games;
-    const auto game = std::find_if(games.begin(), games.end(),
-                                   [&](const LiveModel::Game& entry) { return entry.key == key; });
-    if (game == games.end()) list.Note(T("menus.live.over"));
+    const auto* game = FindGame(model.live, key);
+    if (!game) list.Note(T("menus.live.over"));
     else
     {
         const auto& row = game->row;
@@ -2575,6 +2580,26 @@ void DrawTuneIn(const std::string& key, const PageModel& model, List& list, Page
         if (!row.full && list.Plate(T("menus.live.watch"))) actions.watch = key;
     }
     if (list.Plate(T("menus.live.back"))) actions.back = true;
+}
+
+// A replay: the match, WATCH (in a window of its own) and its match stats.
+void DrawReplay(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    const auto* game = model.replays ? FindGame(*model.replays, key) : nullptr;
+    if (!game)
+    {
+        list.Note(T("menus.replays.failed"));
+        return;
+    }
+    const ReplayStats* stats = model.replay && model.replay->key == key ? model.replay : nullptr;
+    List::LiveGame head = game->row;
+    if (stats) AddSidekicks(*stats, head);
+    const std::string facts = stats ? stats->facts : std::string();
+    if (!facts.empty()) head.under.clear(); // how long it was: among them
+    list.LiveHead(head, facts);
+    list.Note(T("menus.live.new_window"));
+    if (list.Plate(Upper(T("settings.replays.stats.watch")).c_str())) actions.watch = key;
+    if (stats) DrawReplayStats(*stats, {head.home.name, head.away.name}, list);
 }
 } // namespace
 
@@ -2616,7 +2641,8 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Forfeit: return T("menus.forfeit.title");
     case PageId::Live: return T("menus.live.title");
     case PageId::Replays: return T("menus.replays.title");
-    case PageId::TuneIn: return T(IsReplayKey(key) ? "menus.replays.question" : "menus.live.tune_in");
+    case PageId::TuneIn: return T("menus.live.tune_in");
+    case PageId::Replay: return T("menus.replays.replay");
     case PageId::Tournaments: return T("menus.tournaments.title");
     case PageId::Tournament: return T("menus.tournament.title");
     case PageId::Bracket: return T("menus.bracket.title");
@@ -2749,6 +2775,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
             DrawLive(*model.replays, T("menus.replays.about"), T("settings.replays.unreadable"), list, actions);
         break;
     case PageId::TuneIn: DrawTuneIn(key, model, list, actions); break;
+    case PageId::Replay: DrawReplay(key, model, list, actions); break;
     }
 }
 } // namespace mscharged::ui

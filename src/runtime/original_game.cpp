@@ -5681,6 +5681,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
                 if(needs.live && livePage) livePage->Fill(model.live,overlayImage);
                 model.replays=needs.live && replayPage ? &replayPage->Model() : nullptr;
+                model.replay=needs.live && replayPage ? &replayPage->Stats() : nullptr;
                 model.set_match=competitive && competitive->CurrentSet().has_value();
                 model.tournament_match=model.set_match && tournamentSetOn;
             };
@@ -6943,7 +6944,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
                 hostMenus->Service(known ? &menu : nullptr,now);
                 if(livePage) livePage->Show(hostMenus->HasPage(mscharged::ui::PageId::Live),onMainMenu);
-                if(replayPage) replayPage->Show(hostMenus->HasPage(mscharged::ui::PageId::Replays));
+                if(replayPage)
+                    replayPage->Show(hostMenus->HasPage(mscharged::ui::PageId::Replays),
+                                     hostMenus->TopPageKey(mscharged::ui::PageId::Replay));
                 // The BLUETOOTH page scans while it shows (Windows).
                 mscharged::platform::SetWiimoteHidBluetoothPage(hostMenus->IsShown()
                     && hostMenus->HasPage(mscharged::ui::PageId::Bluetooth));

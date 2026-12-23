@@ -1072,8 +1072,8 @@
   },
   "replays": {
     "title": "REPLAYS",
-    "about": "Your last matches. Pick one to watch it again.",
-    "question": "WATCH REPLAY?",
+    "about": "Your last matches. Pick one to see its stats or watch it again.",
+    "replay": "REPLAY",
     "loading": "Looking for your replays...",
     "failed": "The replay could not be opened."
   },

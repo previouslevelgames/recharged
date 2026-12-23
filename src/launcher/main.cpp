@@ -31,7 +31,7 @@
 #include "launcher/player_lineup.h"
 #include "launcher/live_games.h"
 #include "launcher/live_texts.h"
-#include "launcher/replay_texts.h"
+#include "launcher/replay_match.h"
 #include "launcher/players_online.h"
 #include "launcher/release_banner.h"
 #include "launcher/release_notes_view.h"
@@ -517,14 +517,9 @@ static_assert(NavGroupOf(PageOnlineSettings) == 0 && NavGroupOf(PageRules) == 0 
 constexpr bool OnlinePage(int page) { return NavGroupOf(page) == 0; }
 
 // The captains (eTeamID order) and the sidekicks (eSidekickID order), as the
-// game names them; Training's choices, in the order of kTrainingItems,
-// kTrainingStadiums and kTrainingSkills. In the launcher's language
-// (LoadTableTexts).
+// game names them, in the launcher's language (LoadTableTexts).
 const char* kCaptainNames[mscharged::platform::kCaptainCount] = {};
 const char* kSidekickNames[mscharged::platform::kSidekickCount] = {};
-const char* kTrainingItemNames[mscharged::kTrainingItems.size()] = {};
-const char* kStadiumNames[mscharged::kTrainingStadiums.size()] = {};
-const char* kSkillNames[mscharged::kTrainingSkills.size()] = {};
 static_assert(std::size(kCaptainNames) == mscharged::kTrainingCaptains.size());
 
 // Where the Teams page's pitch puts each player of the team, which attacks to
@@ -579,35 +574,6 @@ void LoadTableTexts()
               texts::T("launcher.names.sidekicks.hammer_bro"), texts::T("launcher.names.sidekicks.birdo"),
               texts::T("launcher.names.sidekicks.boo"), texts::T("launcher.names.sidekicks.dry_bones"),
               texts::T("launcher.names.sidekicks.monty_mole"), texts::T("launcher.names.sidekicks.shy_guy")});
-    SetNames(kTrainingItemNames,
-             {texts::T("launcher.names.items.none"), texts::T("launcher.names.items.green_shell"),
-              texts::T("launcher.names.items.green_shell_3"), texts::T("launcher.names.items.green_shell_5"),
-              texts::T("launcher.names.items.green_shell_giant"), texts::T("launcher.names.items.red_shell"),
-              texts::T("launcher.names.items.red_shell_3"), texts::T("launcher.names.items.red_shell_giant"),
-              texts::T("launcher.names.items.spiny_shell"), texts::T("launcher.names.items.spiny_shell_3"),
-              texts::T("launcher.names.items.spiny_shell_5"), texts::T("launcher.names.items.spiny_shell_giant"),
-              texts::T("launcher.names.items.freeze_shell"), texts::T("launcher.names.items.freeze_shell_3"),
-              texts::T("launcher.names.items.freeze_shell_5"), texts::T("launcher.names.items.freeze_shell_giant"),
-              texts::T("launcher.names.items.banana"), texts::T("launcher.names.items.banana_3"),
-              texts::T("launcher.names.items.banana_5"), texts::T("launcher.names.items.banana_giant"),
-              texts::T("launcher.names.items.bob_omb"), texts::T("launcher.names.items.bob_omb_3"),
-              texts::T("launcher.names.items.bob_omb_5"), texts::T("launcher.names.items.bob_omb_giant"),
-              texts::T("launcher.names.items.chain_chomp"), texts::T("launcher.names.items.mushroom"),
-              texts::T("launcher.names.items.star"), texts::T("launcher.names.items.captains_ability")});
-    SetNames(kStadiumNames,
-             {texts::T("launcher.names.stadiums.battle_dome"), texts::T("launcher.names.stadiums.bowser_stadium"),
-              texts::T("launcher.names.stadiums.crater_field"), texts::T("launcher.names.stadiums.crystal_canyon"),
-              texts::T("launcher.names.stadiums.the_dump"), texts::T("launcher.names.stadiums.galactic_stadium"),
-              texts::T("launcher.names.stadiums.konga_coliseum"), texts::T("launcher.names.stadiums.the_lava_pit"),
-              texts::T("launcher.names.stadiums.pipeline_central"),
-              texts::T("launcher.names.stadiums.stormship_stadium"), texts::T("launcher.names.stadiums.the_palace"),
-              texts::T("launcher.names.stadiums.thunder_island"), texts::T("launcher.names.stadiums.the_underground"),
-              texts::T("launcher.names.stadiums.the_vice"), texts::T("launcher.names.stadiums.the_wastelands"),
-              texts::T("launcher.names.stadiums.the_sand_tomb"), texts::T("launcher.names.stadiums.the_classroom")});
-    SetNames(kSkillNames,
-             {texts::T("launcher.names.skills.training"), texts::T("launcher.names.skills.rookie"),
-              texts::T("launcher.names.skills.professional"), texts::T("launcher.names.skills.superstar"),
-              texts::T("launcher.names.skills.legend"), texts::T("launcher.names.skills.megastriker")});
     kSidekickSpots[0].role = texts::T("launcher.names.positions.left_wing");
     kSidekickSpots[1].role = texts::T("launcher.names.positions.right_wing");
     kSidekickSpots[2].role = texts::T("launcher.names.positions.defender");
@@ -11510,15 +11476,9 @@ private:
     // A replay's match stats (#177), shown on the Replays page in place of
     // the list (its line's stats button; Back, Escape or B return): read and
     // worked out on a worker.
-    struct ReplayStats
+    struct ReplayStats : ReplayMatch
     {
         fs::path path;
-        replay::FileInfo info;
-        int stadium = -1;
-        int limit_type = 0, game_time = 0, goal_limit = 0, skill = -1;
-        bool online = false;
-        MatchReport report;
-        std::string error;
     };
     BackgroundJob<std::shared_ptr<const ReplayStats>> replay_stats_job_;
     std::shared_ptr<const ReplayStats> replay_stats_;
@@ -11531,24 +11491,8 @@ private:
         replay_stats_.reset();
         shot_filter_ = 0;
         replay_stats_job_.Start([path] {
-            auto stats = std::make_shared<ReplayStats>();
-            stats->path = path;
-            std::vector<std::uint8_t> bytes, stream;
-            auto setup = std::make_unique<replay::Setup>();
-            if (replay::ReadReplayFile(path, bytes, stats->error)
-                && replay::DecodeFile(bytes.data(), bytes.size(), stats->info, stream, stats->error)
-                && replay::ReadSetup(stream.data(), stream.size(), *setup, stats->error))
-            {
-                stats->stadium = setup->stadium;
-                stats->skill = setup->settings[0];
-                stats->limit_type = setup->settings[1];
-                stats->game_time = setup->settings[2];
-                stats->goal_limit = setup->settings[3];
-                stats->online = setup->online != 0;
-                stats->report = BuildMatchReport(*setup);
-                stats->error.clear();
-            }
-            return std::shared_ptr<const ReplayStats>(std::move(stats));
+            return std::shared_ptr<const ReplayStats>(
+                std::make_shared<ReplayStats>(ReplayStats{ReadReplayMatch(path), path}));
         });
     }
 
@@ -11557,62 +11501,6 @@ private:
         replay_stats_job_.Drop();
         replay_stats_.reset();
         replay_stats_open_ = false;
-    }
-
-    static const char* CaptainName(int team)
-    {
-        return team >= 0 && team < int(std::size(kCaptainNames)) && kCaptainNames[team] ? kCaptainNames[team] : "?";
-    }
-
-    // A player of a side by name: the captain, a sidekick, the goalie.
-    static std::string PlayerName(const SideReport& side, int player)
-    {
-        if (player == 0) return CaptainName(side.captain);
-        if (player >= 1 && player <= 3)
-        {
-            const int sidekick = side.sidekicks[std::size_t(player - 1)];
-            return sidekick >= 0 && sidekick < int(std::size(kSidekickNames)) && kSidekickNames[sidekick]
-                ? kSidekickNames[sidekick]
-                : "?";
-        }
-        return texts::T("settings.replays.stats.players.goalie");
-    }
-
-    // Who played a side: their names online (the captain in replays from
-    // before names), else the controllers (Player 1) or the CPU.
-    static std::string SideLabel(const ReplayStats& stats, int side)
-    {
-        const SideReport& report = stats.report.sides[std::size_t(side)];
-        if (!report.name.empty() || report.name_kind == replay::kNameCpu)
-            return TeamNames(report.name, report.name_kind, report.partner, report.partner_kind);
-        if (stats.online) return CaptainName(report.captain);
-        if (report.pads.empty()) return texts::T("settings.replays.stats.cpu");
-        std::string label;
-        for (const int pad : report.pads)
-            label += (label.empty() ? "" : ", ")
-                + texts::T("settings.replays.stats.player", {{"number", std::to_string(pad + 1)}});
-        return label;
-    }
-
-    // An item as the game names it: its kind and how many (Banana ×3), a
-    // captain's ability by the captain.
-    static std::string ItemName(int type, int count)
-    {
-        // The captains' abilities (ePowerUpType 9 to 20) in eTeamID.
-        static constexpr int kAbilityCaptains[] = {0, 5, 3, 1, 4, 2, 7, 6, 9, 10, 8, 11};
-        if (type >= 9 && type <= 20)
-            return texts::T("settings.replays.stats.items.captains_ability",
-                            {{"captain", CaptainName(kAbilityCaptains[type - 9])}});
-        for (std::size_t n = 0; n < kTrainingItemKinds.size(); ++n)
-            if (kTrainingItemKinds[n].type == type && kTrainingItemKinds[n].count == count
-                && !kTrainingItemKinds[n].giant && kTrainingItemNames[n])
-                return kTrainingItemNames[n];
-        for (std::size_t n = 0; n < kTrainingItemKinds.size(); ++n)
-            if (kTrainingItemKinds[n].type == type && kTrainingItemKinds[n].count == 1 && kTrainingItemNames[n])
-                return count > 1 ? texts::T("settings.replays.stats.items.count",
-                                            {{"item", kTrainingItemNames[n]}, {"count", std::to_string(count)}})
-                                 : std::string(kTrainingItemNames[n]);
-        return texts::T("settings.replays.stats.items.unknown");
     }
 
     static ImVec4 SideTint(int side) { return side == 0 ? color::accent : color::info; }
@@ -11696,7 +11584,7 @@ private:
                 DrawPlayerFace(draw, center, face, team, 0, SideTint(side));
             // Who played, then the captain (once when they are the same).
             const std::string label = Elide(fonts.heading, SideLabel(stats, side), width * 0.5f - face - Dp(70));
-            const std::string captain = SideLabel(stats, side) == CaptainName(team.captain) ? "" : CaptainName(team.captain);
+            const std::string captain = SideLabel(stats, side) == CaptainText(team.captain) ? "" : CaptainText(team.captain);
             const ImVec2 label_size = TextSize(fonts.heading, label.c_str());
             const ImVec2 captain_size = TextSize(fonts.body, captain.c_str());
             const float text_x = right ? x - Dp(14) - label_size.x : x + face + Dp(14);
@@ -11738,19 +11626,7 @@ private:
         DrawLabel(draw, fonts.title, {sx, sy}, Col(winner == 1 ? color::text : color::muted), away.c_str());
         // When, where, how long and by which rules.
         std::vector<std::string> facts{LocalTime(stats.info.created)};
-        if (stats.stadium >= 0 && stats.stadium < int(std::size(kStadiumNames)) && kStadiumNames[stats.stadium])
-            facts.push_back(kStadiumNames[stats.stadium]);
-        facts.push_back(texts::T("settings.replays.stats.played", {{"time", ClockText(report.length)}}));
-        if (stats.info.training) facts.push_back(texts::T("settings.replays.training"));
-        else if (stats.limit_type == 1 && stats.goal_limit > 0)
-            facts.push_back(texts::T("settings.replays.stats.goal_limit", {{"goals", std::to_string(stats.goal_limit)}}));
-        else if (stats.game_time > 0 && stats.game_time < 3600)
-            facts.push_back(texts::T("settings.replays.stats.time_limit", {{"time", ClockText(float(stats.game_time))}}));
-        if (stats.online) facts.push_back(texts::T("settings.replays.stats.online"));
-        else if (stats.info.network) facts.push_back(texts::T("settings.replays.stats.lan"));
-        const bool cpu = !stats.info.network && (report.sides[0].pads.empty() || report.sides[1].pads.empty());
-        if (cpu && stats.skill >= 0 && stats.skill < int(std::size(kSkillNames)) && kSkillNames[stats.skill])
-            facts.push_back(kSkillNames[stats.skill]);
+        for (std::string& fact : MatchFacts(stats)) facts.push_back(std::move(fact));
         const float facts_room = width - 2 * (3 * (portrait_w + gap)) - Dp(24);
         float fy = sy + TextSize(fonts.title, home.c_str()).y + Dp(8);
         std::string line;
@@ -11775,22 +11651,6 @@ private:
     // bar from the middle for each side.
     void ReplayStatsSummary(const ReplayStats& stats)
     {
-        static constexpr std::pair<StatRow, const char*> kRows[] = {
-            {StatRow::Goals, "settings.replays.stats.rows.goals"},
-            {StatRow::Shots, "settings.replays.stats.rows.shots"},
-            {StatRow::ShotsOnGoal, "settings.replays.stats.rows.shots_on_goal"},
-            {StatRow::Possession, "settings.replays.stats.rows.possession"},
-            {StatRow::Passes, "settings.replays.stats.rows.passes"},
-            {StatRow::PerfectPasses, "settings.replays.stats.rows.perfect_passes"},
-            {StatRow::Interceptions, "settings.replays.stats.rows.interceptions"},
-            {StatRow::Hits, "settings.replays.stats.rows.hits"},
-            {StatRow::Steals, "settings.replays.stats.rows.steals"},
-            {StatRow::Dekes, "settings.replays.stats.rows.dekes"},
-            {StatRow::Items, "settings.replays.stats.rows.items"},
-            {StatRow::Skillshots, "settings.replays.stats.rows.skillshots"},
-            {StatRow::MegaStrikes, "settings.replays.stats.rows.mega_strikes"},
-            {StatRow::Fouls, "settings.replays.stats.rows.fouls"},
-        };
         const auto& fonts = CurrentFonts();
         const MatchReport& report = stats.report;
         BeginCard("##stats_summary", texts::T("settings.replays.stats.summary"), nullptr, Icon::Stats);
@@ -11809,15 +11669,10 @@ private:
             ImGui::Dummy({width, Dp(20)});
         }
         const float row_height = Dp(38), bar = Dp(4), half = width * 0.5f;
-        for (const auto& [which, text] : kRows)
+        for (const auto& [label, values, percent] : StatLines(report))
         {
-            const auto& values = report.rows[std::size_t(which)];
-            const bool always = which == StatRow::Goals || which == StatRow::Shots || which == StatRow::Possession;
-            if (!always && values[0] == 0 && values[1] == 0) continue;
-            const bool percent = which == StatRow::Possession;
             const ImVec2 at = ImGui::GetCursorScreenPos();
             const int most = std::max(values[0], values[1]);
-            const char* label = texts::T(text);
             const ImVec2 label_size = TextSize(fonts.body, label);
             DrawLabel(draw, fonts.body, {at.x + half - label_size.x * 0.5f, at.y + Dp(4)}, Col(color::muted), label);
             const float y = at.y + row_height - bar - Dp(6);
@@ -11868,24 +11723,12 @@ private:
             DrawLabel(draw, fonts.label, {at.x, middle - time_size.y * 0.5f}, Col(color::muted), time.c_str());
             float x = at.x + Dp(56);
             draw->AddRectFilled({x - Dp(10), middle - Dp(12)}, {x - Dp(7), middle + Dp(12)}, Col(SideTint(goal.side)));
-            std::string who;
-            if (goal.own_goal) who = texts::T("settings.replays.stats.goals.own_goal");
-            else
+            const std::string who = GoalScorer(report, goal), note = GoalNote(report, goal);
+            if (!goal.own_goal)
             {
                 DrawPlayerFace(draw, {x + face * 0.5f, middle}, face, team, goal.player, SideTint(goal.side));
                 x += face + Dp(10);
-                who = goal.player >= 0 ? PlayerName(team, goal.player) : CaptainName(team.captain);
             }
-            std::vector<std::string> notes;
-            if (goal.assist >= 0)
-                notes.push_back(texts::T("settings.replays.stats.goals.assist", {{"name", PlayerName(team, goal.assist)}}));
-            if (goal.kind == 6)
-                notes.push_back(texts::Count("settings.replays.stats.goals.mega_strike", goal.count));
-            else if (goal.kind == 1) notes.push_back(texts::T("settings.replays.stats.goals.one_timer"));
-            else if (goal.kind == 2) notes.push_back(texts::T("settings.replays.stats.goals.skillshot"));
-            else if (goal.kind == 3) notes.push_back(texts::T("settings.replays.stats.goals.deflection"));
-            std::string note;
-            for (const auto& part : notes) note += (note.empty() ? "" : "  \xC2\xB7  ") + part;
             const ImVec2 who_size = TextSize(fonts.label, who.c_str());
             DrawLabel(draw, fonts.label, {x, middle - who_size.y * 0.5f}, Col(color::text), who.c_str());
             if (!note.empty())
@@ -12118,22 +11961,14 @@ private:
     // Each player's line: goals, assists, shots, passes, hits, steals, items.
     void ReplayStatsPlayers(const ReplayStats& stats)
     {
-        static constexpr std::pair<PlayerColumn, const char*> kColumns[] = {
-            {PlayerColumn::Goals, "settings.replays.stats.players.goals"},
-            {PlayerColumn::Assists, "settings.replays.stats.players.assists"},
-            {PlayerColumn::Shots, "settings.replays.stats.players.shots"},
-            {PlayerColumn::Passes, "settings.replays.stats.players.passes"},
-            {PlayerColumn::Hits, "settings.replays.stats.players.hits"},
-            {PlayerColumn::Steals, "settings.replays.stats.players.steals"},
-            {PlayerColumn::Items, "settings.replays.stats.players.items"},
-        };
+        const auto columns = PlayerColumnNames();
         const auto& fonts = CurrentFonts();
         const MatchReport& report = stats.report;
         BeginCard("##stats_players", texts::T("settings.replays.stats.players.title"), nullptr, Icon::Person);
         auto* draw = ImGui::GetWindowDrawList();
         const float width = ImGui::GetContentRegionAvail().x;
-        const float name_w = std::max(Dp(150), width - Dp(70) * float(std::size(kColumns)));
-        const float column_w = (width - name_w) / float(std::size(kColumns));
+        const float name_w = std::max(Dp(150), width - Dp(70) * float(columns.size()));
+        const float column_w = (width - name_w) / float(columns.size());
         const float line = Dp(36), face = Dp(26);
         for (int side = 0; side < 2; ++side)
         {
@@ -12142,9 +11977,9 @@ private:
             ImVec2 at = ImGui::GetCursorScreenPos();
             const std::string label = Elide(fonts.label, SideLabel(stats, side), name_w - Dp(8));
             DrawLabel(draw, fonts.label, at, Col(SideTint(side)), label.c_str());
-            for (std::size_t c = 0; c < std::size(kColumns); ++c)
+            for (std::size_t c = 0; c < columns.size(); ++c)
             {
-                const std::string head = Elide(fonts.caption, texts::T(kColumns[c].second), column_w - Dp(4));
+                const std::string head = Elide(fonts.caption, columns[c], column_w - Dp(4));
                 const ImVec2 size = TextSize(fonts.caption, head.c_str());
                 DrawLabel(draw, fonts.caption, {at.x + name_w + column_w * (float(c) + 1.0f) - size.x - Dp(4), at.y + Dp(3)},
                           Col(color::dim), head.c_str());
@@ -12161,9 +11996,9 @@ private:
                 DrawLabel(draw, fonts.body, {at.x + face + Dp(16), middle - name_size.y * 0.5f}, Col(color::text),
                           name.c_str());
                 const auto& values = report.players[std::size_t(side)][std::size_t(player)];
-                for (std::size_t c = 0; c < std::size(kColumns); ++c)
+                for (std::size_t c = 0; c < columns.size(); ++c)
                 {
-                    const int value = values[std::size_t(kColumns[c].first)];
+                    const int value = values[c];
                     const std::string number = std::to_string(value);
                     const ImVec2 size = TextSize(fonts.label, number.c_str());
                     DrawLabel(draw, fonts.label,

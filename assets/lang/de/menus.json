@@ -1058,8 +1058,8 @@
   },
   "replays": {
     "title": "REPLAYS",
-    "about": "Deine letzten Spiele. Wähle eines aus, um es noch einmal anzusehen.",
-    "question": "REPLAY ANSEHEN?",
+    "about": "Deine letzten Spiele. Wähle eines aus, um seine Statistik zu sehen oder es noch einmal anzusehen.",
+    "replay": "REPLAY",
     "loading": "Deine Replays werden gesucht...",
     "failed": "Das Replay konnte nicht geöffnet werden."
   },
