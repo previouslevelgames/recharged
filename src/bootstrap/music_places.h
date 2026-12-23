@@ -13,9 +13,10 @@
 
 namespace mscharged
 {
-// Where own music exists: Windows and Linux (the Steam Deck too). Elsewhere
-// it has no player (cmake/OwnMusic.cmake, checked against this), no page and
-// no hotkey; its settings stay as they are.
+// The builds that have own music: Windows and Linux. The others have no player
+// (cmake/OwnMusic.cmake, checked against this), no page and no hotkey; its
+// settings stay as they are. A Steam Deck runs the Linux build without it:
+// platform::OwnMusicSupported (platform/steam_deck.h) is what to ask.
 #if defined(_WIN32) || (defined(__linux__) && !defined(__SWITCH__))
 inline constexpr bool kOwnMusic = true;
 #else

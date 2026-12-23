@@ -1,8 +1,9 @@
 # Own music (issue #186): the players' own songs in place of the game's music,
 # picked in the game (OPTIONS > SETTINGS > SOUND > OWN MUSIC). The one switch
-# for where it exists: MSCHARGED_OWN_MUSIC, on for Windows and Linux (the Steam
-# Deck too). Elsewhere the program has no player, no page and no hotkey, and
-# the game modules' part (src/platform/music_tracks.cpp) stays unused.
+# for the builds that have it: MSCHARGED_OWN_MUSIC, on for Windows and Linux.
+# The others have no player, no page and no hotkey, and the game modules' part
+# (src/platform/music_tracks.cpp) stays unused. So it does on a Steam Deck,
+# which runs the Linux build (OwnMusicSupported, src/platform/steam_deck.h).
 include_guard(GLOBAL)
 if(APPLE OR NINTENDO_SWITCH)
     set(MSCHARGED_OWN_MUSIC OFF)

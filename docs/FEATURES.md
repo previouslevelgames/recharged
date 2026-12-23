@@ -153,9 +153,9 @@ play.
 - Master volume, mute and **sound levels** (the game's Settings → Sound): music, sound effects,
   voices, the crowd, menus and HUD, cutscenes and movies each from 0 to 100 %,
   in place of the game's own music, effect and voice options.
-- **[Own music](SETTINGS.md#audio)** (Settings → Sound → Own music, Windows and Linux): your own MP3, OGG,
-  FLAC and WAV files in place of the menus' and the stadiums' music, each place with its own song. **F3**
-  switches them off and on.
+- **[Own music](SETTINGS.md#audio)** (Settings → Sound → Own music, Windows and Linux, not on a
+  Steam Deck): your own MP3, OGG, FLAC and WAV files in place of the menus' and the stadiums' music, each
+  place with its own song. **F3** switches them off and on.
 - **Screenshots** with the P key, or the one chosen under Settings → Controls → Hotkeys.
 
 ## Optional tweaks

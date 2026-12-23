@@ -208,7 +208,7 @@ Hotkeys ParseHotkeys(const std::array<std::string, HotkeyCount>& names) {
         const Hotkey hotkey = ParseHotkey(names[n]);
         hotkeys.keys[n] = HotkeyAllowed(hotkey) ? hotkey : defaults.keys[n];
     }
-    if (!kOwnMusic) hotkeys.keys[HotkeyMusic] = {}; // its key stays free
+    if (!OwnMusicSupported()) hotkeys.keys[HotkeyMusic] = {}; // its key stays free
     // Two hotkeys on the same keys both take their defaults, until none share
     // them (the defaults differ; each round puts at least one more at its default).
     for (bool shared = true; shared;) {

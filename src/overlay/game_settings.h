@@ -52,7 +52,7 @@ struct GameSettingsModel
     bool mute = false;
     SoundVolumes sound_volumes = DefaultSoundVolumes(); // kSoundGroups' order, 0-100 %
     // The player's own songs in place of the game's music (OWN MUSIC, issue
-    // #186; Windows and Linux only), as the pages show them.
+    // #186; Windows and Linux, not on a Steam Deck), as the pages show them.
     struct OwnMusic
     {
         bool available = false;

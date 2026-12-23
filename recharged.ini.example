@@ -113,10 +113,10 @@ movie_volume = 100
 mute = false
 
 [music]
-# Your own songs in place of the game's music (Windows and Linux): files of the
-# music folder beside the program, MP3, OGG, FLAC or WAV. The game's Settings >
-# Sound > Own music picks them. enabled = false: the game's own music plays
-# everywhere.
+# Your own songs in place of the game's music (Windows and Linux, not on a Steam
+# Deck): files of the music folder beside the program, MP3, OGG, FLAC or WAV. The
+# game's Settings > Sound > Own music picks them. enabled = false: the game's own
+# music plays everywhere.
 enabled = true
 # The song of each place: a file name in the music folder, or empty for the
 # game's own music. Menus:

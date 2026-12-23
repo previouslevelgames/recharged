@@ -228,8 +228,12 @@ void CustomKeysCycle() {
               "Fullscreen is not Alt+Return by default");
         Check(defaults[mscharged::HotkeyPanel] == Hotkey{SDL_SCANCODE_F1}, "The panel is not F1 by default");
         Check(defaults[mscharged::HotkeyOptions] == Hotkey{SDL_SCANCODE_F2}, "Game options are not F2 by default");
-        // Own music's only where there is own music (Windows and Linux).
-        const auto music = [](Hotkey hotkey) { return mscharged::kOwnMusic ? hotkey : Hotkey{}; };
+        // Own music's only where there is own music (Windows and Linux, not on
+        // a Steam Deck: the desktop_wpad_profile_deck run).
+        const bool deck = mscharged::platform::RunningOnSteamDeck();
+        Check(mscharged::platform::OwnMusicSupported() == (mscharged::kOwnMusic && !deck),
+              "Own music is not left out on a Steam Deck alone");
+        const auto music = [deck](Hotkey hotkey) { return mscharged::kOwnMusic && !deck ? hotkey : Hotkey{}; };
         Check(defaults[mscharged::HotkeyMusic] == music({SDL_SCANCODE_F3}), "Own music is not F3 by default");
         Check(keys(ParseHotkeys(Names{"F12", "G", "T", "F6", "F7", "F11", "F2", "F3", "F8"}),
                    {{{SDL_SCANCODE_F12}, {SDL_SCANCODE_G}, {SDL_SCANCODE_T}, {SDL_SCANCODE_F6}, {SDL_SCANCODE_F7},

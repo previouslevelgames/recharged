@@ -70,6 +70,6 @@ All of them, one by one: [Control options](options-controls.md).
 | `Page Up`, `Page Down` | Sharper or lighter 3D picture |
 | `Alt` + `Enter` | Fullscreen or window. `F11` does it too, except on a Mac |
 | `F2` | Opens the gameplay options |
-| `F3` | Your [own music](options-sound.md#your-own-music) or the game's (Windows and Linux) |
+| `F3` | Your [own music](options-sound.md#your-own-music) or the game's (Windows and Linux, not on a Steam Deck) |
 
 Change them under **SETTINGS**, **CONTROLS**, **Hotkeys**.

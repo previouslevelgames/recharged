@@ -1433,7 +1433,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 +"/"+key(mscharged::HotkeyResolutionDown)+", fullscreen "+key(mscharged::HotkeyFullscreen)
                 +", game menu "+key(mscharged::HotkeyPanel)+" (and "+mscharged::platform::GameMenuKeysText("")+"), game options "
                 +key(mscharged::HotkeyOptions)
-                +(mscharged::kOwnMusic ? ", own music "+key(mscharged::HotkeyMusic) : std::string()));
+                +(mscharged::platform::OwnMusicSupported() ? ", own music "+key(mscharged::HotkeyMusic) : std::string()));
             for (const auto& device : s.players) {
                 const int pad = mscharged::GamepadSlotOf(device);
                 if (pad >= 0)
@@ -1873,9 +1873,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         }
 #if defined(MSCHARGED_HAS_OWN_MUSIC)
         // The player's own songs (issue #186): the files of the music folder
-        // in place of the game's music, picked on the OWN MUSIC page.
+        // in place of the game's music, picked on the OWN MUSIC page. Not on a
+        // Steam Deck, which runs the Linux build.
         std::optional<mscharged::runtime::OwnMusicHost> ownMusic;
-        {
+        if(!mscharged::platform::OwnMusicSupported())
+            mscharged::platform::SessionLogLine("Own music: not on a Steam Deck");
+        else {
             auto snapshot=reinterpret_cast<ChargedMusicSnapshotFunction>(
                 mscharged::platform::FindNativeModuleSymbol(module,"charged_music_snapshot"));
             auto silence=reinterpret_cast<ChargedConfigureOwnMusicFunction>(
