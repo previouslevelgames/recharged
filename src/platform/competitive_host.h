@@ -227,6 +227,12 @@ public:
         // The set's players at all its computers, local players 2 included,
         // by its ready check (0: none to tell).
         int players = 0;
+        // This player's party is led by its other player (`partner`; in a
+        // co-op set `opponent`): this player is the partner.
+        bool led = false;
+        // A co-op set: this player and `opponent`, their party's other
+        // player, against the CPU.
+        bool coop = false;
     };
     std::optional<SetStatus> CurrentSet();
 

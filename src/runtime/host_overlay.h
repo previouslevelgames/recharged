@@ -89,24 +89,29 @@ public:
     // Where the status's button was drawn last, in surface pixels (left, top,
     // right, bottom); none while it is not shown.
     std::optional<std::array<float, 4>> StatusActionArea() const { return statusAction_; }
-    // The community's Discord server on the game's main menu: Discord's logo
-    // on a round badge in the picture's bottom-right (where the menu's BACK
-    // is on the left; a status stands above it). Under the mouse it lights up
-    // and a plate beside it says what it is: `title` small and gold above
-    // `text`, `hint` small under them. The host makes it clickable
-    // (CommunityArea). It fades in; hidden while the menus show. None hides
-    // it.
-    struct Community {
-        std::string text; // shown while the badge is lit
-        bool operator==(const Community&) const = default;
+    // The buttons at the left edge of the game's main menu (ui/side_buttons.h):
+    // WATCH LIVE, whose icon pulses while there are games to watch, REPLAYS
+    // and COMMUNITY, the Discord server. The host makes them clickable
+    // (SideButtonAreas). They fade in; hidden while the menus show. None
+    // hides them.
+    enum SideButton { kWatchLive = 0, kReplays = 1, kCommunity = 2, kSideButtonCount };
+    struct SideButtons {
+        std::string watch;     // its label; empty: not there
+        std::string replays;   // the same
+        std::string community;
+        int live = 0;          // games to watch now
+        bool operator==(const SideButtons&) const = default;
     };
-    void SetCommunity(std::optional<Community> community, Clock::time_point now);
-    // The main menu's player points at the badge: it lights up and its plate
-    // shows.
-    void SetCommunityHover(bool hover);
-    // Where the badge was drawn last, in surface pixels (left, top, right,
+    void SetSideButtons(std::optional<SideButtons> buttons, Clock::time_point now);
+    // The one the main menu's player points at (-1: none): it lights up and
+    // reaches out.
+    void SetSideButtonHover(int button) { sideHover_ = button; }
+    // Where each was drawn last, in surface pixels (left, top, right,
     // bottom); none while it is not shown.
-    std::optional<std::array<float, 4>> CommunityArea() const { return communityArea_; }
+    const std::array<std::optional<std::array<float, 4>>, kSideButtonCount>& SideButtonAreas() const
+    {
+        return sideAreas_;
+    }
     // A live replay that catches up with its match: a screen over the whole
     // picture (the match draws nothing behind it) with a gold title, the
     // score, how far it got and when it is live, and a bar for that. Over it
@@ -223,13 +228,15 @@ private:
     std::optional<Status> status_, shownStatus_;
     bool statusHover_ = false, shownStatusHover_ = false;
     std::optional<std::array<float, 4>> statusAction_;
-    std::optional<Community> community_, shownCommunity_;
-    Clock::time_point communitySince_{};
-    bool communityHover_ = false, shownCommunityHover_ = false;
-    int shownCommunityOpacity_ = 0;
+    std::optional<SideButtons> sideButtons_, shownSideButtons_;
+    Clock::time_point sideSince_{}, sideDrawn_{};
+    int sideHover_ = -1;
+    std::array<float, kSideButtonCount> sideLit_{}; // how far each has reached out, 0 to 1
+    int shownSideOpacity_ = 0;
+    void* sideSurface_ = nullptr; // their picture, made once
     int shownHintOpacity_ = 0;
     std::array<float, 4> shownPicture_{};
-    std::optional<std::array<float, 4>> communityArea_;
+    std::array<std::optional<std::array<float, 4>>, kSideButtonCount> sideAreas_{};
     std::optional<CatchUp> catchUp_, shownCatchUp_;
     std::optional<Scorebug> scorebug_, shownScorebug_;
     std::optional<Results> results_, shownResults_;
@@ -238,6 +245,7 @@ private:
     void* flagAtlas_ = nullptr, *shownFlagAtlas_ = nullptr;
     HostMenus* menus_ = nullptr;
     bool shownMenus_ = false;
+    bool shownCursors_ = false;
     Clock::time_point messageShown_{};
     Clock::duration messageTime_ = kMessageTime;
     std::array<std::optional<int>, kMaxPerformanceMetrics> shownValues_{};

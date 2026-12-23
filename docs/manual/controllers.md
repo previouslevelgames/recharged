@@ -17,8 +17,12 @@ Play with keyboard and mouse, a gamepad, a GameCube controller or a real Wii Rem
 ![The players in SETTINGS, CONTROLS](images/game-controls.jpg)
 
 In the game, press `F1` (HOME on a controller) and open **OPTIONS**, **SETTINGS**,
-**CONTROLS**. Pick a player, 1 to 4, and give them a controller, keyboard and mouse, or
-nothing.
+**CONTROLS**, or choose **OPTIONS** in the main menu. Pick a player, 1 to 4, and give them
+a controller, keyboard and mouse, or nothing.
+
+Until you choose, keyboard and mouse play alone and the first controller that connects
+becomes player 1. With two controllers, for example a pad beside a Steam Deck's own
+controls, press a button on the one you play with first: it becomes player 1.
 
 ## Default buttons
 
@@ -36,7 +40,8 @@ nothing.
 | Pause | `Z` | `Start` | `1` |
 | Recharged Game Menu | `F1` or `Home` | `Guide` | `HOME` |
 
-On a gamepad, `RB` is a deke too.
+On a gamepad, `RB` is a deke too. On a Steam Deck, Steam keeps `Guide`: press both sticks in
+together (`L3` + `R3`) for the Recharged Game Menu.
 
 ## Change the buttons
 
@@ -63,7 +68,7 @@ All of them, one by one: [Control options](options-controls.md).
 | `H` | Shows or hides the HUD in a match |
 | `F` | Fills the window, or keeps the picture's shape |
 | `Page Up`, `Page Down` | Sharper or lighter 3D picture |
-| `Alt` + `Enter` | Fullscreen or window |
+| `Alt` + `Enter` | Fullscreen or window. `F11` does it too, except on a Mac |
 | `F2` | Opens the gameplay options |
 
 Change them under **SETTINGS**, **CONTROLS**, **Hotkeys**.

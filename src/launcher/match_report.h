@@ -38,8 +38,12 @@ struct SideReport
 {
     int captain = -1;
     std::array<int, 3> sidekicks{-1, -1, -1};
-    std::string name;  // a player's name (online), empty offline
-    int name_kind = 0; // replay::kName*
+    std::string name;  // a player's name (online), empty offline; a party's leader
+    int name_kind = 0; // replay::NameKind
+    // The side's second player (a party's partner), replay::PartnerKind: a
+    // guest has no name.
+    std::string partner;
+    int partner_kind = 0;
     std::vector<int> pads; // the controllers that played this side (0-15), offline
 };
 

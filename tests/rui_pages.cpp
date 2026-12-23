@@ -1,11 +1,12 @@
 // The Recharged menu (src/ui/rui_pages): ONLINE, OPTIONS and QUIT RECHARGED,
 // and in a match only what it can use, SETTINGS and QUIT RECHARGED (issue
-// #259); and SETTINGS' menu language. Its plates and rows are pressed as a
+// #259); SETTINGS' menu language; and REPLAYS with a replay's match stats. Its plates and rows are pressed as a
 // player does, in an ImGui frame that nothing draws.
 
 #include "ui/rui_pages.h"
 
 #include <cstdio>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -217,6 +218,86 @@ void FriendPages()
     presses = Presses(PageId::Player, "p5", model);
     CHECK(presses.size() == 1 && presses[0].online.unblock == 5 && presses[0].back_to == PageId::Friends);
 }
+
+// REPLAYS: a match opens its page, which has WATCH and its match stats.
+void ReplayPages()
+{
+    const std::string key = std::string(ui::kReplayKey) + "replay_1.msc";
+    ui::LiveModel replays;
+    replays.games.resize(2);
+    replays.games[0].key = std::string(ui::kReplayKey) + "damaged.msc";
+    replays.games[0].row.full = true;
+    replays.games[1].key = key;
+    replays.games[1].row.home.name = "Mario";
+    replays.games[1].row.away.name = "Wario";
+    ui::PageModel model;
+    model.front_end = true;
+    model.replays = &replays;
+    auto presses = Presses(PageId::Replays, {}, model);
+    CHECK(presses.size() == 2 && !presses[0].open && presses[1].open == PageId::Replay && presses[1].open_key == key);
+    // A live match asks first, a full one too (the question says so).
+    model.live.games.resize(1);
+    model.live.games[0].key = "game";
+    model.live.games[0].row.full = true;
+    presses = Presses(PageId::Live, {}, model);
+    CHECK(presses.size() == 1 && presses[0].open == PageId::TuneIn && presses[0].open_key == "game");
+
+    // While its stats are read, or without any: only WATCH.
+    ui::ReplayStats stats;
+    stats.key = key;
+    model.replay = &stats;
+    const auto only_watch = [&] {
+        presses = Presses(PageId::Replay, key, model);
+        return presses.size() == 1 && presses[0].watch == key;
+    };
+    CHECK(only_watch());
+    auto match = std::make_shared<launcher::ReplayMatch>();
+    match->stadium = 7;
+    match->limit_type = 1;
+    match->goal_limit = 5;
+    match->online = true;
+    stats.Take(match);
+    CHECK(only_watch() && stats.facts.find("The Lava Pit") == 0 && stats.facts.find("First to 5") != std::string::npos);
+    match->error = "damaged";
+    stats.Take(match);
+    CHECK(only_watch() && stats.facts.empty());
+    // With them: panels to scroll to, nothing to press on them. The goals are
+    // on as many as they need, the items on one when there were any.
+    match->error.clear();
+    auto& report = match->report;
+    report.has_stats = true;
+    report.length = 754.0f;
+    report.field_x = 25.0f;
+    report.field_y = 15.0f;
+    report.sides[0].captain = 0;
+    report.sides[0].sidekicks = {0, 1, 2};
+    report.shots.resize(3);
+    report.shots[1].side = 1;
+    report.shots[1].scored = true;
+    for (const auto kind : {launcher::Moment::Hit, launcher::Moment::Foul}) report.moments.push_back({kind, 100.0f, 1});
+    stats.Take(match);
+    const auto panels = [&] {
+        presses = Presses(PageId::Replay, key, model);
+        CHECK(!presses.empty() && presses[0].watch == key);
+        for (std::size_t n = 1; n < presses.size(); ++n)
+            CHECK(!presses[n].open && !presses[n].back && !presses[n].watch);
+        return int(presses.size()) - 1;
+    };
+    CHECK(panels() == 5); // the summary, the timeline, the shots, each side's players
+    report.goals.resize(11);
+    report.goals[3].own_goal = true;
+    report.goals[4].side = 1;
+    report.goals[4].player = 4;
+    CHECK(panels() == 7);
+    report.item_counts[1] = {{4, 3, 2}, {9, 1, 1}};
+    report.items = {{12.0f, 1, 0, 4, 3}};
+    CHECK(panels() == 8);
+    // Another replay's: none of them.
+    stats.key = "replay:other.msc";
+    CHECK(only_watch());
+    // No longer in the list.
+    CHECK(Presses(PageId::Replay, "replay:gone.msc", model).empty());
+}
 } // namespace
 
 int main()
@@ -243,6 +324,7 @@ int main()
     CHECK((Opens(PageId::Menu, model) == std::vector<PageId>{PageId::Settings, PageId::Quit}));
 
     FriendPages();
+    ReplayPages();
 
     // OPTIONS outside a match: GAMEPLAY and SETTINGS.
     model = {};

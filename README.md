@@ -12,6 +12,10 @@ on Windows, Linux, macOS and Steam Deck. Climb the RANKED ladder, team up for
 2v2, win a tournament, or hand three friends a controller.
 
 <p align="center">
+  <a href="https://previouslevelgames.github.io/recharged/"><img alt="Read the Recharged manual" src="https://img.shields.io/badge/Manual-Setup%2C%20online%20play%20and%20every%20option-F09C00?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xIDRjNC0xLjYgNy0xIDEwIDF2MTVjLTMtMi02LTIuNi0xMC0xek0yMyA0Yy00LTEuNi03LTEtMTAgMXYxNWMzLTIgNi0yLjYgMTAtMXoiLz48L3N2Zz4=&labelColor=121929"></a>
+</p>
+
+<p align="center">
   <img src="docs/images/match.jpg" width="840" alt="Mario starts his Super Ability during a match at Bowser Stadium">
 </p>
 
@@ -31,6 +35,24 @@ Nintendo Switch consoles with custom firmware.
 Recharged reads `.iso`, `.rvz` and `.wbfs` images of these versions: USA
 (`R4QE01`, revision 1), Europe (`R4QP01`, revision 1 or 2), Japan (`R4QJ01`) and
 Korea (`R4QK01`).
+
+## Manual
+
+The [**Recharged manual**](https://previouslevelgames.github.io/recharged/) covers
+installation, online play, parties and controllers, with detailed information
+about [every option](https://previouslevelgames.github.io/recharged/options.html) in the game.
+
+| First steps | Get better | Set it up | Every option |
+| --- | --- | --- | --- |
+| [Install and start](https://previouslevelgames.github.io/recharged/install.html) | [Learn the game](https://previouslevelgames.github.io/recharged/learn-the-game.html) | [Controllers and keys](https://previouslevelgames.github.io/recharged/controllers.html) | [Gameplay options](https://previouslevelgames.github.io/recharged/options-gameplay.html) |
+| [Get online](https://previouslevelgames.github.io/recharged/get-online.html) | [Watch and learn](https://previouslevelgames.github.io/recharged/watch-and-learn.html) | [Picture and speed](https://previouslevelgames.github.io/recharged/picture-and-speed.html) | [Display options](https://previouslevelgames.github.io/recharged/options-display.html) |
+| [Play RANKED](https://previouslevelgames.github.io/recharged/play-ranked.html) | [Join the community](https://previouslevelgames.github.io/recharged/community.html) | | [Sound options](https://previouslevelgames.github.io/recharged/options-sound.html) |
+| [Play with friends](https://previouslevelgames.github.io/recharged/play-with-friends.html) | | | [Control options](https://previouslevelgames.github.io/recharged/options-controls.html) |
+| [2v2, 2v1 and co-op](https://previouslevelgames.github.io/recharged/play-2v2.html) | | | [Match options and cheats](https://previouslevelgames.github.io/recharged/options-match.html) |
+| [Play on one PC](https://previouslevelgames.github.io/recharged/play-on-one-pc.html) | | | [Options A to Z](https://previouslevelgames.github.io/recharged/options-a-z.html) |
+
+MarioStrikers.gg also has a
+[quick guide](https://mariostrikers.gg/msc-recharged-guide#guide-welcome).
 
 ## Download
 
@@ -77,24 +99,6 @@ Homebrew, custom firmware, see the <a href="docs/SWITCH.md">guide</a><br>
 On a Switch, follow the [Switch guide](docs/SWITCH.md) instead.
 
 Once installed, the launcher keeps Recharged up to date.
-
-## New to Recharged?
-
-The [**manual**](https://previouslevelgames.github.io/recharged/) takes you from
-the first start to your first RANKED match, and describes
-[all options](https://previouslevelgames.github.io/recharged/options.html) in detail.
-
-| First steps | Get better | Set it up |
-| --- | --- | --- |
-| [Install and start](https://previouslevelgames.github.io/recharged/install.html) | [Learn the game](https://previouslevelgames.github.io/recharged/learn-the-game.html) | [Controllers and keys](https://previouslevelgames.github.io/recharged/controllers.html) |
-| [Get online](https://previouslevelgames.github.io/recharged/get-online.html) | [Watch and learn](https://previouslevelgames.github.io/recharged/watch-and-learn.html) | [Picture and speed](https://previouslevelgames.github.io/recharged/picture-and-speed.html) |
-| [Play RANKED](https://previouslevelgames.github.io/recharged/play-ranked.html) | [Join the community](https://previouslevelgames.github.io/recharged/community.html) | |
-| [Play with friends](https://previouslevelgames.github.io/recharged/play-with-friends.html) | | |
-| [2v2, 2v1 and co-op](https://previouslevelgames.github.io/recharged/play-2v2.html) | | |
-| [Play on one PC](https://previouslevelgames.github.io/recharged/play-on-one-pc.html) | | |
-
-MarioStrikers.gg has a
-[quick guide](https://mariostrikers.gg/msc-recharged-guide#guide-welcome).
 
 ## Back online
 
@@ -171,8 +175,8 @@ executable. [How we use AI](docs/AI.md), and where we stand.
 
 ## Documentation
 
-The [manual](https://previouslevelgames.github.io/recharged/) shows the way;
-these pages have the details:
+The [manual](https://previouslevelgames.github.io/recharged/) covers playing and
+every option. These pages go into single topics and the technical side:
 
 | Playing | Technical |
 | --- | --- |

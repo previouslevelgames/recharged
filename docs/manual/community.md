@@ -5,7 +5,8 @@ You get better with others: play them, ask them, join their events.
 ## Meet the others
 
 - **[The community's Discord](https://discord.gg/de2YaWg)** is where players meet: find
-  opponents, ask questions, hear about events.
+  opponents, ask questions, hear about events. **COMMUNITY** on the left of the game's
+  main menu opens it too.
 - **[MarioStrikers.gg](https://mariostrikers.gg)** is the community's site: the RANKED
   ladder, seasons and tournaments, and a
   [quick guide to Recharged](https://mariostrikers.gg/msc-recharged-guide).

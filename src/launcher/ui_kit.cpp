@@ -1529,6 +1529,34 @@ bool GhostButton(const char* id, const char* label, MinSize size, bool enabled, 
     return GhostButton(id, label, Widened(label, icon, size), enabled, icon);
 }
 
+bool ValueButton(const char* id, const char* action, float width, bool enabled,
+                 const std::function<void(ImDrawList*, ImVec2, ImVec2)>& value, const ImVec4* tint)
+{
+    ImGui::PushID(id);
+    const ImVec2 pos = ImGui::GetCursorScreenPos(), size{width, ImGui::GetFrameHeight()};
+    const ImVec2 end{pos.x + size.x, pos.y + size.y};
+    const Press press = ButtonArea("##value", size, enabled);
+    if (enabled && ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    auto* draw = ImGui::GetWindowDrawList();
+    const float line = std::max(1.0f, Dp(1));
+    draw->AddRectFilled(pos, end, Col(Mix(ImGui::GetStyleColorVec4(ImGuiCol_FrameBg),
+                                          ImGui::GetStyleColorVec4(ImGuiCol_FrameBgHovered), press.hover)));
+    // The action's cell: one width for the short names, so boxes under each
+    // other line up; wider for a long one, at most half the box.
+    const float cell = std::min(std::max(ButtonWidth(action, Icon::None, size.y), Dp(122)), std::floor(width * 0.5f));
+    const ImVec2 at{end.x - cell, pos.y};
+    draw->AddRectFilled(at, end, Col(enabled ? Lit(tint ? *tint : color::accent, press) : color::raised));
+    draw->AddRect(pos, end, Col(color::border), 0.0f, 0, line);
+    DrawButtonLabel(draw, at, {cell, size.y}, action, Icon::None, Col(enabled ? color::text : color::muted),
+                    enabled ? kOnAccent : kShadowed);
+    const ImVec2 min{pos.x + Dp(12), pos.y}, max{at.x - Dp(10), end.y};
+    draw->PushClipRect(min, max, true);
+    value(draw, min, max);
+    draw->PopClipRect();
+    ImGui::PopID();
+    return press.pressed;
+}
+
 bool PlayButton(const char* id, const char* label, ImVec2 size, bool enabled)
 {
     ImGui::PushID(id);

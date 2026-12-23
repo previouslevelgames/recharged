@@ -74,6 +74,13 @@ struct Owner {
     // A match is played (SetNativeMatchRunning): keyboard & mouse that play
     // as another player do not move to player 1 meanwhile.
     bool match_running{};
+    // Keyboard & mouse played alone and handed player 1 to the controller that
+    // joined first, which has not been used yet: the first other controller
+    // pressed takes player 1 instead (start_players.h ControllerForPlayer1).
+    // Not once sides are chosen or a match starts.
+    bool player1_unused{};
+    // Until then a press may still come from a controller's former player.
+    std::chrono::steady_clock::time_point players_settled{};
     // SetNativeMouseHand: whether the mouse is player 1's while keyboard &
     // mouse play beside that player, and when player 1's controller last
     // pointed by itself.
@@ -158,6 +165,8 @@ void ClearInputState(Owner& state) {
     state.live_players = false;
     state.player1_gone = {};
     state.match_running = false;
+    state.player1_unused = false;
+    state.players_settled = {};
     state.mouse_player1 = true;
     state.player1_pointed = {};
     state.pending_power = 0;
@@ -358,6 +367,7 @@ void Service() {
             // where they would take over player 1's side (they keep theirs,
             // and move once it is over).
             state.player1_gone = {};
+            state.player1_unused = false;
             const int before = mscharged::platform::DesktopKeyboardWpadChannel();
             if (mscharged::platform::StartDesktopKeyboardStandIn(0, state.keyboard_profile, !state.match_running)) {
                 if (before > 0)
@@ -369,19 +379,39 @@ void Service() {
             }
         }
         // Keyboard & mouse alone (the default lineup): a controller that
-        // joined freely becomes player 1, keyboard & mouse player 2
-        // (start_players.h); for this run, and not in a match, where it would
-        // swap the sides.
-        if (state.live_players && !state.match_running && mscharged::platform::KeyboardAlone(state.players.lineup)
-                && mscharged::platform::WpadSDLConnectedChannels() > 1) {
-            const auto now = mscharged::platform::GetNativePlayers();
-            for (std::size_t channel = 1; channel < 4; ++channel) {
-                const auto& device = now.players[channel];
-                if (device == "off" || device == "keyboard" || now.waiting[channel]) continue;
-                if (mscharged::platform::SetNativePlayers({device, "keyboard", "off", "off"}))
-                    SDL_Log("Keyboard & mouse played alone: %s plays as player 1, keyboard & mouse as player 2",
-                        mscharged::platform::PlayerText(device).c_str());
-                break;
+        // joined freely becomes player 1, keyboard & mouse take its place and
+        // the other controllers keep theirs (start_players.h); until it is
+        // used, the first other controller pressed takes player 1 instead. For
+        // this run, and not in a match, where it would swap the sides.
+        if (state.live_players && !state.match_running) {
+            const bool alone = mscharged::platform::KeyboardAlone(state.players.lineup)
+                               && mscharged::platform::WpadSDLConnectedChannels() > 1;
+            if (alone || state.player1_unused) {
+                // Presses right after a change may still come from a
+                // controller's former player; those before a hand-over choose
+                // nothing.
+                const std::uint32_t presses = mscharged::platform::TakeNativeWpadButtonPresses();
+                const bool settled = now >= state.players_settled;
+                if (settled && (presses & 1u)) state.player1_unused = false;
+                const unsigned channels = alone ? 0xEu : state.player1_unused && settled ? presses & 0xEu : 0u;
+                if (channels) {
+                    const auto players = mscharged::platform::GetNativePlayers();
+                    const int channel =
+                        mscharged::platform::ControllerForPlayer1(players.players, players.waiting, channels);
+                    const auto device = channel > 0 ? players.players[std::size_t(channel)] : std::string();
+                    const auto before = channel > 0 ? players.players[0] : std::string();
+                    if (channel > 0 && mscharged::platform::SetNativePlayers(
+                                           mscharged::platform::ChoosePlayer(players.players, 0, device))) {
+                        state.player1_unused = alone;
+                        if (alone)
+                            SDL_Log("Keyboard & mouse played alone: %s plays as player 1, keyboard & mouse as "
+                                    "player %d", mscharged::platform::PlayerText(device).c_str(), channel + 1);
+                        else
+                            SDL_Log("Used first: %s plays as player 1, %s as player %d",
+                                mscharged::platform::PlayerText(device).c_str(),
+                                mscharged::platform::PlayerText(before).c_str(), channel + 1);
+                    }
+                }
             }
         }
 #if !defined(__SWITCH__)
@@ -723,6 +753,9 @@ bool SetNativePlayers(const std::array<std::string, 4>& lineup) {
     players.lineup = lineup;
     auto desktop = state.keyboard_profile;
     const auto placement = Place(players, plan, state.keyboard_profile, desktop);
+    // Chosen on the PLAYERS page (or handed over in Service, which sets it again).
+    state.player1_unused = false;
+    state.players_settled = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
     SetNativeWpadReservedChannels(placement.reserved);
     SetWiimoteHidChannels(placement.remotes, true);
     SetDesktopPlayers(desktop);
@@ -744,7 +777,9 @@ bool SetNativePlayers(const std::array<std::string, 4>& lineup) {
 
 void SetNativeMatchRunning(bool running) {
     auto& state = State();
-    if (OnOwnerThread(state)) state.match_running = running;
+    if (!OnOwnerThread(state)) return;
+    state.match_running = running;
+    if (running) state.player1_unused = false;
 }
 
 bool SetNativeMousePointer(bool on) {
@@ -766,6 +801,9 @@ bool NativeMouseHandOpen() {
 void SetNativeMouseHand(MouseHand hand) {
     auto& state = State();
     if (!OnOwnerThread(state)) return;
+    // The mouse may have led player 1 this far: from Choose Sides on the
+    // players keep their numbers.
+    if (hand.choosing_sides || hand.match) state.player1_unused = false;
     if (!NativeMouseHandOpen()) {
         state.mouse_player1 = true;
         LendDesktopMouse(false);

@@ -831,7 +831,21 @@
     "home": "HEIM",
     "away": "GAST",
     "offline": "OFFLINE",
-    "rush_counts": "ZÄHLT FÜR DEN RUSH · ENDET IN"
+    "rush_counts": "ZÄHLT FÜR DEN RUSH · ENDET IN",
+    "teams": {
+      "mario": "Mega-Schnauzer",
+      "luigi": "Grüne Giganten",
+      "peach": "Eisgarde",
+      "daisy": "Kristallknacker",
+      "yoshi": "Fiese Eier",
+      "wario": "Gaskobolde",
+      "waluigi": "Mauermagier",
+      "donkey_kong": "Donnertrommler",
+      "diddy_kong": "Rote Rächer",
+      "bowser": "Feuergarde",
+      "bowser_jr": "Brüllende Rebellen",
+      "petey": "Matschmonster"
+    }
   },
   "presence": {
     "online": "Online",
@@ -1043,8 +1057,30 @@
     "show": "ANZEIGEN",
     "friends_hint": "oder unter FREUNDESLISTE ({{keys}})"
   },
+  "live": {
+    "title": "LIVE ZUSCHAUEN",
+    "about": "PUNKTSPIELE und Turnier-Sets, die gerade gespielt werden. Wähle eines aus, um zuzuschauen.",
+    "tune_in": "EINSCHALTEN?",
+    "new_window": "Das Spiel öffnet sich in einem neuen Fenster: In diesem hier kann es nicht gezeigt werden. Dein Spiel bleibt dabei offen.",
+    "over": "Dieses Spiel ist vorbei.",
+    "watch": "ZUSCHAUEN",
+    "back": "ZURÜCK",
+    "opening": "Das Spiel öffnet sich in einem neuen Fenster...",
+    "failed": "Das Spiel konnte nicht geöffnet werden. Vielleicht ist es schon vorbei.",
+    "running": "Du schaust schon einem Spiel zu, in seinem eigenen Fenster.",
+    "hold": "Halte B gedrückt, um dieses Fenster zu schließen"
+  },
+  "replays": {
+    "title": "REPLAYS",
+    "about": "Deine letzten Spiele. Wähle eines aus, um seine Statistik zu sehen oder es noch einmal anzusehen.",
+    "replay": "REPLAY",
+    "loading": "Deine Replays werden gesucht...",
+    "failed": "Das Replay konnte nicht geöffnet werden."
+  },
   "community": {
-    "text": "Tritt dem Mario Strikers Discord bei",
+    "watch_live": "LIVE ZUSCHAUEN",
+    "replays": "REPLAYS",
+    "label": "COMMUNITY",
     "opening": "Der Mario Strikers Discord wird in deinem Browser geöffnet",
     "failed": "Dein Browser hat sich nicht geöffnet · die Einladung: {{link}}"
   },

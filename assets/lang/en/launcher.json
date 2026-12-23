@@ -252,6 +252,17 @@
       "signing_in": "Signing in to online play",
       "signing_in_what": "The game starts in a moment..."
     },
+    "controllers": {
+      "one_missing": "{{controller}} not connected",
+      "players_missing": "Player {{player}}'s {{controller}} not connected",
+      "missing_one": "{{count}} controller not connected",
+      "missing_other": "{{count}} controllers not connected",
+      "keyboard_plays": "keyboard & mouse plays until then",
+      "joins_one": "joins when it connects",
+      "joins_other": "they join when they connect",
+      "joins_as": "Player {{player}}'s {{controller}} is not connected. It joins as player {{joins}} when it connects.",
+      "keyboard_until_then": "Until then keyboard & mouse play as player 1."
+    },
     "notes": {
       "connect_controllers_one": "Connect it, or choose who plays in the game's OPTIONS > SETTINGS > CONTROLS.",
       "connect_controllers_other": "Connect them, or choose who plays in the game's OPTIONS > SETTINGS > CONTROLS.",

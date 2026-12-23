@@ -223,6 +223,7 @@
       "unreadable": "Das Replay kann nicht gelesen werden: {{error}}",
       "older": "Dieses Replay wurde behalten, bevor Recharged Spielstatistiken erfasst hat: Nur sein Ergebnis ist bekannt.",
       "cpu": "CPU",
+      "guest": "Gast",
       "player": "Spieler {{number}}",
       "online": "Online",
       "lan": "LAN",
