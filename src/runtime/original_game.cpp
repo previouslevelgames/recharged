@@ -1391,6 +1391,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto hotkeys=mscharged::platform::ParseHotkeys(launch.settings.hotkeys);
         mscharged::platform::SetHotkeys(hotkeys);
         mscharged::platform::DesktopWpadSettings desktop{true,false,true,mscharged::platform::QueryPresentedDesktopDpd,
+        mscharged::platform::SetFullscreenF11(mscharged::platform::F11Free(launch.settings.keys));
             nullptr,true,true,-1,mscharged::platform::ParseKeyBindings(launch.settings.keys,hotkeys)};
         // Only the European KPAD keeps its pointer centre at the sensor bar.
         desktop.kpad_sensor_height=release->code!=mscharged::GameCode::Europe;
@@ -3703,6 +3704,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             launch.settings.keys=keys;
             mp::SetNativeKeys(mp::ParseKeyBindings(keys,mp::ParseHotkeys(launch.settings.hotkeys)));
             const auto save=[keys](mscharged::Settings& s) { s.keys=keys; };
+            mp::SetFullscreenF11(mp::F11Free(keys));
             save(advanced);
             try {
                 mscharged::SaveSettings(launch.config.path,save);

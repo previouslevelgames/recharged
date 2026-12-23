@@ -163,6 +163,8 @@ display or shown with bars.
 the whole display, at the resolution chosen for it, and is kept for the next
 start. **Alt+Enter** (Option+Return on a Mac, the `fullscreen` hotkey) switches
 between fullscreen and a window for that run only; that Enter never presses A.
+On Windows and Linux **F11** does the same, unless you gave F11 to a button or
+another hotkey.
 **Display** (Graphics → Screen, `[display] monitor`) chooses the screen the game
 opens on when there are several.
 
@@ -403,7 +405,7 @@ a match (`hud`), **F** stretches the picture over the window or gives it back
 its shape (`stretch`), **Page Up** and **Page Down** raise and lower the 3D
 resolution (`resolution_up`, `resolution_down`), and **Alt+Enter**
 (Option+Return on a Mac) switches between fullscreen and a window
-(`fullscreen`); the last four last for the run. **F1** opens and closes the
+(`fullscreen`), as **F11** does on Windows and Linux; the last four last for the run. **F1** opens and closes the
 **Recharged Game Menu** (`panel`) in the game's own look; HOME on any controller
 does the same (on a Steam Deck, whose Guide button Steam keeps, both sticks
 pressed in together: L3 + R3), and **F2** opens it on the gameplay options (`game_options`). It
