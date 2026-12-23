@@ -377,6 +377,20 @@ one's search goes on by itself. A sound tells you that an opponent is found,
 and the taskbar does while the game is in the background
 ([#249](https://github.com/previouslevelgames/recharged/issues/249)).
 
+**RANKED queue** (servers from 1.3.43): **RANKED MATCH** puts the player in the
+server's queue and leaves them where they are, to play against the computer,
+train or take Strikers 101 meanwhile; the bottom-right corner shows the wait
+with **LEAVE**. When an opponent is found, the game ends what the player is
+playing and goes to RANKED, where CONNECTION QUALITY asks as usual. A cup or the
+Striker Challenges ask first, as they take the player out of the queue; a match
+of players at one PC is not stopped and keeps the place. Opponents close in ELO
+come first, and the search widens the longer they wait. Someone waiting shows
+in the game's corner and in the launcher as *Someone wants to play RANKED*, with
+**TAKE IT**; the launcher's Play page has **QUEUE RANKED**. A match that falls
+through asks whether the player stays in the queue. More in the manual
+([Wait for RANKED](manual/ranked-queue.md)) and under
+[Competitive play](COMPETITIVE.md#the-ranked-queue).
+
 ## Discord status
 
 While the Discord app runs on the same computer, your Discord profile shows the

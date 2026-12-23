@@ -90,6 +90,8 @@ It smooths the jagged edges of players and stadiums. It counts from the next sta
 
 ## Other pages
 
+- **PLAY, the bell on the RANKED box:** the
+  [notification sound](options-sound.md#notification-sound), off or on.
 - **PLAY, Release or Test:** **Release** is the official version. **Test** adds test builds,
   to try a change before it is out. Its menu lists them when there are several.
 - **REPLAYS, Keep replays** (on): keeps a replay of each match on your computer.

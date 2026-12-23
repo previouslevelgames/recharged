@@ -14,6 +14,12 @@ Everything counts at once. The game's own **AUDIO OPTIONS** open this page too.
 - **Master volume** (100 % by default): everything the game plays.
 - **Mute** (off by default): no sound at all. Your levels stay as they are.
 
+## Notification sound
+
+**Notification sound** (on by default): a chime when someone challenges you, accepts your
+challenge or wants to play RANKED. It plays at the master volume, and not when muted. The
+bell on the launcher's RANKED box turns it off or on too.
+
 ## Sound levels
 
 Each goes from 0 to 100 % of how loud the game plays it. 100 % is the default, 0 % is

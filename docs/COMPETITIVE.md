@@ -316,13 +316,81 @@ player): *Waiting for the server's RANKED ticket*.
 A RANKED match outside a set needs both players' **ACCEPT** on the CONNECTION
 QUALITY screen: without an answer within 30 seconds it is off, the player who
 gave none leaves the search, and the other one's goes on. In a set both have
-agreed already, so the game accepts for them.
+agreed already, so the game accepts for them. A queue match taken with
+**TAKE IT** shows the screen only on a poor connection (see *The RANKED
+queue*).
 
 Players of different versions (USA, Europe, Japan, Korea) can play each
 other. The versions differ inside, so a set between two versions plays by the
 European version (revision 2); a set between two players of one version plays
 by theirs, and the game's own RANKED always by the European one. Recharged 1.1
 has none of this and meets only players of its own version.
+
+## The RANKED queue
+
+With a server from 1.3.43, **RANKED MATCH** (on **QUICK PLAY**, in the main
+menu's **PLAY ONLINE** or the Recharged Game Menu) puts you in the server's
+RANKED queue instead of the search screen, and leaves you where you are: the
+menus, a match against the computer, training or a Strikers 101 lesson. The
+bottom-right corner shows **RANKED QUEUE** with your wait and **LEAVE**;
+**RANKED MATCH** shows the wait too and opens **RANKED**, with **LEAVE THE
+QUEUE**. While you wait, a tip in the main menu suggests warming up against the
+computer. The queue is for one player and needs what RANKED needs (Discord and
+a mariostrikers.gg profile): joining a party or starting a set leaves it. During
+a cup or the Striker Challenges it can't be joined: the game says to join it
+from the main menu.
+
+- **Who meets whom.** The server puts together the two who waited longest.
+  With RANKED by skill (the server's admins switch it on), only players whose
+  mariostrikers.gg ELOs are near meet: within 100 at first, 100 more for each
+  2 minutes of the longer wait, anybody once one of them has waited 10
+  minutes; a player whose ELO the server doesn't know meets anybody, and the
+  closest pairs go first. Players who blocked each other never meet, and two
+  whose match fell through are not put together again for 5 minutes.
+- **An opponent found.** Both games accept the offer for their players, chime,
+  and go to RANKED by themselves: a match against the computer, training or a
+  lesson pauses under **OPPONENT FOUND**, then **OFF TO RANKED**, and ends
+  (**Leave the queue** on that card stays out instead). The draft says
+  **CONNECTING TO YOUR OPPONENT**, and CONNECTION QUALITY asks both players,
+  as in every RANKED match. The games have 150 seconds to meet in RANKED (one
+  may have to start from the launcher first); a game that doesn't make it
+  leaves the queue, and the other player is asked whether they stay. Once they
+  met, choosing the teams takes as long as it takes.
+- **A cup, the Striker Challenges, players at one PC.** Starting a cup or the
+  Striker Challenges asks first (*YOU'RE IN THE RANKED QUEUE*), as they can't
+  stop for RANKED and take you out of the queue. A match of two or more players
+  at one PC is never stopped: you keep your place (**Play on**), and an
+  opponent can be found once it is over.
+- **Someone wants to play RANKED.** While someone waits whom you could play
+  now, the corner shows it with their wait and **TAKE IT**, never who; so does
+  the launcher, in a box with **TAKE IT** and **HIDE**, and a chime. It doesn't
+  show during a cup, the Striker Challenges, an online match or set, or a match
+  of players at one PC. TAKE IT ends a match you are playing and counts as your
+  ACCEPT: CONNECTION QUALITY stays hidden and answers by itself on a good
+  connection (under 150 ms, three or four stars, within 5 seconds), and only
+  a poor one, or a game that isn't the expected opponent's, shows it and asks.
+  From server 1.3.44 players searching RANKED with an older Recharged show the
+  same way: TAKE IT leaves the queue and joins that search, where the two meet
+  as any two RANKED players do. Queue players never meet older games otherwise.
+- **A match that falls through.** When the opponent leaves, declines, doesn't
+  answer or never arrives (*YOUR OPPONENT FLED THE PIT*), was gone before you
+  pressed TAKE IT (*YOUR OPPONENT IS GONE*), or the games couldn't connect
+  (*NO CONNECTION*), and when you turned the match down yourself (*YOU TURNED
+  THE MATCH DOWN*), the game asks: **Stay in the queue** (also B or Escape)
+  keeps your place, **Leave the queue** takes you out. Whoever doesn't answer
+  CONNECTION QUALITY in time leaves the queue, with a line saying so. A match
+  that fails after the games met takes both back to the main menu.
+- **From the launcher.** **QUEUE RANKED** on the Play page joins with only the
+  launcher open (greyed without a mariostrikers.gg profile; its tooltip says
+  why). It then shows *SEARCHING* with the wait and **LEAVE**, and **PLAY**
+  starts the game, which takes the wait over. When an opponent is found, the
+  launcher starts the game, which goes to RANKED. When the game closes and the
+  launcher opens again, your place stays; closing the launcher for good leaves
+  the queue at once. The server drops a player it hasn't heard from for a
+  minute (*the server stopped hearing from Recharged*).
+- The chime for an opponent found and for someone waiting is the
+  **Notification sound** (Settings → Sound), which the bell on the launcher's
+  RANKED box turns off or on too.
 
 ## Later
 

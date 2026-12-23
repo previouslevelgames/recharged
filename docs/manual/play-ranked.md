@@ -23,12 +23,17 @@ account, Recharged uses it.
 
 ![QUICK PLAY with RANKED MATCH](images/game-quick-play.jpg)
 
-1. Choose **PLAY ONLINE**, **QUICK PLAY**, then **RANKED MATCH**.
-2. Wait for an opponent. A sound tells you when one is found; **BACK** stops the
-   search.
-3. On **CONNECTION QUALITY**, press **ACCEPT**. Both of you have 30 seconds.
-4. Pick your captain and your sidekicks.
-5. Play. The result counts by itself, you do not have to report anything.
+1. Choose **PLAY ONLINE**, **QUICK PLAY**, then **RANKED MATCH**. You are now in the
+   RANKED queue.
+2. Play on while you wait, against the computer for example. The bottom-right corner
+   shows your wait, with **LEAVE**.
+3. A sound tells you when an opponent is found, and your game goes to RANKED by itself.
+4. On **CONNECTION QUALITY**, press **ACCEPT**. Both of you have 30 seconds.
+5. Pick your captain and your sidekicks.
+6. Play. The result counts by itself, you do not have to report anything.
+
+More about the queue, and how to take a player who waits:
+[Wait for RANKED](ranked-queue.md).
 
 ![The draft before a RANKED match](images/game-draft.jpg)
 
