@@ -1057,8 +1057,22 @@
     "show": "SHOW",
     "friends_hint": "or in FRIEND LIST ({{keys}})"
   },
+  "live": {
+    "title": "WATCH LIVE",
+    "about": "RANKED matches and tournament sets being played now. Pick one to watch it.",
+    "tune_in": "TUNE IN?",
+    "new_window": "The match opens in a new window: it can't be shown inside this one. Your game stays open here.",
+    "over": "This game is over.",
+    "watch": "WATCH",
+    "back": "BACK",
+    "opening": "The match opens in a new window...",
+    "failed": "The match could not be opened. It may be over already.",
+    "running": "You are watching a match already, in its own window.",
+    "hold": "Hold B to close this window"
+  },
   "community": {
-    "text": "Join the Mario Strikers Discord",
+    "watch_live": "WATCH LIVE",
+    "label": "COMMUNITY",
     "opening": "Opening the Mario Strikers Discord in your browser",
     "failed": "Your browser didn't open · the invite: {{link}}"
   },

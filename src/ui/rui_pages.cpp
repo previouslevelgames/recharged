@@ -2544,6 +2544,36 @@ void DrawDraft(const PageModel& model, List& list)
         list.RushLine(Upper(rush->name.c_str()), RushLogo(model, rush->name), T("menus.draft.rush_counts"),
                       RushLeft(rush->left), RushPlace(rush->me, rush->players));
 }
+
+// WATCH LIVE: a row for each game, which asks TUNE IN?.
+void DrawLive(const PageModel& model, List& list, PageActions& actions)
+{
+    if (!model.live.note.empty()) list.Note(model.live.note.c_str());
+    for (const auto& game : model.live.games)
+        if (list.LiveRow(game.row, T(game.row.full ? "settings.live.full_tooltip" : "menus.live.about")))
+        {
+            actions.open = PageId::TuneIn;
+            actions.open_key = game.key;
+        }
+}
+
+// TUNE IN?: the game, and that it plays in a window of its own.
+void DrawTuneIn(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    const auto game = std::find_if(model.live.games.begin(), model.live.games.end(),
+                                   [&](const LiveModel::Game& entry) { return entry.key == key; });
+    if (game == model.live.games.end()) list.Note(T("menus.live.over"));
+    else
+    {
+        const auto& row = game->row;
+        const std::string title =
+            T("settings.live.prompt.matchup", {{"home", row.home.name}, {"away", row.away.name}});
+        list.Card(nullptr, row.kind.c_str(), title.c_str(), {});
+        list.Note(T(row.full ? "settings.live.full_tooltip" : "menus.live.new_window"));
+        if (!row.full && list.Plate(T("menus.live.watch"))) actions.watch = key;
+    }
+    if (list.Plate(T("menus.live.back"))) actions.back = true;
+}
 } // namespace
 
 std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
@@ -2582,6 +2612,8 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
         return T("menus.prompt.title");
     case PageId::Match: return T("menus.match.title");
     case PageId::Forfeit: return T("menus.forfeit.title");
+    case PageId::Live: return T("menus.live.title");
+    case PageId::TuneIn: return T("menus.live.tune_in");
     case PageId::Tournaments: return T("menus.tournaments.title");
     case PageId::Tournament: return T("menus.tournament.title");
     case PageId::Bracket: return T("menus.bracket.title");
@@ -2647,12 +2679,16 @@ bool PageWide(PageId id)
     case PageId::Prompt:
     case PageId::Match:
     case PageId::Forfeit:
+    case PageId::TuneIn:
     case PageId::Tournament: return false;
     default: return true;
     }
 }
 
-bool PageCompact(PageId id) { return id == PageId::Prompt || id == PageId::Match || id == PageId::Forfeit; }
+bool PageCompact(PageId id)
+{
+    return id == PageId::Prompt || id == PageId::Match || id == PageId::Forfeit || id == PageId::TuneIn;
+}
 
 bool PageTakesText(PageId id) { return id == PageId::FindPlayer || id == PageId::PadProfile; }
 
@@ -2702,6 +2738,8 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::PadAction: DrawPadAction(key, model, list, actions); break;
     case PageId::Titles: DrawTitles(model, list, actions); break;
     case PageId::Draft: DrawDraft(model, list); break;
+    case PageId::Live: DrawLive(model, list, actions); break;
+    case PageId::TuneIn: DrawTuneIn(key, model, list, actions); break;
     }
 }
 } // namespace mscharged::ui

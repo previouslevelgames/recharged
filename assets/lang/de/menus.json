@@ -1043,8 +1043,22 @@
     "show": "ANZEIGEN",
     "friends_hint": "oder unter FREUNDESLISTE ({{keys}})"
   },
+  "live": {
+    "title": "LIVE ZUSCHAUEN",
+    "about": "PUNKTSPIELE und Turnier-Sets, die gerade gespielt werden. Wähle eines aus, um zuzuschauen.",
+    "tune_in": "EINSCHALTEN?",
+    "new_window": "Das Spiel öffnet sich in einem neuen Fenster: In diesem hier kann es nicht gezeigt werden. Dein Spiel bleibt dabei offen.",
+    "over": "Dieses Spiel ist vorbei.",
+    "watch": "ZUSCHAUEN",
+    "back": "ZURÜCK",
+    "opening": "Das Spiel öffnet sich in einem neuen Fenster...",
+    "failed": "Das Spiel konnte nicht geöffnet werden. Vielleicht ist es schon vorbei.",
+    "running": "Du schaust schon einem Spiel zu, in seinem eigenen Fenster.",
+    "hold": "Halte B gedrückt, um dieses Fenster zu schließen"
+  },
   "community": {
-    "text": "Tritt dem Mario Strikers Discord bei",
+    "watch_live": "LIVE ZUSCHAUEN",
+    "label": "COMMUNITY",
     "opening": "Der Mario Strikers Discord wird in deinem Browser geöffnet",
     "failed": "Dein Browser hat sich nicht geöffnet · die Einladung: {{link}}"
   },

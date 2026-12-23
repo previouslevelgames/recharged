@@ -400,6 +400,26 @@ public:
     // tone, a tag at the right ("EU"); true when pressed (their page).
     bool PlayerRow(const Person& person, const char* name, const char* status, Tone tone, const char* tag = nullptr,
                    const char* about = nullptr);
+    // A game being played that can be watched (WATCH LIVE).
+    struct LiveSide
+    {
+        Person person;            // its flag
+        std::string name;
+        ImTextureID captain = 0;  // heads from the player's disc; 0: none
+        std::vector<ImTextureID> sidekicks;
+    };
+    struct LiveGame
+    {
+        std::string kind;         // RANKED or the tournament, and the series
+        bool tournament = false;
+        std::string watching;     // how many watch it
+        bool full = false;        // no seat is free: dim, not pressed
+        LiveSide home, away;
+        std::string score, under; // the score, and the line under it
+    };
+    // Its row: what it is and how many watch above, the sides around the
+    // score. True when pressed.
+    bool LiveRow(const LiveGame& game, const char* about = nullptr);
     // A controller (PLAYERS): its picture (dim when `tone` is Away), `title`
     // and a status line under it in its tone, its battery at the right
     // (percent; -1: none); `chosen`: a picker's current one (a tick); `opens`:

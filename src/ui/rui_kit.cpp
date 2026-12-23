@@ -1373,6 +1373,65 @@ bool List::PlayerRow(const Person& person, const char* name, const char* status,
     return Pressed(slot, true);
 }
 
+bool List::LiveRow(const LiveGame& game, const char* about)
+{
+    Slot slot = Place(152.0f, true);
+    LightUnderPointer(slot);
+    const bool lit = slot.lit;
+    Bar(p_, rows_.x0, slot.top, rows_.x1, slot.bottom, lit && !game.full, lit);
+    Help(about, lit);
+    const Painter p = game.full ? p_.Faded(0.5f) : p_;
+    const float middle = (rows_.x0 + rows_.x1) * 0.5f, top = slot.top + 26.0f;
+    const float names = slot.top + 66.0f, heads = slot.top + 116.0f;
+    // Above: what it is, and how many watch.
+    p.Text(fonts_.small, kSmallSize * 0.96f, rows_.x1 - 24.0f, top, game.watching.c_str(),
+           game.full ? Orange(p) : p.Col(206, 212, 216), 1.0f);
+    const float room = rows_.x1 - rows_.x0 - 80.0f - p.TextWidth(fonts_.small, kSmallSize * 0.96f, game.watching.c_str());
+    const float wide = p.TextWidth(fonts_.small, kSmallSize, game.kind.c_str());
+    p.Text(fonts_.small, wide > room ? kSmallSize * room / wide : kSmallSize, rows_.x0 + 24.0f, top,
+           game.kind.c_str(), game.tournament ? p.Col(110, 190, 255) : Orange(p), 0.0f);
+    // The score in the middle, under it which game of the series.
+    p.Text(fonts_.name, kNameSize, middle, names, game.score.c_str(), p.Col(255, 255, 255));
+    p.Text(fonts_.small, kSmallSize * 0.88f, middle, heads, game.under.c_str(), p.Col(190, 198, 202));
+    const float score = std::max(p.TextWidth(fonts_.name, kNameSize, game.score.c_str()),
+                                 p.TextWidth(fonts_.small, kSmallSize * 0.88f, game.under.c_str()));
+    const float edge = std::max(130.0f, score * 0.5f + 28.0f);
+    const auto side = [&](const LiveSide& team, float step) {
+        // From the score outwards: the flag and the name, under them the
+        // captain and the sidekicks.
+        float x = middle + step * edge;
+        constexpr float kFlag = 26.0f, kFlagWide = kFlag * 4.0f / 3.0f;
+        if (team.person.flag)
+        {
+            DrawCountry(p, fonts_.small, step < 0 ? x - kFlagWide : x, names, kFlag, team.person);
+            x += step * (kFlagWide + 14.0f);
+        }
+        const float space = step < 0 ? x - rows_.x0 - 24.0f : rows_.x1 - 24.0f - x;
+        const float width = p.TextWidth(fonts_.row, kRowSize, team.name.c_str());
+        p.Text(fonts_.row, width > space ? kRowSize * space / width : kRowSize, x, names, team.name.c_str(),
+               p.Col(255, 255, 255), step < 0 ? 1.0f : 0.0f);
+        constexpr float kCaptain = 50.0f, kSidekick = 38.0f, kGap = 5.0f;
+        if (!team.captain) return;
+        x = middle + step * (edge + kCaptain * 0.5f);
+        p.draw->AddImage(team.captain, p.At(x - kCaptain * 0.5f, heads - kCaptain * 0.5f),
+                         p.At(x + kCaptain * 0.5f, heads + kCaptain * 0.5f), {0, 0}, {1, 1}, p.Col(255, 255, 255));
+        x += step * (kCaptain * 0.5f + kGap + kSidekick * 0.5f);
+        for (const ImTextureID sidekick : team.sidekicks)
+        {
+            // The head: the upper middle of the 1:2 picture.
+            const float r = kSidekick * 0.5f;
+            p.draw->AddCircleFilled(p.At(x, heads), (r + 1.5f) * p.s, p.Col(10, 12, 14, 230), 28);
+            if (sidekick)
+                p.draw->AddImageRounded(sidekick, p.At(x - r, heads - r), p.At(x + r, heads + r), {0.0f, 0.10f},
+                                        {1.0f, 0.60f}, p.Col(255, 255, 255), r * p.s);
+            x += step * (kSidekick + kGap);
+        }
+    };
+    side(game.home, -1.0f);
+    side(game.away, 1.0f);
+    return Pressed(slot, !game.full);
+}
+
 namespace
 {
 // A controller's picture, about 72 x 52 design pixels around (x, y): its

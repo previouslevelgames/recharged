@@ -106,6 +106,12 @@ page. The server may limit how many watch a game: when its seats are taken, its
 line says *Full*; try again when someone leaves. The page needs an online server
 of version 1.3.22 or later.
 
+**WATCH LIVE** at the left edge of the game's main menu shows the same list, and
+its icon pulses the same way. The match you pick opens in a new window, beside
+your game, which stays open and is silent while you watch. Your controllers
+steer the new window while it is in front: hold B to close it. It also closes
+when a match of your own begins.
+
 ### Watching a whole set, or streaming it
 
 A set's games play one after the other in the same window: it never closes

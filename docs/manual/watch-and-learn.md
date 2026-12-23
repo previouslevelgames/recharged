@@ -29,6 +29,9 @@ right now. Pick one and choose **Watch**: it plays a few seconds behind the play
 The icon pulses when there is something to watch. Matches between friends are not
 listed.
 
+In the game, **WATCH LIVE** on the left of the main menu shows the same list. The
+match opens in a new window, and your game stays open. Hold B to close the window.
+
 ## Share a replay
 
 **Open folder** on the Replays page shows the files. Send the `.msc` file of a match

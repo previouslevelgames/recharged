@@ -147,45 +147,48 @@ inline OverlayMessageLayout LayoutOverlayMessage(std::uint32_t surface_width, st
     return layout;
 }
 
-// The community's badge on the game's main menu (Discord's logo on a round
-// badge): in the game picture's bottom-right, as the menu's BACK is in its
-// bottom-left. In the front end's units (the picture is 448 high): BACK
-// begins 34 in from the picture's side with its middle 411 down; the badge
-// ends as far in from the other side, on the same middle, 42.5 across. It stays
-// inside the surface's margin and above the performance numbers when they
-// share the corner. `picture_*`: the game's picture in the surface.
-struct OverlayBadgeLayout {
-    float centre_x, centre_y, radius;
-    float left, top, right, bottom;
+// The buttons at the left edge of the game's main menu, over its BACK: WATCH
+// LIVE and under it COMMUNITY, as the launcher's sidebar has its own. In
+// pixels of a 720-row picture: the upper one 494 down, 52 high, 64 from one
+// to the next, starting at the picture's left edge and leaning at their right
+// end by 0.3 of their height. In a 4:3 picture, which has no room for their
+// names beside the menu, they are their icons until lit. A lit one reaches
+// out further (`reach`, 0 to 1). `text_width`: its name's, in pixels of the
+// surface.
+struct SideButtonLayout {
+    float left, top, right, bottom; // `right`: at the top edge
+    float lean;
+    float icon_x, middle, text_x;
+    float unit;      // a 720-row picture's pixel
+    bool named;      // its name shows
 };
 
-inline OverlayBadgeLayout LayoutOverlayBadge(std::uint32_t surface_width, std::uint32_t surface_height,
-    float picture_x, float picture_y, float picture_width, float picture_height,
-    const FpsOverlayLayout* bottom_right_performance)
+inline SideButtonLayout LayoutSideButton(int index, float picture_x, float picture_y, float picture_width,
+    float picture_height, float text_width, float reach)
 {
-    const float margin = std::max(8.0f, std::round(FpsOverlayShortSide(surface_width, surface_height) * 0.015f));
-    const float unit = picture_height / 448.0f;
-    OverlayBadgeLayout layout{};
-    layout.radius = std::max(16.0f, std::round(21.25f * unit));
-    const float diameter = 2 * layout.radius;
-    layout.right = std::min(std::round(picture_x + picture_width - 34.0f * unit), float(surface_width) - margin);
-    layout.bottom = std::min(std::round(picture_y + 411.0f * unit) + layout.radius, float(surface_height) - margin);
-    layout.left = std::max(0.0f, layout.right - diameter);
-    layout.right = layout.left + diameter;
-    if (bottom_right_performance && layout.right > bottom_right_performance->left)
-        layout.bottom = std::min(layout.bottom, bottom_right_performance->top - std::round(layout.radius * 0.4f));
-    layout.top = std::max(0.0f, layout.bottom - diameter);
-    layout.bottom = layout.top + diameter;
-    layout.centre_x = layout.left + layout.radius;
-    layout.centre_y = layout.top + layout.radius;
+    const float unit = picture_height / 720.0f;
+    const bool narrow = picture_width < picture_height * 1.5f;
+    SideButtonLayout layout{};
+    layout.unit = unit;
+    layout.left = std::round(picture_x);
+    layout.top = std::round(picture_y + (494.0f + 64.0f * float(index)) * unit);
+    layout.bottom = layout.top + std::round(52.0f * unit);
+    layout.middle = (layout.top + layout.bottom) * 0.5f;
+    layout.lean = (layout.bottom - layout.top) * 0.3f;
+    layout.icon_x = layout.left + 38.0f * unit;
+    layout.text_x = layout.left + 72.0f * unit;
+    const float named = 72.0f * unit + text_width + 34.0f * unit, icon = 78.0f * unit;
+    const float rest = narrow ? icon : named, lit = named + 24.0f * unit;
+    layout.right = std::min(std::round(layout.left + rest + (lit - rest) * std::clamp(reach, 0.0f, 1.0f)),
+                            picture_x + picture_width);
+    layout.named = !narrow || layout.right >= layout.text_x + text_width + layout.lean;
     return layout;
 }
 
 // A lasting status (a request that waits for its answer) on a dark panel in
 // the bottom-right corner, above the performance overlay when that has the
-// same corner and above the community's badge when the panel reaches over
-// it: a small title line above its text, and with `action_height` a row
-// under them for its button (action_y its top).
+// same corner: a small title line above its text, and with `action_height` a
+// row under them for its button (action_y its top).
 struct OverlayStatusLayout {
     float left, top, right, bottom;
     float text_x, title_y, text_y, action_y;
@@ -193,7 +196,7 @@ struct OverlayStatusLayout {
 
 inline OverlayStatusLayout LayoutOverlayStatus(std::uint32_t surface_width, std::uint32_t surface_height,
     float font_size, float title_size, float text_width, const FpsOverlayLayout* bottom_right_performance,
-    float action_height = 0.0f, const OverlayBadgeLayout* badge = nullptr)
+    float action_height = 0.0f)
 {
     const float margin = std::max(8.0f, std::round(FpsOverlayShortSide(surface_width, surface_height) * 0.015f));
     const float padding = std::round(font_size * 0.7f);
@@ -206,8 +209,6 @@ inline OverlayStatusLayout LayoutOverlayStatus(std::uint32_t surface_width, std:
     layout.left = std::max(0.0f, layout.right - std::ceil(text_width) - 2 * padding);
     layout.bottom = bottom_right_performance ? bottom_right_performance->top - std::round(font_size * 0.5f)
                                              : float(surface_height) - margin;
-    if (badge && layout.left < badge->right && layout.right > badge->left)
-        layout.bottom = std::min(layout.bottom, badge->top - std::round(font_size * 0.5f));
     layout.top = std::max(0.0f, layout.bottom - height);
     layout.bottom = layout.top + height;
     layout.text_x = layout.left + padding;
