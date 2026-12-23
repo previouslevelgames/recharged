@@ -24,8 +24,8 @@ You cannot change them during an online match.
 
 ## Window
 
-- **Fullscreen** (off by default): fills the whole screen. `Alt` + `Enter` switches for this
-  run only, this option for every start.
+- **Fullscreen** (off by default): fills the whole screen. This option counts for every
+  start. `Alt` + `Enter` (or `F11`, except on a Mac) switches for this run only.
 - **Picture** (**16:9** by default): what happens when your screen or window has another
   shape than the game.
   - **16:9** keeps the shape, with black bars where the screen is wider or taller.

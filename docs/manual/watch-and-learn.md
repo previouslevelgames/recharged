@@ -1,45 +1,56 @@
 # Watch and learn
 
-See what worked, what did not, and how others play.
+See what worked, what did not, and how others play. It is all on the left of the
+game's main menu.
 
 ## Watch your matches again
 
-![The Replays page](images/launcher-replays.jpg)
+![REPLAYS in the game](images/game-replays.jpg)
 
-Recharged keeps your matches by itself, online and offline. In the launcher, open
-**Replays** and click one: it plays in the game, up to four times as fast.
+Recharged keeps your matches by itself, online and offline.
 
-In the game, **REPLAYS** on the left of the main menu shows them too. The match
-opens in a new window, and your game stays open. Hold B to close the window.
+1. In the main menu, choose **REPLAYS** on the left.
+2. Pick a match. Its names, captains and score tell you which one it was.
+3. Choose **WATCH**. The match opens in a new window, and your game stays open.
+4. Hold **B** to close the window.
+
+A [2v2 or 2v1](play-2v2.md) shows both players of a team, if it was played with version
+1.2.11 or newer.
 
 > [!NOTE]
 > TRAINING, the lessons and the Striker Challenges are not kept.
 
 ## Read the match stats
 
-![The stats of a match](images/launcher-stats.jpg)
+![A replay's page with its stats](images/game-replay-stats.jpg)
 
-The chart button of a replay shows its numbers: shots, passes, possession, hits,
-steals and items, a timeline, and where every shot was taken. Did you lose the ball
-a lot, or shoot from too far away? Here you see it.
+Scroll down on a replay's page: shots, passes, possession, hits, steals and items, the
+goals one by one, a timeline, and where every shot was taken. Did you lose the ball a
+lot, or shoot from too far away? Here you see it.
 
 ## Watch others live
 
-![The Live page with two matches](images/launcher-live.jpg)
+![WATCH LIVE with two matches](images/game-watch-live.jpg)
 
-**Live** in the launcher lists the RANKED matches and tournament sets being played
-right now. Pick one and choose **Watch**: it plays a few seconds behind the players.
-The icon pulses when there is something to watch. Matches between friends are not
-listed.
+**WATCH LIVE** lists the RANKED matches and tournament sets being played right now, with
+the players, their teams and the score. Pick one and choose **WATCH**: it opens in a new
+window and plays a few seconds behind the players. Hold **B** to close it.
 
-In the game, **WATCH LIVE** on the left of the main menu shows the same list. The
-match opens in a new window, and your game stays open. Hold B to close the window.
+The button's icon pulses when there is something to watch. Matches between friends are
+not listed.
+
+## In the launcher
+
+![The Replays page of the launcher](images/launcher-replays.jpg)
+
+The launcher has the same lists under **LIVE** and **REPLAYS**. Click a match to watch it.
+The chart button of a replay opens its stats.
 
 ## Share a replay
 
-**Open folder** on the Replays page shows the files. Send the `.msc` file of a match
-to a friend: they drop it onto their launcher. Both of you need the same version of
-Recharged and, unless it was a RANKED match, of the game.
+**Open folder** on the launcher's **REPLAYS** page shows the files. Send the `.msc` file of
+a match to a friend: they drop it onto their launcher. Both of you need the same version
+of Recharged and, unless it was a RANKED match, of the game.
 [More about replays](../REPLAYS.md#sharing-replays).
 
 > [!TIP]

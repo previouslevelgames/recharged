@@ -68,7 +68,7 @@ All of them, one by one: [Control options](options-controls.md).
 | `H` | Shows or hides the HUD in a match |
 | `F` | Fills the window, or keeps the picture's shape |
 | `Page Up`, `Page Down` | Sharper or lighter 3D picture |
-| `Alt` + `Enter` | Fullscreen or window |
+| `Alt` + `Enter` | Fullscreen or window. `F11` does it too, except on a Mac |
 | `F2` | Opens the gameplay options |
 
 Change them under **SETTINGS**, **CONTROLS**, **Hotkeys**.
