@@ -58,6 +58,7 @@ Every option by its name: choose one to read what it does, or see where to chang
 | Option | Where you change it |
 | --- | --- |
 | [No Mega Strikes](options-gameplay.md#competitive) | The game, GAMEPLAY |
+| [Own music](options-sound.md#your-own-music) | The game, SOUND |
 | [Performance mode](options-display.md#rendering) | The game, DISPLAY |
 | [Performance numbers](options-display.md#overlay) | The game, DISPLAY |
 | [Performance stats](options-advanced.md#diagnostics) | The game, ADVANCED |
