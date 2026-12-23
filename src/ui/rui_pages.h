@@ -61,7 +61,8 @@ enum class PageId
     Party,       // one of the player's party (key: "me", "guest" or a player's row): from the party bar
     Draft,       // DOMINATION DRAFT: a RANKED search and its draft, in place of the game's screen
     Live,        // WATCH LIVE: the games being played online now, to watch (the main menu's button)
-    TuneIn,      // watch this game (key: its LiveModel::Game::key)?
+    Replays,     // REPLAYS: the player's own matches, to watch again (the main menu's button)
+    TuneIn,      // watch this game or replay (key: its LiveModel::Game::key)?
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual
@@ -158,6 +159,10 @@ struct LiveModel
     std::vector<Game> games;
 };
 
+// What a replay's key begins with (REPLAYS lists its matches in a LiveModel too).
+inline constexpr std::string_view kReplayKey = "replay:";
+inline bool IsReplayKey(std::string_view key) { return key.substr(0, kReplayKey.size()) == kReplayKey; }
+
 // The game's own options, as its save holds them.
 struct GameValues
 {
@@ -210,6 +215,8 @@ struct PageModel
     DraftModel draft;
     // WATCH LIVE's games, while it or its question shows.
     LiveModel live;
+    // REPLAYS' matches, while it or its question shows (the host's, for this frame).
+    const LiveModel* replays = nullptr;
 };
 
 // What the pages keep between frames besides their lists: the challenge
@@ -267,7 +274,7 @@ struct PageActions
     overlay::RankedActions ranked;
     int answer = 0;    // the prompt: 1 its first button, 2 its second
     std::optional<std::string> prompt_stadium; // the prompt's stadium row stepped: its new key
-    std::optional<std::string> watch; // the live game to watch (its key), in a window of its own
+    std::optional<std::string> watch; // the live game or replay to watch (its key), in a window of its own
     bool forfeit = false; // the online match is left
     bool close = false; // the Recharged menu closes
     bool back = false;  // back a page (CANCEL)

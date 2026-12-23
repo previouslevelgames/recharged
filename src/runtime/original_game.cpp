@@ -97,6 +97,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "platform/live_watch.h"
 #include "platform/watch_window.h"
 #include "runtime/live_page.h"
+#include "runtime/replay_page.h"
 #if defined(MSCHARGED_HAS_MATCH_REPORT)
 #include "launcher/match_report.h"
 #endif
@@ -1390,8 +1391,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // The HOTKEYS page changes them while the game runs (hotkeysChanged).
         auto hotkeys=mscharged::platform::ParseHotkeys(launch.settings.hotkeys);
         mscharged::platform::SetHotkeys(hotkeys);
-        mscharged::platform::DesktopWpadSettings desktop{true,false,true,mscharged::platform::QueryPresentedDesktopDpd,
         mscharged::platform::SetFullscreenF11(mscharged::platform::F11Free(launch.settings.keys));
+        mscharged::platform::DesktopWpadSettings desktop{true,false,true,mscharged::platform::QueryPresentedDesktopDpd,
             nullptr,true,true,-1,mscharged::platform::ParseKeyBindings(launch.settings.keys,hotkeys)};
         // Only the European KPAD keeps its pointer centre at the sensor bar.
         desktop.kpad_sensor_height=release->code!=mscharged::GameCode::Europe;
@@ -3703,8 +3704,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             namespace mp=mscharged::platform;
             launch.settings.keys=keys;
             mp::SetNativeKeys(mp::ParseKeyBindings(keys,mp::ParseHotkeys(launch.settings.hotkeys)));
-            const auto save=[keys](mscharged::Settings& s) { s.keys=keys; };
             mp::SetFullscreenF11(mp::F11Free(keys));
+            const auto save=[keys](mscharged::Settings& s) { s.keys=keys; };
             save(advanced);
             try {
                 mscharged::SaveSettings(launch.config.path,save);
@@ -5504,26 +5505,57 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         }
         // WATCH LIVE: the games being played now, and the window the player
         // watches one in, beside this game.
+        const auto pageLog=[](const std::string& text) { mscharged::platform::SessionLogLine(text); };
+        mscharged::runtime::TeamPictures teamPictures(launch.disc_path,pageLog);
         std::unique_ptr<mscharged::runtime::LivePage> livePage;
 #ifdef MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE
         if(!spectating && (!launch.settings.online_server.empty() || std::getenv("RECHARGED_CAPTURE_LIVE")))
-            livePage=std::make_unique<mscharged::runtime::LivePage>(launch.settings.online_server,launch.disc_path,
-                [](const std::string& text) { mscharged::platform::SessionLogLine(text); });
+            livePage=std::make_unique<mscharged::runtime::LivePage>(launch.settings.online_server,teamPictures,pageLog);
 #endif
+        // REPLAYS: the player's own matches, watched the same way.
+        std::unique_ptr<mscharged::runtime::ReplayPage> replayPage;
+        if(!spectating)
+            replayPage=std::make_unique<mscharged::runtime::ReplayPage>(replayFolder,launch.disc_path,
+                mscharged::launcher::LibraryFolder{mscharged::ResolveGameFolder(launch.settings,launch.config.path),
+                                                   launch.settings.folder_subfolders},teamPictures,pageLog);
         mscharged::platform::WatchWindow liveWindow;
         mscharged::runtime::WatchPads livePads;
         bool liveHolds=false; // that window has the controllers and the sound
-        bool liveClicked=false,communityClicked=false; // the side buttons
+        bool liveClicked=false,replaysClicked=false,communityClicked=false; // the side buttons
         std::optional<std::chrono::steady_clock::time_point> liveLeaves; // told to close
         std::chrono::steady_clock::time_point liveChecked{};
         // Until that window comes to the front: when it was opened, and when
         // the message saying so was last renewed.
         std::optional<std::chrono::steady_clock::time_point> liveOpens;
         std::chrono::steady_clock::time_point liveOpensShown{};
+        const char* liveFailed="menus.live.failed"; // what to say when it closes with an error
+        // The window: this program once more, with `replay` on `image`.
+        // `ticket` (a watch ticket) goes once it has ended.
+        auto openWatch=[&](const std::filesystem::path& image,const std::filesystem::path& replay,
+                           const std::filesystem::path& ticket,const std::string& name,const char* failed) {
+            const auto now=std::chrono::steady_clock::now();
+            using mscharged::PathUtf8;
+            liveFailed=failed;
+            std::string error;
+            if(!liveWindow.Open(mscharged::platform::ThisProgram(),
+                   {"--disc",PathUtf8(std::filesystem::absolute(image)),
+                    "--config",PathUtf8(std::filesystem::absolute(launch.config.path)),
+                    "--window","--replay",PathUtf8(std::filesystem::absolute(replay))},ticket,error)) {
+                mscharged::platform::SessionLogLine("Live: "+name+" did not open: "+error);
+                if(hostOverlay) hostOverlay->ShowMessage(texts::T(failed),now);
+                return;
+            }
+            mscharged::platform::SessionLogLine("Live: watching "+name+" in a window of its own");
+            liveLeaves.reset();
+            liveOpens=liveOpensShown=now;
+            if(hostOverlay) hostOverlay->ShowMessage(texts::T("menus.live.opening"),now);
+        };
         auto watchLive=[&](const std::string& key) {
             const auto now=std::chrono::steady_clock::now();
             const auto say=[&](const std::string& text) { if(hostOverlay) hostOverlay->ShowMessage(text,now); };
             if(liveWindow.Running()) return say(texts::T("menus.live.running"));
+            if(mscharged::ui::IsReplayKey(key))
+                return say(texts::T(replayPage && replayPage->Prepare(key) ? "menus.live.opening" : "menus.replays.failed"));
             const auto game=livePage ? livePage->Find(key) : std::nullopt;
             if(!game) return say(texts::T("menus.live.over"));
             std::string error;
@@ -5531,24 +5563,24 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             const auto ticket=mscharged::WriteWatchLinkTicket(game->watch,
                 std::filesystem::temp_directory_path(ignored),error);
             const std::string name=(game->tournament ? "tournament set " : "match ")+std::to_string(game->id);
-            using mscharged::PathUtf8;
-            if(ticket.empty() || !liveWindow.Open(mscharged::platform::ThisProgram(),
-                   {"--disc",PathUtf8(std::filesystem::absolute(launch.disc_path)),
-                    "--config",PathUtf8(std::filesystem::absolute(launch.config.path)),
-                    "--window","--replay",PathUtf8(ticket)},ticket,error)) {
+            if(ticket.empty()) {
                 mscharged::platform::SessionLogLine("Live: "+name+" did not open: "+error);
                 return say(texts::T("menus.live.failed"));
             }
-            mscharged::platform::SessionLogLine("Live: watching "+name+" in a window of its own");
-            liveLeaves.reset();
-            liveOpens=liveOpensShown=now;
-            say(texts::T("menus.live.opening"));
+            openWatch(launch.disc_path,ticket,ticket,name,"menus.live.failed");
         };
         auto serviceLive=[&](std::chrono::steady_clock::time_point now) {
+            // The replay picked, and the image it plays on.
+            if(const auto ready=replayPage ? replayPage->Take() : std::nullopt) {
+                if(!ready->image.empty())
+                    openWatch(ready->image,ready->replay,{},"replay "+mscharged::PathUtf8(ready->replay.filename()),
+                              "menus.replays.failed");
+                else if(hostOverlay) hostOverlay->ShowMessage(ready->why,now,std::chrono::seconds(6));
+            }
             if(const auto code=liveWindow.Ended()) {
                 mscharged::platform::SessionLogLine("Live: the watched match's window closed ("+std::to_string(*code)+")");
                 if(*code && !liveLeaves && hostOverlay)
-                    hostOverlay->ShowMessage(texts::T("menus.live.failed"),now,std::chrono::seconds(6));
+                    hostOverlay->ShowMessage(texts::T(liveFailed),now,std::chrono::seconds(6));
                 if(!liveLeaves) SDL_RaiseWindow(host.window);
                 liveLeaves.reset();
                 liveOpens.reset();
@@ -5648,6 +5680,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         : std::string();
                 }
                 if(needs.live && livePage) livePage->Fill(model.live,overlayImage);
+                model.replays=needs.live && replayPage ? &replayPage->Model() : nullptr;
                 model.set_match=competitive && competitive->CurrentSet().has_value();
                 model.tournament_match=model.set_match && tournamentSetOn;
             };
@@ -6910,6 +6943,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
                 hostMenus->Service(known ? &menu : nullptr,now);
                 if(livePage) livePage->Show(hostMenus->HasPage(mscharged::ui::PageId::Live),onMainMenu);
+                if(replayPage) replayPage->Show(hostMenus->HasPage(mscharged::ui::PageId::Replays));
                 // The BLUETOOTH page scans while it shows (Windows).
                 mscharged::platform::SetWiimoteHidBluetoothPage(hostMenus->IsShown()
                     && hostMenus->HasPage(mscharged::ui::PageId::Bluetooth));
@@ -7358,7 +7392,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
                 else hostOverlay->SetHint(menus && panelHint->until ? panelHint : replayHint);
             }
-            // WATCH LIVE and COMMUNITY while the main menu is the game's
+            // WATCH LIVE, REPLAYS and COMMUNITY while the main menu is the game's
             // screen (nothing over it: no popup, no other menu), a few times a
             // second; the overlay hides it while Recharged's menus show.
             if(hostOverlay && now-communityChecked>=std::chrono::milliseconds(250)) {
@@ -7376,6 +7410,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         buttons->watch=mscharged::texts::T("menus.community.watch_live");
                         buttons->live=livePage->Playing();
                     }
+                    if(replayPage) buttons->replays=mscharged::texts::T("menus.community.replays");
 #endif
                 }
                 hostOverlay->SetSideButtons(std::move(buttons),now);
@@ -7444,6 +7479,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
             if(std::exchange(liveClicked,false) && hostMenus) hostMenus->OpenLive();
+            if(std::exchange(replaysClicked,false) && hostMenus) hostMenus->OpenReplays();
             // A click on COMMUNITY: its Discord's invite in the browser.
             if(std::exchange(communityClicked,false)) {
                 const bool opened=SDL_OpenURL(mscharged::platform::kCommunityInvite);
@@ -7535,6 +7571,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         if(within(side[n],pointer)) sideHover=int(n);
                     hover=hover || within(statusArea,pointer);
                     if(within(side[Overlay::kWatchLive],press)) liveClicked=true;
+                    else if(within(side[Overlay::kReplays],press)) replaysClicked=true;
                     else if(within(side[Overlay::kCommunity],press)) communityClicked=true;
                     else if(within(statusArea,press)) (friendBoxShown ? sStatusFriends : sStatusCancels).fetch_add(1);
                 }

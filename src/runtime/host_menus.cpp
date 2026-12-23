@@ -306,6 +306,15 @@ void HostMenus::OpenLive()
     Play(ui::Sound::Select);
 }
 
+void HostMenus::OpenReplays()
+{
+    if (!pages_.empty() || prompt_) return;
+    platform::SessionLogLine("Menus: REPLAYS from the main menu");
+    channel_ = -1;
+    Push(ui::PageId::Replays, 0, {}, Origin::Wheel);
+    Play(ui::Sound::Select);
+}
+
 void HostMenus::ShowParty()
 {
     partyShow_ = Clock::now();
@@ -520,6 +529,7 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
             Push(ui::PageId::Friends);
         }
         else if (name == "live") Push(ui::PageId::Live);
+        else if (name == "replays") Push(ui::PageId::Replays);
         else if (name == "draft") {
             draftSample_ = category;
             Push(ui::PageId::Draft);
@@ -1159,7 +1169,7 @@ HostMenus::ModelNeeds HostMenus::Needs() const
     needs.stats = top == ui::PageId::Profile;
     needs.titles = top == ui::PageId::Titles;
     needs.draft = top == ui::PageId::Draft;
-    needs.live = top == ui::PageId::Live || top == ui::PageId::TuneIn;
+    needs.live = top == ui::PageId::Live || top == ui::PageId::Replays || top == ui::PageId::TuneIn;
     if (top == ui::PageId::Leaderboard) needs.rush_standings = pageState_.leaderboard_rush;
     if (std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return page.id == ui::PageId::FindPlayer; }))
         needs.find_players = pageState_.find.looked_for;

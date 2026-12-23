@@ -2545,24 +2545,26 @@ void DrawDraft(const PageModel& model, List& list)
                       RushLeft(rush->left), RushPlace(rush->me, rush->players));
 }
 
-// WATCH LIVE: a row for each game, which asks TUNE IN?.
-void DrawLive(const PageModel& model, List& list, PageActions& actions)
+// WATCH LIVE and REPLAYS: a row for each game, which asks whether to watch it.
+void DrawLive(const LiveModel& model, const char* about, const char* full, List& list, PageActions& actions)
 {
-    if (!model.live.note.empty()) list.Note(model.live.note.c_str());
-    for (const auto& game : model.live.games)
-        if (list.LiveRow(game.row, T(game.row.full ? "settings.live.full_tooltip" : "menus.live.about")))
+    if (!model.note.empty()) list.Note(model.note.c_str());
+    for (const auto& game : model.games)
+        if (list.LiveRow(game.row, game.row.full ? full : about) && !(game.row.full && IsReplayKey(game.key)))
         {
             actions.open = PageId::TuneIn;
             actions.open_key = game.key;
         }
 }
 
-// TUNE IN?: the game, and that it plays in a window of its own.
+// TUNE IN? (WATCH REPLAY? for a replay): the game, and that it plays in a window of its own.
 void DrawTuneIn(const std::string& key, const PageModel& model, List& list, PageActions& actions)
 {
-    const auto game = std::find_if(model.live.games.begin(), model.live.games.end(),
+    static const LiveModel kNone;
+    const auto& games = (!IsReplayKey(key) ? model.live : model.replays ? *model.replays : kNone).games;
+    const auto game = std::find_if(games.begin(), games.end(),
                                    [&](const LiveModel::Game& entry) { return entry.key == key; });
-    if (game == model.live.games.end()) list.Note(T("menus.live.over"));
+    if (game == games.end()) list.Note(T("menus.live.over"));
     else
     {
         const auto& row = game->row;
@@ -2613,7 +2615,8 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Match: return T("menus.match.title");
     case PageId::Forfeit: return T("menus.forfeit.title");
     case PageId::Live: return T("menus.live.title");
-    case PageId::TuneIn: return T("menus.live.tune_in");
+    case PageId::Replays: return T("menus.replays.title");
+    case PageId::TuneIn: return T(IsReplayKey(key) ? "menus.replays.question" : "menus.live.tune_in");
     case PageId::Tournaments: return T("menus.tournaments.title");
     case PageId::Tournament: return T("menus.tournament.title");
     case PageId::Bracket: return T("menus.bracket.title");
@@ -2738,7 +2741,13 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::PadAction: DrawPadAction(key, model, list, actions); break;
     case PageId::Titles: DrawTitles(model, list, actions); break;
     case PageId::Draft: DrawDraft(model, list); break;
-    case PageId::Live: DrawLive(model, list, actions); break;
+    case PageId::Live:
+        DrawLive(model.live, T("menus.live.about"), T("settings.live.full_tooltip"), list, actions);
+        break;
+    case PageId::Replays:
+        if (model.replays)
+            DrawLive(*model.replays, T("menus.replays.about"), T("settings.replays.unreadable"), list, actions);
+        break;
     case PageId::TuneIn: DrawTuneIn(key, model, list, actions); break;
     }
 }

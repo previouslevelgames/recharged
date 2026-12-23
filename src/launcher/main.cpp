@@ -31,6 +31,7 @@
 #include "launcher/player_lineup.h"
 #include "launcher/live_games.h"
 #include "launcher/live_texts.h"
+#include "launcher/replay_texts.h"
 #include "launcher/players_online.h"
 #include "launcher/release_banner.h"
 #include "launcher/release_notes_view.h"
@@ -11575,22 +11576,6 @@ private:
                 : "?";
         }
         return texts::T("settings.replays.stats.players.goalie");
-    }
-
-    // A side's players by name, a party's two as "Leader & Partner" (a local
-    // player 2 a guest), "?" for none.
-    static std::string TeamNames(const std::string& name, int name_kind, const std::string& partner, int partner_kind)
-    {
-        std::string names = name_kind == replay::kNameCpu ? std::string(texts::T("settings.replays.stats.cpu"))
-                          : name.empty()                  ? std::string("?")
-                                                          : name;
-        if (partner_kind == replay::kNameGuest) names += std::string(" & ") + texts::T("settings.replays.stats.guest");
-        else if (!partner.empty()) names += " & " + partner;
-        return names;
-    }
-    static std::string ReplaySideNames(const replay::FileInfo& info, int side)
-    {
-        return TeamNames(info.names[side], info.name_kinds[side], info.partners[side], info.partner_kinds[side]);
     }
 
     // Who played a side: their names online (the captain in replays from

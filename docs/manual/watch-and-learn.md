@@ -9,6 +9,9 @@ See what worked, what did not, and how others play.
 Recharged keeps your matches by itself, online and offline. In the launcher, open
 **Replays** and click one: it plays in the game, up to four times as fast.
 
+In the game, **REPLAYS** on the left of the main menu shows them too. The match
+opens in a new window, and your game stays open. Hold B to close the window.
+
 > [!NOTE]
 > TRAINING, the lessons and the Striker Challenges are not kept.
 

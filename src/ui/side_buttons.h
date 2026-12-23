@@ -7,7 +7,7 @@
 #include <vector>
 
 // The buttons at the left edge of the game's main menu (WATCH LIVE,
-// COMMUNITY): the launcher's sidebar buttons in the orange of the menus'
+// REPLAYS, COMMUNITY): the launcher's sidebar buttons in the orange of the menus'
 // title bar, streaked and grained like it. Drawn with ImGui in the caller's
 // frame; the picture is the kit's own.
 namespace mscharged::ui
@@ -20,6 +20,7 @@ std::vector<unsigned char> SideButtonTexels();
 enum class SideButtonIcon
 {
     Live,
+    Replays,
     Discord,
 };
 

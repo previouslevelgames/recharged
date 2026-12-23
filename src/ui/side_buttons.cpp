@@ -79,7 +79,9 @@ void Icon(ImDrawList* draw, const SideButtonLook& look, ImVec2 centre, float uni
 {
     const auto mark = [&](ImVec2 at, ImU32 colour) {
         if (look.icon == SideButtonIcon::Discord) launcher::DrawDiscordMark(draw, at, 31.0f * unit, colour);
-        else launcher::DrawIcon(draw, launcher::Icon::Live, at, 27.0f * unit, colour);
+        else
+            launcher::DrawIcon(draw, look.icon == SideButtonIcon::Replays ? launcher::Icon::Film : launcher::Icon::Live,
+                               at, 27.0f * unit, colour);
     };
     mark({centre.x + 1.5f * unit, centre.y + 2.0f * unit}, Faded(IM_COL32(0, 0, 0, 170), look.opacity));
     mark(centre, Faded(IM_COL32_WHITE, look.opacity));

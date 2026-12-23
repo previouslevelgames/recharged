@@ -148,8 +148,8 @@ inline OverlayMessageLayout LayoutOverlayMessage(std::uint32_t surface_width, st
 }
 
 // The buttons at the left edge of the game's main menu, over its BACK: WATCH
-// LIVE and under it COMMUNITY, as the launcher's sidebar has its own. In
-// pixels of a 720-row picture: the upper one 494 down, 52 high, 64 from one
+// LIVE, REPLAYS and COMMUNITY, as the launcher's sidebar has its own. In
+// pixels of a 720-row picture: the upper one 430 down, 52 high, 64 from one
 // to the next, starting at the picture's left edge and leaning at their right
 // end by 0.3 of their height. In a 4:3 picture, which has no room for their
 // names beside the menu, they are their icons until lit. A lit one reaches
@@ -171,7 +171,7 @@ inline SideButtonLayout LayoutSideButton(int index, float picture_x, float pictu
     SideButtonLayout layout{};
     layout.unit = unit;
     layout.left = std::round(picture_x);
-    layout.top = std::round(picture_y + (494.0f + 64.0f * float(index)) * unit);
+    layout.top = std::round(picture_y + (430.0f + 64.0f * float(index)) * unit);
     layout.bottom = layout.top + std::round(52.0f * unit);
     layout.middle = (layout.top + layout.bottom) * 0.5f;
     layout.lean = (layout.bottom - layout.top) * 0.3f;

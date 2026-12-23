@@ -1378,6 +1378,8 @@ bool List::LiveRow(const LiveGame& game, const char* about)
     Slot slot = Place(152.0f, true);
     LightUnderPointer(slot);
     const bool lit = slot.lit;
+    // (A long list of replays: only those in view are drawn.)
+    if (!lit && (slot.bottom < rows_.top || slot.top > listBottom_)) return false;
     Bar(p_, rows_.x0, slot.top, rows_.x1, slot.bottom, lit && !game.full, lit);
     Help(about, lit);
     const Painter p = game.full ? p_.Faded(0.5f) : p_;

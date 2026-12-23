@@ -1056,8 +1056,16 @@
     "running": "Du schaust schon einem Spiel zu, in seinem eigenen Fenster.",
     "hold": "Halte B gedrückt, um dieses Fenster zu schließen"
   },
+  "replays": {
+    "title": "REPLAYS",
+    "about": "Deine letzten Spiele. Wähle eines aus, um es noch einmal anzusehen.",
+    "question": "REPLAY ANSEHEN?",
+    "loading": "Deine Replays werden gesucht...",
+    "failed": "Das Replay konnte nicht geöffnet werden."
+  },
   "community": {
     "watch_live": "LIVE ZUSCHAUEN",
+    "replays": "REPLAYS",
     "label": "COMMUNITY",
     "opening": "Der Mario Strikers Discord wird in deinem Browser geöffnet",
     "failed": "Dein Browser hat sich nicht geöffnet · die Einladung: {{link}}"

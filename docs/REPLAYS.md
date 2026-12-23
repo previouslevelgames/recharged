@@ -1,7 +1,7 @@
 # Replays
 
 Recharged keeps the matches you play as replays, offline and online. You can
-watch a match again from the launcher, as fast as four times the normal speed,
+watch a match again from the launcher or the main menu, as fast as four times the normal speed,
 look through its stats (goals, shots, items, each player's numbers), or send
 the file to a friend who has the same game.
 
@@ -37,6 +37,11 @@ newest first, each on one line with its captains and score, the date, the
 match's length and whether it was Training; click one to watch it. The chart
 button at the end of a line shows the match's stats. **Open folder** opens the
 `replays` folder.
+
+In the game, **REPLAYS** at the left edge of the main menu shows the same list,
+without the stats. The replay you pick opens in a new window and your game stays
+open, as with [WATCH LIVE](#live-games). A replay of another region's game plays
+when its image is in your game folder.
 
 You can also:
 

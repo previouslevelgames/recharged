@@ -90,13 +90,14 @@ public:
     // right, bottom); none while it is not shown.
     std::optional<std::array<float, 4>> StatusActionArea() const { return statusAction_; }
     // The buttons at the left edge of the game's main menu (ui/side_buttons.h):
-    // WATCH LIVE, whose icon pulses while there are games to watch, and
-    // COMMUNITY, the Discord server. The host makes them clickable
+    // WATCH LIVE, whose icon pulses while there are games to watch, REPLAYS
+    // and COMMUNITY, the Discord server. The host makes them clickable
     // (SideButtonAreas). They fade in; hidden while the menus show. None
     // hides them.
-    enum SideButton { kWatchLive = 0, kCommunity = 1, kSideButtonCount };
+    enum SideButton { kWatchLive = 0, kReplays = 1, kCommunity = 2, kSideButtonCount };
     struct SideButtons {
         std::string watch;     // its label; empty: not there
+        std::string replays;   // the same
         std::string community;
         int live = 0;          // games to watch now
         bool operator==(const SideButtons&) const = default;

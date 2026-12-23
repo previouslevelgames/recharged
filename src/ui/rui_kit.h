@@ -400,7 +400,7 @@ public:
     // tone, a tag at the right ("EU"); true when pressed (their page).
     bool PlayerRow(const Person& person, const char* name, const char* status, Tone tone, const char* tag = nullptr,
                    const char* about = nullptr);
-    // A game being played that can be watched (WATCH LIVE).
+    // A game that can be watched (WATCH LIVE, REPLAYS).
     struct LiveSide
     {
         Person person;            // its flag
@@ -410,9 +410,9 @@ public:
     };
     struct LiveGame
     {
-        std::string kind;         // RANKED or the tournament, and the series
+        std::string kind;         // RANKED or the tournament, and the series; a replay's date
         bool tournament = false;
-        std::string watching;     // how many watch it
+        std::string watching;     // how many watch it; Training for a replay
         bool full = false;        // no seat is free: dim, not pressed
         LiveSide home, away;
         std::string score, under; // the score, and the line under it

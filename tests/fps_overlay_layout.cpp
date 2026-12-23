@@ -129,10 +129,10 @@ int main()
                             return LayoutSideButton(index, picture[0], picture[1], picture[2], picture[3], name,
                                                     reach);
                         };
-                        const auto watch = button(0, 0), community = button(1, 0), lit = button(0, 1);
+                        const auto watch = button(0, 0), replays = button(1, 0), community = button(2, 0), lit = button(0, 1);
                         Check(watch.left == std::round(picture[0]) && community.left == watch.left,
                               "The buttons start at the picture's left edge");
-                        Check(watch.bottom < community.top && community.bottom < picture[1] + picture[3] * 0.87f,
+                        Check(watch.bottom < replays.top && replays.bottom < community.top && community.bottom < picture[1] + picture[3] * 0.87f,
                               "One under the other, over BACK");
                         Check(lit.right >= watch.right && lit.right <= picture[0] + picture[2]
                             && lit.top == watch.top, "A lit button reaches further, inside the picture");

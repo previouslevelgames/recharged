@@ -1,22 +1,18 @@
 #include "runtime/live_page.h"
 
 #include "bootstrap/texts.h"
-#include "launcher/game_pictures.h"
 #include "launcher/live_texts.h"
 #include "overlay/flags.h"
 #include "overlay/online_panel_model.h"
 #include "platform/competitive_rules.h"
-#include "platform/disc.h"
 #include "platform/watch_window.h"
 #include "platform/wpad_sdl.h"
 
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_stdinc.h>
-#include <aurora/imgui.h>
 #include <revolution/wpad/WPAD.h>
 
 #include <cstdlib>
-#include <exception>
 #include <fstream>
 #include <iterator>
 
@@ -30,8 +26,8 @@ std::string KeyOf(const launcher::LiveGame& game)
 }
 } // namespace
 
-LivePage::LivePage(const std::string& server, std::filesystem::path disc, Log log)
-    : disc_(std::move(disc)), log_(std::move(log))
+LivePage::LivePage(const std::string& server, TeamPictures& pictures, Log log)
+    : pictures_(pictures), log_(std::move(log))
 {
     if (const char* file = std::getenv("RECHARGED_CAPTURE_LIVE"); file && *file)
     {
@@ -44,14 +40,9 @@ LivePage::LivePage(const std::string& server, std::filesystem::path disc, Log lo
     if (!server.empty()) games_ = std::make_unique<launcher::LiveGames>(server, log_);
 }
 
-LivePage::~LivePage()
-{
-    if (reader_.joinable()) reader_.join();
-}
-
 void LivePage::Show(bool page, bool main_menu)
 {
-    if (page) ReadPictures();
+    if (page) pictures_.Read();
     if (!games_) return;
     using Pace = launcher::LiveGames::Pace;
     games_->SetPace(page ? Pace::Fast : main_menu ? Pace::Slow : Pace::Paused);
@@ -68,49 +59,6 @@ std::optional<launcher::LiveGame> LivePage::Find(const std::string& key) const
     return std::nullopt;
 }
 
-void LivePage::ReadPictures()
-{
-    if (reader_.joinable() || disc_.empty()) return;
-    reader_ = std::thread([pictures = pictures_, disc = disc_, log = log_] {
-        constexpr std::size_t kMost = 32u << 20;
-        try
-        {
-            const auto main = ReadDiscFile(disc, launcher::kMainPictureBundle, kMost);
-            for (std::size_t team = 0; team < pictures->heads.size(); ++team)
-            {
-                const auto head = launcher::BundleEntry({main.data(), main.size()},
-                                                        launcher::CaptainHeadHash(int(team)));
-                pictures->heads[team].assign(head.data, head.data + head.size);
-            }
-            pictures->sidekicks = ReadDiscFile(disc, launcher::kSidekickPictureBundle, kMost);
-        }
-        catch (const std::exception& error)
-        {
-            log(std::string("Live: the teams' pictures cannot be read: ") + error.what());
-        }
-        pictures->ready = true;
-    });
-}
-
-ImTextureID LivePage::Picture(int team, int sidekick)
-{
-    if (!pictures_->ready || team < 0 || team >= int(pictures_->heads.size())) return 0;
-    const auto [made, first] = textures_.try_emplace({team, sidekick}, ImTextureID(0));
-    if (first)
-    {
-        const auto& head = pictures_->heads[std::size_t(team)];
-        const auto& bundle = pictures_->sidekicks;
-        const launcher::ByteView texture = sidekick < 0
-            ? launcher::ByteView{head.data(), head.size()}
-            : launcher::BundleEntry({bundle.data(), bundle.size()}, launcher::SidekickPicturePath(sidekick, team));
-        launcher::Picture picture;
-        if (!texture.empty() && launcher::DecodePicture(texture, picture))
-            made->second = aurora_imgui_add_texture(std::uint32_t(picture.width), std::uint32_t(picture.height),
-                                                    picture.rgba.data());
-    }
-    return made->second;
-}
-
 ui::List::LiveSide LivePage::Side(const launcher::LiveSide& side, const Image& image)
 {
     ui::List::LiveSide shown;
@@ -125,10 +73,10 @@ ui::List::LiveSide LivePage::Side(const launcher::LiveSide& side, const Image& i
         }
     const int team = platform::CaptainIndex(side.captain);
     if (team < 0) return shown;
-    shown.captain = Picture(team, -1);
+    shown.captain = pictures_.Captain(team);
     for (const auto& name : side.sidekicks)
         if (const int sidekick = platform::SidekickIndex(name); sidekick >= 0)
-            shown.sidekicks.push_back(Picture(team, sidekick));
+            shown.sidekicks.push_back(pictures_.Sidekick(team, sidekick));
     return shown;
 }
 

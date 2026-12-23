@@ -1088,14 +1088,16 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         ImFont* font = menuFonts_.row ? menuFonts_.row : messageFont_;
         const float text = ui::SideButtonTextSize(picture[3]);
         for (int n = 0; n < kSideButtonCount; ++n) {
-            const std::string& label = n == kWatchLive ? side->watch : side->community;
+            const std::string& label = n == kWatchLive ? side->watch
+                                     : n == kReplays ? side->replays : side->community;
             sideAreas_[n].reset();
             if (label.empty()) continue;
             const float lit = 1.0f - (1.0f - sideLit_[n]) * (1.0f - sideLit_[n]);
             const auto layout = LayoutSideButton(n, picture[0], picture[1], picture[2], picture[3],
                                                  ui::SideButtonTextWidth(font, text, label.c_str()), lit);
             ui::SideButtonLook look;
-            look.icon = n == kWatchLive ? ui::SideButtonIcon::Live : ui::SideButtonIcon::Discord;
+            look.icon = n == kWatchLive ? ui::SideButtonIcon::Live
+                : n == kReplays ? ui::SideButtonIcon::Replays : ui::SideButtonIcon::Discord;
             look.label = label.c_str();
             look.font = font;
             look.surface = ImTextureID(sideSurface_);

@@ -1,21 +1,14 @@
 #pragma once
 
 #include "launcher/live_games.h"
+#include "runtime/team_pictures.h"
 #include "ui/rui_pages.h"
 
-#include <array>
-#include <atomic>
 #include <chrono>
-#include <cstdint>
-#include <filesystem>
 #include <functional>
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
-#include <thread>
-#include <utility>
-#include <vector>
 
 namespace mscharged::runtime
 {
@@ -31,8 +24,7 @@ public:
 
     // `server`: online.server. RECHARGED_CAPTURE_LIVE=<file> shows the list in
     // the file (an answer of the server) instead of asking (development).
-    LivePage(const std::string& server, std::filesystem::path disc, Log log);
-    ~LivePage();
+    LivePage(const std::string& server, TeamPictures& pictures, Log log);
     LivePage(const LivePage&) = delete;
     LivePage& operator=(const LivePage&) = delete;
 
@@ -47,23 +39,12 @@ public:
     std::optional<launcher::LiveGame> Find(const std::string& key) const;
 
 private:
-    struct Pictures
-    {
-        std::atomic<bool> ready{false};
-        std::array<std::vector<std::uint8_t>, 12> heads; // the captains', by team
-        std::vector<std::uint8_t> sidekicks;             // their bundle
-    };
-    void ReadPictures();
-    ImTextureID Picture(int team, int sidekick); // sidekick -1: the captain
     ui::List::LiveSide Side(const launcher::LiveSide& side, const Image& image);
 
-    const std::filesystem::path disc_;
+    TeamPictures& pictures_;
     const Log log_;
     std::unique_ptr<launcher::LiveGames> games_;
     launcher::LiveGames::State state_;
-    const std::shared_ptr<Pictures> pictures_ = std::make_shared<Pictures>();
-    std::thread reader_;
-    std::map<std::pair<int, int>, ImTextureID> textures_; // made when first drawn
 };
 
 // The players' controllers while another window (the match they watch) has the
