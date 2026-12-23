@@ -1179,6 +1179,7 @@ HostMenus::ModelNeeds HostMenus::Needs() const
             || pages_.back().id == ui::PageId::Controller || pages_.back().id == ui::PageId::Bluetooth
             || pages_.back().id == ui::PageId::Keys || pages_.back().id == ui::PageId::Key
             || pages_.back().id == ui::PageId::Hotkeys
+            || pages_.back().id == ui::PageId::OwnMusic || pages_.back().id == ui::PageId::MusicSong
             || pages_.back().id == ui::PageId::Gamepad || pages_.back().id == ui::PageId::PadProfile
             || pages_.back().id == ui::PageId::PadButtons
             || pages_.back().id == ui::PageId::PadAction);

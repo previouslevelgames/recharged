@@ -136,6 +136,9 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "runtime/host_menus.h"
 #include "runtime/mii_heads.h"
 #include "runtime/server_tournament.h"
+#if defined(MSCHARGED_HAS_OWN_MUSIC)
+#include "runtime/own_music_host.h"
+#endif
 #endif
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
 #include "launcher/match_presets.h"
@@ -1233,10 +1236,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         bool replayMuted=false;
         // A live match watched in a window of its own has the sound.
         bool liveSoundHeld=false;
-        auto applyVolume=[&] {
-            mscharged::platform::SetNativeAIOutputGain(launch.settings.mute || replaySoundHeld || replayMuted || liveSoundHeld ? 0.0f :
-                float(launch.settings.master_volume)/100.0f);
+        auto outputGain=[&] {
+            return launch.settings.mute || replaySoundHeld || replayMuted || liveSoundHeld ? 0.0f :
+                float(launch.settings.master_volume)/100.0f;
         };
+        auto applyVolume=[&] { mscharged::platform::SetNativeAIOutputGain(outputGain()); };
         applyVolume();
         mscharged::platform::SessionLogLine(launch.settings.fullscreen ? "Startup: switching to fullscreen"
                                                                         : "Startup: setting the window size");
@@ -1428,7 +1432,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 +", stretch "+key(mscharged::HotkeyStretch)+", 3D resolution "+key(mscharged::HotkeyResolutionUp)
                 +"/"+key(mscharged::HotkeyResolutionDown)+", fullscreen "+key(mscharged::HotkeyFullscreen)
                 +", game menu "+key(mscharged::HotkeyPanel)+" (and "+mscharged::platform::GameMenuKeysText("")+"), game options "
-                +key(mscharged::HotkeyOptions));
+                +key(mscharged::HotkeyOptions)
+                +(mscharged::kOwnMusic ? ", own music "+key(mscharged::HotkeyMusic) : std::string()));
             for (const auto& device : s.players) {
                 const int pad = mscharged::GamepadSlotOf(device);
                 if (pad >= 0)
@@ -1866,6 +1871,21 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::SessionLogLine(line);
             std::fprintf(stderr,"%s\n",line.c_str());
         }
+#if defined(MSCHARGED_HAS_OWN_MUSIC)
+        // The player's own songs (issue #186): the files of the music folder
+        // in place of the game's music, picked on the OWN MUSIC page.
+        std::optional<mscharged::runtime::OwnMusicHost> ownMusic;
+        {
+            auto snapshot=reinterpret_cast<ChargedMusicSnapshotFunction>(
+                mscharged::platform::FindNativeModuleSymbol(module,"charged_music_snapshot"));
+            auto silence=reinterpret_cast<ChargedConfigureOwnMusicFunction>(
+                mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_own_music"));
+            if(snapshot && silence)
+                ownMusic.emplace(host.window,executableDirectory/"music",launch.settings,snapshot,silence,
+                    [](const std::string& line) { mscharged::platform::SessionLogLine(line); });
+            else mscharged::platform::SessionLogLine("Own music: not in this build's game module");
+        }
+#endif
         // The logo reads RECHARGED (issue #63): always on, whatever the tweak
         // set; RECHARGED_ORIGINAL_LOGO=1 keeps the game's own (a kill switch).
         {
@@ -4073,6 +4093,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             settings.master_volume=launch.settings.master_volume;
             settings.mute=launch.settings.mute;
             settings.sound_volumes=launch.settings.sound_volumes;
+#if defined(MSCHARGED_HAS_OWN_MUSIC)
+            if(ownMusic) ownMusic->Fill(settings.own_music);
+#endif
             settings.reopen_launcher=mscharged::platform::LauncherReopenOn();
             settings.reopen_known=mscharged::platform::LauncherReopenKnown();
             settings.training_item=std::max(mscharged::TrainingIndex(mscharged::kTrainingItems,
@@ -4167,6 +4190,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     save=[volumes](mscharged::Settings& s) { s.sound_volumes=volumes; };
                 }
                 break;
+#if defined(MSCHARGED_HAS_OWN_MUSIC)
+            case GameSetting::OwnMusic:
+            case GameSetting::OwnMusicSong:
+            case GameSetting::OwnMusicFolder:
+            case GameSetting::ResetOwnMusic:
+                if(ownMusic) save=ownMusic->Apply(change);
+                break;
+#endif
             case GameSetting::MenuLanguage:
                 if(change.value>=0 && std::size_t(change.value)<menuLanguages.size()) {
                     const std::string language=menuLanguages[std::size_t(change.value)];
@@ -7620,6 +7651,25 @@ int mscharged::RunOriginalGame(int argc, char** argv,
 #endif
             }
             if(windowMemory) windowMemory->Service(now);
+#if defined(MSCHARGED_HAS_OWN_MUSIC)
+            // The player's songs follow what the game's music did last frame,
+            // at its volume.
+            if(ownMusic) {
+                std::optional<std::string> page;
+                if(hostMenus && hostMenus->IsShown()) page=hostMenus->TopPageKey(mscharged::ui::PageId::MusicSong);
+                const int level=launch.settings.sound_volumes[std::size_t(mscharged::SoundGroup::Music)];
+                ownMusic->Frame(outputGain()*float(level)/100.0f,page);
+                if(const auto save=ownMusic->TakeSave()) {
+                    try {
+                        mscharged::SaveSettings(launch.config.path,save);
+                    } catch(const std::exception& error) {
+                        overlayNotice=texts::T("menus.notices.setting_not_saved",{{"error",error.what()}});
+                    }
+                }
+                if(const auto message=ownMusic->TakeMessage(); message && hostOverlay)
+                    hostOverlay->ShowMessage(*message,now);
+            }
+#endif
             // Whether a match is played, a few times a second: keyboard & mouse
             // move to player 1 when player 1's controller leaves only outside one.
             if(now-matchChecked>=std::chrono::milliseconds(250)) {

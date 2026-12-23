@@ -121,6 +121,31 @@ int main()
                 "Sound group keys");
         std::ofstream(path) << "[audio]\nmovie_volume = 101\n";
         Reject([&] { LoadConfig(path); });
+        // [music]: a song of the music folder by place; none is the game's own.
+        {
+            Require(Settings{}.own_music && Settings{}.music_songs == MusicSongs{}, "Own music without a song by default");
+            const auto place = [](std::string_view key) { return std::size_t(MusicPlaceIndex(key)); };
+            Require(MusicPlaceIndex("the_vice") >= 0 && MusicPlaceIndex("enabled") < 0 && MusicPlaceOfCue(0) < 0
+                    && MusicPlaceOfCue(kMusicPlaces[place("overtime")].cue) == int(place("overtime")), "Music places");
+            std::ofstream(path) << "[music]\nenabled = false\ntitle = \"My; song #1 = \\\"x\\\".mp3\"\n";
+            Reject([&] { LoadConfig(path); }); // a path's backslash is no song name
+            std::ofstream(path) << "[music]\nenabled = false\nmain_menu = \"\"\nthe_vice = \" Stadium; #1 = \xC3\xBC.ogg\"\n";
+            auto music = LoadConfig(path);
+            Require(!music.settings.own_music && music.settings.music_songs[place("the_vice")] == " Stadium; #1 = \xC3\xBC.ogg"
+                    && music.settings.music_songs[place("main_menu")].empty(), "Songs did not load");
+            auto changed = music.settings;
+            changed.own_music = true;
+            changed.music_songs[place("title")] = "a song .flac";
+            changed.music_songs[place("the_vice")].clear();
+            SaveConfig(music, changed);
+            const auto saved = LoadConfig(path).settings;
+            Require(saved.own_music && saved.music_songs == changed.music_songs, "Songs did not round trip");
+            for (const char* invalid : {"[music]\ntitle = \"../song.mp3\"\n", "[music]\ntitle = \"..\"\n",
+                                        "[music]\ntitle = \"C:\\song.mp3\"\n", "[music]\nenabled = maybe\n"}) {
+                std::ofstream(path) << invalid;
+                Reject([&] { LoadConfig(path); });
+            }
+        }
         std::ofstream(path) << "[display]\nvsync = maybe\n";
         Reject([&] { LoadConfig(path); });
         // Players fill in order from player 1 and each device plays once;
@@ -884,7 +909,8 @@ int main()
         // which an old [gameplay] no_hud still sets until the next save.
         {
             Require(defaults.hotkeys
-                        == std::array<std::string, HotkeyCount>{"P", "H", "F", "PageUp", "PageDown", "Alt+Return", "F1", "F2"}
+                        == std::array<std::string, HotkeyCount>{"P", "H", "F", "PageUp", "PageDown", "Alt+Return", "F1", "F2",
+                                                                "F3"}
                     && defaults.show_hud && defaults.ModuleTweakMask() == defaults.GameTweakMask(), "Hotkey defaults");
             Require(GameTweakIndex(GameTweak::NoHud) == kGameTweaks.size(), "No HUD is listed as a tweak");
             std::ofstream(path) << "[game]\ndisc = game.rvz\n[gameplay]\nno_hud = true\nskip_intro = true\n";
@@ -938,6 +964,12 @@ int main()
             const auto named = LoadConfig(path).settings;
             Require(named.hotkeys[HotkeyStretch] == "F" && named.hotkeys[HotkeyResolutionUp] == kNoHotkey,
                     "A hotkey the INI names, or none, did not stay");
+            // Nor does a new one take the key of a hotkey it names.
+            std::ofstream(path) << "[hotkeys]\nscreenshot = f3\n";
+            const auto taken = LoadConfig(path).settings;
+            Require(taken.hotkeys[HotkeyScreenshot] == "f3" && taken.hotkeys[HotkeyMusic] == kNoHotkey
+                    && taken.hotkeys[HotkeyOptions] == "F2",
+                    "A new hotkey took the key of one the INI names");
             for (const char* invalid : {"[display]\nfullscreen_resolution = big\n",
                                         "[display]\nfullscreen_resolution = 1280 x 720\n",
                                         "[display]\nfullscreen_resolution = 100x100\n",

@@ -721,28 +721,6 @@ mscharged::platform::SaveTitle SaveTitleOf(const GameRelease& release)
 }
 constexpr const char* kSaveFile = "Strikers2";
 
-std::string FileUrl(const fs::path& path)
-{
-    std::string generic = PathUtf8(fs::absolute(path));
-#ifdef _WIN32
-    std::replace(generic.begin(), generic.end(), '\\', '/');
-    std::string url = "file:///";
-#else
-    std::string url = "file://";
-#endif
-    for (const unsigned char c : generic)
-    {
-        if (std::isalnum(c) || c == '/' || c == '-' || c == '_' || c == '.' || c == '~' || c == ':') url += char(c);
-        else
-        {
-            char escaped[4];
-            std::snprintf(escaped, sizeof escaped, "%%%02X", unsigned(c));
-            url += escaped;
-        }
-    }
-    return url;
-}
-
 using SurfacePtr = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>;
 
 // An RGBA32 image at half the size, each pixel the alpha-weighted mean of four:

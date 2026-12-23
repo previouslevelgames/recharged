@@ -155,6 +155,17 @@ void CheckOriginalSounds(const char* what)
     Check(mscharged_tweak_movie_volume() == 1.0f, what);
 }
 
+// A track one of the player's songs plays for (own music, issue #186): silent
+// at every level, for itself only.
+void CheckSilencedSound()
+{
+    mscharged_tweak_set_sound_level("FE_GEN_Music", 2);
+    mscharged_tweak_silence_sound_level();
+    Check(mscharged_tweak_sound_fader() <= -960, "A replaced track was not silent");
+    mscharged_tweak_clear_sound_level();
+    Check(mscharged_tweak_sound_fader() == 0, "The silence stayed for the next sound");
+}
+
 int swaps;
 void Swap() { ++swaps; }
 
@@ -522,6 +533,7 @@ int main()
             "Sound volumes outside 0-100% or missing");
         charged_configure_sound_volumes(nullptr, 0);
         CheckOriginalSounds("Sound volumes not reset");
+        CheckSilencedSound();
 
         // Enforced updates (the host's online check, 0 open, 1 checking, 2
         // outdated, 3 not checked): Online stays open until the host says

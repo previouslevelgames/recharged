@@ -78,3 +78,7 @@
 	path = extern/uam
 	url = https://github.com/devkitPro/uam.git
 	shallow = true
+[submodule "extern/miniaudio"]
+	path = extern/miniaudio
+	url = https://github.com/mackron/miniaudio.git
+	shallow = true

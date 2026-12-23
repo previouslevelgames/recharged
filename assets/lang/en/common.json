@@ -94,6 +94,19 @@
       "about": "The intro movie, the stadium previews and the credits."
     }
   },
+  "music_places": {
+    "title": "Title screen",
+    "main_menu": "Main menu",
+    "pause_menu": "Pause menu",
+    "online": "Online and cups",
+    "strikers_101": "Strikers 101 and results",
+    "hall_of_fame": "Hall of Fame",
+    "cup_news_good": "Cup news: a good round",
+    "cup_news_bad": "Cup news: a bad round",
+    "cup_news_other": "Cup news: other rounds",
+    "cup_won": "Cup won",
+    "overtime": "Overtime"
+  },
   "key_actions": {
     "a": {
       "name": "A",
@@ -266,6 +279,10 @@
     "game_options": {
       "name": "Gameplay options",
       "about": "Opens the Recharged Game Menu on OPTIONS > GAMEPLAY."
+    },
+    "own_music": {
+      "name": "Own music",
+      "about": "Switches between your own songs and the game's music."
     }
   },
   "launcher_sizes": {

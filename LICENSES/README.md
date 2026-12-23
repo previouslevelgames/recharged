@@ -56,6 +56,7 @@ table names the principal ones.
 | Dawn | BSD-style terms; nested sources keep their own notices |
 | SDL | zlib; bundled third-party code keeps the notices in its source files |
 | libusb (Windows, `libusb-1.0.dll`) | LGPL 2.1 or later; a separate DLL that SDL loads at run time and that can be replaced; changed as `patches/libusb` shows |
+| miniaudio (Windows and Linux) | MIT No Attribution (selected from it or public domain), copyright David Reid; its stb_vorbis: public domain (selected from it or MIT), Sean Barrett |
 | Dear ImGui | MIT |
 | nod | MIT or Apache 2.0; its Rust crates have their own terms |
 | Corrosion | MIT |

@@ -4,6 +4,7 @@
 #include "bootstrap/game_tweaks.h"
 #include "bootstrap/gamepad_actions.h"
 #include "bootstrap/key_actions.h"
+#include "bootstrap/music_places.h"
 #include "bootstrap/sound_groups.h"
 #include "bootstrap/texts.h"
 
@@ -30,6 +31,13 @@ inline const char* SoundGroupName(const SoundGroupInfo& info) { return TableText
 inline const char* SoundGroupAbout(const SoundGroupInfo& info)
 {
     return TableText("sound_groups", info.key, "about");
+}
+// A place that can play a song of the player's ([music]); a stadium's name is
+// the match rules'.
+inline const char* MusicPlaceName(const MusicPlace& place)
+{
+    if (place.kind == MusicPlaceKind::Stadium) return T(std::string("match_setup.stadiums.") + place.key);
+    return TableText("music_places", place.key, {});
 }
 // A keyboard & mouse action ([keyboard]) and its note (null for none).
 inline const char* KeyActionName(const KeyAction& action) { return TableText("key_actions", action.key, "name"); }
