@@ -12,6 +12,7 @@ You need a profile, a name and a face. You make it once, in the launcher.
      computer, and your Discord friends who play show up as friends.
    - **Create profile:** choose a name and a face, no account needed. You can
      connect Discord later and keep the same profile.
+3. Changed your mind? Click your name, your face or Discord on the same page.
 
 > [!IMPORTANT]
 > RANKED and tournaments need Discord. Private matches do not. RANKED also needs a

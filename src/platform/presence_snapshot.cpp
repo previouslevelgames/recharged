@@ -5,6 +5,7 @@
 #endif
 #include "platform/presence_snapshot.h"
 
+#include "Game/DB/GameProgress.h"
 #include "Game/FE/feDPD.h"
 #include "Game/FE/feManager.h"
 #include "Game/FE/tlComponentInstance.h"
@@ -99,7 +100,14 @@ extern "C" __attribute__((visibility("default"))) bool charged_presence_snapshot
         // A Recharged set's games meet in RANKED but are unranked, as their
         // reports say (online_match_snapshot.cpp).
         s.ranked = info->mIsOnlineMode && info->mOnlineRankedMatch && !mscharged_competitive_set_game();
-        s.strikers101 = info->mIsInStrikers101Mode != 0;
+        // Strikers 101: its lessons (the Striker Challenges below Mario's).
+        s.strikers101 = info->mIsInStrikers101Mode != 0
+            || (info->IsInChallengeMode() && g_pStrikerChallenge
+                && g_pStrikerChallenge->mCurrentChallenge < STRIKER_CHALLENGE_MARIO);
+#if defined(MSCHARGED_TWEAKS)
+        // As the in-game menus tell a training match (menu_snapshot.cpp).
+        s.training = g_bTrainingMatch && info->IsInFriendlyMode() && !info->IsOnline();
+#endif
     }
 
     const SHChooseSides2* choosing = ChooseSidesOn(g_pOverlayManager);

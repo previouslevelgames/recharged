@@ -22,4 +22,19 @@ if(BUILD_TESTING)
     target_link_libraries(gamecube_adapter_tests PRIVATE charged_wiimote_scan)
     add_test(NAME gamecube_adapter COMMAND gamecube_adapter_tests
         "${CMAKE_CURRENT_BINARY_DIR}/gamecube-adapter-test")
+
+    # The launcher's Wii Remote probe beside its window (#273), with a fake Wii
+    # Remote as slow as over Bluetooth. GNU ld, lld and mold hand the probe's
+    # SDL_hid calls to the fake.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_executable(wiimote_probe_tests tests/wiimote_probe.cpp)
+        target_compile_features(wiimote_probe_tests PRIVATE cxx_std_20)
+        target_link_libraries(wiimote_probe_tests PRIVATE charged_wiimote_scan)
+        foreach(_call IN ITEMS device_change_count init exit enumerate free_enumeration open_path close
+                set_nonblocking read_timeout write)
+            target_link_options(wiimote_probe_tests PRIVATE "LINKER:--wrap=SDL_hid_${_call}")
+        endforeach()
+        add_test(NAME wiimote_probe COMMAND wiimote_probe_tests)
+        set_tests_properties(wiimote_probe PROPERTIES TIMEOUT 60)
+    endif()
 endif()

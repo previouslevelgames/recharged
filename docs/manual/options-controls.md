@@ -41,7 +41,8 @@ Only on Windows. On Linux, pair a Wii Remote in your system's Bluetooth settings
   `B`, as long as no action uses them.
 - **Hotkeys:** keys for the game window, such as fullscreen and screenshots. Press the new
   key alone or with `Ctrl`, `Shift` or `Alt`. `Esc` keeps the old key, `Backspace` leaves the
-  hotkey unused. [The default hotkeys](controllers.md#handy-hotkeys).
+  hotkey unused. `F11` switches fullscreen too, except on a Mac, as long as nothing else
+  uses it. [The default hotkeys](controllers.md#handy-hotkeys).
 - **Gamepad 1** to **4:** a page for each gamepad, see below.
 
 ## A gamepad's page

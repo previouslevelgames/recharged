@@ -36,6 +36,8 @@
 #include "launcher/online_gate.h"
 #include "launcher/player_lineup.h"
 #include "launcher/live_games.h"
+#include "launcher/live_texts.h"
+#include "launcher/replay_match.h"
 #include "launcher/players_online.h"
 #include "launcher/release_banner.h"
 #include "launcher/release_notes_view.h"
@@ -523,14 +525,9 @@ static_assert(NavGroupOf(PageOnlineSettings) == 0 && NavGroupOf(PageRules) == 0 
 constexpr bool OnlinePage(int page) { return NavGroupOf(page) == 0; }
 
 // The captains (eTeamID order) and the sidekicks (eSidekickID order), as the
-// game names them; Training's choices, in the order of kTrainingItems,
-// kTrainingStadiums and kTrainingSkills. In the launcher's language
-// (LoadTableTexts).
+// game names them, in the launcher's language (LoadTableTexts).
 const char* kCaptainNames[mscharged::platform::kCaptainCount] = {};
 const char* kSidekickNames[mscharged::platform::kSidekickCount] = {};
-const char* kTrainingItemNames[mscharged::kTrainingItems.size()] = {};
-const char* kStadiumNames[mscharged::kTrainingStadiums.size()] = {};
-const char* kSkillNames[mscharged::kTrainingSkills.size()] = {};
 static_assert(std::size(kCaptainNames) == mscharged::kTrainingCaptains.size());
 
 // Where the Teams page's pitch puts each player of the team, which attacks to
@@ -585,35 +582,6 @@ void LoadTableTexts()
               texts::T("launcher.names.sidekicks.hammer_bro"), texts::T("launcher.names.sidekicks.birdo"),
               texts::T("launcher.names.sidekicks.boo"), texts::T("launcher.names.sidekicks.dry_bones"),
               texts::T("launcher.names.sidekicks.monty_mole"), texts::T("launcher.names.sidekicks.shy_guy")});
-    SetNames(kTrainingItemNames,
-             {texts::T("launcher.names.items.none"), texts::T("launcher.names.items.green_shell"),
-              texts::T("launcher.names.items.green_shell_3"), texts::T("launcher.names.items.green_shell_5"),
-              texts::T("launcher.names.items.green_shell_giant"), texts::T("launcher.names.items.red_shell"),
-              texts::T("launcher.names.items.red_shell_3"), texts::T("launcher.names.items.red_shell_giant"),
-              texts::T("launcher.names.items.spiny_shell"), texts::T("launcher.names.items.spiny_shell_3"),
-              texts::T("launcher.names.items.spiny_shell_5"), texts::T("launcher.names.items.spiny_shell_giant"),
-              texts::T("launcher.names.items.freeze_shell"), texts::T("launcher.names.items.freeze_shell_3"),
-              texts::T("launcher.names.items.freeze_shell_5"), texts::T("launcher.names.items.freeze_shell_giant"),
-              texts::T("launcher.names.items.banana"), texts::T("launcher.names.items.banana_3"),
-              texts::T("launcher.names.items.banana_5"), texts::T("launcher.names.items.banana_giant"),
-              texts::T("launcher.names.items.bob_omb"), texts::T("launcher.names.items.bob_omb_3"),
-              texts::T("launcher.names.items.bob_omb_5"), texts::T("launcher.names.items.bob_omb_giant"),
-              texts::T("launcher.names.items.chain_chomp"), texts::T("launcher.names.items.mushroom"),
-              texts::T("launcher.names.items.star"), texts::T("launcher.names.items.captains_ability")});
-    SetNames(kStadiumNames,
-             {texts::T("launcher.names.stadiums.battle_dome"), texts::T("launcher.names.stadiums.bowser_stadium"),
-              texts::T("launcher.names.stadiums.crater_field"), texts::T("launcher.names.stadiums.crystal_canyon"),
-              texts::T("launcher.names.stadiums.the_dump"), texts::T("launcher.names.stadiums.galactic_stadium"),
-              texts::T("launcher.names.stadiums.konga_coliseum"), texts::T("launcher.names.stadiums.the_lava_pit"),
-              texts::T("launcher.names.stadiums.pipeline_central"),
-              texts::T("launcher.names.stadiums.stormship_stadium"), texts::T("launcher.names.stadiums.the_palace"),
-              texts::T("launcher.names.stadiums.thunder_island"), texts::T("launcher.names.stadiums.the_underground"),
-              texts::T("launcher.names.stadiums.the_vice"), texts::T("launcher.names.stadiums.the_wastelands"),
-              texts::T("launcher.names.stadiums.the_sand_tomb"), texts::T("launcher.names.stadiums.the_classroom")});
-    SetNames(kSkillNames,
-             {texts::T("launcher.names.skills.training"), texts::T("launcher.names.skills.rookie"),
-              texts::T("launcher.names.skills.professional"), texts::T("launcher.names.skills.superstar"),
-              texts::T("launcher.names.skills.legend"), texts::T("launcher.names.skills.megastriker")});
     kSidekickSpots[0].role = texts::T("launcher.names.positions.left_wing");
     kSidekickSpots[1].role = texts::T("launcher.names.positions.right_wing");
     kSidekickSpots[2].role = texts::T("launcher.names.positions.defender");
@@ -845,7 +813,7 @@ public:
 
     ~Launcher()
     {
-        wii_probe_.Close();
+        wii_probes_.reset();    // a probe in progress closes its devices
         remote_lights_.reset(); // a remote that still rumbles stops first
         mii_faces_.reset();     // its textures, before the renderer goes
         if (renderer_ui_ready_) ImGui_ImplSDLRenderer3_Shutdown();
@@ -7881,14 +7849,13 @@ private:
         }
         const float text_end = right - box - (ranked ? Dp(14) : 0.0f);
         const float text_left = at.x + avatar + Dp(18);
-        // Under the name: its Discord account, else its friend code; then
-        // the title in its look.
+        // Under the name: its Discord account; then the title in its look.
         const std::string under = !player.discord.empty()
             ? texts::T("match_setup.profile.account_discord", {{"name", player.discord}})
-            : player.test               ? std::string(texts::T("match_setup.test_player.title"))
-            : !player.friend_code.empty() ? texts::T("match_setup.profile.account_mii", {{"code", player.friend_code}})
-                                        : std::string(texts::T("match_setup.profile.account_mii_no_code"));
-        const float block = FontSize(fonts.heading) + Dp(4) + FontSize(fonts.body)
+            : player.test ? std::string(texts::T("match_setup.test_player.title"))
+                          : std::string();
+        const float under_height = under.empty() ? 0.0f : Dp(4) + FontSize(fonts.body);
+        const float block = FontSize(fonts.heading) + under_height
             + (titled ? Dp(6) + FontSize(fonts.label) : 0.0f);
         const float top = center.y - block * 0.5f;
         draw->PushClipRect({text_left - TextGlowRoom(fonts.label), at.y}, {text_end - Dp(4), at.y + height}, true);
@@ -7910,7 +7877,7 @@ private:
                   under.c_str());
         if (titled)
             DrawTitle(draw, fonts.label,
-                      {text_left + Dp(2), top + FontSize(fonts.heading) + Dp(4) + FontSize(fonts.body) + Dp(6)},
+                      {text_left + Dp(2), top + FontSize(fonts.heading) + under_height + Dp(6)},
                       standing.title, standing.title_style);
         draw->PopClipRect();
         ImGui::SetCursorScreenPos(at);
@@ -7956,50 +7923,10 @@ private:
             DrawLabel(draw, fonts.label, {x, start.y}, Col(tint), text.c_str());
             ImGui::Dummy({x - start.x + TextSize(fonts.label, text.c_str()).x, line});
         };
-        // The rows' actions (Change and Edit of your Mii) start in one column
-        // right after the widest of their values, so each reads with its value.
-        {
-            const float mii = own && (own->here || !ChosenOwnMii())
-                ? Dp(30) + Dp(10) + TextSize(fonts.label, own->name.c_str()).x
-                : TextSize(fonts.label, texts::T("match_setup.profile.no_mii")).x;
-            const float name = TextSize(fonts.label, player.name.c_str()).x;
-            profile_actions_ = std::max({mii, name, Dp(48)}) + Dp(18);
-        }
         if (BeginRows("##online_settings_rows"))
         {
             NameRow();
             OwnMiiRow(own);
-
-            // The friend code of the Mii that plays online, others in the tooltip.
-            std::string code = player.friend_code;
-            if (code.empty() && !player.wfc.empty()) code = player.wfc.front().friend_code;
-            if (code.empty() && mii_account && own && own->friend_code)
-                code = platform::FriendCodeText(own->friend_code);
-            Row(texts::T("match_setup.profile.friend_code"),
-                !code.empty() ? texts::T("match_setup.profile.friend_code_about")
-                : mii_account ? texts::T("match_setup.profile.friend_code_mii_later")
-                              : texts::T("match_setup.profile.friend_code_later"));
-            if (code.empty())
-                value(mii_account ? texts::T("match_setup.profile.after_first_game")
-                                  : texts::T("match_setup.profile.none_yet"),
-                      color::muted, nullptr);
-            else
-            {
-                // On a button that copies it.
-                const std::string shown =
-                    code + (player.wfc.size() > 1 ? "  +" + std::to_string(player.wfc.size() - 1) : std::string());
-                if (SecondaryButton("copy_friend_code", shown.c_str(), MinSize{Dp(0, 34)}, true, Icon::Copy)
-                    && SDL_SetClipboardText(code.c_str()))
-                    Notice(texts::T("match_setup.profile.code_copied", {{"code", code}}), NoticeKind::Success);
-                if (ImGui::IsItemHovered() && !player.wfc.empty())
-                {
-                    std::string codes;
-                    for (const auto& profile : player.wfc)
-                        codes += (codes.empty() ? "" : "\n") + profile.friend_code + "  "
-                            + (profile.mii.empty() ? profile.game : profile.mii + ", " + profile.game);
-                    ImGui::SetTooltip("%s", codes.c_str());
-                }
-            }
 
             DiscordRow();
 
@@ -8042,7 +7969,7 @@ private:
             const ImVec2 sign_out{ButtonWidth(switch_label, Icon::Close, Dp(38)), Dp(38)};
             ImGui::Dummy({0, Dp(4)});
             ImGui::SetCursorScreenPos({right - sign_out.x, ImGui::GetCursorScreenPos().y});
-            if (GhostButton("sign_out", switch_label, sign_out, !status.busy, Icon::Close))
+            if (SecondaryButton("sign_out", switch_label, sign_out, !status.busy, Icon::Close))
             {
                 if (mii_account) sign_out_prompt_ = true;
                 else SignOutPlayer();
@@ -8100,30 +8027,28 @@ private:
                 TextColored(fonts.caption, color::warning, status.profile_error.c_str());
             return;
         }
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const float line = std::max(Dp(30), FontSize(fonts.label));
-        DrawLabel(ImGui::GetWindowDrawList(), fonts.label, {at.x, at.y + (line - FontSize(fonts.label)) * 0.5f},
-                  Col(color::text), status.player.name.c_str());
-        ImGui::Dummy({TextSize(fonts.label, status.player.name.c_str()).x, line});
-        if (!status.info.Profiles()) return;
-        const char* rename = texts::T("match_setup.profile_page.rows.rename");
-        PlaceAction(at, line, profile_actions_, ButtonWidth(rename, Icon::Paint, Dp(32)));
-        if (SecondaryButton("profile_rename", rename, MinSize{{0.0f, Dp(32)}}, !status.busy,
-                            Icon::Paint))
+        const auto name = [&](ImDrawList* draw, ImVec2 min, ImVec2 max) {
+            DrawLabel(draw, fonts.label, {min.x, (min.y + max.y - FontSize(fonts.label)) * 0.5f}, Col(color::text),
+                      status.player.name.c_str());
+        };
+        if (!status.info.Profiles()) PlainValue(name);
+        else if (ValueButton("profile_rename", texts::T("match_setup.profile_page.rows.edit_name"), RowBoxWidth(),
+                             !status.busy, name))
         {
             profile_renaming_ = true;
             rename_text_ = status.player.name;
         }
     }
 
-    // Puts the cursor for a row's action, `width` wide and 32 dp tall: `x` after
-    // the start of its value (drawn last, at `at`, `line` high), or under the
-    // value where the row is too narrow for that.
-    static void PlaceAction(ImVec2 at, float line, float x, float width)
+    // The profile rows' boxes: as wide as its drop-downs, so all of them line up.
+    static float RowBoxWidth() { return std::min(ImGui::GetContentRegionAvail().x, Dp(360)); }
+
+    // A row's value that no click changes: without a box.
+    template <typename Paint> static void PlainValue(Paint paint)
     {
-        if (x + width > ImGui::GetContentRegionAvail().x) return;
-        ImGui::SameLine(0, 0);
-        ImGui::SetCursorScreenPos({at.x + x, at.y + (line - Dp(32)) * 0.5f});
+        const ImVec2 at = ImGui::GetCursorScreenPos(), size{RowBoxWidth(), ImGui::GetFrameHeight()};
+        paint(ImGui::GetWindowDrawList(), at, ImVec2{at.x + size.x, at.y + size.y});
+        ImGui::Dummy(size);
     }
 
     // The row of the profile's face: its Mii (the one chosen with the profile,
@@ -8135,36 +8060,24 @@ private:
         Row(texts::T("match_setup.profile_page.rows.face"),
             own && (own->here || !chosen_kind) ? texts::T("match_setup.profile_page.rows.face_about")
                                                : texts::T("match_setup.profile.own_mii.elsewhere"));
-        auto* draw = ImGui::GetWindowDrawList();
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const float figure = Dp(30), line = std::max(figure, FontSize(fonts.label));
-        if (own && (own->here || !chosen_kind))
-        {
-            DrawMii(draw, {at.x + figure * 0.5f, at.y + line * 0.5f}, figure, own->color, own->record);
-            DrawLabel(draw, fonts.label, {at.x + figure + Dp(10), at.y + (line - FontSize(fonts.label)) * 0.5f},
-                      Col(color::text), own->name.c_str());
-            ImGui::Dummy({figure + Dp(10) + TextSize(fonts.label, own->name.c_str()).x, line});
-        }
-        else
-        {
-            const char* none = texts::T("match_setup.profile.no_mii");
-            DrawLabel(draw, fonts.label, {at.x, at.y + (line - FontSize(fonts.label)) * 0.5f}, Col(color::muted), none);
-            ImGui::Dummy({TextSize(fonts.label, none).x, line});
-        }
-        // Edit in the actions' column: its face in the Mii editor (an older
-        // profile's Mii made from its account is added with it when it isn't
-        // here yet). The name is the profile's: Rename changes it.
-        if (own && (own->here || !chosen_kind) && own->record.size() == platform::mii::kMiiRecordBytes)
-        {
-            const char* edit = texts::T("match_setup.wizard.edit_face");
-            PlaceAction(at, line, profile_actions_, ButtonWidth(edit, Icon::Paint, Dp(32)));
-            if (SecondaryButton("own_mii_edit", edit, MinSize{{0.0f, Dp(32)}}, true, Icon::Paint))
-                OpenMiiEditor(false, own->record, !own->here, true);
-        }
+        const bool shown = own && (own->here || !chosen_kind);
+        const auto face = [&](ImDrawList* draw, ImVec2 min, ImVec2 max) {
+            const float middle = (min.y + max.y) * 0.5f, figure = Dp(28);
+            if (shown) DrawMii(draw, {min.x + figure * 0.5f, middle}, figure, own->color, own->record);
+            else
+                DrawLabel(draw, fonts.label, {min.x, middle - FontSize(fonts.label) * 0.5f}, Col(color::muted),
+                          texts::T("match_setup.profile.no_mii"));
+        };
+        // Its face in the Mii editor (an older profile's Mii made from its
+        // account is added with it when it isn't here yet). The name is the
+        // profile's: the row above changes it.
+        if (!shown || own->record.size() != platform::mii::kMiiRecordBytes) PlainValue(face);
+        else if (ValueButton("own_mii_edit", texts::T("match_setup.wizard.edit_face"), RowBoxWidth(), true, face))
+            OpenMiiEditor(false, own->record, !own->here, true);
     }
 
-    // The profile's Discord row: connected (as whom, its Discord friends, and
-    // Disconnect from servers 1.3.0 on), or Connect Discord (the sign-in with
+    // The profile's Discord row: one box that says as whom it is connected and
+    // disconnects it (servers from 1.3.0 on), or Connect Discord (the sign-in with
     // the session joins Discord to this profile), and its code while it runs.
     void DiscordRow()
     {
@@ -8196,48 +8109,42 @@ private:
                                                              ? texts::T("match_setup.profile_page.rows.discord_about")
                                                              : texts::T("match_setup.discord.not_offered"));
             if (status.info.discord && !player.test
-                && DiscordButton("connect_discord", texts::T("match_setup.discord.connect"), Dp(200, 36))
+                && DiscordButton("connect_discord", texts::T("match_setup.discord.connect"),
+                                 {RowBoxWidth(), Dp(36)})
                 && !status.busy)
                 competitive_->SignIn();
             return;
         }
-        // Connected: as whom, then its Discord friends.
+        // Under its name: how many Discord friends came with it, once they are linked.
         using DiscordState = DiscordFriends::State;
         const DiscordState discord = discord_friends_ ? discord_status_.state : DiscordState::Missing;
-        const bool linked = discord == DiscordState::Ready;
-        const bool waiting = discord == DiscordState::Connecting || discord == DiscordState::Linking;
-        Row(texts::T("match_setup.profile.discord"), texts::T("match_setup.profile_page.rows.discord_connected_about"));
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const float line = std::max(Dp(30), FontSize(fonts.label));
-        const std::string as = texts::T("match_setup.profile_page.rows.discord_as", {{"name", player.discord}});
-        DrawStatus(draw, {at.x + Dp(8), at.y + line * 0.5f}, color::success);
-        DrawLabel(draw, fonts.label, {at.x + Dp(23), at.y + (line - FontSize(fonts.label)) * 0.5f}, Col(color::text),
-                  as.c_str());
-        ImGui::Dummy({Dp(23) + TextSize(fonts.label, as.c_str()).x, line});
-        if (status.info.Profiles())
+        const std::string friends = discord == DiscordState::Ready
+            ? texts::T("match_setup.profile.discord_friends",
+                       {{"friends", texts::Count("match_setup.profile.friends", discord_status_.friends.size())},
+                        {"players", std::to_string(status.discord_players.size())}})
+            : std::string(texts::T("match_setup.profile_page.rows.discord_connected_about"));
+        Row(texts::T("match_setup.profile.discord"), friends.c_str());
+        const auto account = [&](ImDrawList* list, ImVec2 min, ImVec2 max) {
+            const float middle = (min.y + max.y) * 0.5f;
+            DrawStatus(list, {min.x + Dp(6), middle}, color::success);
+            DrawLabel(list, fonts.label, {min.x + Dp(21), middle - FontSize(fonts.label) * 0.5f}, Col(color::text),
+                      player.discord.c_str());
+        };
+        if (!status.info.Profiles()) PlainValue(account);
+        else if (ValueButton("discord_disconnect", texts::T("match_setup.profile_page.rows.disconnect"), RowBoxWidth(),
+                             !status.busy, account, &color::discord))
+            disconnect_prompt_ = true;
+        // Linking them needs a click of its own, only until they are.
+        if (discord == DiscordState::NotLinked || discord == DiscordState::Failed)
         {
-            const char* off = texts::T("match_setup.profile_page.rows.disconnect");
-            PlaceAction(at, line, std::max(profile_actions_, Dp(23) + TextSize(fonts.label, as.c_str()).x + Dp(18)),
-                        ButtonWidth(off, Icon::Close, Dp(32)));
-            if (GhostButton("discord_disconnect", off, MinSize{{0.0f, Dp(32)}}, !status.busy,
-                            Icon::Close))
-                disconnect_prompt_ = true;
-        }
-        std::string friends;
-        if (linked)
-            friends = texts::T("match_setup.profile.linked",
-                               {{"friends", texts::Count("match_setup.profile.friends", discord_status_.friends.size())},
-                                {"players", std::to_string(status.discord_players.size())}});
-        else if (waiting) friends = texts::T("match_setup.profile.connecting");
-        else if (discord == DiscordState::Missing) friends = texts::T("match_setup.profile.not_in_build");
-        else friends = texts::T("match_setup.profile.not_linked");
-        TextColored(fonts.caption, linked || waiting || discord == DiscordState::Missing ? color::muted : color::warning,
-                    friends.c_str());
-        if (!linked && !waiting && discord != DiscordState::Missing)
-        {
-            ImGui::SameLine(0, Dp(10));
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Dp(6));
-            if (DiscordButton("link_discord_friends", texts::T("match_setup.profile.link"), Dp(96, 28)))
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const char* link = texts::T("match_setup.profile.link");
+            const float button = ButtonWidth(link, Icon::Link, Dp(28));
+            DrawLabel(ImGui::GetWindowDrawList(), fonts.caption,
+                      {at.x, at.y + (Dp(28) - FontSize(fonts.caption)) * 0.5f}, Col(color::warning),
+                      texts::T("match_setup.profile.friends_not_linked"));
+            ImGui::SetCursorScreenPos({at.x + RowBoxWidth() - button, at.y});
+            if (SecondaryButton("link_discord_friends", link, ImVec2{button, Dp(28)}, true, Icon::Link))
                 discord_friends_->Connect();
         }
     }
@@ -10689,25 +10596,24 @@ private:
         ImGui::EndDisabled();
     }
 
+    // The probes run on their own thread: on this one each stopped the window
+    // for a quarter second with a Bluetooth remote (#273).
     void PollWiimotes()
     {
         const Uint64 now = SDL_GetTicksNS();
-        if (wii_probe_.Active())
+        if (!wii_probes_) wii_probes_ = std::make_unique<platform::WiimoteHidProbeThread>();
+        if (auto status = wii_probes_->Take())
         {
-            if (wii_probe_.Poll())
-            {
-                AcceptWiimoteProbe(wii_probe_.Result());
-                wii_known_ = true;
-                wii_next_probe_ns_ = now + 2000000000ull;
-            }
+            AcceptWiimoteProbe(std::move(*status));
+            wii_known_ = true;
+            wii_next_probe_ns_ = now + 2000000000ull;
         }
-        else if (now >= wii_next_probe_ns_)
+        else if (!wii_probes_->Active() && now >= wii_next_probe_ns_)
         {
             wii_next_probe_ns_ = now + 2000000000ull;
-            wii_probe_.Start(250);
-            // HID unavailable (the probe did not start): no remotes, and the
-            // Play page stops looking instead of trying every frame.
-            if (!wii_probe_.Active())
+            // HID unavailable (no probe starts): no remotes, and the Play page
+            // stops looking instead of trying every frame.
+            if (!wii_probes_->Start(250))
             {
                 AcceptWiimoteProbe({});
                 wii_known_ = true;
@@ -11177,8 +11083,7 @@ private:
                     detail = LocalTime(info.created) + "  \xC2\xB7  " + replay::MatchLength(info.steps);
                     if (info.training) detail += std::string("  \xC2\xB7  ") + texts::T("settings.replays.training");
                     if (!info.names[0].empty() || !info.names[1].empty())
-                        names = (info.names[0].empty() ? std::string("?") : info.names[0]) + "  vs  "
-                            + (info.names[1].empty() ? std::string("?") : info.names[1]);
+                        names = ReplaySideNames(info, 0) + "  vs  " + ReplaySideNames(info, 1);
                 }
                 else
                 {
@@ -11356,48 +11261,6 @@ private:
         LiveCard();
     }
 
-    // A tournament set's round as the game's tournament pages name it
-    // (runtime::RoundName).
-    static std::string LiveRoundName(const LiveGame& game)
-    {
-        using texts::T;
-        const bool single = game.format != "double";
-        const std::string number = std::to_string(game.round);
-        const bool last = game.round == game.last_round;
-        if (game.side == "ash")
-            return last ? std::string(T("menus.tournament.server.ash_final"))
-                        : T("menus.tournament.server.ash_round", {{"round", number}});
-        if (game.side == "grand_final") return T("menus.tournament.server.grand_final");
-        if (game.side == "grand_final_reset") return T("menus.tournament.server.grand_final_reset");
-        if (game.side == "losers")
-            return last ? std::string(T("menus.tournament.server.losers_final"))
-                        : T("menus.tournament.server.losers_round", {{"round", number}});
-        if (last) return single ? T("menus.tournament.server.final") : T("menus.tournament.server.winners_final");
-        return single ? T("menus.tournament.server.round", {{"round", number}})
-                      : T("menus.tournament.server.winners_round", {{"round", number}});
-    }
-
-    // What a game is: RANKED or its tournament and round, and the series.
-    static std::string LiveKind(const LiveGame& game)
-    {
-        const std::string best_of = texts::T("settings.live.best_of", {{"count", std::to_string(game.best_of)}});
-        if (!game.tournament) return std::string(texts::T("settings.live.ranked")) + "  \xC2\xB7  " + best_of;
-        std::string kind = game.tournament_name.empty() ? std::string(texts::T("settings.live.tournament"))
-                                                        : game.tournament_name;
-        if (game.round > 0) kind += "  \xC2\xB7  " + LiveRoundName(game);
-        return kind + "  \xC2\xB7  " + best_of;
-    }
-
-    // How many watch a game, and its seats.
-    static std::string LiveWatching(const LiveGame& game)
-    {
-        if (game.full) return texts::T("settings.live.full");
-        if (game.seats)
-            return texts::T("settings.live.watching_seats",
-                            {{"count", std::to_string(game.watching)}, {"seats", std::to_string(*game.seats)}});
-        return texts::Count("settings.live.watching", int(game.watching));
-    }
-
     // A side's captain and sidekicks, the captain nearest the score: from
     // `edge` leftwards for the home side, rightwards for the away side.
     // Without the game image's pictures, the captain's name.
@@ -11550,19 +11413,11 @@ private:
                 // The score: the game being played and the series, or the
                 // series between two games.
                 const float center = left + side_width + score_width * 0.5f;
-                const std::string score = game.playing
-                    ? std::to_string(game.goals_home) + "  \xE2\x80\x93  " + std::to_string(game.goals_away)
-                    : std::to_string(game.won_home) + "  \xE2\x80\x93  " + std::to_string(game.won_away);
+                const std::string score = LiveScore(game);
                 const ImVec2 score_size = TextSize(fonts.heading, score.c_str());
                 DrawLabel(rows, fonts.heading, {center - score_size.x * 0.5f, names - score_size.y * 0.5f},
                           Col(color::text), score.c_str());
-                const std::string under = !game.playing ? std::string(texts::T("settings.live.between_games"))
-                    : game.best_of > 1
-                        ? texts::T("settings.live.game_series",
-                                   {{"number", std::to_string(game.game)},
-                                    {"home", std::to_string(game.won_home)},
-                                    {"away", std::to_string(game.won_away)}})
-                        : std::string(texts::T("settings.live.one_game"));
+                const std::string under = LiveSeries(game);
                 const ImVec2 under_size = TextSize(fonts.caption, under.c_str());
                 DrawLabel(rows, fonts.caption, {center - under_size.x * 0.5f, faces - under_size.y * 0.5f},
                           Col(color::muted), under.c_str());
@@ -12108,15 +11963,9 @@ private:
     // A replay's match stats (#177), shown on the Replays page in place of
     // the list (its line's stats button; Back, Escape or B return): read and
     // worked out on a worker.
-    struct ReplayStats
+    struct ReplayStats : ReplayMatch
     {
         fs::path path;
-        replay::FileInfo info;
-        int stadium = -1;
-        int limit_type = 0, game_time = 0, goal_limit = 0, skill = -1;
-        bool online = false;
-        MatchReport report;
-        std::string error;
     };
     BackgroundJob<std::shared_ptr<const ReplayStats>> replay_stats_job_;
     std::shared_ptr<const ReplayStats> replay_stats_;
@@ -12129,24 +11978,8 @@ private:
         replay_stats_.reset();
         shot_filter_ = 0;
         replay_stats_job_.Start([path] {
-            auto stats = std::make_shared<ReplayStats>();
-            stats->path = path;
-            std::vector<std::uint8_t> bytes, stream;
-            auto setup = std::make_unique<replay::Setup>();
-            if (replay::ReadReplayFile(path, bytes, stats->error)
-                && replay::DecodeFile(bytes.data(), bytes.size(), stats->info, stream, stats->error)
-                && replay::ReadSetup(stream.data(), stream.size(), *setup, stats->error))
-            {
-                stats->stadium = setup->stadium;
-                stats->skill = setup->settings[0];
-                stats->limit_type = setup->settings[1];
-                stats->game_time = setup->settings[2];
-                stats->goal_limit = setup->settings[3];
-                stats->online = setup->online != 0;
-                stats->report = BuildMatchReport(*setup);
-                stats->error.clear();
-            }
-            return std::shared_ptr<const ReplayStats>(std::move(stats));
+            return std::shared_ptr<const ReplayStats>(
+                std::make_shared<ReplayStats>(ReplayStats{ReadReplayMatch(path), path}));
         });
     }
 
@@ -12155,61 +11988,6 @@ private:
         replay_stats_job_.Drop();
         replay_stats_.reset();
         replay_stats_open_ = false;
-    }
-
-    static const char* CaptainName(int team)
-    {
-        return team >= 0 && team < int(std::size(kCaptainNames)) && kCaptainNames[team] ? kCaptainNames[team] : "?";
-    }
-
-    // A player of a side by name: the captain, a sidekick, the goalie.
-    static std::string PlayerName(const SideReport& side, int player)
-    {
-        if (player == 0) return CaptainName(side.captain);
-        if (player >= 1 && player <= 3)
-        {
-            const int sidekick = side.sidekicks[std::size_t(player - 1)];
-            return sidekick >= 0 && sidekick < int(std::size(kSidekickNames)) && kSidekickNames[sidekick]
-                ? kSidekickNames[sidekick]
-                : "?";
-        }
-        return texts::T("settings.replays.stats.players.goalie");
-    }
-
-    // Who played a side: their name online (the captain in replays from
-    // before names), else the controllers (Player 1) or the CPU.
-    static std::string SideLabel(const ReplayStats& stats, int side)
-    {
-        const SideReport& report = stats.report.sides[std::size_t(side)];
-        if (!report.name.empty()) return report.name;
-        if (stats.online) return CaptainName(report.captain);
-        if (report.pads.empty()) return texts::T("settings.replays.stats.cpu");
-        std::string label;
-        for (const int pad : report.pads)
-            label += (label.empty() ? "" : ", ")
-                + texts::T("settings.replays.stats.player", {{"number", std::to_string(pad + 1)}});
-        return label;
-    }
-
-    // An item as the game names it: its kind and how many (Banana ×3), a
-    // captain's ability by the captain.
-    static std::string ItemName(int type, int count)
-    {
-        // The captains' abilities (ePowerUpType 9 to 20) in eTeamID.
-        static constexpr int kAbilityCaptains[] = {0, 5, 3, 1, 4, 2, 7, 6, 9, 10, 8, 11};
-        if (type >= 9 && type <= 20)
-            return texts::T("settings.replays.stats.items.captains_ability",
-                            {{"captain", CaptainName(kAbilityCaptains[type - 9])}});
-        for (std::size_t n = 0; n < kTrainingItemKinds.size(); ++n)
-            if (kTrainingItemKinds[n].type == type && kTrainingItemKinds[n].count == count
-                && !kTrainingItemKinds[n].giant && kTrainingItemNames[n])
-                return kTrainingItemNames[n];
-        for (std::size_t n = 0; n < kTrainingItemKinds.size(); ++n)
-            if (kTrainingItemKinds[n].type == type && kTrainingItemKinds[n].count == 1 && kTrainingItemNames[n])
-                return count > 1 ? texts::T("settings.replays.stats.items.count",
-                                            {{"item", kTrainingItemNames[n]}, {"count", std::to_string(count)}})
-                                 : std::string(kTrainingItemNames[n]);
-        return texts::T("settings.replays.stats.items.unknown");
     }
 
     static ImVec4 SideTint(int side) { return side == 0 ? color::accent : color::info; }
@@ -12293,7 +12071,7 @@ private:
                 DrawPlayerFace(draw, center, face, team, 0, SideTint(side));
             // Who played, then the captain (once when they are the same).
             const std::string label = Elide(fonts.heading, SideLabel(stats, side), width * 0.5f - face - Dp(70));
-            const std::string captain = SideLabel(stats, side) == CaptainName(team.captain) ? "" : CaptainName(team.captain);
+            const std::string captain = SideLabel(stats, side) == CaptainText(team.captain) ? "" : CaptainText(team.captain);
             const ImVec2 label_size = TextSize(fonts.heading, label.c_str());
             const ImVec2 captain_size = TextSize(fonts.body, captain.c_str());
             const float text_x = right ? x - Dp(14) - label_size.x : x + face + Dp(14);
@@ -12335,19 +12113,7 @@ private:
         DrawLabel(draw, fonts.title, {sx, sy}, Col(winner == 1 ? color::text : color::muted), away.c_str());
         // When, where, how long and by which rules.
         std::vector<std::string> facts{LocalTime(stats.info.created)};
-        if (stats.stadium >= 0 && stats.stadium < int(std::size(kStadiumNames)) && kStadiumNames[stats.stadium])
-            facts.push_back(kStadiumNames[stats.stadium]);
-        facts.push_back(texts::T("settings.replays.stats.played", {{"time", ClockText(report.length)}}));
-        if (stats.info.training) facts.push_back(texts::T("settings.replays.training"));
-        else if (stats.limit_type == 1 && stats.goal_limit > 0)
-            facts.push_back(texts::T("settings.replays.stats.goal_limit", {{"goals", std::to_string(stats.goal_limit)}}));
-        else if (stats.game_time > 0 && stats.game_time < 3600)
-            facts.push_back(texts::T("settings.replays.stats.time_limit", {{"time", ClockText(float(stats.game_time))}}));
-        if (stats.online) facts.push_back(texts::T("settings.replays.stats.online"));
-        else if (stats.info.network) facts.push_back(texts::T("settings.replays.stats.lan"));
-        const bool cpu = !stats.info.network && (report.sides[0].pads.empty() || report.sides[1].pads.empty());
-        if (cpu && stats.skill >= 0 && stats.skill < int(std::size(kSkillNames)) && kSkillNames[stats.skill])
-            facts.push_back(kSkillNames[stats.skill]);
+        for (std::string& fact : MatchFacts(stats)) facts.push_back(std::move(fact));
         const float facts_room = width - 2 * (3 * (portrait_w + gap)) - Dp(24);
         float fy = sy + TextSize(fonts.title, home.c_str()).y + Dp(8);
         std::string line;
@@ -12372,22 +12138,6 @@ private:
     // bar from the middle for each side.
     void ReplayStatsSummary(const ReplayStats& stats)
     {
-        static constexpr std::pair<StatRow, const char*> kRows[] = {
-            {StatRow::Goals, "settings.replays.stats.rows.goals"},
-            {StatRow::Shots, "settings.replays.stats.rows.shots"},
-            {StatRow::ShotsOnGoal, "settings.replays.stats.rows.shots_on_goal"},
-            {StatRow::Possession, "settings.replays.stats.rows.possession"},
-            {StatRow::Passes, "settings.replays.stats.rows.passes"},
-            {StatRow::PerfectPasses, "settings.replays.stats.rows.perfect_passes"},
-            {StatRow::Interceptions, "settings.replays.stats.rows.interceptions"},
-            {StatRow::Hits, "settings.replays.stats.rows.hits"},
-            {StatRow::Steals, "settings.replays.stats.rows.steals"},
-            {StatRow::Dekes, "settings.replays.stats.rows.dekes"},
-            {StatRow::Items, "settings.replays.stats.rows.items"},
-            {StatRow::Skillshots, "settings.replays.stats.rows.skillshots"},
-            {StatRow::MegaStrikes, "settings.replays.stats.rows.mega_strikes"},
-            {StatRow::Fouls, "settings.replays.stats.rows.fouls"},
-        };
         const auto& fonts = CurrentFonts();
         const MatchReport& report = stats.report;
         BeginCard("##stats_summary", texts::T("settings.replays.stats.summary"), nullptr, Icon::Stats);
@@ -12406,15 +12156,10 @@ private:
             ImGui::Dummy({width, Dp(20)});
         }
         const float row_height = Dp(38), bar = Dp(4), half = width * 0.5f;
-        for (const auto& [which, text] : kRows)
+        for (const auto& [label, values, percent] : StatLines(report))
         {
-            const auto& values = report.rows[std::size_t(which)];
-            const bool always = which == StatRow::Goals || which == StatRow::Shots || which == StatRow::Possession;
-            if (!always && values[0] == 0 && values[1] == 0) continue;
-            const bool percent = which == StatRow::Possession;
             const ImVec2 at = ImGui::GetCursorScreenPos();
             const int most = std::max(values[0], values[1]);
-            const char* label = texts::T(text);
             const ImVec2 label_size = TextSize(fonts.body, label);
             DrawLabel(draw, fonts.body, {at.x + half - label_size.x * 0.5f, at.y + Dp(4)}, Col(color::muted), label);
             const float y = at.y + row_height - bar - Dp(6);
@@ -12465,24 +12210,12 @@ private:
             DrawLabel(draw, fonts.label, {at.x, middle - time_size.y * 0.5f}, Col(color::muted), time.c_str());
             float x = at.x + Dp(56);
             draw->AddRectFilled({x - Dp(10), middle - Dp(12)}, {x - Dp(7), middle + Dp(12)}, Col(SideTint(goal.side)));
-            std::string who;
-            if (goal.own_goal) who = texts::T("settings.replays.stats.goals.own_goal");
-            else
+            const std::string who = GoalScorer(report, goal), note = GoalNote(report, goal);
+            if (!goal.own_goal)
             {
                 DrawPlayerFace(draw, {x + face * 0.5f, middle}, face, team, goal.player, SideTint(goal.side));
                 x += face + Dp(10);
-                who = goal.player >= 0 ? PlayerName(team, goal.player) : CaptainName(team.captain);
             }
-            std::vector<std::string> notes;
-            if (goal.assist >= 0)
-                notes.push_back(texts::T("settings.replays.stats.goals.assist", {{"name", PlayerName(team, goal.assist)}}));
-            if (goal.kind == 6)
-                notes.push_back(texts::Count("settings.replays.stats.goals.mega_strike", goal.count));
-            else if (goal.kind == 1) notes.push_back(texts::T("settings.replays.stats.goals.one_timer"));
-            else if (goal.kind == 2) notes.push_back(texts::T("settings.replays.stats.goals.skillshot"));
-            else if (goal.kind == 3) notes.push_back(texts::T("settings.replays.stats.goals.deflection"));
-            std::string note;
-            for (const auto& part : notes) note += (note.empty() ? "" : "  \xC2\xB7  ") + part;
             const ImVec2 who_size = TextSize(fonts.label, who.c_str());
             DrawLabel(draw, fonts.label, {x, middle - who_size.y * 0.5f}, Col(color::text), who.c_str());
             if (!note.empty())
@@ -12715,22 +12448,14 @@ private:
     // Each player's line: goals, assists, shots, passes, hits, steals, items.
     void ReplayStatsPlayers(const ReplayStats& stats)
     {
-        static constexpr std::pair<PlayerColumn, const char*> kColumns[] = {
-            {PlayerColumn::Goals, "settings.replays.stats.players.goals"},
-            {PlayerColumn::Assists, "settings.replays.stats.players.assists"},
-            {PlayerColumn::Shots, "settings.replays.stats.players.shots"},
-            {PlayerColumn::Passes, "settings.replays.stats.players.passes"},
-            {PlayerColumn::Hits, "settings.replays.stats.players.hits"},
-            {PlayerColumn::Steals, "settings.replays.stats.players.steals"},
-            {PlayerColumn::Items, "settings.replays.stats.players.items"},
-        };
+        const auto columns = PlayerColumnNames();
         const auto& fonts = CurrentFonts();
         const MatchReport& report = stats.report;
         BeginCard("##stats_players", texts::T("settings.replays.stats.players.title"), nullptr, Icon::Person);
         auto* draw = ImGui::GetWindowDrawList();
         const float width = ImGui::GetContentRegionAvail().x;
-        const float name_w = std::max(Dp(150), width - Dp(70) * float(std::size(kColumns)));
-        const float column_w = (width - name_w) / float(std::size(kColumns));
+        const float name_w = std::max(Dp(150), width - Dp(70) * float(columns.size()));
+        const float column_w = (width - name_w) / float(columns.size());
         const float line = Dp(36), face = Dp(26);
         for (int side = 0; side < 2; ++side)
         {
@@ -12739,9 +12464,9 @@ private:
             ImVec2 at = ImGui::GetCursorScreenPos();
             const std::string label = Elide(fonts.label, SideLabel(stats, side), name_w - Dp(8));
             DrawLabel(draw, fonts.label, at, Col(SideTint(side)), label.c_str());
-            for (std::size_t c = 0; c < std::size(kColumns); ++c)
+            for (std::size_t c = 0; c < columns.size(); ++c)
             {
-                const std::string head = Elide(fonts.caption, texts::T(kColumns[c].second), column_w - Dp(4));
+                const std::string head = Elide(fonts.caption, columns[c], column_w - Dp(4));
                 const ImVec2 size = TextSize(fonts.caption, head.c_str());
                 DrawLabel(draw, fonts.caption, {at.x + name_w + column_w * (float(c) + 1.0f) - size.x - Dp(4), at.y + Dp(3)},
                           Col(color::dim), head.c_str());
@@ -12758,9 +12483,9 @@ private:
                 DrawLabel(draw, fonts.body, {at.x + face + Dp(16), middle - name_size.y * 0.5f}, Col(color::text),
                           name.c_str());
                 const auto& values = report.players[std::size_t(side)][std::size_t(player)];
-                for (std::size_t c = 0; c < std::size(kColumns); ++c)
+                for (std::size_t c = 0; c < columns.size(); ++c)
                 {
-                    const int value = values[std::size_t(kColumns[c].first)];
+                    const int value = values[c];
                     const std::string number = std::to_string(value);
                     const ImVec2 size = TextSize(fonts.label, number.c_str());
                     DrawLabel(draw, fonts.label,
@@ -13757,8 +13482,8 @@ private:
     bool nav_dialog_ = false;
     ImGuiID nav_home_ = 0;
     bool nav_started_ = false;
-    // Wii Remote / DolphinBar detection for the Play page (non-blocking).
-    platform::WiimoteHidProbe wii_probe_;
+    // Wii Remote / DolphinBar detection for the Play page (its own thread).
+    std::unique_ptr<platform::WiimoteHidProbeThread> wii_probes_;
     platform::WiimoteHidStatus wii_status_{};
     // The player each connected remote shows on its lights (-1: none).
     std::map<std::string, int> remote_players_;
@@ -13797,8 +13522,6 @@ private:
     // Play pressed while the online sign-in was still on its way (StartWaitsForSignIn).
     std::optional<std::chrono::steady_clock::time_point> start_after_sign_in_;
     static constexpr std::chrono::seconds kSignInWait{6};
-    float profile_actions_ = 0.0f; // Player profile: where the rows' actions start, from the value
-    // A set's go seen: start its game (once per set and launcher).
     bool competitive_go_ = false;
     std::int64_t competitive_started_go_ = 0; // GoKey of the set's go this launcher started the game for
     NoticeKind notice_kind_ = NoticeKind::Info;

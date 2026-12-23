@@ -65,7 +65,7 @@ target_link_libraries(charged_overlay PUBLIC charged_overlay_model charged_overl
 # SOUND, the Recharged menu), drawn with ImGui in the game; the pages' models
 # are the overlay's.
 add_library(charged_recharged_ui STATIC src/ui/rui_kit.cpp src/ui/rui_pages.cpp src/ui/rui_bracket.cpp
-    src/ui/draft_card.cpp)
+    src/ui/draft_card.cpp src/ui/side_buttons.cpp src/ui/replay_stats.cpp)
 if(BUILD_TESTING)
     add_executable(rui_bracket_tests tests/rui_bracket.cpp src/ui/rui_bracket.cpp)
     target_include_directories(rui_bracket_tests PRIVATE src)
@@ -73,7 +73,8 @@ if(BUILD_TESTING)
     add_test(NAME rui_bracket COMMAND rui_bracket_tests)
 endif()
 # (draft_card.cpp: the draft screen's cards, with the menus' fallback fonts.)
-target_link_libraries(charged_recharged_ui PUBLIC charged_overlay charged_texts charged_text_glow charged_ui_kit)
+target_link_libraries(charged_recharged_ui PUBLIC charged_overlay charged_texts charged_text_glow charged_ui_kit
+    charged_match_report)
 if(BUILD_TESTING)
     add_executable(draft_card_tests tests/draft_card.cpp)
     target_link_libraries(draft_card_tests PRIVATE charged_recharged_ui)

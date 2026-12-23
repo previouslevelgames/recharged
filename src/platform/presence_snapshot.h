@@ -16,6 +16,9 @@ struct ChargedPresenceSnapshot
     int online;      // GameInfoManager::mIsOnlineMode
     int ranked;      // an online RANKED match, not a Recharged set's
     int strikers101; // a Strikers 101 lesson
+    // A training match (Strikers 101's FREE PLAY, the launcher's Start
+    // training), which runs as a Domination one (tweak patch 0038).
+    int training;
     // A match exists (from match loading until it is unloaded).
     int in_match;
     int game_state;      // cGame eGameState, -1 outside matches

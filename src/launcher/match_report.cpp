@@ -92,8 +92,10 @@ MatchReport BuildMatchReport(const replay::Setup& setup)
     for (int side = 0; side < 2; ++side)
     {
         auto& out = report.sides[std::size_t(side)];
-        out.name = stats.names[side];
-        out.name_kind = stats.name_kinds[side];
+        out.name_kind = replay::NameKind(setup, side);
+        out.name = out.name_kind == replay::kNameCpu ? std::string() : std::string(stats.names[side]);
+        out.partner_kind = replay::PartnerKind(setup, side);
+        out.partner = out.partner_kind == replay::kNameGuest ? std::string() : std::string(stats.partners[side]);
     }
     report.field_x = stats.field[0];
     report.field_y = stats.field[1];

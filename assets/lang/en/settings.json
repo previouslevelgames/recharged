@@ -223,6 +223,7 @@
       "unreadable": "The replay cannot be read: {{error}}",
       "older": "This replay was kept before Recharged counted match stats: only its score is known.",
       "cpu": "CPU",
+      "guest": "Guest",
       "player": "Player {{number}}",
       "online": "Online",
       "lan": "LAN",

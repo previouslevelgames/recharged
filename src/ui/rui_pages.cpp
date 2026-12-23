@@ -2550,6 +2550,63 @@ void DrawDraft(const PageModel& model, List& list)
         list.RushLine(Upper(rush->name.c_str()), RushLogo(model, rush->name), T("menus.draft.rush_counts"),
                       RushLeft(rush->left), RushPlace(rush->me, rush->players));
 }
+
+// WATCH LIVE and REPLAYS: a row for each game, which asks whether to watch it.
+void DrawLive(const LiveModel& model, const char* about, const char* full, List& list, PageActions& actions)
+{
+    if (!model.note.empty()) list.Note(model.note.c_str());
+    for (const auto& game : model.games)
+        // (A full game's question says so; a damaged replay has nothing to show.)
+        if (list.LiveRow(game.row, game.row.full ? full : about) && !(game.row.full && IsReplayKey(game.key)))
+        {
+            actions.open = IsReplayKey(game.key) ? PageId::Replay : PageId::TuneIn;
+            actions.open_key = game.key;
+        }
+}
+
+const LiveModel::Game* FindGame(const LiveModel& model, const std::string& key)
+{
+    const auto game = std::find_if(model.games.begin(), model.games.end(),
+                                   [&](const LiveModel::Game& entry) { return entry.key == key; });
+    return game == model.games.end() ? nullptr : &*game;
+}
+
+// TUNE IN?: the game, and that it plays in a window of its own.
+void DrawTuneIn(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    const auto* game = FindGame(model.live, key);
+    if (!game) list.Note(T("menus.live.over"));
+    else
+    {
+        const auto& row = game->row;
+        const std::string title =
+            T("settings.live.prompt.matchup", {{"home", row.home.name}, {"away", row.away.name}});
+        list.Card(nullptr, row.kind.c_str(), title.c_str(), {});
+        list.Note(T(row.full ? "settings.live.full_tooltip" : "menus.live.new_window"));
+        if (!row.full && list.Plate(T("menus.live.watch"))) actions.watch = key;
+    }
+    if (list.Plate(T("menus.live.back"))) actions.back = true;
+}
+
+// A replay: the match, WATCH (in a window of its own) and its match stats.
+void DrawReplay(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    const auto* game = model.replays ? FindGame(*model.replays, key) : nullptr;
+    if (!game)
+    {
+        list.Note(T("menus.replays.failed"));
+        return;
+    }
+    const ReplayStats* stats = model.replay && model.replay->key == key ? model.replay : nullptr;
+    List::LiveGame head = game->row;
+    if (stats) AddSidekicks(*stats, head);
+    const std::string facts = stats ? stats->facts : std::string();
+    if (!facts.empty()) head.under.clear(); // how long it was: among them
+    list.LiveHead(head, facts);
+    list.Note(T("menus.live.new_window"));
+    if (list.Plate(Upper(T("settings.replays.stats.watch")).c_str())) actions.watch = key;
+    if (stats) DrawReplayStats(*stats, {head.home.name, head.away.name}, list);
+}
 } // namespace
 
 std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
@@ -2588,6 +2645,10 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
         return T("menus.prompt.title");
     case PageId::Match: return T("menus.match.title");
     case PageId::Forfeit: return T("menus.forfeit.title");
+    case PageId::Live: return T("menus.live.title");
+    case PageId::Replays: return T("menus.replays.title");
+    case PageId::TuneIn: return T("menus.live.tune_in");
+    case PageId::Replay: return T("menus.replays.replay");
     case PageId::Tournaments: return T("menus.tournaments.title");
     case PageId::Tournament: return T("menus.tournament.title");
     case PageId::Bracket: return T("menus.bracket.title");
@@ -2653,12 +2714,16 @@ bool PageWide(PageId id)
     case PageId::Prompt:
     case PageId::Match:
     case PageId::Forfeit:
+    case PageId::TuneIn:
     case PageId::Tournament: return false;
     default: return true;
     }
 }
 
-bool PageCompact(PageId id) { return id == PageId::Prompt || id == PageId::Match || id == PageId::Forfeit; }
+bool PageCompact(PageId id)
+{
+    return id == PageId::Prompt || id == PageId::Match || id == PageId::Forfeit || id == PageId::TuneIn;
+}
 
 bool PageTakesText(PageId id) { return id == PageId::FindPlayer || id == PageId::PadProfile; }
 
@@ -2708,6 +2773,15 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::PadAction: DrawPadAction(key, model, list, actions); break;
     case PageId::Titles: DrawTitles(model, list, actions); break;
     case PageId::Draft: DrawDraft(model, list); break;
+    case PageId::Live:
+        DrawLive(model.live, T("menus.live.about"), T("settings.live.full_tooltip"), list, actions);
+        break;
+    case PageId::Replays:
+        if (model.replays)
+            DrawLive(*model.replays, T("menus.replays.about"), T("settings.replays.unreadable"), list, actions);
+        break;
+    case PageId::TuneIn: DrawTuneIn(key, model, list, actions); break;
+    case PageId::Replay: DrawReplay(key, model, list, actions); break;
     }
 }
 } // namespace mscharged::ui

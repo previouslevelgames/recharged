@@ -22,6 +22,7 @@ std::atomic<bool> sFullscreenPressed{false};
 // and release stay out of the game too.
 std::mutex sLock;
 Hotkeys sHotkeys;
+bool sFullscreenF11 = false; // F11 switches fullscreen too
 std::bitset<SDL_SCANCODE_COUNT> sHeld;
 // While the host panel's text field has the keyboard only the panel and the
 // fullscreen hotkey act.
@@ -49,7 +50,10 @@ int sClickDown = -1;
 // The hotkey a press is now, with sLock held.
 HotkeyIndex MatchLocked(SDL_Scancode key, SDL_Keymod mod)
 {
-    const HotkeyIndex hotkey = sHotkeys.Match(key, mod);
+    HotkeyIndex hotkey = sHotkeys.Match(key, mod);
+    if (hotkey == HotkeyCount && sFullscreenF11 && key == SDL_SCANCODE_F11
+        && !(mod & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT | SDL_KMOD_GUI)))
+        hotkey = HotkeyFullscreen;
     const bool own = hotkey == HotkeyPanel || hotkey == HotkeyOptions || hotkey == HotkeyFullscreen;
     if (sTyping.load() && !own) return HotkeyCount;
     if (sInMenu.load() && !own && hotkey != HotkeyScreenshot) return HotkeyCount;
@@ -404,6 +408,12 @@ void SetHotkeys(const Hotkeys& hotkeys)
 {
     std::lock_guard lock(sLock);
     sHotkeys = hotkeys;
+}
+
+void SetFullscreenF11(bool on)
+{
+    std::lock_guard lock(sLock);
+    sFullscreenF11 = on;
 }
 
 void SetHotkeyAction(HotkeyIndex hotkey, void (*action)())

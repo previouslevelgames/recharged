@@ -1,7 +1,7 @@
 # Replays
 
 Recharged keeps the matches you play as replays, offline and online. You can
-watch a match again from the launcher, as fast as four times the normal speed,
+watch a match again from the launcher or the main menu, as fast as four times the normal speed,
 look through its stats (goals, shots, items, each player's numbers), or send
 the file to a friend who has the same game.
 
@@ -37,6 +37,11 @@ newest first, each on one line with its captains and score, the date, the
 match's length and whether it was Training; click one to watch it. The chart
 button at the end of a line shows the match's stats. **Open folder** opens the
 `replays` folder.
+
+In the game, **REPLAYS** at the left edge of the main menu shows the same list.
+Pick a match to see its stats; **WATCH** plays it in a new window and your game
+stays open, as with [WATCH LIVE](#live-games). A replay of another region's game
+plays when its image is in your game folder.
 
 You can also:
 
@@ -106,6 +111,12 @@ page. The server may limit how many watch a game: when its seats are taken, its
 line says *Full*; try again when someone leaves. The page needs an online server
 of version 1.3.22 or later.
 
+**WATCH LIVE** at the left edge of the game's main menu shows the same list, and
+its icon pulses the same way. The match you pick opens in a new window, beside
+your game, which stays open and is silent while you watch. Your controllers
+steer the new window while it is in front: hold B to close it. It also closes
+when a match of your own begins.
+
 ### Watching a whole set, or streaming it
 
 A set's games play one after the other in the same window: it never closes
@@ -134,8 +145,10 @@ the score then) and the pages' movement (they show still).
 
 ## Match stats
 
-The chart button of a replay's line opens its stats on the Replays page
-(**Replays**, Escape or B go back to the list; **Watch** plays it):
+In the launcher, the chart button of a replay's line opens its stats on the
+Replays page (**Replays**, Escape or B go back to the list; **Watch** plays it).
+In the game, they are on the match's page in **REPLAYS**, under **WATCH**: scroll
+down through them.
 
 - **The match:** who played (online, their names; offline, the controllers
   or the CPU), the captains and sidekicks, the score, the date, the stadium,
@@ -146,17 +159,18 @@ The chart button of a replay's line opens its stats on the Replays page
 - **Goals:** each goal in order, with its time, scorer, assist, kind
   (one-timer, Skillshot, Mega Strike, own goal) and the score after it.
 - **Timeline:** the goals, items, hits, steals and fouls of both sides along
-  the match; point at one to see what it was.
+  the match; in the launcher, point at one to see what it was.
 - **Shots:** where each shot was taken, on the field to scale; a filled dot
-  scored. Point at a dot for its time, kind and shooter.
+  scored. In the launcher, point at a dot for its time, kind and shooter.
 - **Items:** each side's items, the most used first.
 - **Players:** each player's goals, assists, shots, passes, hits, steals and
   items.
 
-The numbers are the game's own: its stats keeper counts them while the match
-is played, and Recharged keeps them in the replay. Replays from before match
-stats have none (their chart button stays grey). The captains' faces and the
-sidekicks' pictures come from your game image; without one, initials stand in.
+The numbers are the game's own: its stats keeper counts them while the match is
+played, and Recharged keeps them in the replay. Replays from before match stats
+have none (their chart button in the launcher stays grey). The captains' faces
+and the sidekicks' pictures come from your game image; without one, initials
+stand in.
 
 ### The game image a replay needs
 

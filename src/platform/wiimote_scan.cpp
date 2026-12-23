@@ -120,11 +120,8 @@ void WiimoteHidProbe::Close() {
     active_ = false;
 }
 
-void WiimoteHidProbe::Start(int timeout_ms) {
-    Close();
-    WiimoteHidStatus status{};
-    if (SDL_hid_init() != 0) { result_ = status; return; }
-    initialized_ = true;
+WiimoteHidListing ListWiimoteHid() {
+    WiimoteHidListing listing;
     SDL_hid_device_info* list = SDL_hid_enumerate(0x057e, 0);
     int adapter_index = 0;
     for (auto* info = list; info; info = info->next) {
@@ -139,12 +136,39 @@ void WiimoteHidProbe::Start(int timeout_ms) {
         }
         if (!IsWiimoteHid(info) || !info->path) continue;
         const bool adapter = IsDolphinBarHid(info);
-        const auto id = WiimoteHidId(info, adapter_index);
+        auto id = WiimoteHidId(info, adapter_index);
         if (adapter) {
-            status.dolphinbar = true;
-            ++status.adapter_slots;
+            listing.dolphinbar = true;
+            ++listing.adapter_slots;
         }
-        auto* hid = SDL_hid_open_path(info->path);
+        const int slot = WiimoteDolphinBarSlot(id);
+        listing.devices.push_back({info->path, std::move(id), slot, info->product_id == 0x0330, adapter});
+    }
+    SDL_hid_free_enumeration(list);
+    listing.dolphinbar_other_mode = !listing.dolphinbar && DolphinBarInOtherMode();
+    return listing;
+}
+
+void WiimoteHidProbe::Start(int timeout_ms) {
+    Close();
+    if (SDL_hid_init() != 0) { result_ = {}; return; }
+    initialized_ = true;
+    Request(ListWiimoteHid(), timeout_ms);
+}
+
+void WiimoteHidProbe::Ask(const WiimoteHidListing& listing, int timeout_ms) {
+    Close();
+    Request(listing, timeout_ms);
+}
+
+void WiimoteHidProbe::Request(const WiimoteHidListing& listing, int timeout_ms) {
+    WiimoteHidStatus status{};
+    status.dolphinbar = listing.dolphinbar;
+    status.dolphinbar_other_mode = listing.dolphinbar_other_mode;
+    status.adapter_slots = listing.adapter_slots;
+    for (const auto& listed : listing.devices) {
+        const auto& id = listed.id;
+        auto* hid = SDL_hid_open_path(listed.path.c_str());
         if (!hid) {
             LogOnce(id, std::string("could not be opened: ") + SDL_GetError());
             ++status.no_permission;
@@ -159,19 +183,17 @@ void WiimoteHidProbe::Start(int timeout_ms) {
             LogOnce(id, "status request: write returned " + std::to_string(written)
                             + (written < 0 ? std::string(" (") + SDL_GetError() + ")" : std::string()));
             if (written < int(sizeof(request))) {
-                if (!adapter) LogOnce(id, std::string("did not take a status request: ") + SDL_GetError());
+                if (!listed.adapter) LogOnce(id, std::string("did not take a status request: ") + SDL_GetError());
                 SDL_hid_close(hid);
                 continue;
             }
         } else if (!WriteWiimoteReport(hid, request, sizeof(request))) {
-            if (!adapter) LogOnce(id, std::string("did not take a status request: ") + SDL_GetError());
+            if (!listed.adapter) LogOnce(id, std::string("did not take a status request: ") + SDL_GetError());
             SDL_hid_close(hid);
             continue;
         }
-        devices_.push_back(new Device{info->path, id, hid, WiimoteDolphinBarSlot(id), info->product_id == 0x0330});
+        devices_.push_back(new Device{listed.path, id, hid, listed.slot, listed.plus});
     }
-    SDL_hid_free_enumeration(list);
-    status.dolphinbar_other_mode = !status.dolphinbar && DolphinBarInOtherMode();
     result_ = status;
     deadline_ns_ = SDL_GetTicksNS() + std::uint64_t(timeout_ms) * 1000000u;
     active_ = true;
@@ -235,6 +257,100 @@ WiimoteHidStatus ScanWiimoteHid(int timeout_ms) {
     probe.Start(timeout_ms);
     while (!probe.Poll()) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     return probe.Result();
+}
+
+struct WiimoteHidProbeThread::State {
+    mutable std::mutex mutex;
+    std::condition_variable wake;
+    std::thread thread;
+    WiimoteHidListing ask; // the probe's devices
+    std::optional<WiimoteHidStatus> result;
+    int timeout_ms = 0;
+    bool requested = false, running = false, stop = false;
+    // The owner's thread only.
+    bool hid = false; // holds an SDL_hid_init reference
+    bool listed = false;
+    std::uint32_t changes = 0; // SDL_hid_device_change_count() at the listing
+    WiimoteHidListing listing;
+};
+
+namespace {
+// On the probe thread, which neither lists nor counts SDL's HID users (the
+// owner's thread does). Nothing when stopped: a stop waits for the devices to
+// close, not for the remotes' answers.
+std::optional<WiimoteHidStatus> ProbeOnce(WiimoteHidProbeThread::State& state, const WiimoteHidListing& listing,
+                                          int timeout_ms) {
+    WiimoteHidProbe probe;
+    probe.Ask(listing, timeout_ms);
+    while (!probe.Poll()) {
+        std::unique_lock<std::mutex> lock(state.mutex);
+        if (state.wake.wait_for(lock, std::chrono::milliseconds(5), [&] { return state.stop; })) return std::nullopt;
+    }
+    return probe.Result();
+}
+
+void RunProbes(WiimoteHidProbeThread::State& state) {
+    std::unique_lock<std::mutex> lock(state.mutex);
+    for (;;) {
+        state.wake.wait(lock, [&] { return state.stop || state.requested; });
+        if (state.stop) return;
+        state.requested = false;
+        const auto listing = std::move(state.ask);
+        const int timeout_ms = state.timeout_ms;
+        lock.unlock();
+        auto result = ProbeOnce(state, listing, timeout_ms);
+        lock.lock();
+        if (result) state.result = std::move(result);
+        state.running = false;
+    }
+}
+} // namespace
+
+WiimoteHidProbeThread::WiimoteHidProbeThread() : state_(std::make_unique<State>()) {
+    state_->hid = SDL_hid_init() == 0;
+}
+
+WiimoteHidProbeThread::~WiimoteHidProbeThread() {
+    {
+        std::lock_guard<std::mutex> lock(state_->mutex);
+        state_->stop = true;
+    }
+    state_->wake.notify_all();
+    if (state_->thread.joinable()) state_->thread.join();
+    if (state_->hid) SDL_hid_exit();
+}
+
+bool WiimoteHidProbeThread::Start(int timeout_ms) {
+    auto& state = *state_;
+    if (!state.hid) return false;
+    if (Active()) return true;
+    // Listed again only when SDL saw HID devices come or go: listing on
+    // Windows opens every HID device.
+    const auto changes = SDL_hid_device_change_count();
+    if (!state.listed || changes != state.changes) {
+        state.listing = ListWiimoteHid();
+        state.changes = changes;
+        state.listed = true;
+    }
+    std::lock_guard<std::mutex> lock(state.mutex);
+    state.ask = state.listing;
+    state.timeout_ms = timeout_ms;
+    state.running = state.requested = true;
+    if (!state.thread.joinable()) state.thread = std::thread([&state] { RunProbes(state); });
+    state.wake.notify_all();
+    return true;
+}
+
+bool WiimoteHidProbeThread::Active() const {
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    return state_->running;
+}
+
+std::optional<WiimoteHidStatus> WiimoteHidProbeThread::Take() {
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    auto result = std::move(state_->result);
+    state_->result.reset();
+    return result;
 }
 
 struct WiimotePlayerLights::State {

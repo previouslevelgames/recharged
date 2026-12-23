@@ -54,7 +54,8 @@ while; later starts are quick.
 
 - **Mouse or stick** points, `Enter`, left click or `A` confirms, `Esc`, right click
   or `B` goes back.
-- `F1` (HOME on a controller) opens the Recharged Game Menu, with all settings.
+- `F1` (HOME on a controller, both sticks pressed in on a Steam Deck) opens the Recharged Game
+  Menu, with all settings.
 
 A gamepad plays as soon as you connect it. More about that in
 [Controllers and keys](controllers.md).

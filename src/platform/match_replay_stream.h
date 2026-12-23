@@ -108,11 +108,16 @@ struct StatEvent
 inline constexpr std::uint8_t kOwnGoal = 0x01;
 
 // Names of the sides' players: a set's profile names, or the online Mii names.
+// A side's second player may also be a guest (PartnerKind): a local player 2
+// at its computer, who has no name; a side no player played against named
+// players, the CPU (NameKind).
 enum : std::uint8_t
 {
     kNameNone = 0,
     kNameProfile = 1,
     kNameMii = 2,
+    kNameGuest = 3,
+    kNameCpu = 4,
 };
 
 // What the game counted in the match (replays from 1.2 on): each player's
@@ -124,9 +129,14 @@ struct MatchStats
     // StatsTracker::mCurrentPlayerStats by side, player and ePlayerStats.
     std::uint32_t counts[2][5][kStatKinds] = {};
     // Who played home and away (UTF-8): none offline, where the launcher
-    // names the sides by their controllers.
+    // names the sides by their controllers. A side of two players (a party:
+    // 2v2, two against one, co-op) names its leader here.
     char names[2][kMaxNameBytes] = {};
     std::uint8_t name_kinds[2] = {};
+    // A side's second player, a party's partner (kNameProfile); none for a
+    // side of one, a local player 2 or replays from before partners.
+    char partners[2][kMaxNameBytes] = {};
+    std::uint8_t partner_kinds[2] = {};
     // cField: the goal line's x, the sideline's y, the penalty box's x and y,
     // the corners' radius.
     float field[5] = {};
@@ -251,6 +261,17 @@ struct Setup
     std::uint8_t party_numbers = 0;
     std::uint8_t party_leaders = 0;
 };
+
+// The players who played a side, and at how many computers.
+void SidePlayers(const Setup& setup, int side, int& players, int& computers);
+// A side's name as a replay's names show it (kName*): the stats' name's,
+// else the CPU for a side no player played in a match with names (a co-op
+// set's), else none.
+int NameKind(const Setup& setup, int side);
+// A side's second player as a replay's names show it (kName*): the partner
+// the stats name, else a guest where two players shared the side's computer
+// in a match with names (a set's local player 2 has none), else none.
+int PartnerKind(const Setup& setup, int side);
 
 // A player's number in a replay of a set numbered by party, 0 to 3 for P1 to
 // P4, by their machine and their channel there: the recording machine's

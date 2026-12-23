@@ -164,6 +164,8 @@ display or shown with bars.
 the whole display, at the resolution chosen for it, and is kept for the next
 start. **Alt+Enter** (Option+Return on a Mac, the `fullscreen` hotkey) switches
 between fullscreen and a window for that run only; that Enter never presses A.
+On Windows and Linux **F11** does the same, unless you gave F11 to a button or
+another hotkey.
 **Display** (Graphics → Screen, `[display] monitor`) chooses the screen the game
 opens on when there are several.
 
@@ -298,11 +300,14 @@ later keyboard & mouse take over player 1 until it is back. A Wii Remote or
 gamepad that is not in the lineup takes the next free player when it
 connects, as on a Wii; that does not change the lineup. Only while keyboard &
 mouse play alone (the default lineup: player 1 `keyboard`, the others `off`)
-does such a controller play as player 1 instead, with keyboard & mouse as
-player 2, so a Steam Deck or a PC played with a controller needs no setup
-(not during a match, where it would swap the sides). A lineup chosen with a
-controller in it, such as keyboard & mouse as player 1 and a gamepad as player
-2, stays as it is. Controllers in a
+does the first such controller play as player 1 instead, with keyboard & mouse
+as player 2, so a Steam Deck or a PC played with a controller needs no setup.
+With more than one, such as a Steam Deck's own controls and a pad in your
+hands, the others keep playing, and as long as player 1's controller has not
+been used, a button pressed on another one gives that one player 1 (they swap
+players). Neither happens during a match, where it would swap the sides. A
+lineup chosen with a controller in it, such as keyboard & mouse as player 1 and
+a gamepad as player 2, stays as it is. Controllers in a
 [GameCube adapter in Wii U mode](#gamecube-controller-adapters) never join by
 themselves: choose them for a player first.
 
@@ -401,9 +406,10 @@ a match (`hud`), **F** stretches the picture over the window or gives it back
 its shape (`stretch`), **Page Up** and **Page Down** raise and lower the 3D
 resolution (`resolution_up`, `resolution_down`), and **Alt+Enter**
 (Option+Return on a Mac) switches between fullscreen and a window
-(`fullscreen`); the last four last for the run. **F1** opens and closes the
+(`fullscreen`), as **F11** does on Windows and Linux; the last four last for the run. **F1** opens and closes the
 **Recharged Game Menu** (`panel`) in the game's own look; HOME on any controller
-does the same, and **F2** opens it on the gameplay options (`game_options`). It
+does the same (on a Steam Deck, whose Guide button Steam keeps, both sticks
+pressed in together: L3 + R3), and **F2** opens it on the gameplay options (`game_options`). It
 has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**. During a match it has only
 **SETTINGS** and **QUIT RECHARGED** (with **F2** too): nothing online can start
 then, and the match keeps the gameplay options it started with.
@@ -465,7 +471,7 @@ on for player 1's controller (Settings → Controls, at once). With both, the mo
 is player 1's on the menus that listen to player 1 only and in a match that
 keyboard & mouse do not play. A Wii Remote without a sensor bar joins a side
 with the mouse first, then keyboard & mouse can. When the game's menus first show
-after the start, the top-left corner shows the menu's keys (F1 or HOME) for a
+after the start, the top-left corner shows the menu's keys (F1 or HOME; L3 + R3 on a Steam Deck) for a
 few seconds, until you have opened the menu once (`panel_hint` in
 `[hotkeys]`; set it to `true` to see it again). A challenge you sent from the
 menu closes it when it is
@@ -719,9 +725,9 @@ writes `rollback_test` or `rollback_log`.
 
 Sets against other Recharged players are played by the rules of the project's
 online server, `https://rechargedwfc.net`. The launcher's **Online** pages set
-them up: **Player profile** (who you are signed in as, your Mii, your friend
-code, your Discord friends or Connect Discord, your flag, the server, and
-Sign out, which also ends the Discord link on this computer),
+them up: **Player profile** (your name and face, your Discord account or
+Connect Discord, your title, your flag, the server, and
+Switch profile, which also ends the Discord link on this computer),
 **Match rules** (the presets a challenge starts from, see *Match settings*,
 and the server's rule sets) and **Sidekicks**. Your friends, quick
 matches, your set, the RANKED leaderboards and the events are in the
@@ -756,8 +762,8 @@ level is only for the CPU).
      been online there come into this computer's save with their friend codes;
      their profiles then show under Welcome back.
 
-   Signed in, the profile shows its name (**Rename**), its face (**Edit
-   face**), its friend code and Discord: **Connect Discord** keeps the
+   Signed in, the profile shows its name (**Edit name**), its face (**Edit
+   face**) and Discord: **Connect Discord** keeps the
    profile on any computer and brings your Discord friends, **Disconnect**
    takes it off again (once your Mii has played online). Connecting a Discord
    account that has a profile of its own: a profile made a moment ago goes

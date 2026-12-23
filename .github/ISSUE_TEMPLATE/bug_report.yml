@@ -7,6 +7,8 @@ body:
     attributes:
       value: |
         Thanks for reporting! Please check [troubleshooting](https://github.com/previouslevelgames/recharged/blob/stable/docs/TROUBLESHOOTING.md) first; many problems have a quick answer there.
+
+        If we close your report and the problem is still there, comment `/reopen` on it and it opens again.
   - type: input
     id: version
     attributes:
