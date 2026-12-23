@@ -40,8 +40,8 @@ int main()
         Require(lineup.missing[0] && lineup.player[0] == 0 && lineup.keyboard_stands_in,
                 "A missing remote keeps player 1, keyboard & mouse stands in");
         RequireNote(MissingControllersNote(players, lineup),
-                    "Player 1's Wii Remote is not connected. It joins when it connects; until then keyboard & mouse "
-                    "play as player 1.");
+                    "Player 1's Wii Remote is not connected. It joins as player 1 when it connects.\n"
+                    "Until then keyboard & mouse play as player 1.");
         RequireBrief(MissingControllersBrief(players, lineup), "Wii Remote not connected",
                      "keyboard & mouse plays until then");
         // Not checked yet (or connected): nothing is missing and nothing is said.
@@ -69,8 +69,8 @@ int main()
         Require(lineup.missing[0] && !lineup.missing[1] && lineup.player[1] == 0 && lineup.player[0] == 1,
                 "Gamepad players keep gamepad order");
         RequireNote(MissingControllersNote(players, lineup),
-                    "Player 1's gamepad 2 is not connected. It joins as player 2 when it connects.");
-        RequireBrief(MissingControllersBrief(players, lineup), "Player 1's gamepad 2 not connected",
+                    "Player 1's Gamepad 2 is not connected. It joins as player 2 when it connects.");
+        RequireBrief(MissingControllersBrief(players, lineup), "Player 1's Gamepad 2 not connected",
                      "joins when it connects");
         Require(!PredictLineup(players, Connected(true), 2).missing[0], "Two gamepads: both play");
 
@@ -82,8 +82,8 @@ int main()
                     lineup.player[1] == 0 && lineup.player[2] == 1 && lineup.player[0] == 2 && lineup.player[3] == 3,
                 "The others close up in order");
         RequireNote(MissingControllersNote(players, lineup),
-                    "Player 1's Wii Remote and player 4's gamepad 1 are not connected. They join as players 3 and 4 "
-                    "when they connect.");
+                    "Player 1's Wii Remote is not connected. It joins as player 3 when it connects.\n"
+                    "Player 4's Gamepad 1 is not connected. It joins as player 4 when it connects.");
         RequireBrief(MissingControllersBrief(players, lineup), "2 controllers not connected",
                      "they join when they connect");
 
@@ -94,11 +94,12 @@ int main()
                     lineup.keyboard_stands_in,
                 "Worst case: keyboard & mouse stands in, both wait in order");
         RequireNote(MissingControllersNote(players, lineup),
-                    "Player 1's Wii Remote and player 2's gamepad 1 are not connected. They join when they connect; "
-                    "until then keyboard & mouse play as player 1.");
+                    "Player 1's Wii Remote is not connected. It joins as player 1 when it connects.\n"
+                    "Player 2's Gamepad 1 is not connected. It joins as player 2 when it connects.\n"
+                    "Until then keyboard & mouse play as player 1.");
         RequireNote(MissingControllersNote({"keyboard", "off", "off", "off"}, PredictLineup({"keyboard", "off", "off", "off"}, Connected(false), 0)),
                     "");
-        // A gamepad alone: its own name, capitalised.
+        // A gamepad alone: its own name.
         players = {"gamepad1", "off", "off", "off"};
         RequireBrief(MissingControllersBrief(players, PredictLineup(players, Connected(false), 0)), "Gamepad 1 not connected",
                      "keyboard & mouse plays until then");
@@ -140,9 +141,6 @@ int main()
         lineup = PredictLineup({"keyboard", "off", "off", "off"}, Connected(true), 0);
         Require(lineup.player == std::array<int, 4>{0, -1, -1, -1} && !lineup.keyboard_stands_in,
                 "Keyboard & mouse alone stay player 1");
-
-        Require(JoinList({"a"}) == "a" && JoinList({"a", "b"}) == "a and b" && JoinList({"a", "b", "c"}) == "a, b and c",
-                "Lists read naturally");
 
         // The game's PLAYERS page: a choice swaps with the player who had the
         // controller, OFF takes a player out and the others move up, and

@@ -316,7 +316,7 @@ if(BUILD_TESTING)
     add_test(NAME launcher_match_presets COMMAND launcher_match_presets_tests
         "${CMAKE_CURRENT_BINARY_DIR}/launcher-match-presets-data")
     add_executable(launcher_player_lineup_tests tests/launcher_player_lineup.cpp)
-    target_include_directories(launcher_player_lineup_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(launcher_player_lineup_tests PRIVATE charged_texts)
     add_test(NAME launcher_player_lineup COMMAND launcher_player_lineup_tests)
     add_executable(launcher_players_online_tests tests/launcher_players_online.cpp)
     target_link_libraries(launcher_players_online_tests PRIVATE charged_players_online)

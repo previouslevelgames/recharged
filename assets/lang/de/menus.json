@@ -831,7 +831,21 @@
     "home": "HEIM",
     "away": "GAST",
     "offline": "OFFLINE",
-    "rush_counts": "ZÄHLT FÜR DEN RUSH · ENDET IN"
+    "rush_counts": "ZÄHLT FÜR DEN RUSH · ENDET IN",
+    "teams": {
+      "mario": "Mega-Schnauzer",
+      "luigi": "Grüne Giganten",
+      "peach": "Eisgarde",
+      "daisy": "Kristallknacker",
+      "yoshi": "Fiese Eier",
+      "wario": "Gaskobolde",
+      "waluigi": "Mauermagier",
+      "donkey_kong": "Donnertrommler",
+      "diddy_kong": "Rote Rächer",
+      "bowser": "Feuergarde",
+      "bowser_jr": "Brüllende Rebellen",
+      "petey": "Matschmonster"
+    }
   },
   "presence": {
     "online": "Online",
