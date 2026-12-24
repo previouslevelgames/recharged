@@ -1227,8 +1227,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
         }
         // The sound's volume, off while a replay plays faster than real time
-        // (replaySoundHeld): its sound would only rush along.
-        bool replaySoundHeld=false;
+        // (replaySoundHeld): its sound would only rush along. And until its
+        // match is on the screen: the title it passes starts its music.
+        bool replaySoundHeld=spectating;
         // M while a replay plays turns its sound off, for this window only.
         bool replayMuted=false;
         // A live match watched in a window of its own has the sound.
@@ -6498,10 +6499,13 @@ int mscharged::RunOriginalGame(int argc, char** argv,
 #else
             const bool resultsUp=false;
 #endif
-            // (Also while the results of a watched set's game show.)
-            const bool fast=(!status.finished && (status.speed>0 || turbo || catchingUp)) || resultsUp;
-            if(fast!=replaySoundHeld) {
-                replaySoundHeld=fast;
+            // Also while the results of a watched set's game show, and while no
+            // match is on the screen (the title and the loading before it).
+            ChargedPresenceSnapshot shown{};
+            const bool matchShown=!presenceSnapshot || !presenceSnapshot(&shown,sizeof shown) || ChargedMatchOnScreen(shown);
+            const bool held=(!status.finished && (status.speed>0 || turbo || catchingUp)) || resultsUp || !matchShown;
+            if(held!=replaySoundHeld) {
+                replaySoundHeld=held;
                 applyVolume();
             }
             if(!turbo) liveCatchUp={};

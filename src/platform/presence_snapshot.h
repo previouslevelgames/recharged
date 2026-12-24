@@ -47,6 +47,14 @@ struct ChargedPresenceSnapshot
     unsigned task_state;
 };
 
+// Whether a match is there to see: loaded, and not on its way in or out (the
+// boot's, the menus' and the loading states of Game/Task/GameTaskState.h).
+inline bool ChargedMatchOnScreen(const ChargedPresenceSnapshot& game)
+{
+    const unsigned elsewhere = 0x4u | 0x10000u | 0x80000u | 0x100000u | 0x200000u | 0x400000u | 0x800000u;
+    return game.in_match && !(game.task_state & elsewhere);
+}
+
 #ifdef __cplusplus
 extern "C" {
 #endif

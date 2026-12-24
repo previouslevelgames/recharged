@@ -66,6 +66,23 @@ ChargedPresenceSnapshot Match(int state, float clock)
     return s;
 }
 
+// Whether a match is there to see: a replay's sound waits for it.
+void MatchOnScreen()
+{
+    auto s = Match(0, 0.0f);
+    for (const unsigned state : {0x1u, 0x2u, 0x8u, 0x10u}) { // paused, gameplay, replay, cutscene
+        s.task_state = state;
+        Require(ChargedMatchOnScreen(s), "A match in play is not on the screen");
+    }
+    for (const unsigned state : {0x4u, 0x10000u, 0x80000u, 0x100000u, 0x200000u, 0x400000u, 0x800000u}) {
+        s.task_state = state; // the menus, the boot, loading
+        Require(!ChargedMatchOnScreen(s), "A match that loads or was left is on the screen");
+    }
+    auto title = Menu({23});
+    title.task_state = 0x2;
+    Require(!ChargedMatchOnScreen(title), "The title counts as a match");
+}
+
 void FramesAndJson()
 {
     std::string stream = discord::EncodeFrame(discord::Opcode::Frame, "{\"a\":1}")
@@ -468,6 +485,7 @@ int main()
     try
     {
         FramesAndJson();
+        MatchOnScreen();
         Texts();
         const auto unique = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
 #ifdef _WIN32
