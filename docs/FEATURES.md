@@ -164,7 +164,7 @@ play.
 ## Optional tweaks
 
 Off by default, except Match point; with all
-of them off the game plays as on the Wii. Eight fixes of the original game are always
+of them off the game plays as on the Wii. Nine fixes of the original game are always
 on: a goal net no longer stays dented after a
 goal ([#19](https://github.com/previouslevelgames/recharged/issues/19)),
 electrocuted players flash with the game's lightning texture instead of a
@@ -184,6 +184,9 @@ a v, w or y no longer covers the l, i or j before it, as in "Silver"
 one shake of the Wii Remote no longer hits twice when you switch to another
 player during the hit ("hit switching",
 [#228](https://github.com/previouslevelgames/recharged/issues/228)),
+Secure Stadiums keeps Thunder Island's wind off for the whole match: none
+starts any more when a player comes back after Diddy Kong's Super Ability or
+a fall ([#283](https://github.com/previouslevelgames/recharged/issues/283)),
 and the scroll bar of the game's own leaderboard stays
 on its track after a page change
 ([#215](https://github.com/previouslevelgames/recharged/issues/215)).

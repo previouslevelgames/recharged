@@ -101,6 +101,11 @@ constexpr unsigned kOffOnline = (1u << MSCHARGED_TWEAK_NO_MEGA_STRIKES) | (1u <<
 // #256), but a replay recorded with it still does, or it goes out of sync
 // (mscharged_tweak_replay_fair_ball_contests, tweak patch 0023).
 constexpr unsigned kDefencePriority = 1u << MSCHARGED_TWEAK_FAIR_BALL_CONTESTS;
+// Every match's: Secure Stadiums keeps a player who comes back from starting
+// the wind (issue #283). A recording from before that fix does not have it,
+// and its replay starts the wind as its match did (mscharged_tweak_secure_wind,
+// tweak patch 0147).
+constexpr unsigned kSecureWind = 1u << MSCHARGED_TWEAK_SECURE_WIND;
 // A recording shorter than a second (a match left at once) is not kept.
 constexpr std::uint32_t kShortestSteps = 50;
 // The memory a recording reserves when its match begins, so that the match
@@ -226,6 +231,7 @@ ChargedReplayStatus sStatus{};
 // module's own back at its end.
 bool sReplayRules = false;
 bool sReplayDefencePriority = false; // the replay was recorded with it (kDefencePriority)
+bool sReplayRespawnWind = false;     // the replay was recorded before kSecureWind
 // What the game counted in the replay's match (tweak patch 0085), once it
 // finished; `kept` 0 before.
 MatchStats sPlayedStats;
@@ -439,7 +445,7 @@ void EndRules()
     mscharged_sim_reset_profile();
     mscharged_competitive_replay(false, 0);
     mscharged_competitive_game_resume(nullptr, 0.0f);
-    sReplayRules = sReplayDefencePriority = false;
+    sReplayRules = sReplayDefencePriority = sReplayRespawnWind = false;
 }
 
 // The rules a replay's match plays by: the recorded tweaks (the viewer's own
@@ -453,6 +459,7 @@ void ApplyRules(const Setup& setup)
     if (setup.sim_profile) mscharged_sim_set_profile(setup.sim_profile);
     mscharged_competitive_replay(true, setup.set_tweaks);
     sReplayDefencePriority = ((setup.tweaks | setup.set_tweaks) & kDefencePriority) != 0;
+    sReplayRespawnWind = (setup.tweaks & kSecureWind) == 0;
     const int scores[2] = {setup.start_score[0], setup.start_score[1]};
     mscharged_competitive_game_resume(setup.resumes ? scores : nullptr, setup.start_seconds);
     sReplayRules = true;
@@ -945,7 +952,7 @@ void RefreshRules(Setup& setup)
     setup.cheats[2] = cheats->mPlayerCheat;
     setup.mode = info->mCurrentMode;
     setup.training = g_bTrainingMatch ? 1 : 0;
-    setup.tweaks = mscharged::platform::EnabledTweaks() & ~kDefencePriority;
+    setup.tweaks = (mscharged::platform::EnabledTweaks() & ~kDefencePriority) | kSecureWind;
     setup.online = info->IsOnline() ? 1 : 0;
     if (setup.online) setup.tweaks &= ~kOffOnline;
     setup.set_tweaks = mscharged_competitive_match_tweaks();
@@ -1501,6 +1508,8 @@ void mscharged_tweak_replay_start_match(void)
 }
 
 bool mscharged_tweak_replay_fair_ball_contests(void) { return sReplayDefencePriority; }
+
+bool mscharged_tweak_secure_wind(void) { return !sReplayRespawnWind; }
 
 void mscharged_tweak_replay_difficulty(void)
 {

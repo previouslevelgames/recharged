@@ -254,7 +254,8 @@ int main()
             && unsigned(mscharged::GameTweak::SecureStadiums) == MSCHARGED_TWEAK_SECURE_STADIUMS
             && unsigned(mscharged::GameTweak::MatchPoint) == MSCHARGED_TWEAK_MATCH_POINT
             && unsigned(mscharged::GameTweak::OverrideRetailMenus) == MSCHARGED_TWEAK_OVERRIDE_RETAIL_MENUS
-            && unsigned(mscharged::GameTweak::StatsFirst) == MSCHARGED_TWEAK_STATS_FIRST,
+            && unsigned(mscharged::GameTweak::StatsFirst) == MSCHARGED_TWEAK_STATS_FIRST
+            && unsigned(mscharged::GameTweak::SecureWind) == MSCHARGED_TWEAK_SECURE_WIND,
             "Host tweak bits and the game hooks' IDs must agree");
 
         // Before configuration and with an empty set: the original game.
