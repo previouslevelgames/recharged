@@ -102,6 +102,10 @@ std::string HotkeyLabel(const Hotkey& hotkey);
 // its default keys (also without the hotkeys).
 KeyBindings ParseKeyBindings(const std::array<std::string, KeyActionCount>& texts, const Hotkeys& hotkeys);
 KeyBindings DefaultKeyBindings();
+// Whether F11 is free to switch fullscreen beside its hotkey, as on most PCs:
+// no action of these [keyboard] keys has it (a hotkey on it wins anyway). On
+// a Mac F11 is the system's.
+bool F11Free(const std::array<std::string, KeyActionCount>& texts);
 
 // A key or mouse button given to slot `slot` (0 or 1) of `action` (the
 // launcher's keyboard view and the game's KEYS page): it leaves another action

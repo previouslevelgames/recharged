@@ -21,6 +21,9 @@ void InitializeHotkeys(SDL_Window* window);
 void ShutdownHotkeys();
 // The [hotkeys] keys; the defaults until set.
 void SetHotkeys(const Hotkeys& hotkeys);
+// Whether F11 alone switches fullscreen too, whatever the fullscreen hotkey is
+// (F11Free); a hotkey set to F11 keeps it. Off until set.
+void SetFullscreenF11(bool on);
 // What `hotkey` does, called where its press is taken out (in SDL's event
 // processing, on the window's thread); null leaves it doing nothing. The
 // fullscreen hotkey is ServiceFullscreenHotkey's.
@@ -55,7 +58,7 @@ std::optional<CapturedKey> TakeKeyCapture();
 // The host's buttons over the game that the mouse clicks: the status cards'
 // (CANCEL, LEAVE, TAKE IT, SHOW: up to three cards), and WATCH AGAIN and EXIT
 // under a watched match's last results. (On the main menu its player's hand
-// and A press the status cards' too, and the community's badge there takes
+// and A press the status cards' too, and the buttons at its left edge take
 // only them, as the game's buttons do.)
 enum HostClickArea
 {

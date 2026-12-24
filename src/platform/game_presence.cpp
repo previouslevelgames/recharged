@@ -86,8 +86,10 @@ std::optional<MenuText> MenuFor(int scene, const ChargedPresenceSnapshot& s)
     if (scene == kTitle) return MenuText{"Title screen", nullptr};
     if ((scene >= kLegal && scene <= kIntroMovie) || scene == kHealthWarning) return MenuText{"Starting up", nullptr};
     if (scene == kMainMenu) return MenuText{"Main menu", nullptr};
-    if (scene >= kChooseCaptainsDomination && scene < kChooseStadium) return MenuText{"Domination", "Choosing teams"};
-    if (scene == kChooseStadium) return MenuText{"Domination", "Choosing a stadium"};
+    // Strikers 101's FREE PLAY goes through Domination's screens.
+    if (scene >= kChooseCaptainsDomination && scene <= kChooseStadium)
+        return MenuText{s.training ? "Training" : "Domination",
+                        scene == kChooseStadium ? "Choosing a stadium" : "Choosing teams"};
     if (scene >= kChooseCaptainsCup && scene <= kChooseSidesCup)
         return MenuText{"Road to the Striker Cup", "Choosing a team"};
     if (scene == kCupCheater || (scene >= kRoadToCup && scene <= kCupNews && scene != kGameResults))
@@ -101,10 +103,12 @@ std::optional<MenuText> MenuFor(int scene, const ChargedPresenceSnapshot& s)
     if (scene == kNetworkStart || (scene >= kOnlineFirst && scene <= kOnlineLast))
         return MenuText{"Online", "In the menus"};
     if (scene >= kHallOfFameFirst && scene <= kHallOfFameLast) return MenuText{"Hall of Fame", nullptr};
+    // A lesson's briefing is the challenges' newspaper as well.
+    if (scene == kStrikers101Select || scene == kStrikers101Lessons || scene == kLesson || scene == kLessonMovie
+        || (scene == kChallengeNews && s.strikers101))
+        return MenuText{"Strikers 101", "Choosing a lesson"};
     if (scene == kChallengeSelect || scene == kChallengeNews)
         return MenuText{"Striker Challenges", "Choosing a challenge"};
-    if (scene == kStrikers101Select || scene == kStrikers101Lessons || scene == kLesson || scene == kLessonMovie)
-        return MenuText{"Strikers 101", "Choosing a lesson"};
     return std::nullopt;
 }
 

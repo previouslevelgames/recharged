@@ -87,6 +87,7 @@ public:
         int draft_connection = 0; // and the RANKED queue's match is there (ChargedMenuSnapshot::draft_connection)
         std::int64_t rush_standings = 0; // the LEADERBOARD shows this Ranked Rush's standings (0: none)
         bool settings = false;    // the settings: the Settings or Training page shows
+        bool live = false;        // WATCH LIVE, REPLAYS or their question shows: the games to watch
         // FIND A PLAYER looks for players by this part of a name (empty: it
         // doesn't): while its page is in the stack.
         std::string find_players;
@@ -130,6 +131,9 @@ public:
         // the host tells the server, then calls LeaveMatch. None: the match
         // is left at once.
         std::function<void()> forfeit;
+        // WATCH LIVE's TUNE IN and REPLAYS: the game of that key
+        // (ui::LiveModel) is watched, in a window of its own; the pages go.
+        std::function<void(const std::string& key)> watch;
     };
 
     HostMenus(Game game, MenuInput& input, Host host);
@@ -184,6 +188,11 @@ public:
     // on FRIEND LIST, with ONLINE under it (B goes back through them).
     // Nothing while a page or a question shows.
     void OpenFriends();
+    // The main menu's WATCH LIVE button: the games being played now, over the
+    // main menu. Nothing while a page or a question shows.
+    void OpenLive();
+    // Its REPLAYS button: the player's replays, the same way.
+    void OpenReplays();
     // A party invite was accepted here: ONLINE shows, with the party bar
     // (the player sees the party they joined). Over the main menu as its
     // globe opens it; out of the Options to the main menu first; back to
@@ -220,7 +229,7 @@ public:
     // Inside the host overlay's ImGui frame while shown.
     void Draw(float width, float height, const ui::Fonts& fonts);
     // The host draws something of its own on the game's menus (the
-    // community's badge on the main menu): the game hands its players'
+    // main menu's side buttons): the game hands its players'
     // cursors over (CHARGED_MENU_CURSORS_ON_TOP) for DrawGameCursors to
     // draw them on top, its menus left as they are.
     void SetCursorsOnTop(bool on);
@@ -231,7 +240,7 @@ public:
     // frame: over everything of the host's.
     void DrawGameCursors(float width, float height);
     // The main menu's player as the game's main menu takes them (its buttons'
-    // way), for the host's own things on it (the community's badge), in the
+    // way), for the host's own things on it (its side buttons), in the
     // overlay's surface pixels (`width` x `height`): where they point (their
     // hand: a Wii Remote, a gamepad's pointer, the mouse where it is theirs),
     // none while the main menu is not at rest or they point nowhere.

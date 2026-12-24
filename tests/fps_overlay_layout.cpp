@@ -122,40 +122,36 @@ int main()
                                                             OverlayStatusHeight(font, title, button) + gap);
                     Check(second.right == withButton.right && second.left == withButton.left
                         && (second.top == 0 || second.bottom == withButton.top - gap), "A card stacked on another");
-                    // The community's badge on the main menu, for the picture
-                    // filling the surface, pillarboxed (4:3 in a wider one)
-                    // and letterboxed: in the top-right corner, where BACK is
-                    // on the other side and at the bottom, round and whole,
-                    // inside the surface, below the performance numbers it
-                    // would meet, and clear of a status card in the corner.
-                    const bool above = corner == OverlayCorner::TopRight;
+                    // The main menu's buttons at its left edge, for the
+                    // picture filling the surface, pillarboxed (4:3 in a
+                    // wider one) and letterboxed: from the picture's edge,
+                    // inside it, one under the other over the menu's BACK (at
+                    // 411 of 448 rows); lit they reach further with their
+                    // name, which a 4:3 picture shows only then.
                     const float wide = std::min(float(size[0]), size[1] * 4.0f / 3.0f);
                     const float tall = std::min(float(size[1]), size[0] * 9.0f / 16.0f);
                     const float pictures[][4] = {{0, 0, float(size[0]), float(size[1])},
                                                  {std::round((size[0] - wide) * 0.5f), 0, wide, float(size[1])},
                                                  {0, std::round((size[1] - tall) * 0.5f), float(size[0]), tall}};
                     for (const auto& picture : pictures) {
-                        const auto badge = LayoutOverlayBadge(size[0], size[1], picture[0], picture[1], picture[2],
-                                                              picture[3], above ? &layout : nullptr);
+                        const float name = 130.0f * picture[3] / 720.0f;
+                        const auto button = [&](int index, float reach) {
+                            return LayoutSideButton(index, picture[0], picture[1], picture[2], picture[3], name,
+                                                    reach);
+                        };
+                        const auto watch = button(0, 0), replays = button(1, 0), community = button(2, 0), lit = button(0, 1);
+                        Check(watch.left == std::round(picture[0]) && community.left == watch.left,
+                              "The buttons start at the picture's left edge");
+                        Check(watch.right == replays.right && replays.right == community.right,
+                              "The buttons are equally long");
+                        Check(watch.bottom < replays.top && replays.bottom < community.top && community.bottom < picture[1] + picture[3] * 0.87f,
+                              "One under the other, over BACK");
+                        Check(lit.right >= watch.right && lit.right <= picture[0] + picture[2]
+                            && lit.top == watch.top, "A lit button reaches further, inside the picture");
+                        if (picture[2] < picture[3] * 1.5f) Check(!watch.named, "Only icons in a narrow picture");
+                        else Check(watch.named && watch.right > watch.text_x + name, "The name fits its button");
+                        if (picture[2] >= picture[3]) Check(lit.named, "A lit button shows its name");
                         const float unit = picture[3] / 448.0f;
-                        Check(badge.radius >= 16 && badge.radius == std::round(badge.radius)
-                            && badge.right - badge.left == 2 * badge.radius
-                            && badge.bottom - badge.top == 2 * badge.radius
-                            && badge.centre_x == badge.left + badge.radius
-                            && badge.centre_y == badge.top + badge.radius, "The badge is round and whole");
-                        Check(badge.left >= 0 && badge.top >= margin && badge.right <= size[0] - margin
-                            && badge.bottom <= size[1], "The badge stays inside the surface's margin");
-                        if (picture[0] + picture[2] - 34 * unit <= size[0] - margin && picture[2] > 4 * badge.radius)
-                            Check(std::abs(picture[0] + picture[2] - badge.right - 34 * unit) <= 1,
-                                  "The badge is as far in from the picture's side as BACK");
-                        if (!above && picture[1] + 37 * unit - badge.radius >= margin)
-                            Check(std::abs(badge.centre_y - picture[1] - 37 * unit) <= 1,
-                                  "The badge is as far down from the picture's top as BACK is up from its bottom");
-                        if (above && badge.right > layout.left)
-                            Check(badge.top > layout.bottom, "The badge stands below the performance numbers");
-                        if (size[1] >= 540)
-                            Check(badge.bottom < withButton.top || badge.left >= withButton.right
-                                || badge.right <= withButton.left, "The badge and a status card never meet");
                         // A tip on the main menu, short or long, with or
                         // without a card in its row: in BACK's row, between
                         // BACK and as far in on the other side and left of

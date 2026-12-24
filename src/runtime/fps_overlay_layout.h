@@ -147,39 +147,41 @@ inline OverlayMessageLayout LayoutOverlayMessage(std::uint32_t surface_width, st
     return layout;
 }
 
-// The community's badge on the game's main menu (Discord's logo on a round
-// badge): in the game picture's top-right corner, as far in from its side and
-// its top as the menu's BACK is from the other side and the bottom, so it
-// keeps clear of the status cards in the bottom-right corner. In the front
-// end's units (the picture is 448 high): BACK begins 34 in from the picture's
-// side with its middle 411 down (37 up from the bottom); the badge ends 34 in
-// from the other side with its middle 37 down, 42.5 across. It stays inside
-// the surface's margin and below the performance numbers when they share the
-// corner. `picture_*`: the game's picture in the surface.
-struct OverlayBadgeLayout {
-    float centre_x, centre_y, radius;
-    float left, top, right, bottom;
+// The buttons at the left edge of the game's main menu, over its BACK: WATCH
+// LIVE, REPLAYS and COMMUNITY, as the launcher's sidebar has its own. In
+// pixels of a 720-row picture: the upper one 430 down, 52 high, 64 from one
+// to the next, starting at the picture's left edge and leaning at their right
+// end by 0.3 of their height. In a 4:3 picture, which has no room for their
+// names beside the menu, they are their icons until lit. A lit one reaches
+// out further (`reach`, 0 to 1). `text_width`: the longest name's (they are
+// all as long), in pixels of the surface.
+struct SideButtonLayout {
+    float left, top, right, bottom; // `right`: at the top edge
+    float lean;
+    float icon_x, middle, text_x;
+    float unit;      // a 720-row picture's pixel
+    bool named;      // its name shows
 };
 
-inline OverlayBadgeLayout LayoutOverlayBadge(std::uint32_t surface_width, std::uint32_t surface_height,
-    float picture_x, float picture_y, float picture_width, float picture_height,
-    const FpsOverlayLayout* top_right_performance)
+inline SideButtonLayout LayoutSideButton(int index, float picture_x, float picture_y, float picture_width,
+    float picture_height, float text_width, float reach)
 {
-    const float margin = std::max(8.0f, std::round(FpsOverlayShortSide(surface_width, surface_height) * 0.015f));
-    const float unit = picture_height / 448.0f;
-    OverlayBadgeLayout layout{};
-    layout.radius = std::max(16.0f, std::round(21.25f * unit));
-    const float diameter = 2 * layout.radius;
-    layout.right = std::min(std::round(picture_x + picture_width - 34.0f * unit), float(surface_width) - margin);
-    layout.top = std::max(std::round(picture_y + 37.0f * unit) - layout.radius, margin);
-    layout.left = std::max(0.0f, layout.right - diameter);
-    layout.right = layout.left + diameter;
-    if (top_right_performance && layout.right > top_right_performance->left)
-        layout.top = std::max(layout.top, top_right_performance->bottom + std::round(layout.radius * 0.4f));
-    layout.top = std::max(0.0f, std::min(layout.top, float(surface_height) - diameter));
-    layout.bottom = layout.top + diameter;
-    layout.centre_x = layout.left + layout.radius;
-    layout.centre_y = layout.top + layout.radius;
+    const float unit = picture_height / 720.0f;
+    const bool narrow = picture_width < picture_height * 1.5f;
+    SideButtonLayout layout{};
+    layout.unit = unit;
+    layout.left = std::round(picture_x);
+    layout.top = std::round(picture_y + (430.0f + 64.0f * float(index)) * unit);
+    layout.bottom = layout.top + std::round(52.0f * unit);
+    layout.middle = (layout.top + layout.bottom) * 0.5f;
+    layout.lean = (layout.bottom - layout.top) * 0.3f;
+    layout.icon_x = layout.left + 38.0f * unit;
+    layout.text_x = layout.left + 72.0f * unit;
+    const float named = 72.0f * unit + text_width + 34.0f * unit, icon = 78.0f * unit;
+    const float rest = narrow ? icon : named, lit = named + 24.0f * unit;
+    layout.right = std::min(std::round(layout.left + rest + (lit - rest) * std::clamp(reach, 0.0f, 1.0f)),
+                            picture_x + picture_width);
+    layout.named = !narrow || layout.right >= layout.text_x + text_width + layout.lean;
     return layout;
 }
 

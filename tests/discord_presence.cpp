@@ -166,6 +166,20 @@ void Texts()
     const auto t = presence.Describe(training, 1095);
     Require(t.details == "Training \xC2\xB7 Thunder Island" && t.state == "Luigi 2 - 1 Bowser",
             "Training match: " + t.details + " / " + t.state);
+    for (const int scene : {2, 5}) // the captains, the stadium
+    {
+        auto choosing = Menu({scene});
+        const char* state = scene == 5 ? "Choosing a stadium" : "Choosing teams";
+        const auto domination = presence.Describe(choosing, 1096);
+        Require(domination.details == "Domination" && domination.state == state, "Domination's screens");
+        choosing.training = 1;
+        const auto free_play = presence.Describe(choosing, 1097);
+        Require(free_play.details == "Training" && free_play.state == state, "FREE PLAY's screens");
+    }
+    auto briefing = Menu({77}); // the newspaper before a challenge or a lesson
+    Require(presence.Describe(briefing, 1098).details == "Striker Challenges", "A challenge's briefing");
+    briefing.strikers101 = 1;
+    Require(presence.Describe(briefing, 1099).details == "Strikers 101", "A lesson's briefing");
 
     auto cup = Match(5, 10);
     cup.mode = 3;

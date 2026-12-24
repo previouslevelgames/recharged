@@ -400,6 +400,40 @@ public:
     // tone, a tag at the right ("EU"); true when pressed (their page).
     bool PlayerRow(const Person& person, const char* name, const char* status, Tone tone, const char* tag = nullptr,
                    const char* about = nullptr);
+    // A game that can be watched (WATCH LIVE, REPLAYS).
+    struct LiveSide
+    {
+        Person person;            // its flag
+        std::string name;
+        ImTextureID captain = 0;  // heads from the player's disc; 0: none
+        std::vector<ImTextureID> sidekicks;
+    };
+    struct LiveGame
+    {
+        std::string kind;         // RANKED or the tournament, and the series; a replay's date
+        bool tournament = false;
+        std::string watching;     // how many watch it; Training for a replay
+        bool full = false;        // no seat is free: dim, not pressed
+        LiveSide home, away;
+        std::string score, under; // the score, and the line under it
+    };
+    // Its row: what it is and how many watch above, the sides around the
+    // score. True when pressed.
+    bool LiveRow(const LiveGame& game, const char* about = nullptr);
+    // The same at the top of a game's own page, `facts` along its bottom
+    // (where, by which rules; empty: none). Not lit.
+    void LiveHead(const LiveGame& game, const std::string& facts);
+    // A dark panel across the list for a page's own drawing (a replay's match
+    // stats), `height` tall: lit as a row, so the D-pad scrolls to it, but
+    // nothing to press. Not `shown` while it is out of view.
+    struct Panel
+    {
+        const Painter& p;
+        const Fonts& fonts;
+        float x0, x1, top, bottom;
+        bool shown;
+    };
+    Panel Block(float height);
     // A controller (PLAYERS): its picture (dim when `tone` is Away), `title`
     // and a status line under it in its tone, its battery at the right
     // (percent; -1: none); `chosen`: a picker's current one (a tick); `opens`:
@@ -524,6 +558,8 @@ private:
     // drawn, its help kept; its slot.
     Slot ValueRow(const char* label, const char* about);
     void RowBar(const Slot& slot, const char* label);
+    // A game's bar and what is on it (LiveRow, LiveHead).
+    void LiveFacts(const Slot& slot, const LiveGame& game);
     void Help(const char* about, bool lit);
     // Pressed: A on the lit item (`right` too: a page beside), or a click on it.
     bool Pressed(const Slot& slot, bool right);

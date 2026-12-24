@@ -98,8 +98,8 @@ come from the reconstructed source, unchanged.
 **Hotkeys** work whoever plays: **P** saves a screenshot, **H** shows or hides
 the HUD in a match, **F** stretches the picture over the window or gives it
 back its shape, **Page Up** and **Page Down** raise and lower the 3D resolution,
-**Alt+Enter** (Option+Return on a Mac) switches between fullscreen and a
-window, and **F1** (or HOME on a controller) opens the **Recharged Game Menu** over the
+**Alt+Enter** (Option+Return on a Mac), and **F11** on Windows and Linux,
+switches between fullscreen and a window, and **F1** (or HOME on a controller) opens the **Recharged Game Menu** over the
 blurred game, in the game's own look (point at it with a Wii Remote, as at the game's menus): on **ONLINE** your set, a RANKED match from anywhere in the menus,
 a private match against a friend or anyone found by name, [2v2 in a party](COMPETITIVE.md#play-2v2-in-a-party), and the leaderboards; on **OPTIONS** the gameplay options (**F2** opens them there) and
 the display, sound, controller and advanced settings, which change while the
@@ -314,14 +314,17 @@ lets you choose which one to follow ([updates](SETTINGS.md#updates)).
 
 Every match, offline and online, is kept as a small replay file (a few KB a
 minute: the match's start, the players' inputs and the match's stats). The
-launcher's Replays page lists them; watching one plays the match again, up to
-four times as fast, and pauses it. Each replay's match stats show there too:
+launcher's Replays page and **REPLAYS** on the game's main menu list them;
+watching one plays the match again, up to
+four times as fast, and pauses it. Each replay's match stats show in both:
 the score and who played, both sides' numbers side by side, the goals, a
 timeline, where each shot was taken, the items and each player's numbers.
 You can send a replay to a friend with the same game ([replays](REPLAYS.md)).
 The Live page lists the RANKED matches and tournament sets being played online,
 with the players, captains, sidekicks and score: pick one to watch it as it is
-played ([live games](REPLAYS.md#live-games)).
+played ([live games](REPLAYS.md#live-games)). **WATCH LIVE** at the left edge of
+the game's main menu shows the same list; the match opens in a new window and
+your game stays open.
 
 ## Texture packs
 
@@ -398,9 +401,9 @@ menu you are in or the match you play, with its mode, stadium, captains, score
 and match time, and during an online set your opponent and the games won so
 far ([settings](SETTINGS.md#discord-status)).
 
-Discord's logo in the top-right corner of the main menu opens the invite
-to the Mario Strikers community's Discord server in your browser: point at it
-and press A, as on the menu's own buttons. Players of the whole series meet
+**COMMUNITY** at the left edge of the main menu opens the invite to the Mario
+Strikers community's Discord server in your browser: point at it and press A,
+as on the menu's own buttons. Players of the whole series meet
 there, with tournaments and matchmaking.
 
 ## Not supported (yet)

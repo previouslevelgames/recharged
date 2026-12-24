@@ -23,6 +23,9 @@
 
 // A set's players' profile names on the sides they play (competitive_match.cpp).
 extern "C" bool mscharged_competitive_side_names(unsigned short (*names)[33]);
+// A set's sides by their players' profile names, each its leader and its
+// second player (competitive_match.cpp).
+extern "C" bool mscharged_competitive_side_teams(unsigned short (*leaders)[33], unsigned short (*partners)[33]);
 
 namespace
 {
@@ -30,6 +33,8 @@ using namespace mscharged::replay;
 
 MatchStats sStats;
 bool sRecording = false;
+// The names came from the set's sides (ReadNames): they stay.
+bool sTeamsRead = false;
 // The match counted is a replay's that plays, not one recorded.
 bool sPlayback = false;
 // The totals read after the last step: the match's end keeps them when the
@@ -79,10 +84,28 @@ void Utf8(const unsigned short* text, char (&out)[kMaxNameBytes])
     out[at] = 0;
 }
 
-// The names of the sides' players: a set's profile names where the host gave
-// them, else the drafted Mii names of an online match.
+// The names of the sides' players: a set's sides where the host gave them
+// (each leader, and a party's partner), else a set's profile names, else the
+// drafted Mii names of an online match.
 void ReadNames()
 {
+    if (sTeamsRead) return;
+    unsigned short leaders[2][33] = {}, partners[2][33] = {};
+    if (mscharged_competitive_side_teams(leaders, partners))
+    {
+        // They take the place of names read before (a partner's own name
+        // first, or a co-op partner on the CPU's side); a side without names
+        // (the CPU's) has none.
+        for (int side = 0; side < 2; ++side)
+        {
+            Utf8(leaders[side], sStats.names[side]);
+            sStats.name_kinds[side] = leaders[side][0] ? kNameProfile : kNameNone;
+            Utf8(partners[side], sStats.partners[side]);
+            sStats.partner_kinds[side] = partners[side][0] ? kNameProfile : kNameNone;
+        }
+        sTeamsRead = true;
+        return;
+    }
     if (sStats.name_kinds[0] && sStats.name_kinds[1]) return;
     unsigned short profiles[2][33] = {};
     if (mscharged_competitive_side_names(profiles))
@@ -166,6 +189,7 @@ void StatsBegin(bool playback)
     sStats.first_frame = Frame();
     sRecording = true;
     sPlayback = playback;
+    sTeamsRead = false;
     ReadNames();
     ReadField();
 }

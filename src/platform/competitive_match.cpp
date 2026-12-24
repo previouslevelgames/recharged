@@ -1175,6 +1175,31 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_display
     ++sNamesVersion;
 }
 
+// A set's sides by their players' profile names (charged_configure_display_teams):
+// this player's side (0) and the other (1), each its leader and its second
+// player; empty for none. Only the replays' stats read them.
+namespace
+{
+unsigned short sTeams[2][2][kNameUnits + 1]{};
+bool sTeamsGiven = false;
+} // namespace
+
+// Host entry, between frames: a set's sides by their players' profile names
+// (UTF-16, as the names): this player's side's leader and second player (a
+// party's partner), then the other side's; null or empty for none (a side of
+// one, a local player 2, the CPU of a co-op set). All null: none (the set
+// ended).
+extern "C" __attribute__((visibility("default"))) void charged_configure_display_teams(
+    const unsigned short* own_leader, const unsigned short* own_partner, const unsigned short* other_leader,
+    const unsigned short* other_partner)
+{
+    CopyText(sTeams[0][0], own_leader);
+    CopyText(sTeams[0][1], own_partner);
+    CopyText(sTeams[1][0], other_leader);
+    CopyText(sTeams[1][1], other_partner);
+    sTeamsGiven = own_leader || own_partner || other_leader || other_partner;
+}
+
 // Host entry, between frames: the set's players' rank and title on
 // mariostrikers.gg (UTF-16, at most 32 units, as the names) and the title's
 // colour and glow there (0xRRGGBB, kChargedNoTitleGlow for no glow), this
@@ -1320,6 +1345,25 @@ extern "C" bool mscharged_competitive_side_names(unsigned short (*names)[kNameUn
         int n = 0;
         for (; n < kNameUnits && sNames[who][n]; ++n) to[n] = sNames[who][n];
         to[n] = 0;
+    }
+    return true;
+}
+
+// Match stats (match_stats.cpp): a set's sides by their players' profile
+// names on the sides they play, home first, each its leader and its second
+// player (empty: none); false outside a set's online match or before its
+// sides are set.
+extern "C" bool mscharged_competitive_side_teams(unsigned short (*leaders)[kNameUnits + 1],
+                                                 unsigned short (*partners)[kNameUnits + 1])
+{
+    if (!sTeamsGiven || sRanked) return false;
+    const short side = LocalSide();
+    if (side < 0) return false;
+    for (int team = 0; team < 2; ++team)
+    {
+        const int to = team == 0 ? side : 1 - side;
+        CopyText(leaders[to], sTeams[team][0]);
+        CopyText(partners[to], sTeams[team][1]);
     }
     return true;
 }

@@ -45,6 +45,24 @@ inline bool KeyboardAlone(const std::array<std::string, 4>& lineup) {
     return true;
 }
 
+// Keyboard & mouse alone: which controller takes player 1, keyboard & mouse
+// then taking its place and the other controllers keeping theirs
+// (ChoosePlayer(players, 0, ...)). First the lowest player that joined; until
+// that one is used, the first other controller whose button is pressed. A
+// Steam Deck's built-in controls are a gamepad too, often listed before the
+// pad in the player's hands. `players` and `waiting` by channel (player - 1),
+// as the game has them now; bit n of `channels`: channel n may take player 1.
+// The channel, or -1 for none.
+inline int ControllerForPlayer1(const std::array<std::string, 4>& players, const std::array<bool, 4>& waiting,
+                                unsigned channels) {
+    for (std::size_t n = 1; n < 4; ++n) {
+        const auto& device = players[n];
+        if ((channels >> n & 1u) && !device.empty() && device != "off" && device != "keyboard" && !waiting[n])
+            return int(n);
+    }
+    return -1;
+}
+
 // The PLAYERS page: player `player` (0-3) of `lineup` plays with `device`.
 // A device that already plays as another player swaps places with this
 // player's; "off" takes the player out. The players then close up from

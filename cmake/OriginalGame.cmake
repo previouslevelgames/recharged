@@ -387,18 +387,31 @@ if(BUILD_TESTING)
 endif()
 if(TARGET charged_overlay)
     target_sources(charged_original_game_host PRIVATE src/runtime/host_menus.cpp src/runtime/mii_heads.cpp
-        src/runtime/server_tournament.cpp src/runtime/draft_cards.cpp)
+        src/runtime/server_tournament.cpp src/runtime/draft_cards.cpp src/runtime/live_page.cpp
+        src/runtime/replay_page.cpp src/runtime/team_pictures.cpp src/platform/replay_image.cpp
+        src/platform/watch_window.cpp)
     target_link_libraries(charged_original_game_host PRIVATE charged_overlay charged_recharged_ui charged_ui_kit
         charged_mii_head charged_match_presets)
     # ParseRfc3339: the end of mariostrikers.gg's season for the game's online
     # menu (with the overlay: built with the launcher, not on the Switch).
-    target_link_libraries(charged_original_game_host PRIVATE charged_players_online)
+    target_link_libraries(charged_original_game_host PRIVATE charged_players_online charged_image_library)
     target_compile_definitions(charged_original_game_host PRIVATE MSCHARGED_HAS_GAME_OVERLAY=1)
     if(BUILD_TESTING)
         # The profile server's tournament as the trophy room's pages show it.
         add_executable(server_tournament_tests tests/server_tournament.cpp src/runtime/server_tournament.cpp)
         target_link_libraries(server_tournament_tests PRIVATE charged_competitive charged_recharged_ui charged_discord)
         add_test(NAME server_tournament COMMAND server_tournament_tests)
+        # The image a replay of the game's REPLAYS plays on.
+        add_executable(replay_image_tests tests/replay_image.cpp src/platform/replay_image.cpp)
+        target_link_libraries(replay_image_tests PRIVATE charged_image_library)
+        add_test(NAME replay_image COMMAND replay_image_tests)
+        # The second window a live match is watched in (issue #210).
+        add_executable(watch_window_tests tests/watch_window.cpp src/platform/watch_window.cpp)
+        target_include_directories(watch_window_tests PRIVATE src)
+        target_compile_features(watch_window_tests PRIVATE cxx_std_20)
+        target_link_libraries(watch_window_tests PRIVATE SDL3::SDL3 charged_host Threads::Threads)
+        add_test(NAME watch_window COMMAND watch_window_tests)
+        set_tests_properties(watch_window PROPERTIES TIMEOUT 60)
     endif()
 else()
     # Without the launcher (the Switch): the fallback fonts the overlay's texts

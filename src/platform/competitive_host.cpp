@@ -645,6 +645,8 @@ std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
     status.partner = set_partner_;
     status.opponent_partner = set_opponent_partner_;
     status.players = set_players_;
+    status.led = !set_leader_.empty();
+    status.coop = set_coop_ != 0;
     status.games = set_games_;
     // The games this game counted (the game's thread keeps them).
     if (series_match_ == set_)

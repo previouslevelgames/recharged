@@ -24,8 +24,9 @@ constexpr std::size_t kFixedHeader = 8 + 2 + 2; // magic, version, header size
 // The header after the fixed part, without the build's text and the summary.
 constexpr std::size_t kHeaderBase = 1 + 6 + 1 + 8 + 4 + 4;
 constexpr std::size_t kSummarySize = 4 + 2 + 2 + 2 + 2 + 2 + 1;
-// The most a header takes: a reader of the header alone reads this much.
-constexpr std::size_t kMostHeader = kFixedHeader + kHeaderBase + 255 + kSummarySize + 256;
+// The most a header takes: a reader of the header alone reads this much (the
+// names and the partners: each its kind, length and bytes).
+constexpr std::size_t kMostHeader = kFixedHeader + kHeaderBase + 255 + kSummarySize + 4 * (1 + kMaxNameBytes);
 
 void Put16(std::vector<std::uint8_t>& out, std::uint16_t value)
 {
@@ -103,15 +104,17 @@ bool Parse(const std::uint8_t* data, std::size_t size, Parsed& parsed, std::stri
         info.training = (summary[14] & 1) != 0;
         info.network = (summary[14] & 2) != 0;
         info.stats = (summary[14] & 4) != 0;
-        // The names (later replays), each as far as the header has it.
+        // The names, then the partners (later replays), each as far as the
+        // header has it.
         std::size_t left = header - (kHeaderBase + build + kSummarySize);
         const std::uint8_t* name = summary + kSummarySize;
-        for (int side = 0; side < 2 && left >= 2; ++side)
+        for (int n = 0; n < 4 && left >= 2; ++n)
         {
             const std::size_t length = name[1];
             if (length > left - 2) break;
-            info.name_kinds[side] = name[0];
-            info.names[side].assign(reinterpret_cast<const char*>(name + 2), length);
+            const int side = n & 1;
+            (n < 2 ? info.name_kinds : info.partner_kinds)[side] = name[0];
+            (n < 2 ? info.names : info.partners)[side].assign(reinterpret_cast<const char*>(name + 2), length);
             name += 2 + length;
             left -= 2 + length;
         }
@@ -136,15 +139,21 @@ std::vector<std::uint8_t> EncodeFile(const FileInfo& info, const std::uint8_t* s
     const std::string build = info.build.substr(0, 255);
     std::string game_id = info.game_id.substr(0, 6);
     game_id.resize(6, ' ');
-    // The names only in a replay with stats or names: others keep the header
-    // older builds wrote.
-    std::string names[2];
-    const bool named = info.stats || !info.names[0].empty() || !info.names[1].empty();
+    // The names only in a replay with stats or names, the partners only in
+    // one with a side of two: others keep the header older builds wrote.
+    std::string names[2], partners[2];
+    const bool partnered = info.partner_kinds[0] != kNameNone || info.partner_kinds[1] != kNameNone;
+    const bool named = partnered || info.stats || !info.names[0].empty() || !info.names[1].empty();
     std::size_t names_size = 0;
     for (int side = 0; side < 2 && named; ++side)
     {
         names[side] = info.names[side].substr(0, kMaxNameBytes - 1);
         names_size += 2 + names[side].size();
+    }
+    for (int side = 0; side < 2 && partnered; ++side)
+    {
+        partners[side] = info.partners[side].substr(0, kMaxNameBytes - 1);
+        names_size += 2 + partners[side].size();
     }
     std::vector<std::uint8_t> out(kMagic, kMagic + sizeof kMagic);
     Put16(out, kFileVersion);
@@ -170,6 +179,12 @@ std::vector<std::uint8_t> EncodeFile(const FileInfo& info, const std::uint8_t* s
         out.push_back(std::uint8_t(names[side].size()));
         out.insert(out.end(), names[side].begin(), names[side].end());
     }
+    for (int side = 0; side < 2 && partnered; ++side)
+    {
+        out.push_back(std::uint8_t(std::clamp(info.partner_kinds[side], 0, 255)));
+        out.push_back(std::uint8_t(partners[side].size()));
+        out.insert(out.end(), partners[side].begin(), partners[side].end());
+    }
     out.insert(out.end(), packed.begin(), packed.end());
     return out;
 }
@@ -187,8 +202,14 @@ void Summarize(const Setup& setup, FileInfo& info)
     info.stats = setup.stats.kept != 0;
     for (int side = 0; side < 2; ++side)
     {
-        info.names[side] = setup.stats.kept ? setup.stats.names[side] : "";
-        info.name_kinds[side] = setup.stats.kept ? setup.stats.name_kinds[side] : 0;
+        info.name_kinds[side] = NameKind(setup, side);
+        info.names[side] = info.name_kinds[side] == kNameNone || info.name_kinds[side] == kNameCpu
+            ? std::string()
+            : std::string(setup.stats.names[side]);
+        info.partner_kinds[side] = PartnerKind(setup, side);
+        info.partners[side] = info.partner_kinds[side] == kNameNone || info.partner_kinds[side] == kNameGuest
+            ? std::string()
+            : std::string(setup.stats.partners[side]);
     }
 }
 

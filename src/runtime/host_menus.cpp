@@ -297,6 +297,24 @@ void HostMenus::OpenFriends()
     Play(ui::Sound::Select);
 }
 
+void HostMenus::OpenLive()
+{
+    if (!pages_.empty() || prompt_) return;
+    platform::SessionLogLine("Menus: WATCH LIVE from the main menu");
+    channel_ = -1;
+    Push(ui::PageId::Live, 0, {}, Origin::Wheel);
+    Play(ui::Sound::Select);
+}
+
+void HostMenus::OpenReplays()
+{
+    if (!pages_.empty() || prompt_) return;
+    platform::SessionLogLine("Menus: REPLAYS from the main menu");
+    channel_ = -1;
+    Push(ui::PageId::Replays, 0, {}, Origin::Wheel);
+    Play(ui::Sound::Select);
+}
+
 void HostMenus::ShowParty()
 {
     partyShow_ = Clock::now();
@@ -552,6 +570,8 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
             Push(ui::PageId::Online);
             Push(ui::PageId::Friends);
         }
+        else if (name == "live") Push(ui::PageId::Live);
+        else if (name == "replays") Push(ui::PageId::Replays);
         else if (name == "draft") {
             draftSample_ = category;
             Push(ui::PageId::Draft);
@@ -820,6 +840,12 @@ void HostMenus::Apply(const ui::PageActions& actions, bool live, const overlay::
         }
         anchorDone_ = true;
         ClearPages();
+    }
+    if (actions.watch) {
+        // It plays in a window of its own: the main menu shows again under it.
+        ClearPages();
+        if (host_.watch) host_.watch(*actions.watch);
+        return;
     }
     if (actions.close) CloseRecharged();
     if (actions.back_to) BackTo(*actions.back_to);
@@ -1194,6 +1220,8 @@ HostMenus::ModelNeeds HostMenus::Needs() const
     needs.titles = top == ui::PageId::Titles;
     needs.draft = top == ui::PageId::Draft;
     needs.draft_connection = needs.draft ? menu_.draft_connection : 0;
+    needs.live = top == ui::PageId::Live || top == ui::PageId::Replays || top == ui::PageId::TuneIn
+        || top == ui::PageId::Replay;
     if (top == ui::PageId::Leaderboard) needs.rush_standings = pageState_.leaderboard_rush;
     if (std::any_of(pages_.begin(), pages_.end(), [](const Page& page) { return page.id == ui::PageId::FindPlayer; }))
         needs.find_players = pageState_.find.looked_for;

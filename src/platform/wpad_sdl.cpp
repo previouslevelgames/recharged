@@ -73,6 +73,10 @@ struct Channel {
     // released), whether HOME was down at the last report, and the reports
     // left of a button press for the game (PressNativeWpadButton).
     u16 own_seen = 0, panel_hidden = 0;
+    // No report since a controller connected on this channel: the buttons it
+    // holds then (a Remote's sync button, a controller changing players) are
+    // no press for TakeNativeWpadButtonPresses.
+    bool press_fresh = true;
     bool home_down = false;
     bool pause_down = false; // WPAD 1, the game's pause
     int press_reports = 0;
@@ -152,6 +156,9 @@ struct Hardware {
     bool home_taken = false;
     std::uint32_t home_presses = 0;
     std::uint32_t pause_presses = 0;
+    // The channels whose own buttons (no mouse A/B) were pressed since the
+    // last TakeNativeWpadButtonPresses.
+    std::uint32_t button_presses = 0;
     std::array<u16, WPAD_MAX_CONTROLLERS> panel_down{}, panel_pressed{};
     std::array<std::int8_t, WPAD_MAX_CONTROLLERS> panel_stick_x{}, panel_stick_y{};
     // Player assignment of native providers: joysticks with a fixed channel,
@@ -260,6 +267,7 @@ void ClearReports(Channel& channel) {
     channel.current.err = WPAD_ERR_NO_CONTROLLER;
     channel.current.dev = WPAD_DEV_NOT_FOUND;
     channel.still_known = channel.home_down = channel.pause_down = false;
+    channel.press_fresh = true;
     channel.press_reports = 0;
 }
 bool RawAccel(float value, bool invert, s16& output) {
@@ -417,6 +425,8 @@ bool SDLCALL Watch(void*, SDL_Event* event) {
                 --channel.press_reports;
             }
         }
+        if (!channel.press_fresh && (own & ~channel.own_seen)) state.button_presses |= 1u << index;
+        channel.press_fresh = false;
         channel.own_seen = own;
         // Retail WPADiExcludeButton removes opposite right/down bits.
         if ((report.button & (WPAD_BUTTON_LEFT | WPAD_BUTTON_RIGHT)) ==
@@ -754,6 +764,11 @@ std::uint32_t TakeNativeWpadPausePresses() {
     auto& state = State();
     std::lock_guard lock(state.reports);
     return std::exchange(state.pause_presses, 0u);
+}
+std::uint32_t TakeNativeWpadButtonPresses() {
+    auto& state = State();
+    std::lock_guard lock(state.reports);
+    return std::exchange(state.button_presses, 0u);
 }
 NativeWpadPanelButtons TakeNativeWpadPanelButtons() {
     auto& state = State();

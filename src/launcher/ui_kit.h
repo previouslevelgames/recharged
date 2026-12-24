@@ -3,6 +3,7 @@
 #include "imgui.h"
 #include "ui/text_glow.h"
 
+#include <functional>
 #include <initializer_list>
 #include <vector>
 #include <string>
@@ -199,6 +200,11 @@ struct MinSize
 bool PrimaryButton(const char* id, const char* label, MinSize size, bool enabled, Icon icon = Icon::None);
 bool SecondaryButton(const char* id, const char* label, MinSize size, bool enabled = true, Icon icon = Icon::None);
 bool GhostButton(const char* id, const char* label, MinSize size, bool enabled = true, Icon icon = Icon::None);
+// A setting that a click changes, in a drop-down's box: its value at the left,
+// drawn by `value` (between its two corners), and at the right the action's
+// name in a cell of `tint` (none: the accent). As wide as `width`.
+bool ValueButton(const char* id, const char* action, float width, bool enabled,
+                 const std::function<void(ImDrawList*, ImVec2, ImVec2)>& value, const ImVec4* tint = nullptr);
 // The Play page's: the play sign and PLAY in one big box.
 bool PlayButton(const char* id, const char* label, ImVec2 size, bool enabled);
 // The width a button `height` tall needs for its label and icon.
