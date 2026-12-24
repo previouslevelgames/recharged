@@ -1291,6 +1291,12 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
     else if (set) DrawSet(model, state, list, actions);
     else
     {
+        // The corner's cards about the RANKED queue, which the pages hide:
+        // someone to play (TAKE IT is on QUICK PLAY), else the player's wait.
+        const auto& ranked = model.overlay.ranked;
+        if (!ranked.take.empty()) list.Card(nullptr, T("menus.status.waiting_title"), nullptr, {ranked.take}, Tone::Good);
+        else if (ranked.queued && !ranked.going)
+            list.Card(nullptr, T("menus.ranked.queue_title"), nullptr, {ranked.queue_status}, Tone::Busy);
         DrawRushLine(model, list);
         DrawSeasonLine(model, list);
     }
@@ -1323,6 +1329,18 @@ bool RankedPlate(List& list, const char* label, const overlay::RankedModel& rank
     return pressed;
 }
 
+// Someone wants to play RANKED and the player could play them now: TAKE IT, as
+// the card in the corner, which the pages hide. What is lit below it stays lit.
+void DrawTakeIt(const overlay::RankedModel& ranked, List& list, PageActions& actions)
+{
+    if (!ranked.take.empty())
+    {
+        list.Card(nullptr, T("menus.status.waiting_title"), ranked.take.c_str(), {}, Tone::Good);
+        if (list.Plate(T("menus.status.take_it"))) actions.ranked.take = true;
+    }
+    list.KeepLitBelow();
+}
+
 // PLAY: a RANKED match (straight away, no page between), or a PRIVATE MATCH
 // against a friend or a recent opponent (PageId::PrivateMatch); each with how
 // it stands. How many others are available is not shown. UNRANKED MATCH (the
@@ -1351,6 +1369,7 @@ void DrawPlay(const PageModel& model, PageState& state, List& list, PageActions&
     // RANKED MATCH is PLAY RANKED itself (greyed, why on it, when it can't
     // go now); on the way, the RANKED page with its STOP.
     const auto& ranked = model.overlay.ranked;
+    DrawTakeIt(ranked, list, actions);
     if (ranked.going || ranked.queued)
     {
         if (list.Plate(T("menus.play.ranked"), nullptr, true,
@@ -2151,6 +2170,7 @@ std::string LadderRecord(const platform::LadderRow& row);
 void DrawRanked(const PageModel& model, List& list, PageActions& actions)
 {
     const auto& ranked = model.overlay.ranked;
+    DrawTakeIt(ranked, list, actions);
     if (ranked.queued && !ranked.going)
     {
         // In the queue: the player plays on meanwhile.

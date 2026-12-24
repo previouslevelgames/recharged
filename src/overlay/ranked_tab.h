@@ -27,6 +27,9 @@ struct RankedModel
     // under it.
     bool queued = false;
     std::string queue_status;
+    // Someone wants to play RANKED whom the player could play now ("Someone
+    // wants to play RANKED · waiting 1:05"), TAKE IT under it; empty: nobody.
+    std::string take;
     // The server's official rules RANKED plays by (their rule set's name,
     // ticked on Play RANKED, and what they are); empty: the game's own.
     std::string official, official_rules;
@@ -69,8 +72,9 @@ struct RankedActions
     bool play = false; // Play RANKED
     bool stop = false; // the way to RANKED stops
     bool leave_queue = false; // LEAVE THE QUEUE
+    bool take = false; // TAKE IT
 
-    bool Any() const { return play || stop || leave_queue; }
+    bool Any() const { return play || stop || leave_queue || take; }
 };
 
 } // namespace mscharged::overlay

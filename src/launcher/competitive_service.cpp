@@ -846,7 +846,11 @@ void CompetitiveService::JoinQueue(std::string game, std::string via)
             const auto queue = api.JoinRankedQueue(game, via);
             platform::SessionLogLine("Online: joined the RANKED queue from " + via + " ("
                                      + std::to_string(queue.others_waiting) + " others waiting)");
-            Change([&](Status& status) { TakeQueue(status, queue, 0); });
+            Change([&](Status& status) {
+                // They want an opponent again: whoever waited already is news too.
+                status.queue_refused = {};
+                TakeQueue(status, queue, 0);
+            });
         }
         catch (const ProfileError& e)
         {
@@ -887,9 +891,10 @@ void CompetitiveService::LeaveQueue(std::string left_for)
     Post([this, left_for](ProfileService& api) {
         api.LeaveRankedQueue(left_for);
         platform::SessionLogLine("Online: left the RANKED queue" + (left_for.empty() ? "" : " for " + left_for));
-        Change([](Status& status) {
+        Change([&](Status& status) {
             status.queue.reset();
-            status.queue_refused = Clock::now();
+            // (For RANKED's own search it is their yes to who searches there.)
+            if (left_for != "ranked") status.queue_refused = Clock::now();
         });
     }, true);
 }

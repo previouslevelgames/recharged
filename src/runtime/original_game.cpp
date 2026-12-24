@@ -155,6 +155,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "runtime/frame_rate.h"
 #include "runtime/host_frame_pacing.h"
 #include "runtime/frame_timing_log.h"
+#include "runtime/in_ranked.h"
 #include "runtime/netplay_report.h"
 #include "runtime/queue_walk.h"
 #if defined(MSCHARGED_HAS_ORIGINAL_GAME_AUDIO_INITIALIZE)
@@ -2379,9 +2380,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_queue_match"));
         int rankedStage=CHARGED_SET_NONE;
         std::chrono::steady_clock::time_point rankedChecked{}, rankedSince{}, rankedReminded{};
-        // The game is in RANKED online (its search, draft or match), as
-        // observeRanked saw last.
+        // The game's own flag for RANKED online (from its search on, and
+        // still on its online menu after the match), as observeRanked saw it
+        // last; and whether the game is in RANKED itself.
         bool rankedOnline=false;
+        mscharged::runtime::InRanked inRanked;
         // The set's players by their profile names on its RANKED screens (the
         // game shows Mii names): this player's and the opponent's, given while
         // the game plays a set (the module drops them at its end).
@@ -3025,6 +3028,36 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             return onlineGateState.load()!=static_cast<int>(mscharged::launcher::OnlineGateState::Open);
         };
         bool netplaySession=false; // connected to the other machine (observeNetplay)
+        // Someone waits in the RANKED queue, and the player could play them
+        // now: TAKE IT, on the card in the corner and on the pages, says yes
+        // to that, and only the one who waits is still asked. Else someone in
+        // the game's own RANKED search (`searching`; a game before the queue,
+        // servers from 1.3.44), whom the queue never offers, also beside the
+        // player's own wait in the queue: TAKE IT leaves the queue and goes
+        // to RANKED, where the two meet. Not while the player waits for a
+        // challenge of their own, in a network match or a set, nor in a match
+        // of players at one PC (none is offered then), nor in RANKED itself.
+        struct RankedToTake {
+            bool searching=false;
+            mscharged::platform::CompetitiveHost::QueueWaiting who;
+        };
+        auto rankedToTake=[&]()->std::optional<RankedToTake> {
+            if(!competitive || !competitive->QueueServer() || !startRanked || rankedStage!=CHARGED_SET_NONE
+               || inRanked.On() || searchGo || netplaySession || queueCouchSeen || queueFled || onlineLocked()
+               || competitive->PendingRequest() || competitive->CurrentSet() || competitive->RankedTicketMissing()
+               || competitive->RankedNeedsSiteProfile() || cupUnderWay())
+                return std::nullopt;
+            if(const auto waiting=competitive->OthersWaiting()) return RankedToTake{false,*waiting};
+            if(const auto searching=competitive->OthersSearching()) return RankedToTake{true,*searching};
+            return std::nullopt;
+        };
+        // "Someone wants to play RANKED · waiting 2:05".
+        auto describeToTake=[&](const RankedToTake& other,std::chrono::steady_clock::time_point now) {
+            const long long seconds=std::max<long long>(0,
+                std::chrono::floor<std::chrono::seconds>(now-other.who.since).count());
+            return RequestWords{mscharged::texts::T("menus.status.waiting_title"),
+                                mscharged::texts::T("menus.status.waiting_text",{{"time",clockText(seconds)}})};
+        };
         auto serviceChallengeCard = [&](std::chrono::steady_clock::time_point now) {
             if(!competitive || !hostOverlay)return;
             if(const auto notice=competitive->TakeNotice()) hostOverlay->ShowMessage(*notice,now);
@@ -3271,8 +3304,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         unsigned questions=0, searchesOn=0; // as the snapshot last counted them
         mscharged::runtime::NetplayReport netplayReport;
         auto observeNetplay = [&] {
-            if((!hostOverlay && !framePacing) || !netplaySnapshot)return;
             const auto now=std::chrono::steady_clock::now();
+            inRanked.See(rankedOnline,rankedOnline && (rankedStage!=CHARGED_SET_NONE || rankedFlow || netplaySession
+                                                       || inMatch()),now);
+            if((!hostOverlay && !framePacing) || !netplaySnapshot)return;
             netplayReport.Frame(now);
             if(now-lastNetplay<std::chrono::seconds(1))return;
             lastNetplay=now;
@@ -5131,6 +5166,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     else if(competitive->RankedTicketMissing())
                         ranked.blocked=texts::T("menus.ranked.blocked_ticket");
                     ranked.can_play=ranked.blocked.empty() && !ranked.going && !ranked.queued;
+                    // The corner's TAKE IT too: the pages hide the cards,
+                    // and over the game's online menu, where a RANKED match
+                    // ends, the ONLINE hub always shows.
+                    if(ranked.blocked.empty() && !context.in_match)
+                        if(const auto other=rankedToTake())
+                            ranked.take=describeToTake(*other,std::chrono::steady_clock::now()).text;
                     ranked.official=rankedOfficial ? rankedOfficial->name : std::string();
                     ranked.official_rules=rankedOfficial ? rankedOfficial->about : std::string();
                     ranked.signed_out=!panelFeed;
@@ -5212,6 +5253,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 hostOverlay->ShowMessage(texts::T("menus.messages.queue_joined_auto"),std::chrono::steady_clock::now(),
                     std::chrono::seconds(8));
                 started=true;
+                // Over the game's online menu the pages come back at once:
+                // to QUICK PLAY, which has the queue and TAKE IT.
+                if(onlineLanding) onlineLanding(true);
             } else if(ranked.play && startRanked && model.ranked.can_play) {
                 if(startRanked(ownMii ? launch.competitive_mii.data() : nullptr,
                                ownMii ? unsigned(launch.competitive_mii.size()) : 0u)) {
@@ -5233,6 +5277,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // On the way for the queue's offer: its opponent hears it at once.
                 if(competitive && competitive->CurrentQueue()) competitive->LeaveQueue();
             }
+            // TAKE IT on a page: as on the card in the corner.
+            if(ranked.take)
+                if(const auto other=rankedToTake()) {
+                    (other->searching ? sStatusTakeSearch : sStatusTakeIt).fetch_add(1);
+                    started=true;
+                }
             if(ranked.leave_queue && competitive && competitive->CurrentQueue()) {
                 competitive->LeaveQueue();
                 mscharged::platform::SessionLogLine("Ranked queue: left on the RANKED page");
@@ -7282,7 +7332,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     if(hostMenus && now>=searchQuitNext && hostMenus->QuitMatch()) searchQuitNext=now+std::chrono::seconds(3);
                 } else {
                     searchGo=false;
-                    if(rankedStage!=CHARGED_SET_NONE || rankedOnline || queueWalk.On())
+                    if(rankedStage!=CHARGED_SET_NONE || inRanked.On() || queueWalk.On())
                         mscharged::platform::SessionLogLine("Ranked: on the way to RANKED (or there) already");
                     else if(startRanked && startRanked(ownMii ? launch.competitive_mii.data() : nullptr,
                                                        ownMii ? unsigned(launch.competitive_mii.size()) : 0u)) {
@@ -7759,41 +7809,23 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             mscharged::texts::T("menus.status.cancel_hint",{{"keys","F1 / HOME"}}),"request",true});
                 }
 #endif
-                // Someone waits in the RANKED queue, and the player could
-                // play them now: TAKE IT says yes to that, and only the one
-                // who waits is still asked. Not while the player waits for
-                // their own, in a network match or a set, nor in a match of
-                // players at one PC (none is offered then). It stays while
-                // they wait (owner's choice: no chance to play them missed).
-                // Else someone in the game's own RANKED search (a game before
-                // the queue; servers from 1.3.44), whom the queue never
-                // offers, also beside the player's own wait in the queue:
-                // TAKE IT leaves the queue and goes to RANKED, where the two
-                // meet. Not while the game is in RANKED itself.
+                // Someone who wants to play RANKED: TAKE IT, alone or above
+                // the queue's card. It stays while they wait (owner's choice:
+                // no chance to play them missed).
                 const bool queueCardOnly=cards.size()==1 && cards.front().key=="queue";
-                if((cards.empty() || queueCardOnly) && competitive && competitive->QueueServer() && startRanked
-                   && rankedStage==CHARGED_SET_NONE && !rankedOnline && !searchGo && !netplaySession
-                   && !competitive->CurrentSet() && !competitive->RankedTicketMissing()
-                   && !competitive->RankedNeedsSiteProfile() && !onlineLocked() && !cupUnderWay() && !queueCouchSeen
-                   && !queueFled) {
-                    const auto waiting=cards.empty() ? competitive->OthersWaiting() : std::nullopt;
-                    const auto searching=waiting ? std::nullopt : competitive->OthersSearching();
-                    if(const auto& other=waiting ? waiting : searching) {
-                        const long long seconds=std::max<long long>(0,
-                            std::chrono::floor<std::chrono::seconds>(now-other->since).count());
+                if(cards.empty() || queueCardOnly)
+                    if(const auto other=rankedToTake()) {
+                        const auto words=describeToTake(*other,now);
                         // In a match: it ends once the game of the one who
                         // waits accepted too (in a moment), or at once for
                         // RANKED's search.
                         std::string hint;
                         if(inMatch())
-                            hint=mscharged::texts::T(waiting ? "menus.status.take_it_match_soon"
-                                                             : "menus.status.take_it_search_match");
-                        cards.push_back({mscharged::texts::T("menus.status.waiting_title"),
-                            mscharged::texts::T("menus.status.waiting_text",{{"time",clockText(seconds)}}),
-                            mscharged::texts::T("menus.status.take_it"),hint,
-                            (waiting ? "waiting:" : "searching:")+std::to_string(other->started),true});
+                            hint=mscharged::texts::T(other->searching ? "menus.status.take_it_search_match"
+                                                                      : "menus.status.take_it_match_soon");
+                        cards.push_back({words.title,words.text,mscharged::texts::T("menus.status.take_it"),hint,
+                            (other->searching ? "searching:" : "waiting:")+std::to_string(other->who.started),true});
                     }
-                }
                 if(friendBox) cards.push_back(*friendBox);
                 hostOverlay->SetStatuses(std::move(cards));
             }
@@ -7827,7 +7859,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // goes to RANKED (searchGo). Not once the queue found the
             // player's own match meanwhile.
             if(sStatusTakeSearch.exchange(0)>0 && competitive && startRanked && !cupUnderWay()
-               && rankedStage==CHARGED_SET_NONE && !rankedOnline) {
+               && rankedStage==CHARGED_SET_NONE && !inRanked.On()) {
                 using QueueState=mscharged::platform::CompetitiveHost::QueueStatus::State;
                 const auto queue=competitive->CurrentQueue();
                 if(queue && (queue->state==QueueState::Offered || queue->state==QueueState::Going))

@@ -2178,7 +2178,7 @@ void HostRankedQueue()
             state = "waiting";
             notice = R"("opponent_gone")";
         }
-        else if (line == "DELETE /api/v1/ranked/queue")
+        else if (line.rfind("DELETE /api/v1/ranked/queue", 0) == 0)
         {
             queued = false;
             return {204, ""};
@@ -2267,6 +2267,17 @@ void HostRankedQueue()
         host->LeaveQueue();
         CHECK(!host->CurrentQueue() && until([&] { return called("queue ") == 1; }) && !asks());
         CHECK(!host->OthersSearching());
+        // Unless they join again: they want an opponent. TAKE IT leaves the
+        // queue for the one who searches, which says no to nobody.
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            state = "waiting";
+        }
+        host->JoinQueue("R4QE", "game");
+        CHECK(until([&] { return is(State::Waiting); }) && host->OthersSearching().has_value());
+        host->LeaveQueue("ranked");
+        CHECK(!host->CurrentQueue() && until([&] { return called("queue?for=ranked ") == 1; }));
+        CHECK(host->OthersSearching().has_value());
     }
     std::filesystem::remove_all(folder);
 }

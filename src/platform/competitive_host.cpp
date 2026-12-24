@@ -935,6 +935,8 @@ void CompetitiveHost::JoinQueue(const std::string& game, const std::string& via)
         if (queue_) return;
         queue_ = QueueStatus{};
         queue_->since = Clock::now();
+        // They want an opponent again: whoever waited already is news too.
+        queue_refused_ = {};
         queue_join_ = game;
         queue_via_ = via;
         queue_leave_.reset();
@@ -953,7 +955,8 @@ void CompetitiveHost::LeaveQueue(const std::string& left_for)
         std::lock_guard<std::mutex> lock(mutex_);
         if (!queue_) return;
         queue_.reset();
-        queue_refused_ = Clock::now();
+        // (For RANKED's own search it is their yes to who searches there.)
+        if (left_for != "ranked") queue_refused_ = Clock::now();
         queue_go_ = false;
         queue_answer_.reset();
         queue_stay_.reset();

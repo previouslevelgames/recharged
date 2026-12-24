@@ -362,10 +362,12 @@ from the main menu.
   at one PC is never stopped: you keep your place (**Play on**), and an
   opponent can be found once it is over.
 - **Someone wants to play RANKED.** While someone waits whom you could play
-  now, the corner shows it with their wait and **TAKE IT**, never who; so does
-  the launcher, in a box with **TAKE IT** and **HIDE**, and a chime. It doesn't
-  show during a cup, the Striker Challenges, an online match or set, or a match
-  of players at one PC. TAKE IT ends a match you are playing and counts as your
+  now, the corner shows it with their wait and **TAKE IT**, never who; so do
+  QUICK PLAY and the RANKED page, where the corner is hidden (also right after
+  a RANKED match, which ends in the online menus), and the launcher, in a box
+  with **TAKE IT** and **HIDE**, and a chime. It doesn't show during a cup, the
+  Striker Challenges, an online match or set, or a match of players at one PC.
+  TAKE IT ends a match you are playing and counts as your
   ACCEPT: CONNECTION QUALITY stays hidden and answers by itself on a good
   connection (under 150 ms, three or four stars, within 5 seconds), and only
   a poor one, or a game that isn't the expected opponent's, shows it and asks.

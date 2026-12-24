@@ -34,7 +34,8 @@ Changed your mind? Press **Leave the queue** on the card, or turn the match down
 ## Take a waiting player
 
 When someone waits for an opponent, the bottom-right corner says **Someone wants to play
-RANKED**, with how long they have waited. It never says who.
+RANKED**, with how long they have waited. In the ONLINE menus, **QUICK PLAY** shows it
+instead. It never says who.
 
 **TAKE IT** plays them: your game goes to RANKED, and a match you are playing ends.
 TAKE IT counts as your **ACCEPT**, so **CONNECTION QUALITY** only shows when the

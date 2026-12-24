@@ -1,5 +1,8 @@
 // The way to the match of the RANKED queue's offer (queue_walk.h): the player
-// is never left waiting on the search's screen, whatever falls through.
+// is never left waiting on the search's screen, whatever falls through. And
+// whether the game is in RANKED itself (in_ranked.h): not any more on its
+// online menu after a match, where the player is free for the next one.
+#include "runtime/in_ranked.h"
 #include "runtime/queue_walk.h"
 
 #include <cstdio>
@@ -161,6 +164,24 @@ int main()
         run.walk.Start();
         run.seen.walking = true;
         Check(run.For(5s) == Do::Nothing && run.walk.On(), "The next walk isn't its own");
+    }
+    {
+        // Into RANKED, a match, and its end on the game's online menu.
+        mscharged::runtime::InRanked ranked;
+        mscharged::runtime::InRanked::Time now{std::chrono::hours(1)};
+        const auto see = [&](bool flag, bool busy, std::chrono::milliseconds time) {
+            for (const auto end = now + time; now < end; now += 100ms) ranked.See(flag, busy, now);
+            return ranked.On();
+        };
+        Check(!see(false, false, 5s) && !see(false, true, 5s), "In RANKED without the game's flag");
+        // The flag comes with the search, its screen is seen a moment later.
+        Check(see(true, false, 1s) && see(true, true, 30s), "Not in RANKED in its search");
+        Check(see(true, false, 1s) && see(true, true, 600s), "Not in RANKED in its match");
+        Check(see(true, false, 1s) && !see(true, false, 2s) && !see(true, false, 600s),
+              "Still in RANKED on the online menu after the match");
+        // The next one from there, the flag on all along.
+        Check(see(true, true, 5s) && see(true, false, 1s) && see(true, true, 5s), "Not in RANKED in the next search");
+        Check(!see(false, false, 100ms), "In RANKED back on the main menu");
     }
 
     std::printf("%u checks, %u failures\n", checks, failures);
