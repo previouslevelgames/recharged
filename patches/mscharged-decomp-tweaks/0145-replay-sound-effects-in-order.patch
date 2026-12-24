@@ -1,0 +1,69 @@
+From: mscharged-port
+Subject: Tweak: a replay's slow motions leave no muffled sound
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A slow motion lowers and filters its sounds (the transition
+"Slow-mo_Captain_Hit": an octave, 300 Hz), blended in over a second and out
+again over a second from its end. AudioEffectBase::Update passes over the
+blend after one that finished, for that update. In a match that is a frame's
+delay; a live replay catching up (tweak patch 0086) begins and ends a slow
+motion within a frame, so that its end could finish before its start:
+LowPassFilter keeps what finished last, and everything stayed muffled until
+the next slow motion ended.
+
+While a replay plays, each update now takes every blend, in order, and they
+run as fast as the replay does (at once while it catches up, so that the
+match's own sound comes back afterwards). A match's sound is unchanged.
+
+diff --git a/include/mscharged_replay.h b/include/mscharged_replay.h
+--- a/include/mscharged_replay.h
++++ b/include/mscharged_replay.h
+@@ -76,6 +76,9 @@ float mscharged_tweak_replay_wipe_speed(void);
+ // The time the effects age in a frame whose update took `dt` (tweak patch
+ // 0089): `dt` for a match, the match's time for a replay faster than it.
+ float mscharged_tweak_replay_effects_time(float dt);
++// The time the sound's effects blend in an update of `dt` (tweak patch 0145):
++// `dt` for a match, the match's time for a replay faster than it.
++float mscharged_tweak_replay_sound_time(float dt);
+ // The title (passed as by Skip intro): whether it starts the replay's match
+ // instead of going to the main menu, once; then, from its update, the start.
+ bool mscharged_tweak_take_replay_start(void);
+diff --git a/src/Game/Audio/AudioRuntimeGroup.cpp b/src/Game/Audio/AudioRuntimeGroup.cpp
+--- a/src/Game/Audio/AudioRuntimeGroup.cpp
++++ b/src/Game/Audio/AudioRuntimeGroup.cpp
+@@ -1,5 +1,8 @@
+ #include "NL/nlDLListContainer.inl"
+ #include "Game/Audio/AudioEffect.h"
++#if defined(MSCHARGED_TWEAKS)
++#include "mscharged_replay.h"
++#endif
+ 
+ AudioEffectBase::AudioEffectBase(const char*)
+     : m_Finished(false)
+@@ -11,6 +14,10 @@ AudioEffectBase::AudioEffectBase(const char*)
+ 
+ void AudioEffectBase::Update(float dt)
+ {
++#if defined(MSCHARGED_TWEAKS)
++    // A replay faster than its match blends as fast as it plays.
++    dt = mscharged_tweak_replay_sound_time(dt);
++#endif
+     BeginBlend();
+     nlDLListIterator<AudioEffectParameter*> iterator;
+     iterator = m_Parameters.Begin();
+@@ -24,6 +31,15 @@ void AudioEffectBase::Update(float dt)
+             OnParameterFinished(state);
+             m_Parameters.RemoveEntry(iterator.next());
+             ReleaseParameter(state);
++#if defined(MSCHARGED_TWEAKS)
++            // next() stands at the parameter after this one, which Step()
++            // would pass over for this update: a slow motion's end could then
++            // finish before its start, whose filter stayed on.
++            if (mscharged_tweak_replay_playing())
++            {
++                continue;
++            }
++#endif
+         }
+         iterator.Step();
+     }

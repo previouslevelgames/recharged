@@ -30,6 +30,7 @@
 #include "platform/online_match_snapshot.h"
 
 #include "Game/AI/AvoidableObject.h"
+#include "Game/Audio/AudioResourceRuntime.h"
 #include "Game/DB/SaveLoad.h"
 #include "Game/DB/StatsTracker.h"
 #include "Game/DB/UserOptions.h"
@@ -55,6 +56,7 @@
 #include "Game/Task/GameTaskState.h"
 #include "Game/Team.h"
 #include "NL/glx/glxSwap.h"
+#include "NL/nlString.h"
 #include "NL/nlTask.h"
 
 #include <algorithm>
@@ -169,6 +171,9 @@ constexpr float kTurboWipeSpeed = 8.0f;
 // The effects (particles) age with the match's time in a replay faster than
 // it, at most this much in a frame (in updates of 0.1 s).
 constexpr float kMostEffectsTime = 10.0f; // seconds
+// A blend's time that ends every blend of the sound's effects (the game's take
+// a second at most).
+constexpr float kSoundBlended = 60.0f; // seconds
 // The whole steps of a live stream are counted as they arrive, at most this
 // many at a look (a spectator who came late has them counted in a few).
 constexpr int kMostCounted = 8192;
@@ -481,11 +486,26 @@ bool NextInMatch(const Setup& previous, const Setup& next)
         && std::memcmp(next.cheats, previous.cheats, sizeof next.cheats) == 0;
 }
 
+// A game that ended (or was left) during a slow motion leaves its sound's low
+// pitch and filter on: only the slow motion's own end takes them off, and the
+// next game (cGame::BeginGame) starts at full speed without it.
+void EndSlowMotionSound()
+{
+    // (0 until the first game set it.)
+    const float speed = FixedUpdateTask::GetTargetTimeScale();
+    if (speed <= 0.0f || speed >= 1.0f) return;
+    FixedUpdateTask::SetTimeScale(1.0f);
+    const u32 slowMotion = nlStringLowerHash("Slow-mo_Captain_Hit");
+    ApplyAudioTransition(&slowMotion, true, nullptr);
+    Log("the game before this one ended in a slow motion: its sound is back to normal");
+}
+
 // The replay sReader holds starts in the match that is loaded, with the
 // resets of NetworkSession::RematchGame and the recording's seed and setup
 // (PlaybackRecordedGame) in place of a new seed.
 void BeginInMatch()
 {
+    EndSlowMotionSound();
     glxSwapSetBlack(true);
     GetFixedUpdateTask()->Reset();
     OnInputSessionReset();
@@ -1361,6 +1381,14 @@ float mscharged_tweak_replay_effects_time(float dt)
     return dt * sEffectsSpeed;
 }
 
+float mscharged_tweak_replay_sound_time(float dt)
+{
+    if (!mscharged_tweak_replay_playing()) return dt;
+    // Catching up, every blend is over at once: the sound is off meanwhile, and
+    // is the match's own as it comes back.
+    return mscharged_tweak_replay_turbo() ? kSoundBlended : dt * std::max(sEffectsSpeed, 1.0f);
+}
+
 bool mscharged_tweak_replay_read_event(unsigned char* size, void* data)
 {
     unsigned length = 0;
@@ -1421,6 +1449,7 @@ bool mscharged_tweak_replay_back_to_title(void)
 
 void mscharged_tweak_replay_start_match(void)
 {
+    EndSlowMotionSound();
     const Setup& setup = sReader.GetSetup();
     GameInfoManager* info = Info();
     // A replay neither reads nor writes the save: the match's settings come
