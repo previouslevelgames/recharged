@@ -563,6 +563,11 @@ if(BUILD_TESTING)
     target_include_directories(connection_ping_tests PRIVATE src)
     target_compile_features(connection_ping_tests PRIVATE cxx_std_17)
     add_test(NAME connection_ping COMMAND connection_ping_tests)
+    # The captain select's RANDOM: the light that jumps between the portraits (issue #277).
+    add_executable(captain_shuffle_tests tests/captain_shuffle.cpp)
+    target_include_directories(captain_shuffle_tests PRIVATE src)
+    target_compile_features(captain_shuffle_tests PRIVATE cxx_std_17)
+    add_test(NAME captain_shuffle COMMAND captain_shuffle_tests)
     # A match needs both players' ACCEPT: its texts, its counters and the
     # answer's message (issue #249; the SDK's types are Aurora's and the decomp's).
     if(MSCHARGED_AURORA_PREPARED)

@@ -27,7 +27,7 @@ account, Recharged uses it.
 2. Wait for an opponent. A sound tells you when one is found; **BACK** stops the
    search.
 3. On **CONNECTION QUALITY**, press **ACCEPT**. Both of you have 30 seconds.
-4. Pick your captain and your sidekicks.
+4. Pick your captain and your sidekicks. **RANDOM** picks a captain for you.
 5. Play. The result counts by itself, you do not have to report anything.
 
 ![The draft before a RANKED match](images/game-draft.jpg)

@@ -28,6 +28,12 @@ come from the reconstructed source, unchanged.
   the game's own animated letters, with an R and an E in front of CHARGED
   ([#63](https://github.com/previouslevelgames/recharged/issues/63)). The
   Korean release keeps its own *Mario Power Soccer* logo.
+- **RANDOM on the captain select**: a light jumps between the captains and
+  picks one for you. Press the blue **RANDOM** button on your team's screen, or
+  + (Start on a gamepad, Tab on the keyboard) from anywhere on the page; press
+  it again for another captain. It works in every mode, online too, for each
+  player on their own controller, and only picks captains you could pick
+  yourself ([#277](https://github.com/previouslevelgames/recharged/issues/277)).
 
 ## Controls
 

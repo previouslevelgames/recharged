@@ -203,6 +203,8 @@ function(mscharged_add_original_frontend_diagnostic target version suffix)
     # beside the stars (tweak patch 0124), and the match that needs both
     # players' ACCEPT (0137).
     target_sources(${target} PRIVATE src/platform/connection_ping.cpp src/platform/connection_answer.cpp)
+    # RANDOM on the captain select (tweak patch 0144).
+    target_sources(${target} PRIVATE src/platform/random_captain.cpp)
     # RANKED tickets: the server's signature of each player's ELO, which the
     # RANKED draft checks (Monocypher's Ed25519).
     target_sources(${target} PRIVATE src/platform/ranked_ticket.cpp src/third_party/monocypher/monocypher.c
