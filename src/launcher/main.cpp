@@ -13081,7 +13081,7 @@ private:
                                 Icon::Folder))
                 OpenPath(file_.path.parent_path());
 
-            const auto logs = base_ / "logs";
+            const auto logs = PlayerFolder(base_) / "logs";
             const auto logs_folder = PathUtf8(logs);
             Row(texts::T("settings.advanced.files.logs"), logs_folder.c_str());
             if (SecondaryButton("open_logs", texts::T("settings.advanced.files.open_folder"),
@@ -13509,7 +13509,7 @@ private:
         if (SecondaryButton("open_logs", texts::T("settings.about.build.open_logs"), button, true, Icon::Folder))
         {
             const fs::path log = platform::SessionLogPath();
-            const fs::path folder = log.empty() ? base_ / "logs" : log.parent_path();
+            const fs::path folder = log.empty() ? PlayerFolder(base_) / "logs" : log.parent_path();
             std::error_code error;
             fs::create_directories(folder, error);
             OpenPath(folder);

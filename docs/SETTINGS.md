@@ -33,6 +33,10 @@ Updates replace only the program's own files; these stay. If the program
 folder is not writable, the log goes to your user's application data folder
 instead.
 
+Started by [RecompLauncher](https://recomplauncher.com), all of this is in the
+folder it keeps for the game (`recompdata` in the game's folder, named by
+`RECOMPLAUNCHER_DATA`) instead.
+
 ## Game images
 
 *Game → Game images* is one table of the Mario Strikers Charged images

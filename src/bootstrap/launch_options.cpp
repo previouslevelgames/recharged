@@ -105,6 +105,8 @@ std::filesystem::path DefaultConfigPath(const std::filesystem::path& executable_
         fs::copy_file(old, config, error);
         return error ? old : config;
     };
+    if (const auto player = PlayerFolder(executable_directory); player != executable_directory)
+        return player / "recharged.ini";
     if (fs::exists("recharged.ini") || fs::exists("mscharged.ini")) return adopt(fs::absolute("recharged.ini"));
     for (auto directory = executable_directory; !directory.empty(); directory = directory.parent_path())
     {

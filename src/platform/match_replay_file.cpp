@@ -312,7 +312,7 @@ std::string ReplayFileName(std::int64_t created)
 
 std::filesystem::path ReplayFolder(const std::filesystem::path& program_folder)
 {
-    return program_folder / "replays";
+    return PlayerFolder(program_folder) / "replays";
 }
 
 std::filesystem::path WriteReplay(const std::filesystem::path& folder, const std::string& name,

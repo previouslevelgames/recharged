@@ -433,7 +433,8 @@ void SaveSettings(const std::filesystem::path& path, const std::function<void(Se
 std::filesystem::path ResolveDiscPath(const Settings& settings, const std::filesystem::path& config);
 // game.gamecube_disc's path, empty when none is set.
 std::filesystem::path ResolveGameCubeDiscPath(const Settings& settings, const std::filesystem::path& config);
-// Saves, shader caches and the game clock, beside the executable: data/, or
+// Saves, shader caches and the game clock, in the player folder (PlayerFolder,
+// beside the executable unless RecompLauncher names another): data/, or
 // the original-main-credits-data/ of earlier builds until it has been moved.
 std::filesystem::path DataFolder(const std::filesystem::path& executable_directory);
 // Renames the earlier builds' folder to data/ once. Returns false and leaves
