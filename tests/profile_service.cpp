@@ -23,6 +23,7 @@
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -207,6 +208,37 @@ void Rules()
     // U+10FFFF, a missing continuation byte.
     CHECK(ScreenName("a\xc0\xaf").empty() && ScreenName("a\xed\xa0\x80").empty()
           && ScreenName("a\xf4\x90\x80\x80").empty() && ScreenName("a\xc3" "b").empty());
+}
+
+// The stadium preferences' presses (issue #278), and their stadiums: the
+// game's seventeen, those of RANKED by the names the rules know.
+void Stadiums()
+{
+    using C = StadiumChoice;
+    StadiumPreferences p;
+    const auto press = [&](const char* stadium) { return SwitchStadium(p, stadium); };
+    CHECK(press("a") && ChoiceOf(p, "a") == C::Liked);
+    CHECK(press("a") && ChoiceOf(p, "a") == C::Disliked);
+    CHECK(press("a") && ChoiceOf(p, "a") == C::Neutral && p == StadiumPreferences{});
+    // Three liked: the next goes on to the disliked, a liked one still turns.
+    CHECK(press("a") && press("b") && press("c"));
+    CHECK(press("d") && ChoiceOf(p, "d") == C::Disliked && p.liked.size() == 3);
+    CHECK(press("a") && ChoiceOf(p, "a") == C::Disliked && p.liked.size() == 2);
+    CHECK(press("e") && press("f") && ChoiceOf(p, "f") == C::Disliked);
+    // Both full: a neutral one stays, a liked one goes to neutral.
+    CHECK(p.liked.size() == 3 && p.disliked.size() == 3 && !press("g") && ChoiceOf(p, "g") == C::Neutral);
+    CHECK(press("b") && ChoiceOf(p, "b") == C::Neutral && p.liked.size() == 2 && p.disliked.size() == 3);
+
+    const auto& stadiums = PreferenceStadiums();
+    CHECK(stadiums.size() == 17 && stadiums[0].key == "the_vice" && stadiums[4].key == "lava_pit");
+    std::set<int> known;
+    for (const auto& stadium : stadiums)
+    {
+        const int index = StadiumIndex(stadium.key);
+        CHECK((index >= 0) == stadium.in_ranked);
+        if (index >= 0) known.insert(index);
+    }
+    CHECK(known.size() == 16);
 }
 
 #ifndef _WIN32
@@ -938,6 +970,8 @@ void FeedDiscordFriends()
          R"("time":180,"goals":5,"games":3,"stadium":"random"},"hash":"abc","official":true}]})"},
         {"GET /api/v1/server", 200,
          R"({"version":"1.2.1","sign_in":{"discord":true,"test":false},"ranked_needs_discord":true})"},
+        // Nor one without stadium preferences.
+        {"GET /api/v1/me/stadiums", 404, R"({"error":"not found"})"},
         // The next two asks: the lookup fails, the lists don't.
         {"GET /api/v1/me", 200, me},
         {"GET /api/v1/players", 200, lists},
@@ -1039,6 +1073,8 @@ void FeedChallengeRules()
          R"({"id":5,"name":"Classic","rules":{"tweaks":[],"skill":"legend","limit":"time",)"
          R"("time":300,"goals":5,"games":1,"stadium":"random"},"hash":"def"}]})"},
         {"GET /api/v1/server", 200, R"({"version":"1.2.1","sign_in":{"discord":true,"test":false}})"},
+        // Nor one without stadium preferences.
+        {"GET /api/v1/me/stadiums", 404, R"({"error":"not found"})"},
         // By the server's Classic as it is; then by rules of the player's own.
         {"POST /api/v1/matches", 200, kSet},
         {"GET /api/v1/me", 200, me},
@@ -1085,8 +1121,8 @@ void FeedChallengeRules()
     for (const auto& request : sent) CHECK(request.expected);
     if (sent.size() == exchanges.size())
     {
-        CHECK(sent[7].body == R"({"opponent_id":8,"rule_set":5,"uneven":true})");
-        CHECK(sent[11].body
+        CHECK(sent[8].body == R"({"opponent_id":8,"rule_set":5,"uneven":true})");
+        CHECK(sent[12].body
               == R"({"opponent_id":9,"rules":{"tweaks":[],"skill":"rookie","limit":"time","time":180,"goals":5,)"
                  R"("games":3,"stadium":"random","stadium_cheat":"field_tilt","player_cheat":"none",)"
                  R"x("powerup_cheat":"none"},"name":"Competitive (changed)","discord_friend":true,"uneven":true})x");
@@ -1213,6 +1249,8 @@ void FeedFriendRequests()
          R"({"rule_sets":[{"id":2,"name":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time",)"
          R"("time":180,"goals":5,"games":3,"stadium":"random"},"hash":"abc"}]})"},
         {"GET /api/v1/server", 200, R"({"version":"1.3.12","sign_in":{"discord":true,"test":false}})"},
+        // Nor one without stadium preferences.
+        {"GET /api/v1/me/stadiums", 404, R"({"error":"not found"})"},
         // FIND A PLAYER finds Rosa (and Kit, who asked the player).
         {"GET /api/v1/me", 200, me},
         {"GET /api/v1/players", 200, first},
@@ -1293,9 +1331,9 @@ void FeedFriendRequests()
     for (const auto& request : sent) CHECK(request.expected);
     if (sent.size() == exchanges.size())
     {
-        CHECK(sent[11].body == R"({"player_id":12})");
-        CHECK(sent[16].body == R"({"player_id":13})");
-        CHECK(sent[20].body == R"({"player_id":99})");
+        CHECK(sent[12].body == R"({"player_id":12})");
+        CHECK(sent[17].body == R"({"player_id":13})");
+        CHECK(sent[21].body == R"({"player_id":99})");
     }
 }
 
@@ -2159,9 +2197,149 @@ void HostAsksRankedAfterLogin()
     for (const auto& line : asked) CHECK(line == "GET /api/v1/wfc/1000000005/mariostrikers");
 }
 
+// The stadium preferences (issue #278) as the game's menus have them: there
+// with the first answer, a change shown at once and sent whole, the last one
+// of several, and the server's again when it refuses one.
+void FeedStadiums()
+{
+    if (!HttpUnavailable().empty()) return;
+    using namespace std::chrono_literals;
+    std::mutex mutex;
+    std::string kept = R"({"liked":["lava_pit"],"disliked":[]})";
+    std::vector<std::string> chosen;
+    std::atomic<bool> refuse{false};
+    RoutedServer server([&](const std::string& line, const std::string& body) -> std::pair<int, std::string> {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (line == "GET /api/v1/me") return {200, R"({"id":7,"name":"Nelly","discord":"nelly"})"};
+        if (line == "GET /api/v1/players") return {200, R"({"recent":[],"friends":[]})"};
+        if (line == "GET /api/v1/matches/current") return {200, R"({"match":null})"};
+        if (line == "GET /api/v1/rules") return {200, R"({"rule_sets":[]})"};
+        if (line == "GET /api/v1/server") return {200, R"({"version":"1.3.47","sign_in":{"discord":true,"test":false}})"};
+        if (line == "GET /api/v1/me/stadiums") return {200, kept};
+        if (line == "PUT /api/v1/me/stadiums")
+        {
+            chosen.push_back(body);
+            if (refuse) return {400, R"({"error":"no"})"};
+            kept = body;
+            return {200, kept};
+        }
+        return {404, R"({"error":"not here"})"};
+    });
+    const auto folder = std::filesystem::temp_directory_path()
+        / ("recharged-feed-stadiums-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::remove_all(folder);
+    const auto session = ProfileSessionFile(folder, "feed.ini");
+    SaveProfileSession(session, {server.Url(), "t0k3n", "Nelly"});
+    std::string off;
+    auto feed = OnlinePanelFeed::Start(server.Url(), session, "", {}, {}, &off);
+    CHECK(feed != nullptr);
+    if (feed)
+    {
+        const auto wait = [&](auto done) {
+            const auto deadline = std::chrono::steady_clock::now() + 10s;
+            while (std::chrono::steady_clock::now() < deadline && !done()) std::this_thread::sleep_for(5ms);
+            return done();
+        };
+        const auto shows = [&](const StadiumPreferences& p) { return feed->Latest().stadiums == p; };
+        CHECK(wait([&] { return shows({{"lava_pit"}, {}}); }));
+        CHECK(!feed->Latest().stadiums_missing);
+        const StadiumPreferences two{{"lava_pit", "the_palace"}, {"the_dump"}};
+        feed->ChooseStadiums({{"lava_pit", "the_palace"}, {}});
+        feed->ChooseStadiums(two);
+        CHECK(shows(two)); // at once
+        const std::string sent = R"({"liked":["lava_pit","the_palace"],"disliked":["the_dump"]})";
+        CHECK(wait([&] {
+            std::lock_guard<std::mutex> lock(mutex);
+            return !chosen.empty() && chosen.back() == sent;
+        }));
+        CHECK(shows(two));
+        // Refused: the server's come back.
+        refuse = true;
+        feed->ChooseStadiums({});
+        CHECK(shows({}));
+        CHECK(wait([&] { return shows(two); }));
+        feed.reset();
+    }
+    std::filesystem::remove_all(folder);
+}
+
+// A RANKED match's stadium (issue #278): the host of the draft asks the
+// server once with the opponent's WFC profile and gives the game the answer
+// once; every match anew. A server without preferences isn't asked again.
+void HostAsksRankedStadium()
+{
+    if (!HttpUnavailable().empty()) return;
+    using namespace std::chrono_literals;
+    for (const bool missing : {false, true})
+    {
+        std::mutex mutex;
+        std::vector<std::string> asked;
+        std::string stadium = "lava_pit";
+        RoutedServer server([&](const std::string& line, const std::string& body) -> std::pair<int, std::string> {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (line != "POST /api/v1/ranked/stadium") return {404, R"({"error":"not here"})"};
+            asked.push_back(body);
+            if (missing) return {404, R"({"error":"not found"})"};
+            return {200, R"({"stadium":")" + stadium + "\"}"};
+        });
+        const auto folder = std::filesystem::temp_directory_path()
+            / ("recharged-stadium-test-"
+               + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::filesystem::remove_all(folder);
+        const auto session = ProfileSessionFile(folder, "host.ini");
+        SaveProfileSession(session, {server.Url(), "t0k3n", "Virt"});
+        std::string off;
+        auto host = CompetitiveHost::Start(server.Url(), session, [](const std::string&) {}, &off);
+        CHECK(host != nullptr);
+        if (host)
+        {
+            std::optional<ChargedCompetitiveRules> rules;
+            ChargedWfcSnapshot wfc{};
+            wfc.set_popup = -1;
+            wfc.ranked_online = wfc.logged_in = 1;
+            wfc.profile_id = 1000000005;
+            const auto take = [&](std::chrono::milliseconds most) {
+                std::optional<CompetitiveHost::RankedStadium> taken;
+                for (const auto end = std::chrono::steady_clock::now() + most;
+                     !taken && std::chrono::steady_clock::now() < end; std::this_thread::sleep_for(10ms))
+                {
+                    host->Observe(wfc, nullptr, rules);
+                    taken = host->TakeRankedStadium();
+                }
+                return taken;
+            };
+            const auto asks = [&] {
+                std::lock_guard<std::mutex> lock(mutex);
+                return asked;
+            };
+            CHECK(!take(100ms) && asks().empty()); // no draft of its own
+            wfc.ranked_stadium_for = 1000000009;
+            auto taken = take(missing ? 700ms : 5000ms);
+            CHECK(!asks().empty() && asks()[0] == R"({"opponent":1000000009})");
+            CHECK(missing ? !taken : taken && taken->opponent == 1000000009 && taken->stadium == StadiumIndex("lava_pit"));
+            CHECK(!take(200ms) && asks().size() == 1);
+            // The next match; one the game doesn't know is left to it.
+            wfc.ranked_stadium_for = 0;
+            CHECK(!take(50ms));
+            wfc.ranked_stadium_for = 1000000009;
+            taken = take(missing ? 300ms : 5000ms);
+            CHECK(asks().size() == (missing ? 1u : 2u) && bool(taken) != missing);
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                stadium = "the_moon";
+            }
+            wfc.ranked_stadium_for = 1000000010;
+            CHECK(!take(700ms) && asks().size() == (missing ? 1u : 3u));
+            host.reset();
+        }
+        std::filesystem::remove_all(folder);
+    }
+}
+
 int main()
 {
     Addresses();
+    Stadiums();
     Sessions();
     Rules();
     LastOnline();
@@ -2178,6 +2356,8 @@ int main()
     FeedLeaderboard();
     HostCountsSetSeries();
     HostAsksRankedAfterLogin();
+    FeedStadiums();
+    HostAsksRankedStadium();
     CurrentRush();
     Tournaments();
 #endif

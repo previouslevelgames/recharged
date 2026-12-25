@@ -453,6 +453,26 @@ unsigned DraftOpponent()
     return 0;
 }
 
+// The stadium the host gave for the RANKED match whose draft goes on
+// (charged_configure_ranked_stadium): against this WFC profile (0: none given).
+unsigned sStadiumOpponent = 0;
+int sStadium = 0;
+
+// The other machine's WFC profile while this machine hosts a RANKED draft
+// outside a set whose stadium is left to chance, 0 none. The draft's end
+// takes the stadium (SendGameStartToEveryone).
+unsigned StadiumDraft()
+{
+    const unsigned opponent = DraftOpponent();
+    if (!opponent || Applies()) return 0;
+    const int state = NetworkDraft::Instance()->mState;
+    if (state < NET_DRAFT_CAPTAINS || state > NET_DRAFT_FINAL_COUNTDOWN) return 0;
+    NetworkMachineRoster* roster = g_pNetworkSessionBase ? g_pNetworkSessionBase->GetMachineRoster() : nullptr;
+    if (!roster || roster->GetLocalMachineIndex() != 0) return 0;
+    const ChargedCompetitiveRules* rules = DraftRules();
+    return rules && rules->stadium >= 0 ? 0 : opponent;
+}
+
 // Outside a set, which of RANKED's players a row's Mii is, by the standings
 // the host gave: 0 this player (from the search on), 1 the opponent (once
 // the draft has the WFC profile of theirs, sRankedOpponent), -1 none.
@@ -1020,6 +1040,10 @@ extern "C" __attribute__((visibility("default"))) bool charged_wfc_snapshot(Char
     s.local_side = LocalSide();
     s.ranked_online = RankedOnline() ? 1 : 0;
     s.ranked_opponent = DraftOpponent();
+    // A draft that is over (or another one) forgets a stadium not used.
+    const unsigned stadium_for = StadiumDraft();
+    if (sStadiumOpponent != stadium_for) sStadiumOpponent = 0;
+    s.ranked_stadium_for = sStadiumOpponent ? 0 : stadium_for;
     s.ranked_rules_left = sRulesLeft;
     *snapshot = s;
     return true;
@@ -1228,6 +1252,17 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_ranked_
     sRanked = ranked != 0;
     sRankedOpponent = sRanked ? opponent : 0;
     ++sNamesVersion;
+}
+
+// Host entry, between frames: the stadium of the RANKED match against
+// `opponent` whose draft this machine hosts, as the server drew it by both
+// players' preferences.
+extern "C" __attribute__((visibility("default"))) bool charged_configure_ranked_stadium(unsigned opponent, int stadium)
+{
+    if (!opponent || opponent != StadiumDraft() || stadium < 0 || stadium > STAD_SAND_TOMB) return false;
+    sStadiumOpponent = opponent;
+    sStadium = stadium;
+    return true;
 }
 
 // Host entry, between frames: the players' flags whose standings were given
@@ -2664,6 +2699,10 @@ extern "C" bool mscharged_competitive_cheats(int* stadium, int* player, int* pow
 
 extern "C" int mscharged_competitive_stadium(int stadium)
 {
+    // The one the host gave is for this match alone.
+    const unsigned opponent = sStadiumOpponent;
+    sStadiumOpponent = 0;
     const ChargedCompetitiveRules* rules = DraftRules();
-    return rules && rules->stadium >= 0 && rules->stadium <= STAD_SAND_TOMB ? rules->stadium : stadium;
+    if (rules && rules->stadium >= 0 && rules->stadium <= STAD_SAND_TOMB) return rules->stadium;
+    return opponent && !Applies() && DraftOpponent() == opponent ? sStadium : stadium;
 }

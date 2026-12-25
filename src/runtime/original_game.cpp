@@ -98,6 +98,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "platform/watch_window.h"
 #include "runtime/live_page.h"
 #include "runtime/replay_page.h"
+#include "runtime/stadium_pictures.h"
 #if defined(MSCHARGED_HAS_MATCH_REPORT)
 #include "launcher/match_report.h"
 #endif
@@ -2408,6 +2409,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto configureRankedOpponent=reinterpret_cast<ChargedConfigureRankedOpponentFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_opponent"));
         std::optional<unsigned> rankedOpponentGiven;
+        auto configureRankedStadium=reinterpret_cast<ChargedConfigureRankedStadiumFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_stadium"));
         // The flags' atlas (assets/flags/flags.png) as RGBA pixels, read the
         // first time a flag is needed, for the game's RANKED rows.
         struct FlagAtlasImage {
@@ -2590,6 +2593,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(configureRankedRules && competitive->TakeRankedRules(rankedOfficial))
                 configureRankedRules(rankedOfficial ? &rankedOfficial->rules : nullptr,
                     sizeof(ChargedCompetitiveRules),rankedOfficial ? rankedOfficial->key : 0);
+            // The stadium of the RANKED match whose draft this game hosts.
+            if(const auto stadium=competitive->TakeRankedStadium(); stadium && configureRankedStadium)
+                configureRankedStadium(stadium->opponent,stadium->stadium);
             if(std::optional<std::int64_t> elo; configureRankedElo && competitive->TakeOwnElo(elo))
                 configureRankedElo(elo && *elo>=0 && *elo<1000000 ? int(*elo) : -1);
             if(std::optional<mscharged::platform::SignedRankedTicket> ticket;
@@ -4727,6 +4733,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(!file.empty()) logo.texture=assetTexture(std::filesystem::path(logo.folder)/file,logo.label);
             return logo.texture;
         };
+        // The stadiums on STADIUM PREFERENCES, from the disc once it opens.
+        mscharged::runtime::StadiumPictures stadiumPictures(launch.disc_path,
+            [](const std::string& text) { mscharged::platform::SessionLogLine(text); });
         auto overlayImage=[&](const std::string& key)->ImTextureID {
             if(key=="mii:own") return ownMiiTexture;
             if(key==mscharged::overlay::kFlagAtlas) return flagAtlasTexture();
@@ -4734,6 +4743,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             for(NamedLogo& logo:namedLogos)
                 if(key.rfind(logo.prefix,0)==0) return namedLogoTexture(logo,key);
             if(key.rfind("miidata:",0)==0) return ImTextureID(miiHeads.Head(key));
+            if(key.rfind("stadium:",0)==0) {
+                stadiumPictures.Read();
+                return stadiumPictures.Picture(std::string_view(key).substr(8));
+            }
             return overlayPictures.Images()(key);
         };
         // The game's LEADERBOARD (tweak patch 0101) or online menu (0102)
@@ -4776,7 +4789,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // name (empty: it doesn't).
         auto buildOverlayModel=[&](mscharged::overlay::GameOverlayModel& model,bool leaderboard,bool online=true,
                                    bool settings=true,bool stats=false,const std::string& find={},
-                                   bool titles=false) {
+                                   bool titles=false,bool stadiums=false) {
             namespace ov=mscharged::overlay;
             // Competitive play that started after the overlay: its data from now on.
             if(!panelFeed && competitive && !panelFeedLate) {
@@ -4957,6 +4970,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                                        rush.published});
                     }
                     ranked.rush_standings=snapshot.rush_standings;
+                    ranked.stadiums=snapshot.stadiums;
+                    ranked.stadiums_missing=snapshot.stadiums_missing;
                 }
                 // The player's records, for their profile.
                 model.online.stats=snapshot.stats;
@@ -4969,6 +4984,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(panelFeed) panelFeed->WantLeaderboard(leaderboard || gameLadder.shown);
             if(panelFeed) panelFeed->WantStats(stats);
             if(panelFeed) panelFeed->WantTitles(titles);
+            if(panelFeed) panelFeed->WantStadiums(stadiums);
             if(panelFeed) panelFeed->FindPlayers(online ? find : std::string());
             if(ownMiiFace.valid() && ownMiiFace.wait_for(std::chrono::seconds(0))==std::future_status::ready)
                 if(const auto face=ownMiiFace.get())
@@ -5000,6 +5016,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                                            {{"number",std::to_string(pad+1)}})
                                                 : texts::T("menus.party.messages.guest_left"),now);
         };
+        // RECHARGED_CAPTURE_ONLINE's stadium preferences, kept here alone.
+        std::optional<mscharged::platform::StadiumPreferences> sampleStadiums;
+        if(std::getenv("RECHARGED_CAPTURE_ONLINE"))
+            sampleStadiums=mscharged::platform::StadiumPreferences{{"lava_pit","storm_ship"},{"the_dump","the_wastelands"}};
         auto applyOnline=[&](const mscharged::overlay::OnlinePanelActions& online,
                              const mscharged::overlay::RankedActions& ranked,
                              const mscharged::overlay::GameOverlayModel& model)->bool {
@@ -5022,6 +5042,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 stopRanked();
                 mscharged::platform::SessionLogLine("Ranked: the way to RANKED stopped");
                 rankedStage=CHARGED_SET_NONE;
+            }
+            if(ranked.stadiums) {
+                if(sampleStadiums) sampleStadiums=ranked.stadiums;
+                else if(panelFeed) panelFeed->ChooseStadiums(*ranked.stadiums);
             }
             const std::int64_t set=model.online.set.match;
             // Online play waits for an update: the pages offer nothing that
@@ -5646,7 +5670,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::runtime::HostMenus::Host menusHost;
             menusHost.model=[&](mscharged::ui::PageModel& model,const mscharged::runtime::HostMenus::ModelNeeds& needs) {
                 buildOverlayModel(model.overlay,needs.leaderboard,needs.online,needs.settings,needs.stats,
-                                  needs.find_players,needs.titles);
+                                  needs.find_players,needs.titles,needs.stadiums);
                 // DOMINATION DRAFT's cards (the game's draft screen's rows).
                 if(needs.draft) {
                     auto menu=draftCards.MenuCards(overlayImage);
@@ -5667,7 +5691,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     const auto [latest,fetched]=panelFeed->LatestRush();
                     if(auto rush=rushShown(latest,fetched); rush && rush->running) model.draft.rush=std::move(rush);
                 }
-                if(menuSamples.online) SampleOnline(model.overlay,menuSamples.variant);
+                if(menuSamples.online) {
+                    SampleOnline(model.overlay,menuSamples.variant);
+                    model.overlay.ranked.stadiums=sampleStadiums;
+                    model.overlay.ranked.stadiums_missing=false;
+                }
                 if(menuSamples.bluetooth && needs.settings) {
                     auto& settings=model.overlay.settings;
                     const std::string variant=menuSamples.bluetooth;

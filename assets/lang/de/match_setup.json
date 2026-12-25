@@ -368,6 +368,13 @@
     "unavailable": "Die gespeicherte Sprache ist in dieser Version nicht verfügbar; das Spiel nimmt Auto ({{language}}). Wähle oben eine aus.",
     "automatic": "Auto: {{language}}."
   },
+  "stadium_preferences": {
+    "title": "Stadion-Vorlieben",
+    "about": "Bis zu 3 Stadien, die im PUNKTSPIEL öfter drankommen, und bis zu 3, die seltener drankommen. Ein Klick wechselt.",
+    "not_in_ranked": "Noch nicht im PUNKTSPIEL",
+    "full": "Alle Daumen sind vergeben: Mach erst einen frei.",
+    "reset": "Alle zurücksetzen"
+  },
   "profile_page": {
     "title": "Online-Spielerprofil",
     "about": "Dein Name und Gesicht online. Discord ist optional.",

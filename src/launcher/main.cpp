@@ -73,6 +73,10 @@
 #include "platform/save_import.h"
 #include "platform/shader_cache.h"
 #include "platform/texture_packs.h"
+#include "ui/stadium_tiles.h"
+#ifdef MSCHARGED_HAS_STADIUM_PICTURES
+#include "resources/stadium_pictures.h"
+#endif
 #include "platform/session_log.h"
 #include "platform/graphics_cards.h"
 #include "platform/key_bindings.h"
@@ -805,6 +809,8 @@ public:
             if (texture) SDL_DestroyTexture(texture);
         ClearPictureTextures();
         ClearHdTextures();
+        stadium_stop_ = true;
+        ClearStadiumTextures();
         if (header_back_) SDL_DestroyTexture(header_back_);
         if (header_front_) SDL_DestroyTexture(header_front_);
         if (header_strokes_) SDL_DestroyTexture(header_strokes_);
@@ -1096,7 +1102,7 @@ public:
             const bool settled = !disc_check_.Busy() && !search_.Busy() && !library_scan_.Busy() && !candidate_.Busy()
                 && !pack_library_.Scanning() && update_settled && CompetitiveSettled() && !server_message_fetch_
                 && (!mii_faces_ || mii_faces_->Settled()) && !picture_job_.Busy() && !hd_job_.Busy()
-                && !replay_stats_job_.Busy();
+                && !replay_stats_job_.Busy() && !StadiumPicturesBusy();
             settled_frames = settled ? settled_frames + 1 : 0;
             if (!options_.screenshot.empty() && frame >= 12 && (settled_frames >= 3 || frame > 600))
             {
@@ -5603,6 +5609,8 @@ private:
             competitive_status_.player.wfc = {{1000000000, "R4QE", "0868-9934-5920", "Anosch"}};
             competitive_status_.player.country = competitive_status_.player.country_detected = "CH";
             competitive_status_.player.country_choice = "auto";
+            competitive_status_.stadiums = platform::StadiumPreferences{{"the_palace", "thunder_island"},
+                                                                        {"crystal_canyon", "the_dump"}};
             if (competitive_status_.info.version.empty()) competitive_status_.info.version = "1.2.1";
             if (competitive_status_.server.empty()) competitive_status_.server = draft_.profile_server;
             if (competitive_status_.rule_sets.empty())
@@ -5788,6 +5796,7 @@ private:
             standing.placement_required = unranked ? 5 : 0;
             standing.season_reward = unranked ? platform::MarioStrikersSeasonReward{0, "Unranked", 0, 5}
                                               : platform::MarioStrikersSeasonReward{2, "Silver", 3, 5};
+            status.stadiums = platform::StadiumPreferences{{"the_palace", "thunder_island"}, {"crystal_canyon"}};
             standing.title = "WFC 200-0 SEASON WORLD RECORD";
             standing.title_style = "special";
             status.player.country = "IT";
@@ -7802,6 +7811,100 @@ private:
                 text = texts::T("match_setup.profile.discord_taken", {{"error", text}});
             Callout(text, color::warning, Icon::Warning);
         }
+        StadiumsCard();
+    }
+
+    // The stadium preferences for RANKED (issue #278): the game's stadiums in
+    // its own order, a click each to like or dislike up to three.
+    void StadiumsCard()
+    {
+        using platform::StadiumChoice;
+        // Asked each time the page opens (the game's menus change them too).
+        const int frame = ImGui::GetFrameCount();
+        if (stadiums_frame_ + 1 != frame) competitive_->LoadStadiums();
+        stadiums_frame_ = frame;
+        if (!competitive_status_.stadiums) return;
+        auto preferences = *competitive_status_.stadiums;
+        const auto& fonts = CurrentFonts();
+        BeginCard("##stadium_preferences", texts::T("match_setup.stadium_preferences.title"),
+                  texts::T("match_setup.stadium_preferences.about"), Icon::Pitch);
+        auto* draw = ImGui::GetWindowDrawList();
+        constexpr int columns = 5; // as the game's stadium screen
+        const float gap = Dp(8), width = (ImGui::GetContentRegionAvail().x - gap * (columns - 1)) / columns;
+        const float height = std::round(width * 256.0f / 490.0f), strip = FontSize(fonts.caption) + Dp(8);
+        const auto fitted = [&](ImVec2 at, float room, ImU32 tint, const char* text) {
+            const float full = TextSize(fonts.caption, text).x;
+            const float size = FontSize(fonts.caption) * (full > room ? room / full : 1.0f);
+            draw->AddText(fonts.caption, size, {at.x, at.y + (strip - size) * 0.5f}, tint, text);
+        };
+        bool changed = false;
+        const auto& stadiums = platform::PreferenceStadiums();
+        for (std::size_t n = 0; n < stadiums.size(); ++n)
+        {
+            const auto& stadium = stadiums[n];
+            if (n % columns) ImGui::SameLine(0, gap);
+            ImGui::PushID(int(n));
+            const ImVec2 min = ImGui::GetCursorScreenPos(), max{min.x + width, min.y + height};
+            if (ClickArea("##stadium", {width, height}) && stadium.in_ranked)
+            {
+                if (platform::SwitchStadium(preferences, std::string(stadium.key))) changed = true;
+                else Notice(texts::T("match_setup.stadium_preferences.full"), NoticeKind::Info);
+            }
+            const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered() && stadium.in_ranked, 14.0f);
+            const auto choice = platform::ChoiceOf(preferences, stadium.key);
+            const bool liked = choice == StadiumChoice::Liked;
+            const ImVec4 tint = liked ? color::success : color::danger;
+            draw->AddRectFilled(min, max, Col(color::field));
+            if (SDL_Texture* picture = StadiumTexture(std::string(stadium.key)))
+                draw->AddImage(PictureId(picture), min, max, {0, 0}, {1, 1},
+                               Col(ImVec4{1, 1, 1, stadium.in_ranked ? 1.0f : 0.5f}));
+            if (choice != StadiumChoice::Neutral)
+                draw->AddRectFilledMultiColor(min, max, Col(tint, 0.12f), Col(tint, 0.12f), Col(tint, 0.55f),
+                                              Col(tint, 0.55f));
+            draw->AddRectFilled(min, {max.x, min.y + strip}, Col(color::window, 0.72f));
+            const float room = width - Dp(14);
+            fitted({min.x + Dp(7), min.y}, room, Col(stadium.in_ranked ? color::text : color::muted),
+                   texts::T(stadium.name));
+            if (!stadium.in_ranked)
+                fitted({min.x + Dp(7), min.y + strip}, room, Col(color::soft),
+                       texts::T("match_setup.stadium_preferences.not_in_ranked"));
+            draw->AddRect(min, max,
+                          choice != StadiumChoice::Neutral ? Col(tint) : Col(Mix(color::border, color::text, hover)),
+                          0.0f, 0, Dp(choice != StadiumChoice::Neutral ? 2.0f : 1.0f + hover));
+            if (choice != StadiumChoice::Neutral)
+            {
+                const float size = std::min(Dp(26), height * 0.42f);
+                ui::DrawThumb(draw, {max.x - size * 0.5f - Dp(8), max.y - size * 0.5f - Dp(7)}, size, liked,
+                              Col(color::text), Col(color::window));
+            }
+            ImGui::PopID();
+        }
+        // How many of each, and Reset all.
+        ImGui::Dummy({0, Dp(4)});
+        const float line = Dp(38);
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float right = at.x + ImGui::GetContentRegionAvail().x;
+        const auto count = [&](float x, bool up, std::size_t chosen) {
+            const float size = Dp(20);
+            ui::DrawThumb(draw, {x + size * 0.5f, at.y + line * 0.5f}, size, up,
+                          Col(up ? color::success : color::danger), Col(color::window));
+            const std::string text = std::to_string(chosen) + "/" + std::to_string(platform::kStadiumPreferencesMost);
+            DrawLabel(draw, fonts.label, {x + size + Dp(8), at.y + (line - FontSize(fonts.label)) * 0.5f},
+                      Col(color::text), text.c_str());
+            return x + size + Dp(26) + TextSize(fonts.label, text.c_str()).x;
+        };
+        count(count(at.x, true, preferences.liked.size()), false, preferences.disliked.size());
+        const char* reset = texts::T("match_setup.stadium_preferences.reset");
+        const ImVec2 button{ButtonWidth(reset, Icon::Refresh, line), line};
+        ImGui::SetCursorScreenPos({right - button.x, at.y});
+        if (SecondaryButton("reset_stadiums", reset, button,
+                            !preferences.liked.empty() || !preferences.disliked.empty(), Icon::Refresh))
+        {
+            preferences = {};
+            changed = true;
+        }
+        EndCard();
+        if (changed) competitive_->ChooseStadiums(preferences);
     }
 
     // The profile's name, and Rename (servers from 1.3.0): one name, unique
@@ -11429,6 +11532,63 @@ private:
         return texture;
     }
 
+    // The stadiums' pictures of StadiumsCard, from the game image in use:
+    // read on a worker the first time, made into textures as they are drawn.
+    void ClearStadiumTextures()
+    {
+        for (auto& [stadium, texture] : stadium_textures_)
+            if (texture) SDL_DestroyTexture(texture);
+        stadium_textures_.clear();
+    }
+
+    // Null while they are read, and for one the image has no picture of.
+    SDL_Texture* StadiumTexture([[maybe_unused]] const std::string& stadium)
+    {
+#ifdef MSCHARGED_HAS_STADIUM_PICTURES
+        const fs::path disc = config_ok_ ? EffectiveLaunch().disc_path : fs::path();
+        if (disc.empty() || !renderer_) return nullptr;
+        if (disc != stadium_disc_)
+        {
+            stadium_disc_ = disc;
+            ClearStadiumTextures();
+            stadium_job_.Start([this, disc] {
+                std::vector<resources::StadiumPicture> pictures;
+                resources::ReadStadiumPictures(
+                    disc, [&](resources::StadiumPicture picture) { pictures.push_back(std::move(picture)); },
+                    [](const std::string& line) { platform::SessionLogLine(line); }, stadium_stop_);
+                return pictures;
+            });
+        }
+        if (const auto pictures = stadium_job_.Take())
+            for (const auto& picture : *pictures)
+            {
+                SDL_Texture* texture = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32,
+                                                         SDL_TEXTUREACCESS_STATIC, picture.width, picture.height);
+                if (!texture) continue;
+                SDL_UpdateTexture(texture, nullptr, picture.rgba.data(), picture.width * 4);
+                SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
+                SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+                stadium_textures_[picture.stadium] = texture;
+            }
+#endif
+        const auto it = stadium_textures_.find(stadium);
+        return it == stadium_textures_.end() ? nullptr : it->second;
+    }
+    bool StadiumPicturesBusy() const
+    {
+#ifdef MSCHARGED_HAS_STADIUM_PICTURES
+        return stadium_job_.Busy();
+#else
+        return false;
+#endif
+    }
+    std::map<std::string, SDL_Texture*> stadium_textures_;
+    std::atomic<bool> stadium_stop_{false};
+#ifdef MSCHARGED_HAS_STADIUM_PICTURES
+    fs::path stadium_disc_; // the image they are (being) read from
+    BackgroundJob<std::vector<resources::StadiumPicture>> stadium_job_; // after the flag that stops it
+#endif
+
     static ImTextureID PictureId(SDL_Texture* texture)
     {
         return static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture));
@@ -12953,6 +13113,7 @@ private:
     float aurora_logo_width_ = 1, aurora_logo_height_ = 1;
     SDL_Texture* flags_ = nullptr; // assets/flags/flags.png
     SDL_Texture* ranks_ = nullptr; // assets/ranks/ranks.png
+    int stadiums_frame_ = -2;        // the last frame StadiumsCard was drawn in
     std::uint64_t titles_asked_ = 0; // the sign-in (Status::sign_ins) whose titles were asked, plus one
     // The titles' glows (DrawLabelGlowing) and their textures.
     std::unique_ptr<ui::TextGlows> title_glows_;

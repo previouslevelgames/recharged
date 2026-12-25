@@ -97,6 +97,9 @@ public:
         bool titles_loading = false, title_picking = false;
         std::string title_error;
         std::uint64_t titles_serial = 0;
+        // The player's stadium preferences for RANKED (LoadStadiums; none
+        // before they came, and from a server without them).
+        std::optional<platform::StadiumPreferences> stadiums;
         bool busy = false;           // an action is running
         std::uint64_t serial = 0;    // changes with every change
     };
@@ -170,6 +173,10 @@ public:
     // the link this computer keeps (platform::FreshDiscordAccessToken).
     void LoadTitles();
     void PickTitle(std::string code);
+    // The stadium preferences (Status::stadiums), and the player's change of
+    // them: shown at once, and the server's again when it refuses them.
+    void LoadStadiums();
+    void ChooseStadiums(platform::StadiumPreferences preferences);
     Status Snapshot() const;
 
 private:
@@ -206,6 +213,7 @@ private:
     Status status_;
     std::string token_;
     std::vector<std::uint32_t> known_asking_; // LookUpMiis' list, asked or being asked
+    std::optional<platform::StadiumPreferences> choosing_; // ChooseStadiums', not on its way yet
     std::uint64_t generation_ = 0; // SetServer starts a new one; older work is dropped
     std::uint64_t running_ = 0;    // the generation of the task the worker runs
     std::string sign_in_id_;       // the sign-in being waited for

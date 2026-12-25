@@ -37,6 +37,9 @@ constexpr auto kRetry = 15s;
 // then kRankedLater apart, about two minutes in all (the draft's time).
 constexpr int kRankedSoonAsks = 5, kRankedAsks = kRankedSoonAsks + 12;
 constexpr auto kRankedAgain = 3s, kRankedLater = 10s;
+// A hosted draft's stadium: asked again this often after a failure.
+constexpr int kStadiumAsks = 5;
+constexpr auto kStadiumAgain = 3s;
 // The official RANKED rules change rarely: asked this often.
 constexpr auto kOfficialEvery = 60s;
 // How often the player's own ELO is asked; in RANKED with their RANKED
@@ -372,6 +375,15 @@ bool CompetitiveHost::Observe(const ChargedWfcSnapshot& wfc, const ChargedPresen
         next_ranked_ = {};
         wake = wake || ranked_on;
     }
+    // The draft this game hosts: its stadium is asked at once.
+    if (const unsigned stadium_for = set_ ? 0 : wfc.ranked_stadium_for; stadium_for != stadium_for_)
+    {
+        stadium_for_ = stadium_for;
+        stadium_asks_ = 0;
+        next_stadium_ = {};
+        stadium_.reset();
+        wake = wake || stadium_for;
+    }
 
     // The games of a series played by competitive rules, each counted when it
     // ends; the series is reported once one side has won it, or when the
@@ -541,6 +553,13 @@ std::optional<CompetitiveHost::RankedStandings> CompetitiveHost::CurrentRanked()
         return own;
     }
     return ranked_;
+}
+
+std::optional<CompetitiveHost::RankedStadium> CompetitiveHost::TakeRankedStadium()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!stadium_ || !stadium_for_) return std::nullopt;
+    return RankedStadium{stadium_for_, *std::exchange(stadium_, std::nullopt)};
 }
 
 bool CompetitiveHost::TakeRankedRules(std::optional<RankedRules>& rules)
@@ -969,6 +988,8 @@ void CompetitiveHost::Run()
             std::lock_guard<std::mutex> relock(mutex_);
             next = ReadyDue() ? std::min(next_match_, next_ready_) : next_match_;
             if (ranked_own_ && ranked_asks_ < kRankedAsks) next = std::min(next, next_ranked_);
+            if (stadium_for_ && !stadium_unasked_ && stadium_asks_ < kStadiumAsks)
+                next = std::min(next, next_stadium_);
             next = std::min(next, RatedDue());
         }
         catch (const ProfileError& e)
@@ -1120,6 +1141,43 @@ void CompetitiveHost::AskRankedStandings(ProfileService& api, Clock::time_point 
     if (both) ranked_asks_ = kRankedAsks;
 }
 
+// The stadium of the RANKED match whose draft this game hosts. Without an
+// answer the game picks one at random, as it always did.
+void CompetitiveHost::AskRankedStadium(ProfileService& api, Clock::time_point now)
+{
+    unsigned opponent = 0;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!stadium_for_ || stadium_unasked_ || stadium_asks_ >= kStadiumAsks || now < next_stadium_) return;
+        opponent = stadium_for_;
+        next_stadium_ = now + kStadiumAgain;
+        ++stadium_asks_;
+    }
+    std::string name;
+    try
+    {
+        name = api.RankedStadium(opponent);
+    }
+    catch (const ProfileError& e)
+    {
+        if (e.Cancelled() || e.SignedOut()) throw;
+        // A server before 1.3.47 has no preferences: not asked again.
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (e.Status() == 404 || e.Status() == 405) stadium_unasked_ = true;
+        return;
+    }
+    const int stadium = StadiumIndex(name);
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (opponent != stadium_for_) return;
+        stadium_asks_ = kStadiumAsks;
+        // One this build doesn't know: the game's own pick.
+        if (stadium < 0) return;
+        stadium_ = stadium;
+    }
+    Said("the RANKED match's stadium, by both players' preferences: " + name);
+}
+
 // The server's official RANKED rules, once a minute. A failure keeps the
 // ones there were, until the next ask.
 void CompetitiveHost::AskRankedRules(ProfileService& api, Clock::time_point now)
@@ -1266,6 +1324,7 @@ void CompetitiveHost::Work(ProfileService& api)
         again_match_ = 0;
     }
     TakeRatedAsk(now);
+    AskRankedStadium(api, now);
     AskRankedStandings(api, now);
     AskRankedRules(api, now);
     AskOwnElo(api, now);

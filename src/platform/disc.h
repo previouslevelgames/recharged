@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -49,6 +50,30 @@ DiscProbe ProbeDisc(const std::filesystem::path& path);
 // the file cannot be read or the file is larger than `max_size` bytes.
 std::vector<std::uint8_t> ReadDiscFile(const std::filesystem::path& disc, const std::string& file,
                                        std::size_t max_size);
+
+// A Charged image's data partition for files read in parts (its movies). On
+// one thread; both throw std::runtime_error as ReadDiscFile does.
+class DiscFiles
+{
+public:
+    explicit DiscFiles(const std::filesystem::path& disc);
+    class File
+    {
+    public:
+        std::uint64_t Size() const { return size_; }
+        // `size` bytes from `offset` on.
+        std::vector<std::uint8_t> Read(std::uint64_t offset, std::size_t size);
+
+    private:
+        friend class DiscFiles;
+        std::shared_ptr<void> partition_, handle_;
+        std::uint64_t size_ = 0;
+    };
+    File Open(const std::string& file);
+
+private:
+    std::shared_ptr<void> partition_; // with its disc
+};
 
 // Super Mario Strikers (GameCube): G4QE01, G4QP01 or G4QJ01.
 bool IsStrikersGameId(const std::string& game_id);

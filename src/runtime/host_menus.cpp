@@ -123,6 +123,7 @@ bool OnlinePage(ui::PageId id)
     case ui::PageId::Player:
     case ui::PageId::Setup:
     case ui::PageId::Ranked:
+    case ui::PageId::Stadiums:
     case ui::PageId::Leaderboard: return true;
     default: return false;
     }
@@ -501,7 +502,7 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
     // Development captures: RECHARGED_CAPTURE_PAGE=settings:N or gameplay:N
     // opens that category of the page under the menu the first time it opens
     // (with RECHARGED_CAPTURE_PANEL, without any key); play ONLINE → PLAY,
-    // private, random or rematch that page of it, friends ONLINE → FRIEND LIST
+    // private, random or rematch that page of it, stadiums STADIUM PREFERENCES, friends ONLINE → FRIEND LIST
     // (with RECHARGED_CAPTURE_ONLINE's sample); find:NAME FIND A PLAYER with
     // NAME typed; draft DOMINATION DRAFT's search with made-up players, draft:1 its draft,
     // draft:2 a draft of two parties, draft:3 a party's search with a local player 2.
@@ -523,6 +524,11 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
                 Push(name == "private" ? ui::PageId::PrivateMatch
                      : name == "random" ? ui::PageId::Random
                                         : ui::PageId::Rematch);
+        }
+        else if (name == "stadiums") {
+            Push(ui::PageId::Online);
+            Push(ui::PageId::Play);
+            Push(ui::PageId::Stadiums);
         }
         else if (name == "friends") {
             Push(ui::PageId::Online);
@@ -1168,6 +1174,7 @@ HostMenus::ModelNeeds HostMenus::Needs() const
         || top == ui::PageId::Profile;
     needs.stats = top == ui::PageId::Profile;
     needs.titles = top == ui::PageId::Titles;
+    needs.stadiums = top == ui::PageId::Stadiums || top == ui::PageId::Play || top == ui::PageId::Ranked;
     needs.draft = top == ui::PageId::Draft;
     needs.live = top == ui::PageId::Live || top == ui::PageId::Replays || top == ui::PageId::TuneIn
         || top == ui::PageId::Replay;
@@ -1384,8 +1391,9 @@ bool HostMenus::PartyBarShown(const ui::PageModel& model) const
 {
     const auto& online = model.overlay.online;
     if (!online.party.known || online.signed_out || pages_.empty() || ui::PageCompact(pages_.back().id)) return false;
-    // The leaderboard has the player's own row there.
-    if (pages_.back().id == ui::PageId::Leaderboard) return false;
+    // The leaderboard has the player's own row there, STADIUM PREFERENCES
+    // its RESET ALL.
+    if (pages_.back().id == ui::PageId::Leaderboard || pages_.back().id == ui::PageId::Stadiums) return false;
     for (const Page& page : pages_)
         if (OnlinePage(page.id)) return true;
     return false;
@@ -1466,7 +1474,8 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
     // The footer: the game's big BACK at the left, the way on (RESUME over
     // the pause menu, CLOSE for the Recharged menu) at the right. A question
     // has none: its answers are on its screen. The leaderboard has the
-    // player's own row in the way on's place.
+    // player's own row in the way on's place, STADIUM PREFERENCES its RESET
+    // ALL.
     int under = -1;
     float footerRight = tv.half - 40.0f;
     if (!tv.compact) {
@@ -1476,6 +1485,7 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
         if (page.list.own)
             ui::DrawBoardFooter(tv.screen, fonts, tv.half, page.list.own_x0, page.list.own_x1, *page.list.own,
                                 buttons[0].label);
+        else if (page.list.plate) ui::DrawFooterPlate(tv.screen, fonts, tv.half, *page.list.plate);
         else if (pauseUnder) buttons[count++] = {texts::T("menus.footer.resume"), true};
         else if (RechargedOpen()) buttons[count++] = {texts::T("menus.footer.close"), true};
         under = ui::DrawFooter(tv.screen, fonts, tv.half, buttons, count, in.pointer, in.pointer_shown, &footerRight);

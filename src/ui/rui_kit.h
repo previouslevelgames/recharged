@@ -194,6 +194,14 @@ struct FooterButton
 int DrawFooter(const Painter& set, const Fonts& fonts, float half_width, const FooterButton* buttons, int count,
                ImVec2 pointer, bool pointer_shown,
                float* right_x0 = nullptr);
+// A plate at the footer's right end, in the way on's place (a page's own
+// button, List::FooterPlate); greyed when it does nothing.
+struct FooterPlate
+{
+    std::string label;
+    bool lit = false, enabled = true;
+};
+void DrawFooterPlate(const Painter& set, const Fonts& fonts, float half_width, const FooterPlate& plate);
 
 // A page's categories in a column at its left (retail plates): `selected` is
 // the one shown, with a gold edge; the hand lights the one it is over (- and
@@ -337,6 +345,11 @@ struct ListState
     // list's rows are.
     std::optional<BoardEntry> own;
     float own_x0 = 0.0f, own_x1 = 0.0f;
+    // A grid's tiles last frame (List::Grid; 0 columns: none) and the one lit
+    // last: the footer's plate goes back up to it.
+    int columns = 0, tiles = 0, tile = 0;
+    // This frame's own plate for the footer (List::FooterPlate).
+    std::optional<FooterPlate> plate;
 };
 
 struct DraftCardPaint; // ui/draft_card.h
@@ -434,6 +447,20 @@ public:
         bool shown;
     };
     Panel Block(float height);
+    // The same without the panel, for a page's own line: never lit.
+    Panel Strip(float height);
+    // A page's tiles for its own drawing, `count` of them in `columns` across
+    // the list, each `height` tall: the D-pad goes between them, and past
+    // the last row to the footer's plate. `pressed`: by A or a click.
+    struct Cell
+    {
+        float x0, x1, top, bottom;
+        bool lit, pressed;
+    };
+    std::vector<Cell> Grid(int count, int columns, float height);
+    // The page's button in the footer, in the way on's place (the wide TV's;
+    // DrawFooterPlate): true when pressed.
+    bool FooterPlate(const char* label, bool enabled);
     // A controller (PLAYERS): its picture (dim when `tone` is Away), `title`
     // and a status line under it in its tone, its battery at the right
     // (percent; -1: none); `chosen`: a picker's current one (a tick); `opens`:
@@ -552,6 +579,8 @@ private:
     Slot Place(float height, bool litable, bool spaced = true);
     // A caption's text and rule on the line at `y` (Caption, the bracket's sections).
     void CaptionAt(float y, const char* text);
+    // The D-pad on a page with a grid (ListState::columns).
+    void MoveInGrid();
     // The hand over the slot lights it (`slot.lit` follows).
     void LightUnderPointer(Slot& slot);
     // A row with a value: placed, lit under the hand, its bar and label

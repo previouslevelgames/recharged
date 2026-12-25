@@ -1,5 +1,7 @@
 #pragma once
 
+#include "platform/stadium_preferences.h"
+
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -988,6 +990,15 @@ public:
     // shown (country), the country found and the choice. 404 from a server
     // before 1.2.11.
     ProfilePlayer ChooseCountry(const std::string& choice);
+    // The player's stadium preferences for RANKED, and them chosen anew, all
+    // at once (the answer is what the server kept). 404 from a server before
+    // 1.3.47.
+    StadiumPreferences Stadiums();
+    StadiumPreferences ChooseStadiums(const StadiumPreferences& preferences);
+    // The stadium of a RANKED match against the player of WFC profile
+    // `opponent_profile`, drawn by both players' preferences (StadiumKey's
+    // name). For the game that hosts the draft, once a match.
+    std::string RankedStadium(unsigned opponent_profile);
     // The Mii friends after adding or taking one off.
     std::vector<MiiProfile> AddMiiFriend(std::int32_t profile_id);
     std::vector<MiiProfile> RemoveMiiFriend(std::int32_t profile_id);

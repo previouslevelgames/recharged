@@ -389,9 +389,14 @@ if(TARGET charged_overlay)
     target_sources(charged_original_game_host PRIVATE src/runtime/host_menus.cpp src/runtime/mii_heads.cpp
         src/runtime/server_tournament.cpp src/runtime/draft_cards.cpp src/runtime/live_page.cpp
         src/runtime/replay_page.cpp src/runtime/team_pictures.cpp src/platform/replay_image.cpp
-        src/platform/watch_window.cpp)
+        src/platform/watch_window.cpp src/runtime/stadium_pictures.cpp)
+    include("${CMAKE_CURRENT_LIST_DIR}/StadiumPictures.cmake")
     target_link_libraries(charged_original_game_host PRIVATE charged_overlay charged_recharged_ui charged_ui_kit
-        charged_mii_head charged_match_presets)
+        charged_mii_head charged_match_presets charged_stadium_pictures)
+    if(TARGET mscharged) # its Online page shows them too
+        target_link_libraries(mscharged PRIVATE charged_stadium_pictures)
+        target_compile_definitions(mscharged PRIVATE MSCHARGED_HAS_STADIUM_PICTURES=1)
+    endif()
     # ParseRfc3339: the end of mariostrikers.gg's season for the game's online
     # menu (with the overlay: built with the launcher, not on the Switch).
     target_link_libraries(charged_original_game_host PRIVATE charged_players_online charged_image_library)

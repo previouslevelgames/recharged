@@ -57,14 +57,19 @@ struct RankedModel
     std::vector<BoardRush> board_rushes;
     // The standings of the one it shows (none until they came).
     std::optional<platform::RankedRush> rush_standings;
+    // The player's stadium preferences (none: still to come), or a server
+    // without them (before 1.3.47).
+    std::optional<platform::StadiumPreferences> stadiums;
+    bool stadiums_missing = false;
 };
 
 struct RankedActions
 {
     bool play = false; // Play RANKED
     bool stop = false; // the way to RANKED stops
+    std::optional<platform::StadiumPreferences> stadiums; // chosen anew, all of them
 
-    bool Any() const { return play || stop; }
+    bool Any() const { return play || stop || stadiums; }
 };
 
 } // namespace mscharged::overlay

@@ -387,6 +387,12 @@ one's search goes on by itself. A sound tells you that an opponent is found,
 and the taskbar does while the game is in the background
 ([#249](https://github.com/previouslevelgames/recharged/issues/249)).
 
+**STADIUM PREFERENCES** (the Recharged menu's ONLINE, PLAY, and the launcher's
+Online player profile) marks up to three stadiums you would like to meet more
+often in RANKED and up to three less often. The server draws each match's
+stadium with both players' marks in mind and keeps yours in your profile
+([#278](https://github.com/previouslevelgames/recharged/issues/278)).
+
 ## Discord status
 
 While the Discord app runs on the same computer, your Discord profile shows the

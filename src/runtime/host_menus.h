@@ -82,6 +82,7 @@ public:
         bool leaderboard = false; // the leaderboard shows (its data is fetched)
         bool stats = false;       // the player's records show (they are fetched)
         bool titles = false;      // the titles to pick show (they are fetched)
+        bool stadiums = false;    // STADIUM PREFERENCES or how many are chosen shows (they are fetched)
         bool draft = false;       // DOMINATION DRAFT shows: its players' cards (ui::PageModel::draft)
         std::int64_t rush_standings = 0; // the LEADERBOARD shows this Ranked Rush's standings (0: none)
         bool settings = false;    // the settings: the Settings or Training page shows

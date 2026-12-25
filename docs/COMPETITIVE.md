@@ -287,6 +287,14 @@ play by them. Once an opponent is found, the match keeps the rules it was
 found by. Without official rules, RANKED plays by the game's own. An older Recharged, which says no rules in its search, never meets
 this one in RANKED, whatever rules either plays by.
 
+A RANKED match in a random stadium is drawn by the server with both players'
+**stadium preferences**: each marks up to three stadiums as liked and up to
+three as disliked, on the menus' STADIUM PREFERENCES page or on the launcher's
+Online player profile. A stadium both like comes up twice as often as one nobody
+marked, one that a single player dislikes half as often, and one both dislike
+never. Rules with a stadium of their own (an official rule set's, a Ranked
+Rush's) keep it. Without the server's answer the game picks one at random.
+
 Who drafts first and who plays at home in a RANKED match outside a set go by
 the players' ELO on mariostrikers.gg, not the game's RANKED points: the lower
 ELO plays at home, the side the game favours when both teams reach a ball at

@@ -6,6 +6,7 @@
 #include "platform/session_log.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace mscharged::launcher
 {
@@ -78,6 +79,7 @@ void CompetitiveService::SetServer(const std::string& server)
         token_.clear();
         sign_in_id_.clear();
         known_asking_.clear();
+        choosing_.reset();
         if (!server.empty())
             tasks_.push_back({generation_, [this](ProfileService& api) { Connect(api); }, false});
     }
@@ -201,6 +203,8 @@ void CompetitiveService::SignedOutHere(const char* reason)
     status_.state = State::SignedOut;
     status_.player = {};
     status_.match.reset();
+    status_.stadiums.reset();
+    choosing_.reset();
     status_.connecting_discord = false;
     status_.connect_error.clear();
     status_.code.clear();
@@ -835,6 +839,58 @@ void CompetitiveService::PickTitle(std::string code)
             ++status.titles_serial;
         });
     }, true);
+}
+
+void CompetitiveService::LoadStadiums()
+{
+    Post([this](ProfileService& api) {
+        std::optional<platform::StadiumPreferences> stadiums;
+        try
+        {
+            stadiums = api.Stadiums();
+        }
+        catch (const ProfileError& e)
+        {
+            // A server before 1.3.47 has none.
+            if (e.Status() != 404 && e.Status() != 405) throw;
+        }
+        Change([&](Status& status) {
+            // (What the player chose meanwhile stays.)
+            if (!choosing_ && status.state == State::SignedIn) status.stadiums = std::move(stadiums);
+        });
+    }, false);
+}
+
+void CompetitiveService::ChooseStadiums(platform::StadiumPreferences preferences)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        status_.stadiums = preferences;
+        ++status_.serial;
+        const bool waiting = choosing_.has_value();
+        choosing_ = std::move(preferences);
+        if (waiting) return; // the one still waiting takes this one
+    }
+    Post([this](ProfileService& api) {
+        std::optional<platform::StadiumPreferences> chosen;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (running_ == generation_) chosen = std::exchange(choosing_, std::nullopt);
+        }
+        if (!chosen) return;
+        try
+        {
+            auto kept = api.ChooseStadiums(*chosen);
+            Change([&](Status& status) {
+                if (!choosing_) status.stadiums = std::move(kept);
+            });
+        }
+        catch (const ProfileError& e)
+        {
+            if (!e.Cancelled() && !e.SignedOut()) LoadStadiums();
+            throw;
+        }
+    }, false);
 }
 
 void CompetitiveService::CancelMatch(std::int64_t match_id)

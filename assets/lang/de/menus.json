@@ -566,6 +566,23 @@
     "ladder_not_placed": "Noch nicht in der Rangliste von mariostrikers.gg",
     "blocked_party": "Nicht mit einer Gruppe"
   },
+  "stadiums": {
+    "title": "STADION-VORLIEBEN",
+    "none": "Keine gewählt",
+    "chosen": "{{liked}} gemocht  ·  {{disliked}} nicht gemocht",
+    "more_often": "ÖFTER",
+    "less_often": "SELTENER",
+    "limit": "JE BIS ZU {{count}}",
+    "not_in_ranked": "NOCH NICHT IM PUNKTSPIEL",
+    "press": "A WECHSELT",
+    "press_none": "KEINS",
+    "full": "ALLE DAUMEN SIND VERGEBEN: ERST EINEN FREI MACHEN",
+    "saved": "IN DEINEM PROFIL GESPEICHERT, GILT FÜR JEDES PUNKTSPIEL",
+    "reset": "ZURÜCKSETZEN",
+    "reset_about": "A ENTFERNT ALLE DAUMEN",
+    "no_profile": "Stadion-Vorlieben brauchen ein Spielerprofil: Die Seite Spielerprofil im Launcher erstellt eines.",
+    "missing": "Dieser Server hat noch keine Stadion-Vorlieben."
+  },
   "leaderboard": {
     "one_v_one": "1V1",
     "rush_over": "RUSH VORBEI: LETZTE SPIELE LAUFEN",

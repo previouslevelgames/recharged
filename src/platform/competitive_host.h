@@ -265,6 +265,15 @@ public:
         std::string about; // DescribeRules: "First to 10 goals, best of 3, …"
     };
     bool TakeRankedRules(std::optional<RankedRules>& rules);
+    // On the game's thread after Observe: the stadium the server drew for the
+    // RANKED match whose draft this game hosts (by both players' stadium
+    // preferences), against WFC profile `opponent`; once.
+    struct RankedStadium
+    {
+        unsigned opponent = 0;
+        int stadium = 0; // eStadiumID
+    };
+    std::optional<RankedStadium> TakeRankedStadium();
     // The player's ELO on mariostrikers.gg (asked once a minute, and as the
     // game goes into RANKED), for the module (charged_configure_ranked_elo),
     // by which RANKED drafts sort the players. On the game's thread: true
@@ -370,6 +379,7 @@ private:
     void Work(ProfileService& api);
     void AskRankedStandings(ProfileService& api, std::chrono::steady_clock::time_point now);
     void AskRankedRules(ProfileService& api, std::chrono::steady_clock::time_point now);
+    void AskRankedStadium(ProfileService& api, std::chrono::steady_clock::time_point now);
     void AskOwnElo(ProfileService& api, std::chrono::steady_clock::time_point now);
     // When the next ask after a rated RANKED series is due (none: max).
     std::chrono::steady_clock::time_point RatedDue() const;
@@ -475,6 +485,15 @@ private:
     std::optional<RankedStandings> ranked_;
     int ranked_asks_ = 0;
     std::chrono::steady_clock::time_point next_ranked_{};
+    // The RANKED draft this game hosts and whose stadium is left to chance:
+    // the opponent's WFC profile (0 none), how often the server was asked for
+    // its stadium and when next, and the stadium it drew (eStadiumID), for
+    // the game to take. Never asked again on a server without preferences.
+    unsigned stadium_for_ = 0;
+    int stadium_asks_ = 0;
+    std::chrono::steady_clock::time_point next_stadium_{};
+    std::optional<int> stadium_;
+    bool stadium_unasked_ = false;
     // The official RANKED rules the server gave last, their version (each
     // change) and the one the game took; when to ask again.
     std::optional<RankedRules> official_;

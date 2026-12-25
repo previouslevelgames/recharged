@@ -298,6 +298,58 @@ void ReplayPages()
     // No longer in the list.
     CHECK(Presses(PageId::Replay, "replay:gone.msc", model).empty());
 }
+// STADIUM PREFERENCES (issue #278): five across, a press each, RESET ALL.
+void StadiumPages()
+{
+    ui::PageModel model;
+    auto& ranked = model.overlay.ranked;
+    CHECK(Presses(PageId::Stadiums, {}, model).empty()); // not known yet
+    ranked.stadiums = platform::StadiumPreferences{};
+    auto presses = Presses(PageId::Stadiums, {}, model);
+    CHECK(presses.size() == 18);
+    if (presses.size() != 18) return;
+    using List = std::vector<std::string>;
+    CHECK(presses[4].ranked.stadiums && presses[4].ranked.stadiums->liked == List{"lava_pit"});
+    CHECK(!presses[3].ranked.stadiums);  // The Classroom
+    CHECK(!presses[17].ranked.stadiums); // nothing to reset
+    ranked.stadiums = platform::StadiumPreferences{{"lava_pit", "the_vice", "the_dump"}, {"the_palace"}};
+    presses = Presses(PageId::Stadiums, {}, model);
+    CHECK(presses[4].ranked.stadiums && presses[4].ranked.stadiums->disliked == (List{"the_palace", "lava_pit"}));
+    CHECK(presses[14].ranked.stadiums && presses[14].ranked.stadiums->disliked.empty());
+    CHECK(presses[17].ranked.stadiums && *presses[17].ranked.stadiums == platform::StadiumPreferences{});
+    ranked.stadiums->disliked = {"the_palace", "crater_field", "storm_ship"};
+    presses = Presses(PageId::Stadiums, {}, model);
+    CHECK(!presses[1].ranked.stadiums && presses[4].ranked.stadiums); // both full
+
+    // The D-pad: round a row, down a column, past the short last row to RESET
+    // ALL, and from there back up to where it came from.
+    ui::ListState list;
+    Frame(PageId::Stadiums, model, list, {});
+    const auto go = [&](bool ui::Input::*way) {
+        ui::Input input;
+        input.*way = true;
+        Frame(PageId::Stadiums, model, list, input);
+        return list.lit;
+    };
+    CHECK(list.lit == 0 && go(&ui::Input::left) == 4 && go(&ui::Input::right) == 0);
+    CHECK(go(&ui::Input::right) == 1 && go(&ui::Input::right) == 2 && go(&ui::Input::down) == 7);
+    CHECK(go(&ui::Input::down) == 12 && go(&ui::Input::down) == 17 && list.plate && list.plate->lit);
+    CHECK(go(&ui::Input::up) == 12 && go(&ui::Input::up) == 7 && go(&ui::Input::up) == 2);
+    CHECK(go(&ui::Input::up) == 17 && go(&ui::Input::down) == 2 && go(&ui::Input::left) == 1);
+    CHECK(go(&ui::Input::down) == 6 && go(&ui::Input::down) == 11 && go(&ui::Input::down) == 16);
+    CHECK(go(&ui::Input::right) == 15 && go(&ui::Input::down) == 17);
+
+    // The way in, from RANKED; none on a server without them.
+    const auto opens = [&] {
+        for (const auto& press : Presses(PageId::Ranked, {}, model))
+            if (press.open == PageId::Stadiums) return true;
+        return false;
+    };
+    CHECK(opens());
+    ranked.stadiums.reset();
+    ranked.stadiums_missing = true;
+    CHECK(!opens() && Presses(PageId::Stadiums, {}, model).empty());
+}
 } // namespace
 
 int main()
@@ -325,6 +377,7 @@ int main()
 
     FriendPages();
     ReplayPages();
+    StadiumPages();
 
     // OPTIONS outside a match: GAMEPLAY and SETTINGS.
     model = {};

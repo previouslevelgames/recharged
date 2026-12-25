@@ -40,6 +40,7 @@ enum class PageId
     Player,      // one player (the page's key): challenge, party, friend, block
     Setup,       // a challenge's rules (key: the player's), or a search's ("search")
     Ranked,      // Play RANKED, the player's place this season and today
+    Stadiums,    // STADIUM PREFERENCES: the stadiums liked and disliked for RANKED
     Leaderboard, // the season's and today's leaders
     Prompt,      // a question over everything: a challenge, a set's end
     Match,       // an online match's menu (the game's pause; nothing pauses): CONTINUE, FORFEIT

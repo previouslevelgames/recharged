@@ -10,6 +10,7 @@
 #include "overlay/flags.h"
 #include "overlay/ranks.h"
 #include "platform/competitive_rules.h"
+#include "ui/stadium_tiles.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1321,6 +1322,19 @@ bool RankedPlate(List& list, const char* label, const overlay::RankedModel& rank
     return pressed;
 }
 
+// STADIUM PREFERENCES' row, with how many are liked and disliked: on PLAY and
+// on RANKED.
+void StadiumsRow(const overlay::RankedModel& ranked, List& list, PageActions& actions)
+{
+    if (!ranked.stadiums) return;
+    const auto &liked = ranked.stadiums->liked, &disliked = ranked.stadiums->disliked;
+    const std::string chosen = liked.empty() && disliked.empty()
+        ? std::string(T("menus.stadiums.none"))
+        : std::string(T("menus.stadiums.chosen", {{"liked", std::to_string(liked.size())},
+                                                  {"disliked", std::to_string(disliked.size())}}));
+    if (list.Row(T("menus.stadiums.title"), chosen.c_str())) actions.open = PageId::Stadiums;
+}
+
 // PLAY: a RANKED match (straight away, no page between), or a PRIVATE MATCH
 // against a friend or a recent opponent (PageId::PrivateMatch); each with how
 // it stands. How many others are available is not shown. UNRANKED MATCH (the
@@ -1375,6 +1389,8 @@ void DrawPlay(const PageModel& model, PageState& state, List& list, PageActions&
         if (list.Plate(label.c_str(), nullptr, rematch.can, rematch.can ? nullptr : rematch.blocked.c_str()))
             actions.open = PageId::Rematch;
     }
+    list.ToBottom();
+    StadiumsRow(ranked, list, actions);
 }
 
 // REMATCH: the last set this game played (its result, its rules) and the
@@ -2143,6 +2159,117 @@ void DrawSetup(const std::string& key, const PageModel& model, PageState& state,
 std::string Record(const platform::LeaderboardEntry& entry);
 std::string LadderRecord(const platform::LadderRow& row);
 
+// STADIUM PREFERENCES (issue #278): every stadium in the order of the game's
+// own stadium screen; a press goes from neutral to liked to disliked and
+// back, RESET ALL in the footer clears them.
+void DrawStadiums(const PageModel& model, List& list, PageActions& actions)
+{
+    using platform::StadiumChoice;
+    const auto& ranked = model.overlay.ranked;
+    if (ranked.signed_out || ranked.stadiums_missing || !ranked.stadiums)
+    {
+        list.Note(ranked.signed_out         ? T("menus.stadiums.no_profile")
+                  : ranked.stadiums_missing ? T("menus.stadiums.missing")
+                                            : T("menus.common.loading"));
+        return;
+    }
+    platform::StadiumPreferences preferences = *ranked.stadiums;
+    const auto& stadiums = platform::PreferenceStadiums();
+
+    // What they do, and how many of each are chosen.
+    const auto head = list.Strip(34.0f);
+    const auto& p = head.p;
+    ImFont* font = head.fonts.small;
+    const float line = (head.top + head.bottom) * 0.5f;
+    const ImU32 white = p.Col(250, 250, 250), grey = p.Col(196, 204, 208), accent = p.Col(255, 205, 150);
+    constexpr float kThumb = 25.0f;
+    float size = kSmallSize;
+    const auto put = [&](float x, float y, const char* text, ImU32 colour) {
+        p.Text(font, size, x, y, text, colour, 0.0f);
+        return x + p.TextWidth(font, size, text);
+    };
+    const auto thumb = [&](float x, float y, bool up) {
+        DrawThumb(p, x + kThumb * 0.5f, y, kThumb, up, ThumbColour(p, up));
+        return x + kThumb;
+    };
+    float x = put(head.x0 + 4.0f, line, T("menus.ranked.title"), accent) + 22.0f;
+    x = put(thumb(x, line, true) + 9.0f, line, T("menus.stadiums.more_often"), white) + 22.0f;
+    x = put(thumb(x, line, false) + 9.0f, line, T("menus.stadiums.less_often"), white) + 22.0f;
+    put(x, line, T("menus.stadiums.limit", {{"count", std::to_string(platform::kStadiumPreferencesMost)}}).c_str(),
+        grey);
+    x = head.x1 - 4.0f;
+    for (const bool up : {false, true})
+    {
+        const std::string count = std::to_string((up ? preferences.liked : preferences.disliked).size()) + "/"
+            + std::to_string(platform::kStadiumPreferencesMost);
+        x -= p.TextWidth(font, kSmallSize, count.c_str());
+        put(x, line, count.c_str(), white);
+        x -= 9.0f + kThumb;
+        thumb(x, line, up);
+        x -= 22.0f;
+    }
+
+    // The stadiums, the lit one last (its frame over its neighbours).
+    const auto cells = list.Grid(int(stadiums.size()), 5, 137.0f);
+    const auto tile = [&](std::size_t n) {
+        StadiumTile tile;
+        tile.name = Upper(T(stadiums[n].name));
+        tile.picture = model.image ? (*model.image)("stadium:" + std::string(stadiums[n].key)) : ImTextureID(0);
+        tile.choice = platform::ChoiceOf(preferences, stadiums[n].key);
+        if (!stadiums[n].in_ranked) tile.off = T("menus.stadiums.not_in_ranked");
+        return tile;
+    };
+    std::optional<std::size_t> lit;
+    for (std::size_t n = 0; n < cells.size(); ++n)
+    {
+        if (cells[n].pressed && stadiums[n].in_ranked
+            && platform::SwitchStadium(preferences, std::string(stadiums[n].key)))
+            actions.ranked.stadiums = preferences;
+        if (cells[n].lit) lit = n;
+        else DrawStadiumTile(p, head.fonts, cells[n], tile(n));
+    }
+    if (lit) DrawStadiumTile(p, head.fonts, cells[*lit], tile(*lit));
+    if (list.FooterPlate(T("menus.stadiums.reset"), !preferences.liked.empty() || !preferences.disliked.empty()))
+        actions.ranked.stadiums = platform::StadiumPreferences{};
+
+    // The lit one's name and what a press does to it.
+    list.ToBottom();
+    const auto foot = list.Strip(61.0f);
+    p.Gradient(foot.x0, foot.top, foot.x1, foot.bottom, p.Col(18, 24, 28, 225), p.Col(6, 9, 11, 225));
+    p.Rect(foot.x0, foot.top, foot.x1, foot.top + 2.5f, p.Col(255, 132, 24));
+    const float mid = (foot.top + foot.bottom) * 0.5f + 1.0f;
+    x = foot.x0 + 18.0f;
+    size = kSmallSize * 0.88f;
+    if (lit)
+    {
+        x = put(x, mid, Upper(T(stadiums[*lit].name)).c_str(), accent) + 20.0f;
+        auto next = preferences;
+        if (!stadiums[*lit].in_ranked) x = put(x, mid, T("menus.stadiums.not_in_ranked"), grey);
+        else if (!platform::SwitchStadium(next, std::string(stadiums[*lit].key)))
+            x = put(x, mid, T("menus.stadiums.full"), white);
+        else
+        {
+            const auto arrow = [&](float from) {
+                const float at = from + 10.0f, point = at + 24.0f;
+                p.Rect(at, mid - 1.5f, point - 8.0f, mid + 1.5f, white);
+                p.draw->AddTriangleFilled(p.At(point - 10.0f, mid - 7.0f), p.At(point, mid),
+                                          p.At(point - 10.0f, mid + 7.0f), white);
+                return point + 10.0f;
+            };
+            x = put(x, mid, T("menus.stadiums.press"), white) + 14.0f;
+            x = arrow(thumb(x, mid, true));
+            x = arrow(thumb(x, mid, false));
+            x = put(x, mid, T("menus.stadiums.press_none"), white);
+        }
+    }
+    else x = put(x, mid, T("menus.stadiums.reset_about"), white);
+    // Where they are kept, in what is left of the line (smaller for a long name).
+    const char* saved = T("menus.stadiums.saved");
+    const float room = foot.x1 - 18.0f - x - 26.0f, width = p.TextWidth(font, size, saved);
+    if (room < width) size *= room / width;
+    if (size >= kSmallSize * 0.62f) put(foot.x1 - 18.0f - p.TextWidth(font, size, saved), mid, saved, grey);
+}
+
 // RANKED: play it, and the player's places this season and today, each
 // opening its board.
 void DrawRanked(const PageModel& model, List& list, PageActions& actions)
@@ -2158,6 +2285,7 @@ void DrawRanked(const PageModel& model, List& list, PageActions& actions)
     {
         if (RankedPlate(list, T("menus.ranked.play"), ranked, false)) actions.ranked.play = true;
     }
+    StadiumsRow(ranked, list, actions);
     if (ranked.boards && !ranked.signed_out && ranked.boards->mariostrikers)
     {
         // mariostrikers.gg's ladder instead of the game's boards: one place.
@@ -2633,6 +2761,7 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
              : key == kCoopKey   ? T("menus.coop.title")
                                  : T("menus.setup.title_challenge");
     case PageId::Ranked: return T("menus.ranked.title");
+    case PageId::Stadiums: return T("menus.stadiums.title");
     case PageId::Leaderboard: return T("menus.leaderboard.title");
     case PageId::Prompt:
         if (model.prompt && !model.prompt->kicker.empty()) return model.prompt->kicker;
@@ -2747,6 +2876,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::Player: DrawPlayer(key, model, state, list, actions); break;
     case PageId::Setup: DrawSetup(key, model, state, list, actions); break;
     case PageId::Ranked: DrawRanked(model, list, actions); break;
+    case PageId::Stadiums: DrawStadiums(model, list, actions); break;
     case PageId::Leaderboard: DrawLeaderboard(category, model, state, list); break;
     case PageId::Prompt: DrawPrompt(model, list, actions); break;
     case PageId::Tournaments: DrawTournaments(model, list, actions); break;

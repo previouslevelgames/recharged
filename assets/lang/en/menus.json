@@ -566,6 +566,23 @@
     "ladder_not_placed": "Not on the mariostrikers.gg ladder yet",
     "blocked_party": "Not with a party"
   },
+  "stadiums": {
+    "title": "STADIUM PREFERENCES",
+    "none": "None chosen",
+    "chosen": "{{liked}} liked  ·  {{disliked}} disliked",
+    "more_often": "MORE OFTEN",
+    "less_often": "LESS OFTEN",
+    "limit": "UP TO {{count}} OF EACH",
+    "not_in_ranked": "NOT IN RANKED YET",
+    "press": "PRESS A TO SWITCH",
+    "press_none": "NONE",
+    "full": "ALL THUMBS ARE TAKEN: FREE ONE FIRST",
+    "saved": "SAVED TO YOUR PROFILE, USED IN EVERY RANKED SEARCH",
+    "reset": "RESET ALL",
+    "reset_about": "PRESS A TO CLEAR EVERY THUMB",
+    "no_profile": "Stadium preferences need a player profile: the launcher's Player profile page makes one.",
+    "missing": "This server has no stadium preferences yet."
+  },
   "leaderboard": {
     "one_v_one": "1V1",
     "rush_over": "RUSH OVER: LAST MATCHES BEING PLAYED",

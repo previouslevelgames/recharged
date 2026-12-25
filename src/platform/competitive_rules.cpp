@@ -356,4 +356,6 @@ std::string StadiumKey(int stadium)
 {
     return stadium >= 0 && stadium < int(kStadiums.size()) ? kStadiums[std::size_t(stadium)] : "";
 }
+
+int StadiumIndex(std::string_view key) { return IndexOf(kStadiums, key); }
 } // namespace mscharged::platform

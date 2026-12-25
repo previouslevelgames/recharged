@@ -1265,6 +1265,44 @@ ProfilePlayer ProfileService::ChooseCountry(const std::string& choice)
     return ParsePlayer(Call("PUT", "/api/v1/me/country", &body).body);
 }
 
+namespace
+{
+StadiumPreferences ParseStadiums(const JsonValue& body)
+{
+    StadiumPreferences preferences;
+    for (const auto& stadium : body["liked"].Items()) preferences.liked.push_back(stadium.Text());
+    for (const auto& stadium : body["disliked"].Items()) preferences.disliked.push_back(stadium.Text());
+    return preferences;
+}
+} // namespace
+
+StadiumPreferences ProfileService::Stadiums()
+{
+    return ParseStadiums(Call("GET", "/api/v1/me/stadiums", nullptr).body);
+}
+
+StadiumPreferences ProfileService::ChooseStadiums(const StadiumPreferences& preferences)
+{
+    const auto list = [](const std::vector<std::string>& stadiums) {
+        std::string text = "[";
+        for (const auto& stadium : stadiums)
+        {
+            if (text.size() > 1) text += ',';
+            AppendJsonString(text, stadium);
+        }
+        return text + ']';
+    };
+    const std::string body = "{\"liked\":" + list(preferences.liked) + ",\"disliked\":" + list(preferences.disliked)
+        + '}';
+    return ParseStadiums(Call("PUT", "/api/v1/me/stadiums", &body).body);
+}
+
+std::string ProfileService::RankedStadium(unsigned opponent_profile)
+{
+    const std::string body = "{\"opponent\":" + std::to_string(opponent_profile) + "}";
+    return Call("POST", "/api/v1/ranked/stadium", &body).body["stadium"].Text();
+}
+
 std::vector<ProfilePlayer> ProfileService::AddFriend(std::int64_t player_id)
 {
     const std::string body = "{\"player_id\":" + Integer(player_id) + "}";

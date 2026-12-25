@@ -40,7 +40,8 @@ home.
 RANKED has official rules, the same for everybody. Point at **RANKED MATCH** to
 read them. In December 2026 they were:
 
-- One match, first to **10 goals**, in a random stadium.
+- One match, first to **10 goals**, in a random stadium. Your
+  [stadium preferences](#choose-your-stadiums) count.
 - **No Mega Strikes.**
 - **Fast terrain**, **Thunder Island walls** and **Secure Stadiums**: the same
   quick ground and the same fences everywhere, and no hazards such as lightning or
@@ -49,6 +50,19 @@ read them. In December 2026 they were:
 > [!TIP]
 > Practise with these rules offline: **OPTIONS**, **GAMEPLAY**, **Competitive**
 > has the same switches.
+
+## Choose your stadiums
+
+Like up to three stadiums to play there more often, and dislike up to three to
+play there less often. Your opponent's choices count as much as yours.
+
+1. In the game, press `F1` (HOME on a controller) and open **ONLINE**, **PLAY**,
+   **STADIUM PREFERENCES**.
+2. Press A on a stadium: once for a thumb up, twice for a thumb down, three times
+   for none.
+
+The launcher has the same under **Online**, **Online player profile**. Your
+choices are in your profile, so they are the same on every computer.
 
 ## Climb the ranks
 
