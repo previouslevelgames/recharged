@@ -17,7 +17,24 @@
     "opens": "launcher"
   },
   "handles_discord_presence": true,
-  "config": [{ "id": "main", "format": "ini", "file": [{ "path": "{data}/recharged.ini" }] }],
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{data}/recharged.ini" }],
+      "new": {
+        "display/fullscreen": "false",
+        "display/resolution": "window",
+        "display/antialiasing": "4x",
+        "display/aspect": "16:9",
+        "display/wider_view": "false",
+        "display/frame_rate": "original",
+        "display/vsync": "true",
+        "display/performance_mode": "false",
+        "audio/master_volume": "100"
+      }
+    }
+  ],
   "saves": ["{data}/data/nand", "{data}/recharged.ini", "{data}/match-presets", "{data}/replays"],
   "folders": {
     "saves": [{ "path": "{data}/data/nand" }],
