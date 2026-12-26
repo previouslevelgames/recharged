@@ -1,0 +1,44 @@
+From: mscharged-port
+Subject: A match the RANKED queue quits goes back to the main menu
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A player who waits in Recharged's RANKED queue plays on against the
+computer, trains or takes a Strikers 101 lesson. When the queue finds an
+opponent, Recharged quits that match (as its pause menu's QUIT) and the
+way to RANKED begins at the main menu. Strikers 101's FREE PLAY (tweak
+patch 0092) and its lessons go back to their own lists instead, where the
+way never begins: the front end goes back to the main menu once for such
+a match (mscharged_tweak_queue_back_to_main_menu).
+
+diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
+--- a/include/mscharged_tweaks.h
++++ b/include/mscharged_tweaks.h
+@@ -240,6 +240,10 @@ bool mscharged_tweak_menu_scene_hidden(unsigned long scene);
+ // when one of Recharged's pages takes it (the pause menu's Audio and Visual
+ // Options, the main menu's ONLINE), and the scene does nothing.
+ bool mscharged_tweak_menu_press_taken(int menu, int button, int pad);
++// The offline match was quit for a RANKED match the player's RANKED queue
++// found (true once): the front end goes back to the main menu, where the way
++// to RANKED begins, instead of the mode's own menus (tweak patch 0149).
++bool mscharged_tweak_queue_back_to_main_menu(void);
+ // Once a frame (BeginFrameTask): what the host asked the game's menus to do.
+ void mscharged_tweak_menus_frame(void);
+ // The main menu's pointer event of the player its menus follow
+diff --git a/src/Game/AsyncLoading.cpp b/src/Game/AsyncLoading.cpp
+--- a/src/Game/AsyncLoading.cpp
++++ b/src/Game/AsyncLoading.cpp
+@@ -1746,6 +1746,14 @@ void InitializeFrontEndState2(AsyncLoadingManager* manager)
+             GameSceneManager::Instance()->Push(SCENE_TITLE, SCREEN_NOTHING, false);
+             FrontEndPresentation::GetInstance()->Call("StartTitleScreenSequence");
+         }
++        // Recharged's RANKED queue quit the offline match (a match against
++        // the computer, training or a Strikers 101 lesson) for a RANKED
++        // match it found: back to the main menu, where the way there begins.
++        else if (mscharged_tweak_queue_back_to_main_menu())
++        {
++            FEAudio::PlayAnimAudioEvent(0x80060B2D, 0, 0, true);
++            FrontEndPresentation::GetInstance()->Call("StartMainMenuSequence");
++        }
+ #endif
+         else if (GameInfoManager::Instance()->IsInDemoMode())
+         {

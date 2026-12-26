@@ -1,5 +1,8 @@
 #pragma once
 
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -25,5 +28,28 @@ inline std::filesystem::path PathFromUtf8(std::string_view value)
 #else
     return std::filesystem::u8path(value.begin(), value.end());
 #endif
+}
+
+// A file's or folder's address, for SDL_OpenURL.
+inline std::string FileUrl(const std::filesystem::path& path)
+{
+    std::string generic = PathUtf8(std::filesystem::absolute(path));
+#ifdef _WIN32
+    std::replace(generic.begin(), generic.end(), '\\', '/');
+    std::string url = "file:///";
+#else
+    std::string url = "file://";
+#endif
+    for (const unsigned char c : generic)
+    {
+        if (std::isalnum(c) || c == '/' || c == '-' || c == '_' || c == '.' || c == '~' || c == ':') url += char(c);
+        else
+        {
+            char escaped[4];
+            std::snprintf(escaped, sizeof escaped, "%%%02X", unsigned(c));
+            url += escaped;
+        }
+    }
+    return url;
 }
 }

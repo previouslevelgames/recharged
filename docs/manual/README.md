@@ -10,9 +10,10 @@ option, explained one by one.
 1. [Install and start](install.md): what you need, and what to switch on first.
 2. [Get online](get-online.md): your profile, once, and you are in.
 3. [Play RANKED](play-ranked.md): one against one, for your rank of the season.
-4. [Play with friends](play-with-friends.md): your friend list and private matches.
-5. [2v2, 2v1 and co-op](play-2v2.md): two of you on one team, step by step.
-6. [Play on one PC](play-on-one-pc.md): up to four players on one sofa.
+4. [Wait for RANKED](ranked-queue.md): play on while the queue finds you an opponent.
+5. [Play with friends](play-with-friends.md): your friend list and private matches.
+6. [2v2, 2v1 and co-op](play-2v2.md): two of you on one team, step by step.
+7. [Play on one PC](play-on-one-pc.md): up to four players on one sofa.
 
 ## Get better
 

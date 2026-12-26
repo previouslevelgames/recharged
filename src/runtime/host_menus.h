@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace mscharged::runtime {
@@ -82,7 +83,9 @@ public:
         bool leaderboard = false; // the leaderboard shows (its data is fetched)
         bool stats = false;       // the player's records show (they are fetched)
         bool titles = false;      // the titles to pick show (they are fetched)
+        bool stadiums = false;    // STADIUM PREFERENCES or how many are chosen shows (they are fetched)
         bool draft = false;       // DOMINATION DRAFT shows: its players' cards (ui::PageModel::draft)
+        int draft_connection = 0; // and the RANKED queue's match is there (ChargedMenuSnapshot::draft_connection)
         std::int64_t rush_standings = 0; // the LEADERBOARD shows this Ranked Rush's standings (0: none)
         bool settings = false;    // the settings: the Settings or Training page shows
         bool live = false;        // WATCH LIVE, REPLAYS or their question shows: the games to watch
@@ -141,8 +144,33 @@ public:
 
     // A question over everything (a challenge, a set's end) while `prompt`
     // has one, as the prompt page; its answer once given (1 its first
-    // button, 2 its second: B and BACK too), once.
-    void SetPrompt(std::optional<overlay::OverlayPrompt> prompt);
+    // button, 2 its second; B and BACK: its `back`), once. `pause`: a new one pauses
+    // the offline match in play (the RANKED queue's offer).
+    void SetPrompt(std::optional<overlay::OverlayPrompt> prompt, bool pause = false);
+    // The offline match in play is quit for the RANKED match the queue found,
+    // as its pause menu's QUIT and YES: true once sent (the game's pause
+    // menu is at rest); else false (a prompt that paused it shows first).
+    bool QuitMatch();
+    // A match plays (offline or online), as the game's last snapshot says.
+    bool InMatch() const { return menu_.match != 0; }
+    // The paused offline match goes on (as its pause menu's Resume), if its
+    // pause menu is at rest.
+    void ResumeMatch();
+    // The player waits in the RANKED queue: the game's main menu then hands
+    // its cup and Striker Challenges over (tweak patch 0148) for a question
+    // first (TakeStartQuestion).
+    void SetQueueAsks(bool asks);
+    // The main menu item (2 the cup, 3 the Striker Challenges) the player
+    // pressed while queued, once: the question whether to leave the queue
+    // for it.
+    std::optional<int> TakeStartQuestion() { return std::exchange(startQuestion_, std::nullopt); }
+    // The main menu item goes on as the player pressed it (the queue left).
+    void PressMainItem(int item);
+    // The RANKED queue's match fell through on the way: DOMINATION DRAFT's
+    // search is left for the main menu, as its BACK leaves it (when it can),
+    // whatever lies over it. 1: left; 0: not yet (it connects); -1: no
+    // DOMINATION DRAFT.
+    int LeaveDraftForQueue();
     std::optional<int> TakePromptAnswer();
     // The stadium the player stepped to on the prompt's row (OverlayPrompt::
     // stadium; the prompt shows it at once), once.
@@ -221,6 +249,10 @@ public:
     // Where their last A press on the main menu at rest was, once per new
     // press since the last call (the game's menu took it too); none without.
     std::optional<ImVec2> TakeMainMenuPress(float width, float height);
+    // The overlay's texture of a game texture, made once (0 when the game has
+    // none or it cannot be read), a texture pack's image of it when there is
+    // one. Recharged's HUD draws the game's pictures with it too.
+    void* Texture(unsigned key);
 
 private:
     // How a page at the stack's bottom came (the pages over it came from it).
@@ -303,9 +335,6 @@ private:
     void ServiceGameVolumes();
     // The prompt's page on top while it asks; gone once it doesn't.
     void ShowPrompt(Clock::time_point now);
-    // The overlay's texture of a game texture, made once (0 when the game has
-    // none or it cannot be read).
-    void* Texture(unsigned key);
     void* NoiseTexture();
 
     // Draw's steps.
@@ -354,8 +383,11 @@ private:
     float ServicePartyHolds(const ui::PageModel& model, Clock::time_point now, int* member);
     // The bar shows: an online page is in the stack, the server knows parties.
     bool PartyBarShown(const ui::PageModel& model) const;
-    // The prompt: its question, its answer to take.
-    std::optional<overlay::OverlayPrompt> prompt_;
+    // The prompt: its question, its answer to take. One that went still
+    // shows on its page until the next Service takes the page away: the
+    // frame between (which a game loading can hold on the screen) would
+    // otherwise show an empty page.
+    std::optional<overlay::OverlayPrompt> prompt_, promptGone_;
     std::optional<int> promptAnswer_;
     std::optional<std::string> promptStadium_;
     // TOURNAMENT's way into the trophy room, since when.
@@ -401,6 +433,8 @@ private:
     bool cursorsOnTop_ = false;
     ui::PageState pageState_;
     std::optional<unsigned> taken_; // the module's count of taken presses, once known
+    std::optional<bool> queueAsks_; // what the module was told (CHARGED_MENU_QUEUE_ASKS)
+    std::optional<int> startQuestion_; // a main menu item taken for the queue's question
     std::optional<unsigned> mainPresses_; // its count of the main menu's presses (TakeMainMenuPress), once known
     int channel_ = -1;
     bool pausePress_ = false;

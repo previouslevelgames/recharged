@@ -54,6 +54,7 @@ you want for it. On the same page:
 
 - **Profile:** use a set of buttons that comes with the game, or your own.
 - **Dead zones:** raise the inner one if your player walks by itself.
+- **Stick calibration:** for a stick that drifts, or that runs faster to one side.
 - **Trigger press point:** how far you press a trigger before it counts.
 - **Gyro:** point by turning the controller, if yours can do that.
 - **Pointer speed:** raise it if the balls of a Mega Strike are too fast for your stick.
@@ -70,5 +71,6 @@ All of them, one by one: [Control options](options-controls.md).
 | `Page Up`, `Page Down` | Sharper or lighter 3D picture |
 | `Alt` + `Enter` | Fullscreen or window. `F11` does it too, except on a Mac |
 | `F2` | Opens the gameplay options |
+| `F3` | Your [own music](options-sound.md#your-own-music) or the game's (Windows and Linux, not on a Steam Deck) |
 
 Change them under **SETTINGS**, **CONTROLS**, **Hotkeys**.

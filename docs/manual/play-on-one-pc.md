@@ -15,6 +15,10 @@ one of you. Connect them, then look under **SETTINGS**, **CONTROLS** who is play
 2. Set the length, the series and the CPU's skill, then **DONE**.
 3. Pick a captain for **HOME** and one for **AWAY**, then their sidekicks.
 
+> [!TIP]
+> Can't decide on a captain? Choose **RANDOM**, or press `+` on a Wii Remote, `Start` on
+> a gamepad or `Tab` on the keyboard. Press it again to get another one.
+
 ## Choose your sides
 
 ![Two players on HOME, two on AWAY](images/game-sides.jpg)

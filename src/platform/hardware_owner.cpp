@@ -739,6 +739,13 @@ bool SetNativeGamepadProfiles(const std::array<GamepadProfile, kGamepadSlots>& p
     SetDesktopGamepadProfiles(profiles);
     return true;
 }
+bool SetNativeStickCalibrations(const std::vector<ControllerCalibration>& calibrations) {
+    auto& state = State();
+    if (!OnOwnerThread(state)) return false;
+    state.keyboard_profile.stick_calibrations = calibrations;
+    SetDesktopStickCalibrations(calibrations);
+    return true;
+}
 bool SetNativePlayers(const std::array<std::string, 4>& lineup) {
     auto& state = State();
     if (!OnOwnerThread(state) || !state.live_players) return false;

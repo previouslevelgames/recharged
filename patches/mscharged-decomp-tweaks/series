@@ -140,3 +140,12 @@
 0133-competitive-party-player-numbers.patch
 0141-ranked-search-leaves-when-rules-change.patch
 0142-online-friends-draft-stood-in-by-recharged.patch
+0143-own-songs-in-place-of-music.patch
+0144-captain-select-random.patch
+0145-replay-sound-effects-in-order.patch
+0147-fix-secure-stadiums-no-respawn-wind.patch
+0148-ranked-queue-asks-before-the-cup.patch
+0149-ranked-queue-match-back-to-main-menu.patch
+0150-ranked-queue-match-falls-through.patch
+0151-ranked-queue-match-accepts-good-connection.patch
+0152-recharged-hud-stands-in.patch

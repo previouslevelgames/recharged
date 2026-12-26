@@ -18,7 +18,8 @@ namespace mscharged
 // the tweak series). Append only. NoHud is no [gameplay] tweak: its bit is
 // set by [hotkeys] show_hud = false (Settings::ModuleTweakMask). Nor is
 // FairBallContests (Defence priority) since it went in 1.2.9 (issue #256):
-// its bit only says that a replay was recorded with it.
+// its bit only says that a replay was recorded with it. SecureWind says that a
+// recording's match had the fix of issue #283.
 enum class GameTweak : unsigned
 {
     SkipIntro = 0,
@@ -38,6 +39,7 @@ enum class GameTweak : unsigned
     MatchPoint = 14,
     OverrideRetailMenus = 15,
     StatsFirst = 16,
+    SecureWind = 17,
 };
 
 struct GameTweakInfo

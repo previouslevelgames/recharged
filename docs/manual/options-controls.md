@@ -73,6 +73,25 @@ Move the sticks on this page: the picture shows live what the game gets.
 - **Trigger press point** (10 to 90 %, **50 %**): how far you press a trigger before it
   counts. Lower is quicker.
 
+## Stick calibration
+
+For a stick that drifts, or that runs faster to one side than to the other. **Stick
+calibration** is on the gamepad's page while the gamepad is connected. The picture shows
+where each stick rests and where its edge is. If the drift moves the menu, get there with
+the mouse or the keyboard.
+
+1. **SET CENTER**: let go of both sticks and wait a second.
+2. **CALIBRATE RANGE**: roll each stick slowly round its edge twice. Then choose
+   **SAVE RANGE**.
+
+Now the middle is the middle, and the edge is full tilt all the way round.
+
+- The calibration belongs to this one controller. Changing its profile does not touch it.
+- Some controllers have no serial number, such as Xbox controllers on Windows. Then all
+  controllers of that model share one calibration.
+- **RESET CALIBRATION** brings the old feel back.
+- Wii Remotes and Nunchuks need no calibration.
+
 ## Gyro
 
 For controllers that can feel how you turn them, such as PlayStation and Switch Pro.

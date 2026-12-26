@@ -1,5 +1,7 @@
 #pragma once
 
+#include "bootstrap/music_places.h"
+
 #include <cstdlib>
 #include <fstream>
 #include <string>
@@ -34,6 +36,14 @@ inline bool RunningOnSteamDeck()
         return false;
     }();
     return deck;
+}
+
+// Whether own music (issue #186) works here. The Linux build has it and a Steam
+// Deck runs that build, but own music is not supported on a Deck: no player, no
+// page and no hotkey there, whatever [music] says.
+inline bool OwnMusicSupported()
+{
+    return kOwnMusic && !RunningOnSteamDeck();
 }
 
 // The keys that open the Recharged Game Menu, as glyphs of the corner hint:

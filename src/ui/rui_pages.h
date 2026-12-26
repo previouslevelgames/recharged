@@ -40,6 +40,7 @@ enum class PageId
     Player,      // one player (the page's key): challenge, party, friend, block
     Setup,       // a challenge's rules (key: the player's), or a search's ("search")
     Ranked,      // Play RANKED, the player's place this season and today
+    Stadiums,    // STADIUM PREFERENCES: the stadiums liked and disliked for RANKED
     Leaderboard, // the season's and today's leaders
     Prompt,      // a question over everything: a challenge, a set's end
     Match,       // an online match's menu (the game's pause; nothing pauses): CONTINUE, FORFEIT
@@ -54,8 +55,11 @@ enum class PageId
     Keys,        // the keyboard & mouse keys, by action, each to its own page
     Key,         // an action's keys (key: its kKeyActions index): each waits for a new one
     Hotkeys,     // the hotkeys of the game window: each waits for its new keys
+    OwnMusic,    // OWN MUSIC: the player's songs on or off, and the song of each place in the game
+    MusicSong,   // a place's song (key: its kMusicPlaces key): the game's music or one of the music folder
     Gamepad,     // a gamepad's profile (key: the gamepad, "0"-"3"): sticks, dead zones, gyro
     PadProfile,  // its own profile (key: the gamepad): rename, delete
+    PadCalibration, // its sticks' centre and range (key: the gamepad)
     PadButtons,  // a gamepad's buttons (key: the gamepad), by Wii action, each to its own page
     PadAction,   // an action's gamepad inputs (key: gamepad * kPadActionGroup + action): each waits for a press
     Titles,      // the player's title on mariostrikers.gg: those they can pick
@@ -144,6 +148,11 @@ struct DraftModel
     // In a search: the rows still to come (the match's other players), and
     // how many of them are connecting already.
     int waiting = 0, connecting = 0;
+    // What a row still to come says instead of that it is searched for (the
+    // RANKED queue's opponent, on the way), and one that is connecting instead
+    // of that (the two games are connected: what is still to come); empty:
+    // that.
+    std::string coming, meeting;
     // The running Ranked Rush the match counts for (none: none), as PLAY
     // ONLINE shows it.
     std::optional<overlay::RankedModel::Rush> rush;

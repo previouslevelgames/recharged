@@ -150,8 +150,8 @@ target_link_libraries(mscharged PRIVATE charged_host charged_launcher_ui charged
     charged_texture_packs charged_launcher_texture_packs charged_mii_maker charged_match_presets charged_match_report
     charged_competitive
     charged_discord_friends
-    charged_alert_sound charged_discord charged_ui_kit charged_overlay charged_mii_faces charged_players_online charged_texts
-    charged_online_reports)
+    charged_alert_sound charged_discord charged_ui_kit charged_overlay charged_recharged_ui charged_mii_faces charged_players_online
+    charged_texts charged_online_reports)
 mscharged_discord_social_sdk_beside(mscharged)
 mscharged_stage_texts(mscharged)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PipelineCatalog.cmake")

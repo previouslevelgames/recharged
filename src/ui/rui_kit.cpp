@@ -518,6 +518,30 @@ int DrawFooter(const Painter& p, const Fonts& fonts, float half_width, const Foo
     return under;
 }
 
+namespace
+{
+// The footer plate's place: its label a little smaller than a list's.
+constexpr float kFooterPlateText = kPlateSize * 0.72f, kFooterPlateHalfHeight = 27.0f;
+Area FooterPlateArea(const Painter& p, const Fonts& fonts, float half_width, const char* label)
+{
+    const float width = std::max(210.0f, p.TextWidth(fonts.plate, kFooterPlateText, label) + 56.0f);
+    return {half_width - 36.0f - width, half_width - 36.0f, kFooterY - kFooterPlateHalfHeight,
+            kFooterY + kFooterPlateHalfHeight};
+}
+} // namespace
+
+void DrawFooterPlate(const Painter& p, const Fonts& fonts, float half_width, const FooterPlate& plate)
+{
+    const Area a = FooterPlateArea(p, fonts, half_width, plate.label.c_str());
+    p.Rect(a.x0 - 2, a.top - 2, a.x1 + 2, a.bottom + 2, p.Col(8, 12, 14), 7.0f);
+    p.Gradient(a.x0, a.top, a.x1, a.bottom, plate.lit ? p.Col(84, 98, 106) : p.Col(52, 62, 68),
+               plate.lit ? p.Col(104, 118, 126) : p.Col(72, 84, 90));
+    p.Rect(a.x0 + 6, a.top + 2, a.x1 - 6, a.top + 4, p.Col(255, 255, 255, 26));
+    if (plate.lit) p.Frame(a.x0 - 3, a.top - 3, a.x1 + 3, a.bottom + 3, p.Col(130, 226, 255, 200), 8.0f, 2.5f);
+    p.Text(fonts.plate, kFooterPlateText, (a.x0 + a.x1) * 0.5f, kFooterY - 1.0f, plate.label.c_str(),
+           plate.enabled ? p.Col(247, 247, 247) : p.Col(150, 158, 162));
+}
+
 int DrawPartyBar(const Painter& p, const Fonts& fonts, float right, const std::vector<PartyBarMember>& members,
                  const char* free_text, float hold, int hold_member, ImVec2 pointer, bool pointer_shown)
 {
@@ -611,8 +635,10 @@ List::List(const Painter& content, const Fonts& fonts, const Input& input, ListS
       listBottom_(!help && state.help ? rows.bottom - kHelpHeight : rows.bottom)
 {
     state_.own.reset();
+    state_.plate.reset();
     // The D-pad moves the lit item, over last frame's items.
-    if (state_.count > 0)
+    if (state_.columns > 0) MoveInGrid();
+    else if (state_.count > 0)
     {
         const int before = state_.lit;
         if (in_.down) state_.lit = (state_.lit + 1) % state_.count;
@@ -717,6 +743,38 @@ List::Slot List::Place(float height, bool litable, bool spaced)
     return slot;
 }
 
+void List::MoveInGrid()
+{
+    // Across a row and round it; down its column, past the last row to the
+    // footer's plate (if there is one) and from it back to the tile it was
+    // left from.
+    const int before = state_.lit, columns = state_.columns, tiles = state_.tiles;
+    const bool plate = state_.count > tiles;
+    int& lit = state_.lit;
+    if (lit < tiles)
+    {
+        const int row = lit / columns * columns, across = std::min(columns, tiles - row);
+        if (in_.right) lit = row + (lit - row + 1) % across;
+        if (in_.left) lit = row + (lit - row + across - 1) % across;
+        const int column = lit % columns;
+        if (in_.down) lit = lit + columns < tiles ? lit + columns : plate ? tiles : column;
+        else if (in_.up)
+            lit = lit >= columns ? lit - columns
+                : plate          ? tiles
+                                 : (tiles - 1 - column) / columns * columns + column;
+    }
+    else if (in_.up) lit = state_.tile;
+    else if (in_.down) lit = state_.tile % columns;
+    if (lit < tiles) state_.tile = lit;
+    // (The first of them is lit as the page opens.)
+    if (lit != before)
+    {
+        Play(Sound::Hover);
+        state_.reveal = true;
+    }
+    state_.columns = 0; // until this frame's grid
+}
+
 void List::KeepLitBelow()
 {
     if (state_.above >= 0 && state_.lit >= state_.above)
@@ -762,6 +820,14 @@ void List::Chevron(float mid, bool lit)
 {
     p_.Text(fonts_.row, kRowSize, rows_.x1 - 24.0f, mid - 2.0f, "\xE2\x80\xBA",
             lit ? p_.Col(255, 255, 255) : p_.Col(190, 200, 206), 1.0f);
+}
+
+void List::Tick(float mid)
+{
+    // In the game's orange.
+    const float cx = rows_.x1 - 30.0f;
+    const ImVec2 points[3] = {p_.At(cx - 11.0f, mid), p_.At(cx - 3.0f, mid + 9.0f), p_.At(cx + 11.0f, mid - 10.0f)};
+    p_.draw->AddPolyline(points, 3, Orange(p_), ImDrawFlags_None, 5.0f * p_.s);
 }
 
 void List::Help(const char* about, bool lit)
@@ -1081,14 +1147,28 @@ bool List::Row(const char* label, const char* value, const char* about)
 {
     const Slot slot = ValueRow(label, about);
     const float mid = (slot.top + slot.bottom) * 0.5f;
-    // A long value shrinks to fit beside the label (to 60 % at most).
+    // A long value shrinks to fit beside the label (to 60 % at most); longer
+    // still it is cut.
     const std::string upper = Upper(label);
     const float room = rows_.x1 - 56.0f - (rows_.x0 + 24.0f + p_.TextWidth(fonts_.row, kRowSize, upper.c_str()) + 32.0f);
     const float full = value ? p_.TextWidth(fonts_.row, kRowSize * 0.9f, value) : 0.0f;
     const float size = full > room && full > 0.0f ? kRowSize * 0.9f * std::max(0.6f, room / full) : kRowSize * 0.9f;
-    p_.Text(fonts_.row, size, rows_.x1 - 56.0f, mid, value, Orange(p_), 1.0f);
+    const std::string shown = FitWidth(p_, fonts_.row, size, value, std::max(room, 1.0f));
+    p_.Text(fonts_.row, size, rows_.x1 - 56.0f, mid, shown.c_str(), Orange(p_), 1.0f);
     Chevron(mid, slot.lit);
     return Pressed(slot, true);
+}
+
+bool List::Pick(const char* label, bool chosen, const char* about)
+{
+    const Slot slot = ValueRow("", about);
+    const float mid = (slot.top + slot.bottom) * 0.5f, x = rows_.x0 + 24.0f, width = rows_.x1 - 62.0f - x;
+    const float full = p_.TextWidth(fonts_.row, kRowSize, label);
+    const float size = full > width ? kRowSize * std::max(0.7f, width / full) : kRowSize;
+    p_.Text(fonts_.row, size, x, mid, FitWidth(p_, fonts_.row, size, label, width).c_str(),
+            chosen ? Orange(p_) : slot.lit ? p_.Col(255, 255, 255) : p_.Col(236, 238, 240), 0.0f);
+    if (chosen) Tick(mid);
+    return Pressed(slot, false);
 }
 
 namespace
@@ -1404,6 +1484,83 @@ List::Panel List::Block(float height)
     return {p_, fonts_, rows_.x0, rows_.x1, slot.top, slot.bottom, shown};
 }
 
+List::Panel List::Strip(float height)
+{
+    const Slot slot = Place(height, false, false);
+    return {p_, fonts_, rows_.x0, rows_.x1, slot.top, slot.bottom,
+            slot.bottom >= rows_.top && slot.top <= listBottom_};
+}
+
+std::vector<List::Cell> List::Grid(int count, int columns, float height)
+{
+    constexpr float kAcross = 7.5f; // between two tiles
+    const float width = (rows_.x1 - rows_.x0 - kAcross * float(columns - 1)) / float(columns);
+    const ImVec2 at = p_.ToDesign(in_.pointer);
+    std::vector<Cell> cells;
+    cells.reserve(std::size_t(std::max(0, count)));
+    for (int n = 0; n < count; n += columns)
+    {
+        // A row is one slot; its tiles after the first share it (PlatePair).
+        const float before = litableEnd_;
+        const Slot row = Place(height, true, false);
+        for (int column = 0; column < columns && n + column < count; ++column)
+        {
+            const int index = column == 0 ? row.index : index_++;
+            Cell cell{};
+            cell.x0 = rows_.x0 + float(column) * (width + kAcross);
+            cell.x1 = cell.x0 + width;
+            cell.top = row.top;
+            cell.bottom = row.bottom;
+            if (column > 0 && state_.reveal && state_.lit == index)
+            {
+                state_.lit_top = row.top - rows_.top + state_.scroll;
+                state_.lit_bottom = state_.lit_top + height;
+                litAbove_ = n == 0 ? 0.0f : before;
+                litPlaced_ = true;
+            }
+            const bool over = row.hovered && at.x >= cell.x0 - kAcross * 0.5f && at.x < cell.x1 + kAcross * 0.5f;
+            if (over)
+            {
+                pointerOver_ = true;
+                if ((in_.pointer_moved || in_.click) && state_.lit != index)
+                {
+                    state_.lit = index;
+                    if (state_.entered) Play(Sound::Hover);
+                }
+            }
+            cell.pressed = (state_.lit == index && in_.accept) || (over && in_.click);
+            cells.push_back(cell);
+        }
+    }
+    if (!cells.empty() && state_.lit < count) cells[std::size_t(std::max(0, state_.lit))].lit = true;
+    if (state_.lit < count) state_.tile = std::max(0, state_.lit);
+    state_.columns = columns;
+    state_.tiles = count;
+    return cells;
+}
+
+bool List::FooterPlate(const char* label, bool enabled)
+{
+    const int index = index_++;
+    const Area area = FooterPlateArea(p_, fonts_, kWideHalfWidth, label);
+    const ImVec2 at = p_.ToDesign(in_.pointer);
+    const bool over = in_.pointer_shown && Inside(at, area.x0 - 6, area.top - 10, area.x1 + 6, area.bottom + 10);
+    if (over)
+    {
+        pointerOver_ = true;
+        if ((in_.pointer_moved || in_.click) && state_.lit != index)
+        {
+            state_.lit = index;
+            if (state_.entered) Play(Sound::Hover);
+        }
+    }
+    const bool lit = state_.lit == index;
+    state_.plate = ui::FooterPlate{label, lit, enabled};
+    const bool pressed = enabled && ((lit && in_.accept) || (over && in_.click));
+    if (pressed) Play(Sound::Select);
+    return pressed;
+}
+
 void List::LiveFacts(const Slot& slot, const LiveGame& game)
 {
     Bar(p_, rows_.x0, slot.top, rows_.x1, slot.bottom, slot.lit && !game.full, slot.lit);
@@ -1556,20 +1713,16 @@ bool List::DeviceRow(DeviceIcon icon, const char* title, const char* status, Ton
     const float right = rows_.x1 - (opens || chosen ? 58.0f : 22.0f);
     if (battery >= 0) DrawBattery(p_, fonts_.small, right, mid, battery);
     if (opens) Chevron(mid, lit);
-    else if (chosen)
-    {
-        // A tick in the game's orange.
-        const float cx = rows_.x1 - 30.0f;
-        const ImVec2 points[3] = {p_.At(cx - 11.0f, mid), p_.At(cx - 3.0f, mid + 9.0f), p_.At(cx + 11.0f, mid - 10.0f)};
-        p_.draw->AddPolyline(points, 3, Orange(p_), ImDrawFlags_None, 5.0f * p_.s);
-    }
+    else if (chosen) Tick(mid);
     return Pressed(slot, true);
 }
 
 void List::Gauges(const std::vector<Gauge>& gauges)
 {
     if (gauges.empty()) return;
-    constexpr float kRadius = 64.0f, kBarWidth = 40.0f, kAbove = 24.0f, kBelow = 96.0f;
+    constexpr float kBarWidth = 40.0f, kAbove = 24.0f, kBelow = 96.0f;
+    const bool raw = std::any_of(gauges.begin(), gauges.end(), [](const Gauge& gauge) { return gauge.raw; });
+    const float kRadius = raw ? 96.0f : 64.0f; // a calibrated stick's edge is worth a closer look
     const Slot slot = Place(kAbove + kRadius * 2.0f + kBelow, false);
     const float x0 = rows_.x0, x1 = rows_.x1, top = slot.top;
     p_.Gradient(x0, top, x1, slot.bottom, p_.Col(30, 40, 46, 225), p_.Col(10, 14, 16, 225));
@@ -1602,7 +1755,29 @@ void List::Gauges(const std::vector<Gauge>& gauges)
             const ImVec2 c = p_.At(cx, cy);
             const float radius = kRadius * s, hair = std::max(1.0f, 2.0f * s);
             float reach = radius;
-            if (gauge.octagon)
+            if (gauge.raw)
+            {
+                // The axes' square, the circle a stick in order reaches, and
+                // what was measured: its edge and where it rests.
+                draw.AddRectFilled({c.x - radius, c.y - radius}, {c.x + radius, c.y + radius}, field, 8.0f * s);
+                draw.AddRectFilled({c.x - radius, c.y - hair * 0.5f}, {c.x + radius, c.y + hair * 0.5f}, shade);
+                draw.AddRectFilled({c.x - hair * 0.5f, c.y - radius}, {c.x + hair * 0.5f, c.y + radius}, shade);
+                draw.AddCircle(c, radius, shade, 64, 2.0f * s);
+                draw.AddRect({c.x - radius, c.y - radius}, {c.x + radius, c.y + radius}, border, 8.0f * s, 0, 2.5f * s);
+                const ImVec2 rest{c.x + gauge.rest_x * radius, c.y + gauge.rest_y * radius};
+                const std::size_t directions = gauge.edge.size();
+                const auto point = [&](std::size_t n) {
+                    const float angle = 6.283185307f * float(n) / float(directions), length = gauge.edge[n] * radius;
+                    return ImVec2{rest.x + length * std::cos(angle), rest.y + length * std::sin(angle)};
+                };
+                for (std::size_t n = 0; n < directions; ++n)
+                    if (const std::size_t next = (n + 1) % directions; gauge.edge[n] > 0.0f && gauge.edge[next] > 0.0f)
+                        draw.AddLine(point(n), point(next), Orange(p_), 3.5f * s);
+                const float arm = 11.0f * s;
+                draw.AddLine({rest.x - arm, rest.y}, {rest.x + arm, rest.y}, bright, 2.5f * s);
+                draw.AddLine({rest.x, rest.y - arm}, {rest.x, rest.y + arm}, bright, 2.5f * s);
+            }
+            else if (gauge.octagon)
             {
                 ImVec2 corners[8];
                 for (int n = 0; n < 8; ++n)

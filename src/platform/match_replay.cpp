@@ -30,6 +30,7 @@
 #include "platform/online_match_snapshot.h"
 
 #include "Game/AI/AvoidableObject.h"
+#include "Game/Audio/AudioResourceRuntime.h"
 #include "Game/DB/SaveLoad.h"
 #include "Game/DB/StatsTracker.h"
 #include "Game/DB/UserOptions.h"
@@ -55,6 +56,7 @@
 #include "Game/Task/GameTaskState.h"
 #include "Game/Team.h"
 #include "NL/glx/glxSwap.h"
+#include "NL/nlString.h"
 #include "NL/nlTask.h"
 
 #include <algorithm>
@@ -99,6 +101,11 @@ constexpr unsigned kOffOnline = (1u << MSCHARGED_TWEAK_NO_MEGA_STRIKES) | (1u <<
 // #256), but a replay recorded with it still does, or it goes out of sync
 // (mscharged_tweak_replay_fair_ball_contests, tweak patch 0023).
 constexpr unsigned kDefencePriority = 1u << MSCHARGED_TWEAK_FAIR_BALL_CONTESTS;
+// Every match's: Secure Stadiums keeps a player who comes back from starting
+// the wind (issue #283). A recording from before that fix does not have it,
+// and its replay starts the wind as its match did (mscharged_tweak_secure_wind,
+// tweak patch 0147).
+constexpr unsigned kSecureWind = 1u << MSCHARGED_TWEAK_SECURE_WIND;
 // A recording shorter than a second (a match left at once) is not kept.
 constexpr std::uint32_t kShortestSteps = 50;
 // The memory a recording reserves when its match begins, so that the match
@@ -169,6 +176,9 @@ constexpr float kTurboWipeSpeed = 8.0f;
 // The effects (particles) age with the match's time in a replay faster than
 // it, at most this much in a frame (in updates of 0.1 s).
 constexpr float kMostEffectsTime = 10.0f; // seconds
+// A blend's time that ends every blend of the sound's effects (the game's take
+// a second at most).
+constexpr float kSoundBlended = 60.0f; // seconds
 // The whole steps of a live stream are counted as they arrive, at most this
 // many at a look (a spectator who came late has them counted in a few).
 constexpr int kMostCounted = 8192;
@@ -221,6 +231,7 @@ ChargedReplayStatus sStatus{};
 // module's own back at its end.
 bool sReplayRules = false;
 bool sReplayDefencePriority = false; // the replay was recorded with it (kDefencePriority)
+bool sReplayRespawnWind = false;     // the replay was recorded before kSecureWind
 // What the game counted in the replay's match (tweak patch 0085), once it
 // finished; `kept` 0 before.
 MatchStats sPlayedStats;
@@ -434,7 +445,7 @@ void EndRules()
     mscharged_sim_reset_profile();
     mscharged_competitive_replay(false, 0);
     mscharged_competitive_game_resume(nullptr, 0.0f);
-    sReplayRules = sReplayDefencePriority = false;
+    sReplayRules = sReplayDefencePriority = sReplayRespawnWind = false;
 }
 
 // The rules a replay's match plays by: the recorded tweaks (the viewer's own
@@ -448,6 +459,7 @@ void ApplyRules(const Setup& setup)
     if (setup.sim_profile) mscharged_sim_set_profile(setup.sim_profile);
     mscharged_competitive_replay(true, setup.set_tweaks);
     sReplayDefencePriority = ((setup.tweaks | setup.set_tweaks) & kDefencePriority) != 0;
+    sReplayRespawnWind = (setup.tweaks & kSecureWind) == 0;
     const int scores[2] = {setup.start_score[0], setup.start_score[1]};
     mscharged_competitive_game_resume(setup.resumes ? scores : nullptr, setup.start_seconds);
     sReplayRules = true;
@@ -481,11 +493,26 @@ bool NextInMatch(const Setup& previous, const Setup& next)
         && std::memcmp(next.cheats, previous.cheats, sizeof next.cheats) == 0;
 }
 
+// A game that ended (or was left) during a slow motion leaves its sound's low
+// pitch and filter on: only the slow motion's own end takes them off, and the
+// next game (cGame::BeginGame) starts at full speed without it.
+void EndSlowMotionSound()
+{
+    // (0 until the first game set it.)
+    const float speed = FixedUpdateTask::GetTargetTimeScale();
+    if (speed <= 0.0f || speed >= 1.0f) return;
+    FixedUpdateTask::SetTimeScale(1.0f);
+    const u32 slowMotion = nlStringLowerHash("Slow-mo_Captain_Hit");
+    ApplyAudioTransition(&slowMotion, true, nullptr);
+    Log("the game before this one ended in a slow motion: its sound is back to normal");
+}
+
 // The replay sReader holds starts in the match that is loaded, with the
 // resets of NetworkSession::RematchGame and the recording's seed and setup
 // (PlaybackRecordedGame) in place of a new seed.
 void BeginInMatch()
 {
+    EndSlowMotionSound();
     glxSwapSetBlack(true);
     GetFixedUpdateTask()->Reset();
     OnInputSessionReset();
@@ -925,7 +952,7 @@ void RefreshRules(Setup& setup)
     setup.cheats[2] = cheats->mPlayerCheat;
     setup.mode = info->mCurrentMode;
     setup.training = g_bTrainingMatch ? 1 : 0;
-    setup.tweaks = mscharged::platform::EnabledTweaks() & ~kDefencePriority;
+    setup.tweaks = (mscharged::platform::EnabledTweaks() & ~kDefencePriority) | kSecureWind;
     setup.online = info->IsOnline() ? 1 : 0;
     if (setup.online) setup.tweaks &= ~kOffOnline;
     setup.set_tweaks = mscharged_competitive_match_tweaks();
@@ -1361,6 +1388,14 @@ float mscharged_tweak_replay_effects_time(float dt)
     return dt * sEffectsSpeed;
 }
 
+float mscharged_tweak_replay_sound_time(float dt)
+{
+    if (!mscharged_tweak_replay_playing()) return dt;
+    // Catching up, every blend is over at once: the sound is off meanwhile, and
+    // is the match's own as it comes back.
+    return mscharged_tweak_replay_turbo() ? kSoundBlended : dt * std::max(sEffectsSpeed, 1.0f);
+}
+
 bool mscharged_tweak_replay_read_event(unsigned char* size, void* data)
 {
     unsigned length = 0;
@@ -1421,6 +1456,7 @@ bool mscharged_tweak_replay_back_to_title(void)
 
 void mscharged_tweak_replay_start_match(void)
 {
+    EndSlowMotionSound();
     const Setup& setup = sReader.GetSetup();
     GameInfoManager* info = Info();
     // A replay neither reads nor writes the save: the match's settings come
@@ -1472,6 +1508,8 @@ void mscharged_tweak_replay_start_match(void)
 }
 
 bool mscharged_tweak_replay_fair_ball_contests(void) { return sReplayDefencePriority; }
+
+bool mscharged_tweak_secure_wind(void) { return !sReplayRespawnWind; }
 
 void mscharged_tweak_replay_difficulty(void)
 {

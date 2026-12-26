@@ -435,6 +435,11 @@ void mscharged_tweak_set_sound_level(const char* bank, unsigned category)
     sSoundFader = int(10.0f * mscharged_tweak_sound_volume(bank, category));
 }
 
+void mscharged_tweak_silence_sound_level(void)
+{
+    sSoundFader = -2000; // -200 dB, as a group at 0 %
+}
+
 void mscharged_tweak_clear_sound_level(void)
 {
     sSoundFader = 0;

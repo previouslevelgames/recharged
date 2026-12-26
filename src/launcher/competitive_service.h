@@ -52,8 +52,34 @@ public:
         // no answer...), for the page that asked; empty after a new one.
         std::string mii_error;
         platform::ProfilePlayer player;
+        // Where RANKED needs a mariostrikers.gg profile and the site has none
+        // for the player (its answer for one of their WFC profiles, servers
+        // from 1.3.20): the RANKED queue would refuse them.
+        bool needs_site_profile = false;
         std::vector<platform::RuleSet> rule_sets;
         std::optional<platform::ProfileMatch> match;
+        // The RANKED queue (servers from 1.3.43, `queue_server`): the
+        // player's place in it (its `notice`: there was no match, the player
+        // says whether they stay, JoinQueue, or leave), since when they wait
+        // and until when its offer runs (this computer's clock), and how many
+        // others wait, the longest since `others_since`; `queue_refused`: when
+        // the player last said NOT NOW or left (RankedQueueWaiterRefused).
+        // Told once each (their serials change): how the player's stay ended
+        // when it wasn't their doing (`queue_ended`, its outcome), and why a
+        // join failed.
+        bool queue_server = false;
+        std::optional<platform::RankedQueueEntry> queue;
+        std::chrono::steady_clock::time_point queue_since{}, queue_deadline{}, others_since{}, queue_refused{};
+        int others_waiting = 0;
+        std::int64_t others_since_at = 0; // the longest waiter's since by the server's clock (who it is)
+        // Others in the game's own RANKED search (games before the queue,
+        // servers from 1.3.44) whom this player's game would meet there, the
+        // longest since `searching_since` (by the server's clock too).
+        int others_searching = 0;
+        std::chrono::steady_clock::time_point searching_since{};
+        std::int64_t searching_since_at = 0;
+        std::string queue_ended, queue_error;
+        std::uint64_t queue_ended_serial = 0, queue_error_serial = 0;
         // The Discord friends (SetDiscordFriends) who have signed in to
         // Recharged, by name.
         std::vector<platform::ProfilePlayer> discord_players;
@@ -97,6 +123,9 @@ public:
         bool titles_loading = false, title_picking = false;
         std::string title_error;
         std::uint64_t titles_serial = 0;
+        // The player's stadium preferences for RANKED (LoadStadiums; none
+        // before they came, and from a server without them).
+        std::optional<platform::StadiumPreferences> stadiums;
         bool busy = false;           // an action is running
         std::uint64_t serial = 0;    // changes with every change
     };
@@ -165,11 +194,26 @@ public:
     // The flag beside the player's name: "auto", "none" or a country's two
     // capital letters (ProfileService::ChooseCountry).
     void ChooseCountry(std::string choice);
+    // The RANKED queue: join it (`game`: the image's first four characters,
+    // `via`: "launcher", or "notice" for the TAKE IT of someone waiting; a
+    // failure goes to Status::queue_error), answer its offer, leave it
+    // (`left_for`: what for, as the server keeps it; empty: only left).
+    void JoinQueue(std::string game, std::string via);
+    void AnswerQueue(bool accept);
+    void LeaveQueue(std::string left_for = {});
+    // The launcher closes for good (the game, started instead, keeps the
+    // place): the player's place in the RANKED queue is left, so nobody
+    // is offered a match against them. Waits at most `wait`.
+    void LeaveQueueForExit(std::chrono::milliseconds wait);
     // The titles the player can pick on mariostrikers.gg (Status::titles),
     // and their pick of `code` (empty: no title) with a Discord token from
     // the link this computer keeps (platform::FreshDiscordAccessToken).
     void LoadTitles();
     void PickTitle(std::string code);
+    // The stadium preferences (Status::stadiums), and the player's change of
+    // them: shown at once, and the server's again when it refuses them.
+    void LoadStadiums();
+    void ChooseStadiums(platform::StadiumPreferences preferences);
     Status Snapshot() const;
 
 private:
@@ -191,6 +235,9 @@ private:
     void Fail(const std::exception& error);
     void SignedOutHere(const char* reason);
     void Change(const std::function<void(Status&)>& change);
+    // The queue as the server told it (`server_time`: its clock, 0 when the
+    // answer has none) into `status`.
+    static void TakeQueue(Status& status, const platform::RankedQueueStatus& queue, std::int64_t server_time);
 
     const std::filesystem::path session_file_;
     const std::filesystem::path discord_link_file_;
@@ -206,6 +253,7 @@ private:
     Status status_;
     std::string token_;
     std::vector<std::uint32_t> known_asking_; // LookUpMiis' list, asked or being asked
+    std::optional<platform::StadiumPreferences> choosing_; // ChooseStadiums', not on its way yet
     std::uint64_t generation_ = 0; // SetServer starts a new one; older work is dropped
     std::uint64_t running_ = 0;    // the generation of the task the worker runs
     std::string sign_in_id_;       // the sign-in being waited for

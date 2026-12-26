@@ -123,6 +123,7 @@ bool OnlinePage(ui::PageId id)
     case ui::PageId::Player:
     case ui::PageId::Setup:
     case ui::PageId::Ranked:
+    case ui::PageId::Stadiums:
     case ui::PageId::Leaderboard: return true;
     default: return false;
     }
@@ -458,11 +459,53 @@ bool HostMenus::Leaving() const
     return (menu_.forfeiting || forfeitAsked_) && !pages_.empty() && pages_.back().id == ui::PageId::Forfeit;
 }
 
-void HostMenus::SetPrompt(std::optional<overlay::OverlayPrompt> prompt)
+void HostMenus::SetPrompt(std::optional<overlay::OverlayPrompt> prompt, bool pause)
 {
     const bool had = prompt_.has_value();
+    if (had && !prompt) promptGone_ = std::move(prompt_);
     prompt_ = std::move(prompt);
+    if (prompt_) promptGone_.reset();
     if (prompt_ && !had) Play(ui::Sound::Select);
+    // Over a match in play the game pauses (not a network match: it can't).
+    if (prompt_ && !had && pause && menu_.match) pausePress_ = !menu_.network_match;
+}
+
+void HostMenus::ResumeMatch()
+{
+    if (menu_.match && !menu_.network_match && PauseUnder()) Command(CHARGED_MENU_RESUME);
+}
+
+bool HostMenus::QuitMatch()
+{
+    if (!menu_.match || menu_.network_match || !PauseUnder()) return false;
+    Command(CHARGED_MENU_QUIT_MATCH);
+    platform::SessionLogLine("Menus: the offline match is quit for RANKED");
+    return true;
+}
+
+void HostMenus::SetQueueAsks(bool asks)
+{
+    if (queueAsks_ == asks) return;
+    queueAsks_ = asks;
+    Command(CHARGED_MENU_QUEUE_ASKS, 0, asks ? 1 : 0);
+}
+
+void HostMenus::PressMainItem(int item)
+{
+    Command(CHARGED_MENU_MAIN_ITEM, item);
+    platform::SessionLogLine(item == 2 ? "Menus: the cup starts; the RANKED queue was left"
+                                       : "Menus: the Striker Challenges start; the RANKED queue was left");
+}
+
+int HostMenus::LeaveDraftForQueue()
+{
+    // (The game's screen says so: a question may lie over the page in its
+    // place.)
+    if (!menu_.draft) return -1;
+    if (!menu_.draft_can_cancel) return 0;
+    platform::SessionLogLine("Menus: DOMINATION DRAFT left; the RANKED queue's match fell through");
+    Command(CHARGED_MENU_DRAFT_BACK, 0, 1);
+    return 1;
 }
 
 std::optional<int> HostMenus::TakePromptAnswer() { return std::exchange(promptAnswer_, std::nullopt); }
@@ -501,7 +544,7 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
     // Development captures: RECHARGED_CAPTURE_PAGE=settings:N or gameplay:N
     // opens that category of the page under the menu the first time it opens
     // (with RECHARGED_CAPTURE_PANEL, without any key); play ONLINE → PLAY,
-    // private, random or rematch that page of it, friends ONLINE → FRIEND LIST
+    // private, random or rematch that page of it, stadiums STADIUM PREFERENCES, friends ONLINE → FRIEND LIST
     // (with RECHARGED_CAPTURE_ONLINE's sample); find:NAME FIND A PLAYER with
     // NAME typed; draft DOMINATION DRAFT's search with made-up players, draft:1 its draft,
     // draft:2 a draft of two parties, draft:3 a party's search with a local player 2.
@@ -523,6 +566,11 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
                 Push(name == "private" ? ui::PageId::PrivateMatch
                      : name == "random" ? ui::PageId::Random
                                         : ui::PageId::Rematch);
+        }
+        else if (name == "stadiums") {
+            Push(ui::PageId::Online);
+            Push(ui::PageId::Play);
+            Push(ui::PageId::Stadiums);
         }
         else if (name == "friends") {
             Push(ui::PageId::Online);
@@ -660,9 +708,9 @@ void HostMenus::Back()
         ClearPages();
         return;
     }
-    // The prompt: its second answer ("Decline", "Not now").
+    // The prompt: its second answer ("Decline", "Not now"), or the one it says.
     if (pages_.back().id == ui::PageId::Prompt) {
-        promptAnswer_ = 2;
+        promptAnswer_ = prompt_ ? prompt_->back : 2;
         return;
     }
     // The front end's Options hub: back to the main menu, the game's own way.
@@ -817,6 +865,7 @@ void HostMenus::Apply(const ui::PageActions& actions, bool live, const overlay::
 void HostMenus::ShowPrompt(Clock::time_point now)
 {
     const bool onTop = !pages_.empty() && pages_.back().id == ui::PageId::Prompt;
+    promptGone_.reset();
     if (prompt_ && onTop) return;
     const auto before = pages_.size();
     pages_.erase(std::remove_if(pages_.begin(), pages_.end(),
@@ -894,7 +943,14 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
     // TRAINING OPTIONS (the training page, also over the game's own pause
     // menu), the main menu's globe (the ONLINE hub over the wheel).
     if (known_) {
-        if (taken_ && menu_.taken != *taken_ && pages_.empty()) {
+        // The cup or the Striker Challenges pressed while queued: the
+        // question first (tweak patch 0148), whatever shows.
+        const bool startItem
+            = menu_.taken_menu == CHARGED_MENU_MAIN && (menu_.taken_button == 2 || menu_.taken_button == 3);
+        if (taken_ && menu_.taken != *taken_ && startItem) {
+            startQuestion_ = menu_.taken_button;
+            channel_ = menu_.taken_pad;
+        } else if (taken_ && menu_.taken != *taken_ && pages_.empty()) {
             if (menu_.taken_menu == CHARGED_MENU_PAUSE && menu_.taken_button == 4 && PauseUnder()) {
                 Push(ui::PageId::Training, 0, {}, Origin::Pause);
                 channel_ = menu_.taken_pad;
@@ -902,7 +958,7 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
                 Push(ui::PageId::Settings, menu_.taken_button == 2 ? ui::kSettingsSound : ui::kSettingsDisplay, {},
                      Origin::Pause);
                 channel_ = menu_.taken_pad;
-            } else if (menu_.taken_menu == CHARGED_MENU_MAIN) {
+            } else if (menu_.taken_menu == CHARGED_MENU_MAIN && menu_.taken_button == 1) {
                 Push(ui::PageId::Online, 0, {}, Origin::Wheel);
                 channel_ = menu_.taken_pad;
             }
@@ -1168,7 +1224,9 @@ HostMenus::ModelNeeds HostMenus::Needs() const
         || top == ui::PageId::Profile;
     needs.stats = top == ui::PageId::Profile;
     needs.titles = top == ui::PageId::Titles;
+    needs.stadiums = top == ui::PageId::Stadiums || top == ui::PageId::Play || top == ui::PageId::Ranked;
     needs.draft = top == ui::PageId::Draft;
+    needs.draft_connection = needs.draft ? menu_.draft_connection : 0;
     needs.live = top == ui::PageId::Live || top == ui::PageId::Replays || top == ui::PageId::TuneIn
         || top == ui::PageId::Replay;
     if (top == ui::PageId::Leaderboard) needs.rush_standings = pageState_.leaderboard_rush;
@@ -1179,8 +1237,9 @@ HostMenus::ModelNeeds HostMenus::Needs() const
             || pages_.back().id == ui::PageId::Controller || pages_.back().id == ui::PageId::Bluetooth
             || pages_.back().id == ui::PageId::Keys || pages_.back().id == ui::PageId::Key
             || pages_.back().id == ui::PageId::Hotkeys
+            || pages_.back().id == ui::PageId::OwnMusic || pages_.back().id == ui::PageId::MusicSong
             || pages_.back().id == ui::PageId::Gamepad || pages_.back().id == ui::PageId::PadProfile
-            || pages_.back().id == ui::PageId::PadButtons
+            || pages_.back().id == ui::PageId::PadCalibration || pages_.back().id == ui::PageId::PadButtons
             || pages_.back().id == ui::PageId::PadAction);
     return needs;
 }
@@ -1189,7 +1248,7 @@ void HostMenus::BuildModel(ui::PageModel& model)
 {
     if (host_.model) host_.model(model, Needs());
     model.image = host_.image ? &host_.image : nullptr;
-    model.prompt = prompt_ ? &*prompt_ : nullptr;
+    model.prompt = prompt_ ? &*prompt_ : promptGone_ ? &*promptGone_ : nullptr;
     model.front_end = known_ ? menu_.front_end != 0 : true;
     model.in_match = inMatch_;
     using Reach = ui::PageModel::TournamentReach;
@@ -1384,8 +1443,9 @@ bool HostMenus::PartyBarShown(const ui::PageModel& model) const
 {
     const auto& online = model.overlay.online;
     if (!online.party.known || online.signed_out || pages_.empty() || ui::PageCompact(pages_.back().id)) return false;
-    // The leaderboard has the player's own row there.
-    if (pages_.back().id == ui::PageId::Leaderboard) return false;
+    // The leaderboard has the player's own row there, STADIUM PREFERENCES
+    // its RESET ALL.
+    if (pages_.back().id == ui::PageId::Leaderboard || pages_.back().id == ui::PageId::Stadiums) return false;
     for (const Page& page : pages_)
         if (OnlinePage(page.id)) return true;
     return false;
@@ -1466,7 +1526,8 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
     // The footer: the game's big BACK at the left, the way on (RESUME over
     // the pause menu, CLOSE for the Recharged menu) at the right. A question
     // has none: its answers are on its screen. The leaderboard has the
-    // player's own row in the way on's place.
+    // player's own row in the way on's place, STADIUM PREFERENCES its RESET
+    // ALL.
     int under = -1;
     float footerRight = tv.half - 40.0f;
     if (!tv.compact) {
@@ -1476,6 +1537,7 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
         if (page.list.own)
             ui::DrawBoardFooter(tv.screen, fonts, tv.half, page.list.own_x0, page.list.own_x1, *page.list.own,
                                 buttons[0].label);
+        else if (page.list.plate) ui::DrawFooterPlate(tv.screen, fonts, tv.half, *page.list.plate);
         else if (pauseUnder) buttons[count++] = {texts::T("menus.footer.resume"), true};
         else if (RechargedOpen()) buttons[count++] = {texts::T("menus.footer.close"), true};
         under = ui::DrawFooter(tv.screen, fonts, tv.half, buttons, count, in.pointer, in.pointer_shown, &footerRight);
@@ -1697,7 +1759,8 @@ void HostMenus::Draw(float width, float height, const ui::Fonts& fonts)
     ui::Input in;
     bool overItem = false;
     if (pages) {
-        if (!leaving_) in = ReadInput();
+        // (Not on a prompt that went: its answer would come too late.)
+        if (!leaving_ && !(promptGone_ && pages_.back().id == ui::PageId::Prompt)) in = ReadInput();
         overItem = DrawTopPage(tv, fonts, in, model, now);
     } else {
         if (scene == CHARGED_MENU_PAUSE) DrawPauseButtons(frame, tv, fonts);

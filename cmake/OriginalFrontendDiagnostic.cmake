@@ -181,6 +181,9 @@ function(mscharged_add_original_frontend_diagnostic target version suffix)
     target_sources(${target} PRIVATE src/platform/debug_layer_toggles.cpp)
     # The Discord status (issue #71): what the game is doing, read by the host after a frame.
     target_sources(${target} PRIVATE src/platform/presence_snapshot.cpp)
+    # Own music (issue #186): what the game's music does, read by the host after
+    # a frame, and the tracks a song of the player replaces (tweak patch 0143).
+    target_sources(${target} PRIVATE src/platform/music_tracks.cpp)
     # Override retail menus (development switch): the game's menus Recharged
     # stands in for, read after a frame, and the host's commands (tweak patch 0070).
     target_sources(${target} PRIVATE src/platform/menu_snapshot.cpp)
@@ -199,10 +202,16 @@ function(mscharged_add_original_frontend_diagnostic target version suffix)
     target_sources(${target} PRIVATE src/platform/competitive_match.cpp src/platform/title_picture.cpp)
     # The draft screen's rows as Recharged draws them (tweak patch 0136).
     target_sources(${target} PRIVATE src/platform/draft_rows.cpp)
+    # Recharged's HUD: what the match's scoreboard shows, read by the host
+    # after a frame (tweak patch 0152).
+    target_sources(${target} PRIVATE src/platform/hud_snapshot.cpp)
     # The connection quality before an online match: the round trip in ms
-    # beside the stars (tweak patch 0124), and the match that needs both
-    # players' ACCEPT (0137).
-    target_sources(${target} PRIVATE src/platform/connection_ping.cpp src/platform/connection_answer.cpp)
+    # beside the stars (tweak patch 0124), the match that needs both players'
+    # ACCEPT (0137), and the RANKED queue's match that falls through (0150).
+    target_sources(${target} PRIVATE src/platform/connection_ping.cpp src/platform/connection_answer.cpp
+                                      src/platform/queue_match.cpp)
+    # RANDOM on the captain select (tweak patch 0144).
+    target_sources(${target} PRIVATE src/platform/random_captain.cpp)
     # RANKED tickets: the server's signature of each player's ELO, which the
     # RANKED draft checks (Monocypher's Ed25519).
     target_sources(${target} PRIVATE src/platform/ranked_ticket.cpp src/third_party/monocypher/monocypher.c

@@ -203,6 +203,54 @@ std::vector<std::uint8_t> ReadDiscFile(const std::filesystem::path& path, const 
     return ReadPartitionFile(partition.get(), file, max_size);
 }
 
+DiscFiles::DiscFiles(const std::filesystem::path& path)
+{
+    struct Opened
+    {
+        Handle disc{nullptr, nod_free}, partition{nullptr, nod_free};
+    };
+    auto opened = std::make_shared<Opened>();
+    NodDiscHeader header{};
+    NodDiscMeta metadata{};
+    opened->disc = OpenChargedDisc(path, header, metadata);
+    opened->partition = OpenGamePartition(opened->disc.get());
+    partition_ = std::shared_ptr<void>(opened, opened->partition.get());
+}
+
+DiscFiles::File DiscFiles::Open(const std::string& name)
+{
+    auto* partition = static_cast<NodHandle*>(partition_.get());
+    NodNodeKind kind{};
+    std::uint32_t length = 0;
+    const std::uint32_t index = nod_partition_find_file(partition, name.c_str(), &kind, &length);
+    if (index == NOD_FST_STOP || kind != NOD_NODE_KIND_FILE)
+        throw std::runtime_error("The disc has no " + name + ".");
+    NodHandle* handle = nullptr;
+    Check(nod_partition_open_file(partition, index, &handle), ("Cannot open " + name).c_str());
+    File file;
+    file.partition_ = partition_;
+    file.handle_ = std::shared_ptr<void>(handle, [](void* raw) { nod_free(static_cast<NodHandle*>(raw)); });
+    file.size_ = length;
+    return file;
+}
+
+std::vector<std::uint8_t> DiscFiles::File::Read(std::uint64_t offset, std::size_t size)
+{
+    if (offset > size_ || size > size_ - offset) throw std::runtime_error("A read past the end of a disc file.");
+    auto* handle = static_cast<NodHandle*>(handle_.get());
+    if (nod_seek(handle, std::int64_t(offset), 0) != std::int64_t(offset))
+        throw std::runtime_error("Cannot seek in a disc file.");
+    std::vector<std::uint8_t> data(size);
+    std::size_t done = 0;
+    while (done < data.size())
+    {
+        const std::int64_t read = nod_read(handle, data.data() + done, data.size() - done);
+        if (read <= 0) throw std::runtime_error("Cannot read a disc file.");
+        done += std::size_t(read);
+    }
+    return data;
+}
+
 bool IsStrikersGameId(const std::string& game_id)
 {
     return game_id.size() == 6 && game_id.compare(0, 3, "G4Q") == 0 && game_id.compare(4, 2, "01") == 0

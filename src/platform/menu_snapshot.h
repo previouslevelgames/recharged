@@ -157,6 +157,11 @@ struct ChargedMenuSnapshot
     // The screen's rows: the match's players (two in RANKED); in a search,
     // how many of them are connecting already (the player's own counts).
     int draft_slots, draft_connected;
+    // The RANKED queue's match, its two games connected (tweak patch 0151):
+    // `draft` stays set, with the search's rows, while its connection is
+    // checked (1), or accepted and the opponent's answer still to come (2);
+    // the game's own screen for it is undrawn. 0 otherwise.
+    int draft_connection;
     // Its title as the game says it (DOMINATION DRAFT, CUP DRAFT), UTF-8.
     char draft_title[64];
 };
@@ -239,7 +244,19 @@ enum ChargedMenuCommandKind
                                   // side and part in `which` (side * 2 + part), the part in `value`
                                   // (ChargedMenuGameStatsPart0/1); without all four parts it shows noughts
     CHARGED_MENU_DRAFT_BACK = 19, // Recharged's DOMINATION DRAFT's BACK: the search is left, as the online
-                                  // draft screen's own BACK leaves it (when it can: draft_can_cancel)
+                                  // draft screen's own BACK leaves it (when it can: draft_can_cancel);
+                                  // `value` 1: on to the main menu (the RANKED queue's offer fell through)
+    CHARGED_MENU_QUIT_MATCH = 20, // the paused offline match is quit, as its pause menu's QUIT and the
+                                  // question's YES: a friendly match or a Strikers 101 lesson the player
+                                  // leaves for the RANKED match the queue found (not a cup's or a
+                                  // challenge's); only while the pause menu is at rest (pause_under)
+    CHARGED_MENU_QUEUE_ASKS = 21, // the player waits in Recharged's RANKED queue (`value` 1) or not (0): the
+                                  // main menu's ROAD TO THE STRIKER CUP and STRIKER CHALLENGES are taken
+                                  // then (`taken_menu` CHARGED_MENU_MAIN, `taken_button` the item), for
+                                  // the host to ask first (tweak patch 0148)
+    CHARGED_MENU_MAIN_ITEM = 22,  // the main menu's item `which` (2 the cup, 3 the Striker Challenges) is
+                                  // pressed as its player pressed it, let through: the player left the
+                                  // queue for it; only while the main menu is at rest
 };
 
 #ifdef __cplusplus

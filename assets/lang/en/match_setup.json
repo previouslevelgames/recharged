@@ -368,6 +368,13 @@
     "unavailable": "The saved language is not available in this version; the game uses Automatic ({{language}}). Choose one above.",
     "automatic": "Automatic: {{language}}."
   },
+  "stadium_preferences": {
+    "title": "Stadium preferences",
+    "about": "Up to 3 stadiums that come up more often in RANKED, and up to 3 that come up less often. A click switches.",
+    "not_in_ranked": "Not in RANKED yet",
+    "full": "All thumbs are taken: free one first.",
+    "reset": "Reset all"
+  },
   "profile_page": {
     "title": "Online player profile",
     "about": "Your name and face online. Discord is optional.",

@@ -14,6 +14,7 @@
 #include "mscharged_online_reports.h"
 #include "platform/desync_dossier.h"
 #include "platform/online_match_snapshot.h"
+#include "platform/queue_match.h"
 
 #include "Game/Game.h"
 #include "Game/GameInfo.h"
@@ -204,6 +205,9 @@ void mscharged_tweak_online_error(int code)
     sError.code = code;
     sError.phase = g_pNetworkSession ? int(g_pNetworkSession->mSessionState) : -1;
     sError.profile_id = ProfileId();
+    // The way to the RANKED queue's match ends here: its opponent hears it at
+    // once. (The popup with the code stays the player's.)
+    mscharged::queue_match::Over(CHARGED_QUEUE_LOST);
 }
 
 bool ChargedOnlineRecordingGame(unsigned& series, int& game, unsigned& profile_id)

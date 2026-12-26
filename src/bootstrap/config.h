@@ -4,7 +4,9 @@
 #include "bootstrap/game_tweaks.h"
 #include "bootstrap/gamepad_actions.h"
 #include "bootstrap/key_actions.h"
+#include "bootstrap/music_places.h"
 #include "bootstrap/sound_groups.h"
+#include "bootstrap/stick_calibration.h"
 
 #include <array>
 #include <filesystem>
@@ -116,6 +118,15 @@ struct Settings
     // order), 0-100 % of the levels the game sets itself.
     SoundVolumes sound_volumes = DefaultSoundVolumes();
     bool mute = false;
+    // audio.notification_sound: the chime for a challenge, an accepted one and
+    // someone who wants to play RANKED (at the master volume, not when muted).
+    bool notification_sound = true;
+    // [music]: the player's own songs (Windows and Linux, issue #186), each a
+    // file of the music folder beside the program: which one plays at each
+    // place (kMusicPlaces order; empty for the game's own music), and
+    // music.enabled: whether they play at all.
+    bool own_music = true;
+    MusicSongs music_songs{};
     // controls.player1-4: keyboard, remote1-remote4 (Wii Remote in that
     // DolphinBar slot), remote-<Bluetooth address> (a Wii Remote paired over
     // Bluetooth, e.g. remote-9ce635c69076), gamepad1-gamepad4, gamecube1-
@@ -209,6 +220,10 @@ struct Settings
         names.fill(kDefaultGamepadProfile);
         return names;
     }
+    // [stick_calibration1], [stick_calibration2], ...: the controllers whose
+    // sticks the player calibrated (issue #284), whichever profile and slot
+    // they play with; the newest last.
+    std::vector<ControllerCalibration> stick_calibrations;
     // A layout's inputs for Xbox controllers.
     static PadInputs DefaultPadInputs(GamepadLayout layout = GamepadLayout::Default)
     {
@@ -266,6 +281,10 @@ struct Settings
     // the in-game menus'; never the game's): auto (the PC's) or one of the
     // folders of assets/lang ("de", "pt-BR").
     std::string interface_language = "auto";
+    // interface.hud (the game's Settings > Advanced): the match's scoreboard,
+    // classic (the game's own), straight, straight-captain, slanted or
+    // slanted-captain (Recharged's, in the captains' colours with -captain).
+    std::string hud = "straight-captain";
     // launcher.reopen_after_game: open the launcher again when a game started
     // from it closes normally.
     bool reopen_after_game = true;

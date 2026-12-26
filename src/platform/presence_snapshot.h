@@ -16,6 +16,9 @@ struct ChargedPresenceSnapshot
     int online;      // GameInfoManager::mIsOnlineMode
     int ranked;      // an online RANKED match, not a Recharged set's
     int strikers101; // a Strikers 101 lesson
+    // A training match (Strikers 101's FREE PLAY, the launcher's Start
+    // training), which runs as a Domination one (tweak patch 0038).
+    int training;
     // A match exists (from match loading until it is unloaded).
     int in_match;
     int game_state;      // cGame eGameState, -1 outside matches
@@ -43,6 +46,14 @@ struct ChargedPresenceSnapshot
     // (TASK_BOOT_TO_FE, TASK_FE_TO_GAME...) run only a loading screen.
     unsigned task_state;
 };
+
+// Whether a match is there to see: loaded, and not on its way in or out (the
+// boot's, the menus' and the loading states of Game/Task/GameTaskState.h).
+inline bool ChargedMatchOnScreen(const ChargedPresenceSnapshot& game)
+{
+    const unsigned elsewhere = 0x4u | 0x10000u | 0x80000u | 0x100000u | 0x200000u | 0x400000u | 0x800000u;
+    return game.in_match && !(game.task_state & elsewhere);
+}
 
 #ifdef __cplusplus
 extern "C" {

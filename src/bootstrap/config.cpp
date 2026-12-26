@@ -67,6 +67,43 @@ bool BindingNamesKey(const std::string& binding, const char* name)
     return false;
 }
 
+// The keys of a [stick_calibrationN], by stick.
+constexpr const char* kStickNames[] = {"left", "right"};
+
+// "102 -4"
+template <std::size_t N>
+std::string FormatNumbers(const std::array<int, N>& numbers)
+{
+    std::string text;
+    for (const int number : numbers) text += (text.empty() ? "" : " ") + std::to_string(number);
+    return text;
+}
+
+// Exactly N whole numbers from `minimum` to `maximum`.
+template <std::size_t N>
+bool ParseNumbers(const std::string& text, std::array<int, N>& numbers, int minimum, int maximum)
+{
+    std::istringstream input(text);
+    std::string part;
+    std::size_t count = 0;
+    for (; input >> part; ++count)
+    {
+        if (count == N) return false;
+        int& number = numbers[count];
+        const auto result = std::from_chars(part.data(), part.data() + part.size(), number);
+        if (result.ec != std::errc{} || result.ptr != part.data() + part.size() || number < minimum || number > maximum)
+            return false;
+    }
+    return count == N;
+}
+
+// A controller's name on one line of its own, as the settings file reads it back.
+std::string PlainLine(std::string text)
+{
+    std::replace_if(text.begin(), text.end(), [](unsigned char c) { return c < 0x20 || c == 0x7f || c == '"'; }, ' ');
+    return Trim(text);
+}
+
 Values Encode(const Settings& s)
 {
     Values values{{"game.disc", s.disc}, {"game.folder", s.folder},
@@ -92,6 +129,7 @@ Values Encode(const Settings& s)
             {"display.antialiasing", s.antialiasing}, {"display.resolution", s.resolution},
             {"audio.master_volume", std::to_string(s.master_volume)},
             {"audio.mute", s.mute ? "true" : "false"},
+            {"audio.notification_sound", s.notification_sound ? "true" : "false"},
             {"controls.player1", s.players[0]}, {"controls.player2", s.players[1]},
             {"controls.player3", s.players[2]}, {"controls.player4", s.players[3]},
             {"controls.rumble", s.rumble ? "true" : "false"},
@@ -112,6 +150,7 @@ Values Encode(const Settings& s)
             {"advanced.log_window", s.log_window ? "true" : "false"},
             {"launcher.ui_scale", s.ui_scale},
             {"interface.language", s.interface_language},
+            {"interface.hud", s.hud},
             {"online.server", s.online_server}, {"online.rollback", s.rollback ? "true" : "false"},
             {"online.challenge_rules", s.challenge_rules},
             {"online.mii", s.online_mii},
@@ -139,6 +178,9 @@ Values Encode(const Settings& s)
         values.emplace(std::string("gameplay.") + kGameTweaks[n].key, s.tweaks[n] ? "true" : "false");
     for (std::size_t n = 0; n < kSoundGroups.size(); ++n)
         values.emplace(std::string("audio.") + kSoundGroups[n].key, std::to_string(s.sound_volumes[n]));
+    values.emplace("music.enabled", s.own_music ? "true" : "false");
+    for (std::size_t n = 0; n < kMusicPlaces.size(); ++n)
+        values.emplace(std::string("music.") + kMusicPlaces[n].key, s.music_songs[n]);
     for (std::size_t n = 0; n < s.pad_profiles.size(); ++n)
     {
         const auto& profile = s.pad_profiles[n];
@@ -156,6 +198,21 @@ Values Encode(const Settings& s)
         values.emplace(section + "gyro_pointer", profile.gyro_pointer ? "true" : "false");
         values.emplace(section + "gyro_speed", std::to_string(profile.gyro_speed));
         values.emplace(section + "controller", profile.controller);
+    }
+    for (std::size_t n = 0; n < s.stick_calibrations.size(); ++n)
+    {
+        const auto& calibration = s.stick_calibrations[n];
+        const auto section = "stick_calibration" + std::to_string(n + 1) + ".";
+        values.emplace(section + "controller", calibration.controller);
+        values.emplace(section + "name", PlainLine(calibration.name));
+        for (std::size_t stick = 0; stick < calibration.sticks.size(); ++stick)
+        {
+            const auto& one = calibration.sticks[stick];
+            const auto key = section + kStickNames[stick];
+            // Always both, so that a later one finds its line in the section.
+            values.emplace(key + "_center", FormatNumbers(one.center));
+            values.emplace(key + "_range", one.HasRange() ? FormatNumbers(one.reach) : "none");
+        }
     }
     for (std::size_t slot = 0; slot < kGamepadSlots; ++slot)
         values.emplace("controls." + GamepadSlotId(slot) + "_profile", s.pad_profile_names[slot]);
@@ -269,6 +326,18 @@ Settings Decode(const Values& values, bool builtin = false)
     for (std::size_t n = 0; n < kSoundGroups.size(); ++n)
         number((std::string("audio.") + kSoundGroups[n].key).c_str(), s.sound_volumes[n], 0, 100);
     boolean("audio.mute", s.mute);
+    boolean("audio.notification_sound", s.notification_sound);
+    boolean("music.enabled", s.own_music);
+    for (std::size_t n = 0; n < kMusicPlaces.size(); ++n)
+    {
+        const auto key = std::string("music.") + kMusicPlaces[n].key;
+        const auto it = values.find(key);
+        if (it == values.end()) continue;
+        if (!ValidSongName(it->second))
+            throw std::runtime_error("Invalid configuration: " + key
+                + " must be the name of a song in the music folder, or empty");
+        s.music_songs[n] = it->second;
+    }
     for (int n = 0; n < 4; ++n)
     {
         const auto key = "controls.player" + std::to_string(n + 1);
@@ -300,7 +369,7 @@ Settings Decode(const Values& values, bool builtin = false)
         names(std::string("keyboard.") + kKeyActions[n].key, s.keys[n], "key names", 2);
     // [hotkeys]: one key name each, after the Ctrl+, Shift+ and Alt+ it is
     // pressed with, or none. A hotkey an older INI does not name yet stays
-    // unused when a [keyboard] action has its default key.
+    // unused when a [keyboard] action or another hotkey has its default key.
     for (std::size_t n = 0; n < HotkeyCount; ++n)
     {
         const auto key = std::string("hotkeys.") + kHotkeys[n].key;
@@ -309,6 +378,10 @@ Settings Decode(const Values& values, bool builtin = false)
         {
             for (const auto& keys : s.keys)
                 if (BindingNamesKey(keys, kHotkeys[n].defaults)) s.hotkeys[n] = kNoHotkey;
+            for (const auto& other : kHotkeys)
+                if (const auto theirs = values.find(std::string("hotkeys.") + other.key);
+                    theirs != values.end() && BindingNamesKey(theirs->second, kHotkeys[n].defaults))
+                    s.hotkeys[n] = kNoHotkey;
             continue;
         }
         if (it->second.empty() || it->second.find('|') != std::string::npos)
@@ -404,6 +477,31 @@ Settings Decode(const Values& values, bool builtin = false)
             if (SamePadProfileName(s.pad_profile_names[slot], from)) s.pad_profile_names[slot] = to;
         if (!builtin) s.pad_profile_names[slot] = s.PadProfileOf(slot).name;
     }
+    for (std::size_t index = 1; index <= kMaxControllerCalibrations; ++index)
+    {
+        const auto section = "stick_calibration" + std::to_string(index) + ".";
+        const auto controller = values.find(section + "controller");
+        if (controller == values.end()) continue;
+        ControllerCalibration calibration;
+        calibration.controller = controller->second;
+        if (const auto name = values.find(section + "name"); name != values.end()) calibration.name = name->second;
+        for (std::size_t stick = 0; stick < calibration.sticks.size(); ++stick)
+        {
+            const auto key = section + kStickNames[stick];
+            auto& one = calibration.sticks[stick];
+            if (const auto center = values.find(key + "_center");
+                center != values.end() && !ParseNumbers(center->second, one.center, -kMaxStickCenter, kMaxStickCenter))
+                throw std::runtime_error("Invalid configuration: " + key + "_center must be 2 whole numbers from "
+                    + std::to_string(-kMaxStickCenter) + " to " + std::to_string(kMaxStickCenter));
+            if (const auto range = values.find(key + "_range");
+                range != values.end() && range->second != "none"
+                    && !ParseNumbers(range->second, one.reach, kMinStickReach, kMaxStickReach))
+                throw std::runtime_error("Invalid configuration: " + key + "_range must be none or "
+                    + std::to_string(kStickDirections) + " whole numbers from " + std::to_string(kMinStickReach)
+                    + " to " + std::to_string(kMaxStickReach));
+        }
+        SetStickCalibrations(s.stick_calibrations, calibration);
+    }
     // Players fill in order from player 1, and each device plays once.
     if (s.players[0] == "off")
         throw std::runtime_error("Invalid configuration: controls.player1 must be keyboard, a Wii Remote or a gamepad");
@@ -439,6 +537,7 @@ Settings Decode(const Values& values, bool builtin = false)
             throw std::runtime_error("Invalid configuration: unsupported interface.language");
         s.interface_language = it->second;
     }
+    choice("interface.hud", s.hud, {"classic", "straight", "straight-captain", "slanted", "slanted-captain"});
     boolean("launcher.reopen_after_game", s.reopen_after_game);
     boolean("launcher.show_welcome", s.show_welcome);
     choice("launcher.update_channel", s.update_channel, {"auto", "release", "test"});
@@ -526,17 +625,21 @@ bool OwnedSection(const std::string& section)
 {
     // [library]: the folder list of the first #65 builds, now game.folder; saving drops it.
     if (section == "library") return true;
-    const std::string prefix = "gamepad_profile";
-    return section.size() > prefix.size() && section.compare(0, prefix.size(), prefix) == 0
-        && std::all_of(section.begin() + std::ptrdiff_t(prefix.size()), section.end(),
-                       [](unsigned char c) { return std::isdigit(c); });
+    for (const std::string prefix : {"gamepad_profile", "stick_calibration"})
+        if (section.size() > prefix.size() && section.compare(0, prefix.size(), prefix) == 0
+            && std::all_of(section.begin() + std::ptrdiff_t(prefix.size()), section.end(),
+                           [](unsigned char c) { return std::isdigit(c); }))
+            return true;
+    return false;
 }
 
 // Paths are written in quotes.
 bool QuotedKey(const std::string& key)
 {
     return key == "game.disc" || key == "game.folder" || key == "game.save_folder" || key == "game.gamecube_disc"
-        || key == "mods.texture_folder";
+        || key == "mods.texture_folder"
+        // Song files' names, which may begin or end with a space.
+        || (key.rfind("music.", 0) == 0 && key != "music.enabled");
 }
 
 Values Parse(const std::string& contents, std::string* updated = nullptr, Values replacements = {})

@@ -66,6 +66,7 @@ int main()
     for (const auto& info : mscharged::kSoundGroups)
         CHECK(std::string(texts::SoundGroupName(info)) == info.name
               && std::string(texts::SoundGroupAbout(info)) == info.description);
+    for (const auto& place : mscharged::kMusicPlaces) CHECK(std::string(texts::MusicPlaceName(place)) == place.name);
     for (const auto& action : mscharged::kKeyActions)
         CHECK(std::string(texts::KeyActionName(action)) == action.label
               && (action.note ? std::string(texts::KeyActionAbout(action)) == action.note : !texts::KeyActionAbout(action)));

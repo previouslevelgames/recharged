@@ -612,7 +612,8 @@ ProfileService::ProfileService(std::string server, std::string token)
 namespace
 {
 std::mutex gPlayedGameMutex;
-std::string gPlayedGame; // SetPlayedGame
+std::string gPlayedGame;   // SetPlayedGame
+std::string gRankedSearch; // SetRankedSearch: "<AP> <RR>"
 } // namespace
 
 std::string MarioStrikersStanding::RankShown() const
@@ -649,6 +650,12 @@ void ProfileService::SetPlayedGame(std::string game)
     gPlayedGame = std::move(game);
 }
 
+void ProfileService::SetRankedSearch(std::uint32_t version, int rules)
+{
+    std::lock_guard<std::mutex> lock(gPlayedGameMutex);
+    gRankedSearch = std::to_string(version) + " " + std::to_string(std::max(0, rules));
+}
+
 ProfileService::Answer ProfileService::Call(const char* method, const std::string& path, const std::string* body)
 {
     HttpRequest request;
@@ -670,6 +677,7 @@ ProfileService::Answer ProfileService::Call(const char* method, const std::strin
     {
         std::lock_guard<std::mutex> lock(gPlayedGameMutex);
         if (!gPlayedGame.empty()) request.headers.push_back("Recharged-Game: " + gPlayedGame);
+        if (!gRankedSearch.empty()) request.headers.push_back("Recharged-Ranked-Search: " + gRankedSearch);
     }
     request.connect_timeout = 10;
     request.stall_timeout = 20;
@@ -975,8 +983,41 @@ static ProfileSearch ParseSearch(const JsonValue& value)
     return search;
 }
 
+static RankedQueueStatus ParseRankedQueue(const JsonValue& body)
+{
+    RankedQueueStatus status;
+    const auto& names = body.Names();
+    status.known = std::find(names.begin(), names.end(), "ranked_queue") != names.end();
+    if (const auto& entry = body["ranked_queue"]; entry.IsObject()) {
+        RankedQueueEntry made;
+        made.since = entry["since"].Integer().value_or(0);
+        made.via = entry["via"].Text();
+        made.state = entry["state"].Text();
+        if (const auto& offer = entry["offer"]; offer.IsObject()) {
+            made.offer = true;
+            made.expires_in = int(std::max<std::int64_t>(0, offer["expires_in"].Integer().value_or(0)));
+            made.accepted = offer["accepted"].Bool();
+            made.opponent_accepted = offer["opponent_accepted"].Bool();
+        }
+        made.notice = entry["notice"].Text();
+        status.entry = std::move(made);
+    }
+    if (const auto& ended = body["ranked_queue_ended"]; ended.IsObject())
+        status.ended = RankedQueueEnded{ended["outcome"].Text(), ended["left_for"].Text(),
+                                        int(ended["secs_ago"].Integer().value_or(0))};
+    if (const auto& waiting = body["ranked_waiting"]; waiting.IsObject()) {
+        status.others_waiting = int(waiting["count"].Integer().value_or(0));
+        status.others_since = waiting["since"].Integer().value_or(0);
+    }
+    if (const auto& searching = body["ranked_searching"]; searching.IsObject()) {
+        status.others_searching = int(searching["count"].Integer().value_or(0));
+        status.searching_since = searching["since"].Integer().value_or(0);
+    }
+    return status;
+}
+
 std::optional<ProfileMatch> ProfileService::CurrentMatch(int* poll_interval, std::optional<ProfileSearch>* search,
-                                                         std::int64_t* server_time)
+                                                         std::int64_t* server_time, RankedQueueStatus* queue)
 {
     const auto answer = Call("GET", "/api/v1/matches/current", nullptr);
     if (poll_interval)
@@ -988,6 +1029,7 @@ std::optional<ProfileMatch> ProfileService::CurrentMatch(int* poll_interval, std
         if (answer.body["search"].IsObject()) *search = ParseSearch(answer.body["search"]);
     }
     if (server_time) *server_time = answer.body["server_time"].Integer().value_or(0);
+    if (queue) *queue = ParseRankedQueue(answer.body);
     const auto& match = answer.body["match"];
     if (!match.IsObject()) return std::nullopt;
     return ParseMatch(match);
@@ -1009,6 +1051,45 @@ ProfileSearch ProfileService::StartSearch(std::int64_t rule_set, const MatchRule
 }
 
 void ProfileService::StopSearch() { Call("DELETE", "/api/v1/search", nullptr); }
+
+RankedQueueStatus ProfileService::JoinRankedQueue(const std::string& game, const std::string& via)
+{
+    std::string body = "{\"game\":";
+    AppendJsonString(body, game);
+    body += ",\"via\":";
+    AppendJsonString(body, via);
+    body += "}";
+    return ParseRankedQueue(Call("POST", "/api/v1/ranked/queue", &body).body);
+}
+
+void ProfileService::LeaveRankedQueue(const std::string& left_for)
+{
+    // (Lowercase letters only: nothing to escape.)
+    Call("DELETE", left_for.empty() ? std::string("/api/v1/ranked/queue") : "/api/v1/ranked/queue?for=" + left_for,
+         nullptr);
+}
+
+RankedQueueStatus ProfileService::AnswerRankedQueue(bool accept)
+{
+    std::string body = accept ? "{\"accept\":true}" : "{\"accept\":false}";
+    return ParseRankedQueue(Call("POST", "/api/v1/ranked/queue/answer", &body).body);
+}
+
+RankedQueuePairing ProfileService::RankedQueueReady(unsigned profile_id, bool met)
+{
+    std::string body = "{\"profile_id\":" + std::to_string(profile_id) + ",\"met\":" + (met ? "true" : "false") + "}";
+    const auto answer = Call("POST", "/api/v1/ranked/queue/ready", &body);
+    return {answer.body["paired"].Bool(),
+            unsigned(std::max<std::int64_t>(0, answer.body["opponent_profile"].Integer().value_or(0)))};
+}
+
+RankedQueueStatus ProfileService::RankedQueueFailed(const std::string& why)
+{
+    std::string body = "{\"why\":";
+    AppendJsonString(body, why);
+    body += "}";
+    return ParseRankedQueue(Call("POST", "/api/v1/ranked/queue/failed", &body).body);
+}
 
 namespace
 {
@@ -1263,6 +1344,44 @@ ProfilePlayer ProfileService::ChooseCountry(const std::string& choice)
     AppendJsonString(body, choice);
     body += '}';
     return ParsePlayer(Call("PUT", "/api/v1/me/country", &body).body);
+}
+
+namespace
+{
+StadiumPreferences ParseStadiums(const JsonValue& body)
+{
+    StadiumPreferences preferences;
+    for (const auto& stadium : body["liked"].Items()) preferences.liked.push_back(stadium.Text());
+    for (const auto& stadium : body["disliked"].Items()) preferences.disliked.push_back(stadium.Text());
+    return preferences;
+}
+} // namespace
+
+StadiumPreferences ProfileService::Stadiums()
+{
+    return ParseStadiums(Call("GET", "/api/v1/me/stadiums", nullptr).body);
+}
+
+StadiumPreferences ProfileService::ChooseStadiums(const StadiumPreferences& preferences)
+{
+    const auto list = [](const std::vector<std::string>& stadiums) {
+        std::string text = "[";
+        for (const auto& stadium : stadiums)
+        {
+            if (text.size() > 1) text += ',';
+            AppendJsonString(text, stadium);
+        }
+        return text + ']';
+    };
+    const std::string body = "{\"liked\":" + list(preferences.liked) + ",\"disliked\":" + list(preferences.disliked)
+        + '}';
+    return ParseStadiums(Call("PUT", "/api/v1/me/stadiums", &body).body);
+}
+
+std::string ProfileService::RankedStadium(unsigned opponent_profile)
+{
+    const std::string body = "{\"opponent\":" + std::to_string(opponent_profile) + "}";
+    return Call("POST", "/api/v1/ranked/stadium", &body).body["stadium"].Text();
 }
 
 std::vector<ProfilePlayer> ProfileService::AddFriend(std::int64_t player_id)

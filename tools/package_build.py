@@ -92,7 +92,10 @@ DEPENDENCIES = ("mscharged-decomp", "aurora", "sdl", "nod", "corrosion", "dawn",
 # beside the program). SDL loads it for GameCube controller adapters in Wii U
 # mode (cmake/LibUSB.cmake); Linux uses the system's libusb.
 WINDOWS_LIBUSB = "libusb-1.0.dll"
-WINDOWS_DEPENDENCIES = DEPENDENCIES + ("libusb",)
+# The players' own songs are decoded with miniaudio, on Linux and Windows only
+# (cmake/OwnMusic.cmake).
+LINUX_DEPENDENCIES = DEPENDENCIES + ("miniaudio",)
+WINDOWS_DEPENDENCIES = DEPENDENCIES + ("miniaudio", "libusb")
 # Nintendo Switch: the .nro (the game modules are linked into it) and the files
 # it reads beside it, under switch/recharged/ for the SD card's root.
 SWITCH_ROOT = Path("switch/recharged")
@@ -593,8 +596,8 @@ def package_build(build, output, source, cargo_loader=cargo_packages, steamdeck=
         for public in PUBLIC_FILES:
             copy(source, public)
 
-        prepared = stage_prepared_notices(build, source, WINDOWS_DEPENDENCIES if windows else DEPENDENCIES,
-                                          put, copy)
+        dependencies = WINDOWS_DEPENDENCIES if windows else DEPENDENCIES if macos else LINUX_DEPENDENCIES
+        prepared = stage_prepared_notices(build, source, dependencies, put, copy)
 
         nod = build / "prepared/nod/source"
         lock_bytes = regular_file(nod, "Cargo.lock").read_bytes()

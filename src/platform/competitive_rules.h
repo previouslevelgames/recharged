@@ -83,6 +83,11 @@ struct ChargedWfcSnapshot
     // too), and the other machine's WFC profile in the draft, 0 none.
     int ranked_online;
     unsigned ranked_opponent;
+    // This machine hosts a RANKED draft outside a set and picks the match's
+    // stadium at random when it ends: the other machine's WFC profile, for
+    // which the host may still give a stadium (charged_configure_ranked_stadium);
+    // 0 otherwise, and once it was given.
+    unsigned ranked_stadium_for;
     // RANKED searches the game left because the official rules changed while
     // they still searched (a new value: another one; tweak patch 0141).
     unsigned ranked_rules_left;
@@ -165,6 +170,11 @@ typedef void (*ChargedConfigureDisplayStandingsFunction)(
 // for WFC profile `opponent` once the draft has it; 0 none yet); else a
 // set's, or none.
 typedef void (*ChargedConfigureRankedOpponentFunction)(int ranked, unsigned opponent);
+// Game module entry, between frames: the stadium (eStadiumID, 0 to 15) of the
+// RANKED match against WFC profile `opponent` whose draft this machine hosts
+// (ChargedWfcSnapshot::ranked_stadium_for), in place of its own random pick.
+// False when no such draft waits for one.
+typedef bool (*ChargedConfigureRankedStadiumFunction)(unsigned opponent, int stadium);
 // Game module entry, between frames: the flags of the players whose standings
 // were given (this player's and the opponent's), as RGBA pixels of
 // kChargedDisplayFlagWidth x kChargedDisplayFlagHeight, row by row; null: no
@@ -253,6 +263,7 @@ namespace mscharged::platform
 struct MatchRules;
 struct ProfileMatch;
 struct ProfilePlayer;
+struct RuleSet;
 
 // The module's rules for a match against `opponent`, or nullopt with `error`
 // naming a rule this build does not know (the server is newer). Without a
@@ -263,6 +274,11 @@ std::optional<ChargedCompetitiveRules> ModuleRules(const MatchRules& rules, cons
 // in matchmaking (charged_configure_ranked_rules): the hash's first 31 bits,
 // 1 for none of them set; 0 for a hash that isn't one.
 int RankedRulesKey(std::string_view hash);
+// The key a RANKED search by this build's game says (RR, 0 the game's own
+// rules): the official rule set's among `sets`, when this build knows all of
+// its rules and the server gave its hash, as CompetitiveHost gives the game
+// module (charged_configure_ranked_rules).
+int OfficialRankedKey(const std::vector<RuleSet>& sets);
 // The set's turn for ChargedCompetitiveRules::first_pick: 1 the player's, 0
 // the opponent's, -1 none (a tournament's set, whose bracket gives the side,
 // or a server before turns).
@@ -307,6 +323,7 @@ std::string CaptainKey(int team);
 int CaptainIndex(std::string_view key);
 int SidekickIndex(std::string_view key);
 std::string StadiumKey(int stadium);
+int StadiumIndex(std::string_view key); // -1 for none
 // "the_palace" as shown: "The Palace".
 std::string NameLabel(std::string_view name);
 // A profile name as the game's screens can show it: UTF-16 of the basic

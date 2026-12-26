@@ -66,6 +66,23 @@ ChargedPresenceSnapshot Match(int state, float clock)
     return s;
 }
 
+// Whether a match is there to see: a replay's sound waits for it.
+void MatchOnScreen()
+{
+    auto s = Match(0, 0.0f);
+    for (const unsigned state : {0x1u, 0x2u, 0x8u, 0x10u}) { // paused, gameplay, replay, cutscene
+        s.task_state = state;
+        Require(ChargedMatchOnScreen(s), "A match in play is not on the screen");
+    }
+    for (const unsigned state : {0x4u, 0x10000u, 0x80000u, 0x100000u, 0x200000u, 0x400000u, 0x800000u}) {
+        s.task_state = state; // the menus, the boot, loading
+        Require(!ChargedMatchOnScreen(s), "A match that loads or was left is on the screen");
+    }
+    auto title = Menu({23});
+    title.task_state = 0x2;
+    Require(!ChargedMatchOnScreen(title), "The title counts as a match");
+}
+
 void FramesAndJson()
 {
     std::string stream = discord::EncodeFrame(discord::Opcode::Frame, "{\"a\":1}")
@@ -158,6 +175,28 @@ void Texts()
     lesson.stadium = 16;
     const auto l = presence.Describe(lesson, 1090);
     Require(l.details == "Strikers 101" && l.state == "In a lesson", "Strikers 101 lesson");
+
+    // Strikers 101's FREE PLAY and the launcher's Start training run as
+    // Domination matches (#272).
+    auto training = Match(5, 10);
+    training.training = 1;
+    const auto t = presence.Describe(training, 1095);
+    Require(t.details == "Training \xC2\xB7 Thunder Island" && t.state == "Luigi 2 - 1 Bowser",
+            "Training match: " + t.details + " / " + t.state);
+    for (const int scene : {2, 5}) // the captains, the stadium
+    {
+        auto choosing = Menu({scene});
+        const char* state = scene == 5 ? "Choosing a stadium" : "Choosing teams";
+        const auto domination = presence.Describe(choosing, 1096);
+        Require(domination.details == "Domination" && domination.state == state, "Domination's screens");
+        choosing.training = 1;
+        const auto free_play = presence.Describe(choosing, 1097);
+        Require(free_play.details == "Training" && free_play.state == state, "FREE PLAY's screens");
+    }
+    auto briefing = Menu({77}); // the newspaper before a challenge or a lesson
+    Require(presence.Describe(briefing, 1098).details == "Striker Challenges", "A challenge's briefing");
+    briefing.strikers101 = 1;
+    Require(presence.Describe(briefing, 1099).details == "Strikers 101", "A lesson's briefing");
 
     auto cup = Match(5, 10);
     cup.mode = 3;
@@ -446,6 +485,7 @@ int main()
     try
     {
         FramesAndJson();
+        MatchOnScreen();
         Texts();
         const auto unique = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
 #ifdef _WIN32

@@ -64,6 +64,13 @@ public:
     // The TITLE page is shown: the titles the player can pick on
     // mariostrikers.gg come with the lists (once each time it opens).
     void WantTitles(bool want);
+    // STADIUM PREFERENCES or how many are chosen shows: the player's come
+    // with the lists (once each time it opens; the first time with the first
+    // answer).
+    void WantStadiums(bool want);
+    // The player's preferences chosen anew (Snapshot::stadiums has them at
+    // once); several in a row go out as the last one.
+    void ChooseStadiums(StadiumPreferences preferences);
     // The FIND A PLAYER page's search, a name as typed: its players come
     // with the lists, asked again with each (at once when it changes);
     // empty: none.
@@ -135,6 +142,10 @@ public:
         std::optional<MarioStrikersTitles> titles;
         std::string titles_error;
         bool title_picking = false;
+        // The player's stadium preferences for RANKED (none: not known yet),
+        // or a server without them (before 1.3.47).
+        std::optional<StadiumPreferences> stadiums;
+        bool stadiums_missing = false;
         // The player's party (asked every two seconds outside a match, the
         // invites to the player too); `party_missing` for a server without
         // parties.
@@ -218,7 +229,8 @@ private:
     std::optional<bool> guest_answer_;
     std::condition_variable wake_;
     bool stop_ = false, open_ = false, due_ = false, want_leaderboard_ = false, want_stats_ = false, want_rush_ = false;
-    bool want_titles_ = false, titles_due_ = false;
+    bool want_titles_ = false, titles_due_ = false, want_stadiums_ = false, stadiums_due_ = true;
+    std::optional<StadiumPreferences> choosing_; // chosen, not yet sent
     std::int64_t want_rush_standings_ = 0;
     // The player's Miis to send, until sent (or the server has no Miis).
     std::vector<UploadedMii> own_miis_;

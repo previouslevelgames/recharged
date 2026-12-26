@@ -219,6 +219,29 @@ void FriendPages()
     CHECK(presses.size() == 1 && presses[0].online.unblock == 5 && presses[0].back_to == PageId::Friends);
 }
 
+// Someone wants to play RANKED: TAKE IT on QUICK PLAY and the RANKED page,
+// which hide the corner's; ONLINE only says so, as it says the player's wait.
+void RankedToTake()
+{
+    ui::PageModel model;
+    model.overlay.ranked.can_play = true;
+    const auto play = Presses(PageId::Play, {}, model), ranked = Presses(PageId::Ranked, {}, model);
+    const auto online = Presses(PageId::Online, {}, model);
+    CHECK(!play.empty() && play[0].ranked.play && !play[0].ranked.take);
+    model.overlay.ranked.take = "Someone wants to play RANKED";
+    for (const bool queued : {false, true})
+    {
+        model.overlay.ranked.queued = queued;
+        model.overlay.ranked.can_play = !queued;
+        for (const auto& [page, before] : {std::pair(PageId::Play, play.size()), std::pair(PageId::Ranked, ranked.size())})
+        {
+            const auto presses = Presses(page, {}, model);
+            CHECK(presses.size() == before + 1 && presses[0].ranked.take && !presses[0].ranked.play);
+        }
+        CHECK(Presses(PageId::Online, {}, model).size() == online.size());
+    }
+}
+
 // REPLAYS: a match opens its page, which has WATCH and its match stats.
 void ReplayPages()
 {
@@ -298,6 +321,149 @@ void ReplayPages()
     // No longer in the list.
     CHECK(Presses(PageId::Replay, "replay:gone.msc", model).empty());
 }
+// STADIUM PREFERENCES (issue #278): five across, a press each, RESET ALL.
+void StadiumPages()
+{
+    ui::PageModel model;
+    auto& ranked = model.overlay.ranked;
+    CHECK(Presses(PageId::Stadiums, {}, model).empty()); // not known yet
+    ranked.stadiums = platform::StadiumPreferences{};
+    auto presses = Presses(PageId::Stadiums, {}, model);
+    CHECK(presses.size() == 18);
+    if (presses.size() != 18) return;
+    using List = std::vector<std::string>;
+    CHECK(presses[4].ranked.stadiums && presses[4].ranked.stadiums->liked == List{"lava_pit"});
+    CHECK(!presses[3].ranked.stadiums);  // The Classroom
+    CHECK(!presses[17].ranked.stadiums); // nothing to reset
+    ranked.stadiums = platform::StadiumPreferences{{"lava_pit", "the_vice", "the_dump"}, {"the_palace"}};
+    presses = Presses(PageId::Stadiums, {}, model);
+    CHECK(presses[4].ranked.stadiums && presses[4].ranked.stadiums->disliked == (List{"the_palace", "lava_pit"}));
+    CHECK(presses[14].ranked.stadiums && presses[14].ranked.stadiums->disliked.empty());
+    CHECK(presses[17].ranked.stadiums && *presses[17].ranked.stadiums == platform::StadiumPreferences{});
+    ranked.stadiums->disliked = {"the_palace", "crater_field", "storm_ship"};
+    presses = Presses(PageId::Stadiums, {}, model);
+    CHECK(!presses[1].ranked.stadiums && presses[4].ranked.stadiums); // both full
+
+    // The D-pad: round a row, down a column, past the short last row to RESET
+    // ALL, and from there back up to where it came from.
+    ui::ListState list;
+    Frame(PageId::Stadiums, model, list, {});
+    const auto go = [&](bool ui::Input::*way) {
+        ui::Input input;
+        input.*way = true;
+        Frame(PageId::Stadiums, model, list, input);
+        return list.lit;
+    };
+    CHECK(list.lit == 0 && go(&ui::Input::left) == 4 && go(&ui::Input::right) == 0);
+    CHECK(go(&ui::Input::right) == 1 && go(&ui::Input::right) == 2 && go(&ui::Input::down) == 7);
+    CHECK(go(&ui::Input::down) == 12 && go(&ui::Input::down) == 17 && list.plate && list.plate->lit);
+    CHECK(go(&ui::Input::up) == 12 && go(&ui::Input::up) == 7 && go(&ui::Input::up) == 2);
+    CHECK(go(&ui::Input::up) == 17 && go(&ui::Input::down) == 2 && go(&ui::Input::left) == 1);
+    CHECK(go(&ui::Input::down) == 6 && go(&ui::Input::down) == 11 && go(&ui::Input::down) == 16);
+    CHECK(go(&ui::Input::right) == 15 && go(&ui::Input::down) == 17);
+
+    // The way in, from RANKED; none on a server without them.
+    const auto opens = [&] {
+        for (const auto& press : Presses(PageId::Ranked, {}, model))
+            if (press.open == PageId::Stadiums) return true;
+        return false;
+    };
+    CHECK(opens());
+    ranked.stadiums.reset();
+    ranked.stadiums_missing = true;
+    CHECK(!opens() && Presses(PageId::Stadiums, {}, model).empty());
+}
+
+// STICK CALIBRATION (issue #284): on a connected gamepad's page, and what its
+// plates ask for while nothing, the centre and the range is measured.
+void CalibrationPage()
+{
+    using overlay::GameSetting;
+    ui::PageModel model;
+    auto& pad = model.overlay.settings.gamepads[2];
+    const auto opens = [&] {
+        for (const auto& press : Presses(PageId::Gamepad, "2", model))
+            if (press.open == PageId::PadCalibration) return press.open_key == "2";
+        return false;
+    };
+    CHECK(!opens()); // not connected
+    auto presses = Presses(PageId::PadCalibration, "2", model);
+    CHECK(presses.size() == 1 && presses[0].back);
+    pad.connected = true;
+    CHECK(opens());
+    const auto asks = [&](std::size_t plate, GameSetting setting, int value) {
+        const auto pressed = Presses(PageId::PadCalibration, "2", model);
+        return plate < pressed.size() && pressed[plate].setting && pressed[plate].setting->setting == setting
+            && pressed[plate].setting->value == value && pressed[plate].setting->group == 2;
+    };
+    const auto nothing = [&](std::size_t plate) {
+        const auto pressed = Presses(PageId::PadCalibration, "2", model);
+        return plate >= pressed.size() || !pressed[plate].setting;
+    };
+    CHECK(asks(0, GameSetting::PadCalibrateCenter, 0) && asks(1, GameSetting::PadCalibrateRange, 1) && nothing(2));
+    pad.calibrated = pad.shared_calibration = true;
+    CHECK(asks(2, GameSetting::PadCalibrateReset, 0));
+    // The plates stay where they are while one of them measures.
+    pad.calibrating = 1;
+    CHECK(asks(0, GameSetting::PadCalibrateCenter, 0) && asks(1, GameSetting::PadCalibrateRange, 1));
+    pad.calibrating = 2;
+    for (auto& stick : pad.raw_sticks) stick.edge.fill(0.9f);
+    pad.raw_sticks[1].edge[5] = 0.0f; // not known yet
+    CHECK(asks(0, GameSetting::PadCalibrateCenter, 0) && asks(1, GameSetting::PadCalibrateRange, 0)
+          && asks(2, GameSetting::PadCalibrateReset, 0));
+}
+
+// SOUND's OWN MUSIC (issue #186): only where the program has it; every place
+// opens its songs, and a song picked is that place's.
+void MusicPages()
+{
+    using overlay::GameSetting;
+    using State = overlay::GameSettingsModel::OwnMusic::State;
+    ui::PageModel model;
+    auto& music = model.overlay.settings.own_music;
+    const auto sound = [&] {
+        ui::ListState list;
+        Frame(PageId::Settings, model, list, {}, ui::kSettingsSound);
+        list.lit = list.count - 1;
+        ui::Input press;
+        press.accept = true;
+        return Frame(PageId::Settings, model, list, press, ui::kSettingsSound).open;
+    };
+    CHECK(!sound());
+    music.available = true;
+    CHECK(sound() == PageId::OwnMusic);
+
+    // The switch, the folder and the places; the reset once a song is picked.
+    music.on = true;
+    music.folder_opens = true;
+    auto presses = Presses(PageId::OwnMusic, {}, model);
+    CHECK(presses.size() == 2 + kMusicPlaces.size());
+    if (presses.size() == 2 + kMusicPlaces.size())
+    {
+        CHECK(presses[0].setting && presses[0].setting->setting == GameSetting::OwnMusic && presses[0].setting->value == 0);
+        CHECK(presses[1].setting && presses[1].setting->setting == GameSetting::OwnMusicFolder);
+        for (std::size_t n = 0; n < kMusicPlaces.size(); ++n)
+            CHECK(presses[2 + n].open == PageId::MusicSong && presses[2 + n].open_key == kMusicPlaces[n].key);
+    }
+    music.folder_opens = false; // Steam's Game Mode
+    CHECK(Presses(PageId::OwnMusic, {}, model).size() == 1 + kMusicPlaces.size());
+    const auto vice = std::size_t(MusicPlaceIndex("the_vice"));
+    music.places[vice] = {State::Missing, "Gone", -1};
+    presses = Presses(PageId::OwnMusic, {}, model);
+    CHECK(presses.size() == 2 + kMusicPlaces.size() && presses.back().setting
+          && presses.back().setting->setting == GameSetting::ResetOwnMusic);
+
+    // A place's songs: the game's own first, then the folder's.
+    CHECK(Presses(PageId::MusicSong, "the_vice", model).size() == 1);
+    music.songs = {"One", "Two"};
+    presses = Presses(PageId::MusicSong, "the_vice", model);
+    CHECK(presses.size() == 3);
+    for (std::size_t n = 0; n < presses.size(); ++n)
+        CHECK(presses[n].setting && presses[n].setting->setting == GameSetting::OwnMusicSong
+              && presses[n].setting->group == int(vice) && presses[n].setting->value == int(n) - 1);
+    CHECK(Presses(PageId::MusicSong, "nowhere", model).empty());
+    CHECK(ui::PageTitle(PageId::MusicSong, "the_vice", model) == "THE VICE");
+}
 } // namespace
 
 int main()
@@ -323,8 +489,11 @@ int main()
     model.in_match = true;
     CHECK((Opens(PageId::Menu, model) == std::vector<PageId>{PageId::Settings, PageId::Quit}));
 
+    RankedToTake();
     FriendPages();
     ReplayPages();
+    StadiumPages();
+    CalibrationPage();
 
     // OPTIONS outside a match: GAMEPLAY and SETTINGS.
     model = {};
@@ -344,6 +513,8 @@ int main()
     CHECK(next && next->setting == overlay::GameSetting::MenuLanguage && next->value == 0);
     const auto previous = Frame(PageId::Settings, model, advanced, left, ui::kSettingsAdvanced).setting;
     CHECK(previous && previous->setting == overlay::GameSetting::MenuLanguage && previous->value == 1);
+
+    MusicPages();
 
     ImGui::DestroyContext();
     if (failures) return 1;

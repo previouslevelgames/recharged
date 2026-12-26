@@ -121,6 +121,31 @@ int main()
                 "Sound group keys");
         std::ofstream(path) << "[audio]\nmovie_volume = 101\n";
         Reject([&] { LoadConfig(path); });
+        // [music]: a song of the music folder by place; none is the game's own.
+        {
+            Require(Settings{}.own_music && Settings{}.music_songs == MusicSongs{}, "Own music without a song by default");
+            const auto place = [](std::string_view key) { return std::size_t(MusicPlaceIndex(key)); };
+            Require(MusicPlaceIndex("the_vice") >= 0 && MusicPlaceIndex("enabled") < 0 && MusicPlaceOfCue(0) < 0
+                    && MusicPlaceOfCue(kMusicPlaces[place("overtime")].cue) == int(place("overtime")), "Music places");
+            std::ofstream(path) << "[music]\nenabled = false\ntitle = \"My; song #1 = \\\"x\\\".mp3\"\n";
+            Reject([&] { LoadConfig(path); }); // a path's backslash is no song name
+            std::ofstream(path) << "[music]\nenabled = false\nmain_menu = \"\"\nthe_vice = \" Stadium; #1 = \xC3\xBC.ogg\"\n";
+            auto music = LoadConfig(path);
+            Require(!music.settings.own_music && music.settings.music_songs[place("the_vice")] == " Stadium; #1 = \xC3\xBC.ogg"
+                    && music.settings.music_songs[place("main_menu")].empty(), "Songs did not load");
+            auto changed = music.settings;
+            changed.own_music = true;
+            changed.music_songs[place("title")] = "a song .flac";
+            changed.music_songs[place("the_vice")].clear();
+            SaveConfig(music, changed);
+            const auto saved = LoadConfig(path).settings;
+            Require(saved.own_music && saved.music_songs == changed.music_songs, "Songs did not round trip");
+            for (const char* invalid : {"[music]\ntitle = \"../song.mp3\"\n", "[music]\ntitle = \"..\"\n",
+                                        "[music]\ntitle = \"C:\\song.mp3\"\n", "[music]\nenabled = maybe\n"}) {
+                std::ofstream(path) << invalid;
+                Reject([&] { LoadConfig(path); });
+            }
+        }
         std::ofstream(path) << "[display]\nvsync = maybe\n";
         Reject([&] { LoadConfig(path); });
         // Players fill in order from player 1 and each device plays once;
@@ -365,6 +390,64 @@ int main()
             std::ofstream(path) << "[gamepad_profile1]\nname = Pad\n" << range << "\n";
             Reject([&] { LoadConfig(path); });
         }
+        // Calibrated sticks (#284), by controller.
+        std::string whole = "800";
+        for (std::size_t n = 1; n < mscharged::kStickDirections; ++n) whole += " " + std::to_string(800 + int(n));
+        std::ofstream(path) << "; mine\n[stick_calibration1]\ncontroller = 054c:0ce6:0123456789ab\nname = DualSense\n"
+                               "left_center = 102 -4\nleft_range = " << whole << "\n"
+                               "[stick_calibration3]\ncontroller = 057e:0337:port2\nright_center = 0 -31\n"
+                               "[stick_calibration4]\ncontroller = 045e:028e\n";
+        {
+            auto file = LoadConfig(path);
+            const auto& all = file.settings.stick_calibrations;
+            Require(all.size() == 2 && all[0].controller == "054c:0ce6:0123456789ab" && all[0].name == "DualSense"
+                        && all[0].sticks[0].center == std::array<int, 2>{102, -4} && all[0].sticks[0].reach[0] == 800
+                        && all[0].sticks[0].reach[31] == 831 && !all[0].sticks[1].Any()
+                        && all[1].sticks[1].center == std::array<int, 2>{0, -31} && !all[1].sticks[1].HasRange(),
+                    "Calibrated sticks load; one without a value is none");
+            auto changed = file.settings;
+            SaveConfig(file, changed);
+            const auto saved = LoadConfig(path);
+            Require(saved.settings.stick_calibrations == all && saved.contents.find("; mine") != std::string::npos
+                        && saved.contents.find("[stick_calibration3]") == std::string::npos,
+                    "Calibrated sticks are saved as they were loaded, numbered in order");
+            // A range measured later joins its controller's section.
+            auto ranged = changed;
+            ranged.stick_calibrations[1].sticks[1].reach.fill(900);
+            auto once = saved;
+            SaveConfig(once, ranged);
+            const auto second = once.contents.find("[stick_calibration2]");
+            Require(LoadConfig(path).settings.stick_calibrations == ranged.stick_calibrations
+                        && second != std::string::npos
+                        && once.contents.find("[stick_calibration2]", second + 1) == std::string::npos,
+                    "A controller has one section");
+            SaveConfig(once, changed);
+            file = LoadConfig(path);
+            // A name that would not read back stays on its line.
+            mscharged::ControllerCalibration odd{"1234:5678", "Pad\n[game] \"x\"", {}};
+            odd.sticks[1].center = {-400, 400};
+            mscharged::SetStickCalibrations(changed.stick_calibrations, odd);
+            SaveConfig(file, changed);
+            const auto with = LoadConfig(path);
+            Require(with.settings.stick_calibrations.size() == 3
+                        && with.settings.stick_calibrations[2].sticks == odd.sticks
+                        && with.settings.stick_calibrations[2].name == "Pad [game]  x",
+                    "A controller's name is kept on one line");
+            changed.stick_calibrations.clear();
+            SaveConfig(file, changed);
+            Require(LoadConfig(path).settings.stick_calibrations.empty()
+                        && file.contents.find("stick_calibration") == std::string::npos,
+                    "A reset takes the sections out of the file");
+        }
+        const std::string known = "[stick_calibration1]\ncontroller = 1234:5678\n";
+        for (const std::string& bad : {std::string("left_center = 5"), std::string("left_center = 1 2 3"),
+                                       std::string("left_center = 401 0"), std::string("right_center = 1 x"),
+                                       "left_range = " + whole + " 900", "left_range = 399" + whole.substr(3),
+                                       "right_range = 2001" + whole.substr(3), std::string("left_range = 800")})
+        {
+            std::ofstream(path) << known << bad << "\n";
+            Reject([&] { LoadConfig(path); });
+        }
         Require(mscharged::ValidPadProfileName("Kyle's pad") && !mscharged::ValidPadProfileName(" Kyle")
                     && !mscharged::ValidPadProfileName("a|b") && !mscharged::ValidPadProfileName("")
                     && !mscharged::ValidPadProfileName("DEFAULT"),
@@ -543,7 +626,7 @@ int main()
         Require(!defaults.fps_overlay && defaults.fps_overlay_corner == "top-right"
             && defaults.monitor == 0 && !defaults.graphics_validation
             && defaults.log_level == "info" && !defaults.verbose_console && !defaults.frame_logging && !defaults.log_window
-            && defaults.ui_scale == "auto" && defaults.interface_language == "auto" && defaults.update_channel == "auto"
+            && defaults.ui_scale == "auto" && defaults.interface_language == "auto" && defaults.hud == "straight-captain" && defaults.update_channel == "auto"
             && defaults.test_build == 0 && defaults.reopen_after_game && defaults.show_welcome && defaults.gpu == "auto"
             && !defaults.performance_mode,
             "Host setting defaults");
@@ -561,6 +644,7 @@ int main()
         hostSettings.log_window = true;
         hostSettings.ui_scale = "150";
         hostSettings.interface_language = "pt-BR";
+        hostSettings.hud = "slanted-captain";
         hostSettings.update_channel = "test";
         hostSettings.test_build = 72;
         hostSettings.reopen_after_game = false;
@@ -573,7 +657,7 @@ int main()
             && hostReloaded.monitor == 2 && hostReloaded.graphics_validation
             && hostReloaded.log_level == "warning" && hostReloaded.verbose_console && hostReloaded.frame_logging
             && hostReloaded.log_window
-            && hostReloaded.ui_scale == "150" && hostReloaded.interface_language == "pt-BR" && hostReloaded.update_channel == "test"
+            && hostReloaded.ui_scale == "150" && hostReloaded.interface_language == "pt-BR" && hostReloaded.hud == "slanted-captain" && hostReloaded.update_channel == "test"
                 && hostReloaded.test_build == 72 && !hostReloaded.reopen_after_game && !hostReloaded.show_welcome && hostReloaded.gpu == "10de:1f99",
             "Host settings round trip");
         const auto hostText = LoadConfig(host).contents;
@@ -713,6 +797,16 @@ int main()
         const auto soundSaved = LoadConfig(path).contents;
         Require(soundSaved.find("challenge_sound") == std::string::npos
             && soundSaved.find("rollback = true") != std::string::npos, "The challenge sound's old switch is removed");
+        // [audio] notification_sound (the queue's bell): on by default, off read and saved.
+        Require(defaults.notification_sound, "Notification sound default");
+        std::ofstream(path) << "[audio]\nnotification_sound = false\n";
+        auto bellFile = LoadConfig(path);
+        Require(!bellFile.settings.notification_sound, "Notification sound off read");
+        bellFile.settings.notification_sound = true;
+        SaveConfig(bellFile, bellFile.settings);
+        Require(LoadConfig(path).settings.notification_sound
+                    && LoadConfig(path).contents.find("notification_sound = true") != std::string::npos,
+                "Saving wrote the notification sound");
         // [online] mii: none by default; a create ID read in lowercase and
         // saved, anything else refused.
         Require(defaults.online_mii.empty(), "Online Mii default");
@@ -884,7 +978,8 @@ int main()
         // which an old [gameplay] no_hud still sets until the next save.
         {
             Require(defaults.hotkeys
-                        == std::array<std::string, HotkeyCount>{"P", "H", "F", "PageUp", "PageDown", "Alt+Return", "F1", "F2"}
+                        == std::array<std::string, HotkeyCount>{"P", "H", "F", "PageUp", "PageDown", "Alt+Return", "F1", "F2",
+                                                                "F3"}
                     && defaults.show_hud && defaults.ModuleTweakMask() == defaults.GameTweakMask(), "Hotkey defaults");
             Require(GameTweakIndex(GameTweak::NoHud) == kGameTweaks.size(), "No HUD is listed as a tweak");
             std::ofstream(path) << "[game]\ndisc = game.rvz\n[gameplay]\nno_hud = true\nskip_intro = true\n";
@@ -938,6 +1033,12 @@ int main()
             const auto named = LoadConfig(path).settings;
             Require(named.hotkeys[HotkeyStretch] == "F" && named.hotkeys[HotkeyResolutionUp] == kNoHotkey,
                     "A hotkey the INI names, or none, did not stay");
+            // Nor does a new one take the key of a hotkey it names.
+            std::ofstream(path) << "[hotkeys]\nscreenshot = f3\n";
+            const auto taken = LoadConfig(path).settings;
+            Require(taken.hotkeys[HotkeyScreenshot] == "f3" && taken.hotkeys[HotkeyMusic] == kNoHotkey
+                    && taken.hotkeys[HotkeyOptions] == "F2",
+                    "A new hotkey took the key of one the INI names");
             for (const char* invalid : {"[display]\nfullscreen_resolution = big\n",
                                         "[display]\nfullscreen_resolution = 1280 x 720\n",
                                         "[display]\nfullscreen_resolution = 100x100\n",

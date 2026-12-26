@@ -58,6 +58,8 @@ Every option by its name: choose one to read what it does, or see where to chang
 | Option | Where you change it |
 | --- | --- |
 | [No Mega Strikes](options-gameplay.md#competitive) | The game, GAMEPLAY |
+| [Notification sound](options-sound.md#notification-sound) | The game, SOUND, or the launcher, PLAY |
+| [Own music](options-sound.md#your-own-music) | The game, SOUND |
 | [Performance mode](options-display.md#rendering) | The game, DISPLAY |
 | [Performance numbers](options-display.md#overlay) | The game, DISPLAY |
 | [Performance stats](options-advanced.md#diagnostics) | The game, ADVANCED |
@@ -87,6 +89,7 @@ Every option by its name: choose one to read what it does, or see where to chang
 | [Sound effects](options-sound.md#sound-levels) | The game, SOUND |
 | [Speaker volume](options-controls.md#wii-remote) | The game, CONTROLS |
 | [Stats first](options-gameplay.md#menus) | The game, GAMEPLAY |
+| [Stick calibration](options-controls.md#stick-calibration) | The game, CONTROLS |
 | [Sticks](options-controls.md#a-gamepads-page) | The game, CONTROLS |
 | [Super Team](options-file.md#super-team) | The settings file |
 | [Text language](options-launcher.md#game-language) | The launcher, GAME |

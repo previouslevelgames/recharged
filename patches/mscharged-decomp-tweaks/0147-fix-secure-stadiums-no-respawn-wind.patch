@@ -1,0 +1,78 @@
+From: mscharged-port
+Subject: Fix: Secure Stadiums keeps the wind off when a player comes back (issue #283)
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A fix of the original game, always on and without a switch, like the other
+fixes in this series.
+
+The Secure Stadium cheat turns off all stadium weather, but only where the
+weather starts by chance (Weather::Update). cFielder::RespawnAfterFall starts
+the wind too: a player lifted away by Diddy Kong's Super Ability, or who fell
+off Thunder Island, is blown back onto the field, and when no wind blows it
+starts one to have a direction. That wind blew for its full time, on the ball
+as well. Only Thunder Island has wind, so it happens nowhere else.
+
+With the cheat (or the Secure stadiums tweak) the player now comes back from
+the direction the original uses in every stadium without wind, and none
+starts. Without the cheat nothing changes.
+
+This changes how a match plays, so games with and without the fix never meet
+online (the protocol word of tweak patch 0067), and a recording says that its
+match had it (the bit MSCHARGED_TWEAK_SECURE_WIND): a replay without the bit
+is of a match before the fix and still starts the wind, or it would go out of
+sync (mscharged_tweak_secure_wind, src/platform/match_replay.cpp).
+
+diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
+index 559d596..088a753 100644
+--- a/include/mscharged_tweaks.h
++++ b/include/mscharged_tweaks.h
+@@ -33,6 +33,9 @@ enum
+     MSCHARGED_TWEAK_MATCH_POINT = 14,
+     MSCHARGED_TWEAK_OVERRIDE_RETAIL_MENUS = 15,
+     MSCHARGED_TWEAK_STATS_FIRST = 16,
++    // No tweak: every match since issue #283 plays with it, and its recording
++    // says so, as a replay without it plays as before (tweak patch 0147).
++    MSCHARGED_TWEAK_SECURE_WIND = 17,
+ };
+ 
+ bool mscharged_tweak_enabled(int tweak);
+@@ -41,6 +44,11 @@ bool mscharged_tweak_enabled(int tweak);
+ // tweak until 1.2.8 (tweak patch 0023): only that replay still plays by it.
+ bool mscharged_tweak_replay_fair_ball_contests(void);
+ 
++// Whether Secure Stadiums also keeps a player who comes back onto the field
++// from starting the wind (tweak patch 0147): always, but in the replay of a
++// match recorded before that fix.
++bool mscharged_tweak_secure_wind(void);
++
+ // European revision 1 data on the revision 2 code (set by the host for such a
+ // disc, whatever the enabled set): its sound bank number, presentation script
+ // native and in-game texture budget. Identity without such a disc.
+diff --git a/src/Game/AI/FielderActions.cpp b/src/Game/AI/FielderActions.cpp
+index 4a102ab..c604b98 100644
+--- a/src/Game/AI/FielderActions.cpp
++++ b/src/Game/AI/FielderActions.cpp
+@@ -1,6 +1,7 @@
+ #include "NL/nlDLListContainer.inl"
+ #if defined(MSCHARGED_TWEAKS)
+ #include "mscharged_sim_profile.h"
++#include "mscharged_tweaks.h"
+ #endif
+ #include "Game/FE/Overlay/OverlayHandlerMegaStrikeMeter.h"
+ #include "Game/Player.h"
+@@ -1668,7 +1669,14 @@ void cFielder::RespawnAfterFall()
+     if (!g_pBall->m_pPhysicsBall->mbUseWindForce)
+     {
+         Weather* pObject = g_pGame->mpWeatherManager->GetWeather(WEATHER_WINDY);
+-        if (pObject != 0 && !pObject->mbPaused)
++        if (pObject != 0 && !pObject->mbPaused
++#if defined(MSCHARGED_TWEAKS)
++            // Port fix, always on (issue #283): with Secure Stadiums no wind
++            // starts here either; the player comes back as in every stadium
++            // without wind.
++            && !(GameInfoManager::Instance()->IsSecureStadiumEnabled() && mscharged_tweak_secure_wind())
++#endif
++        )
+         {
+             pObject->Start();
+             v3Direction = g_pBall->m_pPhysicsBall->mv3WindForce;
