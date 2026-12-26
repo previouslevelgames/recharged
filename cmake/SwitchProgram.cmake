@@ -3,7 +3,7 @@ include_guard(GLOBAL)
 # The Switch program: the game alone, started from the Homebrew Menu. It reads
 # recharged.ini and the disc image from its folder on the SD card, as the
 # desktop program does when started with a disc.
-add_library(charged_session_log STATIC src/platform/session_log.cpp)
+add_library(charged_session_log STATIC src/platform/session_log.cpp src/platform/switch/fatal_report.cpp)
 target_include_directories(charged_session_log PUBLIC src)
 target_compile_features(charged_session_log PRIVATE cxx_std_20)
 target_compile_options(charged_session_log PRIVATE -O3 -fomit-frame-pointer)
@@ -22,12 +22,14 @@ target_include_directories(mscharged PRIVATE src)
 target_link_libraries(mscharged PRIVATE mscharged_build_info charged_host sqlite3 charged_switch_deko3d)
 # 8 MiB stacks for threads that ask for none, renames that replace a file as on
 # PC, a working folder without the device name and SDL2's audio thread above the
-# game's pipeline threads (src/platform/switch/nx_init.cpp).
+# game's pipeline threads (src/platform/switch/nx_init.cpp). What the log keeps
+# after an error: src/platform/switch/fatal_report.cpp.
 target_link_options(mscharged PRIVATE -Wl,--wrap=pthread_create -Wl,--wrap=rename -Wl,--wrap=getcwd
     -Wl,--wrap=SDL_SYS_SetThreadPriority -Wl,--wrap=svcSetThreadCoreMask -Wl,--wrap=hidGetNpadStatesHandheld
     -Wl,--wrap=THPVideoDecode -Wl,--wrap=AuroraTHPVideoDecodeBounded
     -Wl,--wrap=_malloc_r -Wl,--wrap=_free_r -Wl,--wrap=_calloc_r
-    -Wl,--wrap=_realloc_r -Wl,--wrap=_memalign_r -Wl,--wrap=_malloc_usable_size_r)
+    -Wl,--wrap=_realloc_r -Wl,--wrap=_memalign_r -Wl,--wrap=_malloc_usable_size_r
+    -Wl,--wrap=__cxa_throw -Wl,--wrap=DVDConvertPathToEntrynum)
 
 # Beside the program, as on PC: the renderer configurations prepared at start
 # and the overlay's fonts.

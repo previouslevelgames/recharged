@@ -39,6 +39,7 @@
 #if defined(__SWITCH__)
 #include <switch.h>
 #include <sys/iosupport.h>
+#include "platform/switch/fatal_report.h"
 #else
 #include <sys/file.h>
 #include <sys/ioctl.h>
@@ -872,6 +873,9 @@ void Terminate()
         catch (...) { text += " (not a std::exception)"; }
     }
     text += "\n";
+#if defined(__SWITCH__)
+    text += SwitchFatalReport() + "\n";
+#endif
     std::fputs(text.c_str(), stderr);
     std::fflush(nullptr);
     std::abort();
@@ -1151,6 +1155,9 @@ void ReportEnd(const std::string& message, bool failure)
 {
     StopFreezeWatch(); // the box stops the frames
     std::fprintf(stderr, "%s\n", message.c_str());
+#if defined(__SWITCH__)
+    if (failure) SessionLogLine(SwitchFatalReport());
+#endif
     FlushSessionLog();
 #ifdef _WIN32
     if (!OwnConsole()) return;
