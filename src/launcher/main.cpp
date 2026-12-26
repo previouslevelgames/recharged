@@ -13058,20 +13058,24 @@ private:
         }
         EndCard();
 
-        BeginCard("##updates", texts::T("settings.advanced.updates.title"), texts::T("settings.advanced.updates.about"),
-                  Icon::Download);
-        if (BeginRows("##update_rows"))
+        // Not when RecompLauncher installs the updates.
+        if (!StartedByRecompLauncher())
         {
-            Row(texts::T("settings.advanced.updates.status"), UpdateSummary().c_str());
-            ImGui::BeginDisabled(!updates_ || !config_ok_ || UpdateBusy());
-            if (SecondaryButton("##check_now", texts::T("settings.advanced.updates.check_now"), MinSize{Dp(150, 38)},
-                                true,
-                                Icon::Refresh))
-                CheckForUpdates(UpdatePrompt::Any, UpdateChannelSetting());
-            ImGui::EndDisabled();
-            EndRows();
+            BeginCard("##updates", texts::T("settings.advanced.updates.title"), texts::T("settings.advanced.updates.about"),
+                      Icon::Download);
+            if (BeginRows("##update_rows"))
+            {
+                Row(texts::T("settings.advanced.updates.status"), UpdateSummary().c_str());
+                ImGui::BeginDisabled(!updates_ || !config_ok_ || UpdateBusy());
+                if (SecondaryButton("##check_now", texts::T("settings.advanced.updates.check_now"), MinSize{Dp(150, 38)},
+                                    true,
+                                    Icon::Refresh))
+                    CheckForUpdates(UpdatePrompt::Any, UpdateChannelSetting());
+                ImGui::EndDisabled();
+                EndRows();
+            }
+            EndCard();
         }
-        EndCard();
 
         BeginCard("##files", texts::T("settings.advanced.files.title"), nullptr, Icon::Folder);
         if (BeginRows("##files_rows"))
