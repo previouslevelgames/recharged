@@ -179,6 +179,11 @@ class Core {
     static void DebugCallback(void* userData, const char* context, DkResult result, const char* message);
     static void AddCmdMemCallback(void* userData, DkCmdBuf cmdbuf, size_t minReqSize);
 
+    // The frame being recorded may use what is released now; between frames the
+    // last submitted one does. Needs m_deferMutex.
+    FrameSlot& LastUseSlot() noexcept {
+        return m_slots[m_frameOpen ? m_activeSlot : (m_activeSlot + kFrameSlots - 1) % kFrameSlots];
+    }
     void FlushDeferredSlot(FrameSlot& slot);
     void FreeImageImmediate(const ImageAlloc& alloc);
     void DestroySwapchain();
@@ -189,6 +194,7 @@ class Core {
 
     FrameSlot m_slots[kFrameSlots]{};
     uint32_t m_activeSlot = 0;
+    bool m_frameOpen = false;
     std::mutex m_deferMutex;
     std::mutex m_queueMutex;
 
