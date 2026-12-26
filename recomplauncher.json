@@ -1,0 +1,127 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Recharged",
+  "repo": "previouslevelgames/recharged",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your disc image (.iso, .rvz or .wbfs) of Mario Strikers Charged: USA (R4QE01, revision 1), Europe (R4QP01, revision 1 or 2), Japan (R4QJ01) or Korea (R4QK01).",
+      "formats": [{ "type": "file", "extensions": ["iso", "rvz", "wbfs"] }],
+      "check": { "ids": ["R4QE01", "R4QP01", "R4QJ01", "R4QK01"] }
+    }
+  ],
+  "start": {
+    "program": ["recharged.exe", "Recharged.app", "recharged"],
+    "args": ["--launcher", "--disc", "{input:game}"],
+    "opens": "launcher"
+  },
+  "handles_discord_presence": true,
+  "config": [{ "id": "main", "format": "ini", "file": [{ "path": "{data}/recharged.ini" }] }],
+  "saves": ["{data}/data/nand", "{data}/recharged.ini", "{data}/match-presets", "{data}/replays"],
+  "folders": {
+    "saves": [{ "path": "{data}/data/nand" }],
+    "logs": [{ "path": "{data}/logs" }],
+    "mods": [{ "path": "{data}/texture_packs" }],
+    "replays": [{ "path": "{data}/replays" }],
+    "screenshots": [{ "path": "{data}/screenshots" }]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Texture Packs Folder", "open": "mods" },
+    { "id": "screenshots", "label": "Open Screenshots Folder", "open": "screenshots" },
+    { "id": "replays", "label": "Open Replays Folder", "open": "replays" }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen", "label": "Window", "group": "Display",
+      "choices": [
+        { "label": "Window", "set": { "display/fullscreen": "false" } },
+        { "label": "Fullscreen", "set": { "display/fullscreen": "true" } }
+      ],
+      "defaults": { "display/fullscreen": "false" }
+    },
+    {
+      "id": "resolution", "label": "3D Resolution", "group": "Display",
+      "help": "What the matches are drawn at. Full matches your window or screen.",
+      "choices": [
+        { "label": "Full", "set": { "display/resolution": "window" } },
+        { "label": "Original (640x448)", "set": { "display/resolution": "native" } },
+        { "label": "2x", "set": { "display/resolution": "2x" } },
+        { "label": "3x", "set": { "display/resolution": "3x" } },
+        { "label": "4x", "set": { "display/resolution": "4x" } }
+      ],
+      "defaults": { "display/resolution": "window" }
+    },
+    {
+      "id": "antialiasing", "label": "Antialiasing", "group": "Display",
+      "help": "Smooths jagged edges. 4x SSAA looks best and is the hardest on the graphics card.",
+      "choices": [
+        { "label": "Off", "set": { "display/antialiasing": "off" } },
+        { "label": "FXAA", "set": { "display/antialiasing": "fxaa" } },
+        { "label": "4x MSAA", "set": { "display/antialiasing": "4x" } },
+        { "label": "4x MSAA + FXAA", "set": { "display/antialiasing": "4x_fxaa" } },
+        { "label": "4x SSAA", "set": { "display/antialiasing": "4x_ssaa" } }
+      ],
+      "defaults": { "display/antialiasing": "4x" }
+    },
+    {
+      "id": "aspect", "label": "Aspect Ratio", "group": "Display",
+      "choices": [
+        { "label": "16:9", "set": { "display/aspect": "16:9" } },
+        { "label": "4:3", "set": { "display/aspect": "4:3" } },
+        { "label": "Match the Screen", "set": { "display/aspect": "auto" } },
+        { "label": "Stretch", "set": { "display/aspect": "stretch" } }
+      ],
+      "defaults": { "display/aspect": "16:9" }
+    },
+    {
+      "id": "wider_view", "label": "Wider View", "group": "Display",
+      "help": "Shows more of the stadium in matches on screens that aren't 16:9, instead of bars.",
+      "choices": [
+        { "label": "Off", "set": { "display/wider_view": "false" } },
+        { "label": "On", "set": { "display/wider_view": "true" } }
+      ],
+      "defaults": { "display/wider_view": "false" },
+      "when": { "display/aspect": "16:9" }
+    },
+    {
+      "id": "frame_rate", "label": "Frame Rate", "group": "Display",
+      "help": "Higher rates look smoother. The game keeps its own speed.",
+      "choices": [
+        { "label": "Original (60 FPS)", "set": { "display/frame_rate": "original" } },
+        { "label": "Match the Display", "set": { "display/frame_rate": "display" } },
+        { "label": "120 FPS", "set": { "display/frame_rate": "120" } },
+        { "label": "144 FPS", "set": { "display/frame_rate": "144" } },
+        { "label": "Unlimited", "set": { "display/frame_rate": "unlimited" } }
+      ],
+      "defaults": { "display/frame_rate": "original" }
+    },
+    {
+      "id": "vsync", "label": "VSync", "group": "Display",
+      "choices": [
+        { "label": "On", "set": { "display/vsync": "true" } },
+        { "label": "Off", "set": { "display/vsync": "false" } }
+      ],
+      "defaults": { "display/vsync": "true" }
+    },
+    {
+      "id": "performance_mode", "label": "Performance Mode", "group": "Display",
+      "help": "Lighter matches for slower PCs, without the crowd and some effects.",
+      "choices": [
+        { "label": "Off", "set": { "display/performance_mode": "false" } },
+        { "label": "On", "set": { "display/performance_mode": "true" } }
+      ],
+      "defaults": { "display/performance_mode": "false" }
+    },
+    {
+      "id": "volume", "label": "Volume", "group": "Sound",
+      "slider": { "key": "audio/master_volume", "min": 0, "max": 100, "step": 5, "format": "%g" },
+      "defaults": { "audio/master_volume": "100" }
+    }
+  ],
+  "system": {
+    "windows": { "version": "10", "minimum": { "os": "Windows 10 / 11, x64" } },
+    "linux": { "minimum": { "os": "Linux x86_64\nSteam Deck: SteamOS 3.7+", "gpu": "Vulkan" } },
+    "macos": { "version": "15", "minimum": { "os": "macOS 15+, Apple Silicon and Intel" } }
+  }
+}
