@@ -82,7 +82,12 @@ struct Device {
     Clock::time_point last_service{};
     // This pad's profile: its buttons and sticks.
     mscharged::platform::GamepadProfile profile{mscharged::platform::DefaultGamepadBindings()};
+    // This controller's calibrated sticks, whatever its profile.
+    mscharged::platform::GamepadCalibrationKey calibration;
+    mscharged::StickCalibrations sticks{};
 };
+// The positions of a tested pad's sticks kept at most: some seconds of them.
+constexpr std::size_t kTestPathMost = 1024;
 struct State {
     std::mutex mutex;
     std::thread::id owner;
@@ -134,6 +139,7 @@ struct State {
     std::optional<mscharged::platform::GamepadInput> captured;
     // SetDesktopGamepadTest's pad (-1: none).
     int test_slot = -1;
+    std::vector<std::array<mscharged::platform::StickTilt, 2>> test_path; // TakeDesktopStickPath
 };
 State& Get() { static State state; return state; }
 void Require(bool result, const char* operation);
@@ -584,6 +590,14 @@ void ApplyPadProfile(State& state, Device& pad, int index) {
         pad.profile = mscharged::platform::GamepadLayoutProfile(
             mscharged::platform::GamepadFamilyOf(SDL_GetGamepadType(pad.input)), pad.profile.layout);
 }
+// The calibration of the controller's sticks, with a line for the log.
+void ApplyPadCalibration(State& state, Device& pad, int index) {
+    pad.sticks = mscharged::FindStickCalibrations(state.settings.stick_calibrations, pad.calibration.id);
+    if (pad.sticks[0].Any() || pad.sticks[1].Any())
+        SDL_Log("%s: calibrated sticks: left %s; right %s", mscharged::GamepadSlotText(std::size_t(index)).c_str(),
+                mscharged::platform::StickCalibrationText(pad.sticks[0]).c_str(),
+                mscharged::platform::StickCalibrationText(pad.sticks[1]).c_str());
+}
 void StartPadGyro(State& state, Device& pad, int index);
 void AttachGamepadPlayer(State& state, Device& pad, int index) {
     pad.nunchuk_source = mscharged::platform::AttachNativeWpadNunchukSource(pad.virtual_id);
@@ -624,18 +638,19 @@ void StopPadGyro(State& state, Device& pad) {
     SDL_SetGamepadSensorEnabled(pad.input, SDL_SENSOR_GYRO, false);
     SDL_SetGamepadSensorEnabled(pad.input, SDL_SENSOR_ACCEL, false);
 }
-// The stick of the Nunchuk stick or the pointer (the profile's sticks) after
-// the profile's dead zones; y down as SDL reports it. A real Nunchuk's stick
-// (octagon_stick) leaves its dead zones to the game.
+// The stick of the Nunchuk stick or the pointer (the profile's sticks), as the
+// controller's sticks are calibrated, after the profile's dead zones; y down as
+// SDL reports it. A real Nunchuk's stick (octagon_stick) leaves its dead zones
+// to the game.
 mscharged::platform::StickTilt PadStick(const Device& pad, bool nunchuk) {
     const auto sticks = pad.profile.sticks;
     const bool left = sticks == mscharged::GamepadSticks::Shared
         || nunchuk != (sticks == mscharged::GamepadSticks::Swapped);
     const bool octagon = nunchuk && pad.profile.octagon_stick;
-    return mscharged::platform::GamepadStickTilt(pad.input, left ? SDL_GAMEPAD_AXIS_LEFTX : SDL_GAMEPAD_AXIS_RIGHTX,
-                                                 left ? SDL_GAMEPAD_AXIS_LEFTY : SDL_GAMEPAD_AXIS_RIGHTY,
-                                                 octagon ? 0 : pad.profile.inner_deadzone,
-                                                 octagon ? 100 : pad.profile.outer_deadzone);
+    const auto raw = mscharged::platform::GamepadStickRaw(pad.input, !left);
+    const auto stick = mscharged::platform::CalibratedStick(pad.sticks[left ? 0 : 1], raw.x, raw.y);
+    return mscharged::platform::ApplyStickDeadzones(stick.x, stick.y, octagon ? 0 : pad.profile.inner_deadzone,
+                                                    octagon ? 100 : pad.profile.outer_deadzone);
 }
 bool PadHeld(const Device& pad, std::size_t action) {
     namespace mp = mscharged::platform;
@@ -675,7 +690,7 @@ void ServiceGamepadCapture(State& state, bool focused) {
             held.push_back(mp::kGamepadTriggerBase + int(axis));
     for (int direction = 0; direction < mp::GamepadStickDirectionCount; ++direction) {
         const auto input = mp::kGamepadStickBase + direction;
-        if (mp::GamepadStickDirectionHeld(pad->input, input, had(input))) held.push_back(input);
+        if (mp::GamepadStickDirectionHeld(pad->input, input, had(input), pad->sticks)) held.push_back(input);
     }
     if (state.capture_slot >= 0) {
         if (focused && state.capture_known)
@@ -697,7 +712,7 @@ void ServiceGamepadCapture(State& state, bool focused) {
 void UpdateStickDirections(Device& pad, bool focused) {
     for (std::size_t n = 0; n < pad.stick_held.size(); ++n)
         pad.stick_held[n] = focused && mscharged::platform::GamepadStickDirectionHeld(
-            pad.input, mscharged::platform::kGamepadStickBase + int(n), pad.stick_held[n]);
+            pad.input, mscharged::platform::kGamepadStickBase + int(n), pad.stick_held[n], pad.sticks);
 }
 mscharged::platform::NativeNunchukObservation GamepadNunchuk(Device& pad, bool focused) {
     // The Nunchuk stick (left by default) through the profile's dead zones, in
@@ -994,6 +1009,8 @@ void ServiceDesktopWpad() {
                 *slot = MakeDevice(input, !idle);
                 (*slot)->quiet = used_port;
                 ApplyPadProfile(state, **slot, index);
+                (*slot)->calibration = GamepadCalibrationId(input, adapter ? index - int(GameCubePortSlot(0)) : -1);
+                ApplyPadCalibration(state, **slot, index);
                 if (state.settings.gamepad_players && !idle) AttachGamepadPlayer(state, **slot, index);
             }
             catch (...) {
@@ -1115,6 +1132,11 @@ void ServiceDesktopWpad() {
     // until it is chosen.
     // A pad a BUTTONS page waits on reports nothing, as if unfocused.
     ServiceGamepadCapture(state, focused);
+    // Also of one that sits out.
+    if (state.test_slot >= 0)
+        if (const auto& pad = state.pads[std::size_t(state.test_slot)]; pad && state.test_path.size() < kTestPathMost)
+            state.test_path.push_back({mscharged::platform::GamepadStickRaw(pad->input, false),
+                                       mscharged::platform::GamepadStickRaw(pad->input, true)});
     for (std::size_t slot = 0; slot < state.pads.size(); ++slot) {
         auto& pad = state.pads[slot];
         if (!pad || !pad->virtual_id) continue;
@@ -1295,6 +1317,7 @@ std::array<DesktopGamepad, kGamepadSlots> DesktopGamepads() {
         const auto power = SDL_GetGamepadPowerInfo(pad->input, &percent);
         if ((power == SDL_POWERSTATE_ON_BATTERY || power == SDL_POWERSTATE_CHARGING) && percent >= 0)
             pads[n].battery = std::min(percent, 100);
+        pads[n].calibration = pad->calibration;
     }
     return pads;
 }
@@ -1324,6 +1347,13 @@ void SetDesktopGamepadTest(int slot) {
     if (!state.ready) return;
     RequireOwner();
     state.test_slot = slot >= 0 && slot < int(state.pads.size()) ? slot : -1;
+    state.test_path.clear();
+}
+std::vector<std::array<StickTilt, 2>> TakeDesktopStickPath() {
+    auto& state = Get();
+    if (!state.ready) return {};
+    RequireOwner();
+    return std::exchange(state.test_path, {});
 }
 std::optional<std::array<Sint16, 6>> DesktopGamepadAxes(int slot) {
     auto& state = Get();
@@ -1334,6 +1364,15 @@ std::optional<std::array<Sint16, 6>> DesktopGamepadAxes(int slot) {
     std::array<Sint16, 6> axes{};
     for (int n = 0; n < 6; ++n) axes[std::size_t(n)] = SDL_GetGamepadAxis(pad->input, SDL_GamepadAxis(n));
     return axes;
+}
+void SetDesktopStickCalibrations(std::vector<ControllerCalibration> calibrations) {
+    auto& state = Get();
+    if (!state.ready) return;
+    RequireOwner();
+    state.settings.stick_calibrations = std::move(calibrations);
+    for (std::size_t index = 0; index < state.pads.size(); ++index)
+        if (auto& pad = state.pads[index])
+            pad->sticks = FindStickCalibrations(state.settings.stick_calibrations, pad->calibration.id);
 }
 void SetDesktopGamepadProfiles(const std::array<GamepadProfile, kGamepadSlots>& profiles) {
     auto& state = Get();

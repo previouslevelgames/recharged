@@ -5,6 +5,7 @@
 #include "bootstrap/gamepad_actions.h"
 #include "bootstrap/key_actions.h"
 #include "bootstrap/sound_groups.h"
+#include "bootstrap/stick_calibration.h"
 
 #include <array>
 #include <filesystem>
@@ -212,6 +213,10 @@ struct Settings
         names.fill(kDefaultGamepadProfile);
         return names;
     }
+    // [stick_calibration1], [stick_calibration2], ...: the controllers whose
+    // sticks the player calibrated (issue #284), whichever profile and slot
+    // they play with; the newest last.
+    std::vector<ControllerCalibration> stick_calibrations;
     // A layout's inputs for Xbox controllers.
     static PadInputs DefaultPadInputs(GamepadLayout layout = GamepadLayout::Default)
     {

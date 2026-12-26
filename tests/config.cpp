@@ -365,6 +365,64 @@ int main()
             std::ofstream(path) << "[gamepad_profile1]\nname = Pad\n" << range << "\n";
             Reject([&] { LoadConfig(path); });
         }
+        // Calibrated sticks (#284), by controller.
+        std::string whole = "800";
+        for (std::size_t n = 1; n < mscharged::kStickDirections; ++n) whole += " " + std::to_string(800 + int(n));
+        std::ofstream(path) << "; mine\n[stick_calibration1]\ncontroller = 054c:0ce6:0123456789ab\nname = DualSense\n"
+                               "left_center = 102 -4\nleft_range = " << whole << "\n"
+                               "[stick_calibration3]\ncontroller = 057e:0337:port2\nright_center = 0 -31\n"
+                               "[stick_calibration4]\ncontroller = 045e:028e\n";
+        {
+            auto file = LoadConfig(path);
+            const auto& all = file.settings.stick_calibrations;
+            Require(all.size() == 2 && all[0].controller == "054c:0ce6:0123456789ab" && all[0].name == "DualSense"
+                        && all[0].sticks[0].center == std::array<int, 2>{102, -4} && all[0].sticks[0].reach[0] == 800
+                        && all[0].sticks[0].reach[31] == 831 && !all[0].sticks[1].Any()
+                        && all[1].sticks[1].center == std::array<int, 2>{0, -31} && !all[1].sticks[1].HasRange(),
+                    "Calibrated sticks load; one without a value is none");
+            auto changed = file.settings;
+            SaveConfig(file, changed);
+            const auto saved = LoadConfig(path);
+            Require(saved.settings.stick_calibrations == all && saved.contents.find("; mine") != std::string::npos
+                        && saved.contents.find("[stick_calibration3]") == std::string::npos,
+                    "Calibrated sticks are saved as they were loaded, numbered in order");
+            // A range measured later joins its controller's section.
+            auto ranged = changed;
+            ranged.stick_calibrations[1].sticks[1].reach.fill(900);
+            auto once = saved;
+            SaveConfig(once, ranged);
+            const auto second = once.contents.find("[stick_calibration2]");
+            Require(LoadConfig(path).settings.stick_calibrations == ranged.stick_calibrations
+                        && second != std::string::npos
+                        && once.contents.find("[stick_calibration2]", second + 1) == std::string::npos,
+                    "A controller has one section");
+            SaveConfig(once, changed);
+            file = LoadConfig(path);
+            // A name that would not read back stays on its line.
+            mscharged::ControllerCalibration odd{"1234:5678", "Pad\n[game] \"x\"", {}};
+            odd.sticks[1].center = {-400, 400};
+            mscharged::SetStickCalibrations(changed.stick_calibrations, odd);
+            SaveConfig(file, changed);
+            const auto with = LoadConfig(path);
+            Require(with.settings.stick_calibrations.size() == 3
+                        && with.settings.stick_calibrations[2].sticks == odd.sticks
+                        && with.settings.stick_calibrations[2].name == "Pad [game]  x",
+                    "A controller's name is kept on one line");
+            changed.stick_calibrations.clear();
+            SaveConfig(file, changed);
+            Require(LoadConfig(path).settings.stick_calibrations.empty()
+                        && file.contents.find("stick_calibration") == std::string::npos,
+                    "A reset takes the sections out of the file");
+        }
+        const std::string known = "[stick_calibration1]\ncontroller = 1234:5678\n";
+        for (const std::string& bad : {std::string("left_center = 5"), std::string("left_center = 1 2 3"),
+                                       std::string("left_center = 401 0"), std::string("right_center = 1 x"),
+                                       "left_range = " + whole + " 900", "left_range = 399" + whole.substr(3),
+                                       "right_range = 2001" + whole.substr(3), std::string("left_range = 800")})
+        {
+            std::ofstream(path) << known << bad << "\n";
+            Reject([&] { LoadConfig(path); });
+        }
         Require(mscharged::ValidPadProfileName("Kyle's pad") && !mscharged::ValidPadProfileName(" Kyle")
                     && !mscharged::ValidPadProfileName("a|b") && !mscharged::ValidPadProfileName("")
                     && !mscharged::ValidPadProfileName("DEFAULT"),

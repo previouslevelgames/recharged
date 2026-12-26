@@ -352,6 +352,37 @@ then play with Default). A gamepad profile also sets, for both sticks:
 - **Trigger press point** (`trigger_press`, 10-90 %, default 50): a trigger
   bound to a button presses it past this much of its travel.
 
+**Stick calibration** (*Gamepad N* → *Stick calibration*, while the gamepad is
+connected) is for a stick that drifts, or that plays stronger to one side than
+to the other. The page shows both sticks as the controller reports them, where
+each rests (the cross) and its edge.
+
+- **Set center**: let go of both sticks. After about a second, where they rest
+  is their middle. A stick that moves, or rests more than 40 % off, keeps its
+  old one.
+- **Calibrate range**: roll each stick slowly round its edge twice, then choose
+  **Save range**. Its edge is then full tilt in every direction, however far
+  the stick really gets there. A stick that was not rolled all the way round
+  keeps its old range; going back saves nothing.
+- **Reset calibration**: both sticks play as the controller reports them.
+
+Set the center first; setting it again later keeps the range. Both come before
+the dead zones, so a calibrated stick may do with a smaller inner dead zone,
+and they count wherever the stick does: moving, pointing, as buttons and with
+the real Nunchuk stick. The calibration belongs to the controller, not to its
+profile: each controller keeps its own, told by its serial number (stored as a
+short hash) or, in a GameCube adapter, by its port. Some have no serial number,
+such as Xbox controllers on Windows; every controller of that model then has
+the same calibration, and the page says so. A controller in a GameCube adapter
+learns its range while you play, so roll its sticks round once before you
+calibrate. Wii Remotes and Nunchuks need none: they bring their own from the
+factory, and the game uses it.
+
+The settings file keeps up to 16 controllers in `[stick_calibrationN]`
+sections, the one calibrated last at the end. Centers (x, y) and ranges (32
+directions, the first to the right, then clockwise, or `none`) are in
+thousandths of the controller's own range.
+
 **Real Nunchuk stick** (`octagon_stick`, off by default) makes the Nunchuk
 stick play like a real one. The controller's round travel is stretched onto
 the Nunchuk's octagonal gate, and the game applies its own dead zone of 15

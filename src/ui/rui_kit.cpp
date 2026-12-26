@@ -1704,7 +1704,9 @@ bool List::DeviceRow(DeviceIcon icon, const char* title, const char* status, Ton
 void List::Gauges(const std::vector<Gauge>& gauges)
 {
     if (gauges.empty()) return;
-    constexpr float kRadius = 64.0f, kBarWidth = 40.0f, kAbove = 24.0f, kBelow = 96.0f;
+    constexpr float kBarWidth = 40.0f, kAbove = 24.0f, kBelow = 96.0f;
+    const bool raw = std::any_of(gauges.begin(), gauges.end(), [](const Gauge& gauge) { return gauge.raw; });
+    const float kRadius = raw ? 96.0f : 64.0f; // a calibrated stick's edge is worth a closer look
     const Slot slot = Place(kAbove + kRadius * 2.0f + kBelow, false);
     const float x0 = rows_.x0, x1 = rows_.x1, top = slot.top;
     p_.Gradient(x0, top, x1, slot.bottom, p_.Col(30, 40, 46, 225), p_.Col(10, 14, 16, 225));
@@ -1737,7 +1739,29 @@ void List::Gauges(const std::vector<Gauge>& gauges)
             const ImVec2 c = p_.At(cx, cy);
             const float radius = kRadius * s, hair = std::max(1.0f, 2.0f * s);
             float reach = radius;
-            if (gauge.octagon)
+            if (gauge.raw)
+            {
+                // The axes' square, the circle a stick in order reaches, and
+                // what was measured: its edge and where it rests.
+                draw.AddRectFilled({c.x - radius, c.y - radius}, {c.x + radius, c.y + radius}, field, 8.0f * s);
+                draw.AddRectFilled({c.x - radius, c.y - hair * 0.5f}, {c.x + radius, c.y + hair * 0.5f}, shade);
+                draw.AddRectFilled({c.x - hair * 0.5f, c.y - radius}, {c.x + hair * 0.5f, c.y + radius}, shade);
+                draw.AddCircle(c, radius, shade, 64, 2.0f * s);
+                draw.AddRect({c.x - radius, c.y - radius}, {c.x + radius, c.y + radius}, border, 8.0f * s, 0, 2.5f * s);
+                const ImVec2 rest{c.x + gauge.rest_x * radius, c.y + gauge.rest_y * radius};
+                const std::size_t directions = gauge.edge.size();
+                const auto point = [&](std::size_t n) {
+                    const float angle = 6.283185307f * float(n) / float(directions), length = gauge.edge[n] * radius;
+                    return ImVec2{rest.x + length * std::cos(angle), rest.y + length * std::sin(angle)};
+                };
+                for (std::size_t n = 0; n < directions; ++n)
+                    if (const std::size_t next = (n + 1) % directions; gauge.edge[n] > 0.0f && gauge.edge[next] > 0.0f)
+                        draw.AddLine(point(n), point(next), Orange(p_), 3.5f * s);
+                const float arm = 11.0f * s;
+                draw.AddLine({rest.x - arm, rest.y}, {rest.x + arm, rest.y}, bright, 2.5f * s);
+                draw.AddLine({rest.x, rest.y - arm}, {rest.x, rest.y + arm}, bright, 2.5f * s);
+            }
+            else if (gauge.octagon)
             {
                 ImVec2 corners[8];
                 for (int n = 0; n < 8; ++n)

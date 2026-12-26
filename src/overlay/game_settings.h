@@ -3,6 +3,7 @@
 #include "bootstrap/gamepad_actions.h"
 #include "bootstrap/key_actions.h"
 #include "bootstrap/sound_groups.h"
+#include "bootstrap/stick_calibration.h"
 
 #include <array>
 #include <optional>
@@ -175,9 +176,24 @@ struct GameSettingsModel
         };
         std::array<Stick, 2> sticks_now{};
         std::array<Trigger, 2> triggers_now{};
+        // Its STICK CALIBRATION page (while it is connected): both sticks as
+        // the controller reports them, -1..1, y down.
+        struct RawStick
+        {
+            float x = 0, y = 0;             // now
+            float rest_x = 0, rest_y = 0;   // the calibrated centre (0: the controller's own)
+            // From there to its edge, by direction (kStickDirections); 0: not known.
+            std::array<float, kStickDirections> edge{};
+            int percent = 0;                // while the range is measured: how much of it is known
+        };
+        std::array<RawStick, 2> raw_sticks{};
+        bool calibrated = false;            // either stick's centre or range
+        bool shared_calibration = false;    // every controller of its model has the same one
+        int calibrating = 0;                // measured now: 1 the centre, 2 the range
     };
     std::array<Gamepad, kGamepadSlots> gamepads{};
     std::string gamepads_result; // what the latest change did (a copy made, no room for one, a new button)
+    std::string calibration_result; // what the latest stick calibration did
     // The gamepad, action and input (0-2) waiting for a press (-1: none).
     int pad_waiting = -1, pad_waiting_action = -1, pad_waiting_input = -1;
     // Discord: the game shown on the player's profile (builds with a Discord application).
@@ -279,6 +295,10 @@ enum class GameSetting
     PadGyroSpeed,      // value: percent
     PadProfileRename,  // the gamepad's own profile gets the name in `text`
     PadProfileDelete,  // the gamepad's own profile goes; its gamepads play with Default
+    // The STICK CALIBRATION page; group: the gamepad.
+    PadCalibrateCenter,
+    PadCalibrateRange, // value: 1 start, 0 save what was measured
+    PadCalibrateReset,
     // The BUTTONS pages; group: gamepad * kPadActionGroup + action.
     PadButtonWait,     // value: the input (0-2) that waits for a press (-1: no more)
     PadButtonRemove,   // the action's last input goes

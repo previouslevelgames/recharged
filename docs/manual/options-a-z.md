@@ -88,6 +88,7 @@ Every option by its name: choose one to read what it does, or see where to chang
 | [Sound effects](options-sound.md#sound-levels) | The game, SOUND |
 | [Speaker volume](options-controls.md#wii-remote) | The game, CONTROLS |
 | [Stats first](options-gameplay.md#menus) | The game, GAMEPLAY |
+| [Stick calibration](options-controls.md#stick-calibration) | The game, CONTROLS |
 | [Sticks](options-controls.md#a-gamepads-page) | The game, CONTROLS |
 | [Super Team](options-file.md#super-team) | The settings file |
 | [Text language](options-launcher.md#game-language) | The launcher, GAME |

@@ -273,6 +273,22 @@ panel_hint = true
 # gyro_speed = 100
 # controller = xbox
 
+# Calibrated sticks ([stick_calibration1] to [stick_calibration16]), one
+# section for each controller, made on the game's Stick calibration page
+# (Settings > Controls > Gamepad N). Easier done there than by hand.
+# controller: the model and its serial number as a short hash (none: every
+# controller of the model), or its port in a GameCube adapter. Where a stick
+# rests (x and y) and how far it goes from there in 32 directions, the first
+# to the right, then clockwise (none: not calibrated); in thousandths of the
+# controller's own range.
+# [stick_calibration1]
+# controller = 057e:0337:port1
+# name = Nintendo GameCube Controller
+# left_center = 42 -15
+# left_range = (32 numbers from 400 to 2000)
+# right_center = 0 0
+# right_range = none
+
 [gameplay]
 # Optional tweaks that change the original game. All off plays it unchanged;
 # --no-tweaks turns them off for one run. Off unless set, except match_point,

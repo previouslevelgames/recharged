@@ -1,13 +1,15 @@
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/Sha256.cmake")
 
 # Wii Remote / DolphinBar HID detection, camera helpers, keyboard and gamepad bindings
 # and the gyro pointer, shared by the launcher and the native input drivers; needs only SDL.
 add_library(charged_wiimote_scan STATIC src/platform/wiimote_scan.cpp src/platform/wiimote_ir.cpp
     src/platform/wiimote_bluetooth.cpp src/platform/key_bindings.cpp src/platform/gamepad_bindings.cpp
-    src/platform/gyro_pointer.cpp src/platform/gamecube_adapter.cpp src/platform/gamecube_ports.cpp)
+    src/platform/gyro_pointer.cpp src/platform/stick_calibration.cpp src/platform/gamecube_adapter.cpp
+    src/platform/gamecube_ports.cpp)
 target_include_directories(charged_wiimote_scan PUBLIC src)
 target_compile_features(charged_wiimote_scan PRIVATE cxx_std_20)
-target_link_libraries(charged_wiimote_scan PUBLIC SDL3::SDL3)
+target_link_libraries(charged_wiimote_scan PUBLIC SDL3::SDL3 PRIVATE charged_sha256)
 # The libusb SDL loads for GameCube adapters in Wii U mode (cmake/SDL.cmake).
 set_property(SOURCE src/platform/gamecube_adapter.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     "MSCHARGED_LIBUSB_LIBRARY=\"${MSCHARGED_LIBUSB_LIBRARY}\"")
@@ -17,6 +19,12 @@ endif()
 
 
 if(BUILD_TESTING)
+    # Calibrated sticks: the sums and the measuring (#284).
+    add_executable(stick_calibration_tests tests/stick_calibration.cpp)
+    target_compile_features(stick_calibration_tests PRIVATE cxx_std_20)
+    target_link_libraries(stick_calibration_tests PRIVATE charged_wiimote_scan)
+    add_test(NAME stick_calibration COMMAND stick_calibration_tests)
+
     add_executable(gamecube_adapter_tests tests/gamecube_adapter.cpp)
     target_compile_features(gamecube_adapter_tests PRIVATE cxx_std_20)
     target_link_libraries(gamecube_adapter_tests PRIVATE charged_wiimote_scan)

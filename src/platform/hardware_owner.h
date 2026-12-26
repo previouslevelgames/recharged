@@ -90,6 +90,9 @@ bool SetNativePlayers(const std::array<std::string, 4>& lineup);
 bool SetNativeKeys(const KeyBindings& keys);
 // The gamepads' profiles become `profiles` (the game's GAMEPAD pages), at once.
 bool SetNativeGamepadProfiles(const std::array<GamepadProfile, kGamepadSlots>& profiles);
+// The calibrated sticks become `calibrations` (the game's STICK CALIBRATION
+// page), at once.
+bool SetNativeStickCalibrations(const std::vector<ControllerCalibration>& calibrations);
 // controls.mouse_pointer changed (the game's CONTROLS page): the mouse also
 // points for player 1's controller at once, or stops. False before the input
 // started, off its thread, or without a lineup.

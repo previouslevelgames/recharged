@@ -1409,6 +1409,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // Each gamepad's profile (controls.gamepadN_profile, gamecubeN_profile).
         for (std::size_t pad = 0; pad < desktop.gamepad_profiles.size(); ++pad)
             desktop.gamepad_profiles[pad] = GamepadProfileOf(launch.settings.PadProfileOf(pad));
+        desktop.stick_calibrations=launch.settings.stick_calibrations;
         mscharged::platform::WpadSDLSettings wpad{static_cast<std::uint8_t>(launch.settings.sensor_bar=="top"?1:0),
             static_cast<std::uint8_t>(launch.settings.ir_sensitivity),true,launch.settings.rumble};
         wpad.speaker_volume=static_cast<std::uint8_t>((launch.settings.speaker_volume*127+50)/100);
@@ -3836,6 +3837,93 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 : texts::T("settings.controls.gamepad.now_presses_shared",{{"button",name},{"action",actionName},
                       {"others",shared}}));
         };
+        // The STICK CALIBRATION page: the gamepad whose sticks are measured
+        // (-1: none), its controller (platform::GamepadCalibrationId), what
+        // is measured (1 the centre, 2 the range) and what the latest one did.
+        int calibrating=-1,calibratingStep=0;
+        std::string calibratingController,calibrationResult;
+        std::optional<mscharged::platform::StickCenterMeasure> centerMeasure;
+        std::array<mscharged::platform::StickRangeTrace,2> rangeTraces;
+        auto stopCalibrating=[&] {
+            calibrating=-1;
+            calibratingStep=0;
+            centerMeasure.reset();
+        };
+        // Both sticks as the controller reports them now.
+        auto rawSticks=[](std::size_t slot) -> std::optional<std::array<mscharged::platform::StickTilt,2>> {
+            const auto axes=mscharged::platform::DesktopGamepadAxes(int(slot));
+            if(!axes) return std::nullopt;
+            const auto axis=[&](std::size_t n) { return std::clamp(float((*axes)[n])/32767.0f,-1.0f,1.0f); };
+            return std::array{mscharged::platform::StickTilt{axis(0),axis(1)},
+                mscharged::platform::StickTilt{axis(2),axis(3)}};
+        };
+        // The controller's sticks are `sticks` from now on: at once, logged and saved.
+        auto setCalibration=[&](std::size_t slot,const mscharged::StickCalibrations& sticks) {
+            namespace mp=mscharged::platform;
+            const auto pad=mp::DesktopGamepads()[slot];
+            auto& all=launch.settings.stick_calibrations;
+            mscharged::SetStickCalibrations(all,{pad.calibration.id,pad.name,sticks});
+            mp::SetNativeStickCalibrations(all);
+            mp::SessionLogLine(mscharged::GamepadSlotText(slot)+": left stick "+mp::StickCalibrationText(sticks[0])
+                +"; right stick "+mp::StickCalibrationText(sticks[1])+" (STICK CALIBRATION page)");
+            const auto save=[all](mscharged::Settings& s) { s.stick_calibrations=all; };
+            save(advanced);
+            try {
+                mscharged::SaveSettings(launch.config.path,save);
+            } catch(const std::exception& error) {
+                overlayNotice=texts::T("menus.notices.setting_not_saved",{{"error",error.what()}});
+            }
+        };
+        // One stick's part of what the calibration did.
+        auto calibrationSaid=[&](const std::string& text) {
+            calibrationResult+=(calibrationResult.empty() ? "" : " ")+text;
+        };
+        auto stickName=[](std::size_t stick) {
+            return texts::T(stick==0 ? "settings.controls.pad.left_stick" : "settings.controls.pad.right_stick");
+        };
+        // The measuring is over: a stick that kept still has its new centre,
+        // one that was rolled all the way round its new range.
+        auto centersMeasured=[&] {
+            namespace mp=mscharged::platform;
+            const std::size_t slot=std::size_t(calibrating);
+            auto sticks=mscharged::FindStickCalibrations(launch.settings.stick_calibrations,calibratingController);
+            bool changed=false;
+            for(std::size_t n=0;n<sticks.size();++n) {
+                const auto center=centerMeasure->Center(int(n));
+                if(!center) {
+                    calibrationSaid(texts::T("menus.pad_calibration.center_kept",{{"stick",stickName(n)}}));
+                    continue;
+                }
+                const bool ranged=sticks[n].HasRange();
+                sticks[n]=mp::MovedStickCenter(sticks[n],center->x,center->y);
+                changed=true;
+                calibrationSaid(texts::T(ranged && !sticks[n].HasRange() ? "menus.pad_calibration.center_range_gone"
+                                                                         : "menus.pad_calibration.center_set",
+                    {{"stick",stickName(n)},
+                     {"percent",std::to_string(int(std::lround(std::hypot(center->x,center->y)*100.0f)))}}));
+            }
+            stopCalibrating();
+            if(changed) setCalibration(slot,sticks);
+        };
+        auto rangesMeasured=[&] {
+            const std::size_t slot=std::size_t(calibrating);
+            auto sticks=mscharged::FindStickCalibrations(launch.settings.stick_calibrations,calibratingController);
+            bool changed=false;
+            for(std::size_t n=0;n<sticks.size();++n) {
+                if(const auto measured=rangeTraces[n].Result()) {
+                    sticks[n]=*measured;
+                    changed=true;
+                    const auto [low,high]=std::minmax_element(sticks[n].reach.begin(),sticks[n].reach.end());
+                    calibrationSaid(texts::T("menus.pad_calibration.range_set",{{"stick",stickName(n)},
+                        {"low",std::to_string((*low+5)/10)},{"high",std::to_string((*high+5)/10)}}));
+                } else if(rangeTraces[n].Percent()>0)
+                    calibrationSaid(texts::T("menus.pad_calibration.range_short",{{"stick",stickName(n)},
+                        {"percent",std::to_string(rangeTraces[n].Percent())}}));
+            }
+            if(calibrationResult.empty()) calibrationResult=texts::T("menus.pad_calibration.range_none");
+            stopCalibrating();
+            if(changed) setCalibration(slot,sticks);
+        };
         // The GAMEPAD rows and pages: the connected gamepads and the
         // lineup's, each with the profiles that fit its controller (all of
         // them while it is not connected), as the launcher offers them. A
@@ -3911,12 +3999,27 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // launcher's dead-zone preview shows them.
                 model.sticks_now={};
                 model.triggers_now={};
+                const auto calibration=mscharged::FindStickCalibrations(s.stick_calibrations,pads[slot].calibration.id);
+                model.calibrated=calibration[0].Any() || calibration[1].Any();
+                model.shared_calibration=pads[slot].calibration.shared;
+                model.calibrating=calibrating==int(slot) ? calibratingStep : 0;
+                model.raw_sticks={};
+                const auto raw=rawSticks(slot);
+                for(std::size_t n=0;raw && n<2;++n) {
+                    auto& stick=model.raw_sticks[n];
+                    stick.x=(*raw)[n].x;
+                    stick.y=(*raw)[n].y;
+                    stick.rest_x=calibration[n].center[0]/1000.0f;
+                    stick.rest_y=calibration[n].center[1]/1000.0f;
+                    if(model.calibrating==2) {
+                        stick.edge=rangeTraces[n].Reach();
+                        stick.percent=rangeTraces[n].Percent();
+                    } else for(std::size_t k=0;k<stick.edge.size();++k)
+                        stick.edge[k]=calibration[n].reach[k]/1000.0f;
+                }
                 if(const auto axes=mp::DesktopGamepadAxes(int(slot))) {
                     using Role=mscharged::overlay::GameSettingsModel::Gamepad::Stick::Role;
                     using mscharged::GamepadSticks;
-                    const auto axis=[&](int n) {
-                        return std::clamp(float((*axes)[std::size_t(n)])/32767.0f,-1.0f,1.0f);
-                    };
                     for(int n=0;n<2;++n) {
                         auto& stick=model.sticks_now[std::size_t(n)];
                         const bool left=n==0;
@@ -3931,8 +4034,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                     && (binding[k]-mp::kGamepadStickBase>=mp::RightStickUp)!=left);
                         stick.role=nunchuk && pointer ? Role::NunchukPointer : nunchuk ? Role::Nunchuk
                             : pointer ? Role::Pointer : buttons ? Role::Buttons : Role::Unused;
-                        const float rawX=axis(left ? 0 : 2),rawY=axis(left ? 1 : 3);
-                        float x=rawX,y=rawY;
+                        const auto at=mp::CalibratedStick(calibration[std::size_t(n)],(*raw)[std::size_t(n)].x,
+                            (*raw)[std::size_t(n)].y);
+                        float x=at.x,y=at.y;
                         if(const float length=std::hypot(x,y);length>1.0f) { x/=length; y/=length; }
                         if(nunchuk && profile.octagon_stick) {
                             const auto counts=mp::OctagonNunchukStickCounts({x,-y});
@@ -3942,7 +4046,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             stick.y=-counts[1]/float(mp::kNunchukGateCounts);
                             stick.pushed=mp::NunchukStickPushed(counts);
                         } else {
-                            const auto tilt=mp::ApplyStickDeadzones(rawX,rawY,profile.inner_deadzone,
+                            const auto tilt=mp::ApplyStickDeadzones(at.x,at.y,profile.inner_deadzone,
                                 profile.outer_deadzone);
                             stick.x=x;
                             stick.y=y;
@@ -3959,6 +4063,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
             }
             settings.gamepads_result=padsResult;
+            settings.calibration_result=calibrationResult;
             settings.pad_waiting=padWait;
             settings.pad_waiting_action=padWaitAction;
             settings.pad_waiting_input=padWaitInput;
@@ -4818,6 +4923,42 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     saved.pad_profiles=profiles;
                     saved.pad_profile_names=names;
                 };
+                break;
+            }
+            // The STICK CALIBRATION page: its measuring starts (the host
+            // frame feeds it and ends the centre's), the range's ends, or
+            // the controller's sticks play as it reports them again.
+            case GameSetting::PadCalibrateCenter:
+            case GameSetting::PadCalibrateRange:
+            case GameSetting::PadCalibrateReset: {
+                namespace mp=mscharged::platform;
+                if(change.group<0 || std::size_t(change.group)>=mscharged::kGamepadSlots) break;
+                const std::size_t slot=std::size_t(change.group);
+                calibrationResult.clear();
+                if(change.setting==GameSetting::PadCalibrateRange && !on) {
+                    if(calibrating==change.group && calibratingStep==2) rangesMeasured();
+                    break;
+                }
+                stopCalibrating();
+                mp::TakeDesktopStickPath(); // from here on
+                const auto pad=mp::DesktopGamepads()[slot];
+                if(!pad.connected || pad.calibration.id.empty()) break;
+                if(change.setting==GameSetting::PadCalibrateReset) {
+                    setCalibration(slot,{});
+                    calibrationResult=texts::T("menus.pad_calibration.reset_done");
+                    break;
+                }
+                calibrating=change.group;
+                calibratingController=pad.calibration.id;
+                if(change.setting==GameSetting::PadCalibrateCenter) {
+                    calibratingStep=1;
+                    centerMeasure.emplace(std::chrono::steady_clock::now());
+                } else {
+                    calibratingStep=2;
+                    const auto sticks=mscharged::FindStickCalibrations(launch.settings.stick_calibrations,
+                        calibratingController);
+                    for(std::size_t n=0;n<rangeTraces.size();++n) rangeTraces[n]=mp::StickRangeTrace(sticks[n]);
+                }
                 break;
             }
             // The BUTTONS pages: an input waits for a press on its gamepad
@@ -7405,12 +7546,35 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     }
                 }
                 {
+                    // The sticks of the gamepad on the GAMEPAD or STICK
+                    // CALIBRATION page only move its picture there.
                     int tested=-1;
                     if(hostMenus->IsShown())
-                        if(const auto key=hostMenus->TopPageKey(mscharged::ui::PageId::Gamepad);
-                           key && key->size()==1 && (*key)[0]>='0'
-                           && std::size_t((*key)[0]-'0')<mscharged::kGamepadSlots)
-                            tested=(*key)[0]-'0';
+                        for(const auto page:{mscharged::ui::PageId::Gamepad,mscharged::ui::PageId::PadCalibration})
+                            if(const auto key=hostMenus->TopPageKey(page);
+                               key && key->size()==1 && (*key)[0]>='0'
+                               && std::size_t((*key)[0]-'0')<mscharged::kGamepadSlots)
+                                tested=(*key)[0]-'0';
+                    // The STICK CALIBRATION page measures while it shows.
+                    const auto path=tested>=0 ? mscharged::platform::TakeDesktopStickPath()
+                                              : std::vector<std::array<mscharged::platform::StickTilt,2>>{};
+                    if(calibrating>=0) {
+                        if(tested!=calibrating || !hostMenus->TopPageKey(mscharged::ui::PageId::PadCalibration))
+                            stopCalibrating();
+                        else if(mscharged::platform::DesktopGamepads()[std::size_t(calibrating)].calibration.id
+                                    !=calibratingController)
+                            stopCalibrating(); // it left
+                        else if(calibratingStep==1) {
+                            bool measured=false;
+                            for(const auto& sticks:path) measured=measured || centerMeasure->Add(sticks,now);
+                            if(measured) centersMeasured();
+                        } else
+                            for(const auto& sticks:path)
+                                for(std::size_t n=0;n<rangeTraces.size();++n) rangeTraces[n].Add(sticks[n]);
+                    }
+                    if(!calibrationResult.empty()
+                       && (!hostMenus->IsShown() || !hostMenus->HasPage(mscharged::ui::PageId::PadCalibration)))
+                        calibrationResult.clear();
                     if(tested!=padTested) mscharged::platform::SetDesktopGamepadTest(padTested=tested);
                 }
                 // The game's LEADERBOARD and online menu: the leaderboards

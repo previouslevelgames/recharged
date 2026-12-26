@@ -555,6 +555,11 @@ void GamepadTestCycle() {
     Check(report().fsStickX == 0, "A tested pad's stick moved the Nunchuk stick");
     Check(mscharged::platform::DesktopGamepadAxes(0).value_or(std::array<Sint16, 6>{})[0] == 32767,
           "The test did not read the tested pad's left stick");
+    // Every position its sticks had meanwhile, once.
+    const auto path = mscharged::platform::TakeDesktopStickPath();
+    Check(path.size() >= 10 && path.back()[0].x == 1.0f && path.back()[1].x == 1.0f && path.back()[0].y == 0
+              && mscharged::platform::TakeDesktopStickPath().empty(),
+          "The tested pad's stick positions were not kept");
     SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
     Until([&] { return report().button == WPAD_BUTTON_A; }, "A tested pad's south did not press A");
     SDL_SetJoystickVirtualButton(pad.joystick, SDL_GAMEPAD_BUTTON_SOUTH, false);
@@ -582,6 +587,81 @@ std::array<int, 2> GameStick(int x, int y) {
         y = int(y * scale);
     }
     return {x, y};
+}
+// Calibrated sticks (issue #284): a worn stick that rests off its centre and
+// comes less far one way plays like one in order, told by its controller.
+void CalibratedSticksCycle() {
+    using namespace mscharged::platform;
+    ConfigureWpadSDL({0,3,false,false});
+    DesktopWpadSettings settings{};
+    settings.gamepads = settings.gamepad_players = true;
+    settings.gamepad_channels = {0, -1, -1, -1};
+    GenericPad pad;
+    InitializeDesktopWpad(window, settings);
+    WPADInit();
+    Event(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    WPADDeviceType type{};
+    Until([&] { return WPADProbe(0, &type) == WPAD_ERR_OK && type == WPAD_DEV_FREESTYLE; },
+          "Gamepad did not connect as player 1 with a Nunchuk");
+    Check(WPADSetDataFormat(0, WPAD_FMT_FS_BTN_ACC_DPD) == WPAD_ERR_OK, "Freestyle format was rejected");
+    const auto report = [] {
+        WPADFSStatus status{};
+        WPADRead(0, reinterpret_cast<WPADStatus*>(&status));
+        return status;
+    };
+    const auto left = [&](float x, float y) {
+        SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_LEFTX, Sint16(std::lround(x * 32767)));
+        SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_LEFTY, Sint16(std::lround(y * 32767)));
+    };
+    const auto key = DesktopGamepads()[0].calibration;
+    Check(key.id == "1234:4321" && key.shared, "A controller without a serial number is not told by its model");
+    Check(GamepadCalibrationId(SDL_GetGamepadFromID(pad.id), 2).id == "1234:4321:port3"
+              && !GamepadCalibrationId(SDL_GetGamepadFromID(pad.id), 2).shared,
+          "One in a GameCube adapter goes by its port");
+    // It rests 0.3 to the right: it walks by itself, and to the left it is
+    // only pushed all the way much later than to the right.
+    left(0.3f, 0);
+    Until([&] { return report().fsStickX > 15; }, "The worn stick did not walk by itself");
+    mscharged::ControllerCalibration worn{key.id, "Worn", {}};
+    worn.sticks[0].center = {300, 0};
+    worn.sticks[0].reach.fill(600);
+    SetDesktopStickCalibrations({worn});
+    Until([&] { return report().fsStickX == 0; }, "The calibrated stick still walks by itself");
+    left(0.3f + 0.6f, 0);
+    Until([&] { return report().fsStickX == 71; }, "Its edge to the right was not full tilt");
+    left(0.3f - 0.6f, 0);
+    Until([&] { return report().fsStickX == -71; }, "Its edge to the left was not full tilt");
+    left(0.3f, 0.6f);
+    Until([&] { auto r = report(); return r.fsStickX == 0 && r.fsStickY == -71; }, "Its edge down was not full tilt");
+    // Half the way between the dead zones (15 and 71 %), the same both ways.
+    left(0.3f + 0.6f * 0.43f, 0);
+    Until([&] { auto r = report(); return GameStick(r.fsStickX, r.fsStickY)[0] == 28; }, "Half to the right is not half");
+    left(0.3f - 0.6f * 0.43f, 0);
+    Until([&] { auto r = report(); return GameStick(r.fsStickX, r.fsStickY)[0] == -28; }, "Half to the left is not half");
+    Check(DesktopGamepadAxes(0).value_or(std::array<Sint16, 6>{})[0] == Sint16(std::lround((0.3f - 0.6f * 0.43f) * 32767)),
+          "The page's axes are not the controller's own");
+    // The other stick and another controller are not touched; without the
+    // calibration it plays as before.
+    left(0.3f, 0);
+    Until([&] { return report().fsStickX == 0; }, "The calibrated stick did not come to rest");
+    auto other = worn;
+    other.controller = "1234:9999";
+    SetDesktopStickCalibrations({other});
+    Until([&] { return report().fsStickX > 15; }, "Another controller's calibration was used");
+    // Pressing the D-pad with a stick, from where it rests: the right stick.
+    left(0, 0);
+    worn.sticks = {};
+    worn.sticks[1].center = {300, 0};
+    SetDesktopStickCalibrations({worn});
+    SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_RIGHTX, Sint16(0.55f * 32767));
+    for (int n = 0; n != 10; ++n) { Service(); SDL_Delay(2); }
+    Check(report().button == 0, "A calibrated stick pressed right a third of the way");
+    SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_RIGHTX, Sint16(0.7f * 32767));
+    Until([&] { return report().button == WPAD_BUTTON_RIGHT; }, "A calibrated stick did not press right half way");
+    SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_RIGHTX, 0);
+    Until([&] { return report().button == 0; }, "A calibrated stick kept right pressed");
+    ShutdownDesktopWpad();
+    WPADShutdown();
 }
 // Issue #62: round dead zones, and Nunchuk counts the game turns back into
 // exactly the tilt the dead zones give.
@@ -2812,6 +2892,7 @@ int main() {
         PlayerOneLeavesCycle();
         KeyboardMovesToPlayerOneCycle();
         GamepadTestCycle();
+        CalibratedSticksCycle();
         FreeGamepadCycle();
         FullPlayersCycle(false);
         FullPlayersCycle(true);

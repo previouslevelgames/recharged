@@ -70,7 +70,9 @@ come from the reconstructed source, unchanged.
   ([#62](https://github.com/previouslevelgames/recharged/issues/62)). A
   profile belongs to one kind of controller (Xbox and PlayStation share
   profiles), so each gamepad is offered the profiles that fit it; they are
-  kept for the next session.
+  kept for the next session. A worn controller's sticks can be **calibrated**
+  there: where they rest and how far they go in every direction
+  ([#284](https://github.com/previouslevelgames/recharged/issues/284)).
 - **Real Wii Remotes with Nunchuk**, paired over **Bluetooth** or through a
   **Mayflash DolphinBar** (mode 4): pointer, rumble, the Remote speaker and
   battery level, with the sensor bar above or below the screen and the Wii's

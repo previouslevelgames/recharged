@@ -373,6 +373,45 @@ void StadiumPages()
     ranked.stadiums_missing = true;
     CHECK(!opens() && Presses(PageId::Stadiums, {}, model).empty());
 }
+
+// STICK CALIBRATION (issue #284): on a connected gamepad's page, and what its
+// plates ask for while nothing, the centre and the range is measured.
+void CalibrationPage()
+{
+    using overlay::GameSetting;
+    ui::PageModel model;
+    auto& pad = model.overlay.settings.gamepads[2];
+    const auto opens = [&] {
+        for (const auto& press : Presses(PageId::Gamepad, "2", model))
+            if (press.open == PageId::PadCalibration) return press.open_key == "2";
+        return false;
+    };
+    CHECK(!opens()); // not connected
+    auto presses = Presses(PageId::PadCalibration, "2", model);
+    CHECK(presses.size() == 1 && presses[0].back);
+    pad.connected = true;
+    CHECK(opens());
+    const auto asks = [&](std::size_t plate, GameSetting setting, int value) {
+        const auto pressed = Presses(PageId::PadCalibration, "2", model);
+        return plate < pressed.size() && pressed[plate].setting && pressed[plate].setting->setting == setting
+            && pressed[plate].setting->value == value && pressed[plate].setting->group == 2;
+    };
+    const auto nothing = [&](std::size_t plate) {
+        const auto pressed = Presses(PageId::PadCalibration, "2", model);
+        return plate >= pressed.size() || !pressed[plate].setting;
+    };
+    CHECK(asks(0, GameSetting::PadCalibrateCenter, 0) && asks(1, GameSetting::PadCalibrateRange, 1) && nothing(2));
+    pad.calibrated = pad.shared_calibration = true;
+    CHECK(asks(2, GameSetting::PadCalibrateReset, 0));
+    // The plates stay where they are while one of them measures.
+    pad.calibrating = 1;
+    CHECK(asks(0, GameSetting::PadCalibrateCenter, 0) && asks(1, GameSetting::PadCalibrateRange, 1));
+    pad.calibrating = 2;
+    for (auto& stick : pad.raw_sticks) stick.edge.fill(0.9f);
+    pad.raw_sticks[1].edge[5] = 0.0f; // not known yet
+    CHECK(asks(0, GameSetting::PadCalibrateCenter, 0) && asks(1, GameSetting::PadCalibrateRange, 0)
+          && asks(2, GameSetting::PadCalibrateReset, 0));
+}
 } // namespace
 
 int main()
@@ -402,6 +441,7 @@ int main()
     FriendPages();
     ReplayPages();
     StadiumPages();
+    CalibrationPage();
 
     // OPTIONS outside a match: GAMEPLAY and SETTINGS.
     model = {};

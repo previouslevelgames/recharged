@@ -235,7 +235,8 @@ enum class Tone
 };
 // A person's picture: their image (a circle), else their initials on a
 // colour picked by `tint`; the dot of their presence; their country.
-// One of List::Gauges: a stick (round, or a real Nunchuk's octagonal gate) or a trigger.
+// One of List::Gauges: a stick (round, a real Nunchuk's octagonal gate, or as
+// its controller reports it) or a trigger.
 struct Gauge
 {
     bool trigger = false;
@@ -246,6 +247,12 @@ struct Gauge
     float pushed = 0.0f;              // a stick: how far it counts (0..1); a trigger: its travel
     float press = 0.5f;               // a trigger: where it presses (0..1)
     bool on = false;                  // a trigger: pressed
+    // A stick as its controller reports it (STICK CALIBRATION), in the square
+    // of its two axes: where it rests, and from there its edge in evenly
+    // spread directions, the first to the right, then clockwise (0: not known).
+    bool raw = false;
+    float rest_x = 0.0f, rest_y = 0.0f;
+    std::vector<float> edge;
     std::string name, state;          // the two lines under it
 };
 

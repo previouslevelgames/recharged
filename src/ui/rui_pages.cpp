@@ -781,6 +781,13 @@ void DrawGamepad(const std::string& key, const PageModel& model, List& list, Pag
             gauges.push_back(std::move(gauge));
         }
         list.Gauges(gauges);
+        if (list.Row(T("menus.pad_calibration.row"),
+                     T(pad.calibrated ? "menus.pad_calibration.calibrated" : "menus.pad_calibration.not_calibrated"),
+                     T("menus.pad_calibration.row_about")))
+        {
+            actions.open = PageId::PadCalibration;
+            actions.open_key = std::to_string(n);
+        }
     }
     const std::vector<std::string> sticks{T("settings.controls.gamepad.sticks.nunchuk_left"),
                                           T("settings.controls.gamepad.sticks.nunchuk_right"),
@@ -815,6 +822,64 @@ void DrawGamepad(const std::string& key, const PageModel& model, List& list, Pag
     if (pad.gyro_pointer)
         bars(T("settings.controls.gamepad.gyro_speed.name"), pad.gyro_speed, kMinGyroSpeed, kMaxGyroSpeed, 25, 11,
              T("settings.controls.gamepad.gyro_speed.about"), GameSetting::PadGyroSpeed);
+}
+
+// A connected gamepad's sticks (key: the gamepad, PadSlotOf): where they rest
+// and how far they go, as its controller reports them; the centre measured
+// with both let go, the range by rolling them round their edge. The host
+// measures while this page shows; the sticks press nothing here meanwhile.
+void DrawPadCalibration(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    const int n = PadSlotOf(key);
+    const auto& pad = settings.gamepads[std::size_t(n)];
+    if (!pad.connected)
+    {
+        list.Note(T("menus.pad_calibration.about_missing"));
+        if (list.Plate(T("menus.footer.back"))) actions.back = true;
+        return;
+    }
+    const bool center = pad.calibrating == 1, range = pad.calibrating == 2;
+    // What to do now, else what the latest one did.
+    list.Note(center  ? T("menus.pad_calibration.center_note")
+              : range ? T("menus.pad_calibration.range_note")
+              : !settings.calibration_result.empty()
+                  ? settings.calibration_result.c_str()
+                  : T("menus.pad_calibration.about", {{"controller", pad.controller}}).c_str());
+    std::vector<Gauge> gauges;
+    for (std::size_t stick = 0; stick < pad.raw_sticks.size(); ++stick)
+    {
+        const auto& now = pad.raw_sticks[stick];
+        const auto percent = [](float part) {
+            const int value = int(std::lround(part * 100.0f));
+            return (value > 0 ? "+" : "") + std::to_string(value);
+        };
+        Gauge gauge;
+        gauge.raw = true;
+        gauge.x = now.x;
+        gauge.y = now.y;
+        gauge.pushed = std::hypot(now.x - now.rest_x, now.y - now.rest_y);
+        gauge.rest_x = now.rest_x;
+        gauge.rest_y = now.rest_y;
+        gauge.edge.assign(now.edge.begin(), now.edge.end());
+        gauge.name = T(stick == 0 ? "settings.controls.pad.left_stick" : "settings.controls.pad.right_stick");
+        gauge.state = range ? T("menus.pad_calibration.found", {{"percent", std::to_string(now.percent)}})
+                            : T("menus.pad_calibration.position", {{"x", percent(now.x)}, {"y", percent(-now.y)}});
+        gauges.push_back(std::move(gauge));
+    }
+    list.Gauges(gauges);
+    // Either can start while the other measures, so the lit plate stays put.
+    if (list.Plate(T(center ? "menus.pad_calibration.center_waiting" : "menus.pad_calibration.center"),
+                   T("menus.pad_calibration.center_about")))
+        actions.setting = GameSettingChange{GameSetting::PadCalibrateCenter, 0, n};
+    if (list.Plate(T(range ? "menus.pad_calibration.range_save" : "menus.pad_calibration.range"),
+                   T(range ? "menus.pad_calibration.range_save_about" : "menus.pad_calibration.range_about")))
+        actions.setting = GameSettingChange{GameSetting::PadCalibrateRange, range ? 0 : 1, n};
+    if (list.Plate(T("menus.pad_calibration.reset"), T("menus.pad_calibration.reset_about"), pad.calibrated))
+        actions.setting = GameSettingChange{GameSetting::PadCalibrateReset, 0, n};
+    if (pad.shared_calibration) list.Note(T("menus.pad_calibration.shared_note"));
 }
 
 // A gamepad's own profile (key: the gamepad, PadSlotOf): a new name typed
@@ -2821,6 +2886,7 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Hotkeys: return T("menus.hotkeys.title");
     case PageId::Gamepad: return PadTitle(std::size_t(PadSlotOf(key)), false);
     case PageId::PadProfile: return T("menus.pad_profile.title");
+    case PageId::PadCalibration: return T("menus.pad_calibration.title");
     case PageId::PadButtons: return PadTitle(std::size_t(PadSlotOf(key)), true);
     case PageId::PadAction:
         return PadKeyOf(key) >= 0 && PadKeyOf(key) % overlay::kPadActionGroup < int(GamepadActionCount)
@@ -2933,6 +2999,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::Hotkeys: DrawHotkeys(model, list, actions); break;
     case PageId::Gamepad: DrawGamepad(key, model, list, actions); break;
     case PageId::PadProfile: DrawPadProfile(key, model, state, list, actions); break;
+    case PageId::PadCalibration: DrawPadCalibration(key, model, list, actions); break;
     case PageId::PadButtons: DrawPadButtons(key, model, list, actions); break;
     case PageId::PadAction: DrawPadAction(key, model, list, actions); break;
     case PageId::Titles: DrawTitles(model, list, actions); break;
