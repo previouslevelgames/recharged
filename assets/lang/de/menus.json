@@ -1311,5 +1311,10 @@
       "guest_left": "Spieler 2 spielt nicht mehr mit",
       "invite_sent": "Gruppeneinladung an {{name}} gesendet"
     }
+  },
+  "hud": {
+    "goals": "{{goals}} TORE",
+    "sudden_death": "SUDDEN DEATH",
+    "training": "TRAINING"
   }
 }

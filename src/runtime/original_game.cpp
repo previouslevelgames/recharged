@@ -84,6 +84,8 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "bootstrap/watch_link.h"
 #include "platform/competitive_host.h"
 #include "platform/competitive_rules.h"
+#include "platform/hud_snapshot.h"
+#include "launcher/game_pictures.h"
 #include "platform/row_picture.h"
 #include "platform/game_folder_lock.h"
 #include "overlay/flags.h"
@@ -1970,6 +1972,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::FindNativeModuleSymbol(module,"charged_menu_texture_objects"));
         auto menuCommand=reinterpret_cast<ChargedMenuCommandFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_menu_command"));
+        // Recharged's HUD (tweak patch 0152): what the match's scoreboard
+        // shows, read after a frame and drawn by the host with its menus.
+        auto hudSnapshot=reinterpret_cast<ChargedHudSnapshotFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_hud_snapshot"));
+        auto configureHud=reinterpret_cast<ChargedConfigureHudFunction>(
+            mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_hud"));
         // The game's LEADERBOARD: mariostrikers.gg's ladder in place of its
         // boards (tweak patch 0101).
         auto menuLadder=reinterpret_cast<ChargedMenuLadderFunction>(
@@ -2266,6 +2274,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // Once a second, after a game frame: the game's state for the Discord status.
         std::chrono::steady_clock::time_point lastPresence{};
         std::optional<mscharged::platform::SetText> presenceSet; // a set's game: its opponent and games
+        // Recharged's HUD: the players' names by side and a set's games, as
+        // the online match has them (a set's, RANKED's); none: the match's
+        // own (the player on their side against the CPU, else the captains).
+        struct HudPlayers {
+            std::array<std::string,2> names;
+            std::array<int,2> wins{};
+            int needed=0; // the games the set needs to win (0: no set)
+        };
+        std::optional<HudPlayers> hudPlayers;
         auto observePresence = [&] {
             if(!discordPresence)return;
             const auto now=std::chrono::steady_clock::now();
@@ -2658,6 +2675,26 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             const auto set=competitive->CurrentSet();
             if(set) presenceSet=mscharged::platform::SetText{set->opponent,set->won,set->lost,set->games};
             else presenceSet.reset();
+            hudPlayers.reset();
+            if(wfc.local_side==0 || wfc.local_side==1) {
+                const int own=wfc.local_side;
+                const auto both=[](const std::string& name,const std::string& partner) {
+                    return partner.empty() ? name : name+" & "+partner;
+                };
+                HudPlayers players;
+                if(set) {
+                    players.names[own]=both(competitive->PlayerName(),set->partner.name);
+                    players.names[1-own]=both(set->opponent,set->opponent_partner.name);
+                    players.wins[own]=set->won;
+                    players.wins[1-own]=set->lost;
+                    players.needed=set->games>1 ? set->games/2+1 : 0;
+                    hudPlayers=std::move(players);
+                } else if(const auto ranked=competitive->CurrentRanked()) {
+                    players.names[own]=ranked->own_name;
+                    players.names[1-own]=ranked->their_name;
+                    hudPlayers=std::move(players);
+                }
+            }
             if(configureNames) {
                 std::optional<std::pair<std::u16string,std::u16string>> names;
                 if(set) names.emplace(mscharged::platform::ScreenName(competitive->PlayerName()),
@@ -6204,6 +6241,162 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
         };
         std::optional<mscharged::runtime::HostMenus> hostMenus;
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+        // Recharged's HUD: when the game last would have drawn its scoreboard
+        // (its count then), how far in it is (0..1, it slides) and when an
+        // item last came (it pops in).
+        unsigned hudDrawn=0;
+        std::chrono::steady_clock::time_point hudDrawnAt{},hudFrameAt{},hudFreshSince{};
+        float hudShown=0.0f;
+        bool hudFresh=false;
+        // The captains' icons the scoreboard loads (captain_icons_<team>), by
+        // captain and side (a mirror match's away icon is recoloured): made
+        // once each, as the overlay cannot free a texture. The game's handle
+        // of one is its pick for the match, so it is no key; a texture
+        // pack's image of it is looked up as its handle changes.
+        struct HudHead {
+            void* original=nullptr;
+            bool made=false;
+            unsigned handle=0;
+            void* replacement=nullptr;
+        };
+        std::array<std::array<HudHead,2>,12> hudHeads{};
+        auto headTexture=[&](int team,int side,unsigned handle) -> ImTextureID {
+            if(team<0 || team>=int(hudHeads.size()) || !handle || !menuTexture) return ImTextureID(0);
+            HudHead& head=hudHeads[std::size_t(team)][std::size_t(side)];
+            if(handle!=head.handle) {
+                head.handle=handle;
+                head.replacement=nullptr;
+                const void* texObj=nullptr;
+                const void* tlutObj=nullptr;
+                std::uint32_t width=0,height=0;
+                if(menuTextureObjects && menuTextureObjects(handle,&texObj,&tlutObj))
+                    head.replacement=reinterpret_cast<void*>(
+                        aurora_imgui_texture_replacement(texObj,tlutObj,&width,&height));
+            } else if(head.made || head.replacement) {
+                return reinterpret_cast<ImTextureID>(head.replacement ? head.replacement : head.original);
+            } else {
+                return ImTextureID(0); // tried at this handle already
+            }
+            if(head.replacement) return reinterpret_cast<ImTextureID>(head.replacement);
+            if(!head.made) {
+                int width=0,height=0,format=-1;
+                if(menuTexture(handle,&width,&height,&format,nullptr,0) && width>0 && height>0 && width<=2048
+                   && height<=2048) {
+                    std::vector<unsigned char> rgba(std::size_t(width)*std::size_t(height)*4);
+                    if(menuTexture(handle,&width,&height,&format,rgba.data(),unsigned(rgba.size()))) {
+                        head.original=reinterpret_cast<void*>(
+                            aurora_imgui_add_texture(std::uint32_t(width),std::uint32_t(height),rgba.data()));
+                        head.made=true;
+                    }
+                }
+                mscharged::platform::SessionLogLine("HUD: captain "+std::to_string(team)+"'s icon "
+                    +(head.made ? "made ("+std::to_string(width)+"x"+std::to_string(height)+")" : "unavailable"));
+            }
+            return reinterpret_cast<ImTextureID>(head.original);
+        };
+        // After a game frame: the scoreboard's model from what the game's
+        // shows, the players by side, the textures the menus make.
+        auto updateHud=[&](std::chrono::steady_clock::time_point now) {
+            // The game's own scoreboard (interface.hud classic) or Recharged's,
+            // straight or slanted, in orange and blue or the captains' colours.
+            // (Each frame: the module's state starts again with each game it runs.)
+            const std::string& style=launch.settings.hud;
+            if(style=="classic") {
+                if(configureHud) configureHud(false);
+                hudShown=0.0f;
+                hostOverlay->SetHud(std::nullopt);
+                return;
+            }
+            if(configureHud) configureHud(true);
+            ChargedHudSnapshot hud{};
+            const bool read=hudSnapshot(&hud,sizeof hud) && hud.present;
+            if(read && hud.drawn!=hudDrawn) {
+                hudDrawn=hud.drawn;
+                hudDrawnAt=now;
+            }
+            // On the screen while the game would draw it; it slides in over a
+            // quarter of a second and leaves at once (a goal, a Mega Strike),
+            // as the game's team panels.
+            const bool onScreen=read && now-hudDrawnAt<std::chrono::milliseconds(150);
+            const float step=hudFrameAt==std::chrono::steady_clock::time_point{} ? 1.0f
+                : std::chrono::duration<float>(now-hudFrameAt).count()/0.25f;
+            hudFrameAt=now;
+            hudShown=onScreen && hud.slid_in ? std::min(hudShown+step,1.0f) : 0.0f;
+            if(hudShown<=0.0f) {
+                hostOverlay->SetHud(std::nullopt);
+                return;
+            }
+            mscharged::ui::HudModel model;
+            model.shown=hudShown;
+            model.slanted=style.starts_with("slanted");
+            model.captain_colours=style.ends_with("-captain");
+            ChargedPresenceSnapshot game{};
+            const bool online=hudPlayers && presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.online;
+            const auto texture=[&](unsigned key) {
+                return key ? reinterpret_cast<ImTextureID>(hostMenus->Texture(key)) : ImTextureID(0);
+            };
+            bool fresh=false;
+            for(int side=0;side<2;++side) {
+                auto& to=side==0 ? model.home : model.away;
+                const int team=hud.teams[side];
+                to.score=hud.scores[side];
+                to.captain=team;
+                to.away_kit=hud.away_kit[side]!=0;
+                to.made_away_colour=hud.made_away_colour[side];
+                // The captain's icon the game's scoreboard shows, as it
+                // shows it.
+                to.head=headTexture(team,side,hud.heads[side]);
+                to.head_mirrored=hud.heads_mirrored[side]!=0;
+                for(int slot=0;slot<2;++slot) {
+                    const ChargedHudItem& item=hud.items[side][slot];
+                    to.items[slot]={texture(item.texture),item.count,item.fresh!=0};
+                    fresh=fresh || item.fresh;
+                }
+                to.meter=hud.meter[side];
+                // Online the players' names and a set's games (a set's,
+                // RANKED's); offline the captains' and the game's own series.
+                if(online) {
+                    to.name=hudPlayers->names[std::size_t(side)];
+                    to.wins=hudPlayers->wins[std::size_t(side)];
+                } else
+                    to.wins=hud.wins[side];
+                if(to.name.empty() && team>=0)
+                    if(const char* captain=mscharged::platform::CaptainName(team)) to.name=mscharged::ui::Upper(captain);
+            }
+            model.needed=online ? hudPlayers->needed : hud.games>1 ? hud.games/2+1 : 0;
+            // Items that just came pop in, a beat each 0.4 seconds.
+            if(fresh && !hudFresh) hudFreshSince=now;
+            hudFresh=fresh;
+            if(fresh)
+                model.pop=std::fmod(std::chrono::duration<float>(now-hudFreshSince).count()/0.4f,1.0f);
+            if(hud.clock_hidden) {
+            } else if(hud.training) {
+                model.centre=texts::T("menus.hud.training");
+            } else if(hud.overtime || hud.match_point) {
+                model.centre=texts::T("menus.hud.sudden_death");
+                model.centre_red=true;
+                model.centre_small=true;
+            } else if(hud.limit==1) {
+                model.centre=texts::T("menus.hud.goals",{{"goals",std::to_string(hud.goal_limit)}});
+            } else {
+                // As the game's clock: minutes and seconds, in the last 30
+                // seconds the seconds and tenths, in red.
+                const float left=std::max(0.0f,hud.remaining);
+                char clock[16];
+                if(left<30.0f) {
+                    const int tenths=int(left*10.0f);
+                    std::snprintf(clock,sizeof clock,"%d.%d",tenths/10,tenths%10);
+                } else {
+                    const int seconds=int(left);
+                    std::snprintf(clock,sizeof clock,"%d:%02d",seconds/60,seconds%60);
+                }
+                model.centre=clock;
+                model.centre_red=left<30.0f;
+            }
+            hostOverlay->SetHud(std::move(model));
+        };
+#endif
         // A set's forfeit sent: the game leaves its match once the server
         // answered, or after a moment without an answer.
         bool forfeitWaits=false;
@@ -8472,6 +8665,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
 #endif
                 hostOverlay->SetStatusHover(std::move(hover));
                 hostOverlay->SetSideButtonHover(sideHover);
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+                if(hostMenus && hudSnapshot) updateHud(now);
+#endif
                 hostOverlay->Update(size.native_fb_width,size.native_fb_height,now);
                 // The mouse's clicks on the cards' buttons (taken from the
                 // game; one on a card that just came or moved does nothing).

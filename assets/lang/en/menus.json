@@ -1311,5 +1311,10 @@
       "guest_left": "Player 2 left",
       "invite_sent": "Party invite sent to {{name}}"
     }
+  },
+  "hud": {
+    "goals": "{{goals}} GOALS",
+    "sudden_death": "SUDDEN DEATH",
+    "training": "TRAINING"
   }
 }
