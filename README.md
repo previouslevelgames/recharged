@@ -47,9 +47,10 @@ about [every option](https://previouslevelgames.github.io/recharged/options.html
 | [Install and start](https://previouslevelgames.github.io/recharged/install.html) | [Learn the game](https://previouslevelgames.github.io/recharged/learn-the-game.html) | [Controllers and keys](https://previouslevelgames.github.io/recharged/controllers.html) | [Gameplay options](https://previouslevelgames.github.io/recharged/options-gameplay.html) |
 | [Get online](https://previouslevelgames.github.io/recharged/get-online.html) | [Watch and learn](https://previouslevelgames.github.io/recharged/watch-and-learn.html) | [Picture and speed](https://previouslevelgames.github.io/recharged/picture-and-speed.html) | [Display options](https://previouslevelgames.github.io/recharged/options-display.html) |
 | [Play RANKED](https://previouslevelgames.github.io/recharged/play-ranked.html) | [Join the community](https://previouslevelgames.github.io/recharged/community.html) | | [Sound options](https://previouslevelgames.github.io/recharged/options-sound.html) |
-| [Play with friends](https://previouslevelgames.github.io/recharged/play-with-friends.html) | | | [Control options](https://previouslevelgames.github.io/recharged/options-controls.html) |
-| [2v2, 2v1 and co-op](https://previouslevelgames.github.io/recharged/play-2v2.html) | | | [Match options and cheats](https://previouslevelgames.github.io/recharged/options-match.html) |
-| [Play on one PC](https://previouslevelgames.github.io/recharged/play-on-one-pc.html) | | | [Options A to Z](https://previouslevelgames.github.io/recharged/options-a-z.html) |
+| [Wait for RANKED](https://previouslevelgames.github.io/recharged/ranked-queue.html) | | | [Control options](https://previouslevelgames.github.io/recharged/options-controls.html) |
+| [Play with friends](https://previouslevelgames.github.io/recharged/play-with-friends.html) | | | [Match options and cheats](https://previouslevelgames.github.io/recharged/options-match.html) |
+| [2v2, 2v1 and co-op](https://previouslevelgames.github.io/recharged/play-2v2.html) | | | [Options A to Z](https://previouslevelgames.github.io/recharged/options-a-z.html) |
+| [Play on one PC](https://previouslevelgames.github.io/recharged/play-on-one-pc.html) | | | |
 
 MarioStrikers.gg also has a
 [quick guide](https://mariostrikers.gg/msc-recharged-guide#guide-welcome).
@@ -109,7 +110,8 @@ choose **PLAY ONLINE** in the main menu.
 
 - **RANKED.** Climb the ladder of [MarioStrikers.gg](https://mariostrikers.gg),
   with your rank and title on your player card, and join the timed **Ranked
-  Rush** events. The site keeps your ELO, so RANKED needs a profile there:
+  Rush** events. Wait in the RANKED queue and play on against the CPU until an
+  opponent is found. The site keeps your ELO, so RANKED needs a profile there:
   connecting Discord makes it for you.
 - **Friends, 2v2 and co-op.** No more friend codes: find players by name and
   challenge your friends. Or team up, online or on the same couch, against

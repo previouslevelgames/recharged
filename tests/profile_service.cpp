@@ -175,6 +175,26 @@ void Rules()
     CHECK(RankedRulesKey("00000003" + std::string(56, 'a')) == 1);
     CHECK(RankedRulesKey("00000001" + std::string(56, 'a')) == 1);
     CHECK(RankedRulesKey("abc") == 0 && RankedRulesKey("ABCDEF01" + std::string(56, '0')) == 0);
+    // The key this build's RANKED search says: the official set's, when this
+    // build plays all of its rules and the server gave its hash; else 0.
+    {
+        RuleSet other, official;
+        other.rules.skill = official.rules.skill = "superstar";
+        other.rules.limit = official.rules.limit = "time";
+        other.rules.time = official.rules.time = 180;
+        other.rules.goals = official.rules.goals = 3;
+        other.rules.games = official.rules.games = 1;
+        other.rules.stadium = official.rules.stadium = "random";
+        other.hash = "00000003" + std::string(56, 'a');
+        official.hash = "ffffffff" + std::string(56, '0');
+        official.official = true;
+        CHECK(OfficialRankedKey({other, official}) == 0x7FFFFFFF && OfficialRankedKey({other}) == 0);
+        official.hash.clear();
+        CHECK(OfficialRankedKey({official}) == 0);
+        official.hash = "ffffffff" + std::string(56, '0');
+        official.rules.tweaks = {"super_team"};
+        CHECK(OfficialRankedKey({official}) == 0);
+    }
     rules.stadium_cheat = rules.player_cheat = rules.powerup_cheat = "none";
     CHECK(StadiumCheatChoices().size() == 6 && PlayerCheatChoices().size() == 5 && PowerupCheatChoices().size() == 12
           && StadiumChoices().size() == 17 && std::string(StadiumChoices()[11].label) == "The Palace"
@@ -253,7 +273,7 @@ struct Exchange
 // What the client sent.
 struct Sent
 {
-    std::string body, authorization, content_type, activity, match_kind, game, screen, set_game;
+    std::string body, authorization, content_type, activity, match_kind, game, screen, set_game, ranked_search;
     bool expected = false;
 };
 
@@ -318,6 +338,7 @@ private:
             sent.game = header("Recharged-Game: ");
             sent.screen = header("Recharged-Screen: ");
             sent.set_game = header("Recharged-Set-Game: ");
+            sent.ranked_search = header("Recharged-Ranked-Search: ");
             sent.expected = line == exchange.request;
             const std::string answer = sent.expected ? exchange.answer : "{\"error\":\"unexpected " + line + "\"}";
             const std::string reply = "HTTP/1.1 " + std::to_string(sent.expected ? exchange.status : 599)
@@ -571,8 +592,10 @@ void Requests()
         CHECK(removed.size() == 1 && removed[0].id == 9 && removed[0].chat && removed[0].unread == 2);
         api.SetActivity("match", "ranked", {}, 2);
         ProfileService::SetPlayedGame("R4QP01"); // the game's id: its first four characters go
+        ProfileService::SetRankedSearch(0x52430002u, 12345); // how the game would search RANKED
         const auto page = api.Chat(9, 5);
         ProfileService::SetPlayedGame({});
+        ProfileService::SetRankedSearch(0x52430002u, -1); // no rules: the game's own (0)
         CHECK(page.can_send && page.messages.size() == 1 && page.messages[0].id == 6 && !page.messages[0].mine
               && page.messages[0].body == "hi" && page.messages[0].sent_at == 1793000100);
         const auto written = api.SendChat(9, "yo \"x\"");
@@ -688,6 +711,8 @@ void Requests()
         CHECK(sent[16].authorization == "Bearer t0k3n" && sent[16].activity == "game" && sent[15].activity.empty());
         CHECK(sent[16].match_kind.empty() && sent[17].activity == "match" && sent[17].match_kind == "ranked");
         CHECK(sent[16].game.empty() && sent[17].game == "R4QP" && sent[18].game.empty());
+        CHECK(sent[16].ranked_search.empty() && sent[17].ranked_search == "1380122626 12345"
+              && sent[18].ranked_search == "1380122626 0");
         CHECK(sent[16].screen == "online" && sent[16].set_game.empty() && sent[15].screen.empty());
         CHECK(sent[17].screen.empty() && sent[17].set_game == "2");
         CHECK(sent[18].body == R"({"body":"yo \"x\""})");
@@ -2084,6 +2109,217 @@ void TournamentFeedRounds()
 
 // GET /api/v1/rushes/current: the Ranked Rush to show, its first places and
 // the player's own row; none when the server has none to show.
+// The RANKED queue's calls and answers (servers from 1.3.43).
+void RankedQueueCalls()
+{
+    if (!HttpUnavailable().empty()) return;
+    std::mutex mutex;
+    std::vector<std::string> bodies, lines;
+    RoutedServer server([&](const std::string& line, const std::string& body) -> std::pair<int, std::string> {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            lines.push_back(line);
+            bodies.push_back(body);
+        }
+        if (line == "POST /api/v1/ranked/queue")
+            return {200, R"({"ranked_queue":{"since":1797100000,"via":"game","state":"waiting","offer":null,)"
+                         R"("notice":null},"ranked_queue_ended":null,"ranked_waiting":{"count":2,"since":1797099000}})"};
+        if (line == "GET /api/v1/matches/current")
+            return {200, R"({"match":null,"server_time":1797100030,"ranked_queue":{"since":1797100000,"via":"game",)"
+                         R"("state":"offered","offer":{"expires_in":25,"accepted":false,"opponent_accepted":true},)"
+                         R"("notice":null},"ranked_queue_ended":null,"ranked_waiting":null,)"
+                         R"("ranked_searching":{"count":3,"since":1797099500}})"};
+        if (line == "POST /api/v1/ranked/queue/answer")
+            return {200, R"({"ranked_queue":{"since":1797100000,"via":"game","state":"going",)"
+                         R"("offer":{"expires_in":150,"accepted":true,"opponent_accepted":true},)"
+                         R"("notice":"opponent_gone"},"ranked_queue_ended":null,"ranked_waiting":null})"};
+        if (line == "POST /api/v1/ranked/queue/ready")
+            return {200, body.find("\"met\":true") != std::string::npos
+                             ? R"({"paired":true,"opponent_profile":1000000002})"
+                             : R"({"paired":false,"opponent_profile":null})"};
+        if (line == "POST /api/v1/ranked/queue/failed")
+            return {200, R"({"ranked_queue":{"since":1797100000,"via":"game","state":"waiting","offer":null,)"
+                         R"("notice":"turned_down"},"ranked_queue_ended":null,"ranked_waiting":null})"};
+        if (line == "DELETE /api/v1/ranked/queue?for=cup" || line == "DELETE /api/v1/ranked/queue") return {204, ""};
+        return {404, R"({"error":"not here"})"};
+    });
+    ProfileService api(server.Url(), "t0k3n");
+    const auto joined = api.JoinRankedQueue("R4QE", "game");
+    CHECK(joined.entry && joined.entry->state == "waiting" && joined.entry->since == 1797100000
+          && joined.entry->via == "game" && !joined.entry->offer && joined.entry->notice.empty() && !joined.ended
+          && joined.others_waiting == 2 && joined.others_since == 1797099000 && joined.others_searching == 0);
+    RankedQueueStatus queue;
+    std::int64_t server_time = 0;
+    CHECK(!api.CurrentMatch(nullptr, nullptr, &server_time, &queue));
+    CHECK(server_time == 1797100030 && queue.entry && queue.entry->state == "offered" && queue.entry->offer
+          && queue.entry->expires_in == 25 && !queue.entry->accepted && queue.entry->opponent_accepted
+          && queue.others_waiting == 0 && queue.others_searching == 3 && queue.searching_since == 1797099500);
+    const auto answered = api.AnswerRankedQueue(true);
+    CHECK(answered.entry && answered.entry->state == "going" && answered.entry->accepted
+          && answered.entry->notice == "opponent_gone" && answered.entry->expires_in == 150);
+    const auto alone = api.RankedQueueReady(1000000001, false);
+    CHECK(!alone.paired && alone.opponent_profile == 0);
+    const auto met = api.RankedQueueReady(1000000001, true);
+    CHECK(met.paired && met.opponent_profile == 1000000002);
+    const auto failed = api.RankedQueueFailed("declined");
+    CHECK(failed.entry && failed.entry->state == "waiting" && failed.entry->notice == "turned_down");
+    api.LeaveRankedQueue("cup");
+    api.LeaveRankedQueue({});
+    std::lock_guard<std::mutex> lock(mutex);
+    CHECK(lines.size() == 8 && bodies[0] == R"({"game":"R4QE","via":"game"})" && bodies[2] == R"({"accept":true})"
+          && bodies[3] == R"({"profile_id":1000000001,"met":false})"
+          && bodies[4] == R"({"profile_id":1000000001,"met":true})" && bodies[5] == R"({"why":"declined"})"
+          && lines[6] == "DELETE /api/v1/ranked/queue?for=cup" && lines[7] == "DELETE /api/v1/ranked/queue");
+}
+
+// The game's place in the RANKED queue, from TAKE IT to a match that falls
+// through: the player is asked once each time whether they stay, though the
+// server's notice stands until they say, and the server hears why the match
+// fell through even when it doesn't answer at first.
+void HostRankedQueue()
+{
+    if (!HttpUnavailable().empty()) return;
+    using namespace std::chrono_literals;
+    std::mutex mutex;
+    std::vector<std::string> calls;
+    std::string state = "waiting", notice = "null";
+    std::string searching = R"({"count":1,"since":1797100010})";
+    bool queued = false, down = true;
+    RoutedServer server([&](const std::string& line, const std::string& body) -> std::pair<int, std::string> {
+        std::lock_guard<std::mutex> lock(mutex);
+        const auto queue = [&] {
+            return (queued ? R"("ranked_queue":{"since":1797100000,"via":"notice","state":")" + state + R"(","offer":)"
+                                 + (state == "waiting" ? std::string("null")
+                                                       : R"({"expires_in":30,"accepted":false,"opponent_accepted":true})")
+                                 + R"(,"notice":)" + notice + "}"
+                           : std::string(R"("ranked_queue":null)"))
+                + R"(,"ranked_queue_ended":null,"ranked_waiting":null,"ranked_searching":)" + searching;
+        };
+        if (line == "GET /api/v1/matches/current")
+            return {200, R"({"match":null,"server_time":1797100030,)" + queue() + "}"};
+        if (line == "POST /api/v1/wfc")
+            return {200, R"({"profile_id":1000000001,"game":"R4QE","friend_code":"0868-9934-5920"})"};
+        if (line.find("/ranked/queue") == std::string::npos) return {404, R"({"error":"not here"})"};
+        calls.push_back(line.substr(line.rfind('/') + 1) + " " + body);
+        if (line == "POST /api/v1/ranked/queue")
+        {
+            // Too late for the one who waited; joining again answers it.
+            notice = queued ? "null" : R"("already_gone")";
+            queued = true;
+        }
+        else if (line == "POST /api/v1/ranked/queue/answer") state = "going";
+        else if (line == "POST /api/v1/ranked/queue/ready")
+            return {200, R"({"paired":true,"opponent_profile":1000000002})"};
+        else if (line == "POST /api/v1/ranked/queue/failed")
+        {
+            if (std::exchange(down, false)) return {503, R"({"error":"down"})"};
+            state = "waiting";
+            notice = R"("opponent_gone")";
+        }
+        else if (line.rfind("DELETE /api/v1/ranked/queue", 0) == 0)
+        {
+            queued = false;
+            return {204, ""};
+        }
+        return {200, "{" + queue() + "}"};
+    });
+    const auto folder = std::filesystem::temp_directory_path()
+        / ("recharged-queue-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::remove_all(folder);
+    const auto session = ProfileSessionFile(folder, "host.ini");
+    SaveProfileSession(session, {server.Url(), "t0k3n", "Virt"});
+    const auto called = [&](const std::string& call) {
+        std::lock_guard<std::mutex> lock(mutex);
+        return std::count(calls.begin(), calls.end(), call);
+    };
+    {
+        std::string off;
+        auto host = CompetitiveHost::Start(server.Url(), session, [](const std::string&) {}, &off);
+        CHECK(host && off.empty());
+        if (!host)
+        {
+            std::filesystem::remove_all(folder);
+            return;
+        }
+        const auto until = [&](auto done) {
+            for (int wait = 0; wait < 800; ++wait)
+            {
+                if (done()) return true;
+                std::this_thread::sleep_for(10ms);
+            }
+            return false;
+        };
+        using State = CompetitiveHost::QueueStatus::State;
+        const auto is = [&](State wanted) {
+            const auto queue = host->CurrentQueue();
+            return queue && queue->state == wanted;
+        };
+        std::optional<std::string> asked;
+        const auto asks = [&] { return (asked = host->TakeQueueNotice()).has_value(); };
+
+        // Someone in the game's own RANKED search, by the match check.
+        CHECK(until([&] { return host->OthersSearching().has_value(); }) && host->OthersSearching()->count == 1
+              && host->OthersSearching()->started == 1797100010);
+        // TAKE IT, too late: asked once, and they stay.
+        host->JoinQueue("R4QE", "notice");
+        CHECK(until(asks) && asked == "already_gone" && is(State::Waiting));
+        CHECK(host->OthersSearching().has_value()); // beside the player's own wait
+        std::this_thread::sleep_for(100ms);
+        CHECK(!asks());
+        host->StayInQueue("R4QE");
+        CHECK(until([&] { return called(R"(queue {"game":"R4QE","via":"game"})") == 1; }));
+        // The next opponent: both accept, and the game says it is on its way.
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            state = "offered";
+        }
+        CHECK(until([&] { return is(State::Offered); }) && !asks());
+        CHECK(!host->OthersSearching()); // not beside the queue's own offer
+        host->QueueFailed("lost");
+        CHECK(is(State::Offered) && !asks()); // nothing to fall through yet
+        host->AnswerQueue(true);
+        CHECK(until([&] { return host->TakeQueueGo(); }) && is(State::Going));
+        ChargedWfcSnapshot wfc{};
+        wfc.set_popup = -1;
+        wfc.logged_in = 1;
+        wfc.profile_id = 1000000001;
+        std::snprintf(wfc.login_ticket, sizeof wfc.login_ticket, "lt");
+        std::optional<ChargedCompetitiveRules> rules;
+        host->Observe(wfc, nullptr, rules);
+        CHECK(until([&] { return called(R"(ready {"profile_id":1000000001,"met":false})") == 1; }));
+        CHECK(until([&] { return host->CurrentQueue() && host->CurrentQueue()->paired; })
+              && host->CurrentQueue()->opponent == 1000000002);
+        host->QueueMet();
+        CHECK(until([&] { return called(R"(ready {"profile_id":1000000001,"met":true})") == 1; }));
+        // The opponent turns the connection down: they wait again at once,
+        // asked in this game's words, once; the server hears it at the
+        // second try.
+        host->QueueFailed("opponent_declined");
+        CHECK(is(State::Waiting) && asks() && asked == "opponent_gone");
+        CHECK(!host->CurrentQueue()->paired && host->CurrentQueue()->opponent == 0);
+        CHECK(until([&] { return called(R"(failed {"why":"opponent_declined"})") == 2; }));
+        std::this_thread::sleep_for(100ms);
+        CHECK(is(State::Waiting) && !asks() && !host->TakeQueueGo());
+        // They leave: the one who searched since before isn't shown again
+        // for a while.
+        host->LeaveQueue();
+        CHECK(!host->CurrentQueue() && until([&] { return called("queue ") == 1; }) && !asks());
+        CHECK(!host->OthersSearching());
+        // Unless they join again: they want an opponent. TAKE IT leaves the
+        // queue for the one who searches, which says no to nobody.
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            state = "waiting";
+        }
+        host->JoinQueue("R4QE", "game");
+        CHECK(until([&] { return is(State::Waiting); }) && host->OthersSearching().has_value());
+        host->LeaveQueue("ranked");
+        CHECK(!host->CurrentQueue() && until([&] { return called("queue?for=ranked ") == 1; }));
+        CHECK(host->OthersSearching().has_value());
+    }
+    std::filesystem::remove_all(folder);
+}
+
 void CurrentRush()
 {
     if (!HttpUnavailable().empty()) return;
@@ -2358,7 +2594,9 @@ int main()
     HostAsksRankedAfterLogin();
     FeedStadiums();
     HostAsksRankedStadium();
+    HostRankedQueue();
     CurrentRush();
+    RankedQueueCalls();
     Tournaments();
 #endif
     Turns();

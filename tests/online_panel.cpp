@@ -796,6 +796,27 @@ void TestMatchKinds()
     ChargedPresenceSnapshot menus{};
     menus.mode = 0;
     CHECK(platform::MatchKindOf(menus) == nullptr);
+
+    // A cup or Striker Challenges run holds the RANKED queue's TAKE IT back.
+    const auto under_way = [](int in_match, int mode, int lesson, std::initializer_list<int> scenes) {
+        ChargedPresenceSnapshot s{};
+        s.in_match = in_match;
+        s.mode = mode;
+        s.strikers101 = lesson;
+        s.human_sides = 1;
+        for (int scene : scenes) s.scenes[s.scene_count++] = scene;
+        return platform::CupOrChallengeUnderWay(s);
+    };
+    CHECK(under_way(1, 3, 0, {}));            // a cup match
+    CHECK(under_way(1, 4, 0, {}));            // a Striker Challenge
+    CHECK(!under_way(1, 4, 1, {}));           // a Strikers 101 lesson
+    CHECK(!under_way(1, 0, 0, {}));           // against the CPU
+    CHECK(under_way(0, 3, 0, {32}));          // the cup's schedule
+    CHECK(under_way(0, 3, 0, {10, 31}));      // a popup over the cup's hub
+    CHECK(under_way(0, 4, 0, {75}));          // the Striker Challenges list
+    CHECK(!under_way(0, 4, 0, {76}));         // the Strikers 101 list
+    CHECK(!under_way(0, 3, 0, {1}));          // back in the main menu
+    CHECK(!under_way(0, 3, 0, {13}));         // Options, after a cup
 }
 
 // What a player's row says from their game's screens, their search and their

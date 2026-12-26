@@ -1,0 +1,69 @@
+From: mscharged-port
+Subject: The RANKED queue's match that falls through leads back to the menus
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+Two players whom Recharged's RANKED queue brought together meet on the
+connection screen. When their match falls through there (a REJECT, no
+answer in time, a lost connection), the game's own screen puts both back
+on the search, where they would wait although the queue had sent them for
+this one match, and it doesn't meet the rejected player again. For the
+queue's match the screen says so (mscharged_competitive_queue_match_over)
+and goes back to the menus instead, where Recharged asks each player
+whether they stay in the queue.
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -322,6 +322,23 @@ int mscharged_competitive_cpu_side(int* skill);
+ int mscharged_competitive_player_number(int machine, int channel);
+ #endif
+ 
++#if defined(MSCHARGED_TWEAKS)
++// The match Recharged's RANKED queue found (tweak patch 0150): the connection
++// screen is over without a match, `why`, and its connections are closed.
++// `first` and `second` are its players' profile IDs. True when it was the
++// queue's match: the screen goes back to the menus instead of searching on
++// (Recharged asks the player whether they stay in the queue).
++enum MschargedQueueMatchEnd
++{
++    MSCHARGED_QUEUE_DECLINED = 1,        // this player's REJECT
++    MSCHARGED_QUEUE_OPPONENT_DECLINED,   // the opponent's
++    MSCHARGED_QUEUE_UNANSWERED,          // no answer from this player in time
++    MSCHARGED_QUEUE_OPPONENT_UNANSWERED, // none from the opponent
++    MSCHARGED_QUEUE_LOST                 // the connection was lost
++};
++bool mscharged_competitive_queue_match_over(int why, unsigned int first, unsigned int second);
++#endif
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/Game/SH/SHOnlineConnectionQuality.cpp b/src/Game/SH/SHOnlineConnectionQuality.cpp
+--- a/src/Game/SH/SHOnlineConnectionQuality.cpp
++++ b/src/Game/SH/SHOnlineConnectionQuality.cpp
+@@ -651,6 +651,25 @@ void OnlineConnectionQualityScene::CloseConnectionsAndReturn()
+     }
+     g_pNetworkSession->GetOnlineLobby()->CloseConnectionsAndReset();
+ 
++#if defined(MSCHARGED_TWEAKS)
++    // The match Recharged's RANKED queue found: nobody searches on, both go
++    // back to the menus, and they may meet again. Who didn't answer in time
++    // is told that first, below.
++    if (IsOnlineRankedMatch() && !mSetAnswered
++        && mscharged_competitive_queue_match_over(
++            mTimedOut ? MSCHARGED_QUEUE_UNANSWERED
++            : mLocalDecision == DecisionRejected ? MSCHARGED_QUEUE_DECLINED
++            : mOtherTimedOut ? MSCHARGED_QUEUE_OPPONENT_UNANSWERED
++            : mDecisionOutcome == DecisionRejected ? MSCHARGED_QUEUE_OPPONENT_DECLINED
++                                                   : MSCHARGED_QUEUE_LOST,
++            mProfileIds[0], mProfileIds[1])
++        && !mTimedOut)
++    {
++        GameSceneManager::Instance()->Push(
++            (SceneList)mscharged_tweak_search_back_scene(SCENE_ONLINE_RANKED), SCREEN_BACK, true);
++        return;
++    }
++#endif
+ #if defined(MSCHARGED_TWEAKS)
+     // Recharged (issue #249): a player who isn't there doesn't search on, and
+     // the one who was may meet them again once they are back.

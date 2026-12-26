@@ -49,6 +49,7 @@ struct GameSettingsModel
     int background_rate = 0;
     int master_volume = 100;          // 0-100 %
     bool mute = false;
+    bool notification_sound = true;   // the chime for challenges and RANKED
     SoundVolumes sound_volumes = DefaultSoundVolumes(); // kSoundGroups' order, 0-100 %
     // The controllers.
     bool rumble = true;
@@ -226,6 +227,7 @@ enum class GameSetting
     PerformanceNumbers,
     MasterVolume,   // value: 0-100
     Mute,
+    NotificationSound,
     SoundVolume,    // group: the kSoundGroups index; value: 0-100
     ResetSoundLevels,
     MenuLanguage,       // value: the index in menu_languages

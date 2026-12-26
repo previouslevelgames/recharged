@@ -111,6 +111,9 @@ menu_volume = 100
 cutscene_volume = 100
 movie_volume = 100
 mute = false
+# A chime when someone challenges you, accepts your challenge or wants to play
+# RANKED (at the master volume, not when muted).
+notification_sound = true
 
 [controls]
 # Who plays: keyboard (keyboard & mouse), remote1-remote4 (the Wii Remote in

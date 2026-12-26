@@ -88,7 +88,7 @@ enum class Icon
     None, Play, Disc, Display, Audio, Keyboard, Sliders, Info, Folder, Check, Warning, Error, Refresh, Mouse,
     Gamepad, Copy, Link, Target, Back, GitHub, Download, Flask, Tag, Trophy, Gear, Close, Up, Down, Archive, More,
     Heart, Bug, Layers, Bulb, Code, Person, Pitch, Clipboard, Medal, Chat, Bracket, Podium, Dice, Paint, Lock,
-    Stats, Live, Eye, Globe, Nut, Film, Undo, Pin, Discord
+    Stats, Live, Eye, Globe, Nut, Film, Undo, Pin, Discord, Bell, BellOff
 };
 void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 center, float size, ImU32 color);
 

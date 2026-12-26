@@ -178,6 +178,8 @@
     "master_volume": "Gesamtlautstärke",
     "master_volume_about": "Alles, was das Spiel abspielt.",
     "mute": "Stumm",
+    "notification_sound": "Benachrichtigungston",
+    "notification_sound_about": "Ein Signalton, wenn dich jemand herausfordert, deine Herausforderung annimmt oder ein PUNKTSPIEL spielen will.",
     "sound_levels": "LAUTSTÄRKEN",
     "reset_levels": "LAUTSTÄRKEN ZURÜCKSETZEN",
     "reset_levels_about": "Jede Lautstärke zurück auf ihren Standard."
@@ -564,7 +566,10 @@
     "not_placed": "Noch nicht in der Rangliste",
     "ladder_place": "Platz {{place}}  ·  {{rank}}  ·  {{elo}} ELO  ·  {{record}}",
     "ladder_not_placed": "Noch nicht in der Rangliste von mariostrikers.gg",
-    "blocked_party": "Nicht mit einer Gruppe"
+    "blocked_party": "Nicht mit einer Gruppe",
+    "queue_title": "PUNKTSPIEL-WARTESCHLANGE",
+    "leave_queue": "WARTESCHLANGE VERLASSEN",
+    "queue_note_auto": "Spiel in der Zwischenzeit weiter: ein Spiel gegen die CPU, Training oder das Trainingslager. Sobald ein Gegner gefunden ist, geht dein Spiel von selbst zum PUNKTSPIEL, und du nimmst das Match auf dem Verbindungsbildschirm an oder lehnst es ab."
   },
   "stadiums": {
     "title": "STADION-VORLIEBEN",
@@ -727,7 +732,32 @@
     "note": "Nimm an, und dein Spiel geht direkt zum Set.",
     "random_note": "Hier wurde mit diesen Regeln ein Gegner gesucht. Nimm an, und dein Spiel geht direkt zum Set.",
     "your_pick": "Du bist dran: Du wählst das Stadion und wählst zuerst.",
-    "their_pick": "{{name}} hat das Stadion gewählt und wählt zuerst."
+    "their_pick": "{{name}} hat das Stadion gewählt und wählt zuerst.",
+    "queue_kicker": "PUNKTSPIEL",
+    "queue_found": "GEGNER GEFUNDEN",
+    "queue_going": "AUF ZUM PUNKTSPIEL",
+    "queue_off_detail": "Dieses Match endet, und dein Spiel geht zum PUNKTSPIEL.",
+    "queue_going_soon": "Dein Spiel geht gleich zum PUNKTSPIEL.",
+    "queue_going_soon_match": "Dieses Match endet gleich, und dein Spiel geht zum PUNKTSPIEL.",
+    "queue_screen_note": "Im PUNKTSPIEL nimmst du das Match auf dem Verbindungsbildschirm an oder lehnst es ab.",
+    "leave_queue": "Warteschlange verlassen",
+    "queue_fled": "DEIN GEGNER IST VOM PLATZ GEFLOHEN",
+    "queue_fled_detail": "Vielleicht klappt es später. In der Warteschlange bleiben und deinen Platz behalten?",
+    "queue_already_gone": "DEIN GEGNER IST WEG",
+    "queue_already_gone_detail": "Der wartende Spieler ist gegangen oder hat ein anderes Match gefunden. In der Warteschlange bleiben und auf den nächsten warten?",
+    "queue_turned_down": "DU HAST DAS MATCH ABGELEHNT",
+    "queue_turned_down_detail": "In der Warteschlange bleiben und deinen Platz behalten?",
+    "queue_no_connection": "KEINE VERBINDUNG",
+    "queue_no_connection_detail": "Eure Spiele konnten sich nicht verbinden. In der Warteschlange bleiben und deinen Platz behalten?",
+    "queue_start_title": "DU BIST IN DER PUNKTSPIEL-WARTESCHLANGE",
+    "queue_cup_detail": "Ein Pokal kann für ein PUNKTSPIEL nicht anhalten, darum nimmt dich sein Start aus der Warteschlange.",
+    "queue_challenges_detail": "Eine Striker Challenge kann für ein PUNKTSPIEL nicht anhalten, darum nimmt dich ihr Start aus der Warteschlange.",
+    "start_cup": "Pokal starten",
+    "start_challenges": "Zu den Challenges",
+    "stay_in_queue": "In der Warteschlange bleiben",
+    "queue_couch_wait_detail": "Kein PUNKTSPIEL unterbricht ein Match mehrerer Spieler an einem PC: Du behältst deinen Platz in der Warteschlange, und ein Gegner kann gefunden werden, sobald dieses Match vorbei ist.",
+    "queue_couch_note": "VERLASSEN in der Ecke nimmt dich aus der Warteschlange.",
+    "play_on": "Weiterspielen"
   },
   "ready_check": {
     "title": "BEREIT?",
@@ -843,6 +873,11 @@
     "title": "DOMINATION DRAFT",
     "looking": "SUCHT EINEN GEGNER",
     "searching": "Suche läuft…",
+    "connecting_to": "VERBINDE MIT DEINEM GEGNER",
+    "connecting_time": "Verbindet · höchstens {{time}}",
+    "here": "DEIN GEGNER IST DA",
+    "checking": "Prüfe die Verbindung…",
+    "their_answer": "Warte auf die Antwort…",
     "connecting": "Verbindet…",
     "choosing": "WÄHLT KAPITÄN",
     "home": "HEIM",
@@ -1036,7 +1071,16 @@
     "ready_check_no_answer": "Nichts begonnen: {{name}} hat nicht rechtzeitig geantwortet",
     "ready_check_time_up": "Nichts begonnen: Die Zeit für die Abfrage ist abgelaufen",
     "ready_check_called_off": "{{name}} hat abgebrochen",
-    "ready_check_party_changed": "Eine Gruppe hat sich geändert: Nichts begonnen"
+    "ready_check_party_changed": "Eine Gruppe hat sich geändert: Nichts begonnen",
+    "queue_joined_auto": "Du bist in der PUNKTSPIEL-Warteschlange: Spiel in der Zwischenzeit weiter, dein Spiel geht zum PUNKTSPIEL, sobald ein Gegner gefunden ist",
+    "queue_left": "Du hast die PUNKTSPIEL-Warteschlange verlassen",
+    "queue_left_party": "Du hast die PUNKTSPIEL-Warteschlange verlassen: PUNKTSPIEL ist einer gegen einen, nicht mit einer Gruppe",
+    "queue_unanswered": "Du hast nicht rechtzeitig auf das PUNKTSPIEL-Angebot geantwortet: Du hast die Warteschlange verlassen",
+    "queue_not_arrived": "Dein Spiel hat das PUNKTSPIEL nicht rechtzeitig erreicht: Du hast die Warteschlange verlassen",
+    "queue_gone": "Du hast die PUNKTSPIEL-Warteschlange verlassen: Der Server hat nichts mehr von Recharged gehört",
+    "queue_not_joined": "Die PUNKTSPIEL-Warteschlange hat dich nicht aufgenommen: {{error}}",
+    "queue_taken": "Das Match wird angenommen: Einen Moment",
+    "queue_not_in_cup": "Die PUNKTSPIEL-Warteschlange kann keinen Pokal und keine Striker Challenge anhalten: Tritt ihr im Hauptmenü bei"
   },
   "notices": {
     "challenge_sent": "Herausforderung gesendet",
@@ -1072,7 +1116,18 @@
     "friends_accepted_one": "{{count}} Spieler hat deine Freundschaftsanfrage angenommen",
     "friends_accepted_other": "{{count}} Spieler haben deine Freundschaftsanfragen angenommen",
     "show": "ANZEIGEN",
-    "friends_hint": "oder unter FREUNDESLISTE ({{keys}})"
+    "friends_hint": "oder unter FREUNDESLISTE ({{keys}})",
+    "queue_title": "PUNKTSPIEL-WARTESCHLANGE",
+    "queue_searching": "Suche nach einem Gegner · {{time}}",
+    "queue_found_soon": "Gegner gefunden · gleich geht es zum PUNKTSPIEL",
+    "queue_going": "Auf zum PUNKTSPIEL",
+    "leave": "VERLASSEN",
+    "queue_hint": "oder unter PUNKTSPIEL ({{keys}})",
+    "waiting_title": "PUNKTSPIEL",
+    "waiting_text": "Jemand will ein PUNKTSPIEL spielen · wartet seit {{time}}",
+    "take_it": "ANTRETEN",
+    "take_it_match_soon": "Dein Match endet gleich",
+    "take_it_search_match": "Dein Match endet sofort"
   },
   "live": {
     "title": "LIVE ZUSCHAUEN",
@@ -1100,6 +1155,10 @@
     "label": "COMMUNITY",
     "opening": "Der Mario Strikers Discord wird in deinem Browser geöffnet",
     "failed": "Dein Browser hat sich nicht geöffnet · die Einladung: {{link}}"
+  },
+  "tips": {
+    "label": "TIPP",
+    "queue_practice": "Während du auf ein PUNKTSPIEL wartest, wärm dich gegen die CPU oder im Trainingslager auf."
   },
   "coop": {
     "plate": "KOOP GEGEN CPU",

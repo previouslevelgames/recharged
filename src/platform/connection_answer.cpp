@@ -8,6 +8,8 @@
 #endif
 #include "platform/connection_answer.h"
 
+#include "platform/queue_match.h"
+
 #include "NL/nlLocalization.h"
 #include "mscharged_competitive.h"
 
@@ -90,16 +92,25 @@ void mscharged_competitive_question(bool open)
     sOpen = open;
 }
 
-int mscharged_competitive_answer_grace(void) { return 5; }
+int mscharged_competitive_answer_grace(void)
+{
+    // The RANKED queue's match, accepted for this player at once: a game that
+    // asks the other one comes to it later (connection_check.h, its screen's
+    // opening), and says itself when their time is up.
+    return mscharged::queue_match::ConnectionState() == mscharged::queue_match::Connection::Accepted ? 20 : 5;
+}
 
 void mscharged_competitive_unanswered(bool own)
 {
+    // The RANKED queue's match: its host asks the player who was there.
+    const bool queue = mscharged::queue_match::On();
     if (own)
         sLeft = true;
-    else
+    else if (!queue)
         ++sSearchesOn;
-    std::fputs(own ? "Online: not accepted in time, the search is over\n"
-                   : "Online: the other player didn't accept in time, the search goes on\n", stderr);
+    std::fputs(own     ? "Online: not accepted in time, the search is over\n"
+               : queue ? "Online: the other player didn't accept in time\n"
+                       : "Online: the other player didn't accept in time, the search goes on\n", stderr);
 }
 
 const unsigned short* mscharged_competitive_take_unanswered_message(void)

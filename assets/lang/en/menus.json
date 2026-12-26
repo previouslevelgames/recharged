@@ -178,6 +178,8 @@
     "master_volume": "Master volume",
     "master_volume_about": "Everything the game plays.",
     "mute": "Mute",
+    "notification_sound": "Notification sound",
+    "notification_sound_about": "A chime when someone challenges you, accepts your challenge or wants to play RANKED.",
     "sound_levels": "SOUND LEVELS",
     "reset_levels": "RESET THE LEVELS",
     "reset_levels_about": "Every sound level back to its default."
@@ -564,7 +566,10 @@
     "not_placed": "Not on the board yet",
     "ladder_place": "Place {{place}}  ·  {{rank}}  ·  {{elo}} ELO  ·  {{record}}",
     "ladder_not_placed": "Not on the mariostrikers.gg ladder yet",
-    "blocked_party": "Not with a party"
+    "blocked_party": "Not with a party",
+    "queue_title": "RANKED QUEUE",
+    "leave_queue": "LEAVE THE QUEUE",
+    "queue_note_auto": "Play on meanwhile: a match against the CPU, training or Strikers 101. When an opponent is found, your game goes to RANKED by itself, and you accept the match or turn it down on the connection screen."
   },
   "stadiums": {
     "title": "STADIUM PREFERENCES",
@@ -727,7 +732,32 @@
     "note": "Accept, and your game goes straight to the set.",
     "random_note": "They searched for an opponent by these rules. Accept, and your game goes straight to the set.",
     "your_pick": "Your turn: you pick the stadium and draft first.",
-    "their_pick": "{{name}} picked the stadium and drafts first."
+    "their_pick": "{{name}} picked the stadium and drafts first.",
+    "queue_kicker": "RANKED",
+    "queue_found": "OPPONENT FOUND",
+    "queue_going": "OFF TO RANKED",
+    "queue_off_detail": "This match ends and your game goes to RANKED.",
+    "queue_going_soon": "Your game goes to RANKED in a moment.",
+    "queue_going_soon_match": "This match ends in a moment, and your game goes to RANKED.",
+    "queue_screen_note": "In RANKED you accept the match or turn it down on the connection screen.",
+    "leave_queue": "Leave the queue",
+    "queue_fled": "YOUR OPPONENT FLED THE PIT",
+    "queue_fled_detail": "They may be up for a match later. Stay in the queue and keep your place?",
+    "queue_already_gone": "YOUR OPPONENT IS GONE",
+    "queue_already_gone_detail": "The player who was waiting has left or found another match. Stay in the queue and wait for the next one?",
+    "queue_turned_down": "YOU TURNED THE MATCH DOWN",
+    "queue_turned_down_detail": "Stay in the queue and keep your place?",
+    "queue_no_connection": "NO CONNECTION",
+    "queue_no_connection_detail": "Your games couldn't connect. Stay in the queue and keep your place?",
+    "queue_start_title": "YOU'RE IN THE RANKED QUEUE",
+    "queue_cup_detail": "A cup can't stop for a RANKED match, so starting it takes you out of the queue.",
+    "queue_challenges_detail": "A Striker Challenge can't stop for a RANKED match, so starting one takes you out of the queue.",
+    "start_cup": "Start the cup",
+    "start_challenges": "Go to the challenges",
+    "stay_in_queue": "Stay in the queue",
+    "queue_couch_wait_detail": "No RANKED match stops a match of players at one PC: you keep your place in the queue, and an opponent can be found once this match is over.",
+    "queue_couch_note": "LEAVE in the corner takes you out of the queue.",
+    "play_on": "Play on"
   },
   "ready_check": {
     "title": "READY CHECK",
@@ -843,6 +873,11 @@
     "title": "DOMINATION DRAFT",
     "looking": "LOOKING FOR AN OPPONENT",
     "searching": "Searching…",
+    "connecting_to": "CONNECTING TO YOUR OPPONENT",
+    "connecting_time": "Connecting · {{time}} at most",
+    "here": "YOUR OPPONENT IS HERE",
+    "checking": "Checking the connection…",
+    "their_answer": "Waiting for their answer…",
     "connecting": "Connecting…",
     "choosing": "CHOOSING CAPTAIN",
     "home": "HOME",
@@ -1036,7 +1071,16 @@
     "ready_check_no_answer": "Nothing started: {{name}} didn't answer in time",
     "ready_check_time_up": "Nothing started: the ready check ran out of time",
     "ready_check_called_off": "{{name}} called it off",
-    "ready_check_party_changed": "A party changed: nothing started"
+    "ready_check_party_changed": "A party changed: nothing started",
+    "queue_joined_auto": "You're in the RANKED queue: play on meanwhile, your game goes to RANKED when an opponent is found",
+    "queue_left": "You left the RANKED queue",
+    "queue_left_party": "You left the RANKED queue: RANKED is one against one, not with a party",
+    "queue_unanswered": "You didn't answer the RANKED offer in time: you left the queue",
+    "queue_not_arrived": "Your game didn't reach RANKED in time: you left the queue",
+    "queue_gone": "You left the RANKED queue: the server stopped hearing from Recharged",
+    "queue_not_joined": "The RANKED queue didn't take you: {{error}}",
+    "queue_taken": "Taking the match: one moment",
+    "queue_not_in_cup": "The RANKED queue can't stop a cup or a Striker Challenge: join it from the main menu"
   },
   "notices": {
     "challenge_sent": "Challenge sent",
@@ -1072,7 +1116,18 @@
     "friends_accepted_one": "{{count}} player accepted your friend request",
     "friends_accepted_other": "{{count}} players accepted your friend requests",
     "show": "SHOW",
-    "friends_hint": "or in FRIEND LIST ({{keys}})"
+    "friends_hint": "or in FRIEND LIST ({{keys}})",
+    "queue_title": "RANKED QUEUE",
+    "queue_searching": "Searching for an opponent · {{time}}",
+    "queue_found_soon": "Opponent found · off to RANKED in a moment",
+    "queue_going": "Off to RANKED",
+    "leave": "LEAVE",
+    "queue_hint": "or in RANKED ({{keys}})",
+    "waiting_title": "RANKED",
+    "waiting_text": "Someone wants to play RANKED · waiting {{time}}",
+    "take_it": "TAKE IT",
+    "take_it_match_soon": "Your match ends in a moment",
+    "take_it_search_match": "Your match ends at once"
   },
   "live": {
     "title": "WATCH LIVE",
@@ -1100,6 +1155,10 @@
     "label": "COMMUNITY",
     "opening": "Opening the Mario Strikers Discord in your browser",
     "failed": "Your browser didn't open · the invite: {{link}}"
+  },
+  "tips": {
+    "label": "TIP",
+    "queue_practice": "While you wait for RANKED, warm up against the computer or in Strikers 101."
   },
   "coop": {
     "plate": "CO-OP VS CPU",

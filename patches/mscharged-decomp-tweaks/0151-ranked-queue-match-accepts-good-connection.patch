@@ -1,0 +1,129 @@
+From: mscharged-port
+Subject: The RANKED queue's match accepts a good connection by itself
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+Two players whom Recharged's RANKED queue brought together both said yes
+to the match before their games met. The connection screen would ask each
+of them once more. For the queue's match it now runs undrawn, with
+Recharged's draft page in its place, while the connection is checked
+(mscharged_competitive_queue_connection). A good one is accepted for the
+player, and the draft follows at once. Only a poor one brings the screen
+up, from its opening on, to ask the player as it always did.
+
+diff --git a/include/mscharged_competitive.h b/include/mscharged_competitive.h
+--- a/include/mscharged_competitive.h
++++ b/include/mscharged_competitive.h
+@@ -339,6 +339,24 @@ enum MschargedQueueMatchEnd
+ bool mscharged_competitive_queue_match_over(int why, unsigned int first, unsigned int second);
+ #endif
+ 
++#if defined(MSCHARGED_TWEAKS)
++// The same match's connection (tweak patch 0151): both players said yes to
++// the match before their games met, so only a poor connection asks them.
++// Asked by the connection screen on each update until this player's answer,
++// with the profile IDs of its players.
++enum MschargedQueueConnection
++{
++    MSCHARGED_QUEUE_CONNECTION_ASKS = 0, // the screen asks as always: another match, or it does already
++    MSCHARGED_QUEUE_CONNECTION_CHECKING, // not known yet: the screen stays undrawn
++    MSCHARGED_QUEUE_CONNECTION_GOOD,     // the screen accepts for the player
++    MSCHARGED_QUEUE_CONNECTION_POOR      // the screen comes up now, from its opening, and asks
++};
++int mscharged_competitive_queue_connection(unsigned int first, unsigned int second);
++// The screen runs undrawn, with Recharged's draft page in its place: nobody
++// sees its opening or hears its countdown.
++bool mscharged_competitive_queue_connection_unseen(void);
++#endif
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/Game/SH/SHOnlineConnectionQuality.cpp b/src/Game/SH/SHOnlineConnectionQuality.cpp
+--- a/src/Game/SH/SHOnlineConnectionQuality.cpp
++++ b/src/Game/SH/SHOnlineConnectionQuality.cpp
+@@ -133,6 +133,12 @@ void OnlineConnectionQualityScene::OnCountdownTick(FETimer* timer)
+     if (mCountdownSeconds > 0)
+     {
+         --mCountdownSeconds;
++#if defined(MSCHARGED_TWEAKS)
++        if (mscharged_competitive_queue_connection_unseen())
++        {
++            return;
++        }
++#endif
+         if (mCountdownSeconds <= 5 && mCountdownSeconds > 0)
+         {
+             if (mCountdownSeconds == 1)
+@@ -190,6 +196,9 @@ void OnlineConnectionQualityScene::SceneCreated()
+     {
+         GetPointerInstance(i)->SetActiveSlide("waiting", true, false);
+     }
++#if defined(MSCHARGED_TWEAKS)
++    if (!mscharged_competitive_queue_connection_unseen())
++#endif
+     FEAudio::PlayAnimAudioEvent(0xBB142B94, 0, 0, true);
+ }
+ 
+@@ -312,6 +321,10 @@ void OnlineConnectionQualityScene::Update(float dt)
+     {
+         return;
+     }
++#if defined(MSCHARGED_TWEAKS)
++    // (Undrawn, it has no opening to wait for, and no buttons.)
++    if (!mscharged_competitive_queue_connection_unseen())
++#endif
+     if (!mInitialized)
+     {
+         TLSlide* slide = mPresentation->m_currentSlide;
+@@ -369,6 +382,34 @@ void OnlineConnectionQualityScene::Update(float dt)
+                 reinterpret_cast<void*>(static_cast<std::intptr_t>(decision == 0 ? ButtonAccept : ButtonReject)));
+         }
+     }
++    // The match Recharged's RANKED queue found: both players said yes to it
++    // already. A good connection is accepted for them, and a poor one brings
++    // the screen up, from its opening on, with its whole time to answer.
++    bool checking = false;
++    if (!mDecisionMade && mDecisionOutcome == DecisionPending)
++    {
++        const int connection = mscharged_competitive_queue_connection(mProfileIds[0], mProfileIds[1]);
++        if (connection == MSCHARGED_QUEUE_CONNECTION_GOOD)
++        {
++            OnDecisionPointerPress(
++                gFEControllerIndex, reinterpret_cast<void*>(static_cast<std::intptr_t>(ButtonAccept)));
++        }
++        else if (connection == MSCHARGED_QUEUE_CONNECTION_CHECKING)
++        {
++            mCountdownSeconds = 30;
++            checking = true;
++        }
++        else if (connection == MSCHARGED_QUEUE_CONNECTION_POOR)
++        {
++            mCountdownSeconds = 30;
++            UpdateConnectionQualityTimerText(
++                this, FEFinder<TLTextInstance, 3>::Find(mPresentation->m_currentSlide, "Layer", "TIMER"));
++            mPresentation->SetActiveSlide(mPresentation->m_currentSlide->m_hash, true);
++            mPresentation->Update(0.0f);
++            FEAudio::PlayAnimAudioEvent(0xBB142B94, 0, 0, true);
++            return;
++        }
++    }
+     // Recharged (issue #249): the match needs both players' ACCEPT. Who
+     // hasn't answered at zero (or when the other's countdown, begun a little
+     // earlier, is there without an answer) may not be there: that is no, and
+@@ -379,7 +420,7 @@ void OnlineConnectionQualityScene::Update(float dt)
+     {
+         DeclineUnanswered();
+     }
+-    mscharged_competitive_question(!mDecisionMade);
++    mscharged_competitive_question(!mDecisionMade && !checking);
+     if (!mSetAnswered && mLocalDecision == DecisionAccepted && mDecisionOutcome == DecisionPending
+         && roster->GetLocalMachineIndex() == 0 && mSecondsAfterZero >= mscharged_competitive_answer_grace())
+     {
+@@ -392,6 +433,7 @@ void OnlineConnectionQualityScene::Update(float dt)
+             }
+         }
+     }
++    if (!checking)
+ #endif
+     for (unsigned int pad = 0; pad < 4; ++pad)
+     {

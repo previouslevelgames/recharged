@@ -219,6 +219,29 @@ void FriendPages()
     CHECK(presses.size() == 1 && presses[0].online.unblock == 5 && presses[0].back_to == PageId::Friends);
 }
 
+// Someone wants to play RANKED: TAKE IT on QUICK PLAY and the RANKED page,
+// which hide the corner's; ONLINE only says so, as it says the player's wait.
+void RankedToTake()
+{
+    ui::PageModel model;
+    model.overlay.ranked.can_play = true;
+    const auto play = Presses(PageId::Play, {}, model), ranked = Presses(PageId::Ranked, {}, model);
+    const auto online = Presses(PageId::Online, {}, model);
+    CHECK(!play.empty() && play[0].ranked.play && !play[0].ranked.take);
+    model.overlay.ranked.take = "Someone wants to play RANKED";
+    for (const bool queued : {false, true})
+    {
+        model.overlay.ranked.queued = queued;
+        model.overlay.ranked.can_play = !queued;
+        for (const auto& [page, before] : {std::pair(PageId::Play, play.size()), std::pair(PageId::Ranked, ranked.size())})
+        {
+            const auto presses = Presses(page, {}, model);
+            CHECK(presses.size() == before + 1 && presses[0].ranked.take && !presses[0].ranked.play);
+        }
+        CHECK(Presses(PageId::Online, {}, model).size() == online.size());
+    }
+}
+
 // REPLAYS: a match opens its page, which has WATCH and its match stats.
 void ReplayPages()
 {
@@ -375,6 +398,7 @@ int main()
     model.in_match = true;
     CHECK((Opens(PageId::Menu, model) == std::vector<PageId>{PageId::Settings, PageId::Quit}));
 
+    RankedToTake();
     FriendPages();
     ReplayPages();
     StadiumPages();

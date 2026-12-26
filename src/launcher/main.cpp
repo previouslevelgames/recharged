@@ -45,6 +45,7 @@
 #include "launcher/update_service.h"
 #include "mscharged/build_version.h"
 #include "overlay/flags.h"
+#include "overlay/queue_notice.h"
 #include "overlay/ranks.h"
 #include "platform/community.h"
 #include "platform/competitive_rules.h"
@@ -1119,6 +1120,10 @@ public:
             const auto elapsed = SDL_GetTicks() - frame_start;
             if (elapsed < 16) SDL_Delay(Uint32(16 - elapsed));
         }
+        // Closed for good (not for the game, nor to restart after an update):
+        // the player's place in the RANKED queue goes with the launcher.
+        if (competitive_ && !capture_ && !frontend_launch_ && !restart_)
+            competitive_->LeaveQueueForExit(std::chrono::seconds(2));
         if (options_.smoke_test)
             std::cout << "Launcher rendered all " << int(PageCount) << " pages and loaded its resources.\n";
         if (options_.smoke_test && mii_editor_frames_)
@@ -3662,6 +3667,11 @@ private:
             return;
         }
         start_after_sign_in_.reset();
+        // (The TAKE IT of someone in the game's own RANKED search: this
+        // start goes there. That of someone who waits in the queue: the
+        // player's yes to the match.)
+        const bool ranked = std::exchange(start_ranked_, false);
+        const bool took = std::exchange(queue_took_, false);
         frontend_launch_ = GameLaunch();
         // A replay starts with the image it found; the game closes after it.
         if (ReplayReady())
@@ -3706,6 +3716,8 @@ private:
                 Notice(texts::T("launcher.notices.set_mii_failed", {{"error", e.what()}}), NoticeKind::Warning);
             }
         }
+        frontend_launch_->start_ranked = ranked;
+        frontend_launch_->queue_took = took;
         quit = true;
     }
 
@@ -3930,6 +3942,7 @@ private:
         ImGui::PopStyleVar();
         TurnPageWithShoulders();
         nav_play_ = {};
+        queue_in_place_ = false;
         const float sidebar = Dp(240);
         DrawSidebar(sidebar, size.y);
         PrepareNavEnter();
@@ -3943,9 +3956,15 @@ private:
         // made meanwhile (or something now in the way) takes the Play back.
         else if (start_after_sign_in_)
         {
-            if (dirty_ || !StartBlocker().empty()) start_after_sign_in_.reset();
+            if (dirty_ || !StartBlocker().empty())
+            {
+                start_after_sign_in_.reset();
+                start_ranked_ = queue_took_ = false;
+            }
             else Start(quit);
         }
+        else UpdateQueue(quit);
+        DrawQueueFlyout();
         DrawClosePrompt(quit);
         DrawPlayPrompt(quit);
         DrawImportPrompt();
@@ -3958,6 +3977,7 @@ private:
         DrawRegionPrompt();
         DrawNotShown();
         DrawChallengeDialog();
+        DrawQueueOffer();
         DrawWelcome();
         DrawUpdateDialog();
         DrawUpdateProblem();
@@ -4292,6 +4312,7 @@ private:
         const bool bar_shown = page_ != PagePlay || dirty_ || !config_ok_ || notice_kind_ == NoticeKind::Warning
             || notice_kind_ == NoticeKind::Error;
         const float bar = bar_shown ? Dp(67) : 0.0f;
+        bottom_bar_ = bar;
         const ImVec2 content{size.x, size.y - bar};
         // An Online page without a usable game image (it went away): the Game page.
         if (OnlinePage(page_) && !OnlineBlocker().empty()) page_ = PageGame;
@@ -4402,12 +4423,17 @@ private:
         const float cards_gap = Dp(24);
         const float title_width = std::max(smallest * logo_aspect_, std::min(line_width, two_width));
         const float cards_width = std::min(button_width, right - left - title_width - cards_gap);
-        const float cards_bottom = button_y - Dp(16);
+        // Right over the Play button, as wide as the cards: the RANKED queue's
+        // button (DrawRankedSlot), the cards over it.
+        const bool ranked = RankedSlotShown() && cards_width >= Dp(kCardNarrowest);
+        const float ranked_y = button_y - Dp(kRankedGap + kRankedHeight);
+        const float cards_bottom = (ranked ? ranked_y : button_y) - Dp(16);
         const auto cards = cards_width < Dp(kCardNarrowest)
             ? std::vector<PlayCard>{}
             : PlayCards(std::size_t(std::max(0.0f, cards_bottom - top - above + Dp(kCardPitch - kCardHeight))
                                     / Dp(kCardPitch)));
         const float cards_left = right - cards_width;
+        const bool column = ranked || !cards.empty(); // the title keeps clear of it
         // Room beside the status on the bottom line, for the tagline (and the
         // logo where the status reaches up beside it).
         const float beside = (status.x < status_right ? status.x : button_x) - Dp(32) - left;
@@ -4415,7 +4441,7 @@ private:
             return std::clamp(logo_bottom - top - above, smallest, largest);
         };
         bool low = false, one_line = line_width <= size.x * 0.75f - pad
-            && (cards.empty() || line_width <= cards_left - cards_gap - left);
+            && (!column || line_width <= cards_left - cards_gap - left);
         for (const bool one : {true, false})
         {
             const float width = one ? line_width : two_width;
@@ -4435,7 +4461,7 @@ private:
         float logo = logo_for(logo_bottom);
         // On the bottom line a logo reaching down beside the status keeps left of it.
         if (low && status.y < logo_bottom) logo = std::max(smallest, std::min(logo, (beside + Dp(8)) / logo_aspect_));
-        if (!cards.empty())
+        if (column)
             logo = std::max(smallest, std::min(logo, (cards_left - cards_gap - left + Dp(8)) / logo_aspect_));
         float y = logo_bottom - logo;
         // Above the Play row the title stands higher, in the artwork rather
@@ -4512,6 +4538,7 @@ private:
         if (!blocker.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", blocker.c_str());
         DrawPlayStatus(blocker, status_right, bottom, left);
+        if (ranked) DrawRankedSlot({cards_left, ranked_y}, cards_width);
         DrawPlayCards(cards, {cards_left, cards_bottom}, cards_width);
 
         // The server's message under the top line, as wide as the page (in a
@@ -5490,11 +5517,12 @@ private:
             countdown_go_ = 0;
     }
 
-    // A challenge's chime at the master volume (not when muted), and the
-    // window flashes while it is in the background.
+    // A challenge's chime at the master volume (not when muted, nor with the
+    // notification sound off: the queue's bell), and the window flashes while
+    // it is in the background.
     void Alert()
     {
-        if (!draft_.mute)
+        if (!draft_.mute && draft_.notification_sound)
         {
             if (!alert_sound_) alert_sound_.emplace();
             alert_sound_->Play(float(draft_.master_volume) / 100.0f);
@@ -5587,7 +5615,8 @@ private:
     }
 
     // Made-up online data for a development capture: a profile and Discord
-    // friends, and with "preview-challenge..." a challenge.
+    // friends, and with "preview-challenge..." a challenge, with
+    // "preview-queue..." the RANKED queue.
     void PreviewDiscordFriends(const std::string& mode)
     {
         using Presence = DiscordFriends::Presence;
@@ -5689,6 +5718,31 @@ private:
                 countdown_end_ = SDL_GetTicks() + 2400; // a "3"
             }
             competitive_status_.match = set;
+        }
+        // The Play page's RANKED button with "preview-queue", the search under
+        // way for 42 s with "preview-queued", the button greyed for a player
+        // without a mariostrikers.gg profile with "preview-queue-noprofile";
+        // someone in RANKED's search for 1:05 with "preview-queue-searcher",
+        // beside the player's own wait with "preview-queued-searcher".
+        if (mode.rfind("preview-queue", 0) == 0)
+        {
+            queue_preview_ = true;
+            competitive_status_.queue_server = true;
+            competitive_status_.needs_site_profile = mode == "preview-queue-noprofile";
+            if (mode.find("-searcher") != std::string::npos)
+            {
+                competitive_status_.others_searching = 1;
+                competitive_status_.searching_since = std::chrono::steady_clock::now() - std::chrono::seconds(65);
+                competitive_status_.searching_since_at = 1;
+            }
+            if (mode == "preview-queued" || mode == "preview-queued-searcher")
+            {
+                platform::RankedQueueEntry entry;
+                entry.via = "launcher";
+                entry.state = "waiting";
+                competitive_status_.queue = entry;
+                competitive_status_.queue_since = std::chrono::steady_clock::now() - std::chrono::seconds(42);
+            }
         }
     }
 
@@ -6276,6 +6330,414 @@ private:
                 }
                 ImGui::SetItemDefaultFocus();
             }
+        }
+        ImGui::SetCursorScreenPos({ImGui::GetWindowPos().x + ImGui::GetStyle().WindowPadding.x, row});
+        ImGui::Dummy({1.0f, height});
+    }
+
+    // ------------------------------------------------------- RANKED queue
+    // Someone waits for RANKED (servers from 1.3.43): a flyout at the bottom
+    // right says so, never who; TAKE IT joins the queue with the player's yes
+    // to their match and starts the game, which takes the queue over and goes
+    // to RANKED once the one who waits accepted too (or plays on while the
+    // player still waits, when the opponent went). For a player who waits
+    // themselves the offer is a dialog with its countdown; ACCEPT starts the
+    // game the same way. Queued without an offer, the flyout has PLAY WHILE
+    // YOU WAIT and LEAVE.
+    bool QueueOpen() const
+    {
+        const auto& status = competitive_status_;
+        return competitive_ && (!capture_ || queue_preview_) && status.state == CompetitiveService::State::SignedIn
+            && status.queue_server && !(status.match && status.match->Open()) && check_.info && StartBlocker().empty();
+    }
+
+    // Who RANKED is for (outside a set: Discord players with a profile on
+    // mariostrikers.gg, where the server says so).
+    bool RankedPlayable() const
+    {
+        const auto& status = competitive_status_;
+        return (!status.info.ranked_needs_discord || status.player.account == "discord") && !status.needs_site_profile;
+    }
+
+    // There was no match for the queued player after all (the one who waited
+    // is gone, the opponent left, no connection): they are asked whether they
+    // stay in the queue; the server keeps the question until they say.
+    bool QueueAsks() const
+    {
+        const auto& queue = competitive_status_.queue;
+        return QueueOpen() && queue && queue->state == "waiting" && !queue->notice.empty();
+    }
+
+    // The longest waiter's flyout: someone waits, the player could take it and
+    // hasn't just said no to them.
+    bool QueueWaiterShown() const
+    {
+        const auto& status = competitive_status_;
+        return QueueOpen() && RankedPlayable() && !status.queue && status.others_waiting > 0
+            && status.others_since_at != queue_hidden_
+            && !platform::RankedQueueWaiterRefused(status.others_since, status.queue_refused,
+                                                   std::chrono::steady_clock::now());
+    }
+
+    // Someone in the game's own RANKED search (a game before the queue,
+    // servers from 1.3.44) whom the player's game would meet there: the
+    // flyout says someone wants to play RANKED, also while the player waits
+    // in the queue themselves (the queue never offers them); its TAKE IT
+    // leaves the queue and starts the game, which goes to RANKED's search.
+    bool SearcherShown() const
+    {
+        const auto& status = competitive_status_;
+        return QueueOpen() && RankedPlayable() && status.others_searching > 0
+            && (!status.queue || (status.queue->state == "waiting" && !QueueAsks()))
+            && status.searching_since_at != searcher_hidden_
+            && !platform::RankedQueueWaiterRefused(status.searching_since, status.queue_refused,
+                                                   std::chrono::steady_clock::now());
+    }
+
+    // "4:05": how long since `since`.
+    static std::string QueueTime(std::chrono::steady_clock::time_point since)
+    {
+        const long long seconds = std::max<long long>(
+            0, std::chrono::floor<std::chrono::seconds>(std::chrono::steady_clock::now() - since).count());
+        return std::to_string(seconds / 60) + (seconds % 60 < 10 ? ":0" : ":") + std::to_string(seconds % 60);
+    }
+
+    // The Play page's RANKED button, right over its Play button, where the
+    // queue is open to the player.
+    static constexpr float kRankedHeight = 46.0f, kRankedGap = 14.0f;
+    bool RankedSlotShown() const { return QueueOpen(); }
+
+    // A tooltip over the RANKED button, its right edge at `right` and its
+    // bottom just over `top`, as the pointer would put it over the Play button.
+    static void TooltipOver(float right, float top, const char* text)
+    {
+        ImGui::SetNextWindowPos({right, top - Dp(8)}, ImGuiCond_Always, {1.0f, 1.0f});
+        ImGui::SetTooltip("%s", text);
+    }
+
+    // At `pos`, `width` wide: PLAY RANKED, which joins the RANKED queue from
+    // here (the launcher asks the player when an opponent is found; the game
+    // does once PLAY under it started that), or the player's search with its
+    // time and LEAVE, which the flyout leaves out then.
+    void DrawRankedSlot(ImVec2 pos, float width)
+    {
+        const auto& fonts = CurrentFonts();
+        const auto& status = competitive_status_;
+        const float height = Dp(kRankedHeight);
+        const bool busy = status.busy;
+        ImGui::SetCursorScreenPos(pos);
+        if (!status.queue)
+        {
+            const bool playable = RankedPlayable();
+            if (SecondaryButton("play_ranked", texts::T("launcher.queue.play_ranked"), {width, height},
+                                playable && !busy && !queue_start_ && !searcher_start_, Icon::Trophy))
+                competitive_->JoinQueue(check_.info->game_id.substr(0, 4), "launcher");
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                TooltipOver(pos.x + width, pos.y,
+                            texts::T(playable                    ? "launcher.queue.play_ranked_about"
+                                     : status.needs_site_profile ? "launcher.queue.needs_site_profile"
+                                                                 : "launcher.queue.needs_discord"));
+            return;
+        }
+        queue_in_place_ = true;
+        const bool searching = status.queue->state == "waiting";
+        auto* draw = ImGui::GetWindowDrawList();
+        const ImVec2 max{pos.x + width, pos.y + height};
+        const float lean = Lean(height), middle = pos.y + height * 0.5f;
+        LeaningBox(draw, pos, max, Col(color::card), 4.0f);
+        OutlineLeaning(draw, pos, max, Col(color::accent), Dp(2));
+        Spinner({pos.x + lean + Dp(13), middle}, Dp(7), Col(color::accent));
+        // LEAVE at the right end, inside the box's leaning side.
+        const float left = pos.x + lean + Dp(31);
+        float room = max.x - lean - Dp(10) - left;
+        if (searching)
+        {
+            const char* leave = texts::T("launcher.queue.leave");
+            const float leave_height = Dp(32), leave_width = ButtonWidth(leave, Icon::Close, leave_height);
+            const ImVec2 at{std::floor(max.x - lean - Dp(4) - leave_width), std::floor(middle - leave_height * 0.5f)};
+            room = at.x - Dp(4) - left;
+            ImGui::SetCursorScreenPos(at);
+            if (GhostButton("ranked_leave", leave, {leave_width, leave_height}, !busy, Icon::Close))
+                competitive_->LeaveQueue();
+            if (ImGui::IsItemHovered()) TooltipOver(max.x, pos.y, texts::T("launcher.queue.leave_about"));
+        }
+        // What goes on: the search and its time, or the offer (its dialog is over the page).
+        const std::string label = texts::Upper(
+            searching ? texts::T("launcher.queue.searching_time", {{"time", QueueTime(status.queue_since)}})
+                      : std::string(texts::T("launcher.queue.found")));
+        ImFont* font = TrackedWidth(fonts.caps, label.c_str(), Dp(0.5f)) <= room ? fonts.caps : fonts.small_caps;
+        DrawCaps(draw, font, {left, std::floor(middle - FontSize(font) * 0.49f)}, Col(color::text), label.c_str(),
+                 Dp(0.5f), kShadowed);
+        if (ImGui::IsMouseHoveringRect(pos, {left + room, max.y}) && ImGui::IsWindowHovered())
+            TooltipOver(max.x, pos.y, texts::T("launcher.queue.queued_note_auto"));
+        ImGui::SetCursorScreenPos(pos);
+        ImGui::Dummy({width, height});
+    }
+
+    // Every frame: the queue's news as notices, a chime for a new waiter and
+    // for an offer, and the game started once the player's answer is in.
+    void UpdateQueue(bool& quit)
+    {
+        if (!competitive_ || capture_) return;
+        const auto& status = competitive_status_;
+        if (status.queue_ended_serial != queue_ends_)
+        {
+            queue_ends_ = status.queue_ended_serial;
+            Notice(texts::T(("launcher.queue.ended_" + status.queue_ended).c_str()), NoticeKind::Warning);
+        }
+        if (status.queue_error_serial != queue_errors_)
+        {
+            queue_errors_ = status.queue_error_serial;
+            queue_start_ = 0;
+            Notice(texts::T("launcher.queue.not_joined", {{"error", status.queue_error}}), NoticeKind::Error);
+        }
+        // An offer: chimed for, accepted for the player, and the game starts
+        // and goes to RANKED, where its connection screen asks them.
+        const bool offered = status.queue && status.queue->state == "offered" && !status.queue->accepted;
+        if (offered && !queue_offer_chimed_) Alert();
+        queue_offer_chimed_ = offered;
+        if (offered && QueueOpen() && !status.busy && !queue_start_)
+        {
+            platform::SessionLogLine("Online: an opponent found in the RANKED queue; accepted for the player");
+            competitive_->AnswerQueue(true);
+            queue_start_ = 2;
+            queue_took_ = false;
+        }
+        if (QueueWaiterShown() && status.others_since_at != queue_chimed_)
+        {
+            queue_chimed_ = status.others_since_at;
+            Alert();
+        }
+        if (SearcherShown() && status.searching_since_at != searcher_chimed_)
+        {
+            searcher_chimed_ = status.searching_since_at;
+            Alert();
+        }
+        // The TAKE IT of someone in the game's own RANKED search: once out of
+        // the queue (when the player was in it), the game starts and goes to
+        // RANKED (not when the leave failed).
+        if (searcher_start_ && !status.busy)
+        {
+            searcher_start_ = false;
+            if (!status.queue && QueueOpen())
+            {
+                platform::SessionLogLine("Online: the game starts for someone in RANKED's search");
+                if (dirty_ && config_ok_) Save();
+                start_ranked_ = true;
+                Start(quit);
+            }
+        }
+        // The answer is in: the game starts (not when the queue was left, or
+        // the offer or the player who waited was gone meanwhile).
+        if (queue_start_ && !status.busy)
+        {
+            const bool accepted = queue_start_ == 2;
+            queue_start_ = 0;
+            if (status.queue && QueueOpen()
+                && (!accepted || status.queue->accepted || status.queue->state == "going"))
+            {
+                platform::SessionLogLine("Online: the game starts for the RANKED queue");
+                if (dirty_ && config_ok_) Save();
+                Start(quit);
+            }
+        }
+    }
+
+    void DrawQueueFlyout()
+    {
+        const auto& status = competitive_status_;
+        // Someone who waits or searches RANKED comes first. The player's own
+        // wait not beside the queue's question whether to stay, nor where the
+        // Play page shows the search over its Play button.
+        const bool waiter = QueueWaiterShown();
+        const bool searcher = !waiter && SearcherShown();
+        const bool queued = !waiter && !searcher && QueueOpen() && status.queue && status.queue->state == "waiting"
+            && !QueueAsks() && !queue_in_place_;
+        if (!queued && !waiter && !searcher) return;
+        const auto& fonts = CurrentFonts();
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        const float width = std::min(Dp(380), viewport->Size.x - Dp(48));
+        // At the bottom right; on the Play page (whose PLAY is there) under
+        // its Release / Test switch.
+        if (page_ == PagePlay)
+            ImGui::SetNextWindowPos({viewport->Pos.x + viewport->Size.x - Dp(38), viewport->Pos.y + Dp(78)},
+                                    ImGuiCond_Always, {1.0f, 0.0f});
+        else
+            ImGui::SetNextWindowPos({viewport->Pos.x + viewport->Size.x - Dp(24),
+                                     viewport->Pos.y + viewport->Size.y - bottom_bar_ - Dp(24)},
+                                    ImGuiCond_Always, {1.0f, 1.0f});
+        ImGui::SetNextWindowSize({width, 0});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(22, 18));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {Dp(10), 0.0f});
+        ImGui::Begin("##queue_flyout", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
+            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize
+            | ImGuiWindowFlags_NoFocusOnAppearing);
+        DrawDialogCard(color::accent);
+        auto* draw = ImGui::GetWindowDrawList();
+        const std::string time = QueueTime(queued     ? status.queue_since
+                                           : searcher ? status.searching_since
+                                                      : status.others_since);
+        DrawQueueBell(draw, FontSize(fonts.caption));
+        DrawTracked(draw, fonts.caption, ImGui::GetCursorScreenPos(), Col(color::accent, 0.95f),
+                    texts::T(queued ? "launcher.queue.queued_overline" : "launcher.queue.overline"), Dp(1.4f));
+        ImGui::Dummy({0, FontSize(fonts.caption) + Dp(6)});
+        TextColored(fonts.body, color::text,
+                    texts::T(queued ? "launcher.queue.searching" : "launcher.queue.someone_waits"));
+        ImGui::Dummy({0, Dp(2)});
+        TextColored(fonts.caption, color::muted, (queued ? time : texts::T("launcher.queue.waiting_for",
+                                                                           {{"time", time}})).c_str());
+        ImGui::Dummy({0, Dp(6)});
+        TextWrappedColored(fonts.caption, color::muted,
+                           texts::T(queued                      ? "launcher.queue.queued_note_auto"
+                                    : searcher && status.queue ? "launcher.queue.take_search_note"
+                                                               : "launcher.queue.take_note"));
+        ImGui::Dummy({0, Dp(14)});
+        const float height = Dp(36);
+        const bool busy = status.busy;
+        const char* go = texts::T(queued ? "launcher.queue.play_meanwhile" : "launcher.queue.take_it");
+        const char* other = texts::T(queued ? "launcher.queue.leave" : "launcher.queue.hide");
+        if (PrimaryButton("queue_go", go, {ButtonWidth(go, Icon::Play, height), height},
+                          !busy && !queue_start_ && !searcher_start_, Icon::Play))
+        {
+            if (searcher)
+            {
+                searcher_start_ = true;
+                if (status.queue) competitive_->LeaveQueue("ranked");
+            }
+            else
+            {
+                queue_start_ = queued ? 1 : 2;
+                queue_took_ = !queued;
+                if (!queued) competitive_->JoinQueue(check_.info->game_id.substr(0, 4), "notice");
+            }
+        }
+        ImGui::SameLine(0, Dp(10));
+        if (GhostButton("queue_other", other, {ButtonWidth(other, Icon::Close, height), height}, !busy, Icon::Close))
+        {
+            if (queued) competitive_->LeaveQueue();
+            else if (searcher) searcher_hidden_ = status.searching_since_at;
+            else queue_hidden_ = status.others_since_at;
+        }
+        ImGui::End();
+        ImGui::PopStyleVar(2);
+    }
+
+    // The bell at the flyout's top right, level with its overline (`line`
+    // tall): a click turns the notification sound off or on (also on the
+    // game's Options, Sound page). The cursor stays where it was.
+    void DrawQueueBell(ImDrawList* draw, float line)
+    {
+        const float size = Dp(30);
+        const float right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
+        const ImVec2 cursor = ImGui::GetCursorScreenPos();
+        const ImVec2 center{std::floor(right - size * 0.5f + Dp(8)), std::floor(cursor.y + line * 0.5f)};
+        const bool on = draft_.notification_sound;
+        ImGui::SetCursorScreenPos({center.x - size * 0.5f, center.y - size * 0.5f});
+        if (ClickArea("##queue_bell", {size, size}))
+        {
+            platform::SessionLogLine(std::string("Online: the notification sound turned ") + (on ? "off" : "on")
+                                     + " (the queue's bell)");
+            SaveNow([on](Settings& settings) { settings.notification_sound = !on; });
+        }
+        const bool hovered = ImGui::IsItemHovered();
+        const float hover = Animate(ImGui::GetItemID(), hovered, 14.0f);
+        if (hover > 0.0f)
+            FillLeaning(draw, {center.x - size * 0.5f, center.y - Dp(13)}, {center.x + size * 0.5f, center.y + Dp(13)},
+                        Col(color::accent, 0.16f * hover));
+        DrawIcon(draw, on ? Icon::Bell : Icon::BellOff, center, Dp(17),
+                 Col(Mix(on && !draft_.mute ? color::text : color::muted, color::accent, hover)));
+        if (hovered)
+            TooltipOver(center.x + size * 0.5f, center.y - size * 0.5f,
+                        texts::T(!on           ? "launcher.queue.bell_off"
+                                 : draft_.mute ? "launcher.queue.bell_muted"
+                                               : "launcher.queue.bell_on"));
+        ImGui::SetCursorScreenPos(cursor);
+    }
+
+    // The queue's offer, accepted for the player (UpdateQueue), over any page
+    // as a card over the dimmed launcher while the game starts (a
+    // challenge's dialog goes first). Or its question when there was no
+    // match: whether the player stays in the queue (Escape and B too) or
+    // leaves it.
+    void DrawQueueOffer()
+    {
+        const auto& status = competitive_status_;
+        const bool offered = QueueOpen() && status.queue && status.queue->state == "offered";
+        const bool shown = (offered || QueueAsks()) && CurrentChallengeView() == ChallengeView::None;
+        if (shown && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
+            ImGui::OpenPopup("RankedOffer");
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        const float width = std::min(Dp(520), viewport->Size.x - Dp(48));
+        ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({width, 0});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(30, 26));
+        if (BeginDialog("RankedOffer", false))
+        {
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {Dp(10), 0.0f});
+            if (!shown) ImGui::CloseCurrentPopup();
+            else DrawQueueOfferContents();
+            ImGui::PopStyleVar();
+            ImGui::EndPopup();
+        }
+        ImGui::PopStyleVar();
+    }
+
+    void DrawQueueOfferContents()
+    {
+        const auto& fonts = CurrentFonts();
+        const auto& status = competitive_status_;
+        const auto& entry = *status.queue;
+        const bool asks = QueueAsks();
+        const auto question = overlay::QueueQuestionFor(entry.notice);
+        const ImVec4 tint = color::accent;
+        auto* draw = ImGui::GetWindowDrawList();
+        DrawDialogCard(tint);
+        const float right_edge = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
+        const ImVec2 top = ImGui::GetCursorScreenPos();
+        const float disc = Dp(46);
+        DialogBadge(draw, {top.x + disc * 0.5f, top.y + Dp(2) + disc * 0.5f}, disc, Icon::Trophy, tint);
+        ImGui::SetCursorScreenPos({top.x + disc + Dp(20), top.y});
+        ImGui::BeginGroup();
+        DrawTracked(draw, fonts.caption, ImGui::GetCursorScreenPos(), Col(tint, 0.95f),
+                    texts::T("launcher.queue.overline"), Dp(1.4f));
+        ImGui::Dummy({0, FontSize(fonts.caption) + Dp(5)});
+        SectionTitle(asks ? question.title : texts::T("launcher.queue.found"));
+        ImGui::Dummy({0, Dp(3)});
+        TextWrappedColored(fonts.body, Mix(color::muted, color::text, 0.45f),
+                           asks ? question.detail : texts::T("launcher.queue.going_detail"));
+        ImGui::EndGroup();
+        ImGui::SetCursorScreenPos({top.x, std::max(top.y + disc + Dp(4), ImGui::GetItemRectMax().y)});
+        ImGui::Dummy({0, Dp(18)});
+        // Who didn't take the match with TAKE IT answers in the game.
+        if (!asks && !queue_took_)
+        {
+            TextWrappedColored(fonts.caption, color::muted, texts::T("launcher.queue.screen_note"));
+            ImGui::Dummy({0, Dp(18)});
+        }
+        DialogDivider();
+        ImGui::Dummy({0, Dp(18)});
+        const float row = ImGui::GetCursorScreenPos().y, height = Dp(40);
+        const bool busy = status.busy;
+        if (asks)
+        {
+            const char *leave = texts::T("launcher.queue.leave_queue"), *stay = texts::T("launcher.queue.stay");
+            const float leave_width = ButtonWidth(leave, Icon::Close, height);
+            const float stay_width = ButtonWidth(stay, Icon::Check, height);
+            ImGui::SetCursorScreenPos({right_edge - leave_width - Dp(10) - stay_width, row});
+            if (GhostButton("queue_leave", leave, {leave_width, height}, !busy, Icon::Close)) competitive_->LeaveQueue();
+            ImGui::SameLine(0, Dp(10));
+            if (PrimaryButton("queue_stay", stay, {stay_width, height}, !busy, Icon::Check)
+                || (CancelPressed() && !busy))
+                competitive_->JoinQueue(check_.info->game_id.substr(0, 4), "launcher");
+            ImGui::SetItemDefaultFocus();
+            if (ImGui::IsWindowAppearing()) ImGui::SetNavCursorVisible(true);
+        }
+        else
+        {
+            const ImVec2 pos = ImGui::GetCursorScreenPos();
+            Spinner({pos.x + Dp(8), pos.y + height * 0.5f}, Dp(7), Col(tint));
+            DrawLabel(draw, fonts.body, {pos.x + Dp(26), pos.y + (height - FontSize(fonts.body)) * 0.5f},
+                      Col(color::text), texts::T("launcher.queue.starting_game"));
         }
         ImGui::SetCursorScreenPos({ImGui::GetWindowPos().x + ImGui::GetStyle().WindowPadding.x, row});
         ImGui::Dummy({1.0f, height});
@@ -13377,6 +13839,28 @@ private:
     std::int64_t watched_match_ = 0;    // the open set, told when it ends without a result
     bool watched_invite_ = false;       // it was still a challenge when last seen
     std::int64_t alerted_ = 0;          // the last chime: a challenge's id * 2, or a go's GoKey * 2 + 1
+    // The RANKED queue here: the longest waiter whose flyout was hidden and
+    // the one last chimed for (their since, by the server's clock), the news
+    // told, the offer chimed for, and a game start asked (ACCEPT, PLAY WHILE
+    // YOU WAIT) that waits for the service's answer.
+    std::int64_t queue_hidden_ = 0, queue_chimed_ = 0;
+    std::uint64_t queue_ends_ = 0, queue_errors_ = 0;
+    bool queue_offer_chimed_ = false;
+    int queue_start_ = 0; // 1: PLAY WHILE YOU WAIT, 2: TAKE IT or ACCEPT
+    // The same for someone in the game's own RANKED search (their since):
+    // hidden, chimed for; its TAKE IT, the game to start once out of the
+    // queue, and that start, which goes to RANKED (Start).
+    std::int64_t searcher_hidden_ = 0, searcher_chimed_ = 0;
+    bool searcher_start_ = false, start_ranked_ = false;
+    // The player took the queue's match with TAKE IT (the game asks them on
+    // the connection's screen only on a poor connection); else the offer was
+    // accepted for them.
+    bool queue_took_ = false;
+    // This frame the Play page shows the player's search over its Play button
+    // (DrawRankedSlot), so the flyout leaves it out; a development capture's
+    // made-up queue ("preview-queue...") shows although captures stay offline.
+    bool queue_in_place_ = false, queue_preview_ = false;
+    float bottom_bar_ = 0.0f; // the bottom bar's height this frame
     std::int64_t countdown_go_ = 0;     // the go counting down (GoKey), and when the game starts (SDL ticks)
     std::uint64_t countdown_end_ = 0;
     std::string set_blocker_;           // why this computer can't play a set now (SetBlocker), or empty

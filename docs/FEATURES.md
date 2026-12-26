@@ -159,6 +159,8 @@ play.
 - Master volume, mute and **sound levels** (the game's Settings → Sound): music, sound effects,
   voices, the crowd, menus and HUD, cutscenes and movies each from 0 to 100 %,
   in place of the game's own music, effect and voice options.
+- A notification sound for challenges and RANKED, on or off in Settings → Sound
+  or with the bell in the launcher's RANKED box.
 - **Screenshots** with the P key, or the one chosen under Settings → Controls → Hotkeys.
 
 ## Optional tweaks
@@ -392,6 +394,20 @@ Online player profile) marks up to three stadiums you would like to meet more
 often in RANKED and up to three less often. The server draws each match's
 stadium with both players' marks in mind and keeps yours in your profile
 ([#278](https://github.com/previouslevelgames/recharged/issues/278)).
+
+**RANKED queue** (servers from 1.3.43): **RANKED MATCH** puts the player in the
+server's queue and leaves them where they are, to play against the computer,
+train or take Strikers 101 meanwhile; the bottom-right corner shows the wait
+with **LEAVE**. When an opponent is found, the game ends what the player is
+playing and goes to RANKED, where CONNECTION QUALITY asks as usual. A cup or the
+Striker Challenges ask first, as they take the player out of the queue; a match
+of players at one PC is not stopped and keeps the place. Opponents close in ELO
+come first, and the search widens the longer they wait. Someone waiting shows
+in the game's corner and in the launcher as *Someone wants to play RANKED*, with
+**TAKE IT**; the launcher's Play page has **QUEUE RANKED**. A match that falls
+through asks whether the player stays in the queue. More in the manual
+([Wait for RANKED](manual/ranked-queue.md)) and under
+[Competitive play](COMPETITIVE.md#the-ranked-queue).
 
 ## Discord status
 

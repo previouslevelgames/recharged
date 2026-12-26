@@ -43,6 +43,10 @@ public:
     // won't give up) is left to the process's end instead of being joined.
     // True when it ended.
     bool StopForExit(std::chrono::milliseconds wait);
+    // The launcher opens again once the game has closed ([launcher]
+    // reopen_after_game): a place in the RANKED queue that only waits stays
+    // for it, which shows the search on and can leave it. Before Stop.
+    void KeepQueueForLauncher(bool keep);
     CompetitiveHost& operator=(const CompetitiveHost&) = delete;
 
     const std::string& PlayerName() const { return player_; }
@@ -191,6 +195,82 @@ public:
     // After a SetEnd: the player doesn't play a stopped set again now; the
     // server calls it off, so neither player keeps it.
     void CallOff(std::int64_t match);
+
+    // The RANKED queue (servers from 1.3.43): Play RANKED puts the player in
+    // it and leaves them where they are. The server offers the two who
+    // waited longest to each other (who took a notice that someone waits has
+    // accepted with that); once both accepted, the game goes to
+    // RANKED (TakeQueueGo) and the server lists the two games only to each
+    // other there. A place in the queue taken elsewhere (the launcher, or
+    // before this game started) shows here too.
+    struct QueueStatus
+    {
+        // Joining: sent, the server's answer still to come; Waiting; Offered
+        // (an opponent found: accept?); Going (both accepted: on the way).
+        enum class State { Joining, Waiting, Offered, Going } state = State::Joining;
+        std::chrono::steady_clock::time_point since{};
+        // Offered: until when to answer; Going: until when the games meet.
+        std::chrono::steady_clock::time_point deadline{};
+        bool accepted = false, opponent_accepted = false;
+        // Going: both games reached RANKED's search, which puts them together;
+        // the WFC profile of the opponent's (0 until then).
+        bool paired = false;
+        unsigned opponent = 0;
+    };
+    std::optional<QueueStatus> CurrentQueue();
+    // Joins the queue; `game` the first four characters of the game's id,
+    // `via` where from ("game": Play RANKED; "notice": TAKE IT, the player's
+    // yes to the match with the one who waits as well).
+    void JoinQueue(const std::string& game, const std::string& via = "game");
+    // Leaves it; `left_for`: what for, as the server keeps it ("cup",
+    // "challenge", "local"; empty: only left).
+    void LeaveQueue(const std::string& left_for = {});
+    // The answer to its offer: NOT NOW leaves the queue.
+    void AnswerQueue(bool accept);
+    // On the game's thread: both accepted the offer, the game goes to RANKED
+    // now (true once an offer).
+    bool TakeQueueGo();
+    // On the game's thread, while the game is on its way: it is connected to
+    // the opponent's, so the match may take as long as the teams need.
+    void QueueMet();
+    // On the game's thread: the match fell through on the way there. `why`:
+    // this player turned it down ("declined"), the opponent did
+    // ("opponent_declined"), one of them didn't answer in time
+    // ("unanswered", "opponent_unanswered"), or the connection was lost
+    // ("lost"). The player waits again at once, keeping their place, and
+    // TakeQueueNotice says what to ask them; who didn't answer in time leaves
+    // the queue.
+    void QueueFailed(const std::string& why);
+    // On the game's thread, once each: there is no match (any more), and the
+    // player, who still waits and keeps their place, is asked whether they
+    // stay in the queue (StayInQueue) or leave it (LeaveQueue):
+    // "already_gone" (they took a notice that someone waits, who had left or
+    // found another match), "opponent_gone" (the opponent declined, didn't
+    // answer, closed Recharged or never reached RANKED), "turned_down" (this
+    // player turned it down on the way) or "no_connection".
+    std::optional<std::string> TakeQueueNotice();
+    // They stay.
+    void StayInQueue(const std::string& game);
+    // Outside the queue: others wait in it for an opponent (how many, and
+    // since when the longest of them does), as the server said it last;
+    // none while nobody waits, while the player is in it, or for a while
+    // whom they said no to (RankedQueueWaiterRefused).
+    struct QueueWaiting
+    {
+        int count = 0;
+        std::chrono::steady_clock::time_point since{};
+        std::int64_t started = 0; // since when, by the server's clock (unix seconds): who it is
+    };
+    std::optional<QueueWaiting> OthersWaiting();
+    // Others in the game's own RANKED search whom the player's game would
+    // meet there (servers from 1.3.44: older Recharged's players, or anyone
+    // who searches RANKED from the game's menus), as the server said it
+    // last: how many and since when the longest of them searches. Also
+    // while the player waits in the queue, not while they have an offer or
+    // are on the way to its match, nor for a while whom they said no to.
+    std::optional<QueueWaiting> OthersSearching();
+    // The server has the RANKED queue (it said so in a match check).
+    bool QueueServer();
     // On the game's thread: the player gives up the set this game plays, in
     // its match (the match menu's FORFEIT), before the game leaves the match:
     // the server books the set for the opponent with the games played to the
@@ -467,6 +547,32 @@ private:
     // (the challenge or rematch; a search stops).
     std::int64_t withdraw_ask_ = 0;
     bool stop_search_on_stop_ = false;
+    // The RANKED queue: the player's place as the server said it last, what
+    // is still to send (a join or a stay with the game's id, a leave with
+    // what for, an answer, why the match fell through), a go and a notice for
+    // the game (and the notice the server still has, told already), when to
+    // say the game is ready next, whether it met the opponent's, whether the
+    // server paired the games and the opponent's profile; the game closes in
+    // it: the last call leaves it.
+    std::optional<QueueStatus> queue_;
+    std::optional<std::string> queue_join_, queue_stay_, queue_leave_, queue_failed_;
+    std::string queue_via_;
+    std::optional<bool> queue_answer_;
+    bool queue_go_ = false;
+    std::optional<std::string> queue_notice_;
+    std::string queue_told_;
+    std::chrono::steady_clock::time_point next_queue_ready_{};
+    bool queue_met_ = false;
+    unsigned queue_opponent_ = 0;
+    std::optional<QueueWaiting> others_waiting_, others_searching_;
+    std::chrono::steady_clock::time_point queue_refused_{}; // the last NOT NOW or leave
+    bool queue_server_ = false;
+    bool queue_paired_ = false;
+    bool leave_queue_on_stop_ = false, keep_queue_for_launcher_ = false;
+    // With mutex_ held: the server's word on the queue (an answer of its
+    // own, or the match check's: `server_time` its clock, 0 none).
+    void TakeQueue(const RankedQueueStatus& status, std::int64_t server_time);
+    void QueueCalls(ProfileService& api);
     std::optional<std::string> notice_;
     struct Report
     {

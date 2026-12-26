@@ -221,6 +221,11 @@ also to Crowd and Menus & HUD) and gets them back to full. Only with the game's
 own menus (`override_retail_menus = false`, the Switch version) do they still
 apply on top. The log's `Sound levels:` line lists the levels in use.
 
+**Notification sound** (Settings → Sound, `[audio] notification_sound`) is the
+chime when someone challenges you, accepts your challenge or wants to play
+RANKED. The bell at the top right of the launcher's RANKED box turns it off or
+on with one click. It plays at the master volume and not when muted.
+
 ## Wii Remotes
 
 Real Wii Remotes (or Wii Remote Plus) with a Nunchuk work on Linux and
@@ -454,8 +459,8 @@ then, and the match keeps the gameplay options it started with.
   Skip intro from the next start; online matches play by their own rules), and
   **SETTINGS**: *Display* (fullscreen, the picture's shape and style, the 3D
   resolution, Performance mode, VSync, the frame rate, the performance
-  numbers), *Sound* (master volume, mute, the sound levels, the challenge
-  sound), *Controls* (who plays as players 1-4, rumble, the HUD at kickoff,
+  numbers), *Sound* (master volume, mute, the notification sound, the sound
+  levels), *Controls* (who plays as players 1-4, rumble, the HUD at kickoff,
   the mouse pointer, the Wii Remote settings) and *Advanced* (the Discord
   status, the launcher, the graphics API and card, the diagnostics).
 
@@ -792,7 +797,7 @@ level is only for the CPU).
    challenged once it is over.
    A chime plays, and the window flashes when it is in the background, when
    someone challenges you and when your challenge is accepted (at the master
-   volume, not when muted).
+   volume, not when muted, nor with the notification sound off).
 3. Once they accept, both games go on by themselves: the launcher starts the
    set's game, and a game that already runs (the challenge was accepted on its
    card) goes on from its main menu or online menu, without closing. The game

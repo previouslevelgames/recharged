@@ -568,10 +568,17 @@ if(BUILD_TESTING)
     target_include_directories(captain_shuffle_tests PRIVATE src)
     target_compile_features(captain_shuffle_tests PRIVATE cxx_std_17)
     add_test(NAME captain_shuffle COMMAND captain_shuffle_tests)
+    # The connection of the RANKED queue's match: accepted when good, asked about when poor.
+    add_executable(connection_check_tests tests/connection_check.cpp)
+    target_include_directories(connection_check_tests PRIVATE src)
+    target_compile_features(connection_check_tests PRIVATE cxx_std_17)
+    add_test(NAME connection_check COMMAND connection_check_tests)
     # A match needs both players' ACCEPT: its texts, its counters and the
-    # answer's message (issue #249; the SDK's types are Aurora's and the decomp's).
+    # answer's message (issue #249; the SDK's types are Aurora's and the decomp's),
+    # and the RANKED queue's match that falls through there.
     if(MSCHARGED_AURORA_PREPARED)
         add_executable(connection_answer_tests tests/connection_answer.cpp src/platform/connection_answer.cpp
+            src/platform/queue_match.cpp
             "${MSCHARGED_PREPARED}/src/Game/NetworkDraftMessages.cpp"
             "${MSCHARGED_PREPARED}/src/Game/NetworkMessageSerializer.cpp")
         add_dependencies(connection_answer_tests verify_prepared)
@@ -587,6 +594,11 @@ if(BUILD_TESTING)
     target_include_directories(login_sync_wait_tests PRIVATE src)
     target_compile_features(login_sync_wait_tests PRIVATE cxx_std_17)
     add_test(NAME login_sync_wait COMMAND login_sync_wait_tests)
+    # The way to the match the RANKED queue found, and out of it when it falls through.
+    add_executable(queue_walk_tests tests/queue_walk.cpp)
+    target_include_directories(queue_walk_tests PRIVATE src)
+    target_compile_features(queue_walk_tests PRIVATE cxx_std_17)
+    add_test(NAME queue_walk COMMAND queue_walk_tests)
     # The players' Discord pictures fitted into the Mii icon and made its texture.
     add_executable(row_picture_tests tests/row_picture.cpp)
     target_include_directories(row_picture_tests PRIVATE src)

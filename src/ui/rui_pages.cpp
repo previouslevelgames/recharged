@@ -1043,6 +1043,8 @@ void DrawSound(const PageModel& model, List& list, PageActions& actions)
                                        T("menus.sound.master_volume_about")))
         actions.setting = GameSettingChange{GameSetting::MasterVolume, *volume};
     SettingSwitch(list, actions, T("menus.sound.mute"), settings.mute, GameSetting::Mute);
+    SettingSwitch(list, actions, T("menus.sound.notification_sound"), settings.notification_sound,
+                  GameSetting::NotificationSound, T("menus.sound.notification_sound_about"));
     list.Caption(T("menus.sound.sound_levels"));
     for (std::size_t n = 0; n < kSoundGroups.size(); ++n)
         if (const auto volume = VolumeBars(list, texts::SoundGroupName(kSoundGroups[n]), settings.sound_volumes[n],
@@ -1290,6 +1292,12 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
     else if (set) DrawSet(model, state, list, actions);
     else
     {
+        // The corner's cards about the RANKED queue, which the pages hide:
+        // someone to play (TAKE IT is on QUICK PLAY), else the player's wait.
+        const auto& ranked = model.overlay.ranked;
+        if (!ranked.take.empty()) list.Card(nullptr, T("menus.status.waiting_title"), nullptr, {ranked.take}, Tone::Good);
+        else if (ranked.queued && !ranked.going)
+            list.Card(nullptr, T("menus.ranked.queue_title"), nullptr, {ranked.queue_status}, Tone::Busy);
         DrawRushLine(model, list);
         DrawSeasonLine(model, list);
     }
@@ -1335,6 +1343,18 @@ void StadiumsRow(const overlay::RankedModel& ranked, List& list, PageActions& ac
     if (list.Row(T("menus.stadiums.title"), chosen.c_str())) actions.open = PageId::Stadiums;
 }
 
+// Someone wants to play RANKED and the player could play them now: TAKE IT, as
+// the card in the corner, which the pages hide. What is lit below it stays lit.
+void DrawTakeIt(const overlay::RankedModel& ranked, List& list, PageActions& actions)
+{
+    if (!ranked.take.empty())
+    {
+        list.Card(nullptr, T("menus.status.waiting_title"), ranked.take.c_str(), {}, Tone::Good);
+        if (list.Plate(T("menus.status.take_it"))) actions.ranked.take = true;
+    }
+    list.KeepLitBelow();
+}
+
 // PLAY: a RANKED match (straight away, no page between), or a PRIVATE MATCH
 // against a friend or a recent opponent (PageId::PrivateMatch); each with how
 // it stands. How many others are available is not shown. UNRANKED MATCH (the
@@ -1363,9 +1383,11 @@ void DrawPlay(const PageModel& model, PageState& state, List& list, PageActions&
     // RANKED MATCH is PLAY RANKED itself (greyed, why on it, when it can't
     // go now); on the way, the RANKED page with its STOP.
     const auto& ranked = model.overlay.ranked;
-    if (ranked.going)
+    DrawTakeIt(ranked, list, actions);
+    if (ranked.going || ranked.queued)
     {
-        if (list.Plate(T("menus.play.ranked"), nullptr, true, T("menus.play.on_the_way")))
+        if (list.Plate(T("menus.play.ranked"), nullptr, true,
+                       ranked.going ? T("menus.play.on_the_way") : ranked.queue_status.c_str()))
             actions.open = PageId::Ranked;
     }
     else
@@ -2275,7 +2297,15 @@ void DrawStadiums(const PageModel& model, List& list, PageActions& actions)
 void DrawRanked(const PageModel& model, List& list, PageActions& actions)
 {
     const auto& ranked = model.overlay.ranked;
-    if (ranked.going)
+    DrawTakeIt(ranked, list, actions);
+    if (ranked.queued && !ranked.going)
+    {
+        // In the queue: the player plays on meanwhile.
+        list.Card(nullptr, T("menus.ranked.queue_title"), ranked.queue_status.c_str(), {}, Tone::Busy);
+        if (list.Plate(T("menus.ranked.leave_queue"))) actions.ranked.leave_queue = true;
+        list.Note(T("menus.ranked.queue_note_auto"));
+    }
+    else if (ranked.going)
     {
         // Waiting: the player has to go back to a menu the game goes on from.
         if (ranked.waiting) list.Note(T("menus.ranked.waiting"));
@@ -2635,8 +2665,10 @@ void DrawPrompt(const PageModel& model, List& list, PageActions& actions)
     std::vector<std::string> lines;
     if (!prompt.detail.empty()) lines.push_back(prompt.detail);
     if (!prompt.turn.empty()) lines.push_back(prompt.turn);
-    // Its kind ("CHALLENGE") is the page's title.
-    list.Card(&person, nullptr, prompt.title.c_str(), lines, Tone::Neutral,
+    // Its kind ("CHALLENGE") is the page's title. The RANKED queue's shows
+    // nobody: who the opponent is stays unsaid until RANKED.
+    const bool queue = prompt.kind == overlay::OverlayPrompt::Kind::Queue;
+    list.Card(queue ? nullptr : &person, nullptr, prompt.title.c_str(), lines, Tone::Neutral,
               prompt.has_score ? prompt.games : 0, prompt.won, prompt.lost);
     const std::string primary = Upper(prompt.primary.c_str()), secondary = Upper(prompt.secondary.c_str());
     // The player's pick of the stadium: the first answer goes with the one
@@ -2651,6 +2683,7 @@ void DrawPrompt(const PageModel& model, List& list, PageActions& actions)
         if (key != prompt.stadium) actions.prompt_stadium = key;
     }
     if (!secondary.empty() && list.Plate(secondary.c_str())) actions.answer = 2;
+    if (queue && !prompt.note.empty()) list.Note(prompt.note.c_str());
 }
 // DOMINATION DRAFT: the players' cards as the game's screen has its rows; in a
 // search the player's own, then the rows still to come.
@@ -2665,7 +2698,14 @@ void DrawDraft(const PageModel& model, List& list)
     }
     for (; next < draft.cards.size(); ++next) list.DraftCard(draft.cards[next]);
     for (int n = 0; n < draft.waiting; ++n)
-        list.DraftSlot(n < draft.connecting ? T("menus.draft.connecting") : T("menus.draft.searching"), draft.compact);
+    {
+        const bool connecting = n < draft.connecting;
+        const std::string& own = connecting ? draft.meeting : draft.coming;
+        list.DraftSlot(!own.empty() ? own.c_str()
+                       : connecting ? T("menus.draft.connecting")
+                                    : T("menus.draft.searching"),
+                       draft.compact);
+    }
     // A running Ranked Rush this match counts for: its logo, its time left,
     // the player's place in it.
     if (const auto& rush = draft.rush)
