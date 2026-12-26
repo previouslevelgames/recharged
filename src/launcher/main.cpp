@@ -825,7 +825,7 @@ public:
         page_ = options_.page;
         capture_ = options_.smoke_test || !options_.screenshot.empty();
         // The WFC server's Watch button opens this program (recharged:// links).
-        if (!capture_)
+        if (!capture_ && !StartedByRecompLauncher())
             if (const auto line = platform::RegisterWatchLinks(InstalledLauncher(base_)); !line.empty())
                 platform::SessionLogLine(line);
         // --replay: the launcher starts it once it found the image it needs;
@@ -1528,6 +1528,8 @@ private:
     // ------------------------------------------------------------- updates
     void StartUpdates()
     {
+        // RecompLauncher installs the releases itself: no check, no update button.
+        if (StartedByRecompLauncher()) return;
         updates_ = std::make_unique<UpdateService>(CurrentBuild(), base_);
         // Development captures stay offline unless RECHARGED_CAPTURE_UPDATES
         // asks for the real check: "dialog" also opens an offered update,

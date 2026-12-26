@@ -35,7 +35,7 @@ instead.
 
 Started by [RecompLauncher](https://recomplauncher.com), all of this is in the
 folder it keeps for the game (`recompdata` in the game's folder, named by
-`RECOMPLAUNCHER_DATA`) instead.
+`RECOMPLAUNCHER_DATA`) instead, and RecompLauncher installs the updates.
 
 ## Game images
 
