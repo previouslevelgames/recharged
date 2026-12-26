@@ -1052,6 +1052,8 @@ void DrawAdvanced(const PageModel& model, List& list, PageActions& actions)
     list.Caption(Upper(T("settings.advanced.interface.title")).c_str());
     cycle(T("settings.advanced.interface.menu_language.name"), settings.menu_languages, settings.menu_language,
           T("settings.advanced.interface.menu_language.about"), GameSetting::MenuLanguage);
+    cycle(T("menus.advanced.hud"), settings.hud_styles, settings.hud_style, T("menus.advanced.hud_about"),
+          GameSetting::HudStyle);
     list.Caption(T("menus.advanced.discord"));
     if (settings.discord_available)
         SettingSwitch(list, actions, T("menus.advanced.discord_status"), settings.discord_status,

@@ -547,6 +547,12 @@ With **HUD at kickoff** off (Settings → Controls, `show_hud = false`), every m
 starts without the scoreboard, player markers and captions, for clean
 recordings; the HUD key shows them, and the Mega Strike meter stays.
 
+**HUD** (the game's Settings → Advanced, `[interface] hud`, `straight-captain`
+by default) is the match's scoreboard: `classic` the game's own; `straight` or
+`slanted` Recharged's bar across the top of the picture (with Recharged's
+menus), its scores in orange and blue, or in the captains' colours with
+`straight-captain` and `slanted-captain`. It changes at once.
+
 **Linux permissions.** If a Remote is connected but cannot be opened, the
 game's Settings → Controls says so and copies these commands. Run them once, then
 reconnect the bar or Remote:

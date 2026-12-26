@@ -206,6 +206,11 @@ std::string ResolutionName(std::string_view resolution)
     if(resolution=="native") return mscharged::texts::T("menus.display.resolution_native");
     return std::string(resolution);
 }
+// [interface] hud: the match's scoreboard, the game's own or Recharged's
+// (with Recharged's menus) straight or slanted, in orange and blue or in the
+// captains' colours (-captain); each named by menus.advanced.hud_styles.
+constexpr std::array<std::string_view,5> kHudStyles{"classic","straight","straight-captain","slanted",
+    "slanted-captain"};
 // Aurora's FIFO retains every recorded command until a drain; publishing only
 // hands bytes to the worker. Bound that backlog between source frames.
 constexpr std::uint32_t kFifoDrainBytes=64u<<20;
@@ -3634,6 +3639,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 settings.launcher_sizes.push_back(texts::ChoiceLabel("launcher_sizes",mscharged::kLauncherSizes[n]));
                 if(advanced.ui_scale==mscharged::kLauncherSizes[n].value) settings.launcher_size=int(n);
             }
+            settings.hud_styles.clear();
+            settings.hud_style=0;
+            for(std::size_t n=0;n<kHudStyles.size();++n) {
+                settings.hud_styles.push_back(texts::T("menus.advanced.hud_styles."+std::string(kHudStyles[n])));
+                if(advanced.hud==kHudStyles[n]) settings.hud_style=int(n);
+            }
             // The graphics API: Automatic only where it may pick between two (Windows).
             graphicsApis.clear();
             settings.graphics_apis.clear();
@@ -4603,6 +4614,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(change.value>=0 && std::size_t(change.value)<mscharged::kLauncherSizes.size()) {
                     const std::string size=mscharged::kLauncherSizes[std::size_t(change.value)].value;
                     save=[size](mscharged::Settings& s) { s.ui_scale=size; };
+                }
+                break;
+            // The match's scoreboard: at once.
+            case GameSetting::HudStyle:
+                if(change.value>=0 && std::size_t(change.value)<kHudStyles.size()) {
+                    const std::string style(kHudStyles[std::size_t(change.value)]);
+                    launch.settings.hud=style;
+                    save=[style](mscharged::Settings& s) { s.hud=style; };
                 }
                 break;
             case GameSetting::GraphicsApi:

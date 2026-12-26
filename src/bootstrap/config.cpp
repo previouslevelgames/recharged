@@ -150,6 +150,7 @@ Values Encode(const Settings& s)
             {"advanced.log_window", s.log_window ? "true" : "false"},
             {"launcher.ui_scale", s.ui_scale},
             {"interface.language", s.interface_language},
+            {"interface.hud", s.hud},
             {"online.server", s.online_server}, {"online.rollback", s.rollback ? "true" : "false"},
             {"online.challenge_rules", s.challenge_rules},
             {"online.mii", s.online_mii},
@@ -536,6 +537,7 @@ Settings Decode(const Values& values, bool builtin = false)
             throw std::runtime_error("Invalid configuration: unsupported interface.language");
         s.interface_language = it->second;
     }
+    choice("interface.hud", s.hud, {"classic", "straight", "straight-captain", "slanted", "slanted-captain"});
     boolean("launcher.reopen_after_game", s.reopen_after_game);
     boolean("launcher.show_welcome", s.show_welcome);
     choice("launcher.update_channel", s.update_channel, {"auto", "release", "test"});

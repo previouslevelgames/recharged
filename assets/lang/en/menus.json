@@ -143,6 +143,15 @@
     "no_launcher": "The game started without the launcher: closing it opens nothing.",
     "launcher_size": "Launcher size",
     "launcher_size_about": "Automatic follows your display's scaling.",
+    "hud": "HUD",
+    "hud_about": "The match's scoreboard: the game's own, or Recharged's straight or slanted, in orange and blue or in the captains' colours.",
+    "hud_styles": {
+      "classic": "Classic",
+      "straight": "Straight",
+      "straight-captain": "Straight, captain colours",
+      "slanted": "Slanted",
+      "slanted-captain": "Slanted, captain colours"
+    },
     "graphics": "GRAPHICS (NEXT START)",
     "graphics_api": "Graphics API",
     "graphics_api_about": "Automatic uses Vulkan, or DirectX 12 when Vulkan cannot start.",

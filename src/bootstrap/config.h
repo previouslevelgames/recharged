@@ -281,6 +281,10 @@ struct Settings
     // the in-game menus'; never the game's): auto (the PC's) or one of the
     // folders of assets/lang ("de", "pt-BR").
     std::string interface_language = "auto";
+    // interface.hud (the game's Settings > Advanced): the match's scoreboard,
+    // classic (the game's own), straight, straight-captain, slanted or
+    // slanted-captain (Recharged's, in the captains' colours with -captain).
+    std::string hud = "straight-captain";
     // launcher.reopen_after_game: open the launcher again when a game started
     // from it closes normally.
     bool reopen_after_game = true;

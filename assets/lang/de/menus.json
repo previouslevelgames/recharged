@@ -143,6 +143,15 @@
     "no_launcher": "Das Spiel wurde ohne den Launcher gestartet: Beim Schließen öffnet sich nichts.",
     "launcher_size": "Launcher-Größe",
     "launcher_size_about": "Auto folgt der Skalierung deines Bildschirms.",
+    "hud": "HUD",
+    "hud_about": "Die Anzeige im Spiel: die des Spiels oder die von Recharged, gerade oder schräg, in Orange und Blau oder in den Farben der Kapitäne.",
+    "hud_styles": {
+      "classic": "Klassisch",
+      "straight": "Gerade",
+      "straight-captain": "Gerade, Kapitänsfarben",
+      "slanted": "Schräg",
+      "slanted-captain": "Schräg, Kapitänsfarben"
+    },
     "graphics": "GRAFIK (NÄCHSTER START)",
     "graphics_api": "Grafik-API",
     "graphics_api_about": "Automatisch verwendet Vulkan, oder DirectX 12, wenn Vulkan nicht starten kann.",

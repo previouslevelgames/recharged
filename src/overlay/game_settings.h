@@ -232,6 +232,8 @@ struct GameSettingsModel
     int menu_language = 0;
     std::vector<std::string> launcher_sizes;
     int launcher_size = 0;
+    std::vector<std::string> hud_styles; // the HUD's styles' names ([interface] hud)
+    int hud_style = 0;
     std::vector<std::string> graphics_apis; // one name only: nothing to choose (Linux, macOS)
     int graphics_api = 0;
     bool graphics_cards_shown = false;      // the PC lists its cards (not macOS)
@@ -275,6 +277,7 @@ enum class GameSetting
     MenuLanguage,       // value: the index in menu_languages
     ReopenLauncher,
     LauncherSize,       // value: the index in launcher_sizes
+    HudStyle,           // value: the index in hud_styles
     GraphicsApi,        // value: the index in graphics_apis
     GraphicsCard,       // value: the index in graphics_cards
     FrameLogging,
