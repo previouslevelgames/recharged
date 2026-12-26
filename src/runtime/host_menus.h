@@ -249,6 +249,10 @@ public:
     // Where their last A press on the main menu at rest was, once per new
     // press since the last call (the game's menu took it too); none without.
     std::optional<ImVec2> TakeMainMenuPress(float width, float height);
+    // The overlay's texture of a game texture, made once (0 when the game has
+    // none or it cannot be read), a texture pack's image of it when there is
+    // one. Recharged's HUD draws the game's pictures with it too.
+    void* Texture(unsigned key);
 
 private:
     // How a page at the stack's bottom came (the pages over it came from it).
@@ -331,9 +335,6 @@ private:
     void ServiceGameVolumes();
     // The prompt's page on top while it asks; gone once it doesn't.
     void ShowPrompt(Clock::time_point now);
-    // The overlay's texture of a game texture, made once (0 when the game has
-    // none or it cannot be read).
-    void* Texture(unsigned key);
     void* NoiseTexture();
 
     // Draw's steps.

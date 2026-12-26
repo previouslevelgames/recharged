@@ -382,6 +382,10 @@ void HostOverlay::SetScorebug(std::optional<Scorebug> scorebug) { scorebug_ = st
 
 void HostOverlay::SetResults(std::optional<Results> results) { results_ = std::move(results); }
 
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+void HostOverlay::SetHud(std::optional<ui::HudModel> hud) { hud_ = std::move(hud); }
+#endif
+
 void HostOverlay::BuildFonts(float size, float menuScale)
 {
     ImGuiIO& io = ImGui::GetIO();
@@ -1053,8 +1057,11 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     const std::optional<Scorebug> scorebug = menus || catchUp || results ? std::nullopt : scorebug_;
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
     const std::optional<SideButtons> side = menus || catchUp || results ? std::nullopt : sideButtons_;
+    // The HUD with its fonts (the menus'), under the menus.
+    const std::optional<ui::HudModel> hud = catchUp || results || !menus_ ? std::nullopt : hud_;
 #else
     const std::optional<SideButtons> side;
+    const bool hud = false;
 #endif
     // The side buttons' fade-in, in steps, how far each has reached out, and
     // the game's picture they stand in.
@@ -1094,7 +1101,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     }
     std::array<float, 4> picture{0, 0, float(surface_width), float(surface_height)};
     AuroraVIPresentedGeometry geometry{};
-    if ((side || tipOpacity > 0) && aurora_get_presented_video_geometry(&geometry) && geometry.viewport_width > 0
+    if ((side || tipOpacity > 0 || hud) && aurora_get_presented_video_geometry(&geometry) && geometry.viewport_width > 0
         && geometry.viewport_height > 0 && geometry.surface_width == surface_width
         && geometry.surface_height == surface_height)
         picture = {geometry.viewport_x, geometry.viewport_y, geometry.viewport_width, geometry.viewport_height};
@@ -1106,7 +1113,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     const bool cursors = false;
 #endif
     const bool showing = performance_ || opacity > 0 || menus || hint || !cards.empty() || catchUp || scorebug
-                      || results || side || cursors || tipOpacity > 0;
+                      || results || side || cursors || tipOpacity > 0 || hud;
     // The results' page now, and whether its parts move (then every frame).
     int resultsPage = -1;
     bool resultsMoving = false;
@@ -1136,7 +1143,10 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         && scorebug == shownScorebug_ && flagAtlas_ == shownFlagAtlas_
         && side == shownSideButtons_ && !sideMoving && sideOpacity == shownSideOpacity_
         && tip == shownTip_ && tipOpacity == shownTipOpacity_
-        && ((!side && tipOpacity == 0) || picture == shownPicture_)
+        && ((!side && tipOpacity == 0 && !hud) || picture == shownPicture_)
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+        && hud == shownHud_
+#endif
         && surface_width == shownWidth_
         && surface_height == shownHeight_ && results == shownResults_ && resultsPage == shownResultsPage_ && !resultsMoving)
         return;
@@ -1157,6 +1167,10 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     if (catchUp) DrawCatchUp(*catchUp, surface_width, surface_height, MessageFontSize(size));
     // The menus first: the performance numbers and messages stay on top.
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    // The HUD under them, on the game's picture.
+    if (hud)
+        ui::DrawHud(ImGui::GetBackgroundDrawList(), {menuFonts_.title, menuFonts_.name, menuFonts_.small},
+                    {picture[0], picture[1]}, {picture[0] + picture[2], picture[1] + picture[3]}, *hud);
     if (menus) menus_->Draw(float(surface_width), float(surface_height), menuFonts_);
 #endif
     // A watched match's players under the corners' numbers and messages.
@@ -1381,6 +1395,9 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     shownCatchUp_ = catchUp;
     shownScorebug_ = scorebug;
     shownResults_ = results;
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    shownHud_ = hud;
+#endif
     shownResultsPage_ = resultsPage;
     shownFlagAtlas_ = flagAtlas_;
     shownMenus_ = menus;

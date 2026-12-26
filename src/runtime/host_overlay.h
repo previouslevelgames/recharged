@@ -2,6 +2,7 @@
 
 #include "runtime/fps_overlay_layout.h"
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
+#include "ui/rui_hud.h"
 #include "ui/rui_kit.h"
 #endif
 #include "platform/system_usage.h"
@@ -221,6 +222,12 @@ public:
         bool operator==(const Results&) const = default;
     };
     void SetResults(std::optional<Results> results);
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    // Recharged's HUD (ui/rui_hud.h): the match's scoreboard at the top of
+    // the game's picture, under the menus; none hides it. Hidden under the
+    // results and catch-up screens.
+    void SetHud(std::optional<ui::HudModel> hud);
+#endif
     // Where the results' buttons were drawn last, in surface pixels (left,
     // top, right, bottom); empty while none show.
     const std::vector<std::array<float, 4>>& ResultsActionAreas() const { return resultsActions_; }
@@ -323,6 +330,7 @@ private:
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
     // Recharged's menus' (bold): their title, plates, rows and small lines.
     ui::Fonts menuFonts_{};
+    std::optional<ui::HudModel> hud_, shownHud_;
 #endif
 };
 
