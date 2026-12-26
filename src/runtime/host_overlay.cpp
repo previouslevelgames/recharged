@@ -11,6 +11,9 @@
 #include "runtime/host_menus.h"
 #include "ui/side_buttons.h"
 #endif
+#if defined(MSCHARGED_PLATFORM_IOS)
+#include "runtime/touch_controls.h"
+#endif
 
 #include <aurora/imgui.h>
 #include <aurora/video.h>
@@ -956,8 +959,14 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
 #else
     const bool cursors = false;
 #endif
+    bool touch = false; // the on-screen controls (iOS)
+    std::uint64_t touchRevision = 0;
+#if defined(MSCHARGED_PLATFORM_IOS)
+    touch = touch_ && touch_->Visible();
+    touchRevision = touch ? touch_->Revision() : 0;
+#endif
     const bool showing = performance_ || opacity > 0 || menus || hint || status || catchUp || scorebug || results
-                      || side || cursors;
+                      || side || cursors || touch;
     // The results' page now, and whether its parts move (then every frame).
     int resultsPage = -1;
     bool resultsMoving = false;
@@ -988,7 +997,8 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         && side == shownSideButtons_ && !sideMoving
         && sideOpacity == shownSideOpacity_ && (!side || picture == shownPicture_)
         && surface_width == shownWidth_
-        && surface_height == shownHeight_ && results == shownResults_ && resultsPage == shownResultsPage_ && !resultsMoving)
+        && surface_height == shownHeight_ && results == shownResults_ && resultsPage == shownResultsPage_ && !resultsMoving
+        && touchRevision == shownTouch_)
         return;
     const auto size = FpsOverlayFontSize(surface_width, surface_height);
     // Rebuilt for another size, or for characters of names they lack.
@@ -1012,6 +1022,10 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     // A watched match's players under the corners' numbers and messages.
     if (scorebug) DrawScorebug(*scorebug, surface_width, surface_height, MessageFontSize(size));
     ImDrawList* draw = ImGui::GetForegroundDrawList();
+    // Under the numbers and messages.
+#if defined(MSCHARGED_PLATFORM_IOS)
+    if (touch) touch_->Draw(draw, number_);
+#endif
     const float shadow = std::max(1.0f, std::round(size / 15.0f));
     std::optional<FpsOverlayLayout> performanceLayout;
     if (performance_) {
@@ -1173,6 +1187,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     shownOpacity_ = opacity;
     shownWidth_ = surface_width;
     shownHeight_ = surface_height;
+    shownTouch_ = touchRevision;
 }
 
 } // namespace mscharged::runtime

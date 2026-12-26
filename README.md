@@ -8,8 +8,8 @@
 
 Five against five, no referee, electric fences around the pitch, and Mega
 Strikes worth up to six goals: the Wii's wildest football game now runs natively
-on Windows, Linux, macOS and Steam Deck. Climb the RANKED ladder, team up for
-2v2, win a tournament, or hand three friends a controller.
+on Windows, Linux, macOS, Steam Deck, iPhone and iPad. Climb the RANKED ladder,
+team up for 2v2, win a tournament, or hand three friends a controller.
 
 <p align="center">
   <a href="https://previouslevelgames.github.io/recharged/"><img alt="Read the Recharged manual" src="https://img.shields.io/badge/Manual-Setup%2C%20online%20play%20and%20every%20option-F09C00?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xIDRjNC0xLjYgNy0xIDEwIDF2MTVjLTMtMi02LTIuNi0xMC0xek0yMyA0Yy00LTEuNi03LTEtMTAgMXYxNWMzLTIgNi0yLjYgMTAtMXoiLz48L3N2Zz4=&labelColor=121929"></a>
@@ -96,7 +96,9 @@ Homebrew, custom firmware, see the <a href="docs/SWITCH.md">guide</a><br>
    time from *Applications → Recharged → Recharged.app* in Finder.
 3. In the launcher, add the folder with your game image and press **Play**.
 
-On a Switch, follow the [Switch guide](docs/SWITCH.md) instead.
+On a Switch, follow the [Switch guide](docs/SWITCH.md) instead. On an iPhone
+or iPad, install `ios-arm64.ipa` with a sideloading tool: see the
+[iPhone and iPad guide](docs/IOS.md).
 
 Once installed, the launcher keeps Recharged up to date.
 
@@ -183,6 +185,7 @@ every option. These pages go into single topics and the technical side:
 | [Install guide](docs/INSTALL.md): the first start on Windows and macOS | [Architecture](docs/ARCHITECTURE.md): how Recharged works |
 | [Steam Deck guide](docs/STEAM_DECK.md) | [Building from source](docs/BUILDING.md) |
 | [Nintendo Switch guide](docs/SWITCH.md) (homebrew) | [Dependencies](extern/README.md) |
+| [iPhone and iPad guide](docs/IOS.md) | |
 | [Features and controls](docs/FEATURES.md) | [Licenses](LICENSES/README.md) |
 | [Competitive play](docs/COMPETITIVE.md): RANKED, friends, 2v2, tournaments | [AI assistance](docs/AI.md) |
 | [Replays](docs/REPLAYS.md): watch your matches again, their stats | [Contributing](CONTRIBUTING.md): reports, ideas, pull requests |
