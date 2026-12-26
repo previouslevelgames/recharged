@@ -202,6 +202,9 @@ function(mscharged_add_original_frontend_diagnostic target version suffix)
     target_sources(${target} PRIVATE src/platform/competitive_match.cpp src/platform/title_picture.cpp)
     # The draft screen's rows as Recharged draws them (tweak patch 0136).
     target_sources(${target} PRIVATE src/platform/draft_rows.cpp)
+    # Recharged's HUD: what the match's scoreboard shows, read by the host
+    # after a frame (tweak patch 0152).
+    target_sources(${target} PRIVATE src/platform/hud_snapshot.cpp)
     # The connection quality before an online match: the round trip in ms
     # beside the stars (tweak patch 0124), the match that needs both players'
     # ACCEPT (0137), and the RANKED queue's match that falls through (0150).
