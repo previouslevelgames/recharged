@@ -935,8 +935,8 @@ constexpr const char* kOldDataFolder = "original-main-credits-data";
 
 std::filesystem::path DataFolder(const std::filesystem::path& executable_directory)
 {
-    auto folder = executable_directory / kDataFolder;
-    auto old = executable_directory / kOldDataFolder;
+    auto folder = PlayerFolder(executable_directory) / kDataFolder;
+    auto old = PlayerFolder(executable_directory) / kOldDataFolder;
     std::error_code error;
     if (!std::filesystem::exists(folder, error) && std::filesystem::is_directory(old, error)) return old;
     return folder;
@@ -944,8 +944,8 @@ std::filesystem::path DataFolder(const std::filesystem::path& executable_directo
 
 bool MoveOldDataFolder(const std::filesystem::path& executable_directory)
 {
-    const auto folder = executable_directory / kDataFolder;
-    const auto old = executable_directory / kOldDataFolder;
+    const auto folder = PlayerFolder(executable_directory) / kDataFolder;
+    const auto old = PlayerFolder(executable_directory) / kOldDataFolder;
     std::error_code error;
     if (std::filesystem::exists(folder, error) || !std::filesystem::is_directory(old, error)) return false;
     std::filesystem::rename(old, folder, error);

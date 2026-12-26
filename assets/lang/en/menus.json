@@ -548,7 +548,9 @@
     "in_match": "You're in a match: challenges wait until it ends.",
     "update_checking": "Recharged is checking for updates: online play waits for the answer.",
     "update_outdated": "A newer version of Recharged is out: online play is off until you update. Close the game and start the launcher, which installs it.",
+    "update_outdated_recomplauncher": "A newer version of Recharged is out. Online play is off until you update: close the game and update it in RecompLauncher.",
     "update_unchecked": "Recharged could not check for updates, so online play is off for now. Close the game and start the launcher to check again.",
+    "update_unchecked_recomplauncher": "Recharged could not check for updates, so online play is off for now. Close the game and start it again from RecompLauncher to check again.",
     "no_rules": "This server has no rules to play sets by yet.",
     "online_now": "ONLINE NOW",
     "no_friends_online": "None of your friends is online",
@@ -1031,7 +1033,9 @@
     "not_friend": "Friends only",
     "update_checking": "Checking for updates",
     "update_outdated": "Update Recharged first",
-    "update_unchecked": "Check for updates first"
+    "update_outdated_recomplauncher": "Update in RecompLauncher first",
+    "update_unchecked": "Check for updates first",
+    "update_unchecked_recomplauncher": "Restart from RecompLauncher first"
   },
   "messages": {
     "opponent_forfeited": "{{name}} forfeited the match: the win is yours",

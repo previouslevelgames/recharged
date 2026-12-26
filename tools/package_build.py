@@ -73,7 +73,7 @@ PUBLIC_FILES = ("README.md", "LICENSE", "recharged.ini.example", "docs/INSTALL.m
                 "docs/SWITCH.md", "docs/FEATURES.md", "docs/SETTINGS.md", "docs/REPLAYS.md", "docs/TROUBLESHOOTING.md",
                 "docs/ARCHITECTURE.md", "docs/BUILDING.md", "docs/COMPETITIVE.md", "docs/AI.md", "LICENSES/README.md",
                 "LICENSES/Apache-2.0.txt", "extern/README.md",
-                "src/third_party/monocypher/LICENCE.md")
+                "src/third_party/monocypher/LICENCE.md", "recomplauncher.json")
 # Ubuntu 24.04, the oldest system a Linux package supports: glibc 2.39 and the
 # GCC 14 runtime (libstdc++6 14). SteamOS 3.7 (Steam Deck): glibc 2.40 and the
 # GCC 14 runtime (gcc-libs 14.2), from Valve's package mirror. A Linux package

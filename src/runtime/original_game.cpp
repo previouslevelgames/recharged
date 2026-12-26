@@ -1893,7 +1893,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             auto silence=reinterpret_cast<ChargedConfigureOwnMusicFunction>(
                 mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_own_music"));
             if(snapshot && silence)
-                ownMusic.emplace(host.window,executableDirectory/"music",launch.settings,snapshot,silence,
+                ownMusic.emplace(host.window,mscharged::PlayerFolder(executableDirectory)/"music",
+                    launch.settings,snapshot,silence,
                     [](const std::string& line) { mscharged::platform::SessionLogLine(line); });
             else mscharged::platform::SessionLogLine("Own music: not in this build's game module");
         }
@@ -6453,7 +6454,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // working directory.
         const auto sessionLog=mscharged::platform::SessionLogPath();
         const auto frameTiming=mscharged::runtime::FrameTimingLog::FromSettings(launch.settings.frame_logging,
-            sessionLog.empty() ? executableDirectory/"logs" : sessionLog.parent_path());
+            sessionLog.empty() ? mscharged::PlayerFolder(executableDirectory)/"logs" : sessionLog.parent_path());
         auto* takeStadium=reinterpret_cast<int(*)()>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_take_stadium"));
         // The frame log also times the GX pipeline's phases (off otherwise).

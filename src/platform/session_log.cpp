@@ -951,7 +951,7 @@ fs::path ChooseDirectory()
     std::error_code error;
     if (const char* base = SDL_GetBasePath())
     {
-        const fs::path directory = PathFromUtf8(base) / "logs";
+        const fs::path directory = PlayerFolder(PathFromUtf8(base)) / "logs";
         fs::create_directories(directory, error);
         const auto probe = directory / ".write-test";
         if (!error && std::ofstream(probe).good())

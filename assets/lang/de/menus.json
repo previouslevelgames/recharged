@@ -548,7 +548,9 @@
     "in_match": "Du bist in einem Spiel: Herausforderungen warten, bis es zu Ende ist.",
     "update_checking": "Recharged sucht nach Updates: Das Online-Spiel wartet auf die Antwort.",
     "update_outdated": "Eine neuere Version von Recharged ist da: Online-Spiel ist aus, bis du aktualisierst. Schließe das Spiel und starte den Launcher, der sie installiert.",
+    "update_outdated_recomplauncher": "Eine neuere Version von Recharged ist da: Online-Spiel ist aus, bis du aktualisierst. Schließe das Spiel und aktualisiere es in RecompLauncher.",
     "update_unchecked": "Recharged konnte nicht nach Updates suchen, deshalb ist Online-Spiel vorerst aus. Schließe das Spiel und starte den Launcher, um erneut zu suchen.",
+    "update_unchecked_recomplauncher": "Recharged konnte nicht nach Updates suchen, deshalb ist Online-Spiel vorerst aus. Schließe das Spiel und starte es aus RecompLauncher neu, um erneut zu suchen.",
     "no_rules": "Dieser Server hat noch keine Regeln, nach denen Sets gespielt werden.",
     "online_now": "JETZT ONLINE",
     "no_friends_online": "Keiner deiner Freunde ist online",
@@ -1031,7 +1033,9 @@
     "not_friend": "Nur Freunde",
     "update_checking": "Sucht nach Updates",
     "update_outdated": "Aktualisiere zuerst Recharged",
-    "update_unchecked": "Suche zuerst nach Updates"
+    "update_outdated_recomplauncher": "Aktualisiere zuerst in RecompLauncher",
+    "update_unchecked": "Suche zuerst nach Updates",
+    "update_unchecked_recomplauncher": "Starte erst neu aus RecompLauncher"
   },
   "messages": {
     "opponent_forfeited": "{{name}} hat das Spiel aufgegeben: Der Sieg gehört dir",

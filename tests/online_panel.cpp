@@ -13,6 +13,7 @@
 #include "platform/match_kind.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <initializer_list>
 #include <iterator>
 #include <string>
@@ -33,6 +34,17 @@ void Check(bool ok, const char* what, int line)
     ++failures;
 }
 #define CHECK(x) Check((x), #x, __LINE__)
+
+// RECOMPLAUNCHER=1 is how RecompLauncher says it started the game.
+void SetRecompLauncher(bool started)
+{
+#ifdef _WIN32
+    _putenv_s("RECOMPLAUNCHER", started ? "1" : "");
+#else
+    if (started) setenv("RECOMPLAUNCHER", "1", 1);
+    else unsetenv("RECOMPLAUNCHER");
+#endif
+}
 
 platform::ProfilePlayer Player(std::int64_t id, const char* name)
 {
@@ -565,6 +577,7 @@ void TestUpdateLock()
     const auto* mario = Row(Section(model, OnlinePanelSection::Id::Online), "Mario");
     CHECK(mario && mario->can_challenge);
 
+    SetRecompLauncher(false); // the checks below start as without RecompLauncher
     for (const Lock lock : {Lock::Checking, Lock::Outdated, Lock::Unchecked})
     {
         context.update_lock = lock;
@@ -590,6 +603,23 @@ void TestUpdateLock()
         CHECK(model.set.stage == OnlinePanelSet::Stage::Ended && !model.set.can_rematch);
     }
     CHECK(UpdateLockReason(Lock::Outdated) == "Update Recharged first");
+    CHECK(UpdateLockReason(Lock::Unchecked) == "Check for updates first");
+    CHECK(UpdateLockNote(Lock::Outdated) ==
+        "A newer version of Recharged is out: online play is off until you update. Close the game and start the "
+        "launcher, which installs it.");
+    CHECK(UpdateLockNote(Lock::Unchecked) ==
+        "Recharged could not check for updates, so online play is off for now. Close the game and start the launcher "
+        "to check again.");
+    SetRecompLauncher(true);
+    CHECK(UpdateLockReason(Lock::Outdated) == "Update in RecompLauncher first");
+    CHECK(UpdateLockReason(Lock::Unchecked) == "Restart from RecompLauncher first");
+    CHECK(UpdateLockNote(Lock::Outdated) ==
+        "A newer version of Recharged is out. Online play is off until you update: close the game and update it in "
+        "RecompLauncher.");
+    CHECK(UpdateLockNote(Lock::Unchecked) ==
+        "Recharged could not check for updates, so online play is off for now. Close the game and start it again from "
+        "RecompLauncher to check again.");
+    SetRecompLauncher(false);
     // Without a player profile the hub still says why and keeps WII ONLINE closed.
     auto signed_out = Context();
     signed_out.signed_out = true;
