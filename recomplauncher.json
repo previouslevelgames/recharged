@@ -138,7 +138,7 @@
   ],
   "system": {
     "windows": { "version": "10", "minimum": { "os": "Windows 10 / 11, x64" } },
-    "linux": { "minimum": { "os": "Linux x86_64\nSteam Deck: SteamOS 3.7+", "gpu": "Vulkan" } },
+    "linux": { "glibc": "2.39", "minimum": { "os": "Linux x86_64\nSteam Deck: SteamOS 3.7+", "gpu": "Vulkan" } },
     "macos": { "version": "15", "minimum": { "os": "macOS 15+, Apple Silicon and Intel" } }
   }
 }
