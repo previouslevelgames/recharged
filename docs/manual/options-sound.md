@@ -40,6 +40,25 @@ silent.
 > [!TIP]
 > Recording a video? Set **Music** to 0 %, and the voices and kicks stay.
 
+## Your own music
+
+Play your own songs in place of the game's music, on Windows and Linux (not on a Steam Deck).
+Open **Own music** at the end of the **SOUND** page.
+
+1. Press **OPEN MUSIC FOLDER** and put your songs in it: MP3, OGG, FLAC or WAV files. Or drag
+   a song onto the game's window, and Recharged copies it in there.
+2. Choose a place: the title screen, the main menu, a stadium and so on.
+3. Choose its song. You hear it right away, and it plays there from now on.
+
+- **Own music** switches all of your songs off and on again, as `F3` does, also in a match.
+- A place on **ORIGINAL** keeps the game's own music. **RESET ALL PLACES** puts every place
+  back to it.
+- **Music** under [Sound levels](#sound-levels) sets how loud your songs are too.
+- Seven stadiums have no music, only their crowd. There your song plays over the crowd.
+- A song starts again when it ends.
+
+Your songs stay on your PC: online, your opponent hears their own music.
+
 ## The Wii Remote's speaker
 
 The game plays some sounds on your Wii Remote too. They have a volume of their own:

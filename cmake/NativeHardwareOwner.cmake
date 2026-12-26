@@ -79,6 +79,10 @@ if(BUILD_TESTING)
     add_test(NAME desktop_wpad_profile COMMAND desktop_wpad_profile_tests)
     set_tests_properties(desktop_wpad_profile PROPERTIES TIMEOUT 15
         ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software;${MSCHARGED_NO_REAL_REMOTES}")
+    # The same as on a Steam Deck.
+    add_test(NAME desktop_wpad_profile_deck COMMAND desktop_wpad_profile_tests)
+    set_tests_properties(desktop_wpad_profile_deck PROPERTIES TIMEOUT 15
+        ENVIRONMENT "RECHARGED_STEAM_DECK=1;SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software;${MSCHARGED_NO_REAL_REMOTES}")
 
     # Physical Wii Remote + Nunchuk through SDL's Wii HID driver identity,
     # emulated with an SDL virtual device of the same name/shape.

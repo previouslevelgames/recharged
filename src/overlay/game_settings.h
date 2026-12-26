@@ -2,6 +2,7 @@
 
 #include "bootstrap/gamepad_actions.h"
 #include "bootstrap/key_actions.h"
+#include "bootstrap/music_places.h"
 #include "bootstrap/sound_groups.h"
 #include "bootstrap/stick_calibration.h"
 
@@ -52,6 +53,27 @@ struct GameSettingsModel
     bool mute = false;
     bool notification_sound = true;   // the chime for challenges and RANKED
     SoundVolumes sound_volumes = DefaultSoundVolumes(); // kSoundGroups' order, 0-100 %
+    // The player's own songs in place of the game's music (OWN MUSIC, issue
+    // #186; Windows and Linux, not on a Steam Deck), as the pages show them.
+    struct OwnMusic
+    {
+        bool available = false;
+        bool on = true;
+        bool folder_opens = false;      // the system shows folders (not Steam's Game Mode)
+        std::vector<std::string> songs; // the music folder's, in alphabetical order
+        // Original: no song, the game's own music. Missing: the song is not in
+        // the folder any more; Unreadable: it can't be played.
+        enum class State { Original, Plays, Missing, Unreadable };
+        struct Place
+        {
+            State state = State::Original;
+            std::string song; // empty: none
+            int index = -1;   // in `songs`
+        };
+        std::array<Place, kMusicPlaces.size()> places; // kMusicPlaces' order
+        std::string result; // what the latest song added or the folder's button did
+    };
+    OwnMusic own_music;
     // The controllers.
     bool rumble = true;
     int rumble_strength = 100;  // gamepads, 0-100 %
@@ -246,6 +268,10 @@ enum class GameSetting
     NotificationSound,
     SoundVolume,    // group: the kSoundGroups index; value: 0-100
     ResetSoundLevels,
+    OwnMusic,
+    OwnMusicSong,       // group: the kMusicPlaces index; value: the index in OwnMusic::songs, -1 the game's music
+    OwnMusicFolder,     // the music folder opens beside the game
+    ResetOwnMusic,      // every place plays the game's music again
     MenuLanguage,       // value: the index in menu_languages
     ReopenLauncher,
     LauncherSize,       // value: the index in launcher_sizes

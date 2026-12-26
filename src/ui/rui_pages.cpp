@@ -661,10 +661,11 @@ void DrawHotkeys(const PageModel& model, List& list, PageActions& actions)
     // In the launcher's order: the picture first, the menus after.
     static constexpr HotkeyIndex kShown[] = {HotkeyScreenshot, HotkeyFullscreen,   HotkeyStretch,
                                              HotkeyResolutionUp, HotkeyResolutionDown, HotkeyPanel,
-                                             HotkeyOptions,    HotkeyHud};
+                                             HotkeyOptions,    HotkeyHud,          HotkeyMusic};
     static_assert(std::size(kShown) == HotkeyCount);
     for (const HotkeyIndex which : kShown)
     {
+        if (which == HotkeyMusic && !settings.own_music.available) continue;
         const bool waiting = waits == int(which);
         std::string value;
         if (waiting)
@@ -1118,6 +1119,91 @@ void DrawSound(const PageModel& model, List& list, PageActions& actions)
     if (settings.sound_volumes != DefaultSoundVolumes()
         && list.Plate(T("menus.sound.reset_levels"), T("menus.sound.reset_levels_about")))
         actions.setting = GameSettingChange{GameSetting::ResetSoundLevels};
+    if (const auto& music = settings.own_music; music.available)
+    {
+        const bool picked = std::any_of(music.places.begin(), music.places.end(),
+                                        [](const auto& place) { return !place.song.empty(); });
+        list.Caption(T("menus.music.caption"));
+        if (list.Row(T("menus.music.row"), picked ? T(music.on ? "menus.music.on" : "menus.music.off")
+                                                  : T("menus.music.none"),
+                     T("menus.music.row_about")))
+            actions.open = PageId::OwnMusic;
+    }
+}
+
+// The player's own songs: on or off, where they are kept, and the song of
+// each place in the game that has music.
+void DrawOwnMusic(const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    using State = overlay::GameSettingsModel::OwnMusic::State;
+    const auto& settings = model.overlay.settings;
+    const auto& music = settings.own_music;
+    list.Note(T(music.folder_opens ? "menus.music.about" : "menus.music.about_no_folder"));
+    const std::string& key = settings.hotkeys[HotkeyMusic];
+    SettingSwitch(list, actions, T("menus.music.switch"), music.on, GameSetting::OwnMusic,
+                  key.empty() ? T("menus.music.switch_about")
+                              : T("menus.music.switch_about_key", {{"key", key}}).c_str());
+    if (music.folder_opens && list.Plate(T("menus.music.open_folder"), T("menus.music.open_folder_about")))
+        actions.setting = GameSettingChange{GameSetting::OwnMusicFolder};
+    if (!music.result.empty()) list.Note(music.result.c_str());
+    list.KeepLitBelow();
+
+    const auto places = [&](bool menus) {
+        for (std::size_t n = 0; n < kMusicPlaces.size(); ++n)
+        {
+            if ((kMusicPlaces[n].kind == MusicPlaceKind::Menu) != menus) continue;
+            const auto& place = music.places[n];
+            const char* value = place.state == State::Original  ? T("menus.music.original")
+                              : place.state == State::Missing    ? T("menus.music.missing")
+                              : place.state == State::Unreadable ? T("menus.music.unreadable")
+                                                                 : place.song.c_str();
+            if (list.Row(texts::MusicPlaceName(kMusicPlaces[n]), value,
+                         kMusicPlaces[n].crowd ? T("menus.music.crowd_about") : nullptr))
+            {
+                actions.open = PageId::MusicSong;
+                actions.open_key = kMusicPlaces[n].key;
+            }
+        }
+    };
+    list.Caption(T("menus.music.menus"));
+    places(true);
+    list.Caption(T("menus.music.matches"));
+    places(false);
+    if (std::any_of(music.places.begin(), music.places.end(), [](const auto& place) { return !place.song.empty(); })
+        && list.Plate(T("menus.music.reset"), T("menus.music.reset_about")))
+        actions.setting = GameSettingChange{GameSetting::ResetOwnMusic};
+}
+
+// The song of a place: the game's own music, or one of the music folder,
+// which is heard as soon as it is picked.
+void DrawMusicSong(const std::string& key, const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    using State = overlay::GameSettingsModel::OwnMusic::State;
+    const int index = MusicPlaceIndex(key);
+    if (index < 0) return;
+    const auto& music = model.overlay.settings.own_music;
+    const auto& place = music.places[std::size_t(index)];
+    if (kMusicPlaces[std::size_t(index)].crowd) list.Note(T("menus.music.crowd_about"));
+    if (place.state == State::Missing)
+        list.Note(T("menus.music.missing_note", {{"song", place.song}}).c_str());
+    else if (place.state == State::Unreadable)
+        list.Note(T("menus.music.unreadable_note", {{"song", place.song}}).c_str());
+    list.KeepLitBelow();
+    if (list.Pick(T("menus.music.original_song"), place.song.empty()))
+        actions.setting = GameSettingChange{GameSetting::OwnMusicSong, -1, index};
+    if (music.songs.empty())
+    {
+        list.Note(T(music.folder_opens ? "menus.music.empty" : "menus.music.empty_no_folder"));
+        return;
+    }
+    list.Caption(T("menus.music.songs"));
+    for (std::size_t n = 0; n < music.songs.size(); ++n)
+        if (list.Pick(music.songs[n].c_str(), place.index == int(n)))
+            actions.setting = GameSettingChange{GameSetting::OwnMusicSong, int(n), index};
 }
 
 // The online pages ---------------------------------------------------------
@@ -2884,6 +2970,11 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Bluetooth: return T("menus.bluetooth.title");
     case PageId::Keys: return T("menus.keys.title");
     case PageId::Hotkeys: return T("menus.hotkeys.title");
+    case PageId::OwnMusic: return T("menus.music.title");
+    case PageId::MusicSong:
+        return MusicPlaceIndex(key) >= 0
+            ? Upper(texts::MusicPlaceName(kMusicPlaces[std::size_t(MusicPlaceIndex(key))]))
+            : std::string(T("menus.music.title"));
     case PageId::Gamepad: return PadTitle(std::size_t(PadSlotOf(key)), false);
     case PageId::PadProfile: return T("menus.pad_profile.title");
     case PageId::PadCalibration: return T("menus.pad_calibration.title");
@@ -2997,6 +3088,8 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::Keys: DrawKeys(model, list, actions); break;
     case PageId::Key: DrawKey(key, model, list, actions); break;
     case PageId::Hotkeys: DrawHotkeys(model, list, actions); break;
+    case PageId::OwnMusic: DrawOwnMusic(model, list, actions); break;
+    case PageId::MusicSong: DrawMusicSong(key, model, list, actions); break;
     case PageId::Gamepad: DrawGamepad(key, model, list, actions); break;
     case PageId::PadProfile: DrawPadProfile(key, model, state, list, actions); break;
     case PageId::PadCalibration: DrawPadCalibration(key, model, list, actions); break;

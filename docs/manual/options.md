@@ -48,6 +48,7 @@ Some options show only where they can do something:
 | Upscaling | With **Picture style** on MODERN and a **3D resolution** other than Full |
 | Corner | With **Performance numbers** on |
 | Reset the levels | After you changed a sound level |
+| Own music | On Windows and Linux, not on a Steam Deck |
 | Bluetooth | On Windows. Elsewhere, pair in your system's settings |
 | A gamepad's page | Once the gamepad is connected or chosen for a player |
 | Gyro speed | With **Gyro pointer** on |

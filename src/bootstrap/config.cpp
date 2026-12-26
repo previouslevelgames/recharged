@@ -177,6 +177,9 @@ Values Encode(const Settings& s)
         values.emplace(std::string("gameplay.") + kGameTweaks[n].key, s.tweaks[n] ? "true" : "false");
     for (std::size_t n = 0; n < kSoundGroups.size(); ++n)
         values.emplace(std::string("audio.") + kSoundGroups[n].key, std::to_string(s.sound_volumes[n]));
+    values.emplace("music.enabled", s.own_music ? "true" : "false");
+    for (std::size_t n = 0; n < kMusicPlaces.size(); ++n)
+        values.emplace(std::string("music.") + kMusicPlaces[n].key, s.music_songs[n]);
     for (std::size_t n = 0; n < s.pad_profiles.size(); ++n)
     {
         const auto& profile = s.pad_profiles[n];
@@ -323,6 +326,17 @@ Settings Decode(const Values& values, bool builtin = false)
         number((std::string("audio.") + kSoundGroups[n].key).c_str(), s.sound_volumes[n], 0, 100);
     boolean("audio.mute", s.mute);
     boolean("audio.notification_sound", s.notification_sound);
+    boolean("music.enabled", s.own_music);
+    for (std::size_t n = 0; n < kMusicPlaces.size(); ++n)
+    {
+        const auto key = std::string("music.") + kMusicPlaces[n].key;
+        const auto it = values.find(key);
+        if (it == values.end()) continue;
+        if (!ValidSongName(it->second))
+            throw std::runtime_error("Invalid configuration: " + key
+                + " must be the name of a song in the music folder, or empty");
+        s.music_songs[n] = it->second;
+    }
     for (int n = 0; n < 4; ++n)
     {
         const auto key = "controls.player" + std::to_string(n + 1);
@@ -354,7 +368,7 @@ Settings Decode(const Values& values, bool builtin = false)
         names(std::string("keyboard.") + kKeyActions[n].key, s.keys[n], "key names", 2);
     // [hotkeys]: one key name each, after the Ctrl+, Shift+ and Alt+ it is
     // pressed with, or none. A hotkey an older INI does not name yet stays
-    // unused when a [keyboard] action has its default key.
+    // unused when a [keyboard] action or another hotkey has its default key.
     for (std::size_t n = 0; n < HotkeyCount; ++n)
     {
         const auto key = std::string("hotkeys.") + kHotkeys[n].key;
@@ -363,6 +377,10 @@ Settings Decode(const Values& values, bool builtin = false)
         {
             for (const auto& keys : s.keys)
                 if (BindingNamesKey(keys, kHotkeys[n].defaults)) s.hotkeys[n] = kNoHotkey;
+            for (const auto& other : kHotkeys)
+                if (const auto theirs = values.find(std::string("hotkeys.") + other.key);
+                    theirs != values.end() && BindingNamesKey(theirs->second, kHotkeys[n].defaults))
+                    s.hotkeys[n] = kNoHotkey;
             continue;
         }
         if (it->second.empty() || it->second.find('|') != std::string::npos)
@@ -617,7 +635,9 @@ bool OwnedSection(const std::string& section)
 bool QuotedKey(const std::string& key)
 {
     return key == "game.disc" || key == "game.folder" || key == "game.save_folder" || key == "game.gamecube_disc"
-        || key == "mods.texture_folder";
+        || key == "mods.texture_folder"
+        // Song files' names, which may begin or end with a space.
+        || (key.rfind("music.", 0) == 0 && key != "music.enabled");
 }
 
 Values Parse(const std::string& contents, std::string* updated = nullptr, Values replacements = {})

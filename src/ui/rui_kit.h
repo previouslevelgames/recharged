@@ -396,6 +396,10 @@ public:
                bool ticked = false);
     // A row whose value is text, pressed as a plate (a page beside).
     bool Row(const char* label, const char* value, const char* about = nullptr);
+    // One of a list to pick from (a song): its name as it is, cut when too
+    // long, a tick at its right end when it is the `chosen` one. True when
+    // pressed.
+    bool Pick(const char* label, bool chosen, const char* about = nullptr);
     // A line the keyboard types into: its label at the left, `text` in a box
     // at the right (`placeholder` greyed while it is empty), the caret while
     // lit. What is typed (Input::typed, erase) goes in wherever the lit item
@@ -601,6 +605,7 @@ private:
     bool Pressed(const Slot& slot, bool right);
     // The "›" at a row's right, white while lit.
     void Chevron(float mid, bool lit);
+    void Tick(float mid);
     void Play(Sound sound) const
     {
         if (sound_) sound_(sound);

@@ -228,16 +228,24 @@ void CustomKeysCycle() {
               "Fullscreen is not Alt+Return by default");
         Check(defaults[mscharged::HotkeyPanel] == Hotkey{SDL_SCANCODE_F1}, "The panel is not F1 by default");
         Check(defaults[mscharged::HotkeyOptions] == Hotkey{SDL_SCANCODE_F2}, "Game options are not F2 by default");
-        Check(keys(ParseHotkeys(Names{"F12", "G", "T", "F6", "F7", "F11", "F2", "F3"}),
+        // Own music's only where there is own music (Windows and Linux, not on
+        // a Steam Deck: the desktop_wpad_profile_deck run).
+        const bool deck = mscharged::platform::RunningOnSteamDeck();
+        Check(mscharged::platform::OwnMusicSupported() == (mscharged::kOwnMusic && !deck),
+              "Own music is not left out on a Steam Deck alone");
+        const auto music = [deck](Hotkey hotkey) { return mscharged::kOwnMusic && !deck ? hotkey : Hotkey{}; };
+        Check(defaults[mscharged::HotkeyMusic] == music({SDL_SCANCODE_F3}), "Own music is not F3 by default");
+        Check(keys(ParseHotkeys(Names{"F12", "G", "T", "F6", "F7", "F11", "F2", "F3", "F8"}),
                    {{{SDL_SCANCODE_F12}, {SDL_SCANCODE_G}, {SDL_SCANCODE_T}, {SDL_SCANCODE_F6}, {SDL_SCANCODE_F7},
-                     {SDL_SCANCODE_F11}, {SDL_SCANCODE_F2}, {SDL_SCANCODE_F3}}}),
+                     {SDL_SCANCODE_F11}, {SDL_SCANCODE_F2}, {SDL_SCANCODE_F3}, music({SDL_SCANCODE_F8})}}),
               "Hotkeys did not parse");
         Check(keys(ParseHotkeys(Names{"Ctrl+Shift+F12", "alt + h", "Control+Keypad +", "Option+Return", "Shift+PageDown",
-                                      "Ctrl+Alt+Enter", "Shift+F1", "Shift+F2"}),
+                                      "Ctrl+Alt+Enter", "Shift+F1", "Shift+F2", "Shift+F3"}),
                    {{{SDL_SCANCODE_F12, SDL_KMOD_CTRL | SDL_KMOD_SHIFT}, {SDL_SCANCODE_H, SDL_KMOD_ALT},
                      {SDL_SCANCODE_KP_PLUS, SDL_KMOD_CTRL}, {SDL_SCANCODE_RETURN, SDL_KMOD_ALT},
                      {SDL_SCANCODE_PAGEDOWN, SDL_KMOD_SHIFT}, {SDL_SCANCODE_RETURN, SDL_KMOD_CTRL | SDL_KMOD_ALT},
-                     {SDL_SCANCODE_F1, SDL_KMOD_SHIFT}, {SDL_SCANCODE_F2, SDL_KMOD_SHIFT}}}),
+                     {SDL_SCANCODE_F1, SDL_KMOD_SHIFT}, {SDL_SCANCODE_F2, SDL_KMOD_SHIFT},
+                     music({SDL_SCANCODE_F3, SDL_KMOD_SHIFT})}}),
               "Hotkeys with Ctrl, Shift and Alt did not parse");
         Check(keys(ParseHotkeys(Names{"Left Alt", "Mouse 4", "", "Nonsense", "Ctrl+", "Cmd+Q"}), defaults),
               "A modifier, mouse button, unknown name or system key became a hotkey");
@@ -247,8 +255,8 @@ void CustomKeysCycle() {
               "Two hotkeys took the same keys");
         Check(keys(ParseHotkeys(Names{"P", "F", "F", "PageUp", "PageDown", "Alt+Return"}), defaults),
               "A hotkey took another one's default key");
-        Check(keys(ParseHotkeys(Names{"P", "H", "None", "none", "PageDown", "none", "none", "none"}),
-                   {{{SDL_SCANCODE_P}, {SDL_SCANCODE_H}, {}, {}, {SDL_SCANCODE_PAGEDOWN}, {}, {}, {}}}),
+        Check(keys(ParseHotkeys(Names{"P", "H", "None", "none", "PageDown", "none", "none", "none", "none"}),
+                   {{{SDL_SCANCODE_P}, {SDL_SCANCODE_H}, {}, {}, {SDL_SCANCODE_PAGEDOWN}, {}, {}, {}, {}}}),
               "none did not leave a hotkey unused");
         using mscharged::platform::HotkeyName;
         Check(HotkeyName({}) == "none" && HotkeyName({SDL_SCANCODE_PAGEUP}) == "PageUp"

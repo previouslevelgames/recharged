@@ -226,6 +226,24 @@ chime when someone challenges you, accepts your challenge or wants to play
 RANKED. The bell at the top right of the launcher's RANKED box turns it off or
 on with one click. It plays at the master volume and not when muted.
 
+**Own music** (Settings → Sound → Own music, `[music]`) plays your own songs in
+place of the game's music, on Windows and Linux (not on a Steam Deck). The songs
+are the MP3, OGG, FLAC and WAV files of the `music` folder beside the program;
+**OPEN MUSIC FOLDER** shows it, and a song dropped on the game's window is copied
+into it. Each place has its own: the title screen, the main menu, the pause
+menu, the other menus' music, each stadium and overtime. A song starts, pauses
+and ends where the game's own music does, and starts again when it ends. It is
+as loud as **Music** and the master volume say. Seven stadiums (Battle Dome,
+Bowser Stadium, Crater Field, Konga Coliseum, Pipeline Central, The Palace and
+The Underground) have no music, only a recording of the crowd: the song plays
+over it.
+
+`enabled = false`, the page's switch and the `own_music` hotkey (**F3**) bring
+the game's own music back without forgetting the songs. The game itself runs
+the same with and without them, so matches, replays and online play are not
+affected. A song that is missing or cannot be read leaves its place with the
+game's music; the log's `Own music:` lines say which place.
+
 ## Wii Remotes
 
 Real Wii Remotes (or Wii Remote Plus) with a Nunchuk work on Linux and
@@ -444,7 +462,8 @@ resolution (`resolution_up`, `resolution_down`), and **Alt+Enter**
 (`fullscreen`), as **F11** does on Windows and Linux; the last four last for the run. **F1** opens and closes the
 **Recharged Game Menu** (`panel`) in the game's own look; HOME on any controller
 does the same (on a Steam Deck, whose Guide button Steam keeps, both sticks
-pressed in together: L3 + R3), and **F2** opens it on the gameplay options (`game_options`). It
+pressed in together: L3 + R3), and **F2** opens it on the gameplay options (`game_options`).
+**F3** switches between your own songs and the game's music (`own_music`, Windows and Linux, not on a Steam Deck). The menu
 has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**. During a match it has only
 **SETTINGS** and **QUIT RECHARGED** (with **F2** too): nothing online can start
 then, and the match keeps the gameplay options it started with.
@@ -491,7 +510,7 @@ then, and the match keeps the gameplay options it started with.
   **SETTINGS**: *Display* (fullscreen, the picture's shape and style, the 3D
   resolution, Performance mode, VSync, the frame rate, the performance
   numbers), *Sound* (master volume, mute, the notification sound, the sound
-  levels), *Controls* (who plays as players 1-4, rumble, the HUD at kickoff,
+  levels, your own music), *Controls* (who plays as players 1-4, rumble, the HUD at kickoff,
   the mouse pointer, the Wii Remote settings) and *Advanced* (the Discord
   status, the launcher, the graphics API and card, the diagnostics).
 
@@ -523,7 +542,7 @@ name after the `Ctrl+`, `Shift+` and `Alt+` it needs (`Ctrl+Shift+F12`), or
 `none`. A hotkey's key does not reach the game, so a key pressed alone cannot
 be a key of keyboard & mouse too; with Ctrl, Shift or Alt it can. The Windows
 and Command keys stay with the system. A settings file whose keyboard & mouse
-keys already use F, F1, Page Up or Page Down keeps them, with that hotkey unused.
+keys already use F, F1, F3, Page Up or Page Down keeps them, with that hotkey unused.
 With **HUD at kickoff** off (Settings → Controls, `show_hud = false`), every match
 starts without the scoreboard, player markers and captions, for clean
 recordings; the HUD key shows them, and the Mega Strike meter stays.

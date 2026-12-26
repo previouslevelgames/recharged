@@ -822,6 +822,14 @@ void List::Chevron(float mid, bool lit)
             lit ? p_.Col(255, 255, 255) : p_.Col(190, 200, 206), 1.0f);
 }
 
+void List::Tick(float mid)
+{
+    // In the game's orange.
+    const float cx = rows_.x1 - 30.0f;
+    const ImVec2 points[3] = {p_.At(cx - 11.0f, mid), p_.At(cx - 3.0f, mid + 9.0f), p_.At(cx + 11.0f, mid - 10.0f)};
+    p_.draw->AddPolyline(points, 3, Orange(p_), ImDrawFlags_None, 5.0f * p_.s);
+}
+
 void List::Help(const char* about, bool lit)
 {
     if (!about) return;
@@ -1139,14 +1147,28 @@ bool List::Row(const char* label, const char* value, const char* about)
 {
     const Slot slot = ValueRow(label, about);
     const float mid = (slot.top + slot.bottom) * 0.5f;
-    // A long value shrinks to fit beside the label (to 60 % at most).
+    // A long value shrinks to fit beside the label (to 60 % at most); longer
+    // still it is cut.
     const std::string upper = Upper(label);
     const float room = rows_.x1 - 56.0f - (rows_.x0 + 24.0f + p_.TextWidth(fonts_.row, kRowSize, upper.c_str()) + 32.0f);
     const float full = value ? p_.TextWidth(fonts_.row, kRowSize * 0.9f, value) : 0.0f;
     const float size = full > room && full > 0.0f ? kRowSize * 0.9f * std::max(0.6f, room / full) : kRowSize * 0.9f;
-    p_.Text(fonts_.row, size, rows_.x1 - 56.0f, mid, value, Orange(p_), 1.0f);
+    const std::string shown = FitWidth(p_, fonts_.row, size, value, std::max(room, 1.0f));
+    p_.Text(fonts_.row, size, rows_.x1 - 56.0f, mid, shown.c_str(), Orange(p_), 1.0f);
     Chevron(mid, slot.lit);
     return Pressed(slot, true);
+}
+
+bool List::Pick(const char* label, bool chosen, const char* about)
+{
+    const Slot slot = ValueRow("", about);
+    const float mid = (slot.top + slot.bottom) * 0.5f, x = rows_.x0 + 24.0f, width = rows_.x1 - 62.0f - x;
+    const float full = p_.TextWidth(fonts_.row, kRowSize, label);
+    const float size = full > width ? kRowSize * std::max(0.7f, width / full) : kRowSize;
+    p_.Text(fonts_.row, size, x, mid, FitWidth(p_, fonts_.row, size, label, width).c_str(),
+            chosen ? Orange(p_) : slot.lit ? p_.Col(255, 255, 255) : p_.Col(236, 238, 240), 0.0f);
+    if (chosen) Tick(mid);
+    return Pressed(slot, false);
 }
 
 namespace
@@ -1691,13 +1713,7 @@ bool List::DeviceRow(DeviceIcon icon, const char* title, const char* status, Ton
     const float right = rows_.x1 - (opens || chosen ? 58.0f : 22.0f);
     if (battery >= 0) DrawBattery(p_, fonts_.small, right, mid, battery);
     if (opens) Chevron(mid, lit);
-    else if (chosen)
-    {
-        // A tick in the game's orange.
-        const float cx = rows_.x1 - 30.0f;
-        const ImVec2 points[3] = {p_.At(cx - 11.0f, mid), p_.At(cx - 3.0f, mid + 9.0f), p_.At(cx + 11.0f, mid - 10.0f)};
-        p_.draw->AddPolyline(points, 3, Orange(p_), ImDrawFlags_None, 5.0f * p_.s);
-    }
+    else if (chosen) Tick(mid);
     return Pressed(slot, true);
 }
 

@@ -1,0 +1,64 @@
+From: mscharged-port
+Subject: The player's own songs in place of the game's music
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+On Windows and Linux the host plays the player's own songs at the places in the
+game they picked them for (issue #186, src/platform/own_music.h). The game's
+own track runs on as always, so nothing of the match, its rollback or its
+replays changes; it is only silent: where a sound's group sets the fader of
+its voices (tweak patch 0020), a replaced track gets silence. Which tracks
+those are the host says (src/platform/music_tracks.cpp).
+
+A song can come or go while the track plays, so music, unlike the other
+sounds, takes a changed fader at once instead of at its next change of volume;
+the Music sound level now does too. With no song nothing changes.
+
+diff --git a/include/Game/Audio/AudioSequenceEvent.h b/include/Game/Audio/AudioSequenceEvent.h
+index fd2749e..e20ce32 100644
+--- a/include/Game/Audio/AudioSequenceEvent.h
++++ b/include/Game/Audio/AudioSequenceEvent.h
+@@ -170,6 +170,9 @@ struct SoundPlaybackEvent : AudioSequenceEvent
+     AudioSource* source;
+     u32 flags : 16;
+     u32 savedState : 16;
++#if defined(MSCHARGED_TWEAKS)
++    int mschargedFader; // music's fader as last set (tweak patch 0143)
++#endif
+ };
+ 
+ struct HitMarkerEvent : AudioSequenceEvent
+diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
+index 559d596..60cc793 100644
+--- a/include/mscharged_tweaks.h
++++ b/include/mscharged_tweaks.h
+@@ -183,6 +183,11 @@ float mscharged_tweak_movie_volume(void);
+ void mscharged_tweak_set_sound_level(const char* bank, unsigned category);
+ void mscharged_tweak_clear_sound_level(void);
+ int mscharged_tweak_sound_fader(void);
++// Own music (tweak patch 0143): whether the sound being set is music, whose
++// level follows a change while it plays; its fader is silence while a song of
++// the player plays in place of it (`handle`: its XSoundHandle).
++bool mscharged_tweak_music_level(const void* handle, unsigned category);
++void mscharged_tweak_silence_sound_level(void);
+ 
+ // No HUD: whether the match's HUD, player markers and captions are hidden.
+ // Each match starts with the tweak's choice; the host's H key shows or hides
+diff --git a/src/Game/Audio/AudioSequenceEvent.cpp b/src/Game/Audio/AudioSequenceEvent.cpp
+index 7a076d3..c38bf1e 100644
+--- a/src/Game/Audio/AudioSequenceEvent.cpp
++++ b/src/Game/Audio/AudioSequenceEvent.cpp
+@@ -256,6 +256,14 @@ void SoundPlaybackEvent::UpdatePlaybackParameters(bool force)
+             : 0;
+         mscharged_tweak_set_sound_level(bank, owner->soundInstance->definition->sliderIndex);
+     }
++    // Own music (tweak patch 0143): a track a song of the player plays for is
++    // silent. Music goes silent, comes back or takes a new level as it plays.
++    if (mscharged_tweak_music_level(owner->soundInstance->owner, owner->soundInstance->definition->sliderIndex)
++        && (force || mschargedFader != mscharged_tweak_sound_fader()))
++    {
++        mschargedFader = mscharged_tweak_sound_fader();
++        force = true;
++    }
+ #endif
+     if (force || this->currentVolume != currentVolume)
+     {
