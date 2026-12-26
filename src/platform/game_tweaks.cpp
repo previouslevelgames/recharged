@@ -10,6 +10,7 @@
 #include "mscharged_tweaks.h"
 #include "NL/nlLocalization.h"
 #include "platform/game_tweak_state.h"
+#include "platform/path.h"
 #include "platform/tweak_frame_state.h"
 
 #include <atomic>
@@ -65,6 +66,13 @@ const char16_t kOnlineOutdatedText[] =
 const char16_t kOnlineUncheckedText[] =
     u"Recharged could not check for updates, so online play is off for now. Close the game and start the launcher "
     u"to check again.";
+// The same two when RecompLauncher started the game, which installs the releases.
+const char16_t kOnlineOutdatedRecompText[] =
+    u"A newer version of Recharged is out. Online play is off until you update: close the game and update it in "
+    u"RecompLauncher.";
+const char16_t kOnlineUncheckedRecompText[] =
+    u"Recharged could not check for updates, so online play is off for now. Close the game and start it again from "
+    u"RecompLauncher to check again.";
 static_assert(sizeof(char16_t) == sizeof(unsigned short), "The game's text is UTF-16");
 // The main menu's Online button (tweak patch 0097): its localization key (the
 // hash of the key's name) and its text in the game's languages, in letters
@@ -466,8 +474,10 @@ bool mscharged_tweak_online_locked(void)
         state = sOnlineGate.load(std::memory_order_acquire);
     }
     if (state == kOnlineOpen) return false;
-    sOnlineLockMessage = reinterpret_cast<const unsigned short*>(
-        state == kOnlineOutdated ? kOnlineOutdatedText : kOnlineUncheckedText);
+    const bool recomp = mscharged::StartedByRecompLauncher();
+    sOnlineLockMessage = reinterpret_cast<const unsigned short*>(state == kOnlineOutdated
+            ? (recomp ? kOnlineOutdatedRecompText : kOnlineOutdatedText)
+            : (recomp ? kOnlineUncheckedRecompText : kOnlineUncheckedText));
     std::fputs("Tweak: Online stays closed until Recharged is updated\n", stderr);
     return true;
 }

@@ -12,7 +12,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <thread>
 
@@ -50,6 +52,27 @@ void Check(bool value, const char* message)
 {
     ++checks;
     if (!value) throw std::runtime_error(message);
+}
+
+// RECOMPLAUNCHER=1 is how RecompLauncher says it started the game.
+void SetRecompLauncher(bool started)
+{
+#ifdef _WIN32
+    _putenv_s("RECOMPLAUNCHER", started ? "1" : "");
+#else
+    if (started) setenv("RECOMPLAUNCHER", "1", 1);
+    else unsetenv("RECOMPLAUNCHER");
+#endif
+}
+
+// The popup's message for a lock of the online gate.
+std::u16string OnlineLockMessage(int state)
+{
+    charged_configure_online_gate(state);
+    Check(mscharged_tweak_online_locked(), "The gate kept Online open");
+    const unsigned short* message = mscharged_tweak_take_online_lock_message();
+    Check(message && !mscharged_tweak_take_online_lock_message(), "The lock's message is not there exactly once");
+    return reinterpret_cast<const char16_t*>(message);
 }
 
 // Every hook's answer when it must leave the original behaviour alone.
@@ -541,15 +564,25 @@ int main()
         // otherwise, and a lock leaves its message for one popup.
         Check(!mscharged_tweak_online_locked() && !mscharged_tweak_take_online_lock_message(),
             "Online was locked without a check");
-        charged_configure_online_gate(2);
-        Check(mscharged_tweak_online_locked(), "An outdated release kept Online open");
-        const unsigned short* message = mscharged_tweak_take_online_lock_message();
-        Check(message && message[0] == u'A' && !mscharged_tweak_take_online_lock_message(),
-            "The outdated lock's message is not there exactly once");
-        charged_configure_online_gate(3);
-        Check(mscharged_tweak_online_locked(), "A failed check kept Online open");
-        message = mscharged_tweak_take_online_lock_message();
-        Check(message && message[0] == u'R', "The failed check's message is missing");
+        SetRecompLauncher(false);
+        Check(OnlineLockMessage(2) ==
+                u"A newer version of Recharged is out. Online play is off until you update: close the game and start "
+                u"the launcher, which installs it.",
+            "The outdated lock's message is wrong");
+        Check(OnlineLockMessage(3) ==
+                u"Recharged could not check for updates, so online play is off for now. Close the game and start the "
+                u"launcher to check again.",
+            "The failed check's message is wrong");
+        SetRecompLauncher(true);
+        Check(OnlineLockMessage(2) ==
+                u"A newer version of Recharged is out. Online play is off until you update: close the game and update "
+                u"it in RecompLauncher.",
+            "RecompLauncher's outdated message is wrong");
+        Check(OnlineLockMessage(3) ==
+                u"Recharged could not check for updates, so online play is off for now. Close the game and start it "
+                u"again from RecompLauncher to check again.",
+            "RecompLauncher's failed check message is wrong");
+        SetRecompLauncher(false);
         // A press while the check runs waits for its verdict.
         charged_configure_online_gate(1);
         std::thread verdict([] {

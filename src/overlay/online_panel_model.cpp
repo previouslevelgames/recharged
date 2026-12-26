@@ -2,6 +2,7 @@
 
 #include "bootstrap/texts.h"
 #include "platform/competitive_rules.h"
+#include "platform/path.h"
 
 #include <algorithm>
 #include <cctype>
@@ -681,19 +682,25 @@ void Challengeable(OnlinePanelRow& row, const ProfilePlayer& player, const std::
 std::string UpdateLockReason(UpdateLock lock)
 {
     using Lock = UpdateLock;
-    return lock == Lock::Checking  ? T("menus.blocked.update_checking")
-        : lock == Lock::Outdated   ? T("menus.blocked.update_outdated")
-        : lock == Lock::Unchecked  ? T("menus.blocked.update_unchecked")
-                                   : "";
+    const bool recomp = StartedByRecompLauncher(); // it installs the releases
+    return lock == Lock::Checking ? T("menus.blocked.update_checking")
+        : lock == Lock::Outdated  ? (recomp ? T("menus.blocked.update_outdated_recomplauncher")
+                                            : T("menus.blocked.update_outdated"))
+        : lock == Lock::Unchecked ? (recomp ? T("menus.blocked.update_unchecked_recomplauncher")
+                                            : T("menus.blocked.update_unchecked"))
+                                  : "";
 }
 
 std::string UpdateLockNote(UpdateLock lock)
 {
     using Lock = UpdateLock;
-    return lock == Lock::Checking  ? T("menus.players.update_checking")
-        : lock == Lock::Outdated   ? T("menus.players.update_outdated")
-        : lock == Lock::Unchecked  ? T("menus.players.update_unchecked")
-                                   : "";
+    const bool recomp = StartedByRecompLauncher();
+    return lock == Lock::Checking ? T("menus.players.update_checking")
+        : lock == Lock::Outdated  ? (recomp ? T("menus.players.update_outdated_recomplauncher")
+                                            : T("menus.players.update_outdated"))
+        : lock == Lock::Unchecked ? (recomp ? T("menus.players.update_unchecked_recomplauncher")
+                                            : T("menus.players.update_unchecked"))
+                                  : "";
 }
 
 std::string Initials(const std::string& name)
