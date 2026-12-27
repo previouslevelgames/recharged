@@ -7125,7 +7125,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             return 0;
         };
         // The game's own shutdown, as when a replay ends (and the launcher's
-        // Live page again when the match was opened there).
+        // page again that the match was opened from).
         auto exitWatch=[&] {
             mscharged::platform::SessionLogLine("Watching: closed with EXIT");
             replayQuit=true;

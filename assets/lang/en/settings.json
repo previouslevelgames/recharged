@@ -204,9 +204,13 @@
   "replays": {
     "title": "Replays",
     "about": "Watch a match again or look through its stats.",
+    "prompt": {
+      "title": "Watch this replay?",
+      "about": "The game opens and plays this match again. Close the game to come back here.",
+      "about_window": "The match opens in a new window and plays again. The launcher stays open."
+    },
     "new_window": {
       "name": "Open in a new window",
-      "about": "Live matches and replays open in windows of their own, and the launcher stays open. Off: they open in the Recharged that is open already.",
       "opening": "The match opens in a new window..."
     },
     "record": {

@@ -204,9 +204,13 @@
   "replays": {
     "title": "Replays",
     "about": "Schau dir ein Spiel noch einmal an oder sieh dir seine Statistik an.",
+    "prompt": {
+      "title": "Dieses Replay ansehen?",
+      "about": "Das Spiel öffnet sich und zeigt dieses Spiel noch einmal. Schließe das Spiel, um hierher zurückzukommen.",
+      "about_window": "Das Spiel öffnet sich in einem neuen Fenster und wird noch einmal gezeigt. Der Launcher bleibt offen."
+    },
     "new_window": {
       "name": "In neuem Fenster öffnen",
-      "about": "Live-Partien und Replays öffnen sich in eigenen Fenstern, und der Launcher bleibt offen. Aus: Sie öffnen sich im schon offenen Recharged.",
       "opening": "Das Spiel öffnet sich in einem neuen Fenster..."
     },
     "record": {

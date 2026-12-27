@@ -150,6 +150,9 @@ void SetAppName() { SDL_SetAppMetadata("Recharged", mscharged::build::version, n
 // the launcher it opens again afterwards (an environment variable, as
 // Windows starts that one with this run's command line).
 constexpr const char* kCompetitiveSetVariable = "RECHARGED_COMPETITIVE_SET";
+// The page a match was watched from in the launcher's place, for the launcher
+// it opens again afterwards.
+constexpr const char* kPageVariable = "RECHARGED_LAUNCHER_PAGE";
 // From both players ready to the set's game starting: 3, 2, 1.
 constexpr std::uint64_t kSetCountdownMs = 3000;
 
@@ -855,6 +858,12 @@ public:
         image_cache_ = LoadImageCache(library_data_ / "library.json");
         page_ = options_.page;
         capture_ = options_.smoke_test || !options_.screenshot.empty();
+        if (const char* page = std::getenv(kPageVariable); page && *page)
+        {
+            const auto id = std::find(std::begin(page_ids), std::end(page_ids), std::string_view(page));
+            if (id != std::end(page_ids) && !capture_ && !options_.page_selected) page_ = int(id - std::begin(page_ids));
+            SetEnvironment(kPageVariable, "");
+        }
         // The WFC server's Watch button opens this program (recharged:// links).
         if (!capture_ && !StartedByRecompLauncher())
             if (const auto line = platform::RegisterWatchLinks(InstalledLauncher(base_)); !line.empty())
@@ -1053,7 +1062,7 @@ public:
                     RefreshGamepad();
                 if (event.type == SDL_EVENT_DISPLAY_ADDED || event.type == SDL_EVENT_DISPLAY_REMOVED)
                     RefreshDisplays();
-                // A dropped replay plays; on the Extras page a dropped texture
+                // A dropped replay is asked about; on the Extras page a dropped texture
                 // pack is added; anything else is a game image or folder, as
                 // on the other pages.
                 // A watch link the system hands over (macOS: the Watch button
@@ -1070,7 +1079,11 @@ public:
                 else if (event.type == SDL_EVENT_DROP_FILE && event.drop.data
                     && replay::IsReplayFile(PathFromUtf8(event.drop.data)))
                 {
-                    if (config_ok_) AskReplay(PathFromUtf8(event.drop.data));
+                    if (!config_ok_) continue;
+                    // (A watch ticket, which has no match of its own to tell, starts.)
+                    replay::Listing dropped{PathFromUtf8(event.drop.data), {}, {}};
+                    if (replay::ReadReplayInfo(dropped.path, dropped.info, dropped.error)) PromptReplay(dropped);
+                    else AskReplay(dropped.path);
                 }
                 else if (event.type == SDL_EVENT_DROP_FILE && event.drop.data
                     && !(page_ == PageExtras && config_ok_ && pack_library_.Add(PathFromUtf8(event.drop.data), TextureFolder())))
@@ -3756,6 +3769,7 @@ private:
             kept_ticket_ = {};
             platform::SessionLogLine("Replay: starting with " + PathUtf8(pending_replay_->image));
             pending_replay_.reset();
+            if (!opened_for_replay_) SetEnvironment(kPageVariable, page_ids[page_]);
             quit = true;
             return;
         }
@@ -3808,15 +3822,14 @@ private:
 
     bool WatchesInNewWindow() const { return file_.settings.WatchInNewWindow(false) && !UnderGamescope(); }
 
-    void NewWindowBox(const char* id)
+    void NewWindowBox()
     {
         if (UnderGamescope()) return;
         bool on = file_.settings.WatchInNewWindow(false);
         ImGui::BeginDisabled(!config_ok_);
-        if (Checkbox(id, &on, texts::T("settings.replays.new_window.name"), CurrentFonts().caption))
+        if (Checkbox("##new_window", &on, texts::T("settings.replays.new_window.name"), CurrentFonts().caption))
             SaveNow([on](Settings& settings) { settings.replays_new_window = on; });
         ImGui::EndDisabled();
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", texts::T("settings.replays.new_window.about"));
     }
 
     void OpenWatchWindow()
@@ -4129,7 +4142,7 @@ private:
         DrawPlayPrompt(quit);
         DrawImportPrompt();
         DrawSignOutPrompt();
-        DrawTuneInPrompt();
+        DrawWatchPrompt();
         DrawDiscordChoice();
         DrawProfileImport();
         DrawImportedProfiles();
@@ -11259,7 +11272,35 @@ private:
     BackgroundJob<ReplayFolderList> replay_listing_;
     ReplayFolderList replays_;
     bool replays_listed_ = false;
+    bool replay_prompt_captured_ = false;
     std::uint64_t replay_listed_at_ = 0; // SDL ticks of the last reading's start
+
+    // What tells a replay from the others: its captains and score (or its
+    // file's name), who played, and when and how long.
+    struct ReplayLine
+    {
+        std::string title, names, detail;
+    };
+    static ReplayLine ReplayTexts(const replay::Listing& listing)
+    {
+        const auto& info = listing.info;
+        if (!listing.error.empty() || info.home_team < 0)
+            return {PathUtf8(listing.path.filename()), {},
+                    listing.error.empty() ? LocalTime(info.created) : texts::T("settings.replays.unreadable")};
+        const auto captain = [](int team) {
+            return team >= 0 && team < int(std::size(kCaptainNames)) && kCaptainNames[team] ? kCaptainNames[team] : "?";
+        };
+        ReplayLine line;
+        line.title = texts::T("settings.replays.score",
+                              {{"home", captain(info.home_team)}, {"away", captain(info.away_team)},
+                               {"home_score", std::to_string(info.score[0])},
+                               {"away_score", std::to_string(info.score[1])}});
+        line.detail = LocalTime(info.created) + "  \xC2\xB7  " + replay::MatchLength(info.steps);
+        if (info.training) line.detail += std::string("  \xC2\xB7  ") + texts::T("settings.replays.training");
+        if (!info.names[0].empty() || !info.names[1].empty())
+            line.names = ReplaySideNames(info, 0) + "  vs  " + ReplaySideNames(info, 1);
+        return line;
+    }
 
     void ReplaysCard()
     {
@@ -11269,6 +11310,10 @@ private:
         {
             replays_ = std::move(*listed);
             replays_listed_ = true;
+            // Development captures: RECHARGED_CAPTURE_REPLAY_PROMPT=1 asks for the newest.
+            const char* prompt = capture_ ? std::getenv("RECHARGED_CAPTURE_REPLAY_PROMPT") : nullptr;
+            if (prompt && *prompt && !replays_.listings.empty() && !std::exchange(replay_prompt_captured_, true))
+                PromptReplay(replays_.listings.front());
         }
         if (const auto now = SDL_GetTicks();
             !replay_listing_.Busy() && (!replay_listed_at_ || now - replay_listed_at_ >= 2000))
@@ -11290,10 +11335,6 @@ private:
         // it; the list scrolls past six lines.
         if (!listings.empty())
         {
-            const auto captain = [](int team) {
-                return team >= 0 && team < int(std::size(kCaptainNames)) && kCaptainNames[team] ? kCaptainNames[team]
-                                                                                              : "?";
-            };
             const float line = Dp(46);
             const float height = line * float(std::min<std::size_t>(listings.size(), 6));
             ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4{0, 0, 0, 0});
@@ -11312,23 +11353,7 @@ private:
                 const auto& info = listing.info;
                 const bool readable = listing.error.empty() && info.home_team >= 0;
                 const bool can = listing.error.empty() && config_ok_ && !pending_replay_;
-                std::string title, detail, names;
-                if (readable)
-                {
-                    title = texts::T("settings.replays.score",
-                                     {{"home", captain(info.home_team)}, {"away", captain(info.away_team)},
-                                      {"home_score", std::to_string(info.score[0])},
-                                      {"away_score", std::to_string(info.score[1])}});
-                    detail = LocalTime(info.created) + "  \xC2\xB7  " + replay::MatchLength(info.steps);
-                    if (info.training) detail += std::string("  \xC2\xB7  ") + texts::T("settings.replays.training");
-                    if (!info.names[0].empty() || !info.names[1].empty())
-                        names = ReplaySideNames(info, 0) + "  vs  " + ReplaySideNames(info, 1);
-                }
-                else
-                {
-                    title = PathUtf8(listing.path.filename());
-                    detail = listing.error.empty() ? LocalTime(info.created) : texts::T("settings.replays.unreadable");
-                }
+                const auto [title, names, detail] = ReplayTexts(listing);
                 const ImVec2 pos = ImGui::GetCursorScreenPos();
                 ImGui::PushID(int(n));
                 // The line watches the replay, its stats button (at its right
@@ -11404,7 +11429,7 @@ private:
                                                 ? (texts::T("settings.replays.watch") + std::string("\n")
                                                    + PathUtf8(listing.path)).c_str()
                                                 : (listing.error + "\n" + PathUtf8(listing.path)).c_str());
-                if (pressed && can) AskReplay(listing.path);
+                if (pressed && can) PromptReplay(listing);
                 ImGui::PopID();
             }
             ImGui::EndChild();
@@ -11415,23 +11440,15 @@ private:
         ImGui::Dummy({0, Dp(6)});
         const char* open = texts::T("settings.replays.open_folder");
         const float open_width = ButtonWidth(open, Icon::Folder, Dp(34));
-        const float box_width = UnderGamescope() ? 0.0f
-            : CheckboxWidth(texts::T("settings.replays.new_window.name"), fonts.caption) + Dp(16);
         const ImVec2 footer = ImGui::GetCursorScreenPos();
         const float button = Dp(34);
         const std::string about = !replays_listed_ ? PathUtf8(folder) : listings.empty()
             ? std::string(texts::T("settings.replays.none"))
             : texts::Count("settings.replays.count", int(replays_.total)) + "  \xC2\xB7  " + PathUtf8(folder);
-        const std::string about_shown = Elide(fonts.caption, about, width - open_width - box_width - Dp(16));
+        const std::string about_shown = Elide(fonts.caption, about, width - open_width - Dp(16));
         const ImVec2 about_size = TextSize(fonts.caption, about_shown.c_str());
         DrawLabel(draw, fonts.caption, {footer.x, footer.y + (button - about_size.y) * 0.5f}, Col(color::muted),
                   about_shown.c_str());
-        if (box_width > 0.0f)
-        {
-            ImGui::SetCursorScreenPos({footer.x + width - open_width - box_width,
-                                       footer.y + (button - Dp(kCheckbox)) * 0.5f});
-            NewWindowBox("##replay_window");
-        }
         ImGui::SetCursorScreenPos({footer.x + width - open_width, footer.y});
         std::error_code error;
         if (GhostButton("open_replays", open, {open_width, button}, replays_.folder_exists, Icon::Folder))
@@ -11475,8 +11492,8 @@ private:
                 const char* prompt = std::getenv("RECHARGED_CAPTURE_LIVE_PROMPT");
                 if (shown && prompt && *prompt && live_state_.list && !live_state_.list->games.empty())
                 {
-                    tune_in_ = live_state_.list->games.front();
-                    tune_in_prompt_ = true;
+                    watch_prompt_ = WatchPrompt{live_state_.list->games.front(), {}};
+                    open_watch_prompt_ = true;
                 }
             }
             return;
@@ -11674,8 +11691,8 @@ private:
                                                       : texts::T("settings.live.tune_in"));
                 if (pressed && can)
                 {
-                    tune_in_ = game;
-                    tune_in_prompt_ = true;
+                    watch_prompt_ = WatchPrompt{game, {}};
+                    open_watch_prompt_ = true;
                 }
                 ImGui::PopID();
             }
@@ -11720,50 +11737,77 @@ private:
         EndCard();
     }
 
-    // "Tune in?" for a line of the Live page: Watch opens the game as its
-    // spectator.
-    void DrawTuneInPrompt()
+    // Before a match is watched: which one, and whether it opens in a new
+    // window. A line of the Live page ("Tune in?", the game opens as its
+    // spectator), or a replay.
+    struct WatchPrompt
     {
-        if (tune_in_prompt_)
-        {
-            ImGui::OpenPopup("Tune in?");
-            tune_in_prompt_ = false;
-        }
+        std::optional<LiveGame> live;
+        replay::Listing replay; // else
+    };
+    std::optional<WatchPrompt> watch_prompt_;
+    bool open_watch_prompt_ = false;
+
+    void PromptReplay(const replay::Listing& listing)
+    {
+        if (pending_replay_) return;
+        watch_prompt_ = WatchPrompt{{}, listing};
+        open_watch_prompt_ = true;
+    }
+
+    void DrawWatchPrompt()
+    {
+        if (std::exchange(open_watch_prompt_, false)) ImGui::OpenPopup("Watch?");
         const auto& fonts = CurrentFonts();
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSizeConstraints({Dp(460), 0}, {Dp(560), FLT_MAX});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
-        if (BeginDialog("Tune in?"))
+        if (BeginDialog("Watch?"))
         {
-            if (!tune_in_)
+            if (!watch_prompt_)
             {
                 ImGui::CloseCurrentPopup();
                 ImGui::EndPopup();
                 ImGui::PopStyleVar();
                 return;
             }
-            const LiveGame& game = *tune_in_;
-            SectionTitle(texts::T("settings.live.prompt.title"));
+            const WatchPrompt& prompt = *watch_prompt_;
+            const bool window = WatchesInNewWindow();
+            SectionTitle(texts::T(prompt.live ? "settings.live.prompt.title" : "settings.replays.prompt.title"));
             ImGui::Dummy({0, Dp(2)});
-            const std::string matchup = texts::T("settings.live.prompt.matchup",
-                                                 {{"home", game.home.name}, {"away", game.away.name}});
-            TextWrappedColored(fonts.label, color::text, matchup.c_str());
-            TextWrappedColored(fonts.caption, game.tournament ? color::logo : color::accent, LiveKind(game).c_str());
+            if (prompt.live)
+            {
+                const LiveGame& game = *prompt.live;
+                const std::string matchup = texts::T("settings.live.prompt.matchup",
+                                                     {{"home", game.home.name}, {"away", game.away.name}});
+                TextWrappedColored(fonts.label, color::text, matchup.c_str());
+                TextWrappedColored(fonts.caption, game.tournament ? color::logo : color::accent, LiveKind(game).c_str());
+            }
+            else
+            {
+                const auto [title, names, detail] = ReplayTexts(prompt.replay);
+                TextWrappedColored(fonts.label, color::text, title.c_str());
+                if (!names.empty()) TextWrappedColored(fonts.caption, color::accent, names.c_str());
+                TextWrappedColored(fonts.caption, color::muted, detail.c_str());
+            }
             ImGui::Dummy({0, Dp(6)});
-            TextWrappedColored(fonts.body, color::muted, texts::T(WatchesInNewWindow()
-                ? "settings.live.prompt.about_window" : "settings.live.prompt.about"));
+            TextWrappedColored(fonts.body, color::muted, texts::T(prompt.live
+                ? window ? "settings.live.prompt.about_window" : "settings.live.prompt.about"
+                : window ? "settings.replays.prompt.about_window" : "settings.replays.prompt.about"));
             ImGui::Dummy({0, Dp(6)});
-            NewWindowBox("##live_window");
+            NewWindowBox();
             ImGui::Dummy({0, Dp(8)});
             const bool can = config_ok_ && !pending_replay_;
-            if (PrimaryButton("tune_in_watch", texts::T("settings.live.prompt.watch"), MinSize{Dp(140, 42)}, can,
-                              Icon::Play))
+            if (PrimaryButton("watch_prompt_watch",
+                              texts::T(prompt.live ? "settings.live.prompt.watch" : "settings.replays.stats.watch"),
+                              MinSize{Dp(140, 42)}, can, Icon::Play))
             {
                 ImGui::CloseCurrentPopup();
-                TuneIn(game);
+                if (prompt.live) TuneIn(*prompt.live);
+                else AskReplay(prompt.replay.path);
             }
             ImGui::SameLine(0, Dp(10));
-            if (SecondaryButton("tune_in_cancel", texts::T("match_setup.buttons.cancel"), MinSize{Dp(100, 42)})
+            if (SecondaryButton("watch_prompt_cancel", texts::T("match_setup.buttons.cancel"), MinSize{Dp(100, 42)})
                 || CancelPressed())
                 ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
@@ -12336,7 +12380,7 @@ private:
         const ImVec2 after = ImGui::GetCursorScreenPos();
         ImGui::SetCursorScreenPos({top.x + width - watch_width, top.y});
         if (PrimaryButton("##stats_watch", watch, {watch_width, Dp(36)}, config_ok_ && !pending_replay_, Icon::Play))
-            AskReplay(stats.path);
+            PromptReplay({stats.path, stats.info, {}});
         ImGui::SetCursorScreenPos(after);
         ImGui::Dummy(Dp(0, 8));
         ReplayStatsHeader(stats);
@@ -13995,8 +14039,6 @@ private:
     std::string live_server_; // the server live_games_ asks
     LiveGames::State live_state_;
     bool live_captured_ = false;     // a development capture's list was read
-    std::optional<LiveGame> tune_in_; // the game the "Tune in?" prompt is about
-    bool tune_in_prompt_ = false;     // open the prompt
     // The server's message for the Play page, and its Markdown's blocks.
     std::unique_ptr<ServerMessageFetch> server_message_fetch_;
     std::optional<ServerMessage> server_message_;

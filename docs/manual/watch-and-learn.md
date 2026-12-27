@@ -47,9 +47,9 @@ not listed.
 
 ![The Replays page of the launcher](images/launcher-replays.jpg)
 
-The launcher has the same lists under **LIVE** and **REPLAYS**. Click a match to watch it.
-The chart button of a replay opens its stats. **Open in a new window** keeps the launcher
-open while you watch.
+The launcher has the same lists under **LIVE** and **REPLAYS**. Click a match, then
+**WATCH**. Tick **Open in a new window** there to keep the launcher open while you watch.
+The chart button of a replay opens its stats.
 
 ## Share a replay
 

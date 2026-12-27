@@ -34,9 +34,9 @@ names), an offline one names nobody.
 
 In the launcher, go to **Replays**. The page lists your replays,
 newest first, each on one line with its captains and score, the date, the
-match's length and whether it was Training; click one to watch it. The chart
-button at the end of a line shows the match's stats. **Open folder** opens the
-`replays` folder.
+match's length and whether it was Training; click one, then **Watch**. The
+chart button at the end of a line shows the match's stats. **Open folder**
+opens the `replays` folder.
 
 In the game, **REPLAYS** at the left edge of the main menu shows the same list.
 Pick a match to see its stats, then **WATCH**. A replay of another region's game
@@ -67,8 +67,8 @@ single match, so watching it does not change your Cup.
 ### A new window, or the one you have
 
 You choose where a replay or a live match opens: **NEW WINDOW** beside **WATCH**
-in the game, **Open in a new window** on the launcher's Replays page and when
-you pick a live match there. It is one setting for all of them, and Recharged
+in the game, **Open in a new window** where the launcher asks before it opens a
+replay or a live match. It is one setting for all of them, and Recharged
 remembers it (`new_window` [below](#keeping-replays)).
 
 - **On:** it opens in a window of its own, and your game or the launcher stays

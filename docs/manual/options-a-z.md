@@ -57,7 +57,7 @@ Every option by its name: choose one to read what it does, or see where to chang
 
 | Option | Where you change it |
 | --- | --- |
-| [New window](options-launcher.md#other-pages) | The game, beside WATCH, and the launcher, REPLAYS |
+| [New window](options-launcher.md#other-pages) | The game, beside WATCH, and the launcher, REPLAYS and LIVE |
 | [No Mega Strikes](options-gameplay.md#competitive) | The game, GAMEPLAY |
 | [Notification sound](options-sound.md#notification-sound) | The game, SOUND, or the launcher, PLAY |
 | [Own music](options-sound.md#your-own-music) | The game, SOUND |
