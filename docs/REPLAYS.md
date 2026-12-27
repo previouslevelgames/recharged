@@ -136,9 +136,11 @@ The launcher's **Live** page lists the RANKED matches and tournament sets being
 played on the online server: both players with their flags, their captains and
 sidekicks, the score of the game being played and the games each has won, the
 tournament and its round, and how many watch. Pick one, then **Watch**: it plays
-as a match watched live (above). Friends' matches are not listed. While there
-is something to watch, the page's icon in the sidebar pulses until you open the
-page. A match is listed as soon as both players have chosen their captains
+as a match watched live (above). A friends' set is private and not listed,
+unless both sides switched **Anyone can watch** on, when it was sent and when it
+was accepted: then it is listed as a *Friendly*, and its replays are public on
+the server for a week. While there is something to watch, the page's icon in the sidebar pulses
+until you open the page. A match is listed as soon as both players have chosen their captains
 (*About to begin*): the window waits at the title and shows who plays, then the
 match plays from its kickoff. This needs an online server of version 1.3.48 or
 later, and players whose Recharged is 1.2.12 or later; other matches are listed

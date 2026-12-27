@@ -2,6 +2,7 @@
 
 #include "overlay/online_panel_model.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,14 @@ struct OverlayPrompt
     // turn): a row to choose it under that button, on this key ("random" or
     // a stadium's, as the rules have it); empty: no row.
     std::string stadium;
+    // Who may watch the set, a line under those: who asks to let anyone
+    // watch, or that anyone can once everybody agrees; empty: none.
+    std::string watch;
+    // Its first answer says whether the player lets anyone watch: ANYONE CAN
+    // WATCH under that button, on or off (OnlinePanelActions::set_viewable),
+    // with what it does; none: no switch.
+    std::optional<bool> viewable;
+    std::string viewable_about;
     OnlinePanelRow opponent; // name, image key, initials, tint as in the rows; status optional
     // The series as this game counted it (best of `games`).
     bool has_score = false;

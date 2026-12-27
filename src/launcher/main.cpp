@@ -6376,6 +6376,13 @@ private:
                                pick ? std::string(texts::T("launcher.challenge.your_pick")).c_str()
                                     : texts::T("launcher.challenge.their_pick", {{"name", them}}).c_str());
         }
+        if (match.viewable)
+        {
+            ImGui::Dummy({0, Dp(2)});
+            TextWrappedColored(fonts.caption, color::muted,
+                               asked ? texts::T("menus.watchable.asks", {{"name", them}}).c_str()
+                                     : texts::T("menus.watchable.agreed"));
+        }
         if (pick && challenge_stadium_for_ != match.id)
         {
             challenge_stadium_for_ = match.id;
@@ -6398,6 +6405,20 @@ private:
             ImGui::Dummy({0, Dp(4)});
             CheatCombo("##rematch_stadium", chosen, names);
             challenge_stadium_ = stadiums[std::size_t(chosen)].key;
+            ImGui::Dummy({0, Dp(18)});
+        }
+
+        // The challenge asks to let anyone watch: the accept says whether the
+        // player does too ([online] challenge_viewable, as in the game).
+        if (match.viewable && view == ChallengeView::Invite)
+        {
+            bool viewable = file_.settings.challenge_viewable;
+            ImGui::BeginDisabled(!config_ok_);
+            if (Checkbox("##challenge_viewable", &viewable, texts::T("menus.watchable.switch")))
+                SaveNow([viewable](Settings& settings) { settings.challenge_viewable = viewable; });
+            ImGui::EndDisabled();
+            ImGui::Dummy({0, Dp(4)});
+            TextWrappedColored(fonts.caption, color::muted, texts::T("menus.watchable.answer_about"));
             ImGui::Dummy({0, Dp(18)});
         }
 
@@ -6470,7 +6491,8 @@ private:
                     challenge_accepted_ = match.id;
                     challenge_errors_ = status.error_serial;
                     set_start_error_.clear();
-                    competitive_->Accept(match.id, pick ? challenge_stadium_ : std::string());
+                    competitive_->Accept(match.id, pick ? challenge_stadium_ : std::string(),
+                                         file_.settings.challenge_viewable);
                 }
                 focus();
             }

@@ -805,6 +805,17 @@ int main()
             SaveChallengeRules(path, "");
             Require(LoadConfig(path).settings.challenge_rules.empty(), "And back to the server's first");
         }
+        // [online] challenge_viewable: off until the player lets anyone watch.
+        Require(!defaults.challenge_viewable, "Challenges are private by default");
+        std::ofstream(path) << "; mine\n[online]\nchallenge_viewable = true\n";
+        Require(LoadConfig(path).settings.challenge_viewable, "Viewable challenges read");
+        SaveSettings(path, [](Settings& settings) { settings.challenge_viewable = false; });
+        Require(!LoadConfig(path).settings.challenge_viewable
+                && LoadConfig(path).contents.find("challenge_viewable = false") != std::string::npos
+                && LoadConfig(path).contents.find("; mine") != std::string::npos,
+                "Saving wrote the viewable challenges alone");
+        std::ofstream(path) << "[online]\nchallenge_viewable = maybe\n";
+        Reject([&] { LoadConfig(path); });
         // The challenge sound always plays: its old switch is retired.
         std::ofstream(path) << "[online]\nchallenge_sound = false\nrollback = true\n";
         auto soundFile = LoadConfig(path);

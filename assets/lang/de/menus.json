@@ -908,6 +908,16 @@
     "rematch_note": "Dasselbe Set noch einmal: {{name}} bekommt die Herausforderung.",
     "play_again_call_off_note": "Nochmal spielen ist dein Bereit zum Spielen!: Das Set beginnt, sobald {{name}} auch bereit ist. Nicht jetzt sagt es ab."
   },
+  "watchable": {
+    "caption": "ZUSCHAUER",
+    "switch": "Alle können zuschauen",
+    "ask_about": "Live und als Replay, wenn {{name}} zustimmt. Sagt einer von euch Nein, bleibt es privat.",
+    "asks": "{{name}} möchte alle bei diesem Set zuschauen lassen.",
+    "answer_about": "Live und als Replay. Es bleibt privat, solange du das nicht einschaltest.",
+    "if_they_agree": "Alle können zuschauen, wenn {{name}} zustimmt.",
+    "if_all_agree": "Alle können bei diesem Set zuschauen, wenn jeder zustimmt.",
+    "agreed": "Alle können bei diesem Set zuschauen."
+  },
   "sets": {
     "rules": "{{rule_set}}: {{rules}}",
     "your_pick": "Du bist dran: Du wählst das Stadion und wählst zuerst.",
@@ -1051,6 +1061,7 @@
     "your_opponent": "Dein Gegner",
     "unnamed_opponent": "dein Gegner",
     "set_start": "Set gegen {{name}}: Auf zum PUNKTSPIEL",
+    "set_start_viewable": "Set gegen {{name}}: Auf zum PUNKTSPIEL. Alle können zuschauen",
     "tournament_set_ready": "{{tournament}}: Dein Set gegen {{name}} ist bereit. TURNIERE im Online-Menü, dann BEREIT",
     "tournament_opponent_ready": "{{tournament}}: {{name}} ist BEREIT für euer Set",
     "set_waits": "Das Set wartet: Geh zurück ins Hauptmenü oder ins Online-Menü, und das Spiel bringt dich zum PUNKTSPIEL",

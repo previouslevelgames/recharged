@@ -497,6 +497,10 @@ pictures = true
 # or of your presets, Online -> Match rules), by its name: the one sent last;
 # empty: the server's first.
 challenge_rules =
+# Let anyone watch your friends' sets, live and as replays: the choice your
+# challenges, rematches and answers go out with (ANYONE CAN WATCH, in the game
+# and the launcher). A set is open only when both sides say yes.
+challenge_viewable = false
 # Your online player profile's Mii (its face in the game), by its create ID:
 # chosen or made with the profile; the launcher finds it again by its friend code.
 mii =

@@ -72,6 +72,7 @@ public:
         std::string opponent;
         bool random = false; // a search found the opponent (not a friend's set)
         bool coop = false;   // with `opponent` against the CPU
+        bool viewable = false; // anyone can watch it (ProfileMatch::viewable)
     };
     std::optional<SetStart> TakeSetStart();
     // On the game's thread after Observe: the set this game played is done
@@ -129,6 +130,11 @@ public:
     // READY to before it goes (CurrentReadyCheck).
     void PlayAgain(std::int64_t match, bool rematch, const std::string& stadium = {},
                    const std::string& opponent = {}, bool ready_check = false);
+    // [online] challenge_viewable: the player lets anyone watch the sets they
+    // ask for (a challenge, a rematch) and answer (their accept, their READY)
+    // from now on. A set is open to spectators once both sides let them
+    // (ProfileMatch::viewable, servers from 1.3.49).
+    void LetWatch(bool on);
     // A challenge the player sends from the Recharged Game Menu (a friend or
     // a recent opponent), with its rules as OnlinePanelFeed's: it waits for
     // the opponent's answer as a rematch does (PendingRequest). `opponent`:
@@ -393,6 +399,9 @@ public:
         // `stadium` (the set's).
         int turn = -1;
         std::string stadium;
+        // The challenger lets anyone watch the set: the player's accept says
+        // whether they do too (LetWatch).
+        bool viewable = false;
     };
     std::optional<Invitation> PendingInvitation();
     // The card's answer. An accept is also the player's Ready to play!: the
@@ -429,6 +438,9 @@ public:
         bool you_started = false;
         // The player's computer still owes its answer (READY or NOT NOW).
         bool you_answer = false;
+        // Everybody so far lets anyone watch the set: the player's READY says
+        // whether they do too (LetWatch).
+        bool viewable = false;
         // The challenged leader of a rematch that is their turn: their READY
         // picks its stadium (from `stadium`, the set's).
         bool pick = false;
@@ -507,6 +519,7 @@ private:
     // A challenge to answer in the game's menus, the card's answer still to
     // send and the last one sent.
     std::optional<Invitation> invitation_;
+    bool let_watch_ = false; // LetWatch
     std::int64_t answer_match_ = 0, answered_match_ = 0;
     bool answer_accept_ = false;
     bool answer_ready_check_ = false; // the answer is to a ready check

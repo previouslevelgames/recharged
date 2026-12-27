@@ -341,6 +341,11 @@ OnlinePanelSet MakeSet(const ProfileMatch& match, const OnlinePanelContext& cont
             set.can_decline = true;
             set.you_pick = match.rematch_of != 0 && match.first_pick == "you" && match.tournament.id == 0;
             set.stadium = match.rules.stadium;
+            if (match.viewable)
+            {
+                set.watch = T("menus.watchable.asks", {opponent});
+                set.viewable_about = T("menus.watchable.answer_about");
+            }
         }
         else
         {
@@ -350,9 +355,11 @@ OnlinePanelSet MakeSet(const ProfileMatch& match, const OnlinePanelContext& cont
             set.tone = Tone::Busy;
             set.can_cancel = true;
             set.cancel_label = T("menus.sets.withdraw");
+            if (match.viewable) set.watch = T("menus.watchable.if_they_agree", {opponent});
         }
         return set;
     }
+    if (match.viewable && match.state == "accepted") set.watch = T("menus.watchable.agreed");
     if (match.state == "accepted")
     {
         set.title = match.coop ? T("menus.coop.set_title", {opponent}) : T("menus.sets.your_set", {opponent});
@@ -500,6 +507,7 @@ OnlinePanelSet MakeSet(const ProfileMatch& match, const OnlinePanelContext& cont
             set.stadium = match.rules.stadium;
             return set;
         }
+        if (set.can_rematch) set.viewable_about = T("menus.watchable.ask_about", {opponent});
         // The rematch is the other player's turn.
         set.you_pick = set.can_rematch && match.first_pick == "opponent";
         set.stadium = match.rules.stadium;
@@ -734,6 +742,7 @@ OnlinePanelModel MakeOnlinePanelModel(const platform::PlayerLists& lists,
     model.me.available = me.available;
     model.me.can_set_available = context.random_games;
     model.party = MakeParty(context, model.me);
+    model.viewable = context.viewable;
     // Only where the server has rule sets to play by: the built-in presets,
     // the server's other rule sets, the player's own presets.
     if (!context.rule_sets.empty())

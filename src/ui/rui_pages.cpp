@@ -1277,6 +1277,17 @@ bool TournamentPlate(const PageModel& model, List& list, const char* label)
     return list.Plate(label, nullptr, why.empty(), why.empty() ? nullptr : why.c_str());
 }
 
+// ANYONE CAN WATCH (issue #282): the player lets anyone watch their friends'
+// sets, live and as replays: wherever one is asked for or answered, for that
+// one and from then on. The other player's word counts as much, `about` says;
+// without it there is nothing to choose.
+void ViewableSwitch(List& list, PageActions& actions, const std::optional<bool>& viewable, const std::string& about)
+{
+    if (!viewable || about.empty()) return;
+    if (const auto next = list.Switch(T("menus.watchable.switch"), *viewable, about.c_str()))
+        actions.online.set_viewable = *next;
+}
+
 // The player's set (what it is, and what they can do now), wherever it is shown.
 void DrawSet(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
@@ -1286,6 +1297,7 @@ void DrawSet(const PageModel& model, PageState& state, List& list, PageActions& 
     std::vector<std::string> about{set.status};
     if (!set.rules.empty()) about.push_back(set.rules);
     if (set.you_pick) about.push_back(T("menus.sets.your_pick"));
+    if (!set.watch.empty()) about.push_back(set.watch);
     list.Card(&opponent, T("menus.you.your_set"), set.title.c_str(), about, ToneOf(set.tone), set.games, set.won,
               set.lost);
     // A rematch that is the player's turn: ACCEPT or REMATCH goes with the
@@ -1306,6 +1318,8 @@ void DrawSet(const PageModel& model, PageState& state, List& list, PageActions& 
     }
     if (set.you_pick && set.can_accept)
         Choices(list, T("menus.setup.stadium"), platform::StadiumChoices(), pick.pick_stadium);
+    const auto& viewable = model.overlay.online.viewable;
+    if (set.can_accept) ViewableSwitch(list, actions, viewable, set.viewable_about);
     if (set.can_decline && list.Plate(T("menus.you.decline"))) actions.online.decline = true;
     if (set.can_ready && list.Plate(T("menus.you.ready"))) actions.online.ready = true;
     // A tournament's set: on to the trophy room, the player's tournament.
@@ -1321,6 +1335,7 @@ void DrawSet(const PageModel& model, PageState& state, List& list, PageActions& 
     }
     if (set.you_pick && set.can_rematch)
         Choices(list, T("menus.setup.stadium"), platform::StadiumChoices(), pick.pick_stadium);
+    if (set.can_rematch) ViewableSwitch(list, actions, viewable, set.viewable_about);
     if (set.can_cancel)
     {
         const std::string label =
@@ -1603,6 +1618,7 @@ void DrawRematch(const PageModel& model, PageState& state, List& list, PageActio
     }
     if (rematch.you_pick && rematch.can)
         Choices(list, T("menus.setup.stadium"), platform::StadiumChoices(), pick.pick_stadium);
+    if (rematch.can) ViewableSwitch(list, actions, model.overlay.online.viewable, rematch.viewable_about);
 }
 
 // A section of the online lists, each player to their page.
@@ -2292,6 +2308,11 @@ void DrawSetup(const std::string& key, const PageModel& model, PageState& state,
         }
     }
     if (searching) return;
+    if (row && can && online.viewable)
+    {
+        list.Caption(T("menus.watchable.caption"));
+        ViewableSwitch(list, actions, online.viewable, T("menus.watchable.ask_about", {{"name", row->name}}));
+    }
     list.Caption(T("menus.setup.preset"));
     if (const auto step = list.Cycle(T("menus.setup.start_from"), preset.name.c_str(), nullptr, preset.official))
     {
@@ -2801,7 +2822,9 @@ void DrawReadyCheck(const PageModel& model, List& list, PageActions& actions)
             Choices(list, T("menus.setup.stadium"), platform::StadiumChoices(), key);
             if (key != prompt.stadium) actions.prompt_stadium = key;
         }
+        ViewableSwitch(list, actions, prompt.viewable, prompt.viewable_about);
     }
+    if (!prompt.watch.empty()) list.Note(prompt.watch.c_str());
     if (!prompt.note.empty()) list.Note(prompt.note.c_str());
 }
 
@@ -2818,6 +2841,7 @@ void DrawPrompt(const PageModel& model, List& list, PageActions& actions)
     std::vector<std::string> lines;
     if (!prompt.detail.empty()) lines.push_back(prompt.detail);
     if (!prompt.turn.empty()) lines.push_back(prompt.turn);
+    if (!prompt.watch.empty()) lines.push_back(prompt.watch);
     // Its kind ("CHALLENGE") is the page's title. The RANKED queue's shows
     // nobody: who the opponent is stays unsaid until RANKED.
     const bool queue = prompt.kind == overlay::OverlayPrompt::Kind::Queue;
@@ -2835,6 +2859,7 @@ void DrawPrompt(const PageModel& model, List& list, PageActions& actions)
         Choices(list, T("menus.setup.stadium"), platform::StadiumChoices(), key);
         if (key != prompt.stadium) actions.prompt_stadium = key;
     }
+    ViewableSwitch(list, actions, prompt.viewable, prompt.viewable_about);
     if (!secondary.empty() && list.Plate(secondary.c_str())) actions.answer = 2;
     if (queue && !prompt.note.empty()) list.Note(prompt.note.c_str());
 }

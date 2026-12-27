@@ -153,6 +153,7 @@ Values Encode(const Settings& s)
             {"interface.hud", s.hud},
             {"online.server", s.online_server}, {"online.rollback", s.rollback ? "true" : "false"},
             {"online.challenge_rules", s.challenge_rules},
+            {"online.challenge_viewable", s.challenge_viewable ? "true" : "false"},
             {"online.mii", s.online_mii},
             {"launcher.reopen_after_game", s.reopen_after_game ? "true" : "false"},
             {"launcher.show_welcome", s.show_welcome ? "true" : "false"},
@@ -586,6 +587,7 @@ Settings Decode(const Values& values, bool builtin = false)
     if (const auto it = values.find("online.challenge_rules"); it != values.end()) s.challenge_rules = it->second;
     if (s.challenge_rules.find_first_of("\r\n") != std::string::npos || s.challenge_rules.find('\0') != std::string::npos)
         throw std::runtime_error("Invalid configuration: online.challenge_rules contains a line break or NUL");
+    boolean("online.challenge_viewable", s.challenge_viewable);
     if (s.profile_server.find_first_of("\r\n") != std::string::npos || s.profile_server.find('\0') != std::string::npos)
         throw std::runtime_error("Invalid configuration: online.profile_server contains a line break or NUL");
     boolean("online.rollback", s.rollback);

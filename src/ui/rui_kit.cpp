@@ -365,8 +365,6 @@ constexpr float kTopGap = 16.0f;
 constexpr float kArrowSize = 54.0f, kPillHeight = 50.0f;
 // A list's plates a little smaller than the pause menu's (which keep the game's).
 constexpr float kListPlate = 0.94f;
-// The help line's box at the bottom of the rows (without a help area).
-constexpr float kHelpHeight = 96.0f;
 // The scroll rail's width (its arrows are squares of it).
 constexpr float kRailWidth = 46.0f;
 // A plate's top and bottom around its text's middle (the game's 480x70 plate).

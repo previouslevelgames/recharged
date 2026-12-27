@@ -36,12 +36,13 @@ lot, or shoot from too far away? Here you see it.
 
 ![WATCH LIVE with two matches](images/game-watch-live.jpg)
 
-**WATCH LIVE** lists the RANKED matches and tournament sets being played right now, with
-the players, their teams and the score. Pick one and choose **WATCH**: it plays a few
-seconds behind the players, in a new window or in your game's place. Hold **B** to go back.
+**WATCH LIVE** lists the RANKED matches and tournament sets being played right now, and
+friendlies whose players both let anyone watch, with the teams and the score. Pick one and
+choose **WATCH**: it plays a few seconds behind the players, in a new window or in your
+game's place. Hold **B** to go back.
 
-The button's icon pulses when there is something to watch. Matches between friends are
-not listed.
+The button's icon pulses when there is something to watch. A match between friends is only
+listed when [both switched **ANYONE CAN WATCH** on](play-with-friends.md#play-a-private-match).
 
 ## In the launcher
 

@@ -322,6 +322,7 @@ ProfileMatch ParseMatch(const JsonValue& value)
     match.random = value["random"].Bool();
     match.forfeited_by = value["forfeited_by"].Text();
     match.uneven = value["uneven"].Bool();
+    match.viewable = value["viewable"].Bool();
     match.coop = value["coop"].Bool();
     match.coop_result = value["coop_result"].Text();
     if (const auto& team = value["team"]; team.IsObject())
@@ -919,6 +920,8 @@ void ProfileService::SignOut()
 // This build's games play two against one (servers from 1.3.39 ask; older
 // ones refuse such a set and don't mind).
 static constexpr const char* kPlaysUneven = ",\"uneven\":true";
+// The player lets anyone watch the set; left out when they don't.
+static constexpr const char* kViewable = ",\"viewable\":true";
 
 ProfileMatch ProfileService::Challenge(const std::string& opponent, std::int64_t rule_set)
 {
@@ -929,7 +932,7 @@ ProfileMatch ProfileService::Challenge(const std::string& opponent, std::int64_t
 }
 
 ProfileMatch ProfileService::ChallengePlayer(std::int64_t opponent_id, const MatchRules& rules, const std::string& name,
-                                             bool discord_friend, bool ready_check)
+                                             bool discord_friend, bool ready_check, bool viewable)
 {
     std::string body = "{\"opponent_id\":" + Integer(opponent_id) + ",\"rules\":" + RulesJson(rules);
     if (!name.empty())
@@ -939,17 +942,19 @@ ProfileMatch ProfileService::ChallengePlayer(std::int64_t opponent_id, const Mat
     }
     if (discord_friend) body += ",\"discord_friend\":true";
     if (ready_check) body += ",\"ready_check\":true";
+    if (viewable) body += kViewable;
     body += kPlaysUneven;
     body += "}";
     return ParseMatch(Call("POST", "/api/v1/matches", &body).body);
 }
 
 ProfileMatch ProfileService::ChallengePlayer(std::int64_t opponent_id, std::int64_t rule_set, bool discord_friend,
-                                             bool ready_check)
+                                             bool ready_check, bool viewable)
 {
     std::string body = "{\"opponent_id\":" + Integer(opponent_id) + ",\"rule_set\":" + Integer(rule_set);
     if (discord_friend) body += ",\"discord_friend\":true";
     if (ready_check) body += ",\"ready_check\":true";
+    if (viewable) body += kViewable;
     body += kPlaysUneven;
     body += "}";
     return ParseMatch(Call("POST", "/api/v1/matches", &body).body);
@@ -1684,23 +1689,25 @@ std::string StadiumPick(const std::string& stadium, const std::string& extra = {
 }
 } // namespace
 
-ProfileMatch ProfileService::Rematch(std::int64_t match, const std::string& stadium, bool ready_check)
+ProfileMatch ProfileService::Rematch(std::int64_t match, const std::string& stadium, bool ready_check, bool viewable)
 {
-    const std::string body =
-        StadiumPick(stadium, std::string(ready_check ? ",\"ready_check\":true" : "") + kPlaysUneven);
+    const std::string body = StadiumPick(
+        stadium, std::string(ready_check ? ",\"ready_check\":true" : "") + (viewable ? kViewable : "") + kPlaysUneven);
     return ParseMatch(Call("POST", "/api/v1/matches/" + Integer(match) + "/rematch", &body).body);
 }
 
-ProfileMatch ProfileService::Accept(std::int64_t match, const std::string& stadium)
+ProfileMatch ProfileService::Accept(std::int64_t match, const std::string& stadium, bool viewable)
 {
-    const std::string body = StadiumPick(stadium, kPlaysUneven);
+    const std::string body = StadiumPick(stadium, std::string(viewable ? kViewable : "") + kPlaysUneven);
     return ParseMatch(Call("POST", "/api/v1/matches/" + Integer(match) + "/accept", &body).body);
 }
 
-ProfileMatch ProfileService::AnswerReadyCheck(std::int64_t match, bool ready, const std::string& stadium)
+ProfileMatch ProfileService::AnswerReadyCheck(std::int64_t match, bool ready, const std::string& stadium,
+                                              bool viewable)
 {
-    const std::string body = ready ? StadiumPick(stadium, std::string(",\"ready\":true") + kPlaysUneven)
-                                   : StadiumPick({}, ",\"ready\":false");
+    const std::string body =
+        ready ? StadiumPick(stadium, std::string(",\"ready\":true") + (viewable ? kViewable : "") + kPlaysUneven)
+              : StadiumPick({}, ",\"ready\":false");
     return ParseMatch(Call("POST", "/api/v1/matches/" + Integer(match) + "/ready-check", &body).body);
 }
 

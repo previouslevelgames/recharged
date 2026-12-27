@@ -1821,6 +1821,57 @@ void Turns()
 #endif
 }
 
+// A set anyone may watch (issue #282, servers from 1.3.49): the player's word
+// goes with a challenge, a rematch and their answers, only when they give it;
+// a set says whether it is one.
+void ViewableSets()
+{
+#ifndef _WIN32
+    if (!HttpUnavailable().empty()) return;
+    const std::string viewable = R"({"id":13,"state":"challenged","side":"challenged","opponent":{"id":8,)"
+                                 R"("name":"Bowser"},"rule_set":"Competitive","rules":{"games":3},)"
+                                 R"("rules_hash":"h","stage":"invited","viewable":true})";
+    const std::string kept = R"({"id":13,"state":"accepted","side":"challenged","opponent":{"id":8,)"
+                             R"("name":"Bowser"},"rule_set":"Competitive","rules":{"games":3},)"
+                             R"("rules_hash":"h","stage":"go","viewable":false})";
+    const std::vector<Exchange> exchanges{
+        {"POST /api/v1/matches", 201, viewable},
+        {"POST /api/v1/matches", 201, viewable},
+        {"POST /api/v1/matches/12/rematch", 201, viewable},
+        {"POST /api/v1/matches/13/accept", 200, viewable},
+        {"POST /api/v1/matches/13/accept", 200, kept},
+        {"POST /api/v1/matches/13/ready-check", 200, viewable},
+        {"POST /api/v1/matches/13/ready-check", 200, kept},
+    };
+    std::vector<Sent> sent;
+    {
+        Server server(exchanges, sent);
+        ProfileService api(server.Url());
+        CHECK(api.ChallengePlayer(8, 7, false, false, true).viewable);
+        MatchRules rules;
+        rules.games = 3;
+        api.ChallengePlayer(8, rules, "Mine", true, true, true);
+        api.Rematch(12, "the_palace", false, true);
+        CHECK(api.Accept(13, {}, true).viewable);
+        CHECK(!api.Accept(13, {}, false).viewable);
+        api.AnswerReadyCheck(13, true, {}, true);
+        // A NOT NOW has nothing more to say.
+        api.AnswerReadyCheck(13, false, {}, true);
+    }
+    CHECK(sent.size() == 7);
+    if (sent.size() == 7)
+    {
+        CHECK(sent[0].body == R"({"opponent_id":8,"rule_set":7,"viewable":true,"uneven":true})");
+        CHECK(sent[1].body.find(R"(,"discord_friend":true,"ready_check":true,"viewable":true,"uneven":true})")
+              != std::string::npos);
+        CHECK(sent[2].body == R"({"stadium":"the_palace","viewable":true,"uneven":true})");
+        CHECK(sent[3].body == R"({"viewable":true,"uneven":true})" && sent[4].body == R"({"uneven":true})");
+        CHECK(sent[5].body == R"({"ready":true,"viewable":true,"uneven":true})");
+        CHECK(sent[6].body == R"({"ready":false})");
+    }
+#endif
+}
+
 // A set of two parties on three or four computers (servers from 1.3.30): the
 // partners' WFC profiles and the set's games go to the module's rules; a set
 // without them, or a team of two computers, adds none.
@@ -2600,6 +2651,7 @@ int main()
     Tournaments();
 #endif
     Turns();
+    ViewableSets();
     TeamSets();
     CoopSets();
     ReadyChecks();

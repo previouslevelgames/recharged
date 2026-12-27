@@ -50,6 +50,8 @@ inline constexpr float kScreenTop = -456.0f, kScreenBottom = 359.0f;
 inline constexpr float kHeaderBottom = -362.0f;
 inline constexpr float kTitleY = -410.0f;
 inline constexpr float kFooterY = 407.0f;
+// The help line's box at the bottom of a list's rows (without a help area).
+inline constexpr float kHelpHeight = 96.0f;
 
 // Letters in capitals (Latin, Greek and Cyrillic too: texts::Upper), as the
 // game's own labels.

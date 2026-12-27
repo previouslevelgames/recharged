@@ -19,7 +19,8 @@ namespace mscharged::launcher
 // The games anyone may watch live, for the launcher's Live page and its icon
 // in the sidebar, which pulses while there are any: the RANKED matches being
 // played or about to be (their players have their captains; Recharged WFC
-// 1.3.48 and later) and the tournament sets under way, from the WFC server's
+// 1.3.48 and later), the tournament sets under way and the friends' sets whose
+// players both let anyone watch (1.3.49 and later), from the WFC server's
 // GET /api/v1/wfc/live (Recharged WFC 1.3.22 and later). Each comes with a
 // Watch link (recharged://watch/... or watch-set/...) that the game plays as a
 // spectator.
@@ -33,7 +34,8 @@ struct LiveSide
 
 struct LiveGame
 {
-    bool tournament = false;   // a tournament set, else a RANKED match
+    bool tournament = false;   // a tournament set, else a RANKED match or a friendly
+    bool friendly = false;     // a friends' set (ProfileMatch::viewable)
     std::int64_t id = 0;       // the match, or the set
     std::string tournament_name;
     std::string format;        // single, double or single_ash

@@ -429,6 +429,25 @@ void TestSet()
     CHECK(OnlinePanelWaiting(model) == 0);
     CHECK(model.set.can_cancel && model.set.cancel_label == "Withdraw" && !model.set.can_accept);
 
+    // A set for anyone to watch (issue #282): the challenged player is asked,
+    // the challenger waits for their word, a set both agreed to says so.
+    CHECK(!model.viewable && model.set.watch.empty() && model.set.viewable_about.empty());
+    context.viewable = true;
+    auto viewable = Set("challenged", "challenged", "invited");
+    model = MakeOnlinePanelModel({}, viewable, context);
+    CHECK(model.viewable == true && model.set.watch.empty() && model.set.viewable_about.empty());
+    viewable.viewable = true;
+    model = MakeOnlinePanelModel({}, viewable, context);
+    CHECK(model.set.watch == "Mario wants to let anyone watch this set." && !model.set.viewable_about.empty());
+    viewable.side = "challenger";
+    model = MakeOnlinePanelModel({}, viewable, context);
+    CHECK(model.set.watch == "Anyone can watch it if Mario agrees." && model.set.viewable_about.empty());
+    viewable = Set("accepted", "challenger", "open");
+    CHECK(MakeOnlinePanelModel({}, viewable, context).set.watch.empty());
+    viewable.viewable = true;
+    CHECK(MakeOnlinePanelModel({}, viewable, context).set.watch == "Anyone can watch this set.");
+    context.viewable.reset();
+
     // A partner's view of their party's set: its leaders answer (or its ready
     // check asks every computer, on its card), so no buttons here.
     auto partner = Set("challenged", "challenged", "invited");
@@ -492,6 +511,7 @@ void TestSet()
     set.first_pick = "you";
     model = MakeOnlinePanelModel({}, set, context);
     CHECK(model.set.can_rematch && !model.set.you_pick);
+    CHECK(!model.set.viewable_about.empty()); // the rematch asks to let anyone watch, or not
     set.first_pick = "opponent";
     set.rules.stadium = "crater_field";
     model = MakeOnlinePanelModel({}, set, context);

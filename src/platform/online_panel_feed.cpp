@@ -357,12 +357,13 @@ std::string OnlinePanelFeed::ChallengeRules()
 }
 
 void OnlinePanelFeed::Challenge(std::int64_t player, std::int64_t rule_set, MatchRules rules, std::string name,
-                                bool discord_friend)
+                                bool discord_friend, bool viewable)
 {
     Send(
-        [player, rule_set, rules = std::move(rules), name = std::move(name), discord_friend](ProfileService& api) {
-            if (rule_set > 0) api.ChallengePlayer(player, rule_set, discord_friend);
-            else api.ChallengePlayer(player, rules, name, discord_friend);
+        [player, rule_set, rules = std::move(rules), name = std::move(name), discord_friend,
+         viewable](ProfileService& api) {
+            if (rule_set > 0) api.ChallengePlayer(player, rule_set, discord_friend, false, viewable);
+            else api.ChallengePlayer(player, rules, name, discord_friend, false, viewable);
         },
         "The challenge");
 }

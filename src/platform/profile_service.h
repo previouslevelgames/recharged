@@ -664,6 +664,11 @@ struct ProfileMatch
     // a local player 2, against one alone.
     bool uneven = false;
 
+    // Friends' set anyone may watch, live and as a replay (servers from
+    // 1.3.49): while it is a challenge, whoever sent it (and everybody who
+    // answered) lets them; accepted, both sides do.
+    bool viewable = false;
+
     // A co-op set (servers from 1.3.31): the player and their party's partner
     // on one team against the CPU at the rules' skill. `opponent` is the
     // other player of the party, `side` "challenger" for its leader, who
@@ -1011,12 +1016,14 @@ public:
     // `discord_friend`: the two are Discord friends, which takes the challenge
     // past their Do not disturb (servers from 1.3.3; older ones ignore it).
     // `ready_check`: every computer of the set says READY before it goes
-    // (servers from 1.3.33; ProfileMatch::ReadyCheck).
+    // (servers from 1.3.33; ProfileMatch::ReadyCheck). `viewable`, here, in a
+    // rematch and in the answers: the player lets anyone watch the set
+    // (ProfileMatch::viewable; older servers ignore it).
     ProfileMatch ChallengePlayer(std::int64_t opponent_id, const MatchRules& rules, const std::string& name,
-                                 bool discord_friend = false, bool ready_check = false);
+                                 bool discord_friend = false, bool ready_check = false, bool viewable = false);
     // The same by the player's id, from the lobby's lists.
     ProfileMatch ChallengePlayer(std::int64_t opponent_id, std::int64_t rule_set, bool discord_friend = false,
-                                 bool ready_check = false);
+                                 bool ready_check = false, bool viewable = false);
     // A co-op set against the CPU (servers from 1.3.31): the party's leader
     // and its online partner on one team, by the server's rule set or by
     // `rules` named `name` (rule_set 0); the rules' skill is the CPU's. It
@@ -1143,12 +1150,14 @@ public:
     // the player picked, when the rematch is their turn (servers from 1.3.3;
     // empty: the ended set's). The accept of a rematch that is the player's
     // turn picks it the same way.
-    ProfileMatch Rematch(std::int64_t match, const std::string& stadium = {}, bool ready_check = false);
-    ProfileMatch Accept(std::int64_t match, const std::string& stadium = {});
+    ProfileMatch Rematch(std::int64_t match, const std::string& stadium = {}, bool ready_check = false,
+                         bool viewable = false);
+    ProfileMatch Accept(std::int64_t match, const std::string& stadium = {}, bool viewable = false);
     // The answer of the player's computer to a set's ready check: READY
     // (`stadium` as Accept's, for the challenged leader whose turn the
     // rematch is) or NOT NOW.
-    ProfileMatch AnswerReadyCheck(std::int64_t match, bool ready, const std::string& stadium = {});
+    ProfileMatch AnswerReadyCheck(std::int64_t match, bool ready, const std::string& stadium = {},
+                                  bool viewable = false);
     ProfileMatch Decline(std::int64_t match);
     ProfileMatch Cancel(std::int64_t match);
     // The game's proof that it is logged in to WFC as `profile_id`.

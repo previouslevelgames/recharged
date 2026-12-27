@@ -851,6 +851,13 @@ level is only for the CPU).
    your own (**Match rules**). Every rule can change there for this challenge
    only, the preset stays as it is; **Send challenge** sends it, and the
    player you challenge sees the rules before accepting.
+   **Anyone can watch**, off to start with, asks them to open the set to
+   everyone, live and as a replay. They see that you want it, and the same
+   switch: only when both of you say yes is the set listed, else it stays
+   private ([live games](REPLAYS.md#live-games)). Your choice is kept as
+   `[online] challenge_viewable` and is where the next challenge, rematch or
+   answer starts from. It needs an online server of version 1.3.49 or later,
+   and Recharged 1.2.12 or later on both sides.
    They accept or decline on a card over their game while it is in its menus
    (A accepts, B declines; the game waits behind the card), or, with only the
    launcher open (*In the launcher*), in a dialog there: its Accept starts the

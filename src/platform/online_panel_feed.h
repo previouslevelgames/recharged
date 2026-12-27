@@ -166,9 +166,10 @@ public:
 
     // The panel's actions, sent in turn on the feed's thread. A challenge
     // plays by one of the server's rule sets as it is (`rule_set`), else by
-    // `rules`, under `name` (the preset they come from).
+    // `rules`, under `name` (the preset they come from); `viewable`: the
+    // player lets anyone watch it (ProfileMatch::viewable).
     void Challenge(std::int64_t player, std::int64_t rule_set, MatchRules rules, std::string name,
-                   bool discord_friend);
+                   bool discord_friend, bool viewable = false);
     // The lists show a friend request sent (or one of theirs accepted) at
     // once, as the server will (for a player they or FIND A PLAYER name).
     void AddFriend(std::int64_t player);

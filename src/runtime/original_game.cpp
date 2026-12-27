@@ -676,6 +676,7 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
         rematch.games=3;
         rematch.you_pick=true;
         rematch.stadium="random";
+        rematch.viewable_about=mscharged::texts::T("menus.watchable.ask_about",{{"name","Mario"}});
     } else if(variant=="request") {
         online.set=ov::OnlinePanelSet{};
         online.set.stage=ov::OnlinePanelSet::Stage::Waiting;
@@ -758,6 +759,8 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
         set.status="Accept to start the set";
         set.rules="Competitive: 3 minutes, best of 3, random stadium";
         set.can_accept=set.can_decline=true;
+        set.watch=mscharged::texts::T("menus.watchable.asks",{{"name","Luigi"}});
+        set.viewable_about=mscharged::texts::T("menus.watchable.answer_about");
     }
     online.available_count=3;
     ov::OnlinePanelPreset competitive;
@@ -2956,7 +2959,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         if(onlineLanding) onlineLanding(start->random);
                     }
                     if(hostOverlay)
-                        hostOverlay->ShowMessage(texts::T(start->coop ? "menus.coop.set_title" : "menus.messages.set_start",
+                        hostOverlay->ShowMessage(texts::T(start->coop ? "menus.coop.set_title"
+                                                          : start->viewable ? "menus.messages.set_start_viewable"
+                                                                            : "menus.messages.set_start",
                                                       {{"name",start->opponent}}),now);
                 } else mscharged::platform::SessionLogLine("Competitive: set "+std::to_string(start->match)
                     +" cannot start here (this build's game module has no sets)");
@@ -3117,6 +3122,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             int turn=-1;
             bool pick=false;
             std::string stadium;
+            // The challenger lets anyone watch the set: the accept says
+            // whether the player does too. `rematches`: the first answer asks
+            // for a rematch, which says so for the player.
+            bool viewable=false;
+            bool rematches=false;
             // A partner's set (2v2): their leader's name, who answers for
             // both; the card then has one button and says so.
             std::string leader;
@@ -3394,11 +3404,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     cardPrompt.mii=invitation->mii;
                     cardPrompt.rules=invitation->rules;
                     cardPrompt.turn=invitation->turn;
+                    cardPrompt.viewable=invitation->viewable;
                     cardPrompt.pick=invitation->rematch && invitation->turn==1;
                     cardPrompt.stadium=cardPrompt.pick && !picking.empty() ? picking : invitation->stadium;
                     mscharged::platform::SessionLogLine("Competitive: "+invitation->from
                         +(invitation->rematch ? " wants a rematch" : " challenges you")
-                        +" (match "+std::to_string(match)+")");
+                        +" (match "+std::to_string(match)+(invitation->viewable ? ", for anyone to watch)" : ")"));
                     alert();
                 } else if(kind==CardKind::AfterSet) {
                     using How=mscharged::platform::CompetitiveHost::SetEnd::How;
@@ -3411,6 +3422,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         cardPrompt.turn=end.rematch_turn;
                         cardPrompt.pick=end.rematch_turn==1;
                         cardPrompt.stadium=end.stadium;
+                        cardPrompt.rematches=!end.coop;
                     }
                     if(end.how==How::Over) {
                         cardPrompt.kind=CardPrompt::Kind::SetOver;
@@ -3703,6 +3715,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 });
         // [online] challenge_rules: chosen in the launcher or on the Online tab.
         std::string challengeRules=launch.settings.challenge_rules;
+        // [online] challenge_viewable: the player lets anyone watch their
+        // friends' sets (ANYONE CAN WATCH, here or in the launcher).
+        bool letWatch=launch.settings.challenge_viewable;
+        if(competitive) competitive->LetWatch(letWatch);
         // The player's own presets (the launcher's Match rules page, files in
         // match-presets beside the settings file), read as the menus open.
         std::vector<mscharged::overlay::OnlinePanelPreset> myPresets;
@@ -5435,6 +5451,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 context.my_presets=myPresets;
                 context.built_in_presets=builtInPresets;
                 context.chosen_rules=challengeRules;
+                // Sets anyone may watch (servers from 1.3.49).
+                if(versionAtLeast(snapshot.server_version,1,3,49)) context.viewable=letWatch;
                 context.can_challenge=!snapshot.rule_sets.empty();
                 context.random_games=versionAtLeast(snapshot.server_version,1,2,1);
                 // A search for a random opponent (servers 1.2.4 on), and how long it runs.
@@ -5513,6 +5531,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     rematch.games=last.games;
                     rematch.you_pick=last.rematch_turn==1;
                     rematch.stadium=last.stadium;
+                    if(!last.coop) rematch.viewable_about=texts::T("menus.watchable.ask_about",{{"name",name}});
                     if(context.in_match) rematch.blocked=texts::T("menus.blocked.you_in_match");
                     else if(context.update_lock!=ov::UpdateLock::None)
                         rematch.blocked=ov::UpdateLockReason(context.update_lock);
@@ -5698,6 +5717,20 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(sampleStadiums) sampleStadiums=ranked.stadiums;
                 else if(panelFeed) panelFeed->ChooseStadiums(*ranked.stadiums);
             }
+            // First: what goes out below goes with it.
+            if(online.set_viewable) {
+                letWatch=*online.set_viewable;
+                if(competitive) competitive->LetWatch(letWatch);
+                mscharged::platform::SessionLogLine(letWatch ? "Menus: anyone can watch the player's friends' sets"
+                    : "Menus: the player's friends' sets stay private");
+                try {
+                    mscharged::SaveSettings(launch.config.path,[&](mscharged::Settings& settings) {
+                        settings.challenge_viewable=letWatch;
+                    });
+                } catch(const std::exception& error) {
+                    overlayNotice=texts::T("menus.notices.setting_not_saved",{{"error",error.what()}});
+                }
+            }
             const std::int64_t set=model.online.set.match;
             // Online play waits for an update: the pages offer nothing that
             // goes online (the model), and nothing that would gets through.
@@ -5723,7 +5756,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         sent=true;
                     } else {
                         panelFeed->Challenge(challenge.player,challenge.rule_set,challenge.rules,challenge.name,
-                                             challenge.discord_friend);
+                                             challenge.discord_friend,letWatch);
                         overlayNotice=texts::T("menus.notices.challenge_sent");
                     }
                 }
@@ -5940,6 +5973,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // Together against the CPU: no turns, the leader always picks.
             if(cardPrompt.coop && cardPrompt.kind==Kind::SetOver) prompt.turn=prompt.note;
             if(cardPrompt.pick) prompt.stadium=cardPrompt.stadium.empty() ? std::string("random") : cardPrompt.stadium;
+            // Who may watch: the challenger asks, and the accept answers; a
+            // rematch asks the other player.
+            if(cardPrompt.viewable) {
+                prompt.watch=texts::T("menus.watchable.asks",{{"name",who}});
+                prompt.viewable=letWatch;
+                prompt.viewable_about=texts::T("menus.watchable.answer_about");
+            } else if(cardPrompt.rematches && panelFeed
+                      && versionAtLeast(panelFeed->Latest().server_version,1,3,49)) {
+                prompt.viewable=letWatch;
+                prompt.viewable_about=texts::T("menus.watchable.ask_about",{{"name",who}});
+            }
             prompt.has_score=cardPrompt.hasScore;
             prompt.won=cardPrompt.won;
             prompt.lost=cardPrompt.lost;
@@ -5949,6 +5993,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 prompt.primary=texts::T("menus.set_end.close");
                 prompt.secondary.clear();
                 prompt.stadium.clear();
+                prompt.viewable.reset();
                 prompt.turn.clear();
                 prompt.note=texts::T("menus.set_end.leader_decides",{{"name",cardPrompt.leader}});
             }
@@ -5962,6 +6007,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 prompt.primary=prompt.secondary;
                 prompt.secondary.clear();
                 prompt.stadium.clear();
+                prompt.viewable.reset();
                 prompt.note=ov::UpdateLockNote(gate==Gate::Checking ? Lock::Checking
                     : gate==Gate::Outdated ? Lock::Outdated : Lock::Unchecked);
             }
@@ -5998,7 +6044,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto readyPromptKey=[&](const ReadyCheck& check,std::chrono::steady_clock::time_point now) {
             std::string key=std::to_string(check.match)+"/"+check.ended+"/"+check.ended_by+"/"
                 +std::to_string(check.ended.empty() ? readySecondsLeft(check,now) : 0)+"/"+readyPick(check)
-                +(check.you_answer ? "/a" : "/-")+(onlineLocked() ? "/l" : "/-");
+                +(check.you_answer ? "/a" : "/-")+(onlineLocked() ? "/l" : "/-")+(check.viewable ? "/v" : "/-");
             for(const auto* side:{&check.top,&check.bottom})
                 for(const auto& computer:*side) key+="/"+computer.answer;
             return key;
@@ -6118,6 +6164,16 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 card.banner_tone=ov::Tone::Bad;
             }
             if(!check.ended.empty()) return; // its banner only; BACK closes it
+            // Everybody so far lets anyone watch: the player's READY says
+            // whether they do too.
+            if(check.viewable) {
+                prompt.watch=check.you_answer ? texts::T("menus.watchable.asks",{{"name",starter}})
+                    : std::string(texts::T("menus.watchable.if_all_agree"));
+                if(check.you_answer) {
+                    prompt.viewable=letWatch;
+                    prompt.viewable_about=texts::T("menus.watchable.answer_about");
+                }
+            }
             if(check.you_started) {
                 prompt.primary=texts::T("menus.ready_check.cancel");
                 prompt.note=texts::T("menus.ready_check.note_starter");
@@ -6135,6 +6191,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     prompt.primary=prompt.secondary;
                     prompt.secondary.clear();
                     prompt.stadium.clear();
+                    prompt.viewable.reset();
                     prompt.note=ov::UpdateLockNote(gate==Gate::Checking ? Lock::Checking
                         : gate==Gate::Outdated ? Lock::Outdated : Lock::Unchecked);
                 }
@@ -6670,7 +6727,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         std::chrono::steady_clock::time_point forfeitAsked{};
         // Recharged's menus with sample data (development, screenshots without
         // a server or a match): RECHARGED_CAPTURE_ONLINE players, a set and
-        // leaderboards; RECHARGED_CAPTURE_PROMPT a challenge until answered;
+        // leaderboards; RECHARGED_CAPTURE_PROMPT a challenge until answered
+        // ("viewable": one that asks to let anyone watch);
         // RECHARGED_CAPTURE_MATCH_MENU the menus as over an online match (the 1
         // button opens the match menu anywhere; the game knows of none, so
         // nothing is forfeited); RECHARGED_CAPTURE_BLUETOOTH the BLUETOOTH page
@@ -6724,6 +6782,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
                 if(menuSamples.online) {
                     SampleOnline(model.overlay,menuSamples.variant);
+                    model.overlay.online.viewable=letWatch;
                     model.overlay.ranked.stadiums=sampleStadiums;
                     model.overlay.ranked.stadiums_missing=false;
                 }
@@ -8732,6 +8791,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         prompt.primary=texts::T("menus.prompt.accept");
                         prompt.secondary=texts::T("menus.prompt.decline");
                         prompt.note=texts::T("menus.prompt.note");
+                        if(std::string(std::getenv("RECHARGED_CAPTURE_PROMPT"))=="viewable") {
+                            prompt.watch=texts::T("menus.watchable.asks",{{"name","Mario"}});
+                            prompt.viewable=letWatch;
+                            prompt.viewable_about=texts::T("menus.watchable.answer_about");
+                        }
                         prompt.opponent.name="Mario";
                         prompt.opponent.initials="M";
                         prompt.opponent.tint_seed=3;

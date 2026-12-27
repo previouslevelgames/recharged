@@ -44,6 +44,8 @@ std::optional<LiveGame> ParseGame(const JsonValue& json)
     const auto& kind = json["kind"].Text();
     if (kind == "tournament")
         game.tournament = true;
+    else if (kind == "friendly")
+        game.friendly = true;
     else if (kind != "ranked")
         return std::nullopt;
     const auto id = json[game.tournament ? "set" : "match"].Integer();

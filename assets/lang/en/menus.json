@@ -908,6 +908,16 @@
     "rematch_note": "The same set again: {{name}} gets the challenge.",
     "play_again_call_off_note": "Play it again is your Ready to play!: the set goes once {{name}} is ready too. Not now calls it off."
   },
+  "watchable": {
+    "caption": "SPECTATORS",
+    "switch": "Anyone can watch",
+    "ask_about": "Live and as a replay, if {{name}} agrees. If one of you says no, it stays private.",
+    "asks": "{{name}} wants to let anyone watch this set.",
+    "answer_about": "Live and as a replay. It stays private unless you switch this on.",
+    "if_they_agree": "Anyone can watch it if {{name}} agrees.",
+    "if_all_agree": "Anyone can watch this set if everyone agrees.",
+    "agreed": "Anyone can watch this set."
+  },
   "sets": {
     "rules": "{{rule_set}}: {{rules}}",
     "your_pick": "Your turn: you pick the stadium and draft first.",
@@ -1051,6 +1061,7 @@
     "your_opponent": "Your opponent",
     "unnamed_opponent": "your opponent",
     "set_start": "Set against {{name}}: off to RANKED",
+    "set_start_viewable": "Set against {{name}}: off to RANKED. Anyone can watch",
     "tournament_set_ready": "{{tournament}}: your set against {{name}} is ready. TOURNAMENTS in the online menu, then READY",
     "tournament_opponent_ready": "{{tournament}}: {{name}} is READY for your set",
     "set_waits": "The set waits: go back to the main menu or the online menu, and the game takes you to RANKED",
@@ -1215,7 +1226,7 @@
   },
   "live": {
     "title": "WATCH LIVE",
-    "about": "RANKED matches and tournament sets being played now. Pick one to watch it.",
+    "about": "RANKED matches, tournament sets and open friendlies being played now. Pick one to watch it.",
     "tune_in": "TUNE IN?",
     "beside": "The match opens in a new window. Your game stays open here.",
     "in_its_place": "Your game closes for the match and comes back after it.",

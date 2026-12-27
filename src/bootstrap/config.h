@@ -360,6 +360,11 @@ struct Settings
     // server) the player's challenges go out with, from the launcher's Online
     // -> Match settings. Empty, or a name the server doesn't have: its first.
     std::string challenge_rules;
+    // [online] challenge_viewable (off by default): the player lets anyone
+    // watch their challenges, live and as replays afterwards. A set is open to
+    // spectators only when both sides do; ANYONE CAN WATCH sets it wherever a
+    // challenge goes out or is answered.
+    bool challenge_viewable = false;
     // [online] mii: the Mii a player who plays online with a Mii (without
     // Discord) plays their sets with, by its create ID (16 hex digits,
     // written in lowercase); Player profile chooses it. Empty: none chosen,

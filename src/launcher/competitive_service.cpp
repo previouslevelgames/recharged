@@ -785,12 +785,12 @@ void CompetitiveService::ReadyToPlay(std::int64_t match_id, bool ready)
     }, true);
 }
 
-void CompetitiveService::Accept(std::int64_t match_id, const std::string& stadium)
+void CompetitiveService::Accept(std::int64_t match_id, const std::string& stadium, bool viewable)
 {
-    Post([this, match_id, stadium](ProfileService& api) {
+    Post([this, match_id, stadium, viewable](ProfileService& api) {
         const auto current = Snapshot().match;
         if (!current || current->id != match_id) return;
-        const auto match = api.Accept(current->id, stadium);
+        const auto match = api.Accept(current->id, stadium, viewable);
         Change([&](Status& status) { status.match = match; });
     }, true);
 }

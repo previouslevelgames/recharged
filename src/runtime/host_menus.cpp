@@ -778,6 +778,8 @@ void HostMenus::Apply(const ui::PageActions& actions, bool live, const overlay::
         prompt_->stadium = *actions.prompt_stadium;
         promptStadium_ = *actions.prompt_stadium;
     }
+    // (The host saves it: OnlinePanelActions.)
+    if (actions.online.set_viewable && prompt_ && prompt_->viewable) prompt_->viewable = *actions.online.set_viewable;
     if (actions.forfeit && !forfeitAsked_) {
         platform::SessionLogLine("Menus: FORFEIT (the online match is left)");
         forfeitAsked_ = true;
@@ -1172,12 +1174,14 @@ HostMenus::Tv HostMenus::LayOut(const Frame& frame, Clock::time_point now)
     ui::Ease(halfWidth_, wide ? std::min(ui::kWideHalfWidth, room) : ui::kStandardHalfWidth);
     tv.half = halfWidth_;
     // A question or the match menu (ui::PageCompact) gets a TV of its own
-    // size: its screen as tall as its items, no lip under it (B answers it),
-    // centred where the full TV is. A TV that opens does so at its size.
+    // size: its screen as tall as its items (and their help line), no lip
+    // under it (B answers it), centred where the full TV is. A TV that opens
+    // does so at its size.
     tv.compact = pages && ui::PageCompact(pages_.back().id);
     tv.contentTop = ui::kContentTop;
     const float wantScreen = tv.compact
-        ? std::min(ui::kScreenBottom, tv.contentTop + std::max(pages_.back().list.height, 160.0f) + 26.0f)
+        ? std::min(ui::kScreenBottom, tv.contentTop + std::max(pages_.back().list.height, 160.0f) + 26.0f
+                                          + (pages_.back().list.help ? ui::kHelpHeight : 0.0f))
         : ui::kScreenBottom;
     const float wantFrame = tv.compact ? wantScreen + ui::kBezel : ui::kFrameBottom;
     if (Seconds(now - drawnAt_) > 0.25f) screenBottom_ = wantScreen, frameBottom_ = wantFrame;

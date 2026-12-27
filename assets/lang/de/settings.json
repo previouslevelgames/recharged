@@ -175,6 +175,7 @@
     "failed": "Der Recharged-Server hat nicht geantwortet. Die Liste kommt von selbst zurück.",
     "stale": "Der Server hat nicht geantwortet: Das ist seine letzte Liste",
     "ranked": "PUNKTSPIEL",
+    "friendly": "FREUNDSCHAFTSSPIEL",
     "tournament": "Turnier",
     "best_of": "Best of {{count}}",
     "one_game": "Ein Spiel",

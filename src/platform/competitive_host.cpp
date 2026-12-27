@@ -182,6 +182,7 @@ CompetitiveHost::ReadyCheck MakeReadyCheck(const ProfileMatch& match, const std:
             check.you_answer = true;
         (computer.team == starter_team ? check.top : check.bottom).push_back(std::move(made));
     }
+    check.viewable = match.viewable;
     check.pick = match.state == "challenged" && match.side == "challenged" && !match.Partner() && !match.coop
               && match.rematch_of != 0 && match.first_pick == "you" && match.tournament.id == 0;
     check.stadium = match.rules.stadium;
@@ -912,6 +913,12 @@ void CompetitiveHost::PlayAgain(std::int64_t match, bool rematch, const std::str
         }
     }
     Kick();
+}
+
+void CompetitiveHost::LetWatch(bool on)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    let_watch_ = on;
 }
 
 void CompetitiveHost::Challenge(ChallengeRequest request)
@@ -1690,7 +1697,7 @@ void CompetitiveHost::Work(ProfileService& api)
     // The card's answer. An accept goes on with the set in this game (the
     // match check below sees it go).
     std::int64_t answer = 0, again = 0;
-    bool accept = false, rematch = false, answer_ready_check = false, again_ready_check = false;
+    bool accept = false, rematch = false, answer_ready_check = false, again_ready_check = false, let_watch = false;
     std::string answer_stadium, again_stadium;
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -1705,6 +1712,7 @@ void CompetitiveHost::Work(ProfileService& api)
         again_ready_check = again_ready_check_;
         again_stadium = again_stadium_;
         again_match_ = 0;
+        let_watch = let_watch_;
     }
     TakeRatedAsk(now);
     AskRankedStadium(api, now);
@@ -1785,15 +1793,16 @@ void CompetitiveHost::Work(ProfileService& api)
         std::optional<std::string> notice;
         try
         {
-            const auto answered = answer_ready_check ? api.AnswerReadyCheck(answer, accept, answer_stadium)
-                                : accept             ? api.Accept(answer, answer_stadium)
+            const auto answered = answer_ready_check ? api.AnswerReadyCheck(answer, accept, answer_stadium, let_watch)
+                                : accept             ? api.Accept(answer, answer_stadium, let_watch)
                                                      : api.Decline(answer);
             Said(std::string(answer_ready_check ? (accept ? "READY to" : "NOT NOW to")
                              : accept           ? "accepted"
                                                 : "declined")
                  + (answer_ready_check ? " the ready check of match " : " the challenge of match ")
                  + std::to_string(answer) + " in the game (" + answered.stage
-                 + (answer_stadium.empty() ? std::string() : ", stadium " + answered.rules.stadium) + ")");
+                 + (answer_stadium.empty() ? std::string() : ", stadium " + answered.rules.stadium)
+                 + (answered.viewable ? ", anyone can watch" : "") + ")");
         }
         catch (const ProfileError& e)
         {
@@ -1817,11 +1826,12 @@ void CompetitiveHost::Work(ProfileService& api)
         try
         {
             // Two against one: a party's set, whoever asks for it again.
-            asked = rematch ? api.Rematch(again, again_stadium, again_ready_check || again == uneven_set_)
+            asked = rematch ? api.Rematch(again, again_stadium, again_ready_check || again == uneven_set_, let_watch)
                             : api.ReadyToPlay(again, true);
             Said((rematch ? "asked for a rematch of match " : "ready again for match ") + std::to_string(again)
                  + " in the game (match " + std::to_string(asked->id) + ", " + asked->stage
-                 + (again_stadium.empty() ? std::string() : ", stadium " + asked->rules.stadium) + ")");
+                 + (again_stadium.empty() ? std::string() : ", stadium " + asked->rules.stadium)
+                 + (asked->viewable ? ", anyone can watch" : "") + ")");
         }
         catch (const ProfileError& e)
         {
@@ -1856,6 +1866,7 @@ void CompetitiveHost::Work(ProfileService& api)
         std::lock_guard<std::mutex> lock(mutex_);
         challenge = std::move(challenge_send_);
         challenge_send_.reset();
+        let_watch = let_watch_;
         search = std::move(search_send_);
         search_send_.reset();
     }
@@ -1875,10 +1886,11 @@ void CompetitiveHost::Work(ProfileService& api)
             {
                 sent = challenge->rule_set > 0
                     ? api.ChallengePlayer(challenge->player, challenge->rule_set, challenge->discord_friend,
-                                          challenge->ready_check)
+                                          challenge->ready_check, let_watch)
                     : api.ChallengePlayer(challenge->player, challenge->rules, challenge->name,
-                                          challenge->discord_friend, challenge->ready_check);
-                Said("challenged " + challenge->opponent + " in the game (match " + std::to_string(sent->id) + ")");
+                                          challenge->discord_friend, challenge->ready_check, let_watch);
+                Said("challenged " + challenge->opponent + " in the game (match " + std::to_string(sent->id)
+                     + (sent->viewable ? ", anyone can watch" : "") + ")");
             }
         }
         catch (const ProfileError& e)
@@ -2097,7 +2109,8 @@ void CompetitiveHost::Work(ProfileService& api)
                                     current->rematch_of != 0,
                                     current->random,
                                     FirstPickOf(*current),
-                                    current->rules.stadium};
+                                    current->rules.stadium,
+                                    current->viewable};
         // This game's set as the server ended it (the opponent called it off,
         // or closed Recharged), before the match it no longer is goes.
         std::string set_ended;
@@ -2261,7 +2274,8 @@ void CompetitiveHost::Work(ProfileService& api)
             else if (!set_ && activity_ == "game" && key != started_go_)
             {
                 started_go_ = key;
-                set_start_ = SetStart{current->id, current->opponent.name, current->random, current->coop};
+                set_start_ = SetStart{current->id, current->opponent.name, current->random, current->coop,
+                                      current->viewable};
             }
         }
     }

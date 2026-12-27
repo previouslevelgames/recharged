@@ -136,6 +136,21 @@ void Parsing()
             "Only capital letters are a country");
 }
 
+// As server 1.3.49 answers of a friends' set whose players let anyone watch.
+void Friendlies()
+{
+    const auto list = ParseLiveList(R"({"games": [
+  {"kind": "friendly", "match": 21, "set": null, "tournament": null, "release": "R4QE", "best_of": 3,
+   "watch": "recharged://watch/21?ticket=0f&release=R4QE", "home": {"name": "Virt"}, "away": {"name": "Sam"},
+   "series": {"home": 0, "away": 0}, "game": {"number": 1, "score": {"home": 2, "away": 0}}},
+  {"kind": "friendly", "match": 22, "watch": "recharged://watch-set/22?ticket=0f", "home": {"name": "A"}, "away": {"name": "B"}}
+ ]})");
+    Require(list && list->games.size() == 1, "The friendly is read, a wrong link left out");
+    const auto& game = list->games[0];
+    Require(game.friendly && !game.tournament && game.id == 21 && game.playing, "A friendly");
+    Require(!ParseLiveList(kList)->games[0].friendly, "A RANKED match is none");
+}
+
 void AsksWhileShown()
 {
     FakeServer server;
@@ -264,6 +279,7 @@ int main()
     try
     {
         Parsing();
+        Friendlies();
         AsksWhileShown();
         AsksNowAndThen();
         FailureKeepsTheList();
