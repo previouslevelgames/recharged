@@ -1528,7 +1528,8 @@ private:
     // ------------------------------------------------------------- updates
     void StartUpdates()
     {
-        // RecompLauncher installs the releases itself: no check, no update button.
+        // RecompLauncher installs the releases itself: no update button, and only
+        // a signed-in player's check for online play (CheckOnlineGate).
         if (StartedByRecompLauncher()) return;
         updates_ = std::make_unique<UpdateService>(CurrentBuild(), base_);
         // Development captures stay offline unless RECHARGED_CAPTURE_UPDATES
@@ -1699,6 +1700,45 @@ private:
     // (launcher/online_gate.h). Local builds keep the choice.
     bool EnforcedUpdates() const { return updates_ && !update_preview_ && EnforcesUpdates(updates_->Build()); }
 
+    // With RecompLauncher, which installs the releases: the game keeps Online
+    // closed in an outdated release, so a signed-in player's launcher makes
+    // that check first and takes no challenge or RANKED match the game would
+    // then leave waiting. The game takes over the answer (UpdateVerified).
+    void CheckOnlineGate()
+    {
+        if (!StartedByRecompLauncher() || capture_
+            || competitive_status_.state != CompetitiveService::State::SignedIn)
+            return;
+        if (!online_gate_)
+        {
+            online_gate_at_ = std::time(nullptr);
+            online_gate_ = std::make_unique<OnlineGate>(CurrentBuild(), base_, 0,
+                [](OnlineGateState, const std::string& line) { platform::SessionLogLine(line); });
+        }
+        // The RANKED button goes then: say why, once.
+        if (const auto blocker = GateBlocker(false); !blocker.empty() && !online_gate_told_)
+        {
+            online_gate_told_ = true;
+            Notice(blocker, NoticeKind::Warning);
+        }
+    }
+
+    // What that check found against online play, or empty. `running`: also
+    // while it still runs.
+    std::string GateBlocker(bool running) const
+    {
+        if (!online_gate_) return {};
+        switch (online_gate_->State())
+        {
+        case OnlineGateState::Open: return {};
+        case OnlineGateState::Checking:
+            return running ? std::string(texts::T("launcher.play.blocker.checking_updates")) : std::string();
+        case OnlineGateState::Outdated: return texts::T("launcher.challenge.update_outdated_recomplauncher");
+        case OnlineGateState::Unchecked: return texts::T("launcher.challenge.update_unchecked_recomplauncher");
+        }
+        return {};
+    }
+
     // Why an enforced update did not come in (DrawUpdateProblem).
     enum class UpdateProblem { None, CheckFailed, Failed, Cancelled, Blocked };
 
@@ -1821,6 +1861,7 @@ private:
     // the release channel's answer only, which knows every newer release.
     std::int64_t UpdateVerified() const
     {
+        if (online_gate_) return online_gate_->State() == OnlineGateState::Open ? online_gate_at_ : 0;
         if (!updates_ || update_preview_ || update_.channel != UpdateChannel::Release) return 0;
         return update_.state == UpdateService::State::UpToDate ? update_.checked : 0;
     }
@@ -3540,9 +3581,12 @@ private:
     // and an update it lacks (enforced updates, launcher/online_gate.h): an
     // official release whose check failed, or with a newer release it has not
     // installed, finds Online closed in its game. Empty when a set can start.
-    std::string SetBlocker() const
+    // `running`: RecompLauncher's check holds it up while it runs (else the
+    // game, which then checks itself, waits for the answer).
+    std::string SetBlocker(bool running = false) const
     {
         if (std::string blocker = PlayBlocker(); !blocker.empty()) return blocker;
+        if (std::string blocker = GateBlocker(running); !blocker.empty()) return blocker;
         if (!updates_ || update_preview_ || !GatesOnline(updates_->Build())
             || update_.channel != UpdateChannel::Release)
             return {};
@@ -5399,11 +5443,12 @@ private:
         if (!competitive_) return;
         // What keeps this computer from playing a set (no game image, an
         // update it lacks...), for the buttons that would start one.
-        set_blocker_ = SetBlocker();
+        set_blocker_ = SetBlocker(true);
         // The game this computer's sets play (the checked image's version).
         platform::ProfileService::SetPlayedGame(check_.info ? check_.info->game_id.substr(0, 4) : std::string());
         competitive_->SetServer(platform::ProfileServerAddress(draft_.profile_server).value_or(std::string()));
         competitive_status_ = competitive_->Snapshot();
+        CheckOnlineGate();
         if (competitive_status_.state != CompetitiveService::State::SignedIn) signing_out_ = false;
         AdoptCodedMii();
         UpdateSignIns();
@@ -6328,7 +6373,8 @@ private:
     {
         const auto& status = competitive_status_;
         return competitive_ && (!capture_ || queue_preview_) && status.state == CompetitiveService::State::SignedIn
-            && status.queue_server && !(status.match && status.match->Open()) && check_.info && StartBlocker().empty();
+            && status.queue_server && !(status.match && status.match->Open()) && check_.info && StartBlocker().empty()
+            && GateBlocker(true).empty();
     }
 
     // Who RANKED is for (outside a set: Discord players with a profile on
@@ -13811,6 +13857,11 @@ private:
     float message_height_ = 0.0f; // the message's height last frame, for the Play page's layout
     // Update check and installation (#50).
     std::unique_ptr<UpdateService> updates_;
+    // With RecompLauncher: the check for online play (CheckOnlineGate), when
+    // it began, and whether the player was told what it found.
+    std::unique_ptr<OnlineGate> online_gate_;
+    std::int64_t online_gate_at_ = 0;
+    bool online_gate_told_ = false;
     // Competitive play: the service, what it showed last, the sign-in page
     // opened last and the last failure told.
     std::unique_ptr<CompetitiveService> competitive_;
