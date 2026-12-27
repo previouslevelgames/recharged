@@ -2,7 +2,9 @@
 
 #include "bootstrap/launch_options.h"
 #include "bootstrap/table_texts.h"
+#include "bootstrap/watch_link.h"
 #include "platform/hotkey_filter.h"
+#include "platform/match_replay_file.h"
 #include "platform/name_glyphs.h"
 #include "platform/path.h"
 
@@ -61,7 +63,9 @@ OwnMusicHost::~OwnMusicHost()
 bool OwnMusicHost::Dropped(void* self, SDL_Event* event)
 {
     auto& host = *static_cast<OwnMusicHost*>(self);
-    if (event->type == SDL_EVENT_DROP_FILE && event->drop.data && event->drop.windowID == SDL_GetWindowID(host.window_))
+    // (A replay or a Watch link opens its match instead: original_game.cpp.)
+    if (event->type == SDL_EVENT_DROP_FILE && event->drop.data && event->drop.windowID == SDL_GetWindowID(host.window_)
+        && !IsWatchLink(event->drop.data) && !replay::IsReplayFile(PathFromUtf8(event->drop.data)))
     {
         const std::lock_guard lock(host.mutex_);
         host.dropped_.emplace_back(event->drop.data);
