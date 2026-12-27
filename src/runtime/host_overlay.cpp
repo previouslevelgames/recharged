@@ -1242,7 +1242,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
     // The HUD under them, on the game's picture.
     if (hud)
-        ui::DrawHud(ImGui::GetBackgroundDrawList(), {menuFonts_.title, menuFonts_.name, menuFonts_.small},
+        ui::DrawHud(ImGui::GetBackgroundDrawList(), {menuFonts_.title, menuFonts_.title, menuFonts_.small},
                     {picture[0], picture[1]}, {picture[0] + picture[2], picture[1] + picture[3]}, *hud);
     if (menus) menus_->Draw(float(surface_width), float(surface_height), menuFonts_);
 #endif

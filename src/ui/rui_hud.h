@@ -64,6 +64,8 @@ struct HudFonts
     // Arial Bold (Liberation Sans Bold where it is missing), as the menus':
     // at the sizes the menus made them, each drawn at the HUD's own.
     ImFont* number = nullptr; // the scores and the clock (the menus' title font)
+    // The names: a large one too. Made smaller, a small one loses an underscore,
+    // a single row of it, in a small window.
     ImFont* name = nullptr;
     ImFont* small = nullptr; // an item's count
 };
