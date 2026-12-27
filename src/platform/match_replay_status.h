@@ -22,6 +22,7 @@ struct ChargedReplayStatus
     unsigned behind;        // live: the steps that have arrived and not played yet
     int turbo;              // live: catching up as fast as this computer can, its sound off
     int catch_up;           // live: the match hides behind the catch-up screen (it draws nothing)
+    int from_kickoff;       // live: it plays from the kickoff, a little faster, its sound on, until it has caught up
     float rate;             // live: how fast its steps run now (1 the match's own pace)
     // The match's players on each side (home, away) and the computers they
     // play from: two players at one computer are a player and their guest.

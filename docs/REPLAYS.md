@@ -107,9 +107,13 @@ sidekicks, the score of the game being played and the games each has won, the
 tournament and its round, and how many watch. Pick one, then **Watch**: it plays
 as a match watched live (above). Friends' matches are not listed. While there
 is something to watch, the page's icon in the sidebar pulses until you open the
-page. The server may limit how many watch a game: when its seats are taken, its
-line says *Full*; try again when someone leaves. The page needs an online server
-of version 1.3.22 or later.
+page. A match is listed as soon as both players have chosen their captains
+(*About to begin*): the window waits at the title and shows who plays, then the
+match plays from its kickoff. This needs an online server of version 1.3.48 or
+later, and players whose Recharged is 1.2.12 or later; other matches are listed
+from their kickoff. The server may limit how many watch a game: when its seats
+are taken, its line says *Full*; try again when someone leaves. The page needs
+an online server of version 1.3.22 or later.
 
 **WATCH LIVE** at the left edge of the game's main menu shows the same list, and
 its icon pulses the same way. The match you pick opens in a new window, beside
@@ -128,9 +132,9 @@ the game are of no use to a spectator): both players with their flags, the games
 the game's final score with its captains, and in turn pages of the game's
 stats (goals, shots, possession, passes, hits, steals, items) and of the set's
 games so far. It says what comes next (*Waiting for game 2*); as the next game
-begins, it goes on in the same match, as the players' did. The sound is off while the
-results show. A match watched live plays the stream as smoothly as it can: it
-has no keys of its own but **O** and **M**, so it cannot be paused or sped up.
+begins, it goes on in the same match, as the players' did, from that game's
+kickoff. The sound is off while the results show. A match watched live plays the
+stream as smoothly as it can: it has no keys of its own but **O** and **M**, so it cannot be paused or sped up.
 **M** is handy when the stream has music or commentary of its own.
 
 After the last game the results stay, with the winner, and offer **WATCH

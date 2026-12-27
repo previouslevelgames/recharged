@@ -1143,6 +1143,8 @@
     "watch_set_next": "ALS NÄCHSTES",
     "watch_set_waiting": "Warte, bis die Spieler Spiel {{game}} starten",
     "watch_set_over": "Das Set ist vorbei",
+    "watch_match_waiting": "Warte, bis die Partie beginnt",
+    "watch_match_off": "Die Partie fand nicht statt",
     "watch_again": "NOCHMAL ANSEHEN",
     "watch_again_starting": "Die Partie beginnt von vorn",
     "watch_exit": "BEENDEN",

@@ -33,6 +33,10 @@
 extern "C" bool mscharged_competitive_set_game(void); // competitive_match.cpp
 extern "C" bool mscharged_competitive_team_partner(void);
 extern "C" int mscharged_competitive_search_rules(void);
+extern "C" int mscharged_competitive_set_draft(const NetMessageDraft* message);
+extern "C" bool mscharged_competitive_coop_draft(const NetMessageDraft* message);
+extern "C" int mscharged_competitive_series_games(int games);
+extern "C" int mscharged_competitive_draft_team_side(int team);
 
 namespace
 {
@@ -42,6 +46,11 @@ unsigned sSeriesCount = 0;
 // be on screen. No series begins until that game is gone (the menus).
 bool sSeriesClosed = false;
 ChargedOnlineError sError{}; // the last error code shown
+// The match that comes (ComingDraft): whether the draft's series began already,
+// and whether its match loads by its final rules (ChargedOnlineComingLoads).
+bool sDraftPlayed = false;
+bool sComingLoads = false;
+ChargedOnlineMatchSnapshot sComing{}; // what charged_online_coming_match told last
 
 bool UnderWay() { return sSeries.series && !sSeries.ended; }
 
@@ -120,12 +129,30 @@ NetworkDraftTeam* DraftTeam(int side)
     return draft->GetDraftTeam(side);
 }
 
+// The drafted lineups and the Miis that lead them; `swapped`: the draft's first
+// team plays away.
+void Teams(ChargedOnlineMatchSnapshot& series, bool swapped = false)
+{
+    for (int side = 0; side < 2; ++side)
+    {
+        series.captains[side] = TEAM_INVALID;
+        for (int& sidekick : series.sidekicks[side]) sidekick = -1;
+        if (const NetworkDraftTeam* team = DraftTeam(swapped ? 1 - side : side))
+        {
+            Utf8(team->mPlayers[0].mName, series.mii[side], sizeof series.mii[side]);
+            series.captains[side] = team->mCaptain;
+            for (int slot = 0; slot < 3; ++slot) series.sidekicks[side][slot] = team->mSidekicks[slot];
+        }
+    }
+}
+
 // A new series: who plays it, with which lineups, over how many games.
 void Begin()
 {
     sSeries = ChargedOnlineMatchSnapshot{};
     sSeries.series = ++sSeriesCount;
     sSeriesClosed = false;
+    sDraftPlayed = true;
     GameInfoManager* info = nlSingleton<GameInfoManager>::Instance();
     // A partner in a set of two parties reports nothing (no profile: no
     // events, recordings or dossiers); their leader's game reports the series.
@@ -136,17 +163,39 @@ void Begin()
     sSeries.rules = sSeries.ranked ? mscharged_competitive_search_rules() : -1;
     sSeries.best_of = info && info->GetCurrentSettings() ? info->GetCurrentSettings()->NumGames : 0;
     sSeries.side = GetLocalNetworkPlayingSide() == 1 ? 1 : 0;
-    for (int side = 0; side < 2; ++side)
+    Teams(sSeries);
+}
+
+// The draft of the match that comes: both players have their captain, and its
+// series has not begun (its kickoff). None in a co-op set, whose captains play
+// the CPU's, in the game's own online tournaments (one draft, several
+// matches), and between parties until their match loads (only then this
+// machine knows whether it reports for its party).
+NetworkDraft* ComingDraft()
+{
+    NetworkDraft* draft = NetworkDraft::Instance();
+    if (!draft || draft->mState == NET_DRAFT_IDLE || draft->mState == NET_DRAFT_CAPTAINS
+        || draft->mState == NET_DRAFT_DISCONNECTED)
     {
-        sSeries.captains[side] = TEAM_INVALID;
-        for (int& sidekick : sSeries.sidekicks[side]) sidekick = -1;
-        if (const NetworkDraftTeam* team = DraftTeam(side))
-        {
-            Utf8(team->mPlayers[0].mName, sSeries.mii[side], sizeof sSeries.mii[side]);
-            sSeries.captains[side] = team->mCaptain;
-            for (int slot = 0; slot < 3; ++slot) sSeries.sidekicks[side][slot] = team->mSidekicks[slot];
-        }
+        sDraftPlayed = sComingLoads = false;
+        return nullptr;
     }
+    if (!Online() || UnderWay() || sDraftPlayed) return nullptr;
+    const NetTournManager* tournament = NetTournManager::Instance();
+    if (tournament && tournament->mState != NET_TOURN_INACTIVE) return nullptr;
+    const NetMessageDraft& message = draft->GetDraftMessage();
+    if (mscharged_competitive_coop_draft(&message) || (message.mMachineCount != 2 && !sComingLoads)) return nullptr;
+    return draft;
+}
+
+// The place of this machine's team in the draft.
+int OwnDraftTeam(NetworkDraft& draft)
+{
+    for (int place = 0; place < 2; ++place)
+        if (const NetworkDraftTeam* team = draft.GetDraftTeam(place))
+            for (int player = 0; player < team->mPlayerCount && player < 3; ++player)
+                if (team->mPlayers[player].mPeerIndex == draft.GetLocalMachineIndex()) return place;
+    return 0;
 }
 } // namespace
 
@@ -221,6 +270,31 @@ bool ChargedOnlineRecordingGame(unsigned& series, int& game, unsigned& profile_i
     game = sSeries.games + 1;
     profile_id = sSeries.profile_id;
     return true;
+}
+
+bool ChargedOnlineComingGame(unsigned& series, int& game, unsigned& profile_id, bool& again)
+{
+    if (!Online()) return false;
+    again = UnderWay();
+    if (again)
+    {
+        series = sSeries.series;
+        game = sSeries.games + 1;
+        profile_id = sSeries.profile_id;
+    }
+    else
+    {
+        if (!ComingDraft()) return false;
+        series = sSeriesCount + 1;
+        game = 1;
+        profile_id = mscharged_competitive_team_partner() ? 0 : ProfileId();
+    }
+    return profile_id != 0;
+}
+
+void ChargedOnlineComingLoads()
+{
+    if (Online() && !UnderWay()) sComingLoads = true;
 }
 
 bool ChargedOnlineDossierGame(DesyncDossierHeader& header)
@@ -299,4 +373,43 @@ extern "C" __attribute__((visibility("default"))) bool charged_online_match_snap
         default: break;
         }
     return true;
+}
+
+extern "C" __attribute__((visibility("default"))) int charged_online_coming_match(ChargedOnlineMatchSnapshot* snapshot,
+                                                                                   unsigned size)
+{
+    if (!snapshot || size != sizeof(ChargedOnlineMatchSnapshot)) return CHARGED_COMING_NONE;
+    NetworkDraft* draft = ComingDraft();
+    if (!draft) return CHARGED_COMING_NONE;
+    *snapshot = ChargedOnlineMatchSnapshot{};
+    unsigned profile = 0;
+    int game = 0;
+    bool again = false;
+    if (!ChargedOnlineComingGame(snapshot->series, game, profile, again) || again) return CHARGED_COMING_NONE;
+    if (!sComingLoads && draft->mState == NET_DRAFT_STARTED)
+    {
+        // The draft is over and its teams change places for their sides, each
+        // machine when the game's start reaches it: what was told stays until
+        // the match loads.
+        if (sComing.series != snapshot->series) return CHARGED_COMING_NONE;
+        *snapshot = sComing;
+        return CHARGED_COMING_CAPTAINS;
+    }
+    snapshot->profile_id = profile;
+    const GameInfoManager* info = nlSingleton<GameInfoManager>::Instance();
+    // As Begin has them; the games as the loading screen counts them
+    // (MatchLoadingScene::DisplayOnlineInfo) until the match has its own settings.
+    const bool set = mscharged_competitive_set_game() || mscharged_competitive_set_draft(&draft->GetDraftMessage()) != 0;
+    snapshot->ranked = IsOnlineRankedMatch() && !set ? 1 : 0;
+    snapshot->rules = snapshot->ranked ? mscharged_competitive_search_rules() : -1;
+    snapshot->best_of = info && info->GetCurrentSettings() ? info->GetCurrentSettings()->NumGames : 0;
+    if (info && !info->mUseCurGameSettings) snapshot->best_of = mscharged_competitive_series_games(snapshot->best_of);
+    // Until its end the draft has them in the order they draft.
+    const bool swapped = !sComingLoads && mscharged_competitive_draft_team_side(0) == 1;
+    const int own = OwnDraftTeam(*draft);
+    snapshot->side = sComingLoads ? (GetLocalNetworkPlayingSide() == 1 ? 1 : 0) : swapped ? 1 - own : own;
+    Teams(*snapshot, swapped);
+    if (snapshot->captains[0] < 0 || snapshot->captains[1] < 0) return CHARGED_COMING_NONE;
+    sComing = *snapshot;
+    return sComingLoads ? CHARGED_COMING_LOADING : CHARGED_COMING_CAPTAINS;
 }

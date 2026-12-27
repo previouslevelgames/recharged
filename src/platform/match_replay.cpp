@@ -151,6 +151,11 @@ constexpr float kLiveSlowest = 0.8f;
 constexpr float kLiveFastest = 1.25f;
 constexpr int kTurboFrom = 250;       // 5 s: turbo
 constexpr int kTurboUntil = 150;      // 3 s
+// A spectator who comes to a game that kicked off at most kFromKickoff steps
+// ago sees it from its kickoff on, with its sound: no turbo, up to kLiveFastest
+// times as fast, until it has caught up (issue #287: a spectator's game loads
+// after the players' did, and turbo rushed past their first plays).
+constexpr int kFromKickoff = 2250;    // 45 s
 // Turbo: a fixed update's tick takes steps until they have taken their share
 // of the time, kTurboShare, measured as they run: three times what the rest
 // (the picture, the program) took since the last step, so a slower computer
@@ -161,10 +166,11 @@ constexpr int kTurboUntil = 150;      // 3 s
 constexpr double kTurboShare = 0.75;
 constexpr double kTurboMostBurst = 0.1; // seconds
 // A turbo that begins more than kCatchUpFrom behind (a spectator who joined a
-// match under way) hides the match behind the host's catch-up screen: the
-// frames draw nothing (mscharged_tweak_draws_nothing), so the steps take
-// kCatchUpShare of the time, and they record the frames of the goal replays
-// only from kRecordFrom behind on (the game keeps the last 8 s or so of them).
+// match under way for longer than kFromKickoff) hides the match behind the
+// host's catch-up screen: the frames draw nothing
+// (mscharged_tweak_draws_nothing), so the steps take kCatchUpShare of the
+// time, and they record the frames of the goal replays only from kRecordFrom
+// behind on (the game keeps the last 8 s or so of them).
 constexpr int kCatchUpFrom = 1500;  // 30 s
 constexpr int kRecordFrom = 500;    // 10 s
 constexpr double kCatchUpShare = 0.95;
@@ -206,6 +212,7 @@ LiveRing<kLiveRingBytes> sLive;
 std::uint32_t sLiveStream = 0;      // the network matches recorded so far
 bool sLiveBegun = false;            // the match's kLiveBegin is in the ring
 std::size_t sLiveSent = 0;          // its steps' bytes in the ring
+Bytes sLiveStart;                   // its start in the ring, when that went before the kickoff
 std::atomic<std::uint32_t> sLiveBroken{0}; // the stream that stopped (its number), 0 none
 // The host's numbers of the module's online series (charged_name_online_series):
 // a recording names its series as the reports do.
@@ -292,6 +299,8 @@ int sLoadWait = 0;
 // (its Step() counts them), and whether the replay catches up in turbo.
 StreamReader sArrived;
 bool sTurbo = false;
+// It plays from the kickoff at its own pace, behind the stream (kFromKickoff).
+bool sFromKickoff = false;
 // It hides the match behind the catch-up screen (kCatchUpFrom): from a turbo
 // that began that far behind, or from before its first step when the match
 // it joined was that far ahead; sHidesMatch while the screen shows.
@@ -414,7 +423,7 @@ void ResetPlay()
     sProgressStep = 0;
     sStalledFrames = 0;
     sLoadWait = 0;
-    sTurbo = sCatchUp = sHidesMatch = false;
+    sTurbo = sCatchUp = sHidesMatch = sFromKickoff = false;
     sTickBehind = sTickFrom = 0;
     sTurboTime = 0.0;
     sStepEnded = {};
@@ -714,29 +723,69 @@ void StopLive()
     Log("the live stream of this match stopped: the program did not take it in time");
 }
 
+// The stream's start, once a match: its setup as it is now, without its steps
+// and score. Before the kickoff (`before`), so that a spectator's game loads
+// and shows the players' introduction while theirs do: for a match that loads,
+// once its loading chose its rules (it carries nothing from another game); for
+// a set's next game in the same match, once that began again (what it carries
+// is there then). It waits for the reports' number of its series, which a
+// spectator's server knows it by. Otherwise at the first step, once the match
+// knows its series and game (online, from its kickoff on).
+void BeginLive(bool before)
+{
+    if (!sLiveEnabled || !sNetwork || sLiveBegun || !sWriter.Active()
+        || sLiveBroken.load(std::memory_order_relaxed) == sLiveStream)
+        return;
+    LiveBegin begin;
+    int game = 0;
+    bool again = false;
+    if (before ? !ChargedOnlineComingGame(begin.module_series, game, begin.profile_id, again)
+               : !ChargedOnlineRecordingGame(begin.module_series, game, begin.profile_id))
+        return;
+    const std::uint64_t series = SeriesNumber(begin.module_series);
+    if (before && (!series || (!again && sDifficultyPending))) return;
+    begin.game = std::uint32_t(game);
+    Setup& setup = sWriter.EditSetup();
+    sSeriesOfRecording = begin.module_series;
+    setup.series_game = game;
+    setup.series = std::int64_t(series);
+    if (before && !again)
+    {
+        setup.left = 0;
+        setup.series_won[0] = setup.series_won[1] = 0;
+    }
+    else if (before)
+    {
+        // Noted again at the first step.
+        NoteCarried();
+        sCarriedNoted = false;
+    }
+    Bytes start;
+    sWriter.StartBytes(start, true);
+    if (!sLive.Put(kLiveBegin, sLiveStream, &begin, sizeof begin) || !LiveData(start.data(), start.size()))
+        return StopLive();
+    sLiveBegun = true;
+    sLiveSent = 0;
+    sLiveStart.clear();
+    if (!before) return;
+    sLiveStart = std::move(start);
+    Log(again ? "the live stream of the set's next game begins before its kickoff"
+              : "the live stream of this match begins before its kickoff");
+}
+
 // After a network step (whole in the writer): the steps not in the ring yet.
-// The stream begins once the match knows its series and game (online, from
-// its kickoff on): its start as it is then (the setup without its steps and
-// score yet), then every step so far.
 void LiveStep()
 {
     if (!sLiveEnabled || !sNetwork || sLiveBroken.load(std::memory_order_relaxed) == sLiveStream) return;
-    if (!sLiveBegun)
+    BeginLive(false);
+    if (!sLiveBegun) return;
+    if (!sLiveStart.empty())
     {
-        LiveBegin begin;
-        int game = 0;
-        if (!ChargedOnlineRecordingGame(begin.module_series, game, begin.profile_id)) return;
-        begin.game = std::uint32_t(game);
-        Setup& setup = sWriter.EditSetup();
-        sSeriesOfRecording = begin.module_series;
-        setup.series_game = game;
-        setup.series = std::int64_t(SeriesNumber(begin.module_series));
+        // What went before the kickoff is what the match kicked off with.
         Bytes start;
         sWriter.StartBytes(start, true);
-        if (!sLive.Put(kLiveBegin, sLiveStream, &begin, sizeof begin) || !LiveData(start.data(), start.size()))
-            return StopLive();
-        sLiveBegun = true;
-        sLiveSent = 0;
+        if (start != sLiveStart) Log("the live stream's start differs from the match's kickoff");
+        sLiveStart.clear();
     }
     const Bytes& steps = sWriter.StepBytes();
     if (steps.size() <= sLiveSent) return;
@@ -1120,6 +1169,7 @@ bool mscharged_tweak_replay_begin(int localMachine, int machineCount, unsigned i
         ++sLiveStream;
         sLiveBegun = false;
         sLiveSent = 0;
+        sLiveStart.clear();
         sSeriesOfRecording = 0;
     }
     // The rollback hands the steps over: the router's own writes of the
@@ -1291,9 +1341,25 @@ int mscharged_tweak_replay_extra_updates(void)
     }
     if (sLiveBuffering && ahead < kLiveRefill && !complete) return -1;
     sLiveBuffering = false;
+    if (!sReader.Step())
+    {
+        sFromKickoff = ahead >= kTurboUntil && ahead <= kFromKickoff;
+        if (sFromKickoff)
+        {
+            char line[120];
+            std::snprintf(line, sizeof line, "plays the live match from its kickoff, %.1f s behind, until it has caught up",
+                          double(ahead) / 50.0);
+            Log(line);
+        }
+    }
+    else if (sFromKickoff && (ahead < kTurboUntil || ahead > kFromKickoff + kTurboFrom))
+    {
+        sFromKickoff = false;
+        if (ahead < kTurboUntil) Log("has caught up with the live match from its kickoff");
+    }
     if (loadOverdue) SetTurbo(false, TurboEnd::Loading);
     else if (speed < 0 || ahead < kTurboUntil) SetTurbo(false, speed < 0 ? TurboEnd::Paused : TurboEnd::CaughtUp);
-    else if (ahead > kTurboFrom) SetTurbo(true);
+    else if (ahead > kTurboFrom && !sFromKickoff) SetTurbo(true);
     if (sTurbo)
     {
         sEffectsSpeed = 0.0f;
@@ -1514,6 +1580,7 @@ bool mscharged_tweak_secure_wind(void) { return !sReplayRespawnWind; }
 void mscharged_tweak_replay_difficulty(void)
 {
     GameInfoManager* info = Info();
+    ChargedOnlineComingLoads();
     if (sWriter.Active() && sDifficultyPending)
     {
         Setup& setup = sWriter.EditSetup();
@@ -1534,6 +1601,7 @@ void mscharged_tweak_replay_difficulty(void)
             setup.best_series = settings.NumGames;
         }
         sDifficultyPending = false;
+        BeginLive(true);
     }
     if (mscharged_tweak_replay_playing())
     {
@@ -1547,6 +1615,7 @@ void mscharged_tweak_replay_difficulty(void)
 // its players did, once it has played as long.
 bool mscharged_tweak_presentation_skip(bool inside, int part, float deltaT)
 {
+    if (!sPlaying && sNetwork && !sLiveBegun && !sWriter.Steps()) BeginLive(true);
     if (!inside)
     {
         sPart = -1;
@@ -1565,9 +1634,12 @@ bool mscharged_tweak_presentation_skip(bool inside, int part, float deltaT)
     // live replay skips every part a player may skip: watching it would only
     // put it further behind. So does the end of a set's game whose next game
     // waits to go on in the match (the host's results cover it). A replay that
-    // started again showed its kickoff cutscene already.
+    // started again showed its kickoff cutscene already. One that plays from
+    // the kickoff (kFromKickoff) shows the others as its players saw them.
     const bool shown = sAgain && !sReader.Step();
-    if (shown || (sLiveReplay && (sNextInMatch || (!sLiveRecorded && (sTurbo || LiveAhead() > kTurboFrom)))))
+    if (shown
+        || (sLiveReplay
+            && (sNextInMatch || (!sLiveRecorded && !sFromKickoff && (sTurbo || LiveAhead() > kTurboFrom)))))
     {
         if (!sPartPressed)
         {
@@ -1863,7 +1935,9 @@ __attribute__((visibility("default"))) int charged_replay_status(ChargedReplaySt
         const int ahead = LiveAhead();
         if (sLiveComplete.load(std::memory_order_acquire) && sStarted && sReader.Step() && !ahead) FinishPlaying();
         // A match it joined far behind: the catch-up screen from its loading on.
-        if (sStarted && !sReader.Step() && ahead > kCatchUpFrom && !sLiveRecorded) sCatchUp = true;
+        const bool loading = sStarted && !sReader.Step() && !sLiveRecorded;
+        if (loading && ahead > kFromKickoff) sCatchUp = true;
+        sStatus.from_kickoff = sFromKickoff || (loading && ahead <= kFromKickoff) ? 1 : 0;
         UpdateHidesMatch();
     }
     // One whose match takes no more steps while some are left (not paused,

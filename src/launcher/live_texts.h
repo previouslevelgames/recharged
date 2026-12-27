@@ -61,6 +61,7 @@ inline std::string LiveScore(const LiveGame& game)
 
 inline std::string LiveSeries(const LiveGame& game)
 {
+    if (game.coming) return texts::T("settings.live.coming");
     if (!game.playing) return texts::T("settings.live.between_games");
     if (game.best_of <= 1) return texts::T("settings.live.one_game");
     return texts::T("settings.live.game_series", {{"number", std::to_string(game.game)},

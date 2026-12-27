@@ -11,7 +11,8 @@ namespace mscharged::launcher
 {
 namespace
 {
-constexpr const char* kPath = "/api/v1/wfc/live";
+// Also the RANKED matches still being drafted: Recharged waits for them.
+constexpr const char* kPath = "/api/v1/wfc/live?coming=1";
 // Games read at most (the server sends 100 at most).
 constexpr std::size_t kMostGames = 200;
 
@@ -77,6 +78,7 @@ std::optional<LiveGame> ParseGame(const JsonValue& json)
         game.goals_away = Small(now["score"]["away"]);
         game.playing = game.game > 0;
     }
+    if (!game.playing && json["coming"].IsString()) game.coming = true;
     game.started_at = ParseRfc3339(json["started_at"].Text());
     const auto watching = json["watching"].Integer();
     game.watching = watching && *watching > 0 ? *watching : 0;

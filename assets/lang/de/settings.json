@@ -167,7 +167,7 @@
   },
   "live": {
     "title": "Live",
-    "about": "PUNKTSPIELE und Turnier-Sets, die gerade gespielt werden. Wähle eines aus, um einzuschalten: Das Spiel öffnet sich, und du schaust live zu.",
+    "about": "PUNKTSPIELE und Turnier-Sets, die gerade gespielt werden oder gleich beginnen. Wähle eines aus, um einzuschalten: Das Spiel öffnet sich, und du schaust live zu.",
     "loading": "Suche nach Live-Spielen...",
     "none": "Gerade spielt niemand ein PUNKTSPIEL oder ein Turnier-Set. Schau später wieder vorbei.",
     "no_server": "Kein Recharged-Server eingestellt: Die Online-Seiten wählen einen aus.",
@@ -180,6 +180,7 @@
     "one_game": "Ein Spiel",
     "game_series": "Spiel {{number}}  ·  Serie {{home}}:{{away}}",
     "between_games": "Zwischen den Spielen",
+    "coming": "Beginnt gleich",
     "watching_one": "{{count}} schaut zu",
     "watching_other": "{{count}} schauen zu",
     "watching_seats": "{{count}} von {{seats}} schauen zu",
