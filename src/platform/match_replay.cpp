@@ -52,6 +52,7 @@
 #include "Game/Render/ChainChomp.h"
 #include "Game/Render/NPCManager.h"
 #include "Game/Render/Nis.h"
+#include "Game/Render/NumberDisplay.h"
 #include "Game/Task/FixedUpdateTask.h"
 #include "Game/Task/GameTaskState.h"
 #include "Game/Team.h"
@@ -820,6 +821,15 @@ void UpdateHidesMatch()
     sStatus.catch_up = sHidesMatch ? 1 : 0;
 }
 
+// The score's numbers (NumberDisplay, which the scoreboard follows) count a
+// goal up a while after it, in real time, and one goal after the other: after
+// a catch-up they show the match's score at once.
+void ShowScoreNow()
+{
+    if (gpNumberDisplay && g_pTeams[0] && g_pTeams[1])
+        gpNumberDisplay->SetScores(g_pTeams[0]->m_nScore, g_pTeams[1]->m_nScore);
+}
+
 // Why turbo ends.
 enum class TurboEnd
 {
@@ -869,6 +879,7 @@ void SetTurbo(bool on, TurboEnd why = TurboEnd::CaughtUp)
                       sTurboStillSeconds, 0.02 * sTurboHeldTicks);
     }
     Log(line);
+    if (!on) ShowScoreNow();
 }
 
 // A tick of turbo: its share of the time the rest took since the last step,
@@ -897,6 +908,7 @@ void FinishPlaying()
     if (sFinishedPlaying) return;
     sFinishedPlaying = true;
     sPlayEnded = SteadyClock::now();
+    if (sTurbo) ShowScoreNow();
     sTurbo = sTurboTick = false;
     sStatus.turbo = 0;
     sCatchUp = false;
