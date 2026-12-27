@@ -327,6 +327,8 @@ private:
     std::uint32_t shownHeight_ = 0;
     float builtSize_ = 0.0f;
     float builtMenuScale_ = 0.0f;
+    std::uint32_t settlingHeight_ = 0; // a window being resized: its height, and when that counts
+    Clock::time_point settlesAt_{};
     ImFont* number_ = nullptr;
     ImFont* label_ = nullptr;
     ImFont* messageFont_ = nullptr;

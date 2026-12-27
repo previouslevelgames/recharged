@@ -123,6 +123,9 @@ struct Painter
     // The point of the screen `screen` in design pixels.
     ImVec2 ToDesign(ImVec2 screen) const { return {(screen.x - c.x) / s, (screen.y - c.y) / s}; }
 };
+// `text` as it fits `width` design pixels at `size`: whole, or its start
+// (whole UTF-8 characters) and "...".
+std::string FitWidth(const Painter& p, ImFont* font, float size, const char* text, float width);
 
 // How the TV is drawn this frame.
 struct TvLook

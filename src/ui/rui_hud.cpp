@@ -32,6 +32,7 @@ constexpr float kLean = 15.4f / kHeight;
 constexpr float kBarHeight = 4.0f;
 constexpr float kLampTop = 45.0f, kLampBottom = 50.0f, kLampWidth = 28.0f, kLampGap = 6.0f, kLampInset = 16.0f;
 constexpr float kNameInset = 16.0f, kNameRoom = 320.0f;
+constexpr float kNameLeast = 0.6f; // a long name gets smaller down to this, then is cut
 // The captain's portrait (on black) and a running super ability's tank under
 // it; an item's picture in its slot.
 constexpr float kHeadPicture = 46.0f, kHeadPictureTop = 5.0f, kTankHeight = 8.0f;
@@ -216,6 +217,24 @@ void Picture(const Bar& bar, ImTextureID texture, float x, float top, float size
     draw->PopTextureID();
 }
 
+// A name that fits its room at kNameLeast of its size: a longer one is cut,
+// of two players' ("A & B") each to its part of the room.
+std::string FitName(const Bar& bar, ImFont* font, const std::string& name)
+{
+    const float size = kNameText.em * kLineEm * kNameLeast;
+    const auto width = [&](const std::string& text) { return bar.p.TextWidth(font, size, text.c_str()); };
+    if (!font || width(name) <= kNameRoom) return name;
+    const std::string both = " & ";
+    const auto at = name.find(both);
+    if (at == std::string::npos) return FitWidth(bar.p, font, size, name.c_str(), kNameRoom);
+    const std::string first = name.substr(0, at), second = name.substr(at + both.size());
+    // (A short one leaves the other its rest.)
+    const float room = kNameRoom - width(both), half = room * 0.5f;
+    const float one = width(first), two = width(second);
+    return FitWidth(bar.p, font, size, first.c_str(), one <= half ? half : std::max(half, room - two)) + both
+         + FitWidth(bar.p, font, size, second.c_str(), two <= half ? half : std::max(half, room - one));
+}
+
 void DrawSide(const Bar& bar, const HudFonts& fonts, const HudSide& side, int dir, const Fade& fade, int needed,
               float pop)
 {
@@ -243,7 +262,7 @@ void DrawSide(const Bar& bar, const HudFonts& fonts, const HudSide& side, int di
                  kScoreOut - kScoreIn - 8.0f);
     }
     // The name, 16 beside the score; one wider than 320 smaller until it fits.
-    bar.Text(fonts.name, kNameText, d * (kScoreOut + kNameInset), side.name.c_str(), white, home ? 1.0f : 0.0f,
+    bar.Text(fonts.name, kNameText, d * (kScoreOut + kNameInset), FitName(bar, fonts.name, side.name).c_str(), white, home ? 1.0f : 0.0f,
              kNameRoom, needed > 0 ? kNameText.baseline : kNameBaselineNoLamps);
     // The set's lamps, lit from the score out.
     for (int n = 0; n < needed; ++n) {

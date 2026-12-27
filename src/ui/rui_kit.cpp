@@ -48,8 +48,8 @@ ImVec2 TitleShake(float seconds)
     return {kKeys[std::size(kKeys) - 1].x, kKeys[std::size(kKeys) - 1].y};
 }
 
-// `text` as it fits `width` design pixels at `size`: whole, or its start
-// (whole UTF-8 characters) and "...".
+} // namespace
+
 std::string FitWidth(const Painter& p, ImFont* font, float size, const char* text, float width)
 {
     std::string fitted = text ? text : "";
@@ -63,7 +63,6 @@ std::string FitWidth(const Painter& p, ImFont* font, float size, const char* tex
     }
     return "...";
 }
-} // namespace
 
 std::string Upper(const char* text) { return texts::Upper(text ? text : ""); }
 

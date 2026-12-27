@@ -444,10 +444,13 @@ void HostOverlay::BuildFonts(float size, float menuScale)
         menuFonts_ = {};
         if (menuScale > 0.0f) {
             menuFonts_.title = addFace(face, std::round(ui::kTitleSize * menuScale));
+            menuFonts_.small = addFace(face, std::round(ui::kSmallSize * menuScale));
+        }
+        // (The scoreboard alone, over a watched match, needs no more.)
+        if (menuScale > 0.0f && menus_) {
             menuFonts_.plate = addFace(face, std::round(ui::kPlateSize * ui::kLitPlateScale * menuScale));
             menuFonts_.name = addFace(face, std::round(ui::kNameSize * menuScale));
             menuFonts_.row = addFace(face, std::round(ui::kRowSize * menuScale));
-            menuFonts_.small = addFace(face, std::round(ui::kSmallSize * menuScale));
         }
 #endif
         if (io.Fonts->Build() || (fontData_.empty() && menuFontData_.empty())) break;
@@ -1227,7 +1230,16 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     // Rebuilt for another size, or for characters of names they lack.
     // Recharged's menus' fonts: design pixels to the picture's (0: no menus).
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
-    const float menuScale = menus_ || hudAlone_ ? float(surface_height) / ui::kDesignHeight : 0.0f;
+    float menuScale = menus_ || hudAlone_ ? float(surface_height) / ui::kDesignHeight : 0.0f;
+    // The scoreboard's fonts follow a window that is being resized once it
+    // stays as it is (its text is drawn at the right size meanwhile).
+    if (!menus_ && builtMenuScale_ > 0.0f && menuScale != builtMenuScale_) {
+        if (surface_height != settlingHeight_) {
+            settlingHeight_ = surface_height;
+            settlesAt_ = now + std::chrono::milliseconds(300);
+        }
+        if (now < settlesAt_) menuScale = builtMenuScale_;
+    }
 #else
     const float menuScale = 0.0f;
 #endif
