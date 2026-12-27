@@ -787,6 +787,9 @@ class Launcher
 {
 public:
     const std::optional<ResolvedLaunch>& FrontendLaunch() const { return frontend_launch_; }
+    // The replay or match it was opened for did not start: its exit code, with
+    // the game that comes back armed (platform::ReopenLauncher).
+    const std::optional<int>& Done() const { return done_; }
     // An update was installed: main() starts the updated launcher.
     bool RestartRequested() const { return restart_; }
     fs::path RestartExecutable() const { return InstalledLauncher(base_); }
@@ -860,7 +863,8 @@ public:
         // other starts from this launcher play as usual.
         if (options_.launch.replay)
         {
-            if (!capture_ && config_ok_) AskReplay(fs::absolute(*options_.launch.replay));
+            opened_for_replay_ = !capture_ && config_ok_;
+            if (opened_for_replay_) AskReplay(fs::absolute(*options_.launch.replay));
             options_.launch.replay.reset();
         }
         // Back from the game, which could not show the replay or match it was started for.
@@ -3726,8 +3730,9 @@ private:
         const bool took = std::exchange(queue_took_, false);
         frontend_launch_ = GameLaunch();
         // A replay starts with the image it found: in a window of its own, or
-        // in the launcher's place (the game closes after it).
-        if (ReplayReady() && WatchesInNewWindow())
+        // in the launcher's place (the game closes after it), as always in
+        // that of a launcher that was opened for it alone.
+        if (ReplayReady() && WatchesInNewWindow() && !opened_for_replay_)
         {
             frontend_launch_.reset();
             OpenWatchWindow();
@@ -3845,7 +3850,11 @@ private:
         for (auto window = watch_windows_.begin(); window != watch_windows_.end();)
         {
             const auto code = (*window)->Ended();
-            if (code && *code) Notice(texts::T("menus.live.failed"), NoticeKind::Error);
+            // (Or it goes on with a match that needs another image, or a kept one.)
+            const auto next = code == platform::kWatchOtherExit ? platform::TakeFromWindow(DataFolder(base_))
+                                                                : std::nullopt;
+            if (next) AskReplay(*next);
+            else if (code && *code) Notice(texts::T("menus.live.failed"), NoticeKind::Error);
             if (code) window = watch_windows_.erase(window);
             else ++window;
         }
@@ -3893,15 +3902,37 @@ private:
     std::string kept_next_link_;
     replay::WatchTicket kept_ticket_; // the kept game's
 
+    // This launcher was opened for one match or replay (--replay), and is done
+    // with it: 1 when the game whose window it is should say that it failed.
+    bool opened_for_replay_ = false;
+    std::optional<int> done_;
+
+    // A match or replay that does not start: said here, or by the game that
+    // made room for it, which comes back, or whose window this is.
+    void RefuseReplay(const std::string& text)
+    {
+        Notice(text, NoticeKind::Error);
+        if (!std::exchange(opened_for_replay_, false)) return;
+        if (auto back = platform::TakeGameReturn())
+        {
+            back->notice = text;
+            platform::ReopenAs(back->arguments);
+            platform::LeaveGameReturn(*back);
+            done_ = 0;
+        }
+        else if (platform::OpenedAsWatchWindow())
+            done_ = 1;
+        if (done_) platform::SessionLogLine("Replay: not shown: " + text);
+    }
+
     void FetchKept(const replay::WatchTicket& ticket)
     {
         const std::string server = file_.settings.online_server;
         if (server.empty())
         {
-            Notice(texts::T("launcher.replay.unreadable",
-                            {{"error", "Watching a match needs the online server that made the ticket: set it "
-                                       "in the launcher's Online page."}}),
-                   NoticeKind::Error);
+            RefuseReplay(texts::T("launcher.replay.unreadable",
+                                  {{"error", "Watching a match needs the online server that made the ticket: set it "
+                                             "in the launcher's Online page."}}));
             return;
         }
         const std::string name =
@@ -3943,7 +3974,7 @@ private:
         if (kept->file.empty())
         {
             platform::SessionLogLine("Watch ticket: " + kept->error);
-            Notice(texts::T("launcher.replay.unreadable", {{"error", kept->error}}), NoticeKind::Error);
+            RefuseReplay(texts::T("launcher.replay.unreadable", {{"error", kept->error}}));
             return;
         }
         kept_file_ = kept->file;
@@ -3986,7 +4017,7 @@ private:
         if (!error.empty() || !replay::DecodeFile(bytes.data(), bytes.size(), info, stream, error)
             || !replay::ReadSetup(stream.data(), stream.size(), setup, error))
         {
-            Notice(texts::T("launcher.replay.unreadable", {{"error", error}}), NoticeKind::Error);
+            RefuseReplay(texts::T("launcher.replay.unreadable", {{"error", error}}));
             return;
         }
         DiscInfo needs{};
@@ -4039,8 +4070,7 @@ private:
             // The region alone: a release's revisions all play its replays (a
             // watch ticket names its release by the first 4 characters).
             const std::string id = wanted.game_id.size() == 4 ? wanted.game_id + "01" : wanted.game_id;
-            Notice(texts::T("launcher.replay.no_image", {{"release", DiscRegionName(id)}, {"id", id}}),
-                   NoticeKind::Error);
+            RefuseReplay(texts::T("launcher.replay.no_image", {{"release", DiscRegionName(id)}, {"id", id}}));
             pending_replay_.reset();
             return;
         }
@@ -4059,6 +4089,7 @@ private:
         PollFolderInUse();
         PollWatchWindows();
         PollReplay(quit);
+        if (done_) quit = true;
         auto& io = ImGui::GetIO();
         if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false) && config_ok_ && dirty_) Save();
         const ImVec2 size = io.DisplaySize;
@@ -14409,6 +14440,7 @@ int main(int argc, char** argv)
         int result;
         fs::path restart, reopen;
         bool reopen_on = false;
+        std::optional<int> done;
         // A replay on the command line (opening a .msc file): the launcher is
         // not opened again after it, as it would get that replay once more.
         const bool replay_argument = options.launch.replay.has_value();
@@ -14416,6 +14448,7 @@ int main(int argc, char** argv)
             Launcher launcher;
             result = launcher.Run(std::move(options));
             frontend_launch = launcher.FrontendLaunch();
+            done = launcher.Done();
             if (launcher.RestartRequested()) restart = launcher.RestartExecutable();
             // A set's game always opens the launcher again, into its lobby;
             // otherwise as [launcher] reopen_after_game says (the game's
@@ -14439,6 +14472,11 @@ int main(int argc, char** argv)
             mscharged::platform::ReportFatalError("The update is installed, but the launcher could not start again ("
                 + error + "). Please start it again yourself.");
             return 1;
+        }
+        if (done)
+        {
+            mscharged::platform::ReopenLauncher("nothing to show, back to the game");
+            return *done;
         }
         SetAppName();
 #ifdef MSCHARGED_HAS_ORIGINAL_FRONTEND

@@ -28,7 +28,9 @@ namespace
 constexpr const char* kFolder = "open";   // in the data folder
 constexpr const char* kLock = "lock";     // held (shared) by those who would take one
 constexpr const char* kRequest = "next";  // the file to open: its path, UTF-8
+constexpr const char* kWindows = "window"; // the same, from a watch window to its opener
 constexpr int kLookEvery = 100;           // milliseconds
+constexpr auto kStale = std::chrono::minutes(1); // older: left by a program that broke off while it asked
 constexpr int kPatience[] = {0, 300, 600}; // OpenHere::Order: how long one waits for a better taker
 
 std::int64_t Milliseconds()
@@ -36,6 +38,31 @@ std::int64_t Milliseconds()
     return std::chrono::duration_cast<std::chrono::milliseconds>(
                std::chrono::steady_clock::now().time_since_epoch())
         .count();
+}
+
+bool WritePath(const fs::path& to, const fs::path& file)
+{
+    std::error_code error;
+    std::ofstream out(to, std::ios::binary | std::ios::trunc);
+    out << PathUtf8(fs::absolute(file, error));
+    out.close();
+    return bool(out);
+}
+
+// The path a file holds, which goes; nothing when it is one from long ago.
+std::optional<fs::path> TakePath(const fs::path& from)
+{
+    std::error_code error;
+    const auto written = fs::last_write_time(from, error);
+    const bool stale = error || fs::file_time_type::clock::now() - written > kStale;
+    std::string path;
+    {
+        std::ifstream in(from, std::ios::binary);
+        path.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    fs::remove(from, error);
+    if (stale || path.empty() || path.size() > 32768) return std::nullopt;
+    return PathFromUtf8(path);
 }
 } // namespace
 
@@ -81,12 +108,16 @@ void OpenHere::Accept(bool on)
     if (on == bool(lock_)) return;
     lock_.reset();
     seen_ = 0;
-    if (!on) return;
+    // (Tried again now and then: the folder may not allow it.)
+    if (!on || (tried_ && Milliseconds() - tried_ < kLookEvery)) return;
+    tried_ = Milliseconds();
     std::error_code error;
     fs::create_directories(folder_, error);
     auto lock = std::make_unique<Lock>();
     // (Someone looks whether a taker is there: the next call has it.)
-    if (lock->Take(folder_ / kLock, false)) lock_ = std::move(lock);
+    if (!lock->Take(folder_ / kLock, false)) return;
+    lock_ = std::move(lock);
+    tried_ = 0;
 }
 
 std::optional<fs::path> OpenHere::Take()
@@ -108,17 +139,10 @@ std::optional<fs::path> OpenHere::Take()
     const fs::path mine = folder_ / ("taken-" + std::to_string(int(order_)));
     fs::rename(request, mine, error);
     if (error) return std::nullopt;
-    std::string path;
-    {
-        std::ifstream in(mine, std::ios::binary);
-        path.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    }
-    fs::remove(mine, error);
-    if (path.empty() || path.size() > 32768) return std::nullopt;
-    return PathFromUtf8(path);
+    return TakePath(mine);
 }
 
-bool HandOver(const fs::path& data_folder, const fs::path& file, int wait_ms)
+bool Offer::Make(const fs::path& data_folder, const fs::path& file)
 {
     const fs::path folder = data_folder / kFolder;
     std::error_code error;
@@ -127,26 +151,47 @@ bool HandOver(const fs::path& data_folder, const fs::path& file, int wait_ms)
         OpenHere::Lock lock;
         if (lock.Take(folder / kLock, true)) return false; // nobody would take it
     }
-    const fs::path request = folder / kRequest;
+    request_ = folder / kRequest;
     const fs::path fresh = folder / "next.new";
-    {
-        std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
-        out << PathUtf8(fs::absolute(file, error));
-        out.close();
-        if (!out) return false;
-    }
+    if (!WritePath(fresh, file)) return false;
 #ifdef _WIN32
     // Its window may come to the front: this program has the player's click.
     AllowSetForegroundWindow(ASFW_ANY);
 #endif
-    fs::rename(fresh, request, error);
-    if (error) return false;
-    for (const auto until = Milliseconds() + wait_ms; Milliseconds() < until;)
+    fs::rename(fresh, request_, error);
+    made_ = Milliseconds();
+    return !error;
+}
+
+std::optional<bool> Offer::Answer(int wait_ms)
+{
+    std::error_code error;
+    if (!fs::exists(request_, error)) return true;
+    if (Milliseconds() - made_ < wait_ms) return std::nullopt;
+    // Not taken after all: gone, unless it is being taken right now.
+    return !fs::remove(request_, error);
+}
+
+bool HandOver(const fs::path& data_folder, const fs::path& file, int wait_ms)
+{
+    Offer offer;
+    if (!offer.Make(data_folder, file)) return false;
+    for (;;)
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        if (!fs::exists(request, error)) return true;
+        if (const auto took = offer.Answer(wait_ms)) return *took;
     }
-    // Not taken after all: gone, unless it is being taken right now.
-    return !fs::remove(request, error);
+}
+
+bool LeaveForOpener(const fs::path& data_folder, const fs::path& file)
+{
+    std::error_code error;
+    fs::create_directories(data_folder / kFolder, error);
+    return WritePath(data_folder / kFolder / kWindows, file);
+}
+
+std::optional<fs::path> TakeFromWindow(const fs::path& data_folder)
+{
+    return TakePath(data_folder / kFolder / kWindows);
 }
 } // namespace mscharged::platform

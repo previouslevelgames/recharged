@@ -1226,6 +1226,7 @@
     "opening": "Das Spiel öffnet sich in einem neuen Fenster...",
     "failed": "Das Spiel konnte nicht geöffnet werden. Vielleicht ist es schon vorbei.",
     "running": "Du schaust schon einem Spiel zu, in seinem eigenen Fenster.",
+    "in_match": "Du spielst gerade. Öffne es nach dem Spiel noch einmal.",
     "hold": "Halte B gedrückt, um dieses Fenster zu schließen",
     "in_place": "Das Spiel wird für die Partie geschlossen und kommt danach zurück",
     "go_back": "Drücke Escape oder halte B gedrückt, um zu deinem Spiel zurückzukehren"

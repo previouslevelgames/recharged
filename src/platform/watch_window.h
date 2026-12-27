@@ -69,6 +69,9 @@ private:
 // The second game's exit code when it wants to be started again: the match it
 // showed goes on with its next game.
 inline constexpr int kWatchAgainExit = 75;
+// Or with another match, which needs another image or comes from the server
+// whole: its file waits for the first game (TakeFromWindow, open_here.h).
+inline constexpr int kWatchOtherExit = 76;
 
 // The variable the launcher sets for a match it opens in a window of its own
 // ([replays] new_window): that window leaves the game folder to the game Play

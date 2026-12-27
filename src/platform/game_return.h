@@ -25,6 +25,8 @@ struct GameReturn
     std::int64_t update_verified = 0;
     std::array<unsigned char, 8> competitive_mii{};
     std::vector<std::string> discord_friends;
+    // Why the match could not be shown, for the game that comes back to say it.
+    std::string notice;
 };
 
 // A game the WFC server kept, opened in a window of its own by the launcher,

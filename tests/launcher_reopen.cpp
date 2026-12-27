@@ -57,6 +57,7 @@ mscharged::platform::GameReturn Back()
     back.update_verified = 1798384800;
     back.competitive_mii = {0x80, 1, 2, 3, 0xff, 5, 6, 7};
     back.discord_friends = {"123456789012345678", "2"};
+    back.notice = "The replay \"a\" can't be played: \xC3\xBC";
     return back;
 }
 
@@ -65,7 +66,7 @@ bool SameReturn(const std::optional<mscharged::platform::GameReturn>& read)
     const auto back = Back();
     return read && read->arguments == back.arguments && read->launcher == back.launcher && read->reopen == back.reopen
         && read->update_verified == back.update_verified && read->competitive_mii == back.competitive_mii
-        && read->discord_friends == back.discord_friends;
+        && read->discord_friends == back.discord_friends && read->notice == back.notice;
 }
 
 constexpr const char* kExpected = "RECHARGED_TEST_EXPECTED"; // the arguments the launcher must get, a line each

@@ -85,10 +85,12 @@ uses the Recharged that is open.
 A **Watch** link or a `.msc` file you open from outside follows the same
 setting. When it uses the open Recharged, it plays in the window you already
 watch in, else in the launcher, else in the game while its menus show. A match
-you play is never interrupted: then it opens in a new window. While you watch,
+you play is never interrupted, and neither is a Cup, a Striker Challenge or a
+search for a RANKED match: then it opens in a new window. While you watch,
 the next link or file goes on in the same window, and a replay opened that way
-stays with its results, **WATCH AGAIN** and **EXIT**. On a Mac, macOS gives
-links and files to the Recharged that already runs.
+stays with its results, **WATCH AGAIN** and **EXIT**. If a match cannot be
+shown, your game comes back and says why. On a Mac, macOS gives links and files
+to the Recharged that already runs; during a match, open them again afterwards.
 
 ### A match watched live
 
@@ -116,7 +118,8 @@ A match watched live uses the *Static 1* camera, which shows the most of the
 field, whatever camera you play with. A replay from a file uses your own.
 
 The scoreboard is the one you play with (**HUD** in the game's Settings →
-Advanced), with the players' names and the games each has won in a set.
+Advanced), with the players' names and the games each has won in a set. The HUD
+key (**H**) hides it, names included.
 
 A match from the online server (its **Watch** link, or **Replay** of a game it
 kept) shows who plays it in a bar at the bottom: the players' flags, and in a

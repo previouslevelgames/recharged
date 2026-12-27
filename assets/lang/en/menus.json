@@ -1226,6 +1226,7 @@
     "opening": "The match opens in a new window...",
     "failed": "The match could not be opened. It may be over already.",
     "running": "You are watching a match already, in its own window.",
+    "in_match": "You are playing a match. Open it again afterwards.",
     "hold": "Hold B to close this window",
     "in_place": "The game closes for the match and comes back after it",
     "go_back": "Press Escape or hold B to go back to your game"

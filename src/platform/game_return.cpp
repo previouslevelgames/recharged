@@ -76,6 +76,8 @@ std::string WriteGameReturn(const GameReturn& back)
     AppendList(json, "arguments", back.arguments);
     AppendList(json, "launcher", back.launcher);
     AppendList(json, "friends", back.discord_friends);
+    json += ",\"notice\":";
+    AppendJsonString(json, back.notice);
     return json + '}';
 }
 
@@ -96,6 +98,7 @@ std::optional<GameReturn> ReadGameReturn(const std::string& json)
         back.arguments = ReadList(value["arguments"]);
         back.launcher = ReadList(value["launcher"]);
         back.discord_friends = ReadList(value["friends"]);
+        back.notice = value["notice"].Text();
         return back;
     }
     catch (const std::exception&)

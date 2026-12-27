@@ -91,6 +91,27 @@ int main()
         Check(Since(start) >= 350, "it did not wait");
         got = run(&launcher, nullptr, 700);
         Check(got.times == 0, "a file given up was still opened");
+        // One left behind by a program that broke off long ago.
+        const fs::path left = data / "open" / "next";
+        std::ofstream(left) << "/tmp/old.msc";
+        fs::last_write_time(left, fs::file_time_type::clock::now() - std::chrono::hours(2));
+        got = run(&launcher, nullptr, 700);
+        Check(got.times == 0 && !fs::exists(left), "a request from long ago was still opened");
+        // Without waiting: no answer yet, then yes; withdrawn when nobody comes.
+        mscharged::platform::Offer offer;
+        Check(offer.Make(data, file) && !offer.Answer(5000), "an offer was answered before anyone looked");
+        got = run(&launcher, nullptr, 700);
+        Check(got.times == 1 && offer.Answer(5000) == true, "an offer that was taken does not say so");
+        Check(offer.Make(data, file) && offer.Answer(0) == false, "an offer nobody took does not say so");
+        launcher.Accept(false);
+        Check(!offer.Make(data, file), "an offer was made to nobody");
+        // A watch window's next match, for the program that opened it, once.
+        using mscharged::platform::LeaveForOpener;
+        using mscharged::platform::TakeFromWindow;
+        Check(!TakeFromWindow(data), "a window's match came from nowhere");
+        Check(LeaveForOpener(data, file) && TakeFromWindow(data) == fs::absolute(file) && !TakeFromWindow(data),
+              "the window's next match did not reach its opener once");
+        Check(LeaveForOpener(root / "other", file) && TakeFromWindow(root / "other"), "no folder for a window's match");
         std::cout << "Open here: " << checks << " checks passed\n";
     }
     catch (const std::exception& error)

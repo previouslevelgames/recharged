@@ -277,6 +277,17 @@ std::atomic<int> sStatusTakeSearch{0}; // its TAKE IT for someone in the game's 
 // match's next game.
 bool sWatchWindow=false;
 std::atomic<bool> sWatchWindowAgain{false};
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+// The game a match is shown in the place of, which starts again after it.
+std::optional<mscharged::platform::GameReturn> gameReturn;
+#endif
+// What comes after the match this program shows: another one (its next game,
+// or one that needs another image), else that game again. Only sEndWatch acts
+// on it, as the program ends; it gives the exit code for the program that
+// opened this window (0: nothing for it to do).
+std::optional<std::filesystem::path> sWatchFollows;
+bool sBackToGame=false;
+std::function<int()> sEndWatch;
 
 // A gamepad profile ([gamepad_profileN], a built-in one) as the game plays it.
 mscharged::platform::GamepadProfile GamepadProfileOf(const mscharged::Settings::PadProfile& profile)
@@ -852,7 +863,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // starts again after it (platform/game_return.h).
         bool gameTurns=false; // this run is one of the two
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
-        std::optional<mscharged::platform::GameReturn> gameReturn;
+        std::string returnNotice; // why the match the game made room for was not shown
         if(auto back=mscharged::platform::TakeGameReturn(); back && (!launch.replay_path.empty() || !suppliedLaunch)) {
             gameTurns=true;
             // The launcher the game knew opens again when this run closes, as after the game.
@@ -862,6 +873,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 launch.update_verified=back->update_verified;
                 launch.competitive_mii=back->competitive_mii;
                 launch.discord_friends=std::move(back->discord_friends);
+                returnNotice=std::move(back->notice);
             }
         }
         // A game the server kept, which the launcher opened in this window.
@@ -947,7 +959,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         const auto cannotShow=[&](const std::string& what,const std::string& why) {
             using mscharged::texts::T;
             throw CannotShow(what+why,neededImage.empty()
-                ? T("launcher.replay.unreadable",{{"error",why}})
+                ? (watchTicket.match || watchTicket.set ? std::string(T("launcher.replay.not_shown"))+": "+why : T("launcher.replay.unreadable",{{"error",why}}))
                 : T("launcher.replay.no_image",{{"release",mscharged::DiscRegionName(neededImage)},{"id",neededImage}}));
         };
         // A watched network match plays by the rules its machines played by:
@@ -2250,6 +2262,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             removal.before_removal=[](void*){
                 mscharged::platform::StopFreezeWatch();
                 if(sReplayExit && *sReplayExit)(*sReplayExit)();
+                const int watchExit=sEndWatch ? sEndWatch() : 0;
                 // The last calls get a few seconds; a stuck one doesn't hold the close.
                 // A RANKED search stays for the launcher when it opens again.
                 if(sCompetitive && *sCompetitive)
@@ -2258,9 +2271,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     mscharged::platform::SessionLogLine("Competitive: the game closes without waiting for the server");
                 mscharged::runtime::FrameTimingLog::FinishForProcessExit();
                 mscharged::runtime::LogGraphicsPipelineStats();
-                if(sWatchWindowAgain) {
-                    mscharged::platform::EndSessionLog("the next game of the match watched");
-                    mscharged::platform::TerminateProcessNow(mscharged::platform::kWatchAgainExit);
+                if(watchExit) {
+                    mscharged::platform::EndSessionLog("the window opens again for what is watched next");
+                    mscharged::platform::TerminateProcessNow(watchExit);
                 }
                 // The power-off path ends with TerminateProcessNow: hand the last lines to the log and console.
                 // [launcher] reopen_after_game starts the launcher first (POSIX: in this process).
@@ -6251,9 +6264,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                                                      : mscharged::platform::OpenHere::Order::Game);
         bool leavesForMatch=false;
         const auto watchesInPlace=[&] {
-            return !launch.settings.WatchInNewWindow(true) && !leavesForMatch && !inMatch()
-                && !(competitive && (competitive->CurrentSet() || competitive->CurrentQueue()));
+            return !launch.settings.WatchInNewWindow(true) && !leavesForMatch && !inMatch() && !cupUnderWay()
+                && !netplaySession && !inRanked.On() && !searchGo && rankedStage==CHARGED_SET_NONE
+                && !(competitive && (competitive->CurrentSet() || competitive->CurrentQueue()
+                                     || competitive->PendingRequest()));
         };
+        // A match offered to the open window, until that says whether it takes it.
+        std::optional<mscharged::platform::Offer> liveOffer;
+        std::string liveOffered;
         // `arguments`: the image and the match, for the launcher's part of
         // this program where the image is to be found.
         const auto leaveForMatch=[&](std::vector<std::string> arguments,const std::string& name) {
@@ -6312,10 +6330,13 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(leavesForMatch) return;
             // A match is watched already: this one goes into its window.
             if(liveWindow.Running()) {
-                const bool took=mscharged::platform::HandOver(openFolder,replay,1500);
-                mscharged::platform::SessionLogLine("Live: "+name+(took ? " goes on in the open window"
-                                                                       : " was not taken by the open window"));
-                if(!took && hostOverlay) hostOverlay->ShowMessage(texts::T("menus.live.running"),now);
+                if(liveOffer) return;
+                liveOffered=name;
+                if(!liveOffer.emplace().Make(openFolder,replay)) {
+                    liveOffer.reset();
+                    mscharged::platform::SessionLogLine("Live: "+name+": the open window takes no match now");
+                    if(hostOverlay) hostOverlay->ShowMessage(texts::T("menus.live.running"),now);
+                }
                 return;
             }
             const std::vector<std::string> on=image.empty() ? std::vector<std::string>{"--launcher"}
@@ -6362,16 +6383,39 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             openWatch(launch.disc_path,ticket,ticket,name,"menus.live.failed");
         };
+        // The game shows its menus, past the start's screens. SceneList: LEGAL,
+        // SUPER_LOADING, BOOT_LOADING(_JPN), MOVIE_PLAYER, NLG_LOGO,
+        // INTRO_MOVIE; ASYNC_LOADING, WIDESCREEN_LOADING.
+        auto pastStart=[&] {
+            ChargedPresenceSnapshot game{};
+            if(!presenceSnapshot || !presenceSnapshot(&game,sizeof game) || game.scene_count<=0
+               || (game.in_match && game.mode!=2)) return false;
+            const int top=game.scenes[0];
+            return !((top>=16 && top<=22) || top==25 || top==26);
+        };
         auto serviceLive=[&](std::chrono::steady_clock::time_point now) {
             // A Watch link or a replay opened while the game is at its menus
             // comes here when the player wants no new windows; what was
             // dropped on the window in any case (not while a match is played).
             if(!spectating) {
+                if(!returnNotice.empty() && hostOverlay && pastStart()) {
+                    mscharged::platform::SessionLogLine("Live: "+returnNotice);
+                    hostOverlay->ShowMessage(std::exchange(returnNotice,{}),now,std::chrono::seconds(8));
+                }
                 openHere.Accept(hostOverlay && bootReady && !liveWindow.Running() && watchesInPlace());
                 auto file=openHere.Take();
                 if(!file) file=takeDropped();
-                if(file && !inMatch() && !leavesForMatch && !(competitive && competitive->CurrentSet()))
-                    openWatch({},*file,{},"what was opened","menus.live.failed");
+                if(file && (inMatch() || (competitive && competitive->CurrentSet()))) {
+                    mscharged::platform::SessionLogLine("Live: "+mscharged::PathUtf8(file->filename())
+                                                        +" was not opened: a match is being played");
+                    if(hostOverlay) hostOverlay->ShowMessage(texts::T("menus.live.in_match"),now,std::chrono::seconds(6));
+                } else if(file) openWatch({},*file,{},"what was opened","menus.live.failed");
+            }
+            if(const auto took=liveOffer ? liveOffer->Answer(1500) : std::nullopt) {
+                mscharged::platform::SessionLogLine("Live: "+liveOffered+(*took ? " goes on in the open window"
+                                                                               : " was not taken by the open window"));
+                if(!*took && hostOverlay) hostOverlay->ShowMessage(texts::T("menus.live.running"),now);
+                liveOffer.reset();
             }
             // The replay picked, and the image it plays on.
             if(const auto ready=replayPage ? replayPage->Take() : std::nullopt) {
@@ -6382,11 +6426,18 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             if(const auto code=liveWindow.Ended()) {
                 mscharged::platform::SessionLogLine("Live: the watched match's window closed ("+std::to_string(*code)+")");
-                if(*code && !liveLeaves && hostOverlay)
-                    hostOverlay->ShowMessage(texts::T(liveFailed),now,std::chrono::seconds(6));
-                if(!liveLeaves) SDL_RaiseWindow(host.window);
+                const bool left=liveLeaves.has_value();
                 liveLeaves.reset();
                 liveOpens.reset();
+                // It goes on with a match that window could not play.
+                const auto next=*code==mscharged::platform::kWatchOtherExit
+                    ? mscharged::platform::TakeFromWindow(openFolder) : std::nullopt;
+                if(next && !left && !inMatch() && !(competitive && competitive->CurrentSet()))
+                    openWatch({},*next,{},mscharged::PathUtf8(next->filename()),"menus.live.failed");
+                else if(!left) {
+                    if(*code && hostOverlay) hostOverlay->ShowMessage(texts::T(liveFailed),now,std::chrono::seconds(6));
+                    SDL_RaiseWindow(host.window);
+                }
             }
             // A match of the player's own begins: that window closes.
             if(liveWindow.Running() && !liveLeaves && now-liveChecked>=std::chrono::milliseconds(250)) {
@@ -6443,11 +6494,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             return names;
         };
-        if(hostOverlay && spectating && hudSnapshot && launch.settings.hud!="classic") {
+        if(hostOverlay && spectating && hudSnapshot && launch.settings.hud!="classic"
+           && (launch.settings.ModuleTweakMask() & mscharged::GameTweakBit(mscharged::GameTweak::OverrideRetailMenus))) {
             watchedTextures.emplace(menuTexture,menuTextureObjects);
             hostOverlay->ShowHudAlone();
         }
-        if(spectating && !playersTicket) replayNames=namesOf(*watchedSetup);
+        if(spectating && !playersTicket) {
+            replayNames=namesOf(*watchedSetup);
+            for(const auto& player:replayNames) mscharged::platform::NoteNameGlyphs(player);
+        }
         // Recharged's HUD: when the game last would have drawn its scoreboard
         // (its count then), how far in it is (0..1, it slides) and when an
         // item last came (it pops in).
@@ -7041,32 +7096,33 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             sReplaySpeed=0;
             if(const auto setter=sReplaySpeedSetter.load()) setter(0);
         };
-        // The game this match was opened from starts again.
-        auto backToGame=[&] {
+        // As the program ends: what was watched goes on (this program starts
+        // again with sWatchFollows, or the one that opened this window does
+        // it), or the game this match was opened from starts again.
+        sEndWatch=[&] {
+            if(sWatchWindowAgain) return mscharged::platform::kWatchAgainExit;
+            if(sWatchFollows) {
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
-            if(!gameReturn || sWatchWindowAgain) return;
-            mscharged::platform::ReopenAs(gameReturn->arguments);
-            mscharged::platform::LeaveGameReturn(*gameReturn);
+                if(sWatchWindow && mscharged::platform::WatchOpenerRuns()
+                   && mscharged::platform::LeaveForOpener(openFolder,*sWatchFollows))
+                    return mscharged::platform::kWatchOtherExit;
+                if(!mscharged::platform::LauncherReopenKnown())
+                    mscharged::platform::ReopenAs({"--launcher","--config",
+                        mscharged::PathUtf8(std::filesystem::absolute(launch.config.path)),
+                        "--disc",mscharged::PathUtf8(std::filesystem::absolute(launch.disc_path)),
+                        "--replay",mscharged::PathUtf8(std::filesystem::absolute(*sWatchFollows))});
+                else
 #endif
-        };
-        // This program starts again with `file`, when this window cannot go on
-        // with it: the match's next game, or one that needs another image.
-        bool watchFollows=false;
-        [[maybe_unused]] auto followWith=[&](const std::filesystem::path& file) {
-            watchFollows=true;
+                    mscharged::platform::ReopenWithReplay(*sWatchFollows);
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
-            if(!mscharged::platform::LauncherReopenKnown())
-                mscharged::platform::ReopenAs({"--launcher","--config",
-                    mscharged::PathUtf8(std::filesystem::absolute(launch.config.path)),
-                    "--disc",mscharged::PathUtf8(std::filesystem::absolute(launch.disc_path)),
-                    "--replay",mscharged::PathUtf8(std::filesystem::absolute(file))});
-            else
+                if(gameReturn) mscharged::platform::LeaveGameReturn(*gameReturn);
+                if(watchBeside) mscharged::platform::SetEnvironment(mscharged::platform::kWatchBesideVariable,"1");
+            } else if(sBackToGame && gameReturn) {
+                mscharged::platform::ReopenAs(gameReturn->arguments);
+                mscharged::platform::LeaveGameReturn(*gameReturn);
 #endif
-                mscharged::platform::ReopenWithReplay(file);
-#if defined(MSCHARGED_HAS_GAME_OVERLAY)
-            if(gameReturn) mscharged::platform::LeaveGameReturn(*gameReturn);
-            if(watchBeside) mscharged::platform::SetEnvironment(mscharged::platform::kWatchBesideVariable,"1");
-#endif
+            }
+            return 0;
         };
         // The game's own shutdown, as when a replay ends (and the launcher's
         // Live page again when the match was opened there).
@@ -7074,7 +7130,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::SessionLogLine("Watching: closed with EXIT");
             replayQuit=true;
             sWatchWindowAgain=false;
-            backToGame();
+            sWatchFollows.reset();
+            sBackToGame=true;
             SDL_Event quit{};
             quit.type=SDL_EVENT_QUIT;
             SDL_PushEvent(&quit);
@@ -7331,6 +7388,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             return {};
 #endif
         };
+        bool switchedToFile=false; // this window went on with a replay file, whose release this image plays
         // A match or tournament set before its first game watched here (the
         // game waits at its title behind it): its players, the set so far and
         // the game to come; then that game loading.
@@ -7339,7 +7397,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             const auto wins=match ? match->WinsBefore(100) : std::pair<int,int>{0,0};
             const int bestOf=match ? match->best_of : 1;
             const int needed=bestOf/2+1;
-            const bool decided=(liveWatch->Over() && !between.handed && !between.switching)
+            // (A replay file's match counts as over from the start.)
+            const bool over=liveWatch->Over() && !between.handed && !(between.switching && switchedToFile);
+            const bool decided=over
                 || (match && (match->over || wins.first>=needed || wins.second>=needed));
             const int next=wins.first+wins.second+1;
             const std::string bestOfText=std::to_string(bestOf);
@@ -7383,13 +7443,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 results.upcoming=texts::T("menus.messages.watch_results_game",{{"game",std::to_string(next)}});
             }
             // A set over before a game of it came: nothing to watch here.
-            results.actions=serviceWatchEnd(!between.handed && (between.failed || liveWatch->Over() || liveWatch->Failed()),
-                                            false);
+            results.actions=serviceWatchEnd(over || (!between.handed && (between.failed || liveWatch->Failed())),false);
             results.selected=watchEnd.selected;
             const bool soon=between.switching && std::chrono::steady_clock::now()-between.since<std::chrono::seconds(6);
             results.status=liveWatch->Failed() && !between.handed
                 ? std::string(texts::T("menus.messages.watch_broke_off"))
-                : between.switching && !between.failed && (between.handed || soon)
+                : between.switching && !between.failed && (between.handed || (soon && !over))
                     ? std::string(texts::T("menus.messages.watch_other_loading"))
                 : between.handed ? texts::T("menus.messages.watch_results_loading",{{"game",std::to_string(playersGame)}})
                 : decided ? std::string(texts::T(tournamentSet ? "menus.messages.watch_set_over"
@@ -7548,7 +7607,6 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
         };
 #endif
-        bool switchedToFile=false; // this window went on with a replay file, whose release this image plays
 #if defined(MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE) && defined(MSCHARGED_HAS_GAME_OVERLAY)
         // Another match in this window: a Watch link, a watch ticket or a
         // replay opened while this one plays (platform/open_here.h). The game
@@ -7566,7 +7624,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         const auto closeFor=[&](const std::filesystem::path& file,const char* why) {
             mscharged::platform::SessionLogLine("Watching: "+mscharged::PathUtf8(file.filename())
                                                 +" opens anew: "+why);
-            followWith(file);
+            sWatchFollows=file;
             if(hostOverlay) hostOverlay->ShowMessage(texts::T("menus.messages.watch_other_loading"),
                                                      std::chrono::steady_clock::now());
             replayQuit=true;
@@ -7620,7 +7678,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                                       : "match "+std::to_string(ticket.match))
                                         : "replay "+mscharged::PathUtf8(file.filename());
             mscharged::platform::SessionLogLine("Watching: "+name+" in this window");
-            // The match before it: its reader ends when its connection does.
+            // The match before it, with what came after it: its reader ends
+            // when its connection does.
+            sWatchFollows.reset();
+            sWatchWindowAgain=sBackToGame=false;
             serviceWatchEnd(false,false);
             if(liveWatch) {
                 liveWatch->Feed(nullptr);
@@ -7687,8 +7748,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             ChargedReplayStatus status{};
             if(!replayStatus(&status,sizeof status))return;
             const auto now=std::chrono::steady_clock::now();
-            // The game playing's (between games and after the last, the last's).
-            if(status.side_players[0]+status.side_players[1]>0)
+            // The game playing's (between games and after the last, the last's;
+            // not those of a match this window is leaving for another).
+            if(!awaitingFirstGame && status.side_players[0]+status.side_players[1]>0)
                 for(std::size_t side=0;side<2;++side)
                     players.guests[side]=status.side_players[side]==2 && status.side_computers[side]==1;
             // M: the sound off, or on again; a message says which.
@@ -7877,7 +7939,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     if(!between.failed
                        && liveWatch->WaitForGame(std::chrono::milliseconds(0),game,start,error,&turned,&recorded)) {
                         auto setup=std::make_unique<mscharged::replay::Setup>();
-                        if(liveRecorded) liveRecorded(recorded?1:0);
+                        if(liveRecorded) liveRecorded(!recorded ? 0 : switchedToFile ? 2 : 1);
                         if(mscharged::replay::ReadSetup(start.data(),start.size(),*setup,error)
                            && watchable(*setup,switchedToFile || watchTicket.release==std::string(release->game_id,4),error)
                            && nextLiveReplay(start.data(),unsigned(start.size()))) {
@@ -7947,7 +8009,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             // (Results still up from the game before: theirs go.)
                             if(between.handed) between=decltype(between){};
                             // All of the game's stats now (those so far came at its end).
-                            noteFinishedGame(status);
+                            // One left before its kickoff has none: the waiting screen.
+                            if(status.steps) noteFinishedGame(status);
+                            else between.game=0;
                             between.noted=true;
                         }
                         if(!between.shown && !status.winners && now-*replayEnded>=std::chrono::seconds(3)) {
@@ -7964,7 +8028,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             if(liveWatch->TakeNextGame(game,start,&turned,&recorded)) {
                                 auto setup=std::make_unique<mscharged::replay::Setup>();
                                 std::string error;
-                                if(liveRecorded) liveRecorded(recorded?1:0);
+                                if(liveRecorded) liveRecorded(!recorded ? 0 : switchedToFile ? 2 : 1);
                                 if(mscharged::replay::ReadSetup(start.data(),start.size(),*setup,error)
                                    && watchable(*setup,switchedToFile || watchTicket.release==std::string(release->game_id,4),error)
                                    && nextLiveReplay(start.data(),unsigned(start.size()))) {
@@ -8026,7 +8090,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
                     sWatchWindowAgain=sWatchWindow && mscharged::platform::WatchOpenerRuns();
 #endif
-                    if(!sWatchWindowAgain) followWith(launch.replay_path);
+                    if(!sWatchWindowAgain) sWatchFollows=launch.replay_path;
                     if(hostOverlay)hostOverlay->ShowMessage(texts::T("menus.messages.watch_next_game"),now);
                 } else if(liveWatch && hostOverlay)
                     hostOverlay->ShowMessage(texts::T("menus.messages.watch_over"),now);
@@ -8037,7 +8101,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     const auto next=mscharged::WriteWatchLinkTicket(launch.replay_next_link,
                                                                      std::filesystem::temp_directory_path(),error);
                     if(!next.empty()) {
-                        followWith(next);
+                        sWatchFollows=next;
                         if(hostOverlay)hostOverlay->ShowMessage(texts::T("menus.messages.watch_next_game"),now);
                     } else
                         mscharged::platform::SessionLogLine("Replay: the match's next game cannot be opened: "+error);
@@ -8048,7 +8112,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             if(replayEnded && !replayQuit && now-*replayEnded>=std::chrono::seconds(3)) {
                 replayQuit=true;
-                if(!watchFollows) backToGame();
+                sBackToGame=true;
                 SDL_Event quit{};
                 quit.type=SDL_EVENT_QUIT;
                 SDL_PushEvent(&quit);
@@ -8826,13 +8890,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 ChargedPresenceSnapshot game{};
                 const bool menus=presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.scene_count>0
                     && !(game.in_match && game.mode!=2);
-                if(menus && !panelHint->until) {
-                    // SceneList: LEGAL, SUPER_LOADING, BOOT_LOADING(_JPN), MOVIE_PLAYER,
-                    // NLG_LOGO, INTRO_MOVIE; ASYNC_LOADING, WIDESCREEN_LOADING.
-                    const int top=game.scenes[0];
-                    const bool start=(top>=16 && top<=22) || top==25 || top==26;
-                    if(!start) panelHint->until=now+std::chrono::seconds(5);
-                }
+                if(!panelHint->until && pastStart()) panelHint->until=now+std::chrono::seconds(5);
                 if(panelHint->until && now>=*panelHint->until+std::chrono::seconds(2)) {
                     // Faded out (HostOverlay): it shows no more in this run.
                     panelHint.reset();
@@ -9452,9 +9510,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::Trace("Prior Boot diagnostic retains original effects/NPC resources and game arenas at terminal exit; full source cleanup remains pending.\n");
         mscharged::runtime::FrameTimingLog::FinishForProcessExit();
         replayExit();
+        const int watchExit=sEndWatch ? sEndWatch() : 0;
         mscharged::platform::SessionLogLine("=== Session ended ===");
         std::fflush(nullptr);
-        mscharged::platform::TerminateProcessNow(sWatchWindowAgain ? mscharged::platform::kWatchAgainExit : 0);
+        mscharged::platform::TerminateProcessNow(watchExit);
         } catch(const std::exception& e) {
             // The player's box shows only the reason; the log keeps the context.
             mscharged::platform::SessionLogLine("The game stopped with its source owners still live.");
@@ -9469,6 +9528,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             mscharged::platform::FlushSessionLog();
             mscharged::platform::TerminateProcessNow(1);
         }
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+        // The game that made room for it comes back and tells the player.
+        if(gameReturn) {
+            std::fprintf(stderr,"%s\n",e.what());
+            gameReturn->notice=e.notice;
+            mscharged::platform::ReopenAs(gameReturn->arguments);
+            mscharged::platform::LeaveGameReturn(*gameReturn);
+            if(mscharged::platform::ReopenLauncher("nothing to show, back to the game"))
+                mscharged::platform::TerminateProcessNow(0);
+        }
+#endif
         if(mscharged::platform::LauncherReopenKnown()) std::fprintf(stderr,"%s\n",e.what()); // the console and the log
         mscharged::platform::ReopenWithNotice(e.notice);
         if(mscharged::platform::ReopenLauncher("nothing to show, reopening the launcher"))
