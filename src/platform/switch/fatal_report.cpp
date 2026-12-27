@@ -13,7 +13,9 @@
 
 #include <unwind.h>
 
-extern "C" char __start__[], __end__[]; // the program's bounds (libnx's linker script)
+// The program's bounds: its first code (libnx's switch_crt0.s) and the end its
+// linker script sets. The script's __start__ is an absolute 0, not an address.
+extern "C" char _start[], __end__[];
 
 extern "C" [[noreturn]] void __real___cxa_throw(void* thrown, void* type, void (*destroy)(void*));
 extern "C" std::int32_t __real_DVDConvertPathToEntrynum(const char* path);
@@ -75,7 +77,7 @@ namespace mscharged::platform
 std::string SwitchFatalReport()
 {
     const std::lock_guard lock(g_kept.mutex);
-    const auto base = reinterpret_cast<std::uintptr_t>(__start__), end = reinterpret_cast<std::uintptr_t>(__end__);
+    const auto base = reinterpret_cast<std::uintptr_t>(_start), end = reinterpret_cast<std::uintptr_t>(__end__);
     std::string text = "Last disc files:";
     for (unsigned n = 1; n <= std::size(g_kept.files) && n <= g_kept.opened; ++n)
         text += std::string(" ") + g_kept.files[(g_kept.opened - n) % std::size(g_kept.files)];
