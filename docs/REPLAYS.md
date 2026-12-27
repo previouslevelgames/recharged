@@ -92,6 +92,9 @@ Cutscenes play as the players saw them: a part of one a player skipped
 (a goal's celebration, its replay) is skipped in the replay too, at the same
 moment.
 
+A match watched live uses the *Static 1* camera, which shows the most of the
+field, whatever camera you play with. A replay from a file uses your own.
+
 A match from the online server (its **Watch** link, or **Replay** of a game it
 kept) shows who plays it in a bar at the bottom: each player's name and flag,
 and in a set the games each has won so far, with which game of how many this

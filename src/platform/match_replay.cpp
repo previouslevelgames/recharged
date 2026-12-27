@@ -1478,6 +1478,12 @@ bool mscharged_tweak_replay_skips_snapshot(void)
     return sHidesMatch && sTurbo && sTickBehind > sReader.Step() - sTickFrom + unsigned(kRecordFrom);
 }
 
+bool mscharged_tweak_spectator_camera(void)
+{
+    // (A replay's file plays with the viewer's own camera.)
+    return sLiveReplay;
+}
+
 bool mscharged_tweak_replay_turbo(void)
 {
     return sTurbo && mscharged_tweak_replay_playing();
