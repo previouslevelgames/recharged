@@ -53,6 +53,7 @@
 #include "Game/Render/NPCManager.h"
 #include "Game/Render/Nis.h"
 #include "Game/Render/NumberDisplay.h"
+#include "Game/Render/Presentation.h"
 #include "Game/Task/FixedUpdateTask.h"
 #include "Game/Task/GameTaskState.h"
 #include "Game/Team.h"
@@ -266,6 +267,11 @@ bool sAgain = false;
 bool sOwnMatch = false;
 // The game's post-game wanted to go on from the replay's match (logged once).
 bool sHeldAtEnd = false;
+// The winners' animation at the match's end (WinnersPlay): whether it began,
+// whether it is over, and since when the match is at its end.
+bool sWinnersBegan = false;
+bool sWinnersOver = false;
+SteadyClock::time_point sMatchOver{};
 // A replay's match is loaded (from its start until the game leaves it for the
 // front end); its post-game reached ContinuePostGame; a watched set's next
 // game goes on in it, as its players' game did (RematchGame), and the host's
@@ -437,6 +443,8 @@ void ResetPlay()
     sCarriedSet = false;
     sAgainWanted = false;
     sHeldAtEnd = false;
+    sWinnersBegan = sWinnersOver = false;
+    sMatchOver = {};
 }
 
 // A replay was handed over (sReader holds it).
@@ -828,6 +836,33 @@ void ShowScoreNow()
 {
     if (gpNumberDisplay && g_pTeams[0] && g_pTeams[1])
         gpNumberDisplay->SetScores(g_pTeams[0]->m_nScore, g_pTeams[1]->m_nScore);
+}
+
+// Whether the winners' animation at the match's end is still to play, or
+// plays: the presentation's GameEnd... functions, which its goal replay
+// (PlayHighlight) and the screens after the match follow. A match that ends
+// without one waits a moment for it; one that never ends does not hold longer
+// than any takes.
+bool WinnersPlay()
+{
+    constexpr double kMostBefore = 3.0, kMost = 45.0;
+    if (sWinnersOver) return false;
+    if (!g_pGame || g_pGame->m_eGameState != GS_END_GAME) return false;
+    const SteadyClock::time_point now = SteadyClock::now();
+    if (sMatchOver == SteadyClock::time_point{}) sMatchOver = now;
+    const char* function = GetPresentation()->mCurrentFunction;
+    const bool plays = std::strncmp(function, "GameEnd", 7) == 0;
+    if (plays) sWinnersBegan = true;
+    // (Another scene of the match, a Mega Strike's, may end first.)
+    const bool other = !plays && !sWinnersBegan && function[0] && std::strcmp(function, "Idle") != 0;
+    const double since = Seconds(now - sMatchOver);
+    if ((plays || other || (!sWinnersBegan && since < kMostBefore)) && since < kMost) return true;
+    sWinnersOver = true;
+    char line[96];
+    std::snprintf(line, sizeof line, "the match's end: %s %.1f s after it",
+                  sWinnersBegan ? "the winners' animation is over" : "no winners' animation", since);
+    Log(line);
+    return false;
 }
 
 // Why turbo ends.
@@ -1969,6 +2004,7 @@ __attribute__((visibility("default"))) int charged_replay_status(ChargedReplaySt
         }
     }
     sStatus.finished = sFinishedPlaying ? 1 : 0;
+    sStatus.winners = sStarted && sReader.Step() && WinnersPlay() ? 1 : 0;
     sStatus.speed = sSpeed.load(std::memory_order_relaxed);
     sStatus.rate = sLiveRate;
     for (int side = 0; side < 2; ++side) sStatus.side_players[side] = sStatus.side_computers[side] = 0;

@@ -7495,8 +7495,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         between.failed=true;
                         mscharged::platform::SessionLogLine("Watching: the last game did not end; nothing plays again");
                     }
-                    // The game's end in the game itself: its results need not
-                    // wait for the players' screens after it.
+                    // The game's end in the game itself: its results wait for
+                    // the winners' animation (status.winners), not for the
+                    // players' screens after it.
                     if(!ended && !between.handed && status.started && status.steps
                        && between.over==std::chrono::steady_clock::time_point{}) {
                         ChargedPresenceSnapshot game{};
@@ -7509,7 +7510,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             between.noted=true;
                             noteFinishedGame(status);
                         }
-                        if(!between.shown && now-between.over>=std::chrono::seconds(3)) {
+                        if(!between.shown && !status.winners && now-between.over>=std::chrono::seconds(3)) {
                             between.shown=true;
                             between.since=now;
                         }
@@ -7526,7 +7527,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             noteFinishedGame(status);
                             between.noted=true;
                         }
-                        if(!between.shown && now-*replayEnded>=std::chrono::seconds(3)) {
+                        if(!between.shown && !status.winners && now-*replayEnded>=std::chrono::seconds(3)) {
                             between.shown=true;
                             between.since=now;
                         }
@@ -7587,7 +7588,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     replayEnded=now;
             }
 #endif
-            if(status.finished && !replayEnded) {
+            // (The winners' animation plays on after the replay's last step.)
+            if(status.finished && !status.winners && !replayEnded) {
                 replayEnded=now;
 #ifdef MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE
                 // The match's next game: this program starts again with the

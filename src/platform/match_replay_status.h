@@ -28,6 +28,9 @@ struct ChargedReplayStatus
     // play from: two players at one computer are a player and their guest.
     int side_players[2];
     int side_computers[2];
+    // The winners' animation at the match's end is still to play, or plays
+    // (also once the replay's steps are over): nothing comes over it before.
+    int winners;
 };
 
 // [replays] record: whether matches are recorded (before original main).

@@ -57,9 +57,9 @@ If you have unsaved changes in the launcher, it asks about them first, as
 The game goes straight into the match, without the menus. While it plays,
 **O** hides or shows the players of a match from the online server, and **M**
 turns the sound off and on again (for that window only: your sound settings
-stay as they are). When the
-replay ends, *Replay finished* appears and the game closes a few seconds later; close the window to stop sooner. A replay started
-from a file does not open the launcher again. A match watched live is the
+stay as they are). When the replay ends and the winners have celebrated,
+*Replay finished* appears and the game closes a few seconds later; close the
+window to stop sooner. A replay started from a file does not open the launcher again. A match watched live is the
 exception: its window stays open with the results (see below).
 
 A replay never reads or writes your save. A Cup match plays back as a
@@ -126,9 +126,9 @@ when a match of your own begins.
 A set's games play one after the other in the same window: it never closes
 and opens again between them, so a capture in streaming software (OBS and the
 like) keeps running for the whole set. Each game counts the set's games as the
-players' game did (*WINS SERIES 2-0*). A few seconds after a game's final
-whistle, a results screen covers the window (the players' own screens after
-the game are of no use to a spectator): both players with their flags, the games each has won,
+players' game did (*WINS SERIES 2-0*). Once the winners have celebrated, a
+results screen covers the window (the players' own screens after the game are
+of no use to a spectator): both players with their flags, the games each has won,
 the game's final score with its captains, and in turn pages of the game's
 stats (goals, shots, possession, passes, hits, steals, items) and of the set's
 games so far. It says what comes next (*Waiting for game 2*); as the next game
