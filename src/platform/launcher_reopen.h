@@ -19,13 +19,13 @@ bool LauncherReopenOn();
 // A live match being watched goes on with its next game: when the game
 // closes, this program starts again with `replay` (the watch ticket) alone, as
 // opening the file would, whatever its own arguments were (a link the system
-// handed the launcher, macOS).
+// handed the launcher, macOS). Only the game image of --disc stays.
 void ReopenWithReplay(const std::filesystem::path& replay);
 
 // The game cannot show the replay or live match it was started for: the
 // launcher opens again and says `notice` (TakeLauncherNotice), whatever
 // reopen_after_game says. It starts without this run's arguments, which may
-// ask for the same replay again.
+// ask for the same replay again; the game image of --disc stays.
 void ReopenWithNotice(const std::string& notice);
 // What ReopenWithNotice left for this launcher, once; else empty.
 std::string TakeLauncherNotice();

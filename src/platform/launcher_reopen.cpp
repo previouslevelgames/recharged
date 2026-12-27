@@ -77,10 +77,23 @@ bool LauncherReopenOn() { return g_reopen; }
 
 namespace
 {
-// The program alone, without this run's arguments.
+// The program without this run's arguments, but for the game image it was
+// given: RecompLauncher's players have theirs only in --disc, not in the
+// settings. With --launcher, as --disc alone starts the game.
 void ReopenPlain()
 {
+    std::string image;
+    for (std::size_t n = 1; n < g_arguments.size(); ++n)
+    {
+        const std::string& argument = g_arguments[n];
+        if (argument == "--disc" || argument == "--disk")
+        {
+            if (n + 1 < g_arguments.size()) image = g_arguments[++n];
+        }
+        else if (argument.rfind("--disc=", 0) == 0 || argument.rfind("--disk=", 0) == 0) image = argument.substr(7);
+    }
     g_arguments = {g_arguments.empty() ? PathUtf8(g_program) : g_arguments.front()};
+    if (!image.empty()) g_arguments.insert(g_arguments.end(), {"--launcher", "--disc", image});
 #ifdef _WIN32
     g_command_line = true;
 #endif

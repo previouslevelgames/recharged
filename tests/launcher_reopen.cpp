@@ -2,7 +2,8 @@
 // session log and becomes the launcher (execv). The new image must get the
 // arguments, none of the game's descriptors, no blocked signals and a working
 // stdout, and its own log must keep the game's as recharged.previous.log.
-// A game that could not show a replay reopens it without arguments, with a notice.
+// A game that could not show a replay reopens it without arguments, with a notice;
+// a watched match's next game with its ticket. Both keep the image of --disc.
 #include "platform/launcher_reopen.h"
 #include "platform/session_log.h"
 
@@ -17,6 +18,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 #include <fcntl.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -37,6 +39,43 @@ std::string Read(const std::filesystem::path& path)
 }
 
 constexpr const char* kNotice = "Dieses Replay braucht die Spieldatei USA (R4QE01). F\xc3\xbcge sie hinzu.";
+
+constexpr const char* kImage = "/games/Mario Strikers Charged.rvz";
+constexpr const char* kTicket = "/tmp/next game.msc";
+
+constexpr const char* kExpected = "RECHARGED_TEST_EXPECTED"; // the arguments the launcher must get, a line each
+
+std::string Lines(const std::vector<std::string>& arguments)
+{
+    std::string lines;
+    for (const auto& argument : arguments) lines += argument + "\n";
+    return lines;
+}
+
+// Starts this program again from a child process that got `arguments`, as
+// `reopen` asks; whether it then got `expected`.
+template <typename Reopen>
+bool Reopens(std::string path, std::vector<std::string> arguments, Reopen reopen,
+             const std::vector<std::string>& expected)
+{
+    const pid_t child = fork();
+    Require(child >= 0, "fork failed");
+    if (child == 0)
+    {
+        setenv(kExpected, Lines(expected).c_str(), 1);
+        std::vector<char*> start{path.data()};
+        for (auto& argument : arguments) start.push_back(argument.data());
+        const int count = int(start.size());
+        start.push_back(nullptr);
+        mscharged::platform::ArmLauncherReopen(path, count, start.data(), false);
+        reopen();
+        mscharged::platform::ReopenLauncher("reopening the launcher");
+        std::_Exit(3); // execv failed
+    }
+    int status = 0;
+    Require(waitpid(child, &status, 0) == child, "waitpid failed");
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
 
 // The launcher's side, in the replaced process image.
 int Reopened(int argc, char** argv)
@@ -79,9 +118,14 @@ int Reopened(int argc, char** argv)
 
 int main(int argc, char** argv)
 {
-    // Reopened with a notice: it comes once, and no argument with it.
-    if (const auto notice = mscharged::platform::TakeLauncherNotice(); !notice.empty())
-        return argc == 1 && notice == kNotice && mscharged::platform::TakeLauncherNotice().empty() ? 0 : 1;
+    // Reopened by Reopens: the arguments it expects, and a notice once.
+    if (const char* expected = std::getenv(kExpected))
+    {
+        const auto notice = mscharged::platform::TakeLauncherNotice();
+        return Lines({argv + 1, argv + argc}) == expected && (notice.empty() || notice == kNotice)
+            && notice.empty() == (argc > 1 && std::strcmp(argv[argc - 1], kTicket) == 0)
+            && mscharged::platform::TakeLauncherNotice().empty() ? 0 : 1;
+    }
     if (argc == 3 && std::strcmp(argv[1], "--reopened") == 0) return Reopened(argc, argv);
     try
     {
@@ -93,20 +137,25 @@ int main(int argc, char** argv)
         Require(!mscharged::platform::ReopenLauncher("test"), "Reopened a missing program");
 
         std::string path = program.string();
-        const pid_t refused = fork();
-        Require(refused >= 0, "fork failed");
-        if (refused == 0)
+        using Arguments = std::vector<std::string>;
+        const std::string link = "recharged://watch/1", image = kImage;
+        const auto notice = [] { mscharged::platform::ReopenWithNotice(kNotice); };
+        const auto next = [] { mscharged::platform::ReopenWithReplay(kTicket); };
+        // Also where the game would not open the launcher again.
+        Require(Reopens(path, {link}, notice, {}), "The launcher did not get the game's notice alone");
+        Require(Reopens(path, {link}, next, {kTicket}), "The next game's ticket did not come alone");
+        // RecompLauncher gives the image with --disc only: it is not in the settings.
+        for (const auto& given : {Arguments{"--launcher", "--disc", image, link}, Arguments{link, "--disk=" + image}})
         {
-            char* arguments[] = {path.data(), const_cast<char*>("recharged://watch/1"), nullptr};
-            // Also where the game would not open the launcher again.
-            mscharged::platform::ArmLauncherReopen(program, 2, arguments, false);
-            mscharged::platform::ReopenWithNotice(kNotice);
-            mscharged::platform::ReopenLauncher("nothing to show, reopening the launcher");
-            std::_Exit(3); // execv failed
+            Require(Reopens(path, given, notice, {"--launcher", "--disc", image}),
+                    "The launcher lost the image it was started with");
+            Require(Reopens(path, given, next, {"--launcher", "--disc", image, kTicket}),
+                    "The next game lost the image the launcher was started with");
         }
+        // Asked twice (the next game, then one that cannot be shown): the image stays, the ticket goes.
+        Require(Reopens(path, {"--launcher", "--disc", image}, [&] { next(); notice(); },
+                        {"--launcher", "--disc", image}), "A second reopening lost the image or kept the ticket");
         int status = 0;
-        Require(waitpid(refused, &status, 0) == refused, "waitpid failed");
-        Require(WIFEXITED(status) && WEXITSTATUS(status) == 0, "The launcher did not get the game's notice alone");
 
         const auto directory = std::filesystem::temp_directory_path()
             / ("recharged-reopen-test-" + std::to_string(getpid()));
