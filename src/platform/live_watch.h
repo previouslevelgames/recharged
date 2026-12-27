@@ -102,6 +102,9 @@ public:
     // Reads `ticket`'s match, or its tournament set's games one after
     // another, from `server` (online.server).
     LiveWatch(std::string server, WatchTicket ticket, Log log);
+    // A replay file's match (its stream, DecodeFile) as the one game of a match
+    // that is over: `recorded`, whole, nothing is asked of a server.
+    LiveWatch(std::vector<std::uint8_t> stream, Log log);
     ~LiveWatch();
     LiveWatch(const LiveWatch&) = delete;
     LiveWatch& operator=(const LiveWatch&) = delete;

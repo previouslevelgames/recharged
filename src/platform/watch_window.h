@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 struct SDL_Process;
@@ -43,9 +44,11 @@ public:
 
     // Starts `program` with `arguments`; false with `error` when it does not
     // start, or one still runs. `ticket` (the watch ticket, a temporary file)
-    // is removed once it has ended.
+    // is removed once it has ended. `environment`: variables it gets beside
+    // this program's own.
+    using Environment = std::vector<std::pair<std::string, std::string>>;
     bool Open(const std::filesystem::path& program, const std::vector<std::string>& arguments,
-              std::filesystem::path ticket, std::string& error);
+              std::filesystem::path ticket, std::string& error, Environment environment = {});
     bool Running() const { return process_ != nullptr; }
     void Send(unsigned controls);
     // Whether it has ended since the last call: its exit code, once. One that
@@ -59,12 +62,18 @@ private:
     void Forget();
     SDL_Process* process_ = nullptr;
     std::vector<std::string> arguments_; // the program first
+    Environment environment_;
     std::filesystem::path ticket_;
 };
 
 // The second game's exit code when it wants to be started again: the match it
 // showed goes on with its next game.
 inline constexpr int kWatchAgainExit = 75;
+
+// The variable the launcher sets for a match it opens in a window of its own
+// ([replays] new_window): that window leaves the game folder to the game Play
+// starts, and watches from a folder of its own (platform/game_folder_lock.h).
+inline constexpr const char* kWatchBesideVariable = "RECHARGED_WATCH_BESIDE";
 
 // The second game's side: whether it was opened by WatchWindow, and what the
 // first one told since the last call. A thread reads the standard input until

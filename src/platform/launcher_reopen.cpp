@@ -1,6 +1,7 @@
 #include "platform/launcher_reopen.h"
 #include "platform/path.h"
 #include "platform/session_log.h"
+#include "platform/watch_window.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -22,18 +23,42 @@
 
 namespace mscharged::platform
 {
+void SetEnvironment(const char* name, const std::string& value)
+{
+#ifdef _WIN32
+    SetEnvironmentVariableW(PathFromUtf8(name).c_str(), value.empty() ? nullptr : PathFromUtf8(value).c_str());
+#else
+    if (value.empty()) unsetenv(name);
+    else setenv(name, value.c_str(), 1);
+#endif
+}
+
+std::string TakeEnvironment(const char* name)
+{
+    std::string value;
+#ifdef _WIN32
+    const std::wstring wide = PathFromUtf8(name).wstring();
+    const DWORD size = GetEnvironmentVariableW(wide.c_str(), nullptr, 0);
+    if (!size) return value;
+    std::wstring text(size, L'\0');
+    text.resize(GetEnvironmentVariableW(wide.c_str(), text.data(), size));
+    value = PathUtf8(text);
+#else
+    if (const char* text = std::getenv(name)) value = text;
+#endif
+    SetEnvironment(name, {});
+    return value;
+}
+
 namespace
 {
 std::filesystem::path g_program;
 std::vector<std::string> g_arguments;
 bool g_reopen = false; // the launcher opens again when the game closes
 // ReopenWithNotice's text, for the launcher it opens (an environment variable,
-// as the set a game was started for).
-#ifdef _WIN32
-constexpr const wchar_t* kNoticeVariable = L"RECHARGED_LAUNCHER_NOTICE";
-#else
+// as the set a game was started for), and that a closed one started this one.
 constexpr const char* kNoticeVariable = "RECHARGED_LAUNCHER_NOTICE";
-#endif
+constexpr const char* kReopenedVariable = "RECHARGED_REOPENED";
 #ifdef _WIN32
 // The arguments changed (ReopenWithReplay, ReopenWithNotice): the command line
 // is built from them instead of this run's.
@@ -67,6 +92,16 @@ void ArmLauncherReopen(const std::filesystem::path& program, int argc, char** ar
     g_program = program;
     g_arguments.assign(argv, argv + argc);
     g_reopen = on;
+}
+
+void ArmLauncherReopen(const std::vector<std::string>& arguments, bool on)
+{
+    g_program = ThisProgram();
+    g_arguments = arguments;
+#ifdef _WIN32
+    g_command_line = true;
+#endif
+    g_reopen = on && !g_program.empty();
 }
 
 bool LauncherReopenKnown() { return !g_program.empty(); }
@@ -108,33 +143,34 @@ void ReopenWithReplay(const std::filesystem::path& replay)
     g_arguments.push_back(PathUtf8(replay));
 }
 
+std::vector<std::string> LauncherReopenArguments() { return g_program.empty() ? std::vector<std::string>{} : g_arguments; }
+
+void ReopenAs(const std::vector<std::string>& arguments)
+{
+    if (g_program.empty()) g_program = ThisProgram();
+    if (g_program.empty()) return;
+    g_arguments = {PathUtf8(g_program)};
+    g_arguments.insert(g_arguments.end(), arguments.begin(), arguments.end());
+#ifdef _WIN32
+    g_command_line = true;
+#endif
+    g_reopen = true;
+}
+
+bool Reopened()
+{
+    static const bool reopened = !TakeEnvironment(kReopenedVariable).empty();
+    return reopened;
+}
+
 void ReopenWithNotice(const std::string& notice)
 {
     if (g_program.empty()) return;
     ReopenPlain();
-#ifdef _WIN32
-    SetEnvironmentVariableW(kNoticeVariable, PathFromUtf8(notice).c_str());
-#else
-    setenv(kNoticeVariable, notice.c_str(), 1);
-#endif
+    SetEnvironment(kNoticeVariable, notice);
 }
 
-std::string TakeLauncherNotice()
-{
-    std::string notice;
-#ifdef _WIN32
-    const DWORD size = GetEnvironmentVariableW(kNoticeVariable, nullptr, 0);
-    if (!size) return notice;
-    std::wstring text(size, L'\0');
-    text.resize(GetEnvironmentVariableW(kNoticeVariable, text.data(), size));
-    notice = PathUtf8(text);
-    SetEnvironmentVariableW(kNoticeVariable, nullptr);
-#else
-    if (const char* text = std::getenv(kNoticeVariable)) notice = text;
-    unsetenv(kNoticeVariable);
-#endif
-    return notice;
-}
+std::string TakeLauncherNotice() { return TakeEnvironment(kNoticeVariable); }
 
 bool ReopenLauncher(const char* reason)
 {
@@ -146,6 +182,7 @@ bool ReopenLauncher(const char* reason)
         return false;
     }
     EndSessionLog(reason);
+    SetEnvironment(kReopenedVariable, "1");
 #ifdef _WIN32
     std::wstring command = GetCommandLineW();
     if (g_command_line)

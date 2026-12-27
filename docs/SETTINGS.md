@@ -732,7 +732,13 @@ keep = 100      # the newest 100 stay, older ones are deleted; 0 keeps all
 show_players = true  # a watched online match shows its players (O switches it)
 results_stats = true   # a watched set's results also show the game's stats
 results_motion = true  # the results' pages fly in; false shows them still
+new_window = auto  # true: live matches and replays open in a new window; false: in the open one
 ```
+
+**Open in a new window** (**NEW WINDOW** in the game) is `new_window`: `auto`,
+until you choose, opens a new window from the game's menus and uses the open
+Recharged for everything else
+([replays](REPLAYS.md#a-new-window-or-the-one-you-have)).
 
 Online games go to the server whatever `record` says: it streams them to
 spectators and keeps the ones it asks for. Only files whose names begin with
@@ -905,7 +911,7 @@ level is only for the CPU).
    hasn't come within 5 minutes.
 5. One game runs per game folder: while one runs, a second Recharged of the
    same folder doesn't start the game. A replay or a **Watch** link starts
-   anyway and watches beside it (see [Replays](REPLAYS.md)). A second game of
+   anyway, beside it or in its place (see [Replays](REPLAYS.md)). A second game of
    yours in a set (from another folder or computer) takes the set over, and the
    first leaves it.
 

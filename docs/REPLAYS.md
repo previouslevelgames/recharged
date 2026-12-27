@@ -39,13 +39,12 @@ button at the end of a line shows the match's stats. **Open folder** opens the
 `replays` folder.
 
 In the game, **REPLAYS** at the left edge of the main menu shows the same list.
-Pick a match to see its stats; **WATCH** plays it in a new window and your game
-stays open, as with [WATCH LIVE](#live-games). A replay of another region's game
+Pick a match to see its stats, then **WATCH**. A replay of another region's game
 plays when its image is in your game folder.
 
 You can also:
 
-- drop a `.msc` file on the launcher's window;
+- drop a `.msc` file on the launcher's window, or on the game's;
 - open a `.msc` file with Recharged (choose the Recharged program in your
   system's *Open with*, or drop the file on the program);
 - start it from a terminal: `recharged --replay FILE` or just
@@ -58,19 +57,40 @@ The game goes straight into the match, without the menus. While it plays,
 **O** hides or shows the players of a match from the online server, and **M**
 turns the sound off and on again (for that window only: your sound settings
 stay as they are). When the replay ends and the winners have celebrated,
-*Replay finished* appears and the game closes a few seconds later; close the
-window to stop sooner. A replay started from a file does not open the launcher again. A match watched live is the
-exception: its window stays open with the results (see below).
+*Replay finished* appears and the window closes a few seconds later; close it
+to stop sooner. A match watched live is the exception: its window stays open
+with the results (see below).
 
 A replay never reads or writes your save. A Cup match plays back as a
 single match, so watching it does not change your Cup.
 
-A replay or a **Watch** link also starts while you play: its window watches
-beside your game, from the same Recharged folder and settings. It runs from a
-copy of your save and takes only the keyboard (your Wii Remotes and gamepads
-stay with your game), and it has no competitive play, online pages or Discord
-status of its own. On a Mac, close the game first: macOS gives the link to the
-Recharged that already runs.
+### A new window, or the one you have
+
+You choose where a replay or a live match opens: **NEW WINDOW** beside **WATCH**
+in the game, **Open in a new window** on the launcher's Replays page and when
+you pick a live match there. It is one setting for all of them, and Recharged
+remembers it (`new_window` [below](#keeping-replays)).
+
+- **On:** it opens in a window of its own, and your game or the launcher stays
+  open. The new window runs from a copy of your save and takes only the keyboard
+  (your Wii Remotes and gamepads stay with your game), and it has no competitive
+  play, online pages or Discord status of its own.
+- **Off:** it opens in the Recharged you have open. The game's menus make room
+  for it and come back after it; press **Escape** or hold **B** to go back
+  sooner. From the launcher, the launcher comes back.
+
+Until you choose, the game's own menus open a new window, and everything else
+uses the Recharged that is open.
+
+A **Watch** link or a `.msc` file you open from outside follows the same
+setting. When it uses the open Recharged, it plays in the window you already
+watch in, else in the launcher, else in the game while its menus show. A match
+you play is never interrupted: then it opens in a new window. While you watch,
+the next link or file goes on in the same window, and a replay opened that way
+stays with its results, **WATCH AGAIN** and **EXIT**. On a Mac, macOS gives
+links and files to the Recharged that already runs.
+
+### A match watched live
 
 A match watched live (the online server's **Watch** link) plays about two
 seconds behind the players. The players' games send the match unevenly (a
@@ -124,10 +144,10 @@ are taken, its line says *Full*; try again when someone leaves. The page needs
 an online server of version 1.3.22 or later.
 
 **WATCH LIVE** at the left edge of the game's main menu shows the same list, and
-its icon pulses the same way. The match you pick opens in a new window, beside
-your game, which stays open and is silent while you watch. Your controllers
-steer the new window while it is in front: hold B to close it. It also closes
-when a match of your own begins.
+its icon pulses the same way. The match you pick opens in a new window or in
+your game's place, as **NEW WINDOW** says ([above](#a-new-window-or-the-one-you-have)).
+Beside a new window your game is silent, and your controllers steer the window
+in front: hold B to close it. It also closes when a match of your own begins.
 
 ### Watching a whole set, or streaming it
 
@@ -219,6 +239,7 @@ keep = 100      # the newest 100 stay, older ones are deleted; 0 keeps all
 show_players = true  # a watched online match shows its players (O switches it)
 results_stats = true   # a watched set's results also show the game's stats
 results_motion = true  # the results' pages fly in; false shows them still
+new_window = auto  # true: live matches and replays open in a new window; false: in the open one
 ```
 
 **Keep replays** in **Replays** is `record`. It decides only what

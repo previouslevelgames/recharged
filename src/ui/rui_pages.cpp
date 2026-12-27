@@ -2886,7 +2886,20 @@ const LiveModel::Game* FindGame(const LiveModel& model, const std::string& key)
     return game == model.games.end() ? nullptr : &*game;
 }
 
-// TUNE IN?: the game, and that it plays in a window of its own.
+// Where WATCH shows it: in a window of its own beside this game, or in its
+// place, with this game back afterwards.
+void WatchWhere(const overlay::GameSettingsModel& settings, List& list)
+{
+    list.Note(T(settings.watch_new_window ? "menus.live.beside" : "menus.live.in_its_place"));
+}
+
+void WindowSwitch(const overlay::GameSettingsModel& settings, List& list, PageActions& actions)
+{
+    SettingSwitch(list, actions, T("menus.live.window"), settings.watch_new_window,
+                  overlay::GameSetting::WatchNewWindow);
+}
+
+// TUNE IN?: the game, and where it plays.
 void DrawTuneIn(const std::string& key, const PageModel& model, List& list, PageActions& actions)
 {
     const auto* game = FindGame(model.live, key);
@@ -2897,13 +2910,18 @@ void DrawTuneIn(const std::string& key, const PageModel& model, List& list, Page
         const std::string title =
             T("settings.live.prompt.matchup", {{"home", row.home.name}, {"away", row.away.name}});
         list.Card(nullptr, row.kind.c_str(), title.c_str(), {});
-        list.Note(T(row.full ? "settings.live.full_tooltip" : "menus.live.new_window"));
-        if (!row.full && list.Plate(T("menus.live.watch"))) actions.watch = key;
+        if (row.full) list.Note(T("settings.live.full_tooltip"));
+        else
+        {
+            WatchWhere(model.overlay.settings, list);
+            if (list.Plate(T("menus.live.watch"))) actions.watch = key;
+            WindowSwitch(model.overlay.settings, list, actions);
+        }
     }
     if (list.Plate(T("menus.live.back"))) actions.back = true;
 }
 
-// A replay: the match, WATCH (in a window of its own) and its match stats.
+// A replay: the match, WATCH and its match stats.
 void DrawReplay(const std::string& key, const PageModel& model, List& list, PageActions& actions)
 {
     const auto* game = model.replays ? FindGame(*model.replays, key) : nullptr;
@@ -2918,8 +2936,9 @@ void DrawReplay(const std::string& key, const PageModel& model, List& list, Page
     const std::string facts = stats ? stats->facts : std::string();
     if (!facts.empty()) head.under.clear(); // how long it was: among them
     list.LiveHead(head, facts);
-    list.Note(T("menus.live.new_window"));
+    WatchWhere(model.overlay.settings, list);
     if (list.Plate(Upper(T("settings.replays.stats.watch")).c_str())) actions.watch = key;
+    WindowSwitch(model.overlay.settings, list, actions);
     if (stats) DrawReplayStats(*stats, {head.home.name, head.away.name}, list);
 }
 } // namespace

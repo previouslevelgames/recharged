@@ -51,6 +51,7 @@ Under `[replays]`:
 | `show_players = true` | The players' names and flags while you watch an online match. `O` switches it too |
 | `results_stats = true` | The results of a watched set also show the game's stats |
 | `results_motion = true` | The results fly in. `false` shows them still |
+| `new_window = auto` | `true` opens live matches and replays in a new window, `false` in the Recharged you have open. **NEW WINDOW** beside **WATCH** switches it too |
 
 ## Texture packs
 

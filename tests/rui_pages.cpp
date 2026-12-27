@@ -265,13 +265,26 @@ void ReplayPages()
     presses = Presses(PageId::Live, {}, model);
     CHECK(presses.size() == 1 && presses[0].open == PageId::TuneIn && presses[0].open_key == "game");
 
-    // While its stats are read, or without any: only WATCH.
+    // TUNE IN?: WATCH, NEW WINDOW and BACK; a full one only BACK.
+    CHECK(Presses(PageId::TuneIn, "game", model).size() == 1);
+    model.live.games[0].row.full = false;
+    for (const bool window : {true, false})
+    {
+        model.overlay.settings.watch_new_window = window;
+        presses = Presses(PageId::TuneIn, "game", model);
+        CHECK(presses.size() == 3 && presses[0].watch == "game" && presses[2].back);
+        CHECK(presses[1].setting && presses[1].setting->setting == overlay::GameSetting::WatchNewWindow
+              && presses[1].setting->value == !window);
+    }
+
+    // While its stats are read, or without any: only WATCH and NEW WINDOW.
     ui::ReplayStats stats;
     stats.key = key;
     model.replay = &stats;
     const auto only_watch = [&] {
         presses = Presses(PageId::Replay, key, model);
-        return presses.size() == 1 && presses[0].watch == key;
+        return presses.size() == 2 && presses[0].watch == key && presses[1].setting
+            && presses[1].setting->setting == overlay::GameSetting::WatchNewWindow;
     };
     CHECK(only_watch());
     auto match = std::make_shared<launcher::ReplayMatch>();
@@ -301,10 +314,10 @@ void ReplayPages()
     stats.Take(match);
     const auto panels = [&] {
         presses = Presses(PageId::Replay, key, model);
-        CHECK(!presses.empty() && presses[0].watch == key);
-        for (std::size_t n = 1; n < presses.size(); ++n)
-            CHECK(!presses[n].open && !presses[n].back && !presses[n].watch);
-        return int(presses.size()) - 1;
+        CHECK(presses.size() > 1 && presses[0].watch == key && presses[1].setting);
+        for (std::size_t n = 2; n < presses.size(); ++n)
+            CHECK(!presses[n].open && !presses[n].back && !presses[n].watch && !presses[n].setting);
+        return int(presses.size()) - 2;
     };
     CHECK(panels() == 5); // the summary, the timeline, the shots, each side's players
     report.goals.resize(11);

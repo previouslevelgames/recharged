@@ -312,6 +312,13 @@ struct Settings
     // replays.results_motion: the results screen's pages fly in; false shows
     // them still.
     bool replays_results_motion = true;
+    // replays.new_window: whether a live match or a replay opens in a window of
+    // its own (true) or in the Recharged that is open already (false). Until
+    // the player ticked or cleared the box ("auto"), the game's own menus open
+    // a new one, so the game stays as it is, and everything else (the
+    // launcher, a Watch link, a replay file) uses the open one.
+    std::optional<bool> replays_new_window;
+    bool WatchInNewWindow(bool from_game) const { return replays_new_window.value_or(from_game); }
     // discord.rich_presence: show what is being played as the Discord status
     // (issue #71), when the Discord app runs on this computer.
     bool discord_status = true;

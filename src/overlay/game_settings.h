@@ -80,6 +80,7 @@ struct GameSettingsModel
     int pointer_speed = 100;    // gamepads' stick pointer, percent
     bool mouse_pointer = true;  // the mouse also points for player 1's controller
     bool show_hud = true;       // a match starts with its HUD shown
+    bool watch_new_window = true; // WATCH LIVE's and REPLAYS' matches: in a window of their own, or in the game's place
     bool sensor_bar_top = false; // the sensor bar above the screen (from the next start)
     int ir_sensitivity = 3;     // the Wii Remotes' pointer, 1-5 (from the next start)
     int speaker_volume = 70;    // the Wii Remotes' speakers, 0-100 % (0 off)
@@ -298,6 +299,7 @@ enum class GameSetting
     PointerSpeed,      // value: percent
     MousePointer,
     ShowHud,
+    WatchNewWindow, // WATCH LIVE's and REPLAYS' matches open in a window of their own
     SensorBar,         // value: 0 below the screen, 1 above it
     IrSensitivity,     // value: 1-5
     SpeakerVolume,     // value: 0-100

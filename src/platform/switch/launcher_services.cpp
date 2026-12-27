@@ -11,6 +11,7 @@ bool LauncherReopenKnown() { return false; }
 void SetLauncherReopen(bool) {}
 bool LauncherReopenOn() { return false; }
 void ReopenWithReplay(const std::filesystem::path&) {}
+bool Reopened() { return false; }
 void ReopenWithNotice(const std::string&) {}
 std::string TakeLauncherNotice() { return {}; }
 bool ReopenLauncher(const char*)

@@ -1863,6 +1863,29 @@ __attribute__((visibility("default"))) int charged_await_live_replay(unsigned ca
     return 1;
 }
 
+// Host entry, between frames: the viewer goes on to another match. The replay
+// ends where it is and the game leaves its match for the title, where it waits
+// as before a set's first game (charged_await_live_replay, which a replay
+// file's needs next) until charged_next_live_replay hands the other one over.
+// 0 until the match is left (one that loads is, once it has): ask again.
+__attribute__((visibility("default"))) int charged_leave_replay(void)
+{
+    const nlTaskManager* tasks = nlTaskManager::m_pInstance;
+    const bool inMatch =
+        tasks && (tasks->mCurrentState & (TASK_PAUSED | TASK_GAMEPLAY | TASK_REPLAY | TASK_NIS));
+    if (sAwaitingFirst) return inMatch ? 0 : 1;
+    if (!sPlaying || (sStartTaken && !inMatch)) return 0;
+    FinishPlaying();
+    EndRules();
+    LeaveForTitle();
+    sPlaying = sStartTaken = sStarted = sAgainWanted = false;
+    sFinishedPlaying = sAwaitingFirst = true;
+    sStatus = ChargedReplayStatus{};
+    sStatus.live = sLiveReplay ? 1 : 0;
+    Log("left for another match");
+    return inMatch ? 0 : 1;
+}
+
 // Host entry, between frames: the next game of the set a live replay watches
 // (its stream's first bytes, at least its setup), once the last one finished.
 // The finished game's match is left for the title (FrontEnd::ReturnToFE, as

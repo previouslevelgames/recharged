@@ -70,6 +70,10 @@ typedef void (*ChargedFeedLiveSkipFunction)(unsigned part, unsigned after);
 // game's match as its players' did, else starts from the game's title; the
 // reader then feeds it. Nonzero when this module plays it.
 typedef int (*ChargedNextLiveReplayFunction)(const void* start, unsigned size);
+// Between frames: the replay ends where it is and the game waits at its title
+// for charged_next_live_replay (after charged_await_live_replay when it was a
+// file's). 0 while its match still loads: ask again.
+typedef int (*ChargedLeaveReplayFunction)(void);
 // Whether the game handed over next is one of a tournament set's recording
 // (charged_live_recorded): it plays at its own pace.
 typedef void (*ChargedLiveRecordedFunction)(int recorded);

@@ -315,6 +315,7 @@ add_library(charged_host STATIC
     src/platform/sha1.cpp
     src/platform/shader_cache.cpp
     src/platform/game_folder_lock.cpp
+    src/platform/open_here.cpp
 )
 target_include_directories(charged_host PUBLIC src)
 target_compile_features(charged_host PUBLIC cxx_std_17)
@@ -497,6 +498,9 @@ if(BUILD_TESTING)
     add_executable(game_folder_lock_tests tests/game_folder_lock.cpp)
     target_link_libraries(game_folder_lock_tests PRIVATE charged_host)
     add_test(NAME game_folder_lock COMMAND game_folder_lock_tests)
+    add_executable(open_here_tests tests/open_here.cpp)
+    target_link_libraries(open_here_tests PRIVATE charged_host)
+    add_test(NAME open_here COMMAND open_here_tests)
     add_executable(launch_options_tests tests/launch_options.cpp)
     target_link_libraries(launch_options_tests PRIVATE charged_host)
     add_test(NAME launch_options COMMAND launch_options_tests)

@@ -4,6 +4,9 @@
 // stdout, and its own log must keep the game's as recharged.previous.log.
 // A game that could not show a replay reopens it without arguments, with a notice;
 // a watched match's next game with its ticket. Both keep the image of --disc.
+// A game that gives its place to a match it opened starts it with the arguments
+// asked for, and leaves behind what it takes to come back (game_return.h).
+#include "platform/game_return.h"
 #include "platform/launcher_reopen.h"
 #include "platform/session_log.h"
 
@@ -42,6 +45,28 @@ constexpr const char* kNotice = "Dieses Replay braucht die Spieldatei USA (R4QE0
 
 constexpr const char* kImage = "/games/Mario Strikers Charged.rvz";
 constexpr const char* kTicket = "/tmp/next game.msc";
+
+constexpr const char* kMatch = "/tmp/a match.msc"; // what a game gives its place to
+
+mscharged::platform::GameReturn Back()
+{
+    mscharged::platform::GameReturn back;
+    back.arguments = {"--disc", kImage, "--fast-menus", "a \"quoted\" one"};
+    back.launcher = {"recharged", "--launcher"};
+    back.reopen = true;
+    back.update_verified = 1798384800;
+    back.competitive_mii = {0x80, 1, 2, 3, 0xff, 5, 6, 7};
+    back.discord_friends = {"123456789012345678", "2"};
+    return back;
+}
+
+bool SameReturn(const std::optional<mscharged::platform::GameReturn>& read)
+{
+    const auto back = Back();
+    return read && read->arguments == back.arguments && read->launcher == back.launcher && read->reopen == back.reopen
+        && read->update_verified == back.update_verified && read->competitive_mii == back.competitive_mii
+        && read->discord_friends == back.discord_friends;
+}
 
 constexpr const char* kExpected = "RECHARGED_TEST_EXPECTED"; // the arguments the launcher must get, a line each
 
@@ -121,6 +146,11 @@ int main(int argc, char** argv)
     // Reopened by Reopens: the arguments it expects, and a notice once.
     if (const char* expected = std::getenv(kExpected))
     {
+        // (Read once: a program this one starts was not reopened.)
+        if (!mscharged::platform::Reopened() || std::getenv("RECHARGED_REOPENED")) return 1;
+        if (argc > 1 && std::strcmp(argv[argc - 1], kMatch) == 0)
+            return Lines({argv + 1, argv + argc}) == expected && SameReturn(mscharged::platform::TakeGameReturn())
+                && !mscharged::platform::TakeGameReturn() ? 0 : 1;
         const auto notice = mscharged::platform::TakeLauncherNotice();
         return Lines({argv + 1, argv + argc}) == expected && (notice.empty() || notice == kNotice)
             && notice.empty() == (argc > 1 && std::strcmp(argv[argc - 1], kTicket) == 0)
@@ -155,6 +185,21 @@ int main(int argc, char** argv)
         // Asked twice (the next game, then one that cannot be shown): the image stays, the ticket goes.
         Require(Reopens(path, {"--launcher", "--disc", image}, [&] { next(); notice(); },
                         {"--launcher", "--disc", image}), "A second reopening lost the image or kept the ticket");
+        // The game's place for a match, and the game again afterwards.
+        Require(Reopens(path, {"--launcher"}, [] {
+                    mscharged::platform::LeaveGameReturn(Back());
+                    mscharged::platform::ReopenAs({"--disc", kImage, "--replay", kMatch});
+                }, {"--disc", image, "--replay", kMatch}), "The match opened in the game's place, or the way back, is wrong");
+        Require(!mscharged::platform::Reopened() && !mscharged::platform::TakeGameReturn(),
+                "A program started by the player takes itself for a reopened one");
+        Require(SameReturn(mscharged::platform::ReadGameReturn(mscharged::platform::WriteGameReturn(Back()))),
+                "A game's way back changed in writing");
+        for (const char* broken : {"", "{", "[]", "{\"arguments\":5}", "null"})
+            Require(!mscharged::platform::ReadGameReturn(broken), "Read a broken way back");
+        const auto kept = mscharged::platform::ReadKeptGame(
+            mscharged::platform::WriteKeptGame({12345, 3, "00ffaa", "recharged://watch/1?ticket=\"x\""}));
+        Require(kept && kept->match == 12345 && kept->game == 3 && kept->ticket == "00ffaa"
+                    && kept->next_link == "recharged://watch/1?ticket=\"x\"", "A kept game changed in writing");
         int status = 0;
 
         const auto directory = std::filesystem::temp_directory_path()

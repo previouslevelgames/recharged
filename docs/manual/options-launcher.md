@@ -95,6 +95,9 @@ It smooths the jagged edges of players and stadiums. It counts from the next sta
 - **PLAY, Release or Test:** **Release** is the official version. **Test** adds test builds,
   to try a change before it is out. Its menu lists them when there are several.
 - **REPLAYS, Keep replays** (on): keeps a replay of each match on your computer.
+- **REPLAYS, Open in a new window:** live matches and replays open in a window of their own,
+  and the launcher stays open. Off, they open in the Recharged you have open. The game has the
+  same switch beside **WATCH**, as **NEW WINDOW**.
 - **ONLINE, MATCH RULES:** your [presets for private matches](options-match.md#presets).
 - **ONLINE, SIDEKICKS:** the three sidekicks each captain starts with. The change goes into
   your save, and the game's own sidekick screen shows it too.

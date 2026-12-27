@@ -337,8 +337,9 @@ You can send a replay to a friend with the same game ([replays](REPLAYS.md)).
 The Live page lists the RANKED matches and tournament sets being played online,
 with the players, captains, sidekicks and score: pick one to watch it as it is
 played ([live games](REPLAYS.md#live-games)). **WATCH LIVE** at the left edge of
-the game's main menu shows the same list; the match opens in a new window and
-your game stays open.
+the game's main menu shows the same list. Live matches and replays open in a new
+window or in the Recharged you have open, as you like
+([replays](REPLAYS.md#a-new-window-or-the-one-you-have)).
 
 ## Texture packs
 

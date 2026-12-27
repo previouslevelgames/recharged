@@ -735,6 +735,26 @@ void Watching()
                 "the game's skipped parts, in order, once");
     }
 
+    // A replay file watched in a window that is open: its whole stream at once,
+    // as a match that is over, without a server; again from its start.
+    {
+        const std::string whole = begin + steps;
+        LiveWatch file(std::vector<std::uint8_t>(whole.begin(), whole.end()), nullptr);
+        int game = 0;
+        std::vector<std::uint8_t> got;
+        Require(file.WaitForGame(0ms, game, got, error) && game == 1 && std::string(got.begin(), got.end()) == whole,
+                "a file's match, whole: " + error);
+        {
+            std::lock_guard lock(sFedMutex);
+            sFed.clear();
+            sFedComplete = false;
+        }
+        file.Feed(Feed, FeedSkip);
+        Require(file.Over() && !file.NextGame() && !file.Failed(), "a file's match is over, with no next game");
+        std::lock_guard lock(sFedMutex);
+        Require(sFed.empty() && sFedComplete, "a file's stream is complete, with nothing more to come");
+    }
+
     // A set watched in one window: game 1 to its end, then game 2 on the same
     // connection, its start, skips and bytes kept until it is taken, and game
     // 3, which begins without game 2's end (a stream that broke off): game 2

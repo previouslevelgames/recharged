@@ -163,6 +163,7 @@ Values Encode(const Settings& s)
             {"replays.show_players", s.replays_show_players ? "true" : "false"},
             {"replays.results_stats", s.replays_results_stats ? "true" : "false"},
             {"replays.results_motion", s.replays_results_motion ? "true" : "false"},
+            {"replays.new_window", !s.replays_new_window ? "auto" : *s.replays_new_window ? "true" : "false"},
             {"discord.rich_presence", s.discord_status ? "true" : "false"},
             {"discord.pictures", s.discord_pictures ? "true" : "false"},
             {"mods.texture_packs", s.texture_packs ? "true" : "false"}, {"mods.texture_folder", s.texture_folder},
@@ -547,6 +548,12 @@ Settings Decode(const Values& values, bool builtin = false)
     boolean("replays.show_players", s.replays_show_players);
     boolean("replays.results_stats", s.replays_results_stats);
     boolean("replays.results_motion", s.replays_results_motion);
+    if (const auto it = values.find("replays.new_window"); it != values.end() && it->second != "auto")
+    {
+        bool on = false;
+        boolean("replays.new_window", on);
+        s.replays_new_window = on;
+    }
     boolean("discord.rich_presence", s.discord_status);
     boolean("discord.pictures", s.discord_pictures);
     if (const auto it = values.find("discord.application_id"); it != values.end() && !it->second.empty())

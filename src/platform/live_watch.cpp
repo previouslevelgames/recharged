@@ -285,10 +285,23 @@ LiveWatch::LiveWatch(std::string server, WatchTicket ticket, Log log)
     thread_ = std::thread([this] { Run(); });
 }
 
+LiveWatch::LiveWatch(std::vector<std::uint8_t> stream, Log log) : log_(std::move(log))
+{
+    following_ = recorded_ = complete_ = true;
+    number_ = 1;
+    bytes_ = std::move(stream);
+    Later game;
+    game.number = number_;
+    game.recorded = game.complete = true;
+    game.bytes = bytes_;
+    had_.push_back(std::move(game));
+    over_ = true;
+}
+
 LiveWatch::~LiveWatch()
 {
     stop_ = true;
-    thread_.join();
+    if (thread_.joinable()) thread_.join();
 }
 
 bool LiveWatch::WaitForGame(std::chrono::milliseconds timeout, int& game, std::vector<std::uint8_t>& start,

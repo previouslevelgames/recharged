@@ -82,6 +82,9 @@
 #include "platform/graphics_cards.h"
 #include "platform/key_bindings.h"
 #include "platform/launcher_reopen.h"
+#include "platform/game_return.h"
+#include "platform/open_here.h"
+#include "platform/watch_window.h"
 #include "platform/live_watch.h"
 #include "platform/wiimote_hid.h"
 #ifdef MSCHARGED_HAS_GAME_STARTUP
@@ -618,6 +621,31 @@ void Require(bool ok, const char* context)
 fs::path DefaultConfig(const fs::path& executable_directory)
 {
     return DefaultConfigPath(executable_directory);
+}
+
+// Whether a Recharged that is open took the replay or watch ticket this one was
+// started for. Not one it was started again for by a game that closed
+// (platform::Reopened), nor one with an image of its own (--disc).
+bool HandedOver(const Options& options)
+{
+    const bool reopened = platform::Reopened();
+    if (reopened || !options.launch.replay || options.launch.disc || options.launcher || options.smoke_test
+        || !options.screenshot.empty() || options.page_selected || options.experimental_startup
+        || options.experimental_scene || options.experimental_frontend || options.experimental_options)
+        return false;
+    try
+    {
+        const char* base = SDL_GetBasePath();
+        if (!base) return false;
+        const fs::path folder = PathFromUtf8(base);
+        const auto config = LoadConfig(options.launch.config.empty() ? DefaultConfig(folder) : options.launch.config, true);
+        return !config.settings.WatchInNewWindow(false)
+            && platform::HandOver(DataFolder(folder), fs::absolute(*options.launch.replay));
+    }
+    catch (const std::exception&)
+    {
+        return false; // the launcher says what is wrong with the settings
+    }
 }
 
 struct DialogResult
@@ -3697,7 +3725,14 @@ private:
         const bool ranked = std::exchange(start_ranked_, false);
         const bool took = std::exchange(queue_took_, false);
         frontend_launch_ = GameLaunch();
-        // A replay starts with the image it found; the game closes after it.
+        // A replay starts with the image it found: in a window of its own, or
+        // in the launcher's place (the game closes after it).
+        if (ReplayReady() && WatchesInNewWindow())
+        {
+            frontend_launch_.reset();
+            OpenWatchWindow();
+            return;
+        }
         if (ReplayReady())
         {
             frontend_launch_->disc_path = pending_replay_->image;
@@ -3759,6 +3794,75 @@ private:
         std::uint32_t network_rules = 0; // a network match's rules (ReplayPlaysOn)
     };
     std::optional<PendingReplay> pending_replay_;
+    // Matches open in windows of their own beside the launcher ([replays]
+    // new_window, the box where one is watched from); not in Steam's Game
+    // Mode, which shows one window.
+    std::vector<std::unique_ptr<platform::WatchWindow>> watch_windows_;
+    // Watch links and replays opened while the launcher is open.
+    std::unique_ptr<platform::OpenHere> open_here_;
+
+    bool WatchesInNewWindow() const { return file_.settings.WatchInNewWindow(false) && !UnderGamescope(); }
+
+    void NewWindowBox(const char* id)
+    {
+        if (UnderGamescope()) return;
+        bool on = file_.settings.WatchInNewWindow(false);
+        ImGui::BeginDisabled(!config_ok_);
+        if (Checkbox(id, &on, texts::T("settings.replays.new_window.name"), CurrentFonts().caption))
+            SaveNow([on](Settings& settings) { settings.replays_new_window = on; });
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", texts::T("settings.replays.new_window.about"));
+    }
+
+    void OpenWatchWindow()
+    {
+        const auto replay = std::exchange(pending_replay_, std::nullopt);
+        platform::WatchWindow::Environment environment{{platform::kWatchBesideVariable, "1"}};
+        if (replay->path == kept_file_)
+            environment.emplace_back(platform::kKeptGameVariable,
+                                     platform::WriteKeptGame({kept_ticket_.match, kept_ticket_.game,
+                                                              kept_ticket_.ticket, kept_next_link_}));
+        kept_file_.clear();
+        kept_next_link_.clear();
+        kept_ticket_ = {};
+        auto window = std::make_unique<platform::WatchWindow>();
+        std::string error;
+        if (window->Open(platform::ThisProgram(),
+                         {"--disc", PathUtf8(fs::absolute(replay->image)), "--config", PathUtf8(file_.path), "--window",
+                          "--replay", PathUtf8(fs::absolute(replay->path))},
+                         {}, error, std::move(environment)))
+        {
+            platform::SessionLogLine("Replay: " + PathUtf8(replay->path.filename()) + " in a window of its own");
+            watch_windows_.push_back(std::move(window));
+            Notice(texts::T("settings.replays.new_window.opening"), NoticeKind::Info);
+        }
+        else
+            Notice(texts::T("launcher.replay.unreadable", {{"error", error}}), NoticeKind::Error);
+    }
+
+    void PollWatchWindows()
+    {
+        for (auto window = watch_windows_.begin(); window != watch_windows_.end();)
+        {
+            const auto code = (*window)->Ended();
+            if (code && *code) Notice(texts::T("menus.live.failed"), NoticeKind::Error);
+            if (code) window = watch_windows_.erase(window);
+            else ++window;
+        }
+        // (Not while the player waits for an opponent or plays a set: the
+        // match would take the launcher's place.)
+        if (!open_here_)
+            open_here_ = std::make_unique<platform::OpenHere>(DataFolder(base_), platform::OpenHere::Order::Launcher);
+        open_here_->Accept(!capture_ && config_ok_ && !pending_replay_ && !frontend_launch_ && !kept_download_.Busy()
+                           && (WatchesInNewWindow() || (!competitive_status_.match && !competitive_status_.queue)));
+        if (const auto file = open_here_->Take())
+        {
+            platform::SessionLogLine("Replay: opened from outside: " + PathUtf8(file->filename()));
+            SDL_RaiseWindow(window_);
+            AskReplay(*file);
+        }
+    }
+
     // Another game of this folder runs: Play waits until it closed (the game
     // would stop at once); a replay or a Watch link starts anyway and watches
     // beside it (platform/game_folder_lock.h). Looked at once a second.
@@ -3953,6 +4057,7 @@ private:
     {
         PollKept();
         PollFolderInUse();
+        PollWatchWindows();
         PollReplay(quit);
         auto& io = ImGui::GetIO();
         if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false) && config_ok_ && dirty_) Save();
@@ -11279,15 +11384,23 @@ private:
         ImGui::Dummy({0, Dp(6)});
         const char* open = texts::T("settings.replays.open_folder");
         const float open_width = ButtonWidth(open, Icon::Folder, Dp(34));
+        const float box_width = UnderGamescope() ? 0.0f
+            : CheckboxWidth(texts::T("settings.replays.new_window.name"), fonts.caption) + Dp(16);
         const ImVec2 footer = ImGui::GetCursorScreenPos();
         const float button = Dp(34);
         const std::string about = !replays_listed_ ? PathUtf8(folder) : listings.empty()
             ? std::string(texts::T("settings.replays.none"))
             : texts::Count("settings.replays.count", int(replays_.total)) + "  \xC2\xB7  " + PathUtf8(folder);
-        const std::string about_shown = Elide(fonts.caption, about, width - open_width - Dp(16));
+        const std::string about_shown = Elide(fonts.caption, about, width - open_width - box_width - Dp(16));
         const ImVec2 about_size = TextSize(fonts.caption, about_shown.c_str());
         DrawLabel(draw, fonts.caption, {footer.x, footer.y + (button - about_size.y) * 0.5f}, Col(color::muted),
                   about_shown.c_str());
+        if (box_width > 0.0f)
+        {
+            ImGui::SetCursorScreenPos({footer.x + width - open_width - box_width,
+                                       footer.y + (button - ImGui::GetFrameHeight()) * 0.5f});
+            NewWindowBox("##replay_window");
+        }
         ImGui::SetCursorScreenPos({footer.x + width - open_width, footer.y});
         std::error_code error;
         if (GhostButton("open_replays", open, {open_width, button}, replays_.folder_exists, Icon::Folder))
@@ -11606,8 +11719,11 @@ private:
             TextWrappedColored(fonts.label, color::text, matchup.c_str());
             TextWrappedColored(fonts.caption, game.tournament ? color::logo : color::accent, LiveKind(game).c_str());
             ImGui::Dummy({0, Dp(6)});
-            TextWrappedColored(fonts.body, color::muted, texts::T("settings.live.prompt.about"));
-            ImGui::Dummy({0, Dp(10)});
+            TextWrappedColored(fonts.body, color::muted, texts::T(WatchesInNewWindow()
+                ? "settings.live.prompt.about_window" : "settings.live.prompt.about"));
+            ImGui::Dummy({0, Dp(6)});
+            NewWindowBox("##live_window");
+            ImGui::Dummy({0, Dp(8)});
             const bool can = config_ok_ && !pending_replay_;
             if (PrimaryButton("tune_in_watch", texts::T("settings.live.prompt.watch"), MinSize{Dp(140, 42)}, can,
                               Icon::Play))
@@ -14117,6 +14233,9 @@ int main(int argc, char** argv)
         else { std::cerr << "Unknown or incomplete argument: " << arg << ". Use --help.\n"; return 2; }
     }
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 2; }
+    // A Watch link or a replay opened while Recharged is open plays there
+    // ([replays] new_window); this program has nothing more to do then.
+    if (HandedOver(options)) return 0;
     // logs/recharged.log for player runs (not the development smoke/screenshot checks).
     if (!options.smoke_test && options.screenshot.empty())
     {

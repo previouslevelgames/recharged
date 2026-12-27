@@ -51,7 +51,22 @@ int main()
         settings.ir_sensitivity = 5;
         settings.speaker_volume = 0;
         settings.backend = "d3d12";
+        // Where matches to watch open: until the player ticked or cleared the
+        // box, a new window from the game and the launcher's place from it.
+        Require(!settings.replays_new_window && settings.WatchInNewWindow(true) && !settings.WatchInNewWindow(false),
+                "Matches to watch do not open where they did");
+        settings.replays_new_window = false;
         SaveConfig(file, settings);
+        Require(LoadConfig(path).settings.replays_new_window == std::optional<bool>(false)
+                    && !LoadConfig(path).settings.WatchInNewWindow(true), "The cleared new-window box");
+        file = LoadConfig(path);
+        settings.replays_new_window = true;
+        SaveConfig(file, settings);
+        Require(LoadConfig(path).settings.WatchInNewWindow(false), "The ticked new-window box");
+        file = LoadConfig(path);
+        settings.replays_new_window.reset();
+        SaveConfig(file, settings);
+        Require(!LoadConfig(path).settings.replays_new_window, "The new-window box back on auto");
         const auto reloaded = LoadConfig(path);
         Require(reloaded.settings.width == 1920 && reloaded.settings.height == 1080
             && reloaded.settings.fullscreen && reloaded.settings.fullscreen_resolution == "1280x720"
