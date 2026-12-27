@@ -4,10 +4,12 @@
 #endif
 #include "platform/desktop_dpd.h"
 #include "platform/desktop_nunchuk.h"
+#include "platform/nunchuk_pointer.h"
 #include "platform/wiimote_bluetooth.h"
 #include "platform/wpad_sdl.h"
 
 #include <SDL3/SDL.h>
+#include <revolution/wpad/WPAD.h>
 
 #include <algorithm>
 #include <array>
@@ -190,6 +192,9 @@ struct Remote {
     bool waiting_player = false;
     Clock::time_point next_mode_restore{}, last_data{}, next_data_restore{};
     bool sensors = false;
+    mscharged::platform::NunchukPointer pointer;
+    mscharged::platform::RemoteLevel level;
+    Clock::time_point last_publish{};
 #if !defined(__SWITCH__)
     unsigned buttons = 0; // last published, bit n the n-th in WPAD order
     bool change_waits = false;
@@ -714,6 +719,9 @@ void AttachVirtual(Remote& remote) {
     remote.dpd = mscharged::platform::AttachNativeWpadDpdSource(remote.virtual_id);
     if (remote.nunchuk)
         remote.nunchuk_source = mscharged::platform::AttachNativeWpadNunchukSource(remote.virtual_id);
+    remote.pointer = {};
+    remote.level = {};
+    remote.last_publish = {};
     remote.logged_battery = mscharged::platform::WiimoteBatteryPercent(remote.battery);
     remote.logged_low = remote.battery_low;
     // A remote outside the lineup says which player it became once WPAD has
@@ -813,8 +821,17 @@ void HandleRead(Remote& remote, Tag tag, const std::uint8_t* data, int size) {
     }
 }
 
-void Publish(Remote& remote, const std::uint8_t* report) {
+// The Nunchuk's stick in counts from its centre, right and up positive.
+std::array<int, 2> NunchukStick(const Remote& remote, const std::uint8_t* report) {
+    return {std::clamp(int(report[16]) - remote.nunchuk_centre[0], -127, 127),
+            std::clamp(int(report[17]) - remote.nunchuk_centre[1], -127, 127)};
+}
+
+void Publish(Remote& remote, const std::uint8_t* report, Clock::time_point now) {
     if (!remote.joystick) return;
+    const float seconds = remote.last_publish == Clock::time_point{} ? 0.0f
+        : std::chrono::duration<float>(now - remote.last_publish).count();
+    remote.last_publish = now;
     const std::uint8_t b0 = report[1], b1 = report[2];
     // WPAD order: A, B, 1, 2, +, -, HOME, up, down, left, right.
     const bool buttons[11]{(b1 & 0x08) != 0, (b1 & 0x04) != 0, (b1 & 0x02) != 0, (b1 & 0x01) != 0,
@@ -824,7 +841,22 @@ void Publish(Remote& remote, const std::uint8_t* report) {
     bool visible = false;
     for (const auto& dot : dots) visible |= dot.size != 0;
     remote.ir_visible = visible;
-    if (remote.dpd.generation) mscharged::platform::SubmitNativeWpadDpdObservation(remote.dpd, dots);
+    const auto& settings = State().settings;
+    const bool stick_points = settings.nunchuk_pointer && remote.nunchuk && remote.nunchuk_source.generation;
+    bool stick_aims = false;
+    if (stick_points) {
+        stick_aims = mscharged::platform::GetNativeWpadPointerWanted(remote.virtual_id);
+        const auto [stick_x, stick_y] = NunchukStick(remote, report);
+        mscharged::platform::MoveNunchukPointer(remote.pointer, stick_x, stick_y, stick_aims,
+                                                mscharged::platform::NativeWpadHeld(), settings.pointer_speed, seconds);
+        if (remote.dpd.generation)
+            mscharged::platform::SubmitNativeWpadDpdObservation(remote.dpd,
+                mscharged::platform::MakeDesktopDpdObservation(remote.pointer.x, remote.pointer.y,
+                    WPADGetSensorBarPosition(), stick_aims && remote.level.Level(), settings.kpad_sensor_height));
+    } else {
+        remote.pointer = {};
+        if (remote.dpd.generation) mscharged::platform::SubmitNativeWpadDpdObservation(remote.dpd, dots);
+    }
     if (Verbose() && Clock::now() >= remote.next_debug_log) {
         // Once a second: raw IR bytes, decoded camera objects, calibrated tilt
         // (100 = 1 g) and whether original WPAD enabled this player's camera.
@@ -856,8 +888,9 @@ void Publish(Remote& remote, const std::uint8_t* report) {
     if (remote.nunchuk && remote.nunchuk_source.generation) {
         const std::uint8_t* ext = report + 16;
         mscharged::platform::NativeNunchukObservation nunchuk{};
-        nunchuk.stick_x = static_cast<std::int8_t>(std::clamp(int(ext[0]) - remote.nunchuk_centre[0], -127, 127));
-        nunchuk.stick_y = static_cast<std::int8_t>(std::clamp(int(ext[1]) - remote.nunchuk_centre[1], -127, 127));
+        const auto [stick_x, stick_y] = NunchukStick(remote, report);
+        nunchuk.stick_x = static_cast<std::int8_t>(stick_x);
+        nunchuk.stick_y = static_cast<std::int8_t>(stick_y);
         const int raw[3]{(ext[2] << 2) | ((ext[5] >> 2) & 3), (ext[3] << 2) | ((ext[5] >> 4) & 3),
                          (ext[4] << 2) | ((ext[5] >> 6) & 3)};
         const auto acc = [&](int axis) {
@@ -890,10 +923,13 @@ void Publish(Remote& remote, const std::uint8_t* report) {
         int counts[3];
         for (int axis = 0; axis < 3; ++axis)
             counts[axis] = std::clamp(Calibrated(raw[axis], remote.zero[axis], remote.one[axis], 100), -512, 511);
+        // Level for the game while the stick points, however it is held.
+        auto acc = remote.level.Update({counts[0] / 100.0f, counts[1] / 100.0f, counts[2] / 100.0f},
+                                       stick_aims, seconds);
+        for (float& axis : acc) axis = std::clamp(axis, -5.12f, 5.11f);
         // The WPAD transport reads the pinned SDL Wii convention: 100 counts
         // per g, axes (-x, z, y) in m/s^2.
-        const float data[3]{-counts[0] * kGravity / 100.0f, counts[2] * kGravity / 100.0f,
-                            counts[1] * kGravity / 100.0f};
+        const float data[3]{-acc[0] * kGravity, acc[2] * kGravity, acc[1] * kGravity};
         SDL_SendJoystickVirtualSensorData(remote.joystick, SDL_SENSOR_ACCEL, SDL_GetTicksNS(), data, 3);
     }
 }
@@ -970,7 +1006,7 @@ void HandleReport(Remote& remote, const std::uint8_t* report, int size, Clock::t
     }
     if (id >= 0x30 && id <= 0x3f) {
         remote.last_report = remote.last_data = now;
-        if (id == 0x37 && size >= 22 && remote.ready) Publish(remote, report);
+        if (id == 0x37 && size >= 22 && remote.ready) Publish(remote, report, now);
         else if (id != 0x37 && remote.ready && !remote.waiting && remote.queue.empty() &&
                  now >= remote.next_mode_restore) {
             remote.next_mode_restore = now + kModeRestore;
@@ -1464,6 +1500,18 @@ void SetWiimoteHidBindRumble(bool on) {
     if (!driver.initialized) return;
     RequireOwner();
     driver.settings.bind_rumble = on;
+}
+void SetWiimoteHidNunchukPointer(bool on) {
+    auto& driver = State();
+    if (!driver.initialized) return;
+    RequireOwner();
+    driver.settings.nunchuk_pointer = on;
+}
+void SetWiimoteHidPointerSpeed(int percent) {
+    auto& driver = State();
+    if (!driver.initialized) return;
+    RequireOwner();
+    driver.settings.pointer_speed = percent;
 }
 
 // The driver's Bluetooth search, made on first use.

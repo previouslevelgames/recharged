@@ -1515,6 +1515,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // Original WPADControlSpeaker ON: 0x08 in the European game, 0x80 in the others.
         wpad.remote_speaker_reg01=release->code==mscharged::GameCode::Europe ? 0x08 : 0x80;
         wpad.bluetooth_search=launch.settings.bluetooth_search && !watcher;
+        wpad.nunchuk_pointer=launch.settings.nunchuk_pointer;
         mscharged::platform::InitializeNativeHardwareInput(host.window,wpad,
             mscharged::platform::GetNativeSTMInput(), desktop, players);
         if(spectating) {
@@ -1526,7 +1527,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             const std::string line="Wii Remote settings: sensor bar "+s.sensor_bar+", sensitivity "
                 +std::to_string(s.ir_sensitivity)+", speaker "+(s.speaker_volume ? std::to_string(s.speaker_volume)+"%" : "off")
                 +", rumble "+(s.rumble ? "on (gamepads "+std::to_string(s.rumble_strength)+"%)" : "off")
-                +", gamepad stick pointer speed "+std::to_string(s.pointer_speed)+"%";
+                +", stick pointer speed "+std::to_string(s.pointer_speed)+"%, Nunchuk pointer "
+                +(s.nunchuk_pointer ? "on" : "off");
             mscharged::platform::SessionLogLine(line);
             const auto key=[&](mscharged::HotkeyIndex hotkey) { return mscharged::platform::HotkeyName(hotkeys[hotkey]); };
             mscharged::platform::SessionLogLine("Hotkeys: screenshot "+key(mscharged::HotkeyScreenshot)
@@ -4565,6 +4567,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             settings.mouse_pointer=launch.settings.mouse_pointer;
             settings.show_hud=launch.settings.show_hud;
             settings.sensor_bar_top=launch.settings.sensor_bar=="top";
+            settings.nunchuk_pointer=launch.settings.nunchuk_pointer;
             settings.ir_sensitivity=launch.settings.ir_sensitivity;
             settings.speaker_volume=launch.settings.speaker_volume;
             buildPlayers(settings);
@@ -4892,6 +4895,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 launch.settings.pointer_speed=std::clamp(change.value,mscharged::kMinPointerSpeed,
                     mscharged::kMaxPointerSpeed);
                 mscharged::platform::SetDesktopPointerSpeed(launch.settings.pointer_speed);
+                mscharged::platform::SetWiimoteHidPointerSpeed(launch.settings.pointer_speed);
                 save=[speed=launch.settings.pointer_speed](mscharged::Settings& s) { s.pointer_speed=speed; };
                 break;
             case GameSetting::MousePointer:
@@ -4899,6 +4903,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(!watcher) mscharged::platform::SetNativeMousePointer(on);
                 if(menuInput) menuInput->PlayersChanged();
                 save=[on](mscharged::Settings& s) { s.mouse_pointer=on; };
+                break;
+            case GameSetting::NunchukPointer:
+                launch.settings.nunchuk_pointer=on;
+                mscharged::platform::SetWiimoteHidNunchukPointer(on);
+                save=[on](mscharged::Settings& s) { s.nunchuk_pointer=on; };
                 break;
             case GameSetting::ShowHud: {
                 launch.settings.show_hud=on;

@@ -4,6 +4,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/Sha256.cmake")
 # Wii Remote / DolphinBar HID detection, camera helpers, keyboard and gamepad bindings
 # and the gyro pointer, shared by the launcher and the native input drivers; needs only SDL.
 add_library(charged_wiimote_scan STATIC src/platform/wiimote_scan.cpp src/platform/wiimote_ir.cpp
+    src/platform/desktop_dpd.cpp src/platform/nunchuk_pointer.cpp
     src/platform/wiimote_bluetooth.cpp src/platform/key_bindings.cpp src/platform/gamepad_bindings.cpp
     src/platform/gyro_pointer.cpp src/platform/stick_calibration.cpp src/platform/gamecube_adapter.cpp
     src/platform/gamecube_ports.cpp)
@@ -24,6 +25,12 @@ if(BUILD_TESTING)
     target_compile_features(stick_calibration_tests PRIVATE cxx_std_20)
     target_link_libraries(stick_calibration_tests PRIVATE charged_wiimote_scan)
     add_test(NAME stick_calibration COMMAND stick_calibration_tests)
+
+    # Pointing with the Nunchuk's stick, and the Remote held anyhow (#279).
+    add_executable(nunchuk_pointer_tests tests/nunchuk_pointer.cpp)
+    target_compile_features(nunchuk_pointer_tests PRIVATE cxx_std_20)
+    target_link_libraries(nunchuk_pointer_tests PRIVATE charged_wiimote_scan)
+    add_test(NAME nunchuk_pointer COMMAND nunchuk_pointer_tests)
 
     add_executable(gamecube_adapter_tests tests/gamecube_adapter.cpp)
     target_compile_features(gamecube_adapter_tests PRIVATE cxx_std_20)

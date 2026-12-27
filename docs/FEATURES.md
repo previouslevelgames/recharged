@@ -77,7 +77,9 @@ come from the reconstructed source, unchanged.
   **Mayflash DolphinBar** (mode 4): pointer, rumble, the Remote speaker and
   battery level, with the sensor bar above or below the screen and the Wii's
   sensitivity and speaker volume settings
-  ([#60](https://github.com/previouslevelgames/recharged/issues/60)).
+  ([#60](https://github.com/previouslevelgames/recharged/issues/60)). Without a
+  sensor bar, the Nunchuk's stick can point instead
+  ([#279](https://github.com/previouslevelgames/recharged/issues/279)).
 - **Mouse beside a controller**: player 1 on a Wii Remote or gamepad can
   also point and press A/B with the mouse. With keyboard & mouse as another
   player, it stays theirs where they use it: choosing teams and sides, and in

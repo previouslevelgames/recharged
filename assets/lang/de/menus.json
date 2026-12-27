@@ -272,6 +272,8 @@
     "pointer_speed": "Zeigertempo",
     "pointer_speed_about": "Wie schnell der Stick eines Gamepads den Zeiger bewegt. Erhöhe es, wenn du die Bälle eines Megaschusses nicht rechtzeitig erreichst.",
     "wii_remote_caption": "WII-FERNBEDIENUNG",
+    "nunchuk_pointer": "Nunchuk-Zeiger",
+    "nunchuk_pointer_about": "Zeige mit dem Nunchuk-Stick statt mit der Sensorleiste, in Menüs und beim Halten eines Megaschusses. Das Zeigertempo gilt auch dafür.",
     "sensor_bar": "Sensorleiste",
     "sensor_bar_about": "Wo deine Sensorleiste oder DolphinBar steht, ab dem nächsten Start.",
     "below": "UNTEN",

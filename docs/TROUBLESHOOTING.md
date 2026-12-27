@@ -153,7 +153,8 @@ and on Linux the udev rule there must be installed once. On Windows, pair the
 Remote in the game's **Settings → Controls → Bluetooth**: press **Sync**, then the red SYNC button under its
 battery cover (1+2 connects it only until it turns off). If a paired Remote no
 longer connects, press **Forget paired Remotes** and sync it again. Over
-Bluetooth the Remote needs a sensor bar for its pointer. The game's
+Bluetooth the Remote needs a sensor bar for its pointer; without one, switch
+on **Nunchuk pointer** in **Settings → Controls**. The game's
 **Settings → Controls** shows each player's Remote and its battery.
 
 ## No sound

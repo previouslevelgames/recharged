@@ -272,6 +272,8 @@
     "pointer_speed": "Pointer speed",
     "pointer_speed_about": "How fast a gamepad's stick moves the pointer. Raise it if a Mega Strike's balls are too fast to reach.",
     "wii_remote_caption": "WII REMOTE",
+    "nunchuk_pointer": "Nunchuk pointer",
+    "nunchuk_pointer_about": "Point with the Nunchuk's stick instead of the sensor bar, in menus and Mega Strike saves. Pointer speed counts for it too.",
     "sensor_bar": "Sensor bar",
     "sensor_bar_about": "Where your sensor bar or DolphinBar sits, from the next start.",
     "below": "BELOW",

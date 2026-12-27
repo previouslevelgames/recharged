@@ -437,6 +437,8 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
     }
 
     list.Caption(T("menus.controls.wii_remote_caption"));
+    SettingSwitch(list, actions, T("menus.controls.nunchuk_pointer"), settings.nunchuk_pointer,
+                  GameSetting::NunchukPointer, T("menus.controls.nunchuk_pointer_about"));
     if (const auto top = list.Switch(T("menus.controls.sensor_bar"), settings.sensor_bar_top,
                                      T("menus.controls.sensor_bar_about"), T("menus.controls.below"),
                                      T("menus.controls.above")))

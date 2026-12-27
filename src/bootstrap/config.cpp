@@ -135,6 +135,7 @@ Values Encode(const Settings& s)
             {"controls.rumble", s.rumble ? "true" : "false"},
             {"controls.rumble_strength", std::to_string(s.rumble_strength)},
             {"controls.pointer_speed", std::to_string(s.pointer_speed)},
+            {"controls.nunchuk_pointer", s.nunchuk_pointer ? "true" : "false"},
             {"controls.ir_sensitivity", std::to_string(s.ir_sensitivity)},
             {"controls.speaker_volume", std::to_string(s.speaker_volume)},
             {"controls.mouse_pointer", s.mouse_pointer ? "true" : "false"},
@@ -520,6 +521,7 @@ Settings Decode(const Values& values, bool builtin = false)
     boolean("controls.rumble", s.rumble);
     number("controls.rumble_strength", s.rumble_strength, 0, 100);
     number("controls.pointer_speed", s.pointer_speed, kMinPointerSpeed, kMaxPointerSpeed);
+    boolean("controls.nunchuk_pointer", s.nunchuk_pointer);
     number("controls.ir_sensitivity", s.ir_sensitivity, 1, 5);
     number("controls.speaker_volume", s.speaker_volume, 0, 100);
     boolean("controls.mouse_pointer", s.mouse_pointer);

@@ -77,11 +77,12 @@ struct GameSettingsModel
     // The controllers.
     bool rumble = true;
     int rumble_strength = 100;  // gamepads, 0-100 %
-    int pointer_speed = 100;    // gamepads' stick pointer, percent
+    int pointer_speed = 100;    // a stick's pointer, percent
     bool mouse_pointer = true;  // the mouse also points for player 1's controller
     bool show_hud = true;       // a match starts with its HUD shown
     bool watch_new_window = true; // WATCH LIVE's and REPLAYS' matches: in a window of their own, or in the game's place
     bool sensor_bar_top = false; // the sensor bar above the screen (from the next start)
+    bool nunchuk_pointer = false; // the Nunchuk's stick points, not the sensor bar
     int ir_sensitivity = 3;     // the Wii Remotes' pointer, 1-5 (from the next start)
     int speaker_volume = 70;    // the Wii Remotes' speakers, 0-100 % (0 off)
     // The players (controls.player1-4): by player, the controller that plays
@@ -300,6 +301,7 @@ enum class GameSetting
     MousePointer,
     ShowHud,
     WatchNewWindow, // WATCH LIVE's and REPLAYS' matches open in a window of their own
+    NunchukPointer,
     SensorBar,         // value: 0 below the screen, 1 above it
     IrSensitivity,     // value: 1-5
     SpeakerVolume,     // value: 0-100

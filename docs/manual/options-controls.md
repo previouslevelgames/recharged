@@ -110,11 +110,15 @@ For controllers that can feel how you turn them, such as PlayStation and Switch 
   clean recordings. `H` brings them back. The Mega Strike meter always shows.
 - **Mouse pointer** (on): the mouse points for player 1 too, when player 1 uses a Wii
   Remote or a gamepad.
-- **Pointer speed** (25 to 300 %, **100 %**): how fast a gamepad's stick moves the pointer.
-  Raise it if you cannot reach the balls of a Mega Strike in time.
+- **Pointer speed** (25 to 300 %, **100 %**): how fast a gamepad's stick, or the **Nunchuk
+  pointer** below, moves the pointer. Raise it if you cannot reach the balls of a Mega Strike
+  in time.
 
 ## Wii Remote
 
+- **Nunchuk pointer** (off): point with the Nunchuk's stick instead of the sensor bar, in the
+  menus and when you save a Mega Strike. For a Wii Remote without a sensor bar, or too far
+  from it. You can hold the Remote as you like.
 - **Sensor bar** (**BELOW**, ABOVE): where your sensor bar or DolphinBar stands, below or
   above the screen. From the next start.
 - **Sensitivity** (1 to 5, **3**): how easily the Remote sees the sensor bar. Raise it if

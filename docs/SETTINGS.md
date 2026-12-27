@@ -291,6 +291,13 @@ sensor bar and sensitivity count from the next start):
   the camera sees the bar, as in the Wii's sensor bar settings. Raise it when
   the pointer drops out far from the bar, lower it when lamps or windows
   disturb it.
+- **Nunchuk pointer** (`controls.nunchuk_pointer`, off): the Nunchuk's stick
+  moves the pointer instead of the sensor bar, for players who have no bar or
+  sit where the Remote cannot see it. It starts in the middle in every menu and
+  in the goalie's Mega Strike save, moves at the **Pointer speed** below, and
+  works however you hold the Remote. It counts at once and for every Wii Remote
+  with a Nunchuk; one without keeps the sensor bar
+  ([#279](https://github.com/previouslevelgames/recharged/issues/279)).
 - **Speaker volume** (`controls.speaker_volume`, 0-100, default 70 like the
   Wii): the game plays some sounds on each player's Remote as well as on the
   TV. 0 sends no sound to the Remotes (turning the speakers off or on counts
@@ -307,10 +314,11 @@ when it becomes a player: in the launcher, when the game starts, and when it
 connects again during a game.
 
 **Pointer speed** (Settings → Controls; `controls.pointer_speed`,
-25-300 %, default 100, on the Switch 200): how fast a gamepad's stick moves the
-pointer. At 100 %, a stick pushed all the way takes it across the picture in
-0.8 seconds. Raise it if a Mega Strike's balls are too fast for your stick;
-tilting the stick less still moves the pointer slower.
+25-300 %, default 100, on the Switch 200): how fast a gamepad's stick, or the
+Nunchuk's with **Nunchuk pointer** on, moves the pointer. At 100 %, a stick
+pushed all the way takes it across the picture in 0.8 seconds. Raise it if a
+Mega Strike's balls are too fast for your stick; tilting the stick less still
+moves the pointer slower.
 
 **Who plays:** each of players 1-4 is keyboard & mouse, a Wii Remote, a
 gamepad, or off (`controls.player1` to `player4`: `keyboard`, `remote1`-`remote4`

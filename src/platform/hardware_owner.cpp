@@ -548,6 +548,9 @@ void InitializeNativeHardwareInput(SDL_Window* window, WpadSDLSettings settings,
     hid.speaker_reg01 = settings.remote_speaker_reg01;
     hid.bluetooth_search = settings.bluetooth_search;
     hid.bind_rumble = settings.motor_enabled;
+    hid.nunchuk_pointer = settings.nunchuk_pointer;
+    hid.pointer_speed = desktop.pointer_speed;
+    hid.kpad_sensor_height = desktop.kpad_sensor_height;
     hid.fixed_players = players.fixed;
     hid.free_join = players.free_join;
     if (players.fixed)

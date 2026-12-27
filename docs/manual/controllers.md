@@ -7,7 +7,8 @@ Play with keyboard and mouse, a gamepad, a GameCube controller or a real Wii Rem
 - **Gamepads** from Xbox, PlayStation and Nintendo (Switch Pro) work as soon as they
   are connected.
 - **Wii Remote with Nunchuk:** over Bluetooth, or with a Mayflash DolphinBar in mode 4.
-  On Windows, pair it in the game: **SETTINGS**, **CONTROLS**, **Bluetooth**.
+  On Windows, pair it in the game: **SETTINGS**, **CONTROLS**, **Bluetooth**. Without a
+  sensor bar, switch on **Nunchuk pointer** there and point with the Nunchuk's stick.
   [More about Wii Remotes](../SETTINGS.md#wii-remotes).
 - **GameCube controllers** need an adapter.
   [How to set it up](../SETTINGS.md#gamecube-controller-adapters).

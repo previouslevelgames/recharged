@@ -49,6 +49,13 @@ struct WiimoteHidSettings {
     // A remote that becomes a player (connects, or comes back during a game)
     // rumbles briefly as its player light comes on (controls.rumble).
     bool bind_rumble = false;
+    // The Nunchuk's stick points instead of the sensor bar
+    // (controls.nunchuk_pointer, nunchuk_pointer.h), at pointer_speed percent;
+    // a remote without a Nunchuk keeps the bar. `kpad_sensor_height`: the
+    // game's KPAD (KpadPointerCentre).
+    bool nunchuk_pointer = false;
+    int pointer_speed = 100;
+    bool kpad_sensor_height = true;
 };
 
 struct WiimoteHidRemote {
@@ -100,6 +107,10 @@ void SetWiimoteHidChannels(std::map<std::string, int> channels, bool others_sit_
 // controls.rumble changed while the game runs (owner thread): whether a
 // remote that becomes a player rumbles (WiimoteHidSettings::bind_rumble).
 void SetWiimoteHidBindRumble(bool on);
+// controls.nunchuk_pointer and controls.pointer_speed changed while the game
+// runs (owner thread): they count at once.
+void SetWiimoteHidNunchukPointer(bool on);
+void SetWiimoteHidPointerSpeed(int percent);
 // The game's BLUETOOTH page (owner thread; Windows, wiimote_bluetooth.h): the
 // driver's own search, so its continuous scanning and the page's requests
 // never run two inquiries. Without the driver: unsupported, nothing to do.

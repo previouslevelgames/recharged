@@ -9,7 +9,7 @@ include(cmake/NativeRTC.cmake)
 include(cmake/NativeThreadQueues.cmake)
 add_library(charged_native_hardware_owner STATIC
     src/platform/hardware_owner.cpp src/platform/desktop_wpad.cpp
-    src/platform/desktop_dpd.cpp src/platform/desktop_dpd_projection.cpp
+    src/platform/desktop_dpd_projection.cpp
     src/platform/hotkey_filter.cpp)
 target_compile_features(charged_native_hardware_owner PUBLIC cxx_std_20)
 target_include_directories(charged_native_hardware_owner PUBLIC src
@@ -146,6 +146,38 @@ if(BUILD_TESTING)
         set_tests_properties(${_name} PROPERTIES TIMEOUT 15
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software;${MSCHARGED_NO_REAL_REMOTES}")
     endforeach()
+
+    # The Nunchuk's stick as the pointer (#279), from a fake Wii Remote's
+    # reports through the driver to each KPAD.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        foreach(_variant IN ITEMS wiimote_nunchuk_pointer:R4QE01 wiimote_nunchuk_pointer_eu:R4QP01_REV2
+                wiimote_nunchuk_pointer_kr:R4QK01)
+            string(REPLACE ":" ";" _variant "${_variant}")
+            list(GET _variant 0 _name)
+            list(GET _variant 1 _version)
+            add_executable(${_name}_tests tests/wiimote_nunchuk_pointer_tests.cpp
+                "${MSCHARGED_PREPARED}/src/RVL_SDK/kpad/KPAD.c"
+                "${MSCHARGED_PREPARED}/src/NL/nlMath.cpp"
+                src/platform/os.cpp)
+            add_dependencies(${_name}_tests verify_prepared)
+            set_target_properties(${_name}_tests PROPERTIES MSCHARGED_GAME_VERSION ${_version})
+            target_compile_features(${_name}_tests PRIVATE cxx_std_20 c_std_99)
+            target_compile_definitions(${_name}_tests PRIVATE
+                MSCHARGED_NATIVE=1 TARGET_PC=1 AURORA_WII_CLOCK=1)
+            target_include_directories(${_name}_tests PRIVATE
+                "${MSCHARGED_PREPARED}/include" "${MSCHARGED_PREPARED}/libs/RVL_SDK/include")
+            target_compile_options(${_name}_tests PRIVATE -ffp-contract=off -fno-strict-aliasing)
+            target_link_libraries(${_name}_tests PRIVATE charged_native_hardware_owner aurora::mtx)
+            foreach(_call IN ITEMS device_change_count enumerate free_enumeration open_path close set_nonblocking
+                    read_timeout write)
+                target_link_options(${_name}_tests PRIVATE "LINKER:--wrap=SDL_hid_${_call}")
+            endforeach()
+            mscharged_use_version_sources(${_name}_tests ${_version})
+            add_test(NAME ${_name} COMMAND ${_name}_tests)
+            set_tests_properties(${_name} PROPERTIES TIMEOUT 60
+                ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software;SDL_JOYSTICK_HIDAPI=0")
+        endforeach()
+    endif()
 
     # Focus, leave/enter, repeat, shared-mapping and reattach lifecycle through
     # the same whole original KPAD consumer, one latest sample per update: the
