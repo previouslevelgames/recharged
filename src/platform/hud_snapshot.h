@@ -39,8 +39,8 @@ struct ChargedHudSnapshot
     // Petey's): how much of its tank is left, 0..1; below 0 none.
     float meter[2];
     // The series the match is a game of (its settings' NumGames: 1, 3, 5,
-    // 7; offline, the Strikers Cup's too) and the games each side won in it
-    // before this one (StatsTracker).
+    // 7) and the games each side won in it before this one (StatsTracker). A
+    // cup's games are single ones but its championship, a best of 3.
     int games;
     int wins[2];
     // The captains' icons as the scoreboard loaded them (captain_icons_<team>:

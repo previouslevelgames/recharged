@@ -10,6 +10,7 @@
 
 #include "Game/AI/Powerups.h"
 #include "Game/DB/CharacterInfo.h"
+#include "Game/DB/GameProgress.h"
 #include "Game/DB/StatsTracker.h"
 #include "Game/FE/feAsyncImage.h"
 #include "Game/FE/fePresentation.h"
@@ -33,6 +34,32 @@ ChargedHudSnapshot sHud{};
 unsigned TextureOf(const TLImageInstance* image)
 {
     return image && image->m_pTextureResource ? unsigned(image->m_pTextureResource->GetTextureHandle()) : 0u;
+}
+
+// A cup's games are single ones but its last round, the championship against
+// the cup's boss: the first to win two of three (CupManager::SetRoundResult).
+// The cup's settings say a best of 3 all along, which the game never reads,
+// and StatsTracker counts no cup game as won: the championship's earlier
+// games are the cup's own, whose sides swap from one to the next.
+void ReadCupSeries(ChargedHudSnapshot& s)
+{
+    CupManager* cup = CupManager::s_pInstance;
+    if (!cup || !cup->mCurrentCup || cup->GetCurrentRoundType() != CUP_ROUND_FINALS) {
+        s.games = 1;
+        s.wins[0] = s.wins[1] = 0;
+        return;
+    }
+    const int round = cup->GetCurrentRoundNumber();
+    if (round < 0) return; // decided with this game: as it was
+    s.games = 3;
+    s.wins[0] = s.wins[1] = 0;
+    for (int game = 0; game < round; ++game) {
+        const BasicGameInfo* played = cup->mCurrentCup->GetGameInfo(CUP_ROUND_FINALS, game, 0);
+        const int winner = played->GetWinningSide();
+        if (winner < 0) continue;
+        for (int side = 0; side < 2; ++side)
+            if (played->GetTeam(winner) == s.teams[side]) ++s.wins[side];
+    }
 }
 } // namespace
 
@@ -73,10 +100,14 @@ extern "C" void mscharged_tweak_hud_updated(const void* instance)
     }
     const GameplaySettings* settings = info->GetCurrentSettings();
     s.limit = settings ? int(settings->GameLimitType) : 0;
-    s.games = settings ? int(settings->NumGames) : 1;
     StatsTracker* tracker = nlSingleton<StatsTracker>::Instance();
-    s.wins[0] = tracker->GetNumGamesWon(0);
-    s.wins[1] = tracker->GetNumGamesWon(1);
+    if (info->IsInCupMode()) {
+        ReadCupSeries(s);
+    } else {
+        s.games = settings ? int(settings->NumGames) : 1;
+        s.wins[0] = tracker->GetNumGamesWon(0);
+        s.wins[1] = tracker->GetNumGamesWon(1);
+    }
     s.goal_limit = settings ? settings->GoalLimit : 0;
     s.training = g_bTrainingMatch && info->IsInFriendlyMode() && !info->IsOnline();
     s.clock_hidden = info->mIsInStrikers101Mode != 0;
