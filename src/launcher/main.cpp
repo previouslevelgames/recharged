@@ -825,7 +825,7 @@ public:
         page_ = options_.page;
         capture_ = options_.smoke_test || !options_.screenshot.empty();
         // The WFC server's Watch button opens this program (recharged:// links).
-        if (!capture_)
+        if (!capture_ && !StartedByRecompLauncher())
             if (const auto line = platform::RegisterWatchLinks(InstalledLauncher(base_)); !line.empty())
                 platform::SessionLogLine(line);
         // --replay: the launcher starts it once it found the image it needs;
@@ -1528,6 +1528,8 @@ private:
     // ------------------------------------------------------------- updates
     void StartUpdates()
     {
+        // RecompLauncher installs the releases itself: no check, no update button.
+        if (StartedByRecompLauncher()) return;
         updates_ = std::make_unique<UpdateService>(CurrentBuild(), base_);
         // Development captures stay offline unless RECHARGED_CAPTURE_UPDATES
         // asks for the real check: "dialog" also opens an offered update,
@@ -13056,20 +13058,24 @@ private:
         }
         EndCard();
 
-        BeginCard("##updates", texts::T("settings.advanced.updates.title"), texts::T("settings.advanced.updates.about"),
-                  Icon::Download);
-        if (BeginRows("##update_rows"))
+        // Not when RecompLauncher installs the updates.
+        if (!StartedByRecompLauncher())
         {
-            Row(texts::T("settings.advanced.updates.status"), UpdateSummary().c_str());
-            ImGui::BeginDisabled(!updates_ || !config_ok_ || UpdateBusy());
-            if (SecondaryButton("##check_now", texts::T("settings.advanced.updates.check_now"), MinSize{Dp(150, 38)},
-                                true,
-                                Icon::Refresh))
-                CheckForUpdates(UpdatePrompt::Any, UpdateChannelSetting());
-            ImGui::EndDisabled();
-            EndRows();
+            BeginCard("##updates", texts::T("settings.advanced.updates.title"), texts::T("settings.advanced.updates.about"),
+                      Icon::Download);
+            if (BeginRows("##update_rows"))
+            {
+                Row(texts::T("settings.advanced.updates.status"), UpdateSummary().c_str());
+                ImGui::BeginDisabled(!updates_ || !config_ok_ || UpdateBusy());
+                if (SecondaryButton("##check_now", texts::T("settings.advanced.updates.check_now"), MinSize{Dp(150, 38)},
+                                    true,
+                                    Icon::Refresh))
+                    CheckForUpdates(UpdatePrompt::Any, UpdateChannelSetting());
+                ImGui::EndDisabled();
+                EndRows();
+            }
+            EndCard();
         }
-        EndCard();
 
         BeginCard("##files", texts::T("settings.advanced.files.title"), nullptr, Icon::Folder);
         if (BeginRows("##files_rows"))
@@ -13081,7 +13087,7 @@ private:
                                 Icon::Folder))
                 OpenPath(file_.path.parent_path());
 
-            const auto logs = base_ / "logs";
+            const auto logs = PlayerFolder(base_) / "logs";
             const auto logs_folder = PathUtf8(logs);
             Row(texts::T("settings.advanced.files.logs"), logs_folder.c_str());
             if (SecondaryButton("open_logs", texts::T("settings.advanced.files.open_folder"),
@@ -13509,7 +13515,7 @@ private:
         if (SecondaryButton("open_logs", texts::T("settings.about.build.open_logs"), button, true, Icon::Folder))
         {
             const fs::path log = platform::SessionLogPath();
-            const fs::path folder = log.empty() ? base_ / "logs" : log.parent_path();
+            const fs::path folder = log.empty() ? PlayerFolder(base_) / "logs" : log.parent_path();
             std::error_code error;
             fs::create_directories(folder, error);
             OpenPath(folder);

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -51,5 +52,26 @@ inline std::string FileUrl(const std::filesystem::path& path)
         }
     }
     return url;
+}
+
+// Where everything the player's games make goes (settings, data/, logs, replays,
+// screenshots) and their own music: `program_folder`, or the folder RecompLauncher keeps for the game,
+// which it names in RECOMPLAUNCHER_DATA.
+inline std::filesystem::path PlayerFolder(const std::filesystem::path& program_folder)
+{
+#ifdef _WIN32
+    const wchar_t* folder = _wgetenv(L"RECOMPLAUNCHER_DATA");
+#else
+    const char* folder = std::getenv("RECOMPLAUNCHER_DATA");
+#endif
+    return folder && *folder ? std::filesystem::path(folder) : program_folder;
+}
+
+// Whether RecompLauncher started this program. It installs the updates then, and
+// nothing is written outside the game's own folder.
+inline bool StartedByRecompLauncher()
+{
+    const char* started = std::getenv("RECOMPLAUNCHER");
+    return started && std::string_view(started) == "1";
 }
 }
