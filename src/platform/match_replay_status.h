@@ -74,8 +74,9 @@ typedef int (*ChargedNextLiveReplayFunction)(const void* start, unsigned size);
 // for charged_next_live_replay (after charged_await_live_replay when it was a
 // file's). 0 while its match still loads: ask again.
 typedef int (*ChargedLeaveReplayFunction)(void);
-// Whether the game handed over next is one of a tournament set's recording
-// (charged_live_recorded): it plays at its own pace.
+// Whether the game handed over next is one of a tournament set's recording (1)
+// or a replay file's (2): it plays at its own pace. A file's keeps the
+// viewer's own camera.
 typedef void (*ChargedLiveRecordedFunction)(int recorded);
 // Between frames: what the game counted in a replay's match (all of it once it
 // finished, else so far; mscharged::replay::MatchStats, `size` its size).

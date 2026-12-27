@@ -115,11 +115,11 @@ constexpr std::uint32_t kShortestSteps = 50;
 constexpr std::size_t kReservedStreamBytes = 4u << 20;
 // Finished recordings the host has not taken yet; the oldest go past this.
 constexpr std::size_t kMostWaiting = 8;
-// A replay whose match takes no step for this many of the host's frames
-// (about 20 s) while it has steps left has stopped: its match ended before
-// the recording did (it played differently), or waits for screens a replay
-// does not have.
-constexpr int kStalledFrames = 1200;
+// A replay whose match takes no step for this many seconds while it has steps
+// left has stopped: its match ended before the recording did (it played
+// differently), or waits for screens a replay does not have.
+constexpr double kStalled = 20.0;
+constexpr double kStalledInScene = 45.0; // a goal's celebration and its replay take none either
 // A set's later game from before recordings said what the games before it left
 // (Setup::left): a replay that first differs within this many steps (30 s)
 // starts again with something else left, at most this many tries.
@@ -269,9 +269,14 @@ bool sOwnMatch = false;
 bool sHeldAtEnd = false;
 // The winners' animation at the match's end (WinnersPlay): whether it began,
 // whether it is over, and since when the match is at its end.
-bool sWinnersBegan = false;
-bool sWinnersOver = false;
-SteadyClock::time_point sMatchOver{};
+struct
+{
+    bool noticed = false, began = false, seen = false, over = false;
+    std::uint32_t step = 0;    // the match's when it ended (or another scene did)
+    double waited = 0.0;       // seconds since then,
+    double finished = 0.0;     // those of them since the replay's last step,
+    double all = 0.0;          // and since the match ended, but for the viewer's pauses
+} sWinners;
 // A replay's match is loaded (from its start until the game leaves it for the
 // front end); its post-game reached ContinuePostGame; a watched set's next
 // game goes on in it, as its players' game did (RematchGame), and the host's
@@ -279,10 +284,10 @@ SteadyClock::time_point sMatchOver{};
 bool sReplayMatch = false;
 bool sAtPostGame = false;
 bool sNextInMatch = false;
-int sNextWait = 0;
+double sNextWait = 0.0;
 // For the log: when the replay's match ended, and when its post-game went on.
 SteadyClock::time_point sPlayEnded{}, sPostGameAt{};
-constexpr int kMostNextWait = 1800; // about 30 s of the host's frames
+constexpr double kMostNextWait = 30.0; // seconds
 Setup sPreviousSetup;
 // A live replay: its stream arrives while it plays (the host's reader thread
 // writes past sLiveSize, then publishes it), in a buffer that never moves.
@@ -291,6 +296,7 @@ bool sLiveReplay = false;
 // from its kept replay): it plays at its own pace, as a replay file does, not
 // the stream's, and with its players' cutscene skips from its setup.
 bool sLiveRecorded = false;
+bool sLiveFile = false; // it came from a replay file the player opened
 std::uint8_t* sLiveBuffer = nullptr;
 std::size_t sLiveCapacity = 0;
 std::atomic<std::size_t> sLiveSize{0};
@@ -299,7 +305,7 @@ bool sLiveBuffering = true; // waiting for kLiveRefill (at its start, after it r
 float sLiveRate = 1.0f;     // how fast its steps run now (mscharged_tweak_replay_rate)
 // The steps the replay had read at the host's last look, and its looks since.
 std::uint32_t sProgressStep = 0;
-int sStalledFrames = 0;
+double sStalled = 0.0; // seconds
 // The steps the replay has waited for this computer's loading (StillLoading).
 int sLoadWait = 0;
 // Live: a reader of its own at the end of the whole steps that have arrived
@@ -428,7 +434,7 @@ void ResetPlay()
     sLiveBuffering = true;
     sLiveRate = 1.0f;
     sProgressStep = 0;
-    sStalledFrames = 0;
+    sStalled = 0.0;
     sLoadWait = 0;
     sTurbo = sCatchUp = sHidesMatch = sFromKickoff = false;
     sTickBehind = sTickFrom = 0;
@@ -443,8 +449,7 @@ void ResetPlay()
     sCarriedSet = false;
     sAgainWanted = false;
     sHeldAtEnd = false;
-    sWinnersBegan = sWinnersOver = false;
-    sMatchOver = {};
+    sWinners = {};
 }
 
 // A replay was handed over (sReader holds it).
@@ -841,26 +846,41 @@ void ShowScoreNow()
 // Whether the winners' animation at the match's end is still to play, or
 // plays: the presentation's GameEnd... functions, which its goal replay
 // (PlayHighlight) and the screens after the match follow. A match that ends
-// without one waits a moment for it; one that never ends does not hold longer
-// than any takes.
-bool WinnersPlay()
+// without one waits a moment for it, in the match's own time, which the
+// viewer's pauses and a stream that is late hold; one that broke off there
+// may leave it waiting for its players. `passed`: seconds since the last call.
+bool WinnersPlay(double passed)
 {
-    constexpr double kMostBefore = 3.0, kMost = 45.0;
-    if (sWinnersOver) return false;
+    constexpr std::uint32_t kMostSteps = 150; // 3 s
+    constexpr double kMostFinished = 3.0, kMostWaited = 15.0, kMostUnseen = 10.0, kMost = 45.0;
+    if (sWinners.over) return false;
     if (!g_pGame || g_pGame->m_eGameState != GS_END_GAME) return false;
-    const SteadyClock::time_point now = SteadyClock::now();
-    if (sMatchOver == SteadyClock::time_point{}) sMatchOver = now;
+    const std::uint32_t step = sReader.Step();
+    if (!sWinners.noticed) sWinners.noticed = true, sWinners.step = step;
     const char* function = GetPresentation()->mCurrentFunction;
     const bool plays = std::strncmp(function, "GameEnd", 7) == 0;
-    if (plays) sWinnersBegan = true;
+    if (plays) sWinners.began = true;
+    if (plays && (nlTaskManager::m_pInstance->mCurrentState & TASK_NIS)) sWinners.seen = true;
+    if (sFinishedPlaying || sSpeed.load(std::memory_order_relaxed) >= 0)
+    {
+        sWinners.all += passed;
+        sWinners.waited += passed;
+        if (sFinishedPlaying) sWinners.finished += passed;
+    }
     // (Another scene of the match, a Mega Strike's, may end first.)
-    const bool other = !plays && !sWinnersBegan && function[0] && std::strcmp(function, "Idle") != 0;
-    const double since = Seconds(now - sMatchOver);
-    if ((plays || other || (!sWinnersBegan && since < kMostBefore)) && since < kMost) return true;
-    sWinnersOver = true;
+    if (!sWinners.began && function[0] && std::strcmp(function, "Idle") != 0)
+    {
+        sWinners.step = step;
+        sWinners.waited = sWinners.finished = 0.0;
+    }
+    const bool comes = plays ? sWinners.seen || sWinners.finished < kMostUnseen
+                             : !sWinners.began && step - sWinners.step < kMostSteps
+                                   && sWinners.finished < kMostFinished && sWinners.waited < kMostWaited;
+    if (comes && sWinners.all < kMost) return true;
+    sWinners.over = true;
     char line[96];
     std::snprintf(line, sizeof line, "the match's end: %s %.1f s after it",
-                  sWinnersBegan ? "the winners' animation is over" : "no winners' animation", since);
+                  sWinners.seen ? "the winners' animation is over" : "no winners' animation", sWinners.all);
     Log(line);
     return false;
 }
@@ -1481,7 +1501,7 @@ bool mscharged_tweak_replay_skips_snapshot(void)
 bool mscharged_tweak_spectator_camera(void)
 {
     // (A replay's file plays with the viewer's own camera.)
-    return sLiveReplay;
+    return sLiveReplay && !sLiveFile;
 }
 
 bool mscharged_tweak_replay_turbo(void)
@@ -1928,11 +1948,12 @@ __attribute__((visibility("default"))) int charged_next_live_replay(const void* 
 }
 
 // Host entry, before charged_configure_live_replay or charged_next_live_replay:
-// whether the game it hands over is one of a tournament set's recording
-// (nonzero), which plays at its own pace, or live.
+// whether the game it hands over is one of a tournament set's recording (1) or
+// a replay file's (2), which play at their own pace, or live (0).
 __attribute__((visibility("default"))) void charged_live_recorded(int recorded)
 {
     sLiveRecorded = recorded != 0;
+    sLiveFile = recorded == 2;
 }
 
 // Host entry, between frames: what the game counted in the replay's match
@@ -1994,7 +2015,12 @@ __attribute__((visibility("default"))) int charged_replay_status(ChargedReplaySt
 {
     if (!status || size < sizeof(ChargedReplayStatus)) return 0;
     // A next game that waits for a post-game that does not go on: from the title.
-    if (sNextInMatch && ++sNextWait >= kMostNextWait)
+    // The time since the last call; not one the program was held up for.
+    static SteadyClock::time_point sAsked{};
+    const SteadyClock::time_point now = SteadyClock::now();
+    const double passed = std::min(Seconds(now - sAsked), 0.25);
+    sAsked = now;
+    if (sNextInMatch && (sNextWait += passed) >= kMostNextWait)
     {
         Log("this match's post-game did not go on: back to the title for the set's next game");
         LeaveForTitle();
@@ -2024,16 +2050,17 @@ __attribute__((visibility("default"))) int charged_replay_status(ChargedReplaySt
         if (sReader.Step() != sProgressStep || waiting)
         {
             sProgressStep = sReader.Step();
-            sStalledFrames = 0;
+            sStalled = 0.0;
         }
-        else if (++sStalledFrames >= kStalledFrames)
+        else if ((sStalled += passed)
+                 >= (nlTaskManager::m_pInstance->mCurrentState & (TASK_NIS | TASK_REPLAY) ? kStalledInScene : kStalled))
         {
             SetError("its match took no more steps before the replay's end");
             FinishPlaying();
         }
     }
     sStatus.finished = sFinishedPlaying ? 1 : 0;
-    sStatus.winners = sStarted && sReader.Step() && WinnersPlay() ? 1 : 0;
+    sStatus.winners = sStarted && sReader.Step() && WinnersPlay(passed) ? 1 : 0;
     sStatus.speed = sSpeed.load(std::memory_order_relaxed);
     sStatus.rate = sLiveRate;
     for (int side = 0; side < 2; ++side) sStatus.side_players[side] = sStatus.side_computers[side] = 0;
