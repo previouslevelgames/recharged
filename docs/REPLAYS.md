@@ -95,12 +95,17 @@ moment.
 A match watched live uses the *Static 1* camera, which shows the most of the
 field, whatever camera you play with. A replay from a file uses your own.
 
+The scoreboard is the one you play with (**HUD** in the game's Settings →
+Advanced), with the players' names and the games each has won in a set.
+
 A match from the online server (its **Watch** link, or **Replay** of a game it
-kept) shows who plays it in a bar at the bottom: each player's name and flag,
-and in a set the games each has won so far, with which game of how many this
-is (*GAME 2 · BEST OF 3*). **O** hides the bar and shows it again; Recharged
-remembers it for the next games you watch (`show_players` below). The bar needs
-an online server of version 1.3.7 or later; with an older one it stays away.
+kept) shows who plays it in a bar at the bottom: the players' flags, and in a
+set which game of how many this is (*GAME 2 · BEST OF 3*). Before the kickoff,
+and all match with **HUD** on Classic, the bar has their names and the games
+each has won too. **O** hides the names and flags and shows them again;
+Recharged remembers it for the next games you watch (`show_players` below).
+The bar needs an online server of version 1.3.7 or later; with an older one it
+stays away.
 
 ### Live games
 

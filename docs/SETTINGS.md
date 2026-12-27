@@ -556,7 +556,8 @@ recordings; the HUD key shows them, and the Mega Strike meter stays.
 by default) is the match's scoreboard: `classic` the game's own; `straight` or
 `slanted` Recharged's bar across the top of the picture (with Recharged's
 menus), its scores in orange and blue, or in the captains' colours with
-`straight-captain` and `slanted-captain`. It changes at once.
+`straight-captain` and `slanted-captain`. It changes at once. Replays and
+matches you watch show the same one.
 
 **Linux permissions.** If a Remote is connected but cannot be opened, the
 game's Settings → Controls says so and copies these commands. Run them once, then

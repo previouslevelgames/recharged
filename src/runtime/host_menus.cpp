@@ -210,7 +210,7 @@ ui::TournamentModel SampleTournament()
 } // namespace
 
 HostMenus::HostMenus(Game game, MenuInput& input, Host host)
-    : game_(game), input_(input), host_(std::move(host)),
+    : game_(game), input_(input), host_(std::move(host)), textures_(game.texture, game.texture_objects),
       glows_([](int width, int height, const void* rgba) {
           return aurora_imgui_add_texture(std::uint32_t(width), std::uint32_t(height), rgba);
       })
@@ -1074,19 +1074,21 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
     }
 }
 
-void* HostMenus::Texture(unsigned key)
+void* HostMenus::Texture(unsigned key) { return textures_.Get(key); }
+
+void* GameTextures::Get(unsigned key)
 {
-    GameTexture& texture = textures_[key];
+    Texture& texture = textures_[key];
     // A texture pack's image of it, as the game's own draws of the texture
     // show it.
     const auto now = Clock::now();
-    if (game_.texture_objects && (texture.looked == Clock::time_point{} || now - texture.looked >= kReplacementLook)) {
+    if (textureObjects_ && (texture.looked == Clock::time_point{} || now - texture.looked >= kReplacementLook)) {
         texture.looked = now;
         const void* texObj = nullptr;
         const void* tlutObj = nullptr;
         std::uint32_t width = 0, height = 0;
         void* replacement = nullptr;
-        if (game_.texture_objects(key, &texObj, &tlutObj))
+        if (textureObjects_(key, &texObj, &tlutObj))
             replacement = reinterpret_cast<void*>(aurora_imgui_texture_replacement(texObj, tlutObj, &width, &height));
         if (replacement && replacement != texture.replacement) {
             char line[96];
@@ -1102,10 +1104,10 @@ void* HostMenus::Texture(unsigned key)
     // and a key the game cannot give is not asked for again.
     texture.decoded = true;
     int width = 0, height = 0, format = -1;
-    if (game_.texture && game_.texture(key, &width, &height, &format, nullptr, 0) && width > 0 && height > 0
+    if (texture_ && texture_(key, &width, &height, &format, nullptr, 0) && width > 0 && height > 0
         && width <= 2048 && height <= 2048) {
         std::vector<unsigned char> rgba(std::size_t(width) * std::size_t(height) * 4);
-        if (game_.texture(key, &width, &height, &format, rgba.data(), unsigned(rgba.size())))
+        if (texture_(key, &width, &height, &format, rgba.data(), unsigned(rgba.size())))
             texture.original = reinterpret_cast<void*>(
                 aurora_imgui_add_texture(std::uint32_t(width), std::uint32_t(height), rgba.data()));
     }

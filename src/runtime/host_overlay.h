@@ -153,7 +153,9 @@ public:
     // each side's flag and name in the middle of its half (a team's two
     // players one above the other), the games each side won between them
     // and above them which game of how many it is. Hidden while the menus or
-    // the catch-up screen show. None hides it.
+    // the catch-up screen show. None hides it. While the HUD (SetHud) is on
+    // the screen, which has the names and the games won, it is a small bar of
+    // the flags and which game it is.
     struct Scorebug {
         struct Side {
             std::string name;
@@ -169,6 +171,9 @@ public:
         Side home, away;
         bool set = false;    // a set of more games: the games won and the caption show
         std::string caption; // which game of how many
+        // Whether the names and the games won show while our scoreboard is not
+        // on the screen; if not, the bar is only there beside it.
+        bool whole = true;
         bool operator==(const Scorebug&) const = default;
     };
     void SetScorebug(std::optional<Scorebug> scorebug);
@@ -227,6 +232,9 @@ public:
     // the game's picture, under the menus; none hides it. Hidden under the
     // results and catch-up screens.
     void SetHud(std::optional<ui::HudModel> hud);
+    // The HUD shows without the menus (a watched match has none): its fonts,
+    // which are theirs, are made with the overlay's from the first frame on.
+    void ShowHudAlone();
 #endif
     // Where the results' buttons were drawn last, in surface pixels (left,
     // top, right, bottom); empty while none show.
@@ -246,6 +254,8 @@ private:
     void BuildFonts(float size, float menuScale);
     void DrawCatchUp(const CatchUp& catchUp, std::uint32_t surface_width, std::uint32_t surface_height, float size);
     void DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_width, std::uint32_t surface_height, float size);
+    void DrawScorebugFlags(const Scorebug& scorebug, std::uint32_t surface_width, std::uint32_t surface_height,
+                           float size);
     void DrawResults(const Results& results, std::uint32_t surface_width, std::uint32_t surface_height, float size,
                      Clock::time_point now);
 
@@ -333,6 +343,7 @@ private:
     // Recharged's menus' (bold): their title, plates, rows and small lines.
     ui::Fonts menuFonts_{};
     std::optional<ui::HudModel> hud_, shownHud_;
+    bool hudAlone_ = false;
 #endif
 };
 

@@ -384,6 +384,8 @@ void HostOverlay::SetResults(std::optional<Results> results) { results_ = std::m
 
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
 void HostOverlay::SetHud(std::optional<ui::HudModel> hud) { hud_ = std::move(hud); }
+
+void HostOverlay::ShowHudAlone() { hudAlone_ = true; }
 #endif
 
 void HostOverlay::BuildFonts(float size, float menuScale)
@@ -737,6 +739,62 @@ float EaseOut(double t)
 }
 } // namespace
 
+void HostOverlay::DrawScorebugFlags(const Scorebug& scorebug, std::uint32_t surface_width,
+                                    std::uint32_t surface_height, float size)
+{
+    const float flagHeight = std::round(size * 1.1f), captionSize = std::round(size * 0.85f);
+    const float pad = std::round(size * 0.75f), gap = std::round(size * 0.6f), between = std::round(size * 0.35f);
+    // Each side's flags, a team's two beside each other.
+    struct Flags {
+        std::vector<std::pair<std::string, CountryMark>> marks;
+        float width = 0.0f;
+    };
+    const auto flags = [&](const Scorebug::Side& of) {
+        Flags out;
+        for (const std::string& code : {of.country, of.partner_guest ? std::string() : of.partner_country}) {
+            const CountryMark mark = MeasureCountry(flagAtlas_, watchedText_, captionSize, code, flagHeight);
+            if (mark.width <= 0) continue;
+            out.width += mark.width + (out.marks.empty() ? 0.0f : between);
+            out.marks.push_back({code, mark});
+        }
+        return out;
+    };
+    const Flags home = flags(scorebug.home), away = flags(scorebug.away);
+    const float side = std::max(home.width, away.width);
+    if (side <= 0 && !scorebug.set) return; // nothing the scoreboard does not say
+    const std::string caption = scorebug.set ? scorebug.caption : "VS";
+    const float captionWidth = watchedText_->CalcTextSizeA(captionSize, FLT_MAX, 0, caption.c_str()).x;
+    const float middleHalf = std::round(captionWidth * 0.5f + pad);
+    const float half = middleHalf + (side > 0 ? 2 * gap + side + std::round(size * 0.2f) : 0.0f);
+    const float round = std::round(size * 0.35f), edge = std::max(2.0f, std::round(size * 0.16f));
+    const float shadow = std::max(1.0f, std::round(size / 12.0f));
+    const float centre = std::round(float(surface_width) * 0.5f);
+    const float bottom = std::round(float(surface_height) - size * 1.3f), top = bottom - std::round(size * 1.9f);
+    const float middle = std::round((top + bottom) * 0.5f), left = centre - half, right = centre + half;
+    // The plate as the whole bar's: dark glass, gold at both ends, darker in the middle.
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled({left, top + shadow}, {right, bottom + shadow}, IM_COL32(0, 0, 0, 110), round);
+    draw->AddRectFilled({left, top}, {right, bottom}, IM_COL32(18, 20, 26, 225), round);
+    if (side > 0) draw->AddRectFilled({centre - middleHalf, top}, {centre + middleHalf, bottom}, IM_COL32(6, 7, 10, 235));
+    draw->AddRect({left, top}, {right, bottom}, IM_COL32(255, 255, 255, 34), round, 0, 1.0f);
+    draw->AddRectFilled({left, top}, {left + edge, bottom}, kGold, round, ImDrawFlags_RoundCornersLeft);
+    draw->AddRectFilled({right - edge, top}, {right, bottom}, kGold, round, ImDrawFlags_RoundCornersRight);
+    const ImVec2 at{std::round(centre - captionWidth * 0.5f),
+                    std::round(middle - CapitalsMiddle(watchedText_, captionSize))};
+    draw->AddText(watchedText_, captionSize, {at.x + shadow, at.y + shadow}, kShadow, caption.c_str());
+    draw->AddText(watchedText_, captionSize, at, kGold, caption.c_str());
+    // Each side's flags in the middle of its part.
+    const auto place = [&](const Flags& of, float from, float to) {
+        float x = std::round((from + to - of.width) * 0.5f);
+        for (const auto& [code, mark] : of.marks) {
+            DrawCountryMark(draw, flagAtlas_, watchedText_, captionSize, code, mark, x, middle, flagHeight, kNumber);
+            x += mark.width + between;
+        }
+    };
+    place(home, left + edge, centre - middleHalf);
+    place(away, centre + middleHalf, right - edge);
+}
+
 void HostOverlay::DrawResults(const Results& results, std::uint32_t surface_width, std::uint32_t surface_height,
                               float size, Clock::time_point now)
 {
@@ -1068,15 +1126,16 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
             if (card.opacity > 0)
                 cards.push_back({card.status, card.opacity, card.raise,
                                  !card.status.action.empty() && statusHover_ == card.status.key});
-    const std::optional<Scorebug> scorebug = menus || catchUp || results ? std::nullopt : scorebug_;
+    std::optional<Scorebug> scorebug = menus || catchUp || results ? std::nullopt : scorebug_;
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
     const std::optional<SideButtons> side = menus || catchUp || results ? std::nullopt : sideButtons_;
     // The HUD with its fonts (the menus'), under the menus.
-    const std::optional<ui::HudModel> hud = catchUp || results || !menus_ ? std::nullopt : hud_;
+    const std::optional<ui::HudModel> hud = catchUp || results || !(menus_ || hudAlone_) ? std::nullopt : hud_;
 #else
     const std::optional<SideButtons> side;
     const bool hud = false;
 #endif
+    if (scorebug && !hud && !scorebug->whole) scorebug.reset();
     // The side buttons' fade-in, in steps, how far each has reached out, and
     // the game's picture they stand in.
     int sideOpacity = 0;
@@ -1168,7 +1227,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     // Rebuilt for another size, or for characters of names they lack.
     // Recharged's menus' fonts: design pixels to the picture's (0: no menus).
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
-    const float menuScale = menus_ ? float(surface_height) / ui::kDesignHeight : 0.0f;
+    const float menuScale = menus_ || hudAlone_ ? float(surface_height) / ui::kDesignHeight : 0.0f;
 #else
     const float menuScale = 0.0f;
 #endif
@@ -1188,7 +1247,10 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     if (menus) menus_->Draw(float(surface_width), float(surface_height), menuFonts_);
 #endif
     // A watched match's players under the corners' numbers and messages.
-    if (scorebug) DrawScorebug(*scorebug, surface_width, surface_height, MessageFontSize(size));
+    // While the scoreboard is on the screen, which names them, only what it
+    // does not say.
+    if (scorebug && hud) DrawScorebugFlags(*scorebug, surface_width, surface_height, MessageFontSize(size));
+    else if (scorebug) DrawScorebug(*scorebug, surface_width, surface_height, MessageFontSize(size));
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     const float shadow = std::max(1.0f, std::round(size / 15.0f));
     std::optional<FpsOverlayLayout> performanceLayout;

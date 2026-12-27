@@ -6264,6 +6264,24 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         };
         std::optional<mscharged::runtime::HostMenus> hostMenus;
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
+        // The match's scoreboard while a replay plays, which has no menus: its
+        // items' textures, and who played a replay file's match (a watched
+        // one's players are the server's: observePlayers).
+        std::optional<mscharged::runtime::GameTextures> watchedTextures;
+        std::array<std::string,2> replayNames;
+        if(hostOverlay && spectating && hudSnapshot && launch.settings.hud!="classic") {
+            watchedTextures.emplace(menuTexture,menuTextureObjects);
+            hostOverlay->ShowHudAlone();
+            for(int side=0;side<2 && !playersTicket;++side) {
+                const auto named=[](int kind) {
+                    return kind==mscharged::replay::kNameProfile || kind==mscharged::replay::kNameMii;
+                };
+                if(!named(mscharged::replay::NameKind(*watchedSetup,side))) continue;
+                replayNames[std::size_t(side)]=watchedSetup->stats.names[side];
+                if(named(mscharged::replay::PartnerKind(*watchedSetup,side)))
+                    replayNames[std::size_t(side)]+=std::string(" & ")+watchedSetup->stats.partners[side];
+            }
+        }
         // Recharged's HUD: when the game last would have drawn its scoreboard
         // (its count then), how far in it is (0..1, it slides) and when an
         // item last came (it pops in).
@@ -6354,9 +6372,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             model.slanted=style.starts_with("slanted");
             model.captain_colours=style.ends_with("-captain");
             ChargedPresenceSnapshot game{};
-            const bool online=hudPlayers && presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.online;
+            // (A watched match's are the server's: observePlayers.)
+            const bool online=hudPlayers && (spectating
+                || (presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.online));
             const auto texture=[&](unsigned key) {
-                return key ? reinterpret_cast<ImTextureID>(hostMenus->Texture(key)) : ImTextureID(0);
+                if(!key) return ImTextureID(0);
+                return reinterpret_cast<ImTextureID>(hostMenus ? hostMenus->Texture(key) : watchedTextures->Get(key));
             };
             bool fresh=false;
             for(int side=0;side<2;++side) {
@@ -6381,8 +6402,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(online) {
                     to.name=hudPlayers->names[std::size_t(side)];
                     to.wins=hudPlayers->wins[std::size_t(side)];
-                } else
+                } else {
+                    to.name=replayNames[std::size_t(side)];
                     to.wins=hud.wins[side];
+                }
                 if(to.name.empty() && team>=0)
                     if(const char* captain=mscharged::platform::CaptainName(team)) to.name=mscharged::ui::Upper(captain);
             }
@@ -6995,6 +7018,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             }
             if(!players.known || !launch.settings.replays_show_players) {
                 hostOverlay->SetScorebug(std::nullopt);
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+                hudPlayers.reset();
+#endif
                 return;
             }
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
@@ -7018,6 +7044,20 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(scorebug.set)
                 scorebug.caption=texts::T("menus.messages.watch_set_game",
                     {{"game",std::to_string(playersGame)},{"best_of",std::to_string(match.best_of)}});
+            // The winners' celebration has the game's own banner there. Our
+            // scoreboard names the players from the kickoff on.
+            ChargedPresenceSnapshot game{};
+            const int state=presenceSnapshot && presenceSnapshot(&game,sizeof game) ? game.game_state : -1;
+            scorebug.whole=state!=3; // GS_END_GAME
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+            if(watchedTextures) scorebug.whole=state<=0; // GS_PRE_GAME
+            // The scoreboard's names and lamps, as the players' own has them.
+            const auto both=[](const mscharged::runtime::HostOverlay::Scorebug::Side& side) {
+                return side.partner.empty() || side.partner_guest ? side.name : side.name+" & "+side.partner;
+            };
+            hudPlayers=HudPlayers{{both(scorebug.home),both(scorebug.away)},{homeWins,awayWins},
+                                  scorebug.set ? match.best_of/2+1 : 0};
+#endif
             hostOverlay->SetScorebug(std::move(scorebug));
         };
         // The game that just ended: its score as its game had it, its
@@ -8700,7 +8740,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 hostOverlay->SetStatusHover(std::move(hover));
                 hostOverlay->SetSideButtonHover(sideHover);
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
-                if(hostMenus && hudSnapshot) updateHud(now);
+                if((hostMenus || watchedTextures) && hudSnapshot) updateHud(now);
 #endif
                 hostOverlay->Update(size.native_fb_width,size.native_fb_height,now);
                 // The mouse's clicks on the cards' buttons (taken from the

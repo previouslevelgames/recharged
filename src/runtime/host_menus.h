@@ -22,6 +22,32 @@ namespace mscharged::runtime {
 inline constexpr int kTournamentTrophy = 5;
 
 
+// The game's pictures as ImGui textures: the original, decoded once and kept
+// (the overlay cannot free a texture), and a texture pack's replacement of
+// it, looked up again now and then (a streamed one comes in a little later,
+// at first as a small thumbnail). The menus' and the HUD's; a watched match
+// has the HUD without the menus.
+class GameTextures {
+public:
+    GameTextures(ChargedMenuTextureFunction texture, ChargedMenuTextureObjectsFunction textureObjects)
+        : texture_(texture), textureObjects_(textureObjects) {}
+    // The overlay's texture of a game texture, null when the game has none or
+    // it cannot be read.
+    void* Get(unsigned key);
+
+private:
+    using Clock = std::chrono::steady_clock;
+    struct Texture {
+        void* original = nullptr;
+        bool decoded = false;
+        void* replacement = nullptr;
+        Clock::time_point looked{};
+    };
+    ChargedMenuTextureFunction texture_;
+    ChargedMenuTextureObjectsFunction textureObjects_;
+    std::unordered_map<unsigned, Texture> textures_;
+};
+
 // Recharged's menus in the look of the game's (the UI kit, src/ui): one TV
 // set over the game, with a stack of pages in it.
 // - The Recharged menu (F1 or HOME anywhere): ONLINE, OPTIONS, QUIT RECHARGED;
@@ -476,17 +502,7 @@ private:
     // The last hand of each player as the game drew it, around its pointer,
     // and this frame's (kept between frames for their room).
     std::array<std::vector<ChargedMenuSnapshot::Quad>, 4> hands_, newHands_;
-    // The game's pictures as ImGui textures: the original, decoded once and
-    // kept (the overlay cannot free a texture), and a texture pack's
-    // replacement of it, looked up again now and then (a streamed one comes
-    // in a little later, at first as a small thumbnail).
-    struct GameTexture {
-        void* original = nullptr;
-        bool decoded = false;
-        void* replacement = nullptr;
-        Clock::time_point looked{};
-    };
-    std::unordered_map<unsigned, GameTexture> textures_;
+    GameTextures textures_;
     void* noise_ = nullptr;
     bool noiseMade_ = false;
     // The titles' glows (mariostrikers.gg's blur), a texture each: kept too.

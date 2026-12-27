@@ -48,7 +48,7 @@ Under `[replays]`:
 | Line | What it does |
 | --- | --- |
 | `keep = 100` | How many replays stay. Older ones are deleted, `0` keeps all. A replay you rename is never deleted |
-| `show_players = true` | The bar with the players' names while you watch an online match. `O` switches it too |
+| `show_players = true` | The players' names and flags while you watch an online match. `O` switches it too |
 | `results_stats = true` | The results of a watched set also show the game's stats |
 | `results_motion = true` | The results fly in. `false` shows them still |
 
