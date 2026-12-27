@@ -320,13 +320,15 @@ private:
     ImFont* number_ = nullptr;
     ImFont* label_ = nullptr;
     ImFont* messageFont_ = nullptr;
-    ImFont* catchUpFont_ = nullptr; // the catch-up screen's score
+    // A watched match's screens and bar, in the menus' font (Arial Bold):
+    ImFont* watchedText_ = nullptr;    // their texts
+    ImFont* catchUpFont_ = nullptr;    // the catch-up screen's score
     ImFont* scorebugName_ = nullptr;   // the scorebug's names
-    ImFont* scorebugNumber_ = nullptr; // and its games won (bold)
+    ImFont* scorebugNumber_ = nullptr; // and its games won
     ImFont* resultsName_ = nullptr;    // the results screen's names
     ImFont* resultsRow_ = nullptr;     // its captains and stats' labels
-    ImFont* resultsNumber_ = nullptr;  // its games won and stats (bold)
-    ImFont* resultsScore_ = nullptr;   // its score (bold, large)
+    ImFont* resultsNumber_ = nullptr;  // its games won and stats
+    ImFont* resultsScore_ = nullptr;   // its score (large)
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
     // Recharged's menus' (bold): their title, plates, rows and small lines.
     ui::Fonts menuFonts_{};
