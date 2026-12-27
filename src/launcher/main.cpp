@@ -11429,7 +11429,7 @@ private:
         if (box_width > 0.0f)
         {
             ImGui::SetCursorScreenPos({footer.x + width - open_width - box_width,
-                                       footer.y + (button - ImGui::GetFrameHeight()) * 0.5f});
+                                       footer.y + (button - Dp(kCheckbox)) * 0.5f});
             NewWindowBox("##replay_window");
         }
         ImGui::SetCursorScreenPos({footer.x + width - open_width, footer.y});
