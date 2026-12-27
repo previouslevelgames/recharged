@@ -157,7 +157,7 @@ public:
     struct Scorebug {
         struct Side {
             std::string name;
-            std::string country; // two capital letters, or empty
+            std::string country; // its flag's code (overlay/flags.h), or empty
             int wins = 0;
             // A team's second player, under the first: an online partner,
             // or a guest at the first's computer (no flag, a lighter grey).
@@ -182,7 +182,7 @@ public:
     struct Results {
         struct Side {
             std::string name;    // the player, else the captain
-            std::string country; // two capital letters, or empty
+            std::string country; // its flag's code (overlay/flags.h), or empty
             std::string captain; // the last game's captain, or empty
             int goals = 0;       // in the last game
             int wins = 0;        // games won in the set

@@ -1,6 +1,7 @@
 #include "launcher/live_games.h"
 
 #include "launcher/server_message.h"
+#include "platform/country_code.h"
 #include "platform/json.h"
 
 #include <exception>
@@ -27,7 +28,7 @@ std::optional<LiveSide> ParseSide(const JsonValue& json)
     if (!json.IsObject() || !json["name"].IsString()) return std::nullopt;
     LiveSide side;
     side.name = json["name"].Text();
-    if (json["country"].IsString() && json["country"].Text().size() == 2) side.country = json["country"].Text();
+    side.country = platform::CountryCode(json["country"], json["region"]);
     if (json["captain"].IsString()) side.captain = json["captain"].Text();
     if (json["sidekicks"].IsArray())
         for (const auto& sidekick : json["sidekicks"].Items())

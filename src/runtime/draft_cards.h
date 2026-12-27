@@ -40,7 +40,7 @@ public:
     struct Player
     {
         std::string name;    // none: their Mii's
-        std::string country; // two capital letters, or empty
+        std::string country; // its flag's code (overlay/flags.h), or empty
         std::string avatar;  // their Discord picture's URL; empty: their Mii shows
         platform::MarioStrikersStanding standing;
 

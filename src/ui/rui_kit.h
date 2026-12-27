@@ -262,7 +262,7 @@ struct Person
     std::string initials;
     std::int64_t tint = 0;
     int presence = -1;   // -1 none, 0 free, 1 busy, 2 offline
-    std::string country; // two capital letters (CH, DE, AT), empty for none
+    std::string country; // its code (CH, DE, GB-ENG; overlay/flags.h), empty for none
     // The country's flag: the flags' atlas and its cell there (none: the
     // letters alone).
     ImTextureID flag = 0;

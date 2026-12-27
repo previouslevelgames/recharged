@@ -1,6 +1,7 @@
 #include "platform/profile_service.h"
 
 #include "bootstrap/texts.h"
+#include "platform/country_code.h"
 #include "platform/name_glyphs.h"
 
 #include "platform/base64.h"
@@ -160,8 +161,8 @@ ProfilePlayer ParsePlayer(const JsonValue& value)
     player.activity = value["activity"].Text();
     player.match_kind = value["match"].Text();
     player.game = value["game"].Text();
-    player.country = value["country"].Text();
-    player.country_detected = value["country_detected"].Text();
+    player.country = CountryCode(value["country"], value["region"]);
+    player.country_detected = CountryCode(value["country_detected"], value["region_detected"]);
     player.country_choice = value["country_choice"].Text();
     player.screen = value["screen"].Text();
     player.searching = value["searching"].Bool();
@@ -300,7 +301,7 @@ ProfileMatch ParseMatch(const JsonValue& value)
     match.side = value["side"].Text();
     match.opponent = ParsePlayer(value["opponent"]);
     match.you_mariostrikers = ParseMarioStrikers(value["you_mariostrikers"]);
-    match.you_country = value["you_country"].Text();
+    match.you_country = CountryCode(value["you_country"], value["you_region"]);
     match.rule_set = value["rule_set"].Text();
     match.rules = ParseRules(value["rules"]);
     match.rules_hash = value["rules_hash"].Text();
@@ -1472,7 +1473,7 @@ WfcPlayer ProfileService::WfcStanding(unsigned profile_id)
     WfcPlayer player;
     if (auto standing = ParseMarioStrikers(answer.body["mariostrikers"]); !standing.Empty())
         player.standing = std::move(standing);
-    player.country = answer.body["country"].Text();
+    player.country = CountryCode(answer.body["country"], answer.body["region"]);
     player.avatar_url = answer.body["avatar_url"].Text();
     player.name = answer.body["name"].Text();
     return player;

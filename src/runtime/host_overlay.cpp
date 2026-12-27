@@ -4,10 +4,10 @@
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
 #include "launcher/ui_kit.h"
 #endif
+#include "overlay/flags.h"
 #include "platform/name_glyphs.h"
 #include "platform/path.h"
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
-#include "overlay/flags.h"
 #include "runtime/host_menus.h"
 #include "ui/side_buttons.h"
 #endif
@@ -532,7 +532,8 @@ void HostOverlay::DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_w
             return out;
         }
 #endif
-        out.width = std::round(measure(messageFont_, captionSize, code) + captionSize * 0.8f);
+        const std::string letters(overlay::FlagLetters(code));
+        out.width = std::round(measure(messageFont_, captionSize, letters) + captionSize * 0.8f);
         return out;
     };
     const auto drawCountry = [&](const std::string& code, const Country& look, float x, float middle) {
@@ -544,11 +545,12 @@ void HostOverlay::DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_w
             return;
         }
         draw->AddRect(min, max, IM_COL32(240, 240, 240, 150), 3.0f, 0, 1.0f);
-        const float textWidth = measure(messageFont_, captionSize, code);
+        const std::string letters(overlay::FlagLetters(code));
+        const float textWidth = measure(messageFont_, captionSize, letters);
         draw->AddText(messageFont_, captionSize,
                       {std::round(x + (look.width - textWidth) * 0.5f),
                        std::round(middle - CapitalsMiddle(messageFont_, captionSize))},
-                      kNumber, code.c_str());
+                      kNumber, letters.c_str());
     };
     // Each side's players, a line each (a team's second under the first):
     // the flags in a column at the side's end, the names beside them.
@@ -685,7 +687,8 @@ CountryMark MeasureCountry(void* atlas, ImFont* font, float fontSize, const std:
 #else
     (void)atlas;
 #endif
-    mark.width = std::round(font->CalcTextSizeA(fontSize, FLT_MAX, 0, code.c_str()).x + fontSize * 0.8f);
+    const std::string letters(overlay::FlagLetters(code));
+    mark.width = std::round(font->CalcTextSizeA(fontSize, FLT_MAX, 0, letters.c_str()).x + fontSize * 0.8f);
     return mark;
 }
 
@@ -702,10 +705,11 @@ void DrawCountryMark(ImDrawList* draw, void* atlas, ImFont* font, float fontSize
         return;
     }
     draw->AddRect(min, max, IM_COL32(240, 240, 240, 150 * (alpha >> IM_COL32_A_SHIFT) / 255), 3.0f, 0, 1.0f);
-    const float textWidth = font->CalcTextSizeA(fontSize, FLT_MAX, 0, code.c_str()).x;
+    const std::string letters(overlay::FlagLetters(code));
+    const float textWidth = font->CalcTextSizeA(fontSize, FLT_MAX, 0, letters.c_str()).x;
     draw->AddText(font, fontSize,
                   {std::round(x + (mark.width - textWidth) * 0.5f), std::round(middle - CapitalsMiddle(font, fontSize))},
-                  tint, code.c_str());
+                  tint, letters.c_str());
 }
 
 // A colour at `amount` (0..1) of its own opacity.

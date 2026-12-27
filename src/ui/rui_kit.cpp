@@ -1408,8 +1408,7 @@ void DrawPerson(const Painter& p, ImFont* font, float cx, float cy, float r, con
 
 float DrawCountry(const Painter& p, ImFont* font, float x, float y, float height, const Person& person)
 {
-    const auto& code = person.country;
-    if (code.size() != 2 || code[0] < 'A' || code[0] > 'Z' || code[1] < 'A' || code[1] > 'Z') return 0.0f;
+    if (person.country.empty()) return 0.0f;
     if (person.flag)
     {
         // The flag (4:3) in the letters' light border.
@@ -1419,6 +1418,7 @@ float DrawCountry(const Painter& p, ImFont* font, float x, float y, float height
         p.Frame(x, y - height * 0.5f, x + width, y + height * 0.5f, p.Col(240, 240, 240, 150), 4.0f, 1.5f);
         return width;
     }
+    const std::string code(overlay::FlagLetters(person.country));
     const float size = height * 0.78f;
     const float width = p.TextWidth(font, size, code.c_str()) + height * 0.7f;
     p.Frame(x, y - height * 0.5f, x + width, y + height * 0.5f, p.Col(240, 240, 240, 150), 5.0f, 1.5f);
@@ -2025,7 +2025,7 @@ void List::Card(const Person* person, const char* kicker, const char* title, con
     if (titled)
     {
         // A long name shrinks to fit (to 70 % at most), then ends in "...".
-        const float flag = person && person->country.size() == 2 ? 62.0f : 0.0f;
+        const float flag = person && !person->country.empty() ? 62.0f : 0.0f;
         const float full = p_.TextWidth(fonts_.name, kNameSize, title);
         const float size = full > wrap - flag ? kNameSize * std::max(0.7f, (wrap - flag) / full) : kNameSize;
         const std::string name = FitWidth(p_, fonts_.name, size, title, wrap - flag);

@@ -90,7 +90,7 @@ struct WfcPlayer
     // Their standing on mariostrikers.gg: none without one, and until the
     // server's site answered.
     std::optional<MarioStrikersStanding> standing;
-    std::string country;    // their flag (two capital letters); empty for none (and servers before 1.3.24)
+    std::string country;    // their flag (CountryCode); empty for none (and servers before 1.3.24)
     std::string avatar_url; // their Discord picture; empty without Discord
     std::string name;       // their Discord username; empty without Discord (and servers before 1.3.28)
 };
@@ -183,7 +183,7 @@ struct ProfilePlayer
     // While online: the game their Recharged plays ("R4QE", "R4QP", ...),
     // when it says (servers from 1.2.8 on).
     std::string game;
-    // The flag beside their name: a country's two capital letters, empty for
+    // The flag beside their name: a country's code (CountryCode), empty for
     // none (servers from 1.2.11 on).
     std::string country;
     // While online, outside a match: the screens their game shows (ScreenOf);
@@ -195,7 +195,7 @@ struct ProfilePlayer
     std::optional<ListedSet> set;
     // GET /api/v1/me only: the country the server finds from where the
     // player connects (empty when unknown), and their choice for the flag:
-    // "auto" (that one), "none" or a country's letters.
+    // "auto" (that one), "none" or a country's code.
     std::string country_detected, country_choice;
     std::optional<std::int64_t> last_online;
     // The two are friends: each keeps the other (servers from 1.3.12; before,
@@ -1059,9 +1059,9 @@ public:
     // The local player 2 joins (true) or leaves the party.
     ProfileParty SetPartyGuest(bool guest);
     // The flag beside the player's name: "auto" (the country they connect
-    // from), "none" or a country's two capital letters. Answers the flag
-    // shown (country), the country found and the choice. 404 from a server
-    // before 1.2.11.
+    // from), "none" or a country's code. Answers the flag shown (country),
+    // the country found and the choice. 404 from a server before 1.2.11; one
+    // before 1.3.48 refuses the home nations' codes.
     ProfilePlayer ChooseCountry(const std::string& choice);
     // The player's stadium preferences for RANKED, and them chosen anew, all
     // at once (the answer is what the server kept). 404 from a server before

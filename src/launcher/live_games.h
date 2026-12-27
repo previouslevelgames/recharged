@@ -25,7 +25,7 @@ namespace mscharged::launcher
 struct LiveSide
 {
     std::string name;
-    std::string country;                // two capital letters; empty: no flag
+    std::string country;                // its code (overlay/flags.h); empty: no flag
     std::string captain;                // the server's name ("donkey_kong"); empty: not known yet
     std::vector<std::string> sidekicks; // the server's names ("hammer_bro")
 };

@@ -1045,7 +1045,7 @@ void TestRanks()
 
 void TestFlags()
 {
-    // Every ISO country's flag, in the atlas's order: by its letters.
+    // Every ISO country's flag and the home nations', in the atlas's order: by their codes.
     const auto& countries = FlagCountries();
     CHECK(countries.size() > 240);
     bool sorted = true;
@@ -1055,7 +1055,11 @@ void TestFlags()
     CHECK(FlagCell("AD") == 0);
     CHECK(FlagCell("CH") > 0 && FlagName("CH") == "Switzerland");
     CHECK(FlagName("AT") == "Austria");
-    for (const char* none : {"", "C", "ch", "CHE", "ZZ", "EU"}) CHECK(FlagCell(none) == -1);
+    for (const char* none : {"", "C", "ch", "CHE", "ZZ", "EU", "ZZ-ENG", "-ENG"}) CHECK(FlagCell(none) == -1);
+    CHECK(FlagName("GB") == "United Kingdom" && FlagName("GB-ENG") == "England" && FlagName("GB-SCT") == "Scotland"
+          && FlagName("GB-WLS") == "Wales" && FlagName("GB-NIR") == "Northern Ireland");
+    CHECK(FlagCell("GB-ENG") != FlagCell("GB") && FlagCell("GB-XYZ") == FlagCell("GB"));
+    CHECK(FlagLetters("CH") == "CH" && FlagLetters("GB-ENG") == "ENG" && FlagLetters("").empty());
     // Cells run 16 to a row, 32x24 pixels, in an atlas 512 wide.
     const FlagUv first = FlagCellUv(0), seventeenth = FlagCellUv(17);
     CHECK(first.u0 == 0.0f && first.v0 == 0.0f && first.u1 == 32.0f / 512.0f);

@@ -932,12 +932,12 @@ void Watching()
         // A set between parties: a side's online partner, with a flag as the side's.
         const std::string party =
             "{\"match\": 13, \"best_of\": 1,"
-            " \"home\": {\"name\": \"Birnen\", \"country\": \"CH\","
-            " \"partner\": {\"name\": \"Kiki\", \"country\": \"AT\"}},"
+            " \"home\": {\"name\": \"Birnen\", \"country\": \"GB\", \"region\": \"ENG\","
+            " \"partner\": {\"name\": \"Kiki\", \"country\": \"GB\", \"region\": \"SCT\"}},"
             " \"away\": {\"name\": \"Sam\", \"partner\": {\"name\": \"Toad\", \"country\": \"it\"}},"
             " \"games\": []}";
         Require(ReadWatchedMatch(party, match, error) && match.home.partner == "Kiki"
-                    && match.home.partner_country == "AT" && match.away.partner == "Toad"
+                    && match.home.country == "GB-ENG" && match.home.partner_country == "GB-SCT" && match.away.partner == "Toad"
                     && match.away.partner_country.empty(),
                 "each side's partner comes: " + error);
         const WatchedMatch turned = match.Turned();

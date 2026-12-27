@@ -109,7 +109,7 @@ struct OnlinePanelRow
     // Another version of the game than the player's ("EU", "US", "JP",
     // "KR"): a set with them plays by the European version.
     std::string version;
-    // The flag beside the name: a country's two letters (overlay/flags.h),
+    // The flag beside the name: a country's code (overlay/flags.h),
     // empty for none.
     std::string country;
     // Their standing on mariostrikers.gg, for their screen.

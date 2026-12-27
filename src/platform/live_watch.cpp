@@ -1,5 +1,6 @@
 #include "platform/live_watch.h"
 
+#include "platform/country_code.h"
 #include "platform/json.h"
 #include "platform/match_replay_stream.h"
 
@@ -206,23 +207,17 @@ bool ReadWatchedMatch(const std::string& json, WatchedMatch& match, std::string&
             return false;
         }
         WatchedMatch read;
-        // Names as long as the menus take them; a flag only as two capital letters.
+        // Names as long as the menus take them.
         constexpr std::size_t kMostName = 64;
-        const auto flag = [](const JsonValue& value) {
-            const std::string country = Text(value, 2);
-            return country.size() == 2 && country[0] >= 'A' && country[0] <= 'Z' && country[1] >= 'A'
-                    && country[1] <= 'Z'
-                ? country
-                : std::string();
-        };
         const auto side = [&](const JsonValue& value, WatchedMatch::Side& out) {
             out.name = Text(value["name"], kMostName);
             if (out.name.empty()) out.name = Text(value["mii"], kMostName);
-            out.country = flag(value["country"]);
+            out.country = CountryCode(value["country"], value["region"]);
             if (value["partner"].IsObject())
             {
                 out.partner = Text(value["partner"]["name"], kMostName);
-                if (!out.partner.empty()) out.partner_country = flag(value["partner"]["country"]);
+                if (!out.partner.empty())
+                    out.partner_country = CountryCode(value["partner"]["country"], value["partner"]["region"]);
             }
         };
         side(root["home"], read.home);

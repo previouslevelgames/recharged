@@ -363,7 +363,7 @@ const char* kMatch = R"({"id":12,"state":"accepted","side":"challenger","opponen
 // The same set on a server with sets: both ready, go.
 const char* kSet = R"({"id":12,"state":"accepted","side":"challenger","opponent":{"id":8,"name":"Sam","discord":"sam",
 "country":"DE","mariostrikers":{"rank":"Silver II","tier":"Silver","elo":812,"title":null,"title_style":null}},
-"you_country":"CH",
+"you_country":"GB","you_region":"WLS",
 "you_mariostrikers":{"rank":null,"tier":null,"elo":null,"placement":null,"title":"TOURNAMENT WINNER",
 "title_style":"tournament"},
 "rule_set":"Competitive","rules":{"tweaks":[],"skill":"rookie","limit":"time","time":180,"goals":5,"games":3,
@@ -478,7 +478,7 @@ void Requests()
         {"GET /api/v1/wfc/1000000005/mariostrikers", 200,
          R"({"mariostrikers":{"rank":"Unranked","tier":"Unranked","elo":500,"placement":{"played":1,"required":5},)"
          R"("season_reward":{"number":0,"name":"Unranked","wins":0,"required":5},)"
-         R"("title":"MSL WORLD","title_style":"msl-world"},"country":"IT",)"
+         R"("title":"MSL WORLD","title_style":"msl-world"},"country":"GB","region":"ENG",)"
          R"("avatar_url":"https://cdn.discordapp.com/avatars/1/a.png","name":"Kiki"})"},
         {"GET /api/v1/wfc/1000000006/mariostrikers", 200,
          R"({"mariostrikers":null,"country":null,"avatar_url":null,"name":null})"},
@@ -577,7 +577,7 @@ void Requests()
               && set.you_mariostrikers.title_style == "tournament");
         CHECK(!set.you_mariostrikers.Empty() && lists.friends[0].mariostrikers.Empty());
         // And their flags (servers from 1.3.24).
-        CHECK(set.opponent.country == "DE" && set.you_country == "CH");
+        CHECK(set.opponent.country == "DE" && set.you_country == "GB-WLS");
         api.ReadyToPlay(12, true);
         api.Rematch(12);
         int interval = 0;
@@ -643,7 +643,7 @@ void Requests()
         const auto& standing = kiki.standing;
         CHECK(standing && standing->rank == "Unranked" && standing->elo == 500 && standing->title == "MSL WORLD"
               && standing->title_style == "msl-world" && standing->RankShown() == "Unranked (1/5)"
-              && kiki.country == "IT" && kiki.avatar_url == "https://cdn.discordapp.com/avatars/1/a.png"
+              && kiki.country == "GB-ENG" && kiki.avatar_url == "https://cdn.discordapp.com/avatars/1/a.png"
               && kiki.name == "Kiki");
         CHECK((standing->season_reward == MarioStrikersSeasonReward{0, "Unranked", 0, 5}));
         const auto nobody = api.WfcStanding(1000000006);
