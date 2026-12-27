@@ -4,9 +4,12 @@
 // was kept. tools/symbolize_offsets.py names the offsets from recharged.elf.
 #include "platform/switch/fatal_report.h"
 
+#include "platform/wii_disc/disc.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <exception>
 #include <iterator>
 #include <mutex>
 #include <typeinfo>
@@ -74,7 +77,9 @@ extern "C" std::int32_t __wrap_DVDConvertPathToEntrynum(const char* path)
 
 namespace mscharged::platform
 {
-std::string SwitchFatalReport()
+namespace
+{
+std::string KeptText()
 {
     const std::lock_guard lock(g_kept.mutex);
     const auto base = reinterpret_cast<std::uintptr_t>(_start), end = reinterpret_cast<std::uintptr_t>(__end__);
@@ -93,6 +98,24 @@ std::string SwitchFatalReport()
                           static_cast<unsigned long>(at.frames[i] - base - 1));
             text += where;
         }
+    }
+    return text;
+}
+} // namespace
+
+std::string SwitchFatalReport(std::string* damaged)
+{
+    std::string text = KeptText();
+    // After the above: an error in here is not one of the game's.
+    try
+    {
+        const auto check = wii_disc::CheckLastReads();
+        if (!check.text.empty()) text += "\n" + check.text;
+        if (damaged) *damaged = check.damaged;
+    }
+    catch (const std::exception& error)
+    {
+        text += std::string("\nDisc image: not checked (") + error.what() + ")";
     }
     return text;
 }

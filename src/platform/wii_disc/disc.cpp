@@ -1,8 +1,14 @@
 #include "disc.h"
 
+#include "sha1.h"
+
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <set>
+#include <thread>
+#include <utility>
 
 namespace mscharged::platform::wii_disc
 {
@@ -372,6 +378,7 @@ int Disc::LoadClusters(const Partition& partition, std::uint32_t cluster, bool b
             break;
         }
     image_.ReadSectors(sector, count, raw_.data(), kinds_.data());
+    loads_[std::size_t(loaded_++ % loads_.size())] = {partition.index, cluster, count};
     int first = -1;
     for (std::uint32_t i = 0; i < count; ++i)
     {
@@ -498,6 +505,145 @@ std::size_t Disc::ReadRaw(std::uint64_t offset, std::uint8_t* out, std::size_t s
         }
     }
     return done;
+}
+
+ReadCheck Disc::CheckLastReads()
+{
+    ReadCheck check;
+    // The reader's thread may still be busy; an error inside it never lets go.
+    std::unique_lock<std::mutex> lock(mutex_, std::defer_lock);
+    for (int waits = 0; !lock.try_lock(); ++waits)
+    {
+        if (waits == 200) return check;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    check.text = "Disc image: " + image_.Files();
+    std::set<std::pair<std::uint32_t, std::uint32_t>> clusters;
+    for (std::size_t i = 0; i < loads_.size() && i < loaded_; ++i)
+        for (std::uint32_t c = 0; c < loads_[i].count; ++c) clusters.insert({loads_[i].partition, loads_[i].cluster + c});
+
+    // A cluster's hash block starts with the SHA-1 of each KiB of its data.
+    constexpr std::uint32_t kPieces = kSectorDataSize / 0x400;
+    struct Bad
+    {
+        std::uint32_t partition, cluster, pieces;
+        std::string where;
+    };
+    std::vector<Bad> bad;
+    std::vector<std::uint8_t> hashes(kHashesSize), data(kSectorDataSize);
+    unsigned checked = 0, changed = 0;
+    for (const auto& [index, cluster] : clusters)
+    {
+        const Partition& partition = partitions_[index];
+        const std::uint32_t sector = partition.data_start_sector + cluster;
+        if (!partition.has_hashes) continue;
+        try
+        {
+            image_.ReadSectors(sector, 1, raw_.data(), kinds_.data());
+        }
+        catch (const Error& error)
+        {
+            bad.push_back({index, cluster, UINT32_MAX, error.what()});
+            continue;
+        }
+        if (kinds_[0] != SectorKind::Data) continue;
+        ++checked;
+        if (partition.has_encryption)
+        {
+            const std::uint8_t zero[16] = {};
+            partition.key.DecryptCbc(zero, raw_.data(), hashes.data(), kHashesSize);
+            partition.key.DecryptCbc(raw_.data() + 0x3D0, raw_.data() + kHashesSize, data.data(), kSectorDataSize);
+        }
+        else
+        {
+            std::memcpy(hashes.data(), raw_.data(), kHashesSize);
+            std::memcpy(data.data(), raw_.data() + kHashesSize, kSectorDataSize);
+        }
+        std::uint32_t pieces = 0;
+        for (std::uint32_t p = 0; p < kPieces; ++p)
+        {
+            const auto digest = Sha1(data.data() + std::size_t(p) * 0x400, 0x400);
+            if (std::memcmp(digest.data(), hashes.data() + std::size_t(p) * digest.size(), digest.size()) != 0) pieces |= 1u << p;
+        }
+        if (pieces) bad.push_back({index, cluster, pieces, image_.Where(sector)});
+        const int slot = FindSlot(index, cluster);
+        if (slot >= 0 && std::memcmp(SlotData(slot), data.data(), kSectorDataSize) != 0) ++changed;
+    }
+    check.text += "; " + std::to_string(checked) + " blocks of 32 KB read last, read again: ";
+    if (changed) check.text += std::to_string(changed) + " differ from the first read, ";
+
+    // Only what files hold counts: tools that shrink an image clear the rest.
+    std::set<const Bad*> in_files;
+    std::string names;
+    unsigned files = 0;
+    for (const Partition& partition : partitions_)
+    {
+        if (std::none_of(bad.begin(), bad.end(), [&](const Bad& b) { return b.partition == partition.index; })) continue;
+        FstView view;
+        std::vector<std::uint8_t> fst;
+        try
+        {
+            std::uint8_t at[8];
+            ReadPartitionExact(partition, 0x424, at, sizeof at, "Reading boot data");
+            const std::uint64_t size = std::uint64_t(Read32(at + 4)) << 2;
+            if (size > kMaxMetadata) continue;
+            fst.resize(std::size_t(size));
+            ReadPartitionExact(partition, std::uint64_t(Read32(at)) << 2, fst.data(), fst.size(), "Reading partition FST");
+        }
+        catch (const Error&)
+        {
+            continue;
+        }
+        std::string invalid;
+        if (!view.Parse(fst, invalid)) continue;
+        std::vector<std::pair<std::uint32_t, std::string>> folders; // each open folder's end and path
+        for (std::uint32_t node = 1; node < view.Count(); ++node)
+        {
+            while (!folders.empty() && node >= folders.back().first) folders.pop_back();
+            const char* name = view.Name(node);
+            const std::string path = (folders.empty() ? std::string() : folders.back().second + "/") + (name ? name : "?");
+            if (view.IsDirectory(node))
+            {
+                folders.push_back({view.Length(node), path});
+                continue;
+            }
+            const std::uint64_t begin = std::uint64_t(view.Offset(node)) << 2, end = begin + view.Length(node);
+            if (begin == end) continue;
+            bool damaged = false;
+            for (const Bad& b : bad)
+            {
+                if (b.partition != partition.index) continue;
+                bool hit = false;
+                for (std::uint32_t p = 0; p < kPieces && !hit; ++p)
+                {
+                    const std::uint64_t piece = std::uint64_t(b.cluster) * kSectorDataSize + std::uint64_t(p) * 0x400;
+                    hit = (b.pieces >> p & 1) && piece < end && piece + 0x400 > begin;
+                }
+                if (!hit) continue;
+                in_files.insert(&b);
+                damaged = true;
+            }
+            if (!damaged) continue;
+            if (check.damaged.empty()) check.damaged = path;
+            if (++files <= 20) names += (files == 1 ? "" : ", ") + path;
+        }
+    }
+    if (!files)
+    {
+        check.text += "none damaged";
+        return check;
+    }
+    check.text += std::to_string(in_files.size()) + " damaged";
+    const Bad *first = nullptr, *last = nullptr; // `bad` is in disc order
+    for (const Bad& b : bad)
+        if (in_files.count(&b))
+        {
+            if (!first) first = &b;
+            last = &b;
+        }
+    check.text += " (" + first->where + (last == first ? "" : " to " + last->where) + "): " + names;
+    if (files > 20) check.text += " and " + std::to_string(files - 20) + " more files";
+    return check;
 }
 
 PartitionMeta Disc::ReadMeta(const Partition& partition)

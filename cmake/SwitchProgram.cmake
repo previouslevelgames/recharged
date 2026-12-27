@@ -7,7 +7,7 @@ add_library(charged_session_log STATIC src/platform/session_log.cpp src/platform
 target_include_directories(charged_session_log PUBLIC src)
 target_compile_features(charged_session_log PRIVATE cxx_std_20)
 target_compile_options(charged_session_log PRIVATE -O3 -fomit-frame-pointer)
-target_link_libraries(charged_session_log PUBLIC SDL3::SDL3)
+target_link_libraries(charged_session_log PUBLIC SDL3::SDL3 PRIVATE charged_wii_disc)
 # Crash reports name no modules: Horizon has no dynamic loader.
 target_include_directories(charged_session_log SYSTEM BEFORE PRIVATE src/platform/switch/include)
 

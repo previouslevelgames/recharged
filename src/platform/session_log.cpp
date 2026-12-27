@@ -1156,7 +1156,8 @@ void ReportEnd(const std::string& message, bool failure)
     StopFreezeWatch(); // the box stops the frames
     std::fprintf(stderr, "%s\n", message.c_str());
 #if defined(__SWITCH__)
-    if (failure) SessionLogLine(SwitchFatalReport());
+    std::string damaged;
+    if (failure) SessionLogLine(SwitchFatalReport(&damaged));
 #endif
     FlushSessionLog();
 #ifdef _WIN32
@@ -1174,6 +1175,9 @@ void ReportEnd(const std::string& message, bool failure)
     // Nothing else shows on the console: its error screen does, with the
     // message behind Details.
     std::string details = message;
+    if (!damaged.empty())
+        details = "The disc image on the SD card is damaged or was changed: " + damaged
+            + " does not match its checksums. Copy the image to the card again.\n\n" + details;
     if (failure && g_log.file >= 0)
         details += "\n\nDetails are in " + g_log.path.string() + ". Please attach that file to your bug report.";
     ErrorApplicationConfig error;

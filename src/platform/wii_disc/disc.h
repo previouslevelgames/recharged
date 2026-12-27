@@ -73,6 +73,13 @@ private:
     std::size_t strings_size_ = 0;
 };
 
+// What the disc's own checksums say of the data read last: for the log, after an error.
+struct ReadCheck
+{
+    std::string text;    // what was checked and what does not match
+    std::string damaged; // the first file that does not match; empty when all do
+};
+
 // An open Wii disc image. Reads are thread-safe; they share one cache of
 // decrypted partition clusters.
 class Disc
@@ -100,6 +107,10 @@ public:
     // or waiting for another reader; false otherwise, `out` untouched.
     bool TryReadCached(const Partition& partition, std::uint64_t offset, std::uint8_t* out, std::size_t size);
     PartitionMeta ReadMeta(const Partition& partition);
+    // Reads the clusters loaded last once more and compares them with the
+    // hashes in the partition. Reads check no hashes themselves, as nod's do
+    // not: a damaged image otherwise shows only as some error in the game.
+    ReadCheck CheckLastReads();
 
 private:
     struct Slot
@@ -107,6 +118,11 @@ private:
         std::uint32_t partition = UINT32_MAX;
         std::uint32_t cluster = 0;
         std::uint64_t used = 0;
+    };
+
+    struct Load
+    {
+        std::uint32_t partition, cluster, count;
     };
 
     void ReadPartitions();
@@ -139,5 +155,10 @@ private:
     std::vector<std::uint8_t> raw_;
     std::vector<SectorKind> kinds_;
     std::uint64_t clock_ = 0;
+    std::array<Load, 64> loads_{}; // the newest at (loaded_ - 1) % 64
+    std::uint64_t loaded_ = 0;
 };
+
+// Disc::CheckLastReads of the disc opened last; empty when it is closed.
+ReadCheck CheckLastReads();
 } // namespace mscharged::platform::wii_disc
