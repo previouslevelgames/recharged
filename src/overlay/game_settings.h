@@ -54,7 +54,7 @@ struct GameSettingsModel
     bool notification_sound = true;   // the chime for challenges and RANKED
     SoundVolumes sound_volumes = DefaultSoundVolumes(); // kSoundGroups' order, 0-100 %
     // The player's own songs in place of the game's music (OWN MUSIC, issue
-    // #186; Windows and Linux, not on a Steam Deck), as the pages show them.
+    // #186; Windows and Linux only), as the pages show them.
     struct OwnMusic
     {
         bool available = false;

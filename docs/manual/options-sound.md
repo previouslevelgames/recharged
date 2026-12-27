@@ -42,7 +42,7 @@ silent.
 
 ## Your own music
 
-Play your own songs in place of the game's music, on Windows and Linux (not on a Steam Deck).
+Play your own songs in place of the game's music, on Windows, Linux and the Steam Deck.
 Open **Own music** at the end of the **SOUND** page.
 
 1. Press **OPEN MUSIC FOLDER** and put your songs in it: MP3, OGG, FLAC or WAV files. Or drag
@@ -56,6 +56,10 @@ Open **Own music** at the end of the **SOUND** page.
 - **Music** under [Sound levels](#sound-levels) sets how loud your songs are too.
 - Seven stadiums have no music, only their crowd. There your song plays over the crowd.
 - A song starts again when it ends.
+
+> [!TIP]
+> On a Steam Deck, copy your songs in Desktop Mode into the `music` folder beside Recharged.
+> You can choose them in Gaming Mode too.
 
 Your songs stay on your PC: online, your opponent hears their own music.
 

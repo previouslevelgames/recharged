@@ -13,6 +13,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <filesystem>
+#include <system_error>
 #include <utility>
 
 namespace mscharged::runtime
@@ -42,6 +44,13 @@ OwnMusicHost::OwnMusicHost(SDL_Window* window, std::filesystem::path folder, Set
     : window_(window), settings_(settings), snapshot_(snapshot), silence_(silence), log_(std::move(log)),
       music_(std::move(folder))
 {
+    // Steam's Game Mode can't show the folder: it is there once the player looks
+    // for it in Desktop Mode.
+    if (UnderGamescope())
+    {
+        std::error_code error;
+        std::filesystem::create_directories(music_.Folder(), error);
+    }
     music_.Configure(settings_.own_music, settings_.music_songs);
     std::string line;
     for (std::size_t n = 0; n < kMusicPlaces.size(); ++n)

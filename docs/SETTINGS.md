@@ -232,10 +232,11 @@ RANKED. The bell at the top right of the launcher's RANKED box turns it off or
 on with one click. It plays at the master volume and not when muted.
 
 **Own music** (Settings → Sound → Own music, `[music]`) plays your own songs in
-place of the game's music, on Windows and Linux (not on a Steam Deck). The songs
+place of the game's music, on Windows and Linux (the Steam Deck too). The songs
 are the MP3, OGG, FLAC and WAV files of the `music` folder beside the program;
-**OPEN MUSIC FOLDER** shows it, and a song dropped on the game's window is copied
-into it. Each place has its own: the title screen, the main menu, the pause
+**OPEN MUSIC FOLDER** shows it, and a song dropped on the game's window is
+copied into it. Steam's Gaming Mode can't show folders: there, copy songs in
+Desktop Mode. Each place has its own: the title screen, the main menu, the pause
 menu, the other menus' music, each stadium and overtime. A song starts, pauses
 and ends where the game's own music does, and starts again when it ends. It is
 as loud as **Music** and the master volume say. Seven stadiums (Battle Dome,
@@ -468,7 +469,7 @@ resolution (`resolution_up`, `resolution_down`), and **Alt+Enter**
 **Recharged Game Menu** (`panel`) in the game's own look; HOME on any controller
 does the same (on a Steam Deck, whose Guide button Steam keeps, both sticks
 pressed in together: L3 + R3), and **F2** opens it on the gameplay options (`game_options`).
-**F3** switches between your own songs and the game's music (`own_music`, Windows and Linux, not on a Steam Deck). The menu
+**F3** switches between your own songs and the game's music (`own_music`, Windows and Linux). The menu
 has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**. During a match it has only
 **SETTINGS** and **QUIT RECHARGED** (with **F2** too): nothing online can start
 then, and the match keeps the gameplay options it started with.
