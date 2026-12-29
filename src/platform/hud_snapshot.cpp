@@ -104,7 +104,8 @@ extern "C" void mscharged_tweak_hud_updated(const void* instance)
     if (info->IsInCupMode()) {
         ReadCupSeries(s);
     } else {
-        s.games = settings ? int(settings->NumGames) : 1;
+        // (The title screen's demo is a single game, whatever the settings say.)
+        s.games = settings && !info->IsInDemoMode() ? int(settings->NumGames) : 1;
         s.wins[0] = tracker->GetNumGamesWon(0);
         s.wins[1] = tracker->GetNumGamesWon(1);
     }
