@@ -2372,6 +2372,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             std::array<std::string,2> names;
             std::array<int,2> wins{};
             int needed=0; // the games the set needs to win (0: no set)
+            bool gameSeries=false; // the series is the game's own (RANKED's)
         };
         std::optional<HudPlayers> hudPlayers;
         auto observePresence = [&] {
@@ -2793,6 +2794,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 } else if(const auto ranked=competitive->CurrentRanked()) {
                     players.names[own]=ranked->own_name;
                     players.names[1-own]=ranked->their_name;
+                    players.gameSeries=true;
                     hudPlayers=std::move(players);
                 }
             }
@@ -6659,6 +6661,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // (A watched match's are the server's: observePlayers.)
             const bool online=hudPlayers && (spectating
                 || (presenceSnapshot && presenceSnapshot(&game,sizeof game) && game.online));
+            const bool gameSeries=!online || hudPlayers->gameSeries;
             const auto texture=[&](unsigned key) {
                 if(!key) return ImTextureID(0);
                 return reinterpret_cast<ImTextureID>(hostMenus ? hostMenus->Texture(key) : watchedTextures->Get(key));
@@ -6681,19 +6684,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     fresh=fresh || item.fresh;
                 }
                 to.meter=hud.meter[side];
-                // Online the players' names and a set's games (a set's,
-                // RANKED's); offline the captains' and the game's own series.
-                if(online) {
-                    to.name=hudPlayers->names[std::size_t(side)];
-                    to.wins=hudPlayers->wins[std::size_t(side)];
-                } else {
-                    to.name=replayNames[std::size_t(side)];
-                    to.wins=hud.wins[side];
-                }
+                // Online the players' names (a set's, RANKED's), offline the
+                // captains'; a set's games, else the game's own series.
+                to.name=online ? hudPlayers->names[std::size_t(side)] : replayNames[std::size_t(side)];
+                to.wins=gameSeries ? hud.wins[side] : hudPlayers->wins[std::size_t(side)];
                 if(to.name.empty() && team>=0)
                     if(const char* captain=mscharged::platform::CaptainName(team)) to.name=mscharged::ui::Upper(captain);
             }
-            model.needed=online ? hudPlayers->needed : hud.games>1 ? hud.games/2+1 : 0;
+            model.needed=!gameSeries ? hudPlayers->needed : hud.games>1 ? hud.games/2+1 : 0;
             // Items that just came pop in, a beat each 0.4 seconds.
             if(fresh && !hudFresh) hudFreshSince=now;
             hudFresh=fresh;
