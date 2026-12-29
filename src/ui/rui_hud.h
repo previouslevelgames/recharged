@@ -11,12 +11,12 @@
 // colour (home orange, away blue, or the captains' colours), the player's
 // name under a bar of that colour with a set's lamps under it (one a game the
 // set needs, lit for each won, from the score out), the captain's portrait
-// on black with the tank of a running super ability at its bottom, then the
-// items the team holds (the next one beside the captain, how many of it when
-// more than one). In the middle the clock (red in its last 30 seconds, tenths
-// there), the goals to reach, TRAINING or SUDDEN DEATH. Straight, or slanted:
-// every cut leaning 15.4 degrees, its upper end outwards, the texts and the
-// pictures upright at the same places. Pure ImGui drawing.
+// on black, then the items the team holds (the next one beside the captain,
+// how many of it when more than one), a running super ability's tank under the
+// first. In the middle the clock (red in its last 30 seconds, tenths there),
+// the goals to reach, TRAINING or SUDDEN DEATH. Straight, or slanted: every
+// cut leaning 15.4 degrees, its upper end outwards, the texts and the pictures
+// upright at the same places. Pure ImGui drawing.
 //
 // Laid out in design pixels of a 1080-row picture, from its top middle; a
 // picture narrower than the bar makes it smaller to fit.
@@ -41,7 +41,7 @@ struct HudSide
     int score = 0;
     int wins = 0; // games of the set won
     HudItem items[2];
-    float meter = -1.0f; // a super ability's tank, 0..1; below 0 none
+    float meter = -1.0f; // a running super ability's tank, 0..1; below 0 none
     bool operator==(const HudSide&) const = default;
 };
 

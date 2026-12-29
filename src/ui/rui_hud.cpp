@@ -30,13 +30,16 @@ constexpr float kLean = 15.4f / kHeight;
 // The bar over a name, the set's lamps (from the score out), the name 16
 // beside the score.
 constexpr float kBarHeight = 4.0f;
-constexpr float kLampTop = 45.0f, kLampBottom = 50.0f, kLampWidth = 28.0f, kLampGap = 6.0f, kLampInset = 16.0f;
+constexpr float kLampTop = 45.0f, kLampTopSlanted = 44.0f, kLampBottom = 50.0f;
+constexpr float kLampWidth = 28.0f, kLampGap = 6.0f, kLampInset = 16.0f;
 constexpr float kNameInset = 16.0f, kNameRoom = 320.0f;
 constexpr float kNameLeast = 0.6f; // a long name gets smaller down to this, then is cut
-// The captain's portrait (on black) and a running super ability's tank under
-// it; an item's picture in its slot.
-constexpr float kHeadPicture = 46.0f, kHeadPictureTop = 5.0f, kTankHeight = 8.0f;
+// The captain's portrait fills its box (black behind it); an item's picture
+// in its slot, and a running super ability's tank under it, a black pixel
+// between them.
+constexpr float kHeadPicture = 56.0f;
 constexpr float kItemPicture = 46.0f, kItemPictureTop = 5.0f;
+constexpr float kTankTop = kHeight + 1.0f, kTankBottom = kTankTop + 8.0f;
 
 // Texts: Arial Bold, a size in ems (a font's whole line is 1.117 of it), the
 // black outline's width and the baseline below the bar's top.
@@ -264,39 +267,42 @@ void DrawSide(const Bar& bar, const HudFonts& fonts, const HudSide& side, int di
     // The name, 16 beside the score; one wider than 320 smaller until it fits.
     bar.Text(fonts.name, kNameText, d * (kScoreOut + kNameInset), FitName(bar, fonts.name, side.name).c_str(), white, home ? 1.0f : 0.0f,
              kNameRoom, needed > 0 ? kNameText.baseline : kNameBaselineNoLamps);
-    // The set's lamps, lit from the score out.
+    // The set's lamps, lit from the score out. The slanted ones are a pixel
+    // taller and lean about their own middle, which stays 16 beside the score.
+    const float lampTop = bar.lean > 0.0f ? kLampTopSlanted : kLampTop;
+    const float lampShift = ((lampTop + kLampBottom) * 0.5f - kHeight * 0.5f) * bar.lean;
     for (int n = 0; n < needed; ++n) {
-        const float inner = kScoreOut + kLampInset + n * (kLampWidth + kLampGap);
+        const float inner = kScoreOut + kLampInset + lampShift + n * (kLampWidth + kLampGap);
         const auto [x0, x1] = span(inner, inner + kLampWidth);
         if (n < side.wins) {
-            bar.Fill(x0, x1, kLampTop, kLampBottom, bar.Col(fade.top));
+            bar.Fill(x0, x1, lampTop, kLampBottom, bar.Col(fade.top));
         } else {
-            bar.Fill(x0, x1, kLampTop, kLampBottom, bar.Col(kLampOff));
+            bar.Fill(x0, x1, lampTop, kLampBottom, bar.Col(kLampOff));
             // Its edge: a pixel inside, white at 36 %.
-            const auto q = bar.Box(x0 + 0.5f, x1 - 0.5f, kLampTop + 0.5f, kLampBottom - 0.5f);
+            const auto q = bar.Box(x0 + 0.5f, x1 - 0.5f, lampTop + 0.5f, kLampBottom - 0.5f);
             bar.p.draw->AddQuad(q[0], q[1], q[2], q[3], bar.Col(0xFFFFFF, kLampOffEdgeAlpha), bar.p.s);
         }
     }
-    // The captain: the portrait on black, looking at the middle, and a
-    // running super ability's tank at the box's bottom (white on black,
-    // emptying to the left as the game's fuel tank).
+    // The captain: the portrait on black, looking at the middle.
     {
         const auto [x0, x1] = span(kNameOut, kHeadOut);
         bar.Fill(x0, x1, 0.0f, kHeight, bar.Col(0x000000));
         if (side.head)
-            Picture(bar, side.head, d * (kNameOut + kHeadOut) * 0.5f, kHeadPictureTop, kHeadPicture,
+            Picture(bar, side.head, d * (kNameOut + kHeadOut) * 0.5f, 0.0f, kHeadPicture,
                     side.head_mirrored, bar.Box(x0, x1, 0.0f, kHeight), white);
-        if (side.meter >= 0.0f) {
-            const float full = std::clamp(side.meter, 0.0f, 1.0f);
-            bar.Fill(x0, x1, kHeight - kTankHeight, kHeight, bar.Col(0x000000));
-            if (full > 0.0f) bar.Fill(x0, x0 + (x1 - x0) * full, kHeight - kTankHeight, kHeight, white);
-        }
     }
-    // The items: the next one beside the captain, the second outside.
+    // The items: the next one beside the captain, the second outside. Under
+    // the first, a running super ability's tank (white on black, emptying to
+    // the left as the game's fuel tank).
     for (int slot = 0; slot < 2; ++slot) {
         const float inner = kHeadOut + kSlotGap + slot * (kSlotGap + kSlotWidth);
         const auto [x0, x1] = span(inner, inner + kSlotWidth);
         bar.Faded(x0, x1, kDark, kDarkAlpha);
+        if (slot == 0 && side.meter >= 0.0f) {
+            const float full = std::clamp(side.meter, 0.0f, 1.0f);
+            bar.Fill(x0, x1, kHeight, kTankBottom, bar.Col(0x000000));
+            if (full > 0.0f) bar.Fill(x0, x0 + (x1 - x0) * full, kTankTop, kTankBottom, white);
+        }
         const HudItem& item = side.items[slot];
         if (!item.texture) continue;
         // A fresh one pops in: larger, then settling.
