@@ -18,6 +18,7 @@
 #include "mscharged_rollback.h"
 #include "mscharged_sim_profile.h"
 #include "mscharged_tweaks.h"
+#include "platform/cup_series.h"
 #include "platform/game_allocation_ownership.h"
 #include "platform/game_tweak_state.h"
 #include "platform/live_ring.h"
@@ -680,11 +681,22 @@ void NoteCarried()
     sCarriedNoted = true;
     sWriter.EditSetup().left = std::int16_t(LeftInMatch());
     const StatsTracker* tracker = StatsTracker::Instance();
+    mscharged::platform::CupSeries cup;
+    const bool inCup = Info()->IsInCupMode() && mscharged::platform::ReadCupSeries(cup);
+    if (inCup) sWriter.EditSetup().series_game = cup.game;
     for (int side = 0; side < 2; ++side)
     {
-        const int won = tracker ? tracker->GetNumGamesWon(side) : -1;
+        const int won = inCup ? cup.wins[side] : tracker ? tracker->GetNumGamesWon(side) : -1;
         sWriter.EditSetup().series_won[side] = std::int8_t(won >= 0 && won <= 9 ? won : -1);
     }
+}
+
+// The games of a replay's series, `recorded` in its setup. A cup's match has
+// its settings' best of 3, which only the championship plays (series_game says
+// so); replays before that said it too are a single game.
+int SeriesGames(const Setup& setup, int recorded)
+{
+    return setup.mode == GameInfoManager::GM_CUP && !setup.series_game ? 1 : recorded;
 }
 
 // A replay's first step: the same in its match. One that went on from the
@@ -1309,7 +1321,7 @@ bool mscharged_tweak_replay_read_start(unsigned int* seed, int* localMachine, in
     game.mWinBy = setup.win_by;
     game.mGameTime = setup.game_time;
     game.mGameGoals = setup.game_goals;
-    game.mBestSeries = setup.best_series;
+    game.mBestSeries = SeriesGames(setup, setup.best_series);
     for (int pad = 0; pad < 16; ++pad) game.mPlayingSides[pad] = setup.playing_sides[pad];
     std::memcpy(config, &game, sizeof game);
     *seed = setup.seed;
@@ -1606,7 +1618,7 @@ void mscharged_tweak_replay_start_match(void)
     settings.GameLimitType = eGameLimitType(setup.settings[1]);
     settings.GameTime = setup.settings[2];
     settings.GoalLimit = setup.settings[3];
-    settings.NumGames = setup.settings[4];
+    settings.NumGames = SeriesGames(setup, setup.settings[4]);
     settings.mHomePowerupsEnabled = setup.settings_flags[0] != 0;
     settings.mAwayPowerupsEnabled = setup.settings_flags[1] != 0;
     settings.mHomeMegastrikeEnabled = setup.settings_flags[2] != 0;
