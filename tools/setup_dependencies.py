@@ -12,7 +12,8 @@ import time
 
 
 # libusb: built only for Windows (cmake/LibUSB.cmake); small enough to take
-# everywhere, so a Windows cross build from Linux finds it too.
+# everywhere, so a Windows cross build from Linux finds it too. miniaudio: the
+# same, for Windows and Linux (cmake/OwnMusic.cmake).
 LAUNCHER = (
     "extern/mscharged-decomp", "extern/nod", "extern/corrosion",
     "extern/sdl", "extern/imgui", "extern/libusb",
@@ -20,7 +21,7 @@ LAUNCHER = (
 RUNTIME = LAUNCHER + (
     "extern/aurora", "extern/dawn", "extern/fmt", "extern/xxhash",
     "extern/tracy", "extern/zlib-ng", "extern/libpng", "extern/freetype",
-    "extern/sqlite", "extern/zstd",
+    "extern/sqlite", "extern/zstd", "extern/miniaudio",
 )
 # The Nintendo Switch build: the game runtime without nod and SDL3, with
 # sdl3on2 for SDL and spirv-cross for the native Deko3D backend.

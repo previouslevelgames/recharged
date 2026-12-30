@@ -48,7 +48,7 @@ struct WatchedMatch
     struct Side
     {
         std::string name;    // the Recharged player, else the Mii
-        std::string country; // the player's flag: two capital letters, or empty
+        std::string country; // the player's flag (CountryCode), or empty
         // A set between parties: the side's online partner, as name and
         // country (servers from 1.3.34); empty for none.
         std::string partner;
@@ -102,6 +102,9 @@ public:
     // Reads `ticket`'s match, or its tournament set's games one after
     // another, from `server` (online.server).
     LiveWatch(std::string server, WatchTicket ticket, Log log);
+    // A replay file's match (its stream, DecodeFile) as the one game of a match
+    // that is over: `recorded`, whole, nothing is asked of a server.
+    LiveWatch(std::vector<std::uint8_t> stream, Log log);
     ~LiveWatch();
     LiveWatch(const LiveWatch&) = delete;
     LiveWatch& operator=(const LiveWatch&) = delete;

@@ -1,6 +1,7 @@
 #include "platform/screenshot_hotkey.h"
 
 #include "platform/hotkey_filter.h"
+#include "platform/path.h"
 #include "platform/screenshot_path.h"
 
 #include <SDL3/SDL.h>
@@ -29,7 +30,7 @@ void RequestScreenshot()
 {
     try
     {
-        const auto directory = std::filesystem::current_path() / "screenshots";
+        const auto directory = PlayerFolder(std::filesystem::current_path()) / "screenshots";
         std::filesystem::create_directories(directory);
         const auto utf8 = NextScreenshotPath(directory, std::chrono::system_clock::now()).u8string();
         const std::string path(utf8.begin(), utf8.end());
@@ -47,7 +48,7 @@ void RequestDrawDump()
 {
     try
     {
-        const auto directory = std::filesystem::current_path() / "screenshots";
+        const auto directory = PlayerFolder(std::filesystem::current_path()) / "screenshots";
         std::filesystem::create_directories(directory);
         auto path = NextScreenshotPath(directory, std::chrono::system_clock::now());
         RequestScreenshot();

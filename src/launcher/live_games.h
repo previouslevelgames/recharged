@@ -18,21 +18,24 @@ namespace mscharged::launcher
 {
 // The games anyone may watch live, for the launcher's Live page and its icon
 // in the sidebar, which pulses while there are any: the RANKED matches being
-// played and the tournament sets under way, from the WFC server's
+// played or about to be (their players have their captains; Recharged WFC
+// 1.3.48 and later), the tournament sets under way and the friends' sets whose
+// players both let anyone watch (1.3.49 and later), from the WFC server's
 // GET /api/v1/wfc/live (Recharged WFC 1.3.22 and later). Each comes with a
 // Watch link (recharged://watch/... or watch-set/...) that the game plays as a
 // spectator.
 struct LiveSide
 {
     std::string name;
-    std::string country;                // two capital letters; empty: no flag
+    std::string country;                // its code (overlay/flags.h); empty: no flag
     std::string captain;                // the server's name ("donkey_kong"); empty: not known yet
     std::vector<std::string> sidekicks; // the server's names ("hammer_bro")
 };
 
 struct LiveGame
 {
-    bool tournament = false;   // a tournament set, else a RANKED match
+    bool tournament = false;   // a tournament set, else a RANKED match or a friendly
+    bool friendly = false;     // a friends' set (ProfileMatch::viewable)
     std::int64_t id = 0;       // the match, or the set
     std::string tournament_name;
     std::string format;        // single, double or single_ash
@@ -43,7 +46,8 @@ struct LiveGame
     int best_of = 1;
     LiveSide home, away;
     int won_home = 0, won_away = 0; // games of the series won so far
-    bool playing = false;           // a game is under way (else: between two games)
+    bool playing = false;           // a game is under way (else: between two games, or before the first)
+    bool coming = false;            // its next game is about to begin: the players draft, or it loads
     int game = 0;                   // its number in the series
     int goals_home = 0, goals_away = 0;
     std::optional<std::int64_t> started_at; // unix seconds

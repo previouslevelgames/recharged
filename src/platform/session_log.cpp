@@ -39,6 +39,7 @@
 #if defined(__SWITCH__)
 #include <switch.h>
 #include <sys/iosupport.h>
+#include "platform/switch/fatal_report.h"
 #else
 #include <sys/file.h>
 #include <sys/ioctl.h>
@@ -872,6 +873,9 @@ void Terminate()
         catch (...) { text += " (not a std::exception)"; }
     }
     text += "\n";
+#if defined(__SWITCH__)
+    text += SwitchFatalReport() + "\n";
+#endif
     std::fputs(text.c_str(), stderr);
     std::fflush(nullptr);
     std::abort();
@@ -947,7 +951,7 @@ fs::path ChooseDirectory()
     std::error_code error;
     if (const char* base = SDL_GetBasePath())
     {
-        const fs::path directory = PathFromUtf8(base) / "logs";
+        const fs::path directory = PlayerFolder(PathFromUtf8(base)) / "logs";
         fs::create_directories(directory, error);
         const auto probe = directory / ".write-test";
         if (!error && std::ofstream(probe).good())
@@ -1151,6 +1155,10 @@ void ReportEnd(const std::string& message, bool failure)
 {
     StopFreezeWatch(); // the box stops the frames
     std::fprintf(stderr, "%s\n", message.c_str());
+#if defined(__SWITCH__)
+    std::string damaged;
+    if (failure) SessionLogLine(SwitchFatalReport(&damaged));
+#endif
     FlushSessionLog();
 #ifdef _WIN32
     if (!OwnConsole()) return;
@@ -1167,6 +1175,9 @@ void ReportEnd(const std::string& message, bool failure)
     // Nothing else shows on the console: its error screen does, with the
     // message behind Details.
     std::string details = message;
+    if (!damaged.empty())
+        details = "The disc image on the SD card is damaged or was changed: " + damaged
+            + " does not match its checksums. Copy the image to the card again.\n\n" + details;
     if (failure && g_log.file >= 0)
         details += "\n\nDetails are in " + g_log.path.string() + ". Please attach that file to your bug report.";
     ErrorApplicationConfig error;

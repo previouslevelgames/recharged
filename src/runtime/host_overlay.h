@@ -2,6 +2,7 @@
 
 #include "runtime/fps_overlay_layout.h"
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
+#include "ui/rui_hud.h"
 #include "ui/rui_kit.h"
 #endif
 #include "platform/system_usage.h"
@@ -69,26 +70,44 @@ public:
         bool operator==(const Hint&) const = default;
     };
     void SetHint(std::optional<Hint> hint);
-    // A lasting status in the bottom-right corner (a request that waits for
-    // its answer): a small gold title above its text, on a plate in the
-    // menus' look; above the performance numbers when they share the corner.
-    // With `action`, a button under them (its label; `hint` beside it), which
-    // the host makes clickable (StatusActionArea). Hidden while the menus
-    // show. None hides it.
+    // Status cards in the bottom-right corner, on plates in the menus' look:
+    // a small gold title above the text; with `action` a button under them
+    // (its label; `hint` beside it), which the host makes clickable
+    // (StatusButtons). Lasting cards (`lasting`: a request that waits for its
+    // answer, the player's RANKED search, someone who waits for RANKED) stay
+    // at the corner while the host gives them. News (a friend's) stack above
+    // them, the newest lowest and the older ones moving up, and fade out after
+    // kNewsTime; one that did stays gone while the host gives its `key`. A
+    // card fades in and out, and the cards over a card that goes move down.
+    // Above the performance numbers when they share the corner. Hidden while
+    // the menus show, and the cards' clocks wait meanwhile.
     struct Status {
         std::string title;
         std::string text;
         std::string action; // the button's label, or empty for none
         std::string hint;   // small, beside the button
+        std::string key;    // which card it is, while its words change
+        bool lasting = false;
         bool operator==(const Status&) const = default;
     };
-    void SetStatus(std::optional<Status> status);
-    // The mouse (or on the main menu its player's hand) is over the status's
-    // button: it lights up.
-    void SetStatusHover(bool hover);
-    // Where the status's button was drawn last, in surface pixels (left, top,
-    // right, bottom); none while it is not shown.
-    std::optional<std::array<float, 4>> StatusActionArea() const { return statusAction_; }
+    static constexpr Clock::duration kNewsTime = std::chrono::seconds(15);
+    void SetStatuses(std::vector<Status> statuses);
+    // The player came back (to the main menu): news that faded out show
+    // again, and those still shown get their whole time again.
+    void RenewNews(Clock::time_point now);
+    // The mouse (or on the main menu its player's hand) is over the button of
+    // the card `key` (empty: of none): it lights up.
+    void SetStatusHover(std::string key);
+    // The cards' buttons where they were drawn last, in surface pixels (left,
+    // top, right, bottom), with their card's key; none while none shows.
+    // `ready` once the card has stood still a moment: a click on a card that
+    // just came or moved under the pointer does nothing.
+    struct StatusButton {
+        std::string key;
+        std::array<float, 4> area{};
+        bool ready = false;
+    };
+    const std::vector<StatusButton>& StatusButtons() const { return statusButtons_; }
     // The buttons at the left edge of the game's main menu (ui/side_buttons.h):
     // WATCH LIVE, whose icon pulses while there are games to watch, REPLAYS
     // and COMMUNITY, the Discord server. The host makes them clickable
@@ -112,6 +131,12 @@ public:
     {
         return sideAreas_;
     }
+    // Tips on the game's main menu: words on its background in the row of
+    // its BACK, `label` small and gold before them. One at a time: it fades
+    // in, stays a while, fades out and is away for longer, then the next
+    // comes. None hides them; another list starts with its first. Hidden
+    // while the menus show.
+    void SetTips(std::string label, std::vector<std::string> tips, Clock::time_point now);
     // A live replay that catches up with its match: a screen over the whole
     // picture (the match draws nothing behind it) with a gold title, the
     // score, how far it got and when it is live, and a bar for that. Over it
@@ -128,11 +153,13 @@ public:
     // each side's flag and name in the middle of its half (a team's two
     // players one above the other), the games each side won between them
     // and above them which game of how many it is. Hidden while the menus or
-    // the catch-up screen show. None hides it.
+    // the catch-up screen show. None hides it. While the HUD (SetHud) is on
+    // the screen, which has the names and the games won, it is a small bar of
+    // the flags and which game it is.
     struct Scorebug {
         struct Side {
             std::string name;
-            std::string country; // two capital letters, or empty
+            std::string country; // its flag's code (overlay/flags.h), or empty
             int wins = 0;
             // A team's second player, under the first: an online partner,
             // or a guest at the first's computer (no flag, a lighter grey).
@@ -144,6 +171,9 @@ public:
         Side home, away;
         bool set = false;    // a set of more games: the games won and the caption show
         std::string caption; // which game of how many
+        // Whether the names and the games won show while our scoreboard is not
+        // on the screen; if not, the bar is only there beside it.
+        bool whole = true;
         bool operator==(const Scorebug&) const = default;
     };
     void SetScorebug(std::optional<Scorebug> scorebug);
@@ -157,7 +187,7 @@ public:
     struct Results {
         struct Side {
             std::string name;    // the player, else the captain
-            std::string country; // two capital letters, or empty
+            std::string country; // its flag's code (overlay/flags.h), or empty
             std::string captain; // the last game's captain, or empty
             int goals = 0;       // in the last game
             int wins = 0;        // games won in the set
@@ -197,6 +227,15 @@ public:
         bool operator==(const Results&) const = default;
     };
     void SetResults(std::optional<Results> results);
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    // Recharged's HUD (ui/rui_hud.h): the match's scoreboard at the top of
+    // the game's picture, under the menus; none hides it. Hidden under the
+    // results and catch-up screens.
+    void SetHud(std::optional<ui::HudModel> hud);
+    // The HUD shows without the menus (a watched match has none): its fonts,
+    // which are theirs, are made with the overlay's from the first frame on.
+    void ShowHudAlone();
+#endif
     // Where the results' buttons were drawn last, in surface pixels (left,
     // top, right, bottom); empty while none show.
     const std::vector<std::array<float, 4>>& ResultsActionAreas() const { return resultsActions_; }
@@ -215,6 +254,8 @@ private:
     void BuildFonts(float size, float menuScale);
     void DrawCatchUp(const CatchUp& catchUp, std::uint32_t surface_width, std::uint32_t surface_height, float size);
     void DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_width, std::uint32_t surface_height, float size);
+    void DrawScorebugFlags(const Scorebug& scorebug, std::uint32_t surface_width, std::uint32_t surface_height,
+                           float size);
     void DrawResults(const Results& results, std::uint32_t surface_width, std::uint32_t surface_height, float size,
                      Clock::time_point now);
 
@@ -225,15 +266,44 @@ private:
     Network network_;
     std::string message_;
     std::optional<Hint> hint_, shownHint_;
-    std::optional<Status> status_, shownStatus_;
-    bool statusHover_ = false, shownStatusHover_ = false;
-    std::optional<std::array<float, 4>> statusAction_;
+    // The status cards: as the host gives them, and as shown (bottom first),
+    // each with when it came, since when it fades out, and its lift above
+    // the corner (now, at the start of its move, its goal).
+    struct Card {
+        Status status;
+        Clock::time_point since{}, news{}; // came; a news card's time counts from `news`
+        std::optional<Clock::time_point> leaving;
+        bool given = true, spent = false, placed = false, ready = false;
+        float raise = 0, from = 0, target = 0;
+        Clock::time_point moved{};
+        int opacity = 0;
+    };
+    struct DrawnCard {
+        Status status;
+        int opacity = 0;
+        float raise = 0;
+        bool hover = false;
+        bool operator==(const DrawnCard&) const = default;
+    };
+    void UpdateCards(Clock::time_point now, bool shown, float cardSize);
+    std::vector<Status> statuses_;
+    std::vector<Card> cards_;
+    std::vector<std::string> spent_; // news that faded out, while the host still gives them
+    std::optional<Clock::time_point> cardsHidden_;
+    std::vector<DrawnCard> shownCards_;
+    std::string statusHover_;
+    std::vector<StatusButton> statusButtons_;
     std::optional<SideButtons> sideButtons_, shownSideButtons_;
     Clock::time_point sideSince_{}, sideDrawn_{};
     int sideHover_ = -1;
     std::array<float, kSideButtonCount> sideLit_{}; // how far each has reached out, 0 to 1
     int shownSideOpacity_ = 0;
     void* sideSurface_ = nullptr; // their picture, made once
+    std::string tipLabel_;
+    std::vector<std::string> tips_;
+    Clock::time_point tipsSince_{};
+    std::string shownTip_;
+    int shownTipOpacity_ = 0;
     int shownHintOpacity_ = 0;
     std::array<float, 4> shownPicture_{};
     std::array<std::optional<std::array<float, 4>>, kSideButtonCount> sideAreas_{};
@@ -257,19 +327,25 @@ private:
     std::uint32_t shownHeight_ = 0;
     float builtSize_ = 0.0f;
     float builtMenuScale_ = 0.0f;
+    std::uint32_t settlingHeight_ = 0; // a window being resized: its height, and when that counts
+    Clock::time_point settlesAt_{};
     ImFont* number_ = nullptr;
     ImFont* label_ = nullptr;
     ImFont* messageFont_ = nullptr;
-    ImFont* catchUpFont_ = nullptr; // the catch-up screen's score
+    // A watched match's screens and bar, in the menus' font (Arial Bold):
+    ImFont* watchedText_ = nullptr;    // their texts
+    ImFont* catchUpFont_ = nullptr;    // the catch-up screen's score
     ImFont* scorebugName_ = nullptr;   // the scorebug's names
-    ImFont* scorebugNumber_ = nullptr; // and its games won (bold)
+    ImFont* scorebugNumber_ = nullptr; // and its games won
     ImFont* resultsName_ = nullptr;    // the results screen's names
     ImFont* resultsRow_ = nullptr;     // its captains and stats' labels
-    ImFont* resultsNumber_ = nullptr;  // its games won and stats (bold)
-    ImFont* resultsScore_ = nullptr;   // its score (bold, large)
+    ImFont* resultsNumber_ = nullptr;  // its games won and stats
+    ImFont* resultsScore_ = nullptr;   // its score (large)
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
     // Recharged's menus' (bold): their title, plates, rows and small lines.
     ui::Fonts menuFonts_{};
+    std::optional<ui::HudModel> hud_, shownHud_;
+    bool hudAlone_ = false;
 #endif
 };
 

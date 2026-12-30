@@ -218,6 +218,17 @@ int RankedRulesKey(std::string_view hash)
     return std::max(1, int(first >> 1));
 }
 
+int OfficialRankedKey(const std::vector<RuleSet>& sets)
+{
+    for (const RuleSet& set : sets)
+        if (set.official)
+        {
+            const int key = RankedRulesKey(set.hash);
+            return key && ModuleRules(set.rules, ProfilePlayer{}) ? key : 0;
+        }
+    return 0;
+}
+
 bool AddTeam(ChargedCompetitiveRules& module, const ProfileMatch& match)
 {
     if ((match.team.you != "leader" && match.team.you != "partner") || match.team.games < 3
@@ -356,4 +367,6 @@ std::string StadiumKey(int stadium)
 {
     return stadium >= 0 && stadium < int(kStadiums.size()) ? kStadiums[std::size_t(stadium)] : "";
 }
+
+int StadiumIndex(std::string_view key) { return IndexOf(kStadiums, key); }
 } // namespace mscharged::platform

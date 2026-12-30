@@ -325,7 +325,8 @@ const DraftCards::HeadTexture* DraftCards::MenuHead(int captain)
     return made->texture ? &*made : nullptr;
 }
 
-DraftCards::Menu DraftCards::MenuCards(const std::function<ImTextureID(const std::string&)>& image)
+DraftCards::Menu DraftCards::MenuCards(const std::function<ImTextureID(const std::string&)>& image,
+                                       const std::string& looking)
 {
     Menu menu;
     if (!rows_.stand_in || rows_.phase == CHARGED_DRAFT_NONE) return menu;
@@ -349,7 +350,7 @@ DraftCards::Menu DraftCards::MenuCards(const std::function<ImTextureID(const std
         card.name = row.guest ? texts::T("menus.party.guest_name")
                   : player && !player->name.empty() ? player->name
                                                     : MiiName(row.name);
-        card.status = search ? (row.guest ? "" : texts::T("menus.draft.looking"))
+        card.status = search ? (row.guest ? std::string() : looking)
                     : !teams ? StatusText(row)
                     : row.status == CHARGED_DRAFT_GONE     ? texts::T("menus.draft.offline")
                     : row.status == CHARGED_DRAFT_CHOOSING ? texts::T("menus.draft.choosing")

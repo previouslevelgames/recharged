@@ -303,6 +303,23 @@ int main()
         std::ofstream(root / "package/mscharged.ini") << "[game]\ndisc = changed.rvz\n";
         Check(Read(DefaultConfigPath(root / "package/bin")) == "[game]\ndisc = old.rvz\n",
             "recharged.ini replaced by older settings");
+        // Started by RecompLauncher: the player's files go in the folder it names.
+        const auto player = root / "recompdata";
+        const auto name_player_folder = [](const std::string& folder) {
+#ifdef _WIN32
+            _putenv_s("RECOMPLAUNCHER_DATA", folder.c_str());
+#else
+            setenv("RECOMPLAUNCHER_DATA", folder.c_str(), 1);
+#endif
+        };
+        name_player_folder(player.string());
+        Check(DefaultConfigPath(root / "package/bin") == player / "recharged.ini"
+            && DataFolder(root / "package") == player / "data"
+            && ResolveTextureFolder({}, DefaultConfigPath(root / "package")) == player / "texture_packs",
+            "RecompLauncher's folder not used");
+        name_player_folder("");
+        Check(DefaultConfigPath(root / "package/bin") == root / "package/recharged.ini"
+            && DataFolder(root / "package") == root / "package/data", "The program folder not used");
         // A watch link (the WFC server's Watch button): its ticket file, played
         // like a replay; links a browser mangles a little still read.
         {

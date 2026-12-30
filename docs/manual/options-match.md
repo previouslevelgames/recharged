@@ -64,6 +64,8 @@ of them: each comes from winning a captain's **Striker Challenge**.
 
 Challenge a friend, and you choose the rules on the page before **SEND CHALLENGE**:
 
+- **Anyone can watch:** open the match to everyone, live and as a replay. Your friend has to
+  agree. The game remembers your choice for the next challenge.
 - **Start from:** a preset, which fills in everything below. You can still change it.
 - **Series:** one game, or best of 3, 5 or 7.
 - **Win by:** **Time** (2 to 5 minutes) or **Goals** (3 to 10).

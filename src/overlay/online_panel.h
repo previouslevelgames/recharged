@@ -43,6 +43,10 @@ struct OnlinePanelActions
     // The preset a challenge's setup opens with from now on (its name, one
     // of OnlinePanelModel::presets): the one a challenge was sent with.
     std::optional<std::string> set_challenge_rules;
+    // The player lets anyone watch their friends' sets, or not (ANYONE CAN
+    // WATCH, OnlinePanelModel::viewable): for the challenge, rematch or
+    // answer that goes out next, and from now on.
+    std::optional<bool> set_viewable;
     // The set's (OnlinePanelSet::match): accept or decline its challenge,
     // Ready to play!, withdraw or cancel it, play it again.
     bool accept = false, decline = false, ready = false, cancel = false, rematch = false;
@@ -63,8 +67,8 @@ struct OnlinePanelActions
     bool Any() const
     {
         return challenge || search || stop_search || coop || add_friend || remove_friend || block || unblock
-            || add_mii_friend || remove_mii_friend || set_available || set_challenge_rules || accept || decline || ready || cancel
-            || rematch || cancel_request || pick_title || party_invite || party_accept || party_decline
+            || add_mii_friend || remove_mii_friend || set_available || set_challenge_rules || set_viewable || accept
+            || decline || ready || cancel || rematch || cancel_request || pick_title || party_invite || party_accept || party_decline
             || party_withdraw || party_leader || party_kick || party_leave || party_guest_out;
     }
 };

@@ -28,6 +28,12 @@ come from the reconstructed source, unchanged.
   the game's own animated letters, with an R and an E in front of CHARGED
   ([#63](https://github.com/previouslevelgames/recharged/issues/63)). The
   Korean release keeps its own *Mario Power Soccer* logo.
+- **RANDOM on the captain select**: a light jumps between the captains and
+  picks one for you. Press the blue **RANDOM** button on your team's screen, or
+  + (Start on a gamepad, Tab on the keyboard) from anywhere on the page; press
+  it again for another captain. It works in every mode, online too, for each
+  player on their own controller, and only picks captains you could pick
+  yourself ([#277](https://github.com/previouslevelgames/recharged/issues/277)).
 
 ## Controls
 
@@ -64,12 +70,16 @@ come from the reconstructed source, unchanged.
   ([#62](https://github.com/previouslevelgames/recharged/issues/62)). A
   profile belongs to one kind of controller (Xbox and PlayStation share
   profiles), so each gamepad is offered the profiles that fit it; they are
-  kept for the next session.
+  kept for the next session. A worn controller's sticks can be **calibrated**
+  there: where they rest and how far they go in every direction
+  ([#284](https://github.com/previouslevelgames/recharged/issues/284)).
 - **Real Wii Remotes with Nunchuk**, paired over **Bluetooth** or through a
   **Mayflash DolphinBar** (mode 4): pointer, rumble, the Remote speaker and
   battery level, with the sensor bar above or below the screen and the Wii's
   sensitivity and speaker volume settings
-  ([#60](https://github.com/previouslevelgames/recharged/issues/60)).
+  ([#60](https://github.com/previouslevelgames/recharged/issues/60)). Without a
+  sensor bar, the Nunchuk's stick can point instead
+  ([#279](https://github.com/previouslevelgames/recharged/issues/279)).
 - **Mouse beside a controller**: player 1 on a Wii Remote or gamepad can
   also point and press A/B with the mouse. With keyboard & mouse as another
   player, it stays theirs where they use it: choosing teams and sides, and in
@@ -153,12 +163,17 @@ play.
 - Master volume, mute and **sound levels** (the game's Settings → Sound): music, sound effects,
   voices, the crowd, menus and HUD, cutscenes and movies each from 0 to 100 %,
   in place of the game's own music, effect and voice options.
+- A notification sound for challenges and RANKED, on or off in Settings → Sound
+  or with the bell in the launcher's RANKED box.
+- **[Own music](SETTINGS.md#audio)** (Settings → Sound → Own music, Windows, Linux and Steam Deck): your
+  own MP3, OGG, FLAC and WAV files in place of the menus' and the stadiums' music, each place with its own
+  song. **F3** switches them off and on.
 - **Screenshots** with the P key, or the one chosen under Settings → Controls → Hotkeys.
 
 ## Optional tweaks
 
 Off by default, except Match point; with all
-of them off the game plays as on the Wii. Eight fixes of the original game are always
+of them off the game plays as on the Wii. Nine fixes of the original game are always
 on: a goal net no longer stays dented after a
 goal ([#19](https://github.com/previouslevelgames/recharged/issues/19)),
 electrocuted players flash with the game's lightning texture instead of a
@@ -178,6 +193,9 @@ a v, w or y no longer covers the l, i or j before it, as in "Silver"
 one shake of the Wii Remote no longer hits twice when you switch to another
 player during the hit ("hit switching",
 [#228](https://github.com/previouslevelgames/recharged/issues/228)),
+Secure Stadiums keeps Thunder Island's wind off for the whole match: none
+starts any more when a player comes back after Diddy Kong's Super Ability or
+a fall ([#283](https://github.com/previouslevelgames/recharged/issues/283)),
 and the scroll bar of the game's own leaderboard stays
 on its track after a page change
 ([#215](https://github.com/previouslevelgames/recharged/issues/215)).
@@ -319,10 +337,12 @@ the score and who played, both sides' numbers side by side, the goals, a
 timeline, where each shot was taken, the items and each player's numbers.
 You can send a replay to a friend with the same game ([replays](REPLAYS.md)).
 The Live page lists the RANKED matches and tournament sets being played online,
-with the players, captains, sidekicks and score: pick one to watch it as it is
-played ([live games](REPLAYS.md#live-games)). **WATCH LIVE** at the left edge of
-the game's main menu shows the same list; the match opens in a new window and
-your game stays open.
+and friends' sets whose players both let anyone watch, with the players,
+captains, sidekicks and score: pick one to watch it as it is played
+([live games](REPLAYS.md#live-games)). **WATCH LIVE** at the left edge of
+the game's main menu shows the same list. Live matches and replays open in a new
+window or in the Recharged you have open, as you like
+([replays](REPLAYS.md#a-new-window-or-the-one-you-have)).
 
 ## Texture packs
 
@@ -377,6 +397,32 @@ who doesn't answer within 30 seconds leaves the RANKED search, and the other
 one's search goes on by itself. A sound tells you that an opponent is found,
 and the taskbar does while the game is in the background
 ([#249](https://github.com/previouslevelgames/recharged/issues/249)).
+
+**STADIUM PREFERENCES** (the Recharged menu's ONLINE, PLAY, and the launcher's
+Online player profile) marks up to three stadiums you would like to meet more
+often in RANKED and up to three less often. The server draws each match's
+stadium with both players' marks in mind and keeps yours in your profile
+([#278](https://github.com/previouslevelgames/recharged/issues/278)).
+
+**XP LEVEL** (servers from 1.3.50): every RANKED match gives a Discord player XP
+on mariostrikers.gg, and the level it raises brings new titles. **QUICK PLAY**
+shows your level and what your last match gave, **MY PROFILE** and the launcher
+show it too. Only you see it
+([Your XP level](COMPETITIVE.md#your-xp-level)).
+
+**RANKED queue** (servers from 1.3.43): **RANKED MATCH** puts the player in the
+server's queue and leaves them where they are, to play against the computer,
+train or take Strikers 101 meanwhile; the bottom-right corner shows the wait
+with **LEAVE**. When an opponent is found, the game ends what the player is
+playing and goes to RANKED, where CONNECTION QUALITY asks as usual. A cup or the
+Striker Challenges ask first, as they take the player out of the queue; a match
+of players at one PC is not stopped and keeps the place. Opponents close in ELO
+come first, and the search widens the longer they wait. Someone waiting shows
+in the game's corner and in the launcher as *Someone wants to play RANKED*, with
+**TAKE IT**; the launcher's Play page has **QUEUE RANKED**. A match that falls
+through asks whether the player stays in the queue. More in the manual
+([Wait for RANKED](manual/ranked-queue.md)) and under
+[Competitive play](COMPETITIVE.md#the-ranked-queue).
 
 ## Discord status
 

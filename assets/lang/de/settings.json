@@ -167,7 +167,7 @@
   },
   "live": {
     "title": "Live",
-    "about": "PUNKTSPIELE und Turnier-Sets, die gerade gespielt werden. Wähle eines aus, um einzuschalten: Das Spiel öffnet sich, und du schaust live zu.",
+    "about": "PUNKTSPIELE und Turnier-Sets, die gerade gespielt werden oder gleich beginnen. Wähle eines aus, um einzuschalten: Das Spiel öffnet sich, und du schaust live zu.",
     "loading": "Suche nach Live-Spielen...",
     "none": "Gerade spielt niemand ein PUNKTSPIEL oder ein Turnier-Set. Schau später wieder vorbei.",
     "no_server": "Kein Recharged-Server eingestellt: Die Online-Seiten wählen einen aus.",
@@ -175,11 +175,13 @@
     "failed": "Der Recharged-Server hat nicht geantwortet. Die Liste kommt von selbst zurück.",
     "stale": "Der Server hat nicht geantwortet: Das ist seine letzte Liste",
     "ranked": "PUNKTSPIEL",
+    "friendly": "FREUNDSCHAFTSSPIEL",
     "tournament": "Turnier",
     "best_of": "Best of {{count}}",
     "one_game": "Ein Spiel",
     "game_series": "Spiel {{number}}  ·  Serie {{home}}:{{away}}",
     "between_games": "Zwischen den Spielen",
+    "coming": "Beginnt gleich",
     "watching_one": "{{count}} schaut zu",
     "watching_other": "{{count}} schauen zu",
     "watching_seats": "{{count}} von {{seats}} schauen zu",
@@ -196,12 +198,22 @@
       "title": "Einschalten?",
       "matchup": "{{home}} gegen {{away}}",
       "about": "Das Spiel öffnet sich und zeigt dieses Spiel, während es gespielt wird, einen Moment hinter den Spielern. Schließe das Spiel, um hierher zurückzukommen.",
+      "about_window": "Das Spiel öffnet sich in einem neuen Fenster und wird gezeigt, während es gespielt wird, einen Moment hinter den Spielern. Der Launcher bleibt offen.",
       "watch": "Zuschauen"
     }
   },
   "replays": {
     "title": "Replays",
     "about": "Schau dir ein Spiel noch einmal an oder sieh dir seine Statistik an.",
+    "prompt": {
+      "title": "Dieses Replay ansehen?",
+      "about": "Das Spiel öffnet sich und zeigt dieses Spiel noch einmal. Schließe das Spiel, um hierher zurückzukommen.",
+      "about_window": "Das Spiel öffnet sich in einem neuen Fenster und wird noch einmal gezeigt. Der Launcher bleibt offen."
+    },
+    "new_window": {
+      "name": "In neuem Fenster öffnen",
+      "opening": "Das Spiel öffnet sich in einem neuen Fenster..."
+    },
     "record": {
       "name": "Replays behalten",
       "about": "Jedes Spiel wird am Ende als Replay gespeichert."

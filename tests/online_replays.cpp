@@ -735,6 +735,26 @@ void Watching()
                 "the game's skipped parts, in order, once");
     }
 
+    // A replay file watched in a window that is open: its whole stream at once,
+    // as a match that is over, without a server; again from its start.
+    {
+        const std::string whole = begin + steps;
+        LiveWatch file(std::vector<std::uint8_t>(whole.begin(), whole.end()), nullptr);
+        int game = 0;
+        std::vector<std::uint8_t> got;
+        Require(file.WaitForGame(0ms, game, got, error) && game == 1 && std::string(got.begin(), got.end()) == whole,
+                "a file's match, whole: " + error);
+        {
+            std::lock_guard lock(sFedMutex);
+            sFed.clear();
+            sFedComplete = false;
+        }
+        file.Feed(Feed, FeedSkip);
+        Require(file.Over() && !file.NextGame() && !file.Failed(), "a file's match is over, with no next game");
+        std::lock_guard lock(sFedMutex);
+        Require(sFed.empty() && sFedComplete, "a file's stream is complete, with nothing more to come");
+    }
+
     // A set watched in one window: game 1 to its end, then game 2 on the same
     // connection, its start, skips and bytes kept until it is taken, and game
     // 3, which begins without game 2's end (a stream that broke off): game 2
@@ -932,12 +952,12 @@ void Watching()
         // A set between parties: a side's online partner, with a flag as the side's.
         const std::string party =
             "{\"match\": 13, \"best_of\": 1,"
-            " \"home\": {\"name\": \"Birnen\", \"country\": \"CH\","
-            " \"partner\": {\"name\": \"Kiki\", \"country\": \"AT\"}},"
+            " \"home\": {\"name\": \"Birnen\", \"country\": \"GB\", \"region\": \"ENG\","
+            " \"partner\": {\"name\": \"Kiki\", \"country\": \"GB\", \"region\": \"SCT\"}},"
             " \"away\": {\"name\": \"Sam\", \"partner\": {\"name\": \"Toad\", \"country\": \"it\"}},"
             " \"games\": []}";
         Require(ReadWatchedMatch(party, match, error) && match.home.partner == "Kiki"
-                    && match.home.partner_country == "AT" && match.away.partner == "Toad"
+                    && match.home.country == "GB-ENG" && match.home.partner_country == "GB-SCT" && match.away.partner == "Toad"
                     && match.away.partner_country.empty(),
                 "each side's partner comes: " + error);
         const WatchedMatch turned = match.Turned();

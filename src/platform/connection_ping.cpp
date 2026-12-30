@@ -13,6 +13,7 @@
 
 #include "platform/connection_ping.h"
 #include "platform/front_end_text.h"
+#include "platform/queue_match.h"
 
 #include "Game/FE/feRender.h"
 #include "Game/FE/tlComponent.h"
@@ -106,11 +107,17 @@ extern "C" const char* mscharged_competitive_connection_stars(void* stars, void*
     return kSlides[band.stars];
 }
 
+std::optional<unsigned> ping::RoundTrip()
+{
+    return sShown ? std::optional<unsigned>(sRoundTrip) : std::nullopt;
+}
+
 extern "C" void mscharged_competitive_connection_gone(void)
 {
     sStars = nullptr;
     sTimer = nullptr;
     sMeasured = sShown = sLogged = false;
+    mscharged::queue_match::ConnectionGone();
 }
 
 extern "C" void mscharged_competitive_connection_ping(void* instance, void* matrix, const void* view_matrix,

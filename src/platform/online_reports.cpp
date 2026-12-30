@@ -39,6 +39,8 @@ constexpr const char* kPhases[] = {"none", "login", "matchmaking", "prestart", "
 // The server's paths: the match reports and the error codes.
 constexpr const char* kReportsPath = "/api/v1/wfc/reports";
 constexpr const char* kErrorsPath = "/api/v1/wfc/errors";
+// A series that comes, for its spectators (a server before 1.3.48 has none: 404/405).
+constexpr const char* kComingPath = "/api/v1/wfc/streams/coming";
 constexpr const char* kDossiersPath = "/api/v1/wfc/desyncs";
 // The server's version: whether it takes the goals of the game being played.
 constexpr const char* kServerPath = "/api/v1/server";
@@ -48,6 +50,8 @@ constexpr int kForfeitQuestions = 5;
 // A report not delivered is tried this many times: for most of a minute, so
 // that those of a match reach a server that restarts meanwhile.
 constexpr int kAttempts = 12;
+// The word that a series comes is old by then: its start follows.
+constexpr int kComingAttempts = 2;
 // The desync dossiers kept: the newest ones, for at most as many days as the
 // server keeps them.
 constexpr int kKeptDossiers = 20;
@@ -179,6 +183,13 @@ const char* Cause(const ChargedOnlineMatchSnapshot& s)
     }
 }
 
+std::uint64_t UnixSeconds()
+{
+    const auto now =
+        std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    return std::uint64_t(std::max<long long>(now, 0));
+}
+
 std::string Body(const ChargedOnlineMatchSnapshot& s, const std::string& release, const std::string& build,
                  const std::string& os, std::uint64_t series, const char* event, const ChargedOnlineGame* game,
                  int number, bool replays)
@@ -301,6 +312,17 @@ std::string OnlineScoreEvent(const ChargedOnlineMatchSnapshot* last, const Charg
     return Body(now, release, build, os, series, "score", &game, now.playing, replays);
 }
 
+std::string OnlineComingEvent(const ChargedOnlineMatchSnapshot& coming, int phase, const std::string& release,
+                              const std::string& build, const std::string& os, std::uint64_t series)
+{
+    if (!coming.series || !coming.profile_id) return {};
+    std::string body = Body(coming, release, build, os, series, phase == CHARGED_COMING_NONE ? "gone" : "coming",
+                            nullptr, 0, true);
+    if (phase == CHARGED_COMING_NONE) return body;
+    body.pop_back();
+    return body + ",\"phase\":\"" + (phase == CHARGED_COMING_LOADING ? "loading" : "captains") + "\"}";
+}
+
 bool OnlineServerTakesScores(const std::string& version)
 {
     int parts[3] = {0, 0, 0};
@@ -319,7 +341,7 @@ void OnlineReplayAnswers::Note(const std::string& report, const std::string& ans
         if (!series || *series <= 0 || !profile || *profile <= 0) return;
         const std::string& event = sent["event"].Text();
         std::lock_guard lock(mutex_);
-        if (event == "start" && got["stream"].Bool())
+        if ((event == "start" || event == "coming") && got["stream"].Bool())
         {
             if (std::find(streamed_.begin(), streamed_.end(), std::uint64_t(*series)) == streamed_.end())
             {
@@ -332,6 +354,10 @@ void OnlineReplayAnswers::Note(const std::string& report, const std::string& ans
             const auto number = sent["game"]["number"].Integer();
             if (number && *number >= 1 && *number <= 9 && wanted_.size() < 32)
                 wanted_.push_back({std::uint64_t(*series), int(*number), std::uint32_t(*profile)});
+        }
+        else if (event == "end" && sent["mode"].Text() == "ranked")
+        {
+            if (const auto match = got["match_id"].Integer(); match && *match > 0) ranked_ended_ = match;
         }
     }
     catch (const std::exception&)
@@ -349,6 +375,12 @@ std::vector<OnlineReplayAnswers::Wanted> OnlineReplayAnswers::TakeWanted()
 {
     std::lock_guard lock(mutex_);
     return std::exchange(wanted_, {});
+}
+
+std::optional<std::int64_t> OnlineReplayAnswers::TakeRankedEnded()
+{
+    std::lock_guard lock(mutex_);
+    return std::exchange(ranked_ended_, std::nullopt);
 }
 
 void OnlineReplayAnswers::NameSeries(unsigned module_series, std::uint64_t number)
@@ -393,7 +425,8 @@ struct OnlineReports::State {
         std::string body;
         std::uint32_t dossiers = 0;
         bool ask = false;
-        bool score = false; // the goals of the game being played
+        bool score = false;  // the goals of the game being played
+        bool coming = false; // a series that comes, or does not after all
     };
     std::mutex mutex;
     std::condition_variable wake;
@@ -458,6 +491,7 @@ OnlineReports::Send OnlineReports::HttpSend(const std::string& server, Log log, 
         std::atomic<bool> reports{false};
         std::atomic<bool> errors{false};
         std::atomic<bool> dossiers{false};
+        std::atomic<bool> coming{false};
     };
     auto off = std::make_shared<Endpoints>();
     return [server, log = std::move(log), request = std::move(request), off, answered = std::move(answered),
@@ -465,7 +499,9 @@ OnlineReports::Send OnlineReports::HttpSend(const std::string& server, Log log, 
                                       const std::shared_ptr<HttpCancel>& cancel) {
         const bool errors = path == kErrorsPath;
         const bool dossier = path == kDossiersPath;
-        std::atomic<bool>& unsupported = errors ? off->errors : dossier ? off->dossiers : off->reports;
+        const bool coming = path == kComingPath;
+        std::atomic<bool>& unsupported
+            = errors ? off->errors : dossier ? off->dossiers : coming ? off->coming : off->reports;
         // A dossier stays for a server that takes it.
         if (unsupported) return !dossier;
         HttpRequest http;
@@ -494,7 +530,10 @@ OnlineReports::Send OnlineReports::HttpSend(const std::string& server, Log log, 
                 unsupported = true;
                 if (log)
                     log(std::string("Match reports: ")
-                        + (errors ? "error codes off" : dossier ? "desync dossiers kept" : "off")
+                        + (errors        ? "error codes off"
+                               : dossier ? "desync dossiers kept"
+                               : coming  ? "matches are told once they begin, not before"
+                                         : "off")
                         + ", the server takes none (HTTP " + std::to_string(response.status) + ")");
                 if (dossier) return false;
             }
@@ -504,9 +543,9 @@ OnlineReports::Send OnlineReports::HttpSend(const std::string& server, Log log, 
                 return false;
             else if (response.status != 200 && log)
                 log(std::string("Match reports: the server refused ")
-                    + (errors ? "an error code" : dossier ? "a desync dossier" : "a report")
+                    + (errors ? "an error code" : dossier ? "a desync dossier" : coming ? "a coming match" : "a report")
                     + " (HTTP " + std::to_string(response.status) + "): " + response.body.substr(0, 200));
-            else if (response.status == 200 && answered && path == kReportsPath)
+            else if (response.status == 200 && answered && (path == kReportsPath || coming))
                 answered(body, response.body);
             return true;
         }
@@ -610,7 +649,7 @@ OnlineReports::OnlineReports(std::string release, std::string build, std::string
                 continue;
             }
             bool delivered = false;
-            for (int attempt = 0; attempt < kAttempts && !delivered; ++attempt)
+            for (int attempt = 0; attempt < (post.coming ? kComingAttempts : kAttempts) && !delivered; ++attempt)
             {
                 if (attempt && state->wake.wait_for(lock, retry, [&] { return state->stop; })) return;
                 lock.unlock();
@@ -642,10 +681,10 @@ void OnlineReports::Observe(const ChargedOnlineMatchSnapshot& snapshot)
     const bool begun = snapshot.series && (!seen_ || snapshot.series != last_.series);
     if (begun)
     {
-        const auto now = std::chrono::duration_cast<std::chrono::seconds>(
-                             std::chrono::system_clock::now().time_since_epoch())
-                             .count();
-        series_ = std::max<std::uint64_t>(std::uint64_t(std::max<long long>(now, 0)), series_ + 1);
+        // One the server knows already (ObserveComing) keeps its number.
+        const bool told = coming_on_ && coming_.series == snapshot.series && coming_number_ > series_;
+        series_ = told ? coming_number_ : std::max({UnixSeconds(), series_ + 1, coming_number_ + 1});
+        coming_on_ = false;
     }
     if (begun) answers_->NameSeries(snapshot.series, series_);
     const auto events =
@@ -682,6 +721,44 @@ void OnlineReports::Observe(const ChargedOnlineMatchSnapshot& snapshot)
         if (dossiers) state_->queue.push_back({kDossiersPath, {}, snapshot.profile_id});
         if (lost)
             state_->queue.push_back({kForfeitPath, "?profile_id=" + std::to_string(snapshot.profile_id), 0, true});
+    }
+    state_->wake.notify_all();
+}
+
+void OnlineReports::ObserveComing(int phase, const ChargedOnlineMatchSnapshot& coming)
+{
+    std::string body;
+    if (phase == CHARGED_COMING_NONE || !coming.series || !coming.profile_id)
+    {
+        if (!coming_on_) return;
+        coming_on_ = false;
+        if (!coming_told_.empty())
+            body = OnlineComingEvent(coming_, CHARGED_COMING_NONE, release_, build_, os_, coming_number_);
+    }
+    else
+    {
+        if (!coming_on_ || coming_.series != coming.series)
+        {
+            coming_on_ = true;
+            coming_number_ = std::max({UnixSeconds(), series_ + 1, coming_number_ + 1});
+            coming_told_.clear();
+            answers_->NameSeries(coming.series, coming_number_);
+        }
+        coming_ = coming;
+        if (!replays_) return;
+        body = OnlineComingEvent(coming, phase, release_, build_, os_, coming_number_);
+        if (body == coming_told_) return;
+        coming_told_ = body;
+    }
+    if (body.empty()) return;
+    {
+        std::lock_guard lock(state_->mutex);
+        // Only the latest word waits (the first one may be under way).
+        if (!state_->queue.empty())
+            state_->queue.erase(std::remove_if(std::next(state_->queue.begin()), state_->queue.end(),
+                                               [](const State::Post& post) { return post.coming; }),
+                                state_->queue.end());
+        state_->queue.push_back({kComingPath, body, 0, false, false, true});
     }
     state_->wake.notify_all();
 }

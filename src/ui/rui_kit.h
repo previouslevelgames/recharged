@@ -50,6 +50,8 @@ inline constexpr float kScreenTop = -456.0f, kScreenBottom = 359.0f;
 inline constexpr float kHeaderBottom = -362.0f;
 inline constexpr float kTitleY = -410.0f;
 inline constexpr float kFooterY = 407.0f;
+// The help line's box at the bottom of a list's rows (without a help area).
+inline constexpr float kHelpHeight = 96.0f;
 
 // Letters in capitals (Latin, Greek and Cyrillic too: texts::Upper), as the
 // game's own labels.
@@ -123,6 +125,9 @@ struct Painter
     // The point of the screen `screen` in design pixels.
     ImVec2 ToDesign(ImVec2 screen) const { return {(screen.x - c.x) / s, (screen.y - c.y) / s}; }
 };
+// `text` as it fits `width` design pixels at `size`: whole, or its start
+// (whole UTF-8 characters) and "...".
+std::string FitWidth(const Painter& p, ImFont* font, float size, const char* text, float width);
 
 // How the TV is drawn this frame.
 struct TvLook
@@ -194,6 +199,14 @@ struct FooterButton
 int DrawFooter(const Painter& set, const Fonts& fonts, float half_width, const FooterButton* buttons, int count,
                ImVec2 pointer, bool pointer_shown,
                float* right_x0 = nullptr);
+// A plate at the footer's right end, in the way on's place (a page's own
+// button, List::FooterPlate); greyed when it does nothing.
+struct FooterPlate
+{
+    std::string label;
+    bool lit = false, enabled = true;
+};
+void DrawFooterPlate(const Painter& set, const Fonts& fonts, float half_width, const FooterPlate& plate);
 
 // A page's categories in a column at its left (retail plates): `selected` is
 // the one shown, with a gold edge; the hand lights the one it is over (- and
@@ -227,7 +240,8 @@ enum class Tone
 };
 // A person's picture: their image (a circle), else their initials on a
 // colour picked by `tint`; the dot of their presence; their country.
-// One of List::Gauges: a stick (round, or a real Nunchuk's octagonal gate) or a trigger.
+// One of List::Gauges: a stick (round, a real Nunchuk's octagonal gate, or as
+// its controller reports it) or a trigger.
 struct Gauge
 {
     bool trigger = false;
@@ -238,6 +252,12 @@ struct Gauge
     float pushed = 0.0f;              // a stick: how far it counts (0..1); a trigger: its travel
     float press = 0.5f;               // a trigger: where it presses (0..1)
     bool on = false;                  // a trigger: pressed
+    // A stick as its controller reports it (STICK CALIBRATION), in the square
+    // of its two axes: where it rests, and from there its edge in evenly
+    // spread directions, the first to the right, then clockwise (0: not known).
+    bool raw = false;
+    float rest_x = 0.0f, rest_y = 0.0f;
+    std::vector<float> edge;
     std::string name, state;          // the two lines under it
 };
 
@@ -247,7 +267,7 @@ struct Person
     std::string initials;
     std::int64_t tint = 0;
     int presence = -1;   // -1 none, 0 free, 1 busy, 2 offline
-    std::string country; // two capital letters (CH, DE, AT), empty for none
+    std::string country; // its code (CH, DE, GB-ENG; overlay/flags.h), empty for none
     // The country's flag: the flags' atlas and its cell there (none: the
     // letters alone).
     ImTextureID flag = 0;
@@ -337,6 +357,11 @@ struct ListState
     // list's rows are.
     std::optional<BoardEntry> own;
     float own_x0 = 0.0f, own_x1 = 0.0f;
+    // A grid's tiles last frame (List::Grid; 0 columns: none) and the one lit
+    // last: the footer's plate goes back up to it.
+    int columns = 0, tiles = 0, tile = 0;
+    // This frame's own plate for the footer (List::FooterPlate).
+    std::optional<FooterPlate> plate;
 };
 
 struct DraftCardPaint; // ui/draft_card.h
@@ -376,6 +401,10 @@ public:
                bool ticked = false);
     // A row whose value is text, pressed as a plate (a page beside).
     bool Row(const char* label, const char* value, const char* about = nullptr);
+    // One of a list to pick from (a song): its name as it is, cut when too
+    // long, a tick at its right end when it is the `chosen` one. True when
+    // pressed.
+    bool Pick(const char* label, bool chosen, const char* about = nullptr);
     // A line the keyboard types into: its label at the left, `text` in a box
     // at the right (`placeholder` greyed while it is empty), the caret while
     // lit. What is typed (Input::typed, erase) goes in wherever the lit item
@@ -434,6 +463,20 @@ public:
         bool shown;
     };
     Panel Block(float height);
+    // The same without the panel, for a page's own line: never lit.
+    Panel Strip(float height);
+    // A page's tiles for its own drawing, `count` of them in `columns` across
+    // the list, each `height` tall: the D-pad goes between them, and past
+    // the last row to the footer's plate. `pressed`: by A or a click.
+    struct Cell
+    {
+        float x0, x1, top, bottom;
+        bool lit, pressed;
+    };
+    std::vector<Cell> Grid(int count, int columns, float height);
+    // The page's button in the footer, in the way on's place (the wide TV's;
+    // DrawFooterPlate): true when pressed.
+    bool FooterPlate(const char* label, bool enabled);
     // A controller (PLAYERS): its picture (dim when `tone` is Away), `title`
     // and a status line under it in its tone, its battery at the right
     // (percent; -1: none); `chosen`: a picker's current one (a tick); `opens`:
@@ -452,9 +495,7 @@ public:
         std::optional<std::uint32_t> glow;
     };
     // The player's rank of the season on mariostrikers.gg: a box at the
-    // card's right (1V1 and the rank's icon, its name, the ELO) and, for the
-    // player's own, a strip along the card's bottom with the season reward
-    // level: its icon, name and count, its label at the right.
+    // card's right (1V1 and the rank's icon, its name, the ELO).
     struct CardRank
     {
         std::string rank; // in capitals
@@ -464,20 +505,46 @@ public:
         ImTextureID icon = 0;
         int cell = -1;
         std::string one_v_one;
-        std::string season; // its label; empty: no strip (another player's card)
-        // The level: its name ("DIAMOND", in its tier's colour), its count
-        // ("5/5 WINS", "0/5 MATCHES PLAYED") and its icon's cell in the
-        // ranks' atlas.
-        std::string season_name, season_count;
-        int season_cell = -1;
+    };
+    // A strip along a card's bottom, for the player's own: a level's icon,
+    // name and count, its label at the right. The season reward level
+    // ("DIAMOND" in its tier's colour, "5/5 WINS" or "0/5 MATCHES PLAYED")
+    // and the XP level under it ("14", "150/350 XP").
+    struct CardStrip
+    {
+        std::string label, name, count;
+        std::uint32_t colour = 0xFFFFFF; // the name's (0xRRGGBB)
+        // Its icon's cell in the ranks' atlas, or the XP level's own icon.
+        ImTextureID icon = 0;
+        int cell = -1;
+        bool xp = false;
+        float fill = 0.0f; // the XP level's: how far it is, along the strip's bottom
     };
     // A card at the top of a page: a big picture, a small orange line, the
     // title, and lines under it (`look` one of them); with `won`/`lost` of
-    // `games` (best of) the series as pips; with `rank` the player's rank.
-    // Not lit.
+    // `games` (best of) the series as pips; with `rank` the player's rank;
+    // `strips` along its bottom. Not lit.
     void Card(const Person* person, const char* kicker, const char* title, const std::vector<std::string>& lines,
               Tone tone = Tone::Neutral, int games = 0, int won = 0, int lost = 0,
-              const std::optional<LineLook>& look = std::nullopt, const CardRank* rank = nullptr);
+              const std::optional<LineLook>& look = std::nullopt, const CardRank* rank = nullptr,
+              const std::vector<CardStrip>& strips = {});
+    // The player's XP level as a panel across the list: the level, how far
+    // it is as a bar, and what their last RANKED match gave. Not lit.
+    struct XpLevel
+    {
+        std::string label, level, count; // "XP LEVEL", "14", "150/350 XP"
+        // The bar's filled part (0 to 1), and where in it the last match's
+        // begins.
+        float fill = 0.0f, from = 0.0f;
+        std::string gained;   // "+460 XP"; empty: none
+        std::string level_up; // "LEVEL UP!"; empty: none
+        // The title it unlocked, in its look; empty: none.
+        std::string title_label, title;
+        std::uint32_t title_colour = 0;
+        std::optional<std::uint32_t> title_glow;
+        std::vector<std::string> lines; // small, under the bar
+    };
+    void XpPanel(const XpLevel& xp);
     // A plate whose label is a title in its look on mariostrikers.gg (its
     // colour 0xRRGGBB, its glow), `value` at its right end: true when pressed.
     bool TitlePlate(const char* label, std::uint32_t colour, std::optional<std::uint32_t> glow, bool enabled,
@@ -552,6 +619,8 @@ private:
     Slot Place(float height, bool litable, bool spaced = true);
     // A caption's text and rule on the line at `y` (Caption, the bracket's sections).
     void CaptionAt(float y, const char* text);
+    // The D-pad on a page with a grid (ListState::columns).
+    void MoveInGrid();
     // The hand over the slot lights it (`slot.lit` follows).
     void LightUnderPointer(Slot& slot);
     // A row with a value: placed, lit under the hand, its bar and label
@@ -565,6 +634,7 @@ private:
     bool Pressed(const Slot& slot, bool right);
     // The "›" at a row's right, white while lit.
     void Chevron(float mid, bool lit);
+    void Tick(float mid);
     void Play(Sound sound) const
     {
         if (sound_) sound_(sound);

@@ -117,6 +117,10 @@ void DropDraftTextures();
 // Recharged's DOMINATION DRAFT stands in for the screen (ChargedDraftRows::
 // stand_in): Recharged's menus on, with a host that reads the rows.
 bool DraftStandsIn();
+// The search's rows, which stay when its screen goes on the way to the RANKED
+// queue's match (its connection's check runs under the same page, tweak patch
+// 0151), go as well.
+void DropKeptDraftRows();
 // Which player a row's Mii is, of a set or RANKED's match the host gave the
 // names of: 0 this player, 1 the opponent, -1 none (competitive_match.cpp).
 int DraftPlayer(const unsigned short* mii_name, const unsigned char* mii_data);

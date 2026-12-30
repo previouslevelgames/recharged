@@ -1,5 +1,8 @@
 #pragma once
 
+#include "platform/stadium_preferences.h"
+
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -87,7 +90,7 @@ struct WfcPlayer
     // Their standing on mariostrikers.gg: none without one, and until the
     // server's site answered.
     std::optional<MarioStrikersStanding> standing;
-    std::string country;    // their flag (two capital letters); empty for none (and servers before 1.3.24)
+    std::string country;    // their flag (CountryCode); empty for none (and servers before 1.3.24)
     std::string avatar_url; // their Discord picture; empty without Discord
     std::string name;       // their Discord username; empty without Discord (and servers before 1.3.28)
 };
@@ -126,6 +129,8 @@ struct MarioStrikersTitle
     std::string code;        // what PickTitle sends
     std::string title;       // in capitals
     std::string title_style; // its look (TitleLookOf)
+
+    bool operator==(const MarioStrikersTitle&) const = default;
 };
 struct MarioStrikersTitles
 {
@@ -134,6 +139,45 @@ struct MarioStrikersTitles
     // 8601, UTC); empty otherwise.
     std::string locked_until;
     std::vector<MarioStrikersTitle> titles;
+};
+
+// A player's XP on mariostrikers.gg (servers from 1.3.50): a level that their
+// RANKED matches raise and no season takes back. The site counts it and says
+// what a level takes; nobody gets another player's.
+struct MarioStrikersXp
+{
+    std::int64_t level = 0;
+    std::int64_t in_level = 0;             // of this level so far
+    std::optional<std::int64_t> for_level; // what the level takes; none at the highest one
+    // Today's RANKED matches: whether the next one also gives the day's bonus,
+    // and how many more give double.
+    bool daily_bonus = false;
+    std::int64_t boosted_left = 0;
+
+    bool operator==(const MarioStrikersXp&) const = default;
+};
+// What a RANKED match gave them.
+struct MarioStrikersMatchXp
+{
+    std::string status; // "pending" (still to come), "awarded" or "none"
+    std::int64_t gained = 0;
+    // What it is made up of; `reduction` takes away (0 or below).
+    std::int64_t match = 0, goals = 0, win = 0, boost = 0, reduction = 0, daily_bonus = 0;
+    std::vector<std::string> reduced_by; // why: "same_opponent", "quick_match"
+    std::string reason;                  // why it gave none: "forfeit", "too_short", "not_counted"
+    std::int64_t level_before = 0, level_after = 0;
+    std::optional<MarioStrikersTitle> title; // the one it unlocked
+
+    bool Pending() const { return status == "pending"; }
+    bool LevelUp() const { return level_after > level_before; }
+    bool operator==(const MarioStrikersMatchXp&) const = default;
+};
+struct MarioStrikersXpAnswer
+{
+    std::optional<MarioStrikersXp> xp;         // none: nothing about XP is to be shown
+    std::optional<MarioStrikersMatchXp> match; // of the match asked about; none: it gives none
+
+    bool operator==(const MarioStrikersXpAnswer&) const = default;
 };
 
 struct MarioStrikersTitleLook
@@ -180,7 +224,7 @@ struct ProfilePlayer
     // While online: the game their Recharged plays ("R4QE", "R4QP", ...),
     // when it says (servers from 1.2.8 on).
     std::string game;
-    // The flag beside their name: a country's two capital letters, empty for
+    // The flag beside their name: a country's code (CountryCode), empty for
     // none (servers from 1.2.11 on).
     std::string country;
     // While online, outside a match: the screens their game shows (ScreenOf);
@@ -192,7 +236,7 @@ struct ProfilePlayer
     std::optional<ListedSet> set;
     // GET /api/v1/me only: the country the server finds from where the
     // player connects (empty when unknown), and their choice for the flag:
-    // "auto" (that one), "none" or a country's letters.
+    // "auto" (that one), "none" or a country's code.
     std::string country_detected, country_choice;
     std::optional<std::int64_t> last_online;
     // The two are friends: each keeps the other (servers from 1.3.12; before,
@@ -480,6 +524,72 @@ struct ProfileSearch
     int asked = 0;
 };
 
+// The player's place in the RANKED queue (servers from 1.3.43): they wait
+// for a RANKED opponent while doing something else, and the server puts the
+// two who waited longest together in an offer both accept.
+struct RankedQueueEntry
+{
+    std::int64_t since = 0; // when they joined (Unix seconds)
+    std::string via;        // "game", "launcher" or "notice"
+    std::string state;      // "waiting", "offered" (accept?) or "going" (both accepted)
+    // The offer, while there is one: seconds left to answer it (offered) or
+    // for the games to meet in RANKED (going), and who accepted it.
+    bool offer = false;
+    int expires_in = 0;
+    bool accepted = false, opponent_accepted = false;
+    // The player still waits and is asked whether they stay, until they join
+    // again, leave or have the next offer: "already_gone" (a join with
+    // "notice": whoever waited had left or found another match),
+    // "opponent_gone" (the last offer's opponent declined, did not answer,
+    // left or never reached RANKED), "turned_down" (the player turned the
+    // match down on the way there) or "no_connection" (their games found no
+    // connection, or lost it before the match); empty for none.
+    std::string notice;
+};
+
+// Who waited already (`since`) when a player last said NOT NOW to an offer or
+// left the queue (`refused`) isn't news to them for five minutes: neither the
+// game nor the launcher tells them that someone waits.
+inline bool RankedQueueWaiterRefused(std::chrono::steady_clock::time_point since,
+                                     std::chrono::steady_clock::time_point refused,
+                                     std::chrono::steady_clock::time_point now)
+{
+    return since < refused && now - refused < std::chrono::minutes(5);
+}
+
+// The server's answer to a game that is ready for the queue's offer.
+struct RankedQueuePairing
+{
+    bool paired = false;            // the opponent's game is ready too
+    unsigned opponent_profile = 0;  // and its WFC profile (0: not said)
+};
+
+// How the player's last stay in the RANKED queue ended, told for a minute:
+// "played", "left", "declined", "unanswered", "gone" or "not_arrived"; what
+// they left for (empty: nothing said).
+struct RankedQueueEnded
+{
+    std::string outcome, left_for;
+    int secs_ago = 0;
+};
+
+// The RANKED queue as the server tells it: the player's place, their last
+// stay's end, and how many others wait (and since when the longest does).
+struct RankedQueueStatus
+{
+    bool known = false; // the server has the queue (it said where the player stands)
+    std::optional<RankedQueueEntry> entry;
+    std::optional<RankedQueueEnded> ended;
+    int others_waiting = 0;
+    std::int64_t others_since = 0;
+    // Others in the game's own RANKED search whom this program's game would
+    // meet there (servers from 1.3.44, when its requests say how the game
+    // would search: SetRankedSearch), and since when the longest of them
+    // searches.
+    int others_searching = 0;
+    std::int64_t searching_since = 0;
+};
+
 // What the game's results screen shows of a team in one game besides its
 // goals: shots on goal, Skillshots tried, hits, steals, Mega Strikes tried
 // and scored, and the hundredths of a second it had the ball (servers from
@@ -594,6 +704,11 @@ struct ProfileMatch
     // Two players against one (servers from 1.3.39): a party, or a player with
     // a local player 2, against one alone.
     bool uneven = false;
+
+    // Friends' set anyone may watch, live and as a replay (servers from
+    // 1.3.49): while it is a challenge, whoever sent it (and everybody who
+    // answered) lets them; accepted, both sides do.
+    bool viewable = false;
 
     // A co-op set (servers from 1.3.31): the player and their party's partner
     // on one team against the CPU at the rules' skill. `opponent` is the
@@ -888,6 +1003,12 @@ public:
     // as R4QE): sets pair only players of one version, as RANKED does. Empty
     // says nothing (the launcher before its image is checked).
     static void SetPlayedGame(std::string game);
+    // ...and from then on how its game would search RANKED (the
+    // Recharged-Ranked-Search header): the online version word (the AP of its
+    // matchmaking, kOnlineVersionWord) and the key of the rules it plays
+    // RANKED by (RR, 0 the game's own). The server then says who searches
+    // there whom that search would meet (RankedQueueStatus::others_searching).
+    static void SetRankedSearch(std::uint32_t version, int rules);
 
     // Without a session. StartSignIn with the session of a Mii player
     // connects Discord to their profile; PollSignIn then refuses a Discord
@@ -936,12 +1057,14 @@ public:
     // `discord_friend`: the two are Discord friends, which takes the challenge
     // past their Do not disturb (servers from 1.3.3; older ones ignore it).
     // `ready_check`: every computer of the set says READY before it goes
-    // (servers from 1.3.33; ProfileMatch::ReadyCheck).
+    // (servers from 1.3.33; ProfileMatch::ReadyCheck). `viewable`, here, in a
+    // rematch and in the answers: the player lets anyone watch the set
+    // (ProfileMatch::viewable; older servers ignore it).
     ProfileMatch ChallengePlayer(std::int64_t opponent_id, const MatchRules& rules, const std::string& name,
-                                 bool discord_friend = false, bool ready_check = false);
+                                 bool discord_friend = false, bool ready_check = false, bool viewable = false);
     // The same by the player's id, from the lobby's lists.
     ProfileMatch ChallengePlayer(std::int64_t opponent_id, std::int64_t rule_set, bool discord_friend = false,
-                                 bool ready_check = false);
+                                 bool ready_check = false, bool viewable = false);
     // A co-op set against the CPU (servers from 1.3.31): the party's leader
     // and its online partner on one team, by the server's rule set or by
     // `rules` named `name` (rule_set 0); the rules' skill is the CPU's. It
@@ -984,10 +1107,19 @@ public:
     // The local player 2 joins (true) or leaves the party.
     ProfileParty SetPartyGuest(bool guest);
     // The flag beside the player's name: "auto" (the country they connect
-    // from), "none" or a country's two capital letters. Answers the flag
-    // shown (country), the country found and the choice. 404 from a server
-    // before 1.2.11.
+    // from), "none" or a country's code. Answers the flag shown (country),
+    // the country found and the choice. 404 from a server before 1.2.11; one
+    // before 1.3.48 refuses the home nations' codes.
     ProfilePlayer ChooseCountry(const std::string& choice);
+    // The player's stadium preferences for RANKED, and them chosen anew, all
+    // at once (the answer is what the server kept). 404 from a server before
+    // 1.3.47.
+    StadiumPreferences Stadiums();
+    StadiumPreferences ChooseStadiums(const StadiumPreferences& preferences);
+    // The stadium of a RANKED match against the player of WFC profile
+    // `opponent_profile`, drawn by both players' preferences (StadiumKey's
+    // name). For the game that hosts the draft, once a match.
+    std::string RankedStadium(unsigned opponent_profile);
     // The Mii friends after adding or taking one off.
     std::vector<MiiProfile> AddMiiFriend(std::int32_t profile_id);
     std::vector<MiiProfile> RemoveMiiFriend(std::int32_t profile_id);
@@ -1007,15 +1139,32 @@ public:
     // gets how soon (seconds) the server wants to be asked again.
     // `search`: the player's search for a random opponent (none when they
     // don't search), `server_time` the server's clock (Unix seconds).
+    // `queue`: the RANKED queue (empty from a server without it).
     std::optional<ProfileMatch> CurrentMatch(int* poll_interval = nullptr,
                                              std::optional<ProfileSearch>* search = nullptr,
-                                             std::int64_t* server_time = nullptr);
+                                             std::int64_t* server_time = nullptr,
+                                             RankedQueueStatus* queue = nullptr);
     // Search for a random opponent by one of the server's rule sets as it is
     // (`rule_set`), else by `rules` under `name`; `game` the first four
     // characters of the game's id (R4QE). And stop searching.
     ProfileSearch StartSearch(std::int64_t rule_set, const MatchRules& rules, const std::string& name,
                               const std::string& game);
     void StopSearch();
+    // The RANKED queue (servers from 1.3.43): join it (`game` as for a
+    // search, `via` where from: "game", "launcher" or "notice"; a
+    // ProfileError with the code "ranked_needs_discord" or
+    // "mariostrikers_profile" where RANKED needs them), leave it (`left_for`:
+    // what for, "cup", "challenge", "local", or empty), answer its offer, and
+    // say the game is online for the offer both accepted with its WFC login
+    // `profile_id` (`met`: it is connected to the opponent's game).
+    RankedQueueStatus JoinRankedQueue(const std::string& game, const std::string& via);
+    void LeaveRankedQueue(const std::string& left_for);
+    RankedQueueStatus AnswerRankedQueue(bool accept);
+    RankedQueuePairing RankedQueueReady(unsigned profile_id, bool met);
+    // The match of the offer both accepted fell through before it began:
+    // `why` "declined", "opponent_declined", "unanswered",
+    // "opponent_unanswered" (the connection's question) or "lost".
+    RankedQueueStatus RankedQueueFailed(const std::string& why);
     PlayerLists Players();
     // 404 from a server before 1.2.1.
     Leaderboard RankedLeaderboard();
@@ -1042,12 +1191,14 @@ public:
     // the player picked, when the rematch is their turn (servers from 1.3.3;
     // empty: the ended set's). The accept of a rematch that is the player's
     // turn picks it the same way.
-    ProfileMatch Rematch(std::int64_t match, const std::string& stadium = {}, bool ready_check = false);
-    ProfileMatch Accept(std::int64_t match, const std::string& stadium = {});
+    ProfileMatch Rematch(std::int64_t match, const std::string& stadium = {}, bool ready_check = false,
+                         bool viewable = false);
+    ProfileMatch Accept(std::int64_t match, const std::string& stadium = {}, bool viewable = false);
     // The answer of the player's computer to a set's ready check: READY
     // (`stadium` as Accept's, for the challenged leader whose turn the
     // rematch is) or NOT NOW.
-    ProfileMatch AnswerReadyCheck(std::int64_t match, bool ready, const std::string& stadium = {});
+    ProfileMatch AnswerReadyCheck(std::int64_t match, bool ready, const std::string& stadium = {},
+                                  bool viewable = false);
     ProfileMatch Decline(std::int64_t match);
     ProfileMatch Cancel(std::int64_t match);
     // The game's proof that it is logged in to WFC as `profile_id`.
@@ -1081,6 +1232,10 @@ public:
     // shame), "not_available", "no_profile", "no_site", "unavailable".
     MarioStrikersTitles Titles();
     std::optional<MarioStrikersStanding> PickTitle(const std::string& discord_access_token, const std::string& code);
+    // The signed-in player's own XP, and what the RANKED match `match` (its
+    // number in the server's answer to its reports; 0: none) gave them. 404
+    // from a server before 1.3.50, 503 while the site can't say.
+    MarioStrikersXpAnswer Xp(std::int64_t match = 0);
     ReadyAnswer Ready(std::int64_t match, std::int64_t profile_id, const std::string& rules_hash);
     ProfileMatch Report(std::int64_t match, const std::vector<MatchGame>& games);
     // The player gives the set up while it plays: the games played to the end

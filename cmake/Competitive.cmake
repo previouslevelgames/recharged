@@ -18,7 +18,8 @@ endif()
 # are in the player's language.
 include("${CMAKE_CURRENT_LIST_DIR}/Texts.cmake")
 add_library(charged_competitive STATIC src/platform/profile_service.cpp src/platform/competitive_rules.cpp
-    src/platform/competitive_host.cpp src/platform/online_panel_feed.cpp src/platform/tournament_feed.cpp)
+    src/platform/competitive_host.cpp src/platform/online_panel_feed.cpp src/platform/tournament_feed.cpp
+    src/platform/stadium_preferences.cpp src/platform/xp_asks.cpp)
 target_include_directories(charged_competitive PUBLIC src)
 target_compile_features(charged_competitive PUBLIC cxx_std_20)
 target_link_libraries(charged_competitive PUBLIC charged_http charged_json charged_name_glyphs charged_texts)
@@ -45,6 +46,9 @@ if(BUILD_TESTING)
     target_link_libraries(profile_service_tests PRIVATE charged_competitive)
     add_test(NAME profile_service COMMAND profile_service_tests)
     set_tests_properties(profile_service PROPERTIES TIMEOUT 60)
+    add_executable(xp_asks_tests tests/xp_asks.cpp)
+    target_link_libraries(xp_asks_tests PRIVATE charged_competitive)
+    add_test(NAME xp_asks COMMAND xp_asks_tests)
 endif()
 # RANKED tickets: the server's Ed25519 signature of each player's ELO, which
 # the game module checks with Monocypher (src/third_party/monocypher).

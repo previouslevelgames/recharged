@@ -5,7 +5,7 @@
 # charged_recharged_ui).
 include_guard(GLOBAL)
 add_library(charged_overlay_model STATIC src/overlay/online_panel_model.cpp src/overlay/flags.cpp
-    src/overlay/ranks.cpp)
+    src/overlay/ranks.cpp src/overlay/xp.cpp)
 target_include_directories(charged_overlay_model PUBLIC src)
 target_compile_features(charged_overlay_model PUBLIC cxx_std_17)
 target_link_libraries(charged_overlay_model PUBLIC charged_competitive charged_texts)
@@ -65,7 +65,8 @@ target_link_libraries(charged_overlay PUBLIC charged_overlay_model charged_overl
 # SOUND, the Recharged menu), drawn with ImGui in the game; the pages' models
 # are the overlay's.
 add_library(charged_recharged_ui STATIC src/ui/rui_kit.cpp src/ui/rui_pages.cpp src/ui/rui_bracket.cpp
-    src/ui/draft_card.cpp src/ui/side_buttons.cpp src/ui/replay_stats.cpp)
+    src/ui/draft_card.cpp src/ui/side_buttons.cpp src/ui/replay_stats.cpp
+    src/ui/stadium_tiles.cpp src/ui/rui_hud.cpp)
 if(BUILD_TESTING)
     add_executable(rui_bracket_tests tests/rui_bracket.cpp src/ui/rui_bracket.cpp)
     target_include_directories(rui_bracket_tests PRIVATE src)

@@ -25,13 +25,14 @@ else()
 endif()
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/WiimoteScan.cmake")
-# The run's log file and crash report (logs/recharged.log), its log window, and
-# reopening the launcher when the game closes (it ends the log).
+# The run's log file and crash report (logs/recharged.log), its log window,
+# reopening the launcher when the game closes (it ends the log), and matches
+# watched in a window of their own or in the game's place.
 add_library(charged_session_log STATIC src/platform/session_log.cpp src/platform/log_window.cpp
-    src/platform/launcher_reopen.cpp)
+    src/platform/launcher_reopen.cpp src/platform/watch_window.cpp src/platform/game_return.cpp)
 target_include_directories(charged_session_log PUBLIC src)
 target_compile_features(charged_session_log PRIVATE cxx_std_20)
-target_link_libraries(charged_session_log PUBLIC SDL3::SDL3)
+target_link_libraries(charged_session_log PUBLIC SDL3::SDL3 PRIVATE charged_json)
 if(NOT WIN32 AND NOT APPLE)
     # dladdr names the module of each crash stack frame.
     target_link_libraries(charged_session_log PRIVATE ${CMAKE_DL_LIBS})
@@ -150,8 +151,8 @@ target_link_libraries(mscharged PRIVATE charged_host charged_launcher_ui charged
     charged_texture_packs charged_launcher_texture_packs charged_mii_maker charged_match_presets charged_match_report
     charged_competitive
     charged_discord_friends
-    charged_alert_sound charged_discord charged_ui_kit charged_overlay charged_mii_faces charged_players_online charged_texts
-    charged_online_reports)
+    charged_alert_sound charged_discord charged_ui_kit charged_overlay charged_recharged_ui charged_mii_faces charged_players_online
+    charged_texts charged_online_reports)
 mscharged_discord_social_sdk_beside(mscharged)
 mscharged_stage_texts(mscharged)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PipelineCatalog.cmake")

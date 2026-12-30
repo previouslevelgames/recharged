@@ -186,6 +186,14 @@ void SplitFile::ReadAt(std::uint64_t offset, void* out, std::size_t size) const
     }
 }
 
+std::string SplitFile::Where(std::uint64_t offset) const
+{
+    for (const Part& part : parts_)
+        if (offset >= part.begin && offset - part.begin < part.size)
+            return part.path.substr(part.path.find_last_of("/\\") + 1) + " at " + std::to_string(offset - part.begin);
+    return "past the end";
+}
+
 Image::Image(const std::string& path) : file_(path)
 {
     std::uint8_t start[0x20];
@@ -270,6 +278,12 @@ std::uint64_t Image::DiscSize() const
 {
     if (rvz_) return rvz_->DiscSize();
     return format_ == NOD_FORMAT_ISO ? file_.Size() : 0;
+}
+
+std::string Image::Files() const
+{
+    return std::to_string(file_.PartCount()) + (file_.PartCount() == 1 ? " file, " : " files, ")
+        + std::to_string(file_.Size()) + " bytes";
 }
 
 std::uint32_t Image::GroupSectors() const { return rvz_ ? rvz_->ChunkSize() / kSectorSize : 0; }

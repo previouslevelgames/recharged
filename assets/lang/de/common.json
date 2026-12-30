@@ -94,6 +94,19 @@
       "about": "Der Intro-Film, die Stadionvorschauen und der Abspann."
     }
   },
+  "music_places": {
+    "title": "Titelbildschirm",
+    "main_menu": "Hauptmenü",
+    "pause_menu": "Pausenmenü",
+    "online": "Online und Pokale",
+    "strikers_101": "Trainingslager und Ergebnisse",
+    "hall_of_fame": "Ruhmeshalle",
+    "cup_news_good": "Pokal-News: gute Runde",
+    "cup_news_bad": "Pokal-News: schlechte Runde",
+    "cup_news_other": "Pokal-News: andere Runden",
+    "cup_won": "Pokal gewonnen",
+    "overtime": "Golden Goal"
+  },
   "key_actions": {
     "a": {
       "name": "A",
@@ -266,6 +279,10 @@
     "game_options": {
       "name": "Gameplay-Optionen",
       "about": "Öffnet das Recharged-Spielmenü auf OPTIONEN > GAMEPLAY."
+    },
+    "own_music": {
+      "name": "Eigene Musik",
+      "about": "Wechselt zwischen deinen eigenen Songs und der Musik des Spiels."
     }
   },
   "launcher_sizes": {

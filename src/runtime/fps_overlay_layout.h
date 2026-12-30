@@ -185,36 +185,86 @@ inline SideButtonLayout LayoutSideButton(int index, float picture_x, float pictu
     return layout;
 }
 
-// A lasting status (a request that waits for its answer) on a dark panel in
-// the bottom-right corner, above the performance overlay when that has the
-// same corner: a small title line above its text, and with `action_height` a
-// row under them for its button (action_y its top).
+// A status card in the bottom-right corner (a request that waits for its
+// answer, the player's RANKED search, news) on a dark panel: a small title
+// line above its text, and with `action_height` a row under them for its
+// button (action_y its top). The cards stack up from the corner: `raise`
+// lifts one above those under it (each one's OverlayStatusHeight and an
+// OverlayStatusGap). The corner is above the performance overlay when that
+// has it too.
 struct OverlayStatusLayout {
     float left, top, right, bottom;
     float text_x, title_y, text_y, action_y;
 };
 
+inline float OverlayStatusHeight(float font_size, float title_size, float action_height = 0.0f)
+{
+    const float vertical = std::round(font_size * 0.55f);
+    const float gap = std::round(font_size * 0.25f);
+    const float row = action_height > 0.0f ? std::round(font_size * 0.45f) + std::round(action_height) : 0.0f;
+    return 2 * vertical + std::round(title_size) + gap + std::round(font_size * 1.1f) + row;
+}
+
+inline float OverlayStatusGap(float font_size) { return std::round(font_size * 0.5f); }
+
 inline OverlayStatusLayout LayoutOverlayStatus(std::uint32_t surface_width, std::uint32_t surface_height,
     float font_size, float title_size, float text_width, const FpsOverlayLayout* bottom_right_performance,
-    float action_height = 0.0f)
+    float action_height = 0.0f, float raise = 0.0f)
 {
     const float margin = std::max(8.0f, std::round(FpsOverlayShortSide(surface_width, surface_height) * 0.015f));
     const float padding = std::round(font_size * 0.7f);
     const float vertical = std::round(font_size * 0.55f);
     const float gap = std::round(font_size * 0.25f);
-    const float row = action_height > 0.0f ? std::round(font_size * 0.45f) + std::round(action_height) : 0.0f;
-    const float height = 2 * vertical + std::round(title_size) + gap + std::round(font_size * 1.1f) + row;
+    const float height = OverlayStatusHeight(font_size, title_size, action_height);
     OverlayStatusLayout layout{};
     layout.right = float(surface_width) - margin;
     layout.left = std::max(0.0f, layout.right - std::ceil(text_width) - 2 * padding);
-    layout.bottom = bottom_right_performance ? bottom_right_performance->top - std::round(font_size * 0.5f)
-                                             : float(surface_height) - margin;
+    layout.bottom = (bottom_right_performance ? bottom_right_performance->top - std::round(font_size * 0.5f)
+                                              : float(surface_height) - margin)
+                  - std::round(raise);
     layout.top = std::max(0.0f, layout.bottom - height);
     layout.bottom = layout.top + height;
     layout.text_x = layout.left + padding;
     layout.title_y = std::round(layout.top + vertical);
     layout.text_y = std::round(layout.title_y + std::round(title_size) + gap);
     layout.action_y = std::round(layout.text_y + std::round(font_size * 1.1f) + std::round(font_size * 0.45f));
+    return layout;
+}
+
+// The corner's status cards read larger than the messages, and their buttons
+// are tall: they are clicked with the game's large pointer. A card's words
+// for the messages' size, and its button's height for the size of its label.
+inline float StatusCardFontSize(float message_font_size) { return std::round(message_font_size * 1.35f); }
+inline float StatusButtonHeight(float action_size) { return std::round(action_size * 2.1f); }
+
+// A tip on the game's main menu: in the row of its BACK (whose middle is 411
+// down in the front end's units, the picture 448 high), in the picture's
+// middle, between BACK (up to 135 in) and as far in on the other side, and
+// left of the corner's cards in that row (`cards_left`; none: the surface's
+// width). Its words are `text_width` wide at `font_size`; where they don't
+// fit they are smaller, not under `min_size`. `left` and `top` are where the
+// words start, `size` and `width` what they are then.
+struct OverlayTipLayout {
+    float left, top, size, width;
+};
+
+inline OverlayTipLayout LayoutOverlayTip(float picture_x, float picture_y, float picture_width, float picture_height,
+    float font_size, float text_width, float cards_left, float min_size)
+{
+    const float unit = picture_height / 448.0f;
+    const float from = std::round(picture_x + 135.0f * unit);
+    const float to = std::min(std::round(picture_x + picture_width - 135.0f * unit), std::round(cards_left - 12.0f * unit));
+    OverlayTipLayout layout{};
+    layout.size = font_size;
+    layout.width = text_width;
+    const float room = std::max(0.0f, to - from);
+    if (text_width > room && text_width > 0.0f) {
+        layout.size = std::max(min_size, std::floor(font_size * room / text_width));
+        layout.width = text_width * layout.size / font_size;
+    }
+    const float middle = picture_x + picture_width * 0.5f;
+    layout.left = std::round(std::clamp(middle - layout.width * 0.5f, from, std::max(from, to - layout.width)));
+    layout.top = std::round(picture_y + 411.0f * unit - layout.size * 0.5f);
     return layout;
 }
 

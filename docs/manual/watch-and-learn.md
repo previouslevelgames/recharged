@@ -14,6 +14,10 @@ Recharged keeps your matches by itself, online and offline.
 3. Choose **WATCH**. The match opens in a new window, and your game stays open.
 4. Hold **B** to close the window.
 
+You would rather have no second window? Switch **NEW WINDOW** off, beside **WATCH**. The
+match then plays in your game's place, and your game comes back after it. Recharged
+remembers your choice, for live matches too.
+
 A [2v2 or 2v1](play-2v2.md) shows both players of a team, if it was played with version
 1.2.11 or newer.
 
@@ -32,18 +36,20 @@ lot, or shoot from too far away? Here you see it.
 
 ![WATCH LIVE with two matches](images/game-watch-live.jpg)
 
-**WATCH LIVE** lists the RANKED matches and tournament sets being played right now, with
-the players, their teams and the score. Pick one and choose **WATCH**: it opens in a new
-window and plays a few seconds behind the players. Hold **B** to close it.
+**WATCH LIVE** lists the RANKED matches and tournament sets being played right now, and
+friendlies whose players both let anyone watch, with the teams and the score. Pick one and
+choose **WATCH**: it plays a few seconds behind the players, in a new window or in your
+game's place. Hold **B** to go back.
 
-The button's icon pulses when there is something to watch. Matches between friends are
-not listed.
+The button's icon pulses when there is something to watch. A match between friends is only
+listed when [both switched **ANYONE CAN WATCH** on](play-with-friends.md#play-a-private-match).
 
 ## In the launcher
 
 ![The Replays page of the launcher](images/launcher-replays.jpg)
 
-The launcher has the same lists under **LIVE** and **REPLAYS**. Click a match to watch it.
+The launcher has the same lists under **LIVE** and **REPLAYS**. Click a match, then
+**WATCH**. Tick **Open in a new window** there to keep the launcher open while you watch.
 The chart button of a replay opens its stats.
 
 ## Share a replay
