@@ -123,6 +123,9 @@ public:
         bool titles_loading = false, title_picking = false;
         std::string title_error;
         std::uint64_t titles_serial = 0;
+        // The player's XP on mariostrikers.gg, theirs alone (LoadXp; none
+        // before it came, and without any).
+        std::optional<platform::MarioStrikersXp> xp;
         // The player's stadium preferences for RANKED (LoadStadiums; none
         // before they came, and from a server without them).
         std::optional<platform::StadiumPreferences> stadiums;
@@ -211,6 +214,8 @@ public:
     // the link this computer keeps (platform::FreshDiscordAccessToken).
     void LoadTitles();
     void PickTitle(std::string code);
+    // The player's XP (Status::xp).
+    void LoadXp();
     // The stadium preferences (Status::stadiums), and the player's change of
     // them: shown at once, and the server's again when it refuses them.
     void LoadStadiums();

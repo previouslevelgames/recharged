@@ -47,6 +47,7 @@
 #include "overlay/flags.h"
 #include "overlay/queue_notice.h"
 #include "overlay/ranks.h"
+#include "overlay/xp.h"
 #include "platform/community.h"
 #include "platform/competitive_rules.h"
 #include "platform/utf8.h"
@@ -448,6 +449,17 @@ bool ValidProfileName(const std::string& name)
             return false;
     }
     return characters >= 1 && characters <= 32;
+}
+
+// The XP level's icon, as the game's menus draw it: two chevrons up.
+void DrawXpIcon(ImDrawList* draw, ImVec2 center, float size)
+{
+    const float half = size * 0.46f, rise = size * 0.4f, thick = size * 0.17f;
+    for (const float foot : {center.y + rise * 0.14f, center.y + size * 0.5f - thick * 0.6f})
+    {
+        const ImVec2 chevron[] = {{center.x - half, foot}, {center.x, foot - rise}, {center.x + half, foot}};
+        draw->AddPolyline(chevron, 3, Col(color::accent), 0, thick);
+    }
 }
 
 // In the sidebar's order. The pages of a group (kNavGroups) follow each other.
@@ -6024,6 +6036,7 @@ private:
             standing.placement_required = unranked ? 5 : 0;
             standing.season_reward = unranked ? platform::MarioStrikersSeasonReward{0, "Unranked", 0, 5}
                                               : platform::MarioStrikersSeasonReward{2, "Silver", 3, 5};
+            status.xp = platform::MarioStrikersXp{14, 150, 350, false, 2};
             status.stadiums = platform::StadiumPreferences{{"the_palace", "thunder_island"}, {"crystal_canyon"}};
             standing.title = "WFC 200-0 SEASON WORLD RECORD";
             standing.title_style = "special";
@@ -8267,6 +8280,11 @@ private:
         }
         const auto& player = status.player;
         const bool mii_account = player.MiiAccount();
+        // The XP of mariostrikers.gg (for Discord players): asked each time
+        // the page opens, as RANKED matches raise it.
+        const int frame = ImGui::GetFrameCount();
+        if (xp_frame_ + 1 != frame && !player.discord.empty()) competitive_->LoadXp();
+        xp_frame_ = frame;
         PageHeader(texts::T("match_setup.profile_page.title"), texts::T("match_setup.profile_page.about"));
         const auto own = PlayerOwnMii();
         const auto& fonts = CurrentFonts();
@@ -8362,27 +8380,38 @@ private:
         draw->PopClipRect();
         ImGui::SetCursorScreenPos(at);
         ImGui::Dummy({width, height});
-        // Below: the season reward level's label, then at the right the
-        // level's icon, its name and its count (during the placement
-        // matches, those played).
-        if (const auto& reward = standing.season_reward; ranked && (reward || standing.placement_required > 0))
-        {
+        // Below, a strip each: a level's label, then at the right its icon
+        // (`mark`), its name and its count.
+        const auto strip = [&](const char* label, const std::string& name, const ImVec4& tint, const std::string& count,
+                               const auto& mark) {
             ImGui::Dummy({0, Dp(8)});
             const ImVec2 min = ImGui::GetCursorScreenPos(), max{min.x + width, min.y + Dp(40)};
             draw->AddRectFilled(min, max, Col(color::window, 0.55f));
             draw->AddRect(min, max, Col(color::border), 0.0f, 0, Dp(1));
             const float middle = (min.y + max.y) * 0.5f, line = middle - FontSize(fonts.label) * 0.5f;
-            DrawLabel(draw, fonts.label, {min.x + Dp(12), line}, Col(kSeasonColour),
-                      texts::T("menus.profile.season_reward_level"));
-            const std::string count = overlay::SeasonRewardCount(standing), name = texts::Upper(reward ? reward->name : standing.rank);
+            DrawLabel(draw, fonts.label, {min.x + Dp(12), line}, Col(kSeasonColour), label);
             float x = max.x - Dp(12) - TextSize(fonts.label, count.c_str()).x;
             DrawLabel(draw, fonts.label, {x, line}, Col(color::text), count.c_str());
             x -= Dp(10) + TextSize(fonts.label, name.c_str()).x;
-            DrawLabel(draw, fonts.label, {x, line}, Col(color::muted), name.c_str());
-            const float icon = Dp(28);
-            DrawRankIcon(draw, {x - Dp(8) - icon * 0.5f, middle}, icon, overlay::SeasonRewardCell(reward ? int(reward->number) : 0));
+            DrawLabel(draw, fonts.label, {x, line}, Col(tint), name.c_str());
+            mark(ImVec2{x - Dp(22), middle}, min, max);
             ImGui::Dummy({width, Dp(40)});
-        }
+        };
+        // The season reward level (during the placement matches, those played).
+        if (const auto& reward = standing.season_reward; ranked && (reward || standing.placement_required > 0))
+            strip(texts::T("menus.profile.season_reward_level"), texts::Upper(reward ? reward->name : standing.rank),
+                  color::muted, overlay::SeasonRewardCount(standing), [&](ImVec2 center, ImVec2, ImVec2) {
+                      DrawRankIcon(draw, center, Dp(28), overlay::SeasonRewardCell(reward ? int(reward->number) : 0));
+                  });
+        // The XP level, how far it is along the strip's bottom.
+        if (const auto& xp = status.xp)
+            strip(texts::T("menus.xp.level"), std::to_string(xp->level), color::accent, overlay::XpCount(*xp),
+                  [&](ImVec2 center, ImVec2 min, ImVec2 max) {
+                      draw->AddRectFilled({min.x + Dp(1), max.y - Dp(4)},
+                                          {min.x + Dp(1) + (width - Dp(2)) * overlay::XpFill(*xp), max.y - Dp(1)},
+                                          Col(color::accent));
+                      DrawXpIcon(draw, center, Dp(20));
+                  });
         ImGui::Dummy({0, Dp(8)});
         {
             const ImVec2 line = ImGui::GetCursorScreenPos();
@@ -13819,6 +13848,7 @@ private:
     SDL_Texture* flags_ = nullptr; // assets/flags/flags.png
     SDL_Texture* ranks_ = nullptr; // assets/ranks/ranks.png
     int stadiums_frame_ = -2;        // the last frame StadiumsCard was drawn in
+    int xp_frame_ = -2;              // and the signed-in profile page
     std::uint64_t titles_asked_ = 0; // the sign-in (Status::sign_ins) whose titles were asked, plus one
     // The titles' glows (DrawLabelGlowing) and their textures.
     std::unique_ptr<ui::TextGlows> title_glows_;

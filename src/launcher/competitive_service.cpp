@@ -205,6 +205,7 @@ void CompetitiveService::SignedOutHere(const char* reason)
     status_.state = State::SignedOut;
     status_.player = {};
     status_.match.reset();
+    status_.xp.reset();
     status_.stadiums.reset();
     choosing_.reset();
     status_.connecting_discord = false;
@@ -1003,6 +1004,27 @@ void CompetitiveService::PickTitle(std::string code)
             ++status.titles_serial;
         });
     }, true);
+}
+
+void CompetitiveService::LoadXp()
+{
+    Post([this](ProfileService& api) {
+        std::optional<platform::MarioStrikersXp> xp;
+        try
+        {
+            xp = api.Xp().xp;
+        }
+        catch (const ProfileError& e)
+        {
+            if (e.Cancelled() || e.SignedOut()) throw;
+            // The site doesn't answer: what shows stays. (A server before
+            // 1.3.50 has none.)
+            if (e.Status() != 404 && e.Status() != 405) return;
+        }
+        Change([&](Status& status) {
+            if (status.state == State::SignedIn) status.xp = std::move(xp);
+        });
+    }, false);
 }
 
 void CompetitiveService::LoadStadiums()
