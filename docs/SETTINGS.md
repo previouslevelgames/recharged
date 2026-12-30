@@ -807,7 +807,7 @@ writes `rollback_test` or `rollback_log`.
 Sets against other Recharged players are played by the rules of the project's
 online server, `https://rechargedwfc.net`. The launcher's **Online** pages set
 them up: **Player profile** (your name and face, your Discord account or
-Connect Discord, your title, your flag, the server, and
+Connect Discord, your title, your XP level, your flag, the server, and
 Switch profile, which also ends the Discord link on this computer),
 **Match rules** (the presets a challenge starts from, see *Match settings*,
 and the server's rule sets) and **Sidekicks**. Your friends, quick

@@ -73,8 +73,8 @@ with the score.
 
 ## Your rank and title
 
-A Discord player with a profile on mariostrikers.gg sees it on **MY PLAYER
-PROFILE** in the Recharged Game Menu and on the launcher's **Online player
+A Discord player with a profile on mariostrikers.gg sees it on **MY PROFILE**
+in the Recharged Game Menu and on the launcher's **Online player
 profile**, as on the site's profile card: the title under the name, in its
 colour and glow, and on the right the MSC 1v1 rank of the season with its
 icon and the ELO (the placement matches played in place of the rank until
@@ -88,6 +88,27 @@ Recharged, on mariostrikers.gg and on Discord. The pick
 goes with your Discord sign-in: after **Switch profile** or Discord's own
 **Disconnect**, sign in with Discord again first. A title of shame a moderator
 gave you keeps your title until its date. Needs a server from 1.3.28.
+
+## Your XP level
+
+Every RANKED match gives a Discord player XP on mariostrikers.gg, win or loss;
+goals and a win give more. The XP raises your **XP level**. It is not your rank
+and not your season reward level: it never drops, and it brings titles of its
+own to pick under **Title**.
+
+- **QUICK PLAY** in the Recharged Game Menu shows your level and how far the
+  next one is. After a RANKED match its bar fills with what the match gave you,
+  and it names a new level and its title. It also says when your next match
+  gives the daily bonus or double XP.
+- **MY PROFILE** and the launcher's **Online player profile** show your level
+  too.
+- With none of these pages open, a card in the corner of the game's menus tells
+  what your match gave.
+
+A match you forfeit gives you no XP, and neither does one of less than a
+minute. Sets and friend matches give none. mariostrikers.gg counts the XP, by
+days that change at midnight UTC; Recharged shows it to you alone: other
+players don't see your XP level. Needs a server from 1.3.50.
 
 ## Challenge a friend
 

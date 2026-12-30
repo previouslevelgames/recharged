@@ -76,7 +76,9 @@ choices are in your profile, so they are the same on every computer.
   **Master III**. Above them all is **Strikers Titan**.
 - **MY PROFILE** shows your rank and lets you pick a **title** for your name.
 - **LEADERBOARD** shows everybody's place this season.
+- Every match gives **XP**, even one you lose. It raises your **XP level** on
+  **QUICK PLAY**, which brings new titles. A day's first matches give the most.
 
 > [!WARNING]
-> **FORFEIT** counts as a loss. If a connection drops, the match waits 20 seconds
-> for the player to come back.
+> **FORFEIT** counts as a loss, without XP. If a connection drops, the match waits
+> 20 seconds for the player to come back.

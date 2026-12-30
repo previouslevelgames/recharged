@@ -404,6 +404,12 @@ often in RANKED and up to three less often. The server draws each match's
 stadium with both players' marks in mind and keeps yours in your profile
 ([#278](https://github.com/previouslevelgames/recharged/issues/278)).
 
+**XP LEVEL** (servers from 1.3.50): every RANKED match gives a Discord player XP
+on mariostrikers.gg, and the level it raises brings new titles. **QUICK PLAY**
+shows your level and what your last match gave, **MY PROFILE** and the launcher
+show it too. Only you see it
+([Your XP level](COMPETITIVE.md#your-xp-level)).
+
 **RANKED queue** (servers from 1.3.43): **RANKED MATCH** puts the player in the
 server's queue and leaves them where they are, to play against the computer,
 train or take Strikers 101 meanwhile; the bottom-right corner shows the wait
