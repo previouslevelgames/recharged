@@ -94,7 +94,7 @@ WatchWindow::~WatchWindow()
 }
 
 bool WatchWindow::Open(const std::filesystem::path& program, const std::vector<std::string>& arguments,
-                       std::filesystem::path ticket, std::string& error)
+                       std::filesystem::path ticket, std::string& error, Environment environment)
 {
     if (process_)
     {
@@ -103,6 +103,7 @@ bool WatchWindow::Open(const std::filesystem::path& program, const std::vector<s
     }
     arguments_ = {PathUtf8(program)};
     arguments_.insert(arguments_.end(), arguments.begin(), arguments.end());
+    environment_ = std::move(environment);
     if (!Start(error)) return false;
     ticket_ = std::move(ticket);
     return true;
@@ -120,6 +121,8 @@ bool WatchWindow::Start(std::string& error)
     if (environment && properties)
     {
         SDL_SetEnvironmentVariable(environment, kOpenedVariable, "1", true);
+        for (const auto& [name, value] : environment_)
+            SDL_SetEnvironmentVariable(environment, name.c_str(), value.c_str(), true);
         SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
         SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, environment);
         SDL_SetNumberProperty(properties, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_APP);

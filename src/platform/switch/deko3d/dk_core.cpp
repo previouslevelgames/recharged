@@ -403,13 +403,17 @@ void Core::BeginFrameSlot() {
     dkCmdBufClear(slot.cmdBuf);
     dkCmdBufAddMemory(slot.cmdBuf, slot.cmdMem, 0, FrameSlot::kCmdMemSize - FrameSlot::kCmdMemSlack);
     slot.uploadOffset = 0;
+    std::lock_guard<std::mutex> lock(m_deferMutex);
+    m_frameOpen = true;
 }
 
 void Core::AdvanceFrameSlot(uint64_t submitSerial) {
     FrameSlot& slot = m_slots[m_activeSlot];
     slot.submitSerial = submitSerial;
     slot.fencePending = true;
+    std::lock_guard<std::mutex> lock(m_deferMutex);
     m_activeSlot = (m_activeSlot + 1) % kFrameSlots;
+    m_frameOpen = false;
 }
 
 UploadSlice Core::AllocUpload(uint32_t size, uint32_t alignment) {
@@ -432,9 +436,7 @@ UploadSlice Core::AllocUpload(uint32_t size, uint32_t alignment) {
 void Core::DeferFreeMemBlock(DkMemBlock block) {
     if (!block) return;
     std::lock_guard<std::mutex> lock(m_deferMutex);
-    // Queue onto the slot that will retire last (prev slot in circular order).
-    const uint32_t slotIdx = (m_activeSlot + kFrameSlots - 1) % kFrameSlots;
-    m_slots[slotIdx].deferredBlocks.push_back(block);
+    LastUseSlot().deferredBlocks.push_back(block);
 }
 
 ImageAlloc Core::AllocImage(uint32_t size, uint32_t alignment) {
@@ -491,8 +493,7 @@ void Core::FreeImageImmediate(const ImageAlloc& alloc) {
 void Core::DeferFreeImage(ImageAlloc alloc) {
     if (alloc.heapIndex == UINT32_MAX || alloc.size == 0) return;
     std::lock_guard<std::mutex> lock(m_deferMutex);
-    const uint32_t slotIdx = (m_activeSlot + kFrameSlots - 1) % kFrameSlots;
-    m_slots[slotIdx].deferredImages.push_back(alloc);
+    LastUseSlot().deferredImages.push_back(alloc);
 }
 
 uint32_t Core::AllocImageDescriptor(const DkImageView& view, bool usesLoadOrStore) {
@@ -511,8 +512,7 @@ uint32_t Core::AllocImageDescriptor(const DkImageView& view, bool usesLoadOrStor
 void Core::DeferFreeImageDescriptor(uint32_t id) {
     if (id == UINT32_MAX) return;
     std::lock_guard<std::mutex> lock(m_deferMutex);
-    const uint32_t slotIdx = (m_activeSlot + kFrameSlots - 1) % kFrameSlots;
-    m_slots[slotIdx].deferredImageDescs.push_back(id);
+    LastUseSlot().deferredImageDescs.push_back(id);
 }
 
 uint32_t Core::AllocSamplerDescriptor(const DkSampler& sampler) {
@@ -531,8 +531,7 @@ uint32_t Core::AllocSamplerDescriptor(const DkSampler& sampler) {
 void Core::DeferFreeSamplerDescriptor(uint32_t id) {
     if (id == UINT32_MAX || id == m_dummySamplerId) return;
     std::lock_guard<std::mutex> lock(m_deferMutex);
-    const uint32_t slotIdx = (m_activeSlot + kFrameSlots - 1) % kFrameSlots;
-    m_slots[slotIdx].deferredSamplerDescs.push_back(id);
+    LastUseSlot().deferredSamplerDescs.push_back(id);
 }
 
 bool Core::UploadShader(const std::vector<uint8_t>& dksh, DkShader& outShader, const char* label) {

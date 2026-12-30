@@ -2,6 +2,7 @@
 
 #include "overlay/online_panel_model.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -10,7 +11,7 @@
 // challenges the player or asks for a rematch. A kicker and a title, the
 // opponent (with the series' score for a played set), a line of detail, and
 // two buttons: the primary answer and the secondary one ("Not now",
-// "Decline"), which B and BACK give too.
+// "Decline"), which B and BACK give too (else `back` says so).
 namespace mscharged::overlay
 {
 struct OverlayPrompt
@@ -23,6 +24,7 @@ struct OverlayPrompt
         Rematch,    // the last opponent asks for a rematch
         PartyInvite, // a friend invites the player to their party (2v2)
         ReadyCheck,  // a party's set waits until every computer says READY (2v2)
+        Queue,       // the RANKED queue: an opponent found, or the last one gone (nobody shown)
     };
     Kind kind = Kind::SetOver;
     std::string kicker, title, detail; // "SET OVER", "You won the set", the rules or why it stopped
@@ -33,11 +35,20 @@ struct OverlayPrompt
     // turn): a row to choose it under that button, on this key ("random" or
     // a stadium's, as the rules have it); empty: no row.
     std::string stadium;
+    // Who may watch the set, a line under those: who asks to let anyone
+    // watch, or that anyone can once everybody agrees; empty: none.
+    std::string watch;
+    // Its first answer says whether the player lets anyone watch: ANYONE CAN
+    // WATCH under that button, on or off (OnlinePanelActions::set_viewable),
+    // with what it does; none: no switch.
+    std::optional<bool> viewable;
+    std::string viewable_about;
     OnlinePanelRow opponent; // name, image key, initials, tint as in the rows; status optional
     // The series as this game counted it (best of `games`).
     bool has_score = false;
     int won = 0, lost = 0, games = 0;
     std::string primary, secondary; // the buttons' labels; no secondary: one button
+    int back = 2;                   // the answer B and BACK give: 1 the primary, 2 the secondary
     std::string note;               // a small line under the buttons (optional)
 
     // A ready check (Kind::ReadyCheck): `opponent` is who it is about (the

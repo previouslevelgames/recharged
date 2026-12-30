@@ -22,6 +22,14 @@ struct RankedModel
     // The game is on its way to RANKED (Stop stops it), and waits for the
     // player to go back to the main menu or the online menu.
     bool going = false, waiting = false;
+    // The player waits in the RANKED queue (servers from 1.3.43; Play
+    // RANKED joins it): how it stands ("Searching · 2:15"), LEAVE THE QUEUE
+    // under it.
+    bool queued = false;
+    std::string queue_status;
+    // Someone wants to play RANKED whom the player could play now ("Someone
+    // wants to play RANKED · waiting 1:05"), TAKE IT under it; empty: nobody.
+    std::string take;
     // The server's official rules RANKED plays by (their rule set's name,
     // ticked on Play RANKED, and what they are); empty: the game's own.
     std::string official, official_rules;
@@ -57,14 +65,21 @@ struct RankedModel
     std::vector<BoardRush> board_rushes;
     // The standings of the one it shows (none until they came).
     std::optional<platform::RankedRush> rush_standings;
+    // The player's stadium preferences (none: still to come), or a server
+    // without them (before 1.3.47).
+    std::optional<platform::StadiumPreferences> stadiums;
+    bool stadiums_missing = false;
 };
 
 struct RankedActions
 {
     bool play = false; // Play RANKED
     bool stop = false; // the way to RANKED stops
+    std::optional<platform::StadiumPreferences> stadiums; // chosen anew, all of them
+    bool leave_queue = false; // LEAVE THE QUEUE
+    bool take = false; // TAKE IT
 
-    bool Any() const { return play || stop; }
+    bool Any() const { return play || stop || stadiums || leave_queue || take; }
 };
 
 } // namespace mscharged::overlay

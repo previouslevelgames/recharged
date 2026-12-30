@@ -56,7 +56,7 @@ HotkeyIndex MatchLocked(SDL_Scancode key, SDL_Keymod mod)
         hotkey = HotkeyFullscreen;
     const bool own = hotkey == HotkeyPanel || hotkey == HotkeyOptions || hotkey == HotkeyFullscreen;
     if (sTyping.load() && !own) return HotkeyCount;
-    if (sInMenu.load() && !own && hotkey != HotkeyScreenshot) return HotkeyCount;
+    if (sInMenu.load() && !own && hotkey != HotkeyScreenshot && hotkey != HotkeyMusic) return HotkeyCount;
     return hotkey;
 }
 // The filter set before ours, which still sees every event ours passes.

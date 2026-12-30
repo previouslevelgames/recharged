@@ -4,6 +4,7 @@
 include_guard(GLOBAL)
 include(cmake/Zlib.cmake)
 include("${CMAKE_CURRENT_LIST_DIR}/Http.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/Sha256.cmake")
 find_package(Threads REQUIRED)
 # The JSON reader, shared with the image library's cache (#65). Without the
 # launcher (the Switch) another part may have made it first.
@@ -13,7 +14,6 @@ if(NOT TARGET charged_json)
     target_compile_features(charged_json PUBLIC cxx_std_17)
 endif()
 add_library(charged_updates STATIC
-    src/platform/sha256.cpp
     src/launcher/release_notes.cpp
     src/launcher/update_check.cpp
     src/launcher/update_install.cpp
@@ -24,7 +24,7 @@ target_include_directories(charged_updates PUBLIC src)
 target_compile_features(charged_updates PUBLIC cxx_std_17)
 # Its messages on screen come from Recharged's texts (cmake/Texts.cmake).
 target_link_libraries(charged_updates PRIVATE ZLIB::ZLIB charged_texts PUBLIC Threads::Threads charged_json
-    charged_http)
+    charged_sha256 charged_http)
 if(BUILD_TESTING)
     add_executable(launcher_update_tests tests/launcher_updates.cpp)
     target_link_libraries(launcher_update_tests PRIVATE charged_updates)

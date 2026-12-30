@@ -23,12 +23,17 @@ account, Recharged uses it.
 
 ![QUICK PLAY with RANKED MATCH](images/game-quick-play.jpg)
 
-1. Choose **PLAY ONLINE**, **QUICK PLAY**, then **RANKED MATCH**.
-2. Wait for an opponent. A sound tells you when one is found; **BACK** stops the
-   search.
-3. On **CONNECTION QUALITY**, press **ACCEPT**. Both of you have 30 seconds.
-4. Pick your captain and your sidekicks.
-5. Play. The result counts by itself, you do not have to report anything.
+1. Choose **PLAY ONLINE**, **QUICK PLAY**, then **RANKED MATCH**. You are now in the
+   RANKED queue.
+2. Play on while you wait, against the computer for example. The bottom-right corner
+   shows your wait, with **LEAVE**.
+3. A sound tells you when an opponent is found, and your game goes to RANKED by itself.
+4. On **CONNECTION QUALITY**, press **ACCEPT**. Both of you have 30 seconds.
+5. Pick your captain and your sidekicks. **RANDOM** picks a captain for you.
+6. Play. The result counts by itself, you do not have to report anything.
+
+More about the queue, and how to take a player who waits:
+[Wait for RANKED](ranked-queue.md).
 
 ![The draft before a RANKED match](images/game-draft.jpg)
 
@@ -40,7 +45,8 @@ home.
 RANKED has official rules, the same for everybody. Point at **RANKED MATCH** to
 read them. In December 2026 they were:
 
-- One match, first to **10 goals**, in a random stadium.
+- One match, first to **10 goals**, in a random stadium. Your
+  [stadium preferences](#choose-your-stadiums) count.
 - **No Mega Strikes.**
 - **Fast terrain**, **Thunder Island walls** and **Secure Stadiums**: the same
   quick ground and the same fences everywhere, and no hazards such as lightning or
@@ -49,6 +55,19 @@ read them. In December 2026 they were:
 > [!TIP]
 > Practise with these rules offline: **OPTIONS**, **GAMEPLAY**, **Competitive**
 > has the same switches.
+
+## Choose your stadiums
+
+Like up to three stadiums to play there more often, and dislike up to three to
+play there less often. Your opponent's choices count as much as yours.
+
+1. In the game, press `F1` (HOME on a controller) and open **ONLINE**, **PLAY**,
+   **STADIUM PREFERENCES**.
+2. Press A on a stadium: once for a thumb up, twice for a thumb down, three times
+   for none.
+
+The launcher has the same under **Online**, **Online player profile**. Your
+choices are in your profile, so they are the same on every computer.
 
 ## Climb the ranks
 

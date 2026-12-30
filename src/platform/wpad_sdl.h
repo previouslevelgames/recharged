@@ -30,6 +30,9 @@ struct WpadSDLSettings {
     // The running game's WPAD byte for speaker register 0xa20001
     // (WiimoteHidSettings::speaker_reg01).
     std::uint8_t remote_speaker_reg01 = 0x08;
+    // The Nunchuk's stick points instead of the sensor bar
+    // (WiimoteHidSettings::nunchuk_pointer).
+    bool nunchuk_pointer = false;
     // Continuous scanning for the players' Wii Remotes over Bluetooth
     // (WiimoteHidSettings::bluetooth_search).
     bool bluetooth_search = false;
@@ -49,6 +52,11 @@ void ServiceWpadSDL();
 int GetNativeWpadChannel(std::uint32_t joystick_id);
 // Whether original WPAD has the camera (DPD) of that joystick's channel enabled.
 bool GetNativeWpadCameraEnabled(std::uint32_t joystick_id);
+// Whether the game itself wants that joystick's channel to point now: in menus
+// and in the goalie's Mega Strike save. The camera alone does not tell: the KPAD
+// of the American, European and Japanese games switches it on again right after
+// the game switched it off, so it runs through their matches.
+bool GetNativeWpadPointerWanted(std::uint32_t joystick_id);
 // Player assignment for native providers (controls.player1-4). A joystick
 // with a fixed channel connects only to that WPAD channel (player - 1) and
 // waits while it is busy; -1 removes the assignment. Joysticks without one
@@ -100,6 +108,8 @@ NativeWpadHeldPresses TakeNativeWpadHeldPresses();
 // presses nothing. Cards still read their presses. For the whole run: set
 // before the game reads its first report.
 void SetNativeWpadWatchHold(bool hold);
+// Whether a card, the panel or a replay holds the players' input now.
+bool NativeWpadHeld();
 
 // The host panel (src/runtime/menu_input.h), on the game's thread between
 // frames. Taken, HOME never reaches the game: its presses are the panel's.

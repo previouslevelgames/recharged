@@ -73,6 +73,25 @@ Move the sticks on this page: the picture shows live what the game gets.
 - **Trigger press point** (10 to 90 %, **50 %**): how far you press a trigger before it
   counts. Lower is quicker.
 
+## Stick calibration
+
+For a stick that drifts, or that runs faster to one side than to the other. **Stick
+calibration** is on the gamepad's page while the gamepad is connected. The picture shows
+where each stick rests and where its edge is. If the drift moves the menu, get there with
+the mouse or the keyboard.
+
+1. **SET CENTER**: let go of both sticks and wait a second.
+2. **CALIBRATE RANGE**: roll each stick slowly round its edge twice. Then choose
+   **SAVE RANGE**.
+
+Now the middle is the middle, and the edge is full tilt all the way round.
+
+- The calibration belongs to this one controller. Changing its profile does not touch it.
+- Some controllers have no serial number, such as Xbox controllers on Windows. Then all
+  controllers of that model share one calibration.
+- **RESET CALIBRATION** brings the old feel back.
+- Wii Remotes and Nunchuks need no calibration.
+
 ## Gyro
 
 For controllers that can feel how you turn them, such as PlayStation and Switch Pro.
@@ -91,11 +110,15 @@ For controllers that can feel how you turn them, such as PlayStation and Switch 
   clean recordings. `H` brings them back. The Mega Strike meter always shows.
 - **Mouse pointer** (on): the mouse points for player 1 too, when player 1 uses a Wii
   Remote or a gamepad.
-- **Pointer speed** (25 to 300 %, **100 %**): how fast a gamepad's stick moves the pointer.
-  Raise it if you cannot reach the balls of a Mega Strike in time.
+- **Pointer speed** (25 to 300 %, **100 %**): how fast a gamepad's stick, or the **Nunchuk
+  pointer** below, moves the pointer. Raise it if you cannot reach the balls of a Mega Strike
+  in time.
 
 ## Wii Remote
 
+- **Nunchuk pointer** (off): point with the Nunchuk's stick instead of the sensor bar, in the
+  menus and when you save a Mega Strike. For a Wii Remote without a sensor bar, or too far
+  from it. You can hold the Remote as you like.
 - **Sensor bar** (**BELOW**, ABOVE): where your sensor bar or DolphinBar stands, below or
   above the screen. From the next start.
 - **Sensitivity** (1 to 5, **3**): how easily the Remote sees the sensor bar. Raise it if

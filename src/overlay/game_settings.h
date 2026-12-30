@@ -2,7 +2,9 @@
 
 #include "bootstrap/gamepad_actions.h"
 #include "bootstrap/key_actions.h"
+#include "bootstrap/music_places.h"
 #include "bootstrap/sound_groups.h"
+#include "bootstrap/stick_calibration.h"
 
 #include <array>
 #include <optional>
@@ -49,14 +51,38 @@ struct GameSettingsModel
     int background_rate = 0;
     int master_volume = 100;          // 0-100 %
     bool mute = false;
+    bool notification_sound = true;   // the chime for challenges and RANKED
     SoundVolumes sound_volumes = DefaultSoundVolumes(); // kSoundGroups' order, 0-100 %
+    // The player's own songs in place of the game's music (OWN MUSIC, issue
+    // #186; Windows and Linux only), as the pages show them.
+    struct OwnMusic
+    {
+        bool available = false;
+        bool on = true;
+        bool folder_opens = false;      // the system shows folders (not Steam's Game Mode)
+        std::vector<std::string> songs; // the music folder's, in alphabetical order
+        // Original: no song, the game's own music. Missing: the song is not in
+        // the folder any more; Unreadable: it can't be played.
+        enum class State { Original, Plays, Missing, Unreadable };
+        struct Place
+        {
+            State state = State::Original;
+            std::string song; // empty: none
+            int index = -1;   // in `songs`
+        };
+        std::array<Place, kMusicPlaces.size()> places; // kMusicPlaces' order
+        std::string result; // what the latest song added or the folder's button did
+    };
+    OwnMusic own_music;
     // The controllers.
     bool rumble = true;
     int rumble_strength = 100;  // gamepads, 0-100 %
-    int pointer_speed = 100;    // gamepads' stick pointer, percent
+    int pointer_speed = 100;    // a stick's pointer, percent
     bool mouse_pointer = true;  // the mouse also points for player 1's controller
     bool show_hud = true;       // a match starts with its HUD shown
+    bool watch_new_window = true; // WATCH LIVE's and REPLAYS' matches: in a window of their own, or in the game's place
     bool sensor_bar_top = false; // the sensor bar above the screen (from the next start)
+    bool nunchuk_pointer = false; // the Nunchuk's stick points, not the sensor bar
     int ir_sensitivity = 3;     // the Wii Remotes' pointer, 1-5 (from the next start)
     int speaker_volume = 70;    // the Wii Remotes' speakers, 0-100 % (0 off)
     // The players (controls.player1-4): by player, the controller that plays
@@ -174,9 +200,24 @@ struct GameSettingsModel
         };
         std::array<Stick, 2> sticks_now{};
         std::array<Trigger, 2> triggers_now{};
+        // Its STICK CALIBRATION page (while it is connected): both sticks as
+        // the controller reports them, -1..1, y down.
+        struct RawStick
+        {
+            float x = 0, y = 0;             // now
+            float rest_x = 0, rest_y = 0;   // the calibrated centre (0: the controller's own)
+            // From there to its edge, by direction (kStickDirections); 0: not known.
+            std::array<float, kStickDirections> edge{};
+            int percent = 0;                // while the range is measured: how much of it is known
+        };
+        std::array<RawStick, 2> raw_sticks{};
+        bool calibrated = false;            // either stick's centre or range
+        bool shared_calibration = false;    // every controller of its model has the same one
+        int calibrating = 0;                // measured now: 1 the centre, 2 the range
     };
     std::array<Gamepad, kGamepadSlots> gamepads{};
     std::string gamepads_result; // what the latest change did (a copy made, no room for one, a new button)
+    std::string calibration_result; // what the latest stick calibration did
     // The gamepad, action and input (0-2) waiting for a press (-1: none).
     int pad_waiting = -1, pad_waiting_action = -1, pad_waiting_input = -1;
     // Discord: the game shown on the player's profile (builds with a Discord application).
@@ -193,6 +234,8 @@ struct GameSettingsModel
     int menu_language = 0;
     std::vector<std::string> launcher_sizes;
     int launcher_size = 0;
+    std::vector<std::string> hud_styles; // the HUD's styles' names ([interface] hud)
+    int hud_style = 0;
     std::vector<std::string> graphics_apis; // one name only: nothing to choose (Linux, macOS)
     int graphics_api = 0;
     bool graphics_cards_shown = false;      // the PC lists its cards (not macOS)
@@ -226,11 +269,17 @@ enum class GameSetting
     PerformanceNumbers,
     MasterVolume,   // value: 0-100
     Mute,
+    NotificationSound,
     SoundVolume,    // group: the kSoundGroups index; value: 0-100
     ResetSoundLevels,
+    OwnMusic,
+    OwnMusicSong,       // group: the kMusicPlaces index; value: the index in OwnMusic::songs, -1 the game's music
+    OwnMusicFolder,     // the music folder opens beside the game
+    ResetOwnMusic,      // every place plays the game's music again
     MenuLanguage,       // value: the index in menu_languages
     ReopenLauncher,
     LauncherSize,       // value: the index in launcher_sizes
+    HudStyle,           // value: the index in hud_styles
     GraphicsApi,        // value: the index in graphics_apis
     GraphicsCard,       // value: the index in graphics_cards
     FrameLogging,
@@ -251,6 +300,8 @@ enum class GameSetting
     PointerSpeed,      // value: percent
     MousePointer,
     ShowHud,
+    WatchNewWindow, // WATCH LIVE's and REPLAYS' matches open in a window of their own
+    NunchukPointer,
     SensorBar,         // value: 0 below the screen, 1 above it
     IrSensitivity,     // value: 1-5
     SpeakerVolume,     // value: 0-100
@@ -277,6 +328,10 @@ enum class GameSetting
     PadGyroSpeed,      // value: percent
     PadProfileRename,  // the gamepad's own profile gets the name in `text`
     PadProfileDelete,  // the gamepad's own profile goes; its gamepads play with Default
+    // The STICK CALIBRATION page; group: the gamepad.
+    PadCalibrateCenter,
+    PadCalibrateRange, // value: 1 start, 0 save what was measured
+    PadCalibrateReset,
     // The BUTTONS pages; group: gamepad * kPadActionGroup + action.
     PadButtonWait,     // value: the input (0-2) that waits for a press (-1: no more)
     PadButtonRemove,   // the action's last input goes

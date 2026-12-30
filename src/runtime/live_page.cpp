@@ -5,6 +5,7 @@
 #include "overlay/flags.h"
 #include "overlay/online_panel_model.h"
 #include "platform/competitive_rules.h"
+#include "platform/desktop_wpad.h"
 #include "platform/watch_window.h"
 #include "platform/wpad_sdl.h"
 
@@ -137,8 +138,10 @@ unsigned WatchPads::Take(std::chrono::steady_clock::time_point now)
             | (buttons & WPAD_BUTTON_LEFT ? kWatchControlLeft : 0u)
             | (buttons & WPAD_BUTTON_RIGHT ? kWatchControlRight : 0u);
     };
+    const int keyboard = DesktopKeyboardWpadChannel(); // its B is the right mouse button
     for (std::size_t n = 0; n < remotes.down.size(); ++n)
     {
+        if (int(n) == keyboard) continue;
         down |= bits(remotes.down[n]);
         tapped |= bits(remotes.pressed[n]);
         lean(remotes.stick_x[n]);

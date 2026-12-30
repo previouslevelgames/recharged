@@ -111,6 +111,47 @@ menu_volume = 100
 cutscene_volume = 100
 movie_volume = 100
 mute = false
+# A chime when someone challenges you, accepts your challenge or wants to play
+# RANKED (at the master volume, not when muted).
+notification_sound = true
+
+[music]
+# Your own songs in place of the game's music (Windows and Linux): files of the
+# music folder beside the program, MP3, OGG, FLAC or WAV. The game's Settings >
+# Sound > Own music picks them. enabled = false: the game's own music plays
+# everywhere.
+enabled = true
+# The song of each place: a file name in the music folder, or empty for the
+# game's own music. Menus:
+title = ""
+main_menu = ""
+pause_menu = ""
+online = ""
+strikers_101 = ""
+hall_of_fame = ""
+cup_news_good = ""
+cup_news_bad = ""
+cup_news_other = ""
+cup_won = ""
+# Matches, by stadium, and overtime. In a stadium that has no music, only a
+# crowd, the song plays over it.
+battle_dome = ""
+bowser_stadium = ""
+crater_field = ""
+crystal_canyon = ""
+the_dump = ""
+galactic_stadium = ""
+konga_coliseum = ""
+lava_pit = ""
+pipeline_central = ""
+storm_ship = ""
+the_palace = ""
+thunder_island = ""
+the_underground = ""
+the_vice = ""
+the_wastelands = ""
+sand_tomb = ""
+overtime = ""
 
 [controls]
 # Who plays: keyboard (keyboard & mouse), remote1-remote4 (the Wii Remote in
@@ -140,9 +181,12 @@ bluetooth_search = true
 # Rumble on Wii Remotes and gamepads; how strongly gamepads rumble (0-100).
 rumble = true
 rumble_strength = 100
-# How fast a gamepad's stick moves the pointer (25-300 %); at 100, the default,
-# across the picture in 0.8 seconds. The default on the Switch is 200.
+# How fast a stick moves the pointer (25-300 %), a gamepad's or the Nunchuk's
+# (nunchuk_pointer); at 100, the default, across the picture in 0.8 seconds.
+# The default on the Switch is 200.
 # pointer_speed = 100
+# Wii Remotes point with their Nunchuk's stick instead of the sensor bar.
+nunchuk_pointer = false
 # Where the sensor bar or DolphinBar sits: bottom or top of the screen.
 sensor_bar = bottom
 # The Wii's sensor bar sensitivity (1-5) and Wii Remote speaker volume
@@ -201,7 +245,8 @@ shake_nunchuk = Q
 # resolution; fullscreen: fullscreen or a window (Alt+Return; Option+Return on
 # a Mac). These four last for the run. panel: opens or closes the game's
 # overlay over the game, as the Wii Remote's HOME does; game_options: the same
-# overlay on OPTIONS > GAMEPLAY.
+# overlay on OPTIONS > GAMEPLAY. own_music: your own songs or the game's music
+# ([music]).
 # show_hud = false: matches start with them hidden, for clean recordings; the
 # Mega Strike meter and its defence stay.
 # panel_hint: once the game's menus show, the top-left corner shows panel's
@@ -215,6 +260,7 @@ resolution_down = PageDown
 fullscreen = Alt+Return
 panel = F1
 game_options = F2
+own_music = F3
 show_hud = true
 panel_hint = true
 
@@ -269,6 +315,22 @@ panel_hint = true
 # gyro_pointer = false
 # gyro_speed = 100
 # controller = xbox
+
+# Calibrated sticks ([stick_calibration1] to [stick_calibration16]), one
+# section for each controller, made on the game's Stick calibration page
+# (Settings > Controls > Gamepad N). Easier done there than by hand.
+# controller: the model and its serial number as a short hash (none: every
+# controller of the model), or its port in a GameCube adapter. Where a stick
+# rests (x and y) and how far it goes from there in 32 directions, the first
+# to the right, then clockwise (none: not calibrated); in thousandths of the
+# controller's own range.
+# [stick_calibration1]
+# controller = 057e:0337:port1
+# name = Nintendo GameCube Controller
+# left_center = 42 -15
+# left_range = (32 numbers from 400 to 2000)
+# right_center = 0 0
+# right_range = none
 
 [gameplay]
 # Optional tweaks that change the original game. All off plays it unchanged;
@@ -438,6 +500,10 @@ pictures = true
 # or of your presets, Online -> Match rules), by its name: the one sent last;
 # empty: the server's first.
 challenge_rules =
+# Let anyone watch your friends' sets, live and as replays: the choice your
+# challenges, rematches and answers go out with (ANYONE CAN WATCH, in the game
+# and the launcher). A set is open only when both sides say yes.
+challenge_viewable = false
 # Your online player profile's Mii (its face in the game), by its create ID:
 # chosen or made with the profile; the launcher finds it again by its friend code.
 mii =

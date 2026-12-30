@@ -12,9 +12,11 @@
 #include "platform/menu_snapshot.h"
 #include "platform/draft_rows.h"
 #include "platform/online_match_snapshot.h"
+#include "platform/queue_match.h"
 #include "platform/trophy_room.h"
 
 #include "Game/BaseGameSceneManager.h"
+#include "Game/DB/GameProgress.h"
 #include "Game/DB/SaveLoad.h"
 #include "Game/DB/UserOptions.h"
 #include "Game/FE/FEAudio.h"
@@ -36,7 +38,9 @@
 #include "Game/FE/tlTextInstance.h"
 #include "Game/GameInfo.h"
 #include "Game/GameSceneManager.h"
+#include "Game/FE/feManager.h"
 #include "Game/Render/RLViewLayers.h"
+#include "Game/Render/ShootToScoreArrow.h"
 #include "Game/FE/fePopupMenu.h"
 #include "Game/NetworkSession.h"
 #include "Game/SH/SHMainMenu.h"
@@ -183,6 +187,24 @@ PauseMenuScene* RestingPauseMenu()
     return scene;
 }
 
+// A Strikers 101 lesson (the Striker Challenges below Mario's are its lessons).
+bool StrikersLesson(const GameInfoManager* info)
+{
+    return info && info->IsInChallengeMode() && g_pStrikerChallenge
+        && g_pStrikerChallenge->mCurrentChallenge < STRIKER_CHALLENGE_MARIO;
+}
+
+// The pause menu of an offline match to quit, at rest as above: the match's,
+// or a Strikers 101 lesson's (its own scene, pausemenu101_v3.fen, of the same
+// class).
+PauseMenuScene* RestingQuitMenu()
+{
+    PauseMenuScene* scene = TopPauseMenu();
+    if (!scene) scene = static_cast<PauseMenuScene*>(TopScene(g_pOverlayManager, SCENE_STRIKERS_101_PAUSE));
+    if (!scene || !scene->IsSceneReady() || scene->mQuitDelay > 0.0f) return nullptr;
+    return scene;
+}
+
 // The pause menu Recharged draws: the switch on, and the menu as above.
 PauseMenuScene* ShownPauseMenu() { return Replaced() ? RestingPauseMenu() : nullptr; }
 
@@ -270,9 +292,35 @@ SHOnlineFriendsDraft* StoodInFriendsDraft()
     return scene && scene->IsSceneReady() ? scene : nullptr;
 }
 
+// The RANKED queue's match between its search and its draft (tweak patch
+// 0151): the screen for its connection runs undrawn, or the draft's comes up,
+// and DOMINATION DRAFT stays. ChargedMenuSnapshot::draft_connection.
+int HeldDraft()
+{
+    using mscharged::queue_match::Connection;
+    if (!mscharged::queue_match::ConnectionUnseen()) return 0;
+    const bool accepted = mscharged::queue_match::ConnectionState() == Connection::Accepted;
+    const auto* manager = GameSceneManager::Instance();
+    if (TopScene(manager, SCENE_ONLINE_CONNECTION_QUALITY)) return accepted ? 2 : 1;
+    const BaseSceneHandler* draft = accepted ? TopScene(manager, SCENE_ONLINE_MATCHMAKING_DRAFT) : nullptr;
+    return draft && !draft->IsSceneReady() ? 2 : 0;
+}
+
 // DOMINATION DRAFT's BACK, for the draft screen's next update (it takes it,
 // mscharged_tweak_draft_back_taken).
 bool sDraftBack = false;
+// The screen's title as last read (it stays while the draft is held).
+char sDraftTitle[sizeof ChargedMenuSnapshot::draft_title];
+
+// The player waits in Recharged's RANKED queue (CHARGED_MENU_QUEUE_ASKS):
+// the main menu's cup and Striker Challenges are taken (tweak patch 0148),
+// except while the host presses them again (CHARGED_MENU_MAIN_ITEM).
+bool sQueueAsks = false;
+bool sItemLetThrough = false;
+// The offline match was quit for the RANKED queue's match
+// (CHARGED_MENU_QUIT_MATCH): the front end goes back to the main menu
+// (tweak patch 0149, mscharged_tweak_queue_back_to_main_menu).
+bool sQuitForQueue = false;
 
 // The match against another machine running (ChargedNetworkMatch).
 ChargedNetworkMatch NetworkMatch()
@@ -583,6 +631,17 @@ void ReadDraft(SHOnlineMatchmakingDraft* scene, ChargedMenuSnapshot& s)
     s.draft_slots = std::clamp(scene->mPlayerCount, 0, 4);
     s.draft_connected = scene->mDraftStarted ? s.draft_slots : std::clamp(scene->mConnectionCount, 0, 4);
     ReadDraftTitle(scene, s);
+    std::memcpy(sDraftTitle, s.draft_title, sizeof sDraftTitle);
+}
+
+// The same between the RANKED queue's search and its match's draft: both games
+// are here, and nothing goes back any more.
+void ReadHeldDraft(int connection, ChargedMenuSnapshot& s)
+{
+    s.draft = 1;
+    s.draft_slots = s.draft_connected = 2;
+    s.draft_connection = connection;
+    std::memcpy(s.draft_title, sDraftTitle, sizeof s.draft_title);
 }
 
 // The friends' draft screen's (a set's parties' draft): no way out of it.
@@ -764,6 +823,19 @@ void Run(const ChargedMenuCommand& command)
         if (SHMainMenu* menu = RestingMainMenu())
             menu->SelectItem(gFEControllerIndex, reinterpret_cast<void*>(static_cast<std::intptr_t>(MAIN_MENU_OPTIONS)));
         break;
+    case CHARGED_MENU_QUEUE_ASKS:
+        sQueueAsks = command.value != 0;
+        break;
+    case CHARGED_MENU_MAIN_ITEM:
+        // As the wheel's cup or Striker Challenges pressed by its player
+        // (SHMainMenu::SelectItem), the RANKED queue left for it.
+        if (SHMainMenu* menu = RestingMainMenu();
+            menu && (command.which == MAIN_MENU_CUP || command.which == MAIN_MENU_CHALLENGE)) {
+            sItemLetThrough = true;
+            menu->SelectItem(gFEControllerIndex, reinterpret_cast<void*>(static_cast<std::intptr_t>(command.which)));
+            sItemLetThrough = false;
+        }
+        break;
     case CHARGED_MENU_CURSORS:
         sCursors = command.value != 0;
         break;
@@ -789,6 +861,23 @@ void Run(const ChargedMenuCommand& command)
             g_pNetworkSession->DisconnectOnlineMatch();
         }
         break;
+    case CHARGED_MENU_QUIT_MATCH:
+        // As its QUIT and the question's YES (PauseMenuScene::OnSelectQUIT,
+        // OnSelectPopupYESFORFEIT): the match quits after the pause menu's
+        // own delay and the game goes back to its menus.
+        if (PauseMenuScene* scene = RestingQuitMenu();
+            scene && scene->mInitialized && !scene->mIsInTransition && !scene->mSelectionMade && info
+            && !info->IsOnline() && (info->IsInFriendlyMode() || StrikersLesson(info))) {
+            scene->mQuittingController = PauseMenuScene::mControllingInput;
+            if (FrontEnd::m_bGameOver) scene->OnSelectQUIT();
+            else {
+                WorldDarkening::Instance().Fade(100.0f, 1.0f);
+                scene->OnSelectPopupYESFORFEIT();
+            }
+            sQuitForQueue = true;
+            std::fputs("Menus: the offline match is quit for RANKED\n", stderr);
+        }
+        break;
     case CHARGED_MENU_TROPHY_ROOM:
         // From the main menu: the room on its way while the walk takes the
         // game through its online screens (it presses ONLINE at the main
@@ -810,6 +899,7 @@ void Run(const ChargedMenuCommand& command)
         break;
     case CHARGED_MENU_DRAFT_BACK:
         sDraftBack = StoodInDraft() != nullptr;
+        if (sDraftBack && command.value) ChargedCompetitiveLeaveOnline("the RANKED queue's offer fell through");
         break;
     default: break;
     }
@@ -863,19 +953,32 @@ void CopyGameText(const char* text, unsigned short* out, std::size_t capacity)
 } // namespace
 
 #if defined(MSCHARGED_TWEAKS)
+bool mscharged_tweak_queue_back_to_main_menu(void)
+{
+    const bool back = sQuitForQueue;
+    sQuitForQueue = false;
+    if (back) std::fputs("Menus: back to the main menu for RANKED\n", stderr);
+    return back;
+}
+
 bool mscharged_tweak_menu_press_taken(int menu, int button, int pad)
 {
     // A training match's TRAINING OPTIONS (in place of the Statistics, tweak
     // patch 0095): Recharged's training page, its menus on or off.
     const bool training = menu == CHARGED_MENU_PAUSE && button == PAUSE_MATCH_INFO;
-    if (!training && !Replaced()) return false;
+    // The main menu's cup and Striker Challenges while the player waits in
+    // Recharged's RANKED queue (tweak patch 0148): Recharged asks first, its
+    // menus on or off.
+    const bool queue = menu == CHARGED_MENU_MAIN && (button == MAIN_MENU_CUP || button == MAIN_MENU_CHALLENGE)
+                       && sQueueAsks && !sItemLetThrough;
+    if (!training && !queue && !Replaced()) return false;
     // The pause menu's Audio and Visual Options: Recharged's Settings on its
     // Sound and Display instead of the game's pages. The main menu's ONLINE:
     // Recharged's online menu (a set's or Play RANKED's walk into the game's
     // online screens presses it again, let through).
     const bool pause = menu == CHARGED_MENU_PAUSE && (button == 2 || button == 3);
-    const bool online = menu == CHARGED_MENU_MAIN && !ChargedCompetitiveWalking();
-    if (!training && !pause && !online) return false;
+    const bool online = menu == CHARGED_MENU_MAIN && button == MAIN_MENU_ONLINE && !ChargedCompetitiveWalking();
+    if (!training && !pause && !online && !queue) return false;
     ++sTaken;
     sTakenMenu = menu;
     sTakenButton = button;
@@ -960,6 +1063,10 @@ bool mscharged_tweak_menu_scene_hidden(unsigned long scene)
     // with a party drafts (tweak patches 0131, 0132 and 0142).
     static const unsigned long draft = nlStringLowerHash("art/fe/online_draft_screen.fen");
     if (scene == draft && mscharged::platform::DraftStandsIn()) return true;
+    // The connection quality of the RANKED queue's match, until it has to ask
+    // (tweak patch 0151).
+    static const unsigned long connection = nlStringLowerHash("art/fe/online_connection_quality.fen");
+    if (scene == connection && mscharged::queue_match::ConnectionUnseen()) return true;
     return (scene == pauseMenu || scene == options) && Replaced();
 }
 
@@ -1169,8 +1276,14 @@ extern "C" __attribute__((visibility("default"))) bool charged_menu_snapshot(Cha
         : 0;
     s.online_stand_in = StoodInOnlineMenu() ? 1 : 0;
     s.legacy_refused = sLegacyRefused;
-    if (SHOnlineMatchmakingDraft* draft = StoodInDraft()) ReadDraft(draft, s);
-    else sDraftBack = false;
+    if (SHOnlineMatchmakingDraft* draft = StoodInDraft()) {
+        // (Not when the RANKED queue's match fell through: the game only
+        // passes here on its way out.)
+        if (!mscharged::queue_match::FellThrough()) ReadDraft(draft, s);
+    } else {
+        sDraftBack = false;
+        if (const int connection = HeldDraft()) ReadHeldDraft(connection, s);
+    }
     if (SHOnlineFriendsDraft* draft = StoodInFriendsDraft()) ReadFriendsDraft(draft, s);
     s.taken_button = sTakenButton;
     s.taken_pad = sTakenPad;

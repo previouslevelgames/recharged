@@ -1,6 +1,7 @@
 #pragma once
 
 #include "bootstrap/gamepad_actions.h"
+#include "platform/stick_calibration.h"
 
 #include <SDL3/SDL_gamepad.h>
 
@@ -108,6 +109,20 @@ inline constexpr Sint16 kGamepadTriggerPressed = 16384;
 // A trigger counts as pressed past `press` percent of its travel.
 bool GamepadInputHeld(SDL_Gamepad* pad, GamepadInput input, int press = kDefaultTriggerPress);
 bool GamepadBindingHeld(SDL_Gamepad* pad, const GamepadBinding& binding, int press = kDefaultTriggerPress);
+// A stick of `pad` where it is now (SDL axes, y down), as the controller
+// reports it.
+StickTilt GamepadStickRaw(SDL_Gamepad* pad, bool right);
+// What tells this controller from others for its sticks' calibration
+// ([stick_calibrationN]): "054c:0ce6:<a hash of its serial number>", or its
+// model alone when it has no serial number (`shared`: every controller of
+// that model then has the same calibration). A controller in a GameCube
+// adapter goes by its port ("057e:0337:port2"), which `gamecube_port` gives
+// (0-3, else -1).
+struct GamepadCalibrationKey {
+    std::string id;
+    bool shared = false;
+};
+GamepadCalibrationKey GamepadCalibrationId(SDL_Gamepad* pad, int gamecube_port);
 // The trigger value (0-32767) past which it counts as pressed.
 Sint16 GamepadTriggerThreshold(int press);
 bool IsGamepadStickDirection(GamepadInput input);
@@ -115,17 +130,13 @@ bool IsGamepadStickDirection(GamepadInput input);
 // travel and stays pressed until it falls back below 40 % (`held`: pressed so
 // far). Pushed diagonally, the stick presses two directions.
 inline constexpr float kStickDirectionPress = 0.5f, kStickDirectionRelease = 0.4f;
-bool GamepadStickDirectionHeld(SDL_Gamepad* pad, GamepadInput input, bool held = false);
+bool GamepadStickDirectionHeld(SDL_Gamepad* pad, GamepadInput input, bool held = false,
+                               const StickCalibrations& calibrations = {});
 
 // A stick position (each axis -1..1) after a profile's dead zones, which are
 // round: 0 up to the inner dead zone, then rising evenly to length 1 at the
 // outer one, in the stick's own direction.
-struct StickTilt {
-    float x = 0, y = 0;
-};
 StickTilt ApplyStickDeadzones(float x, float y, int inner, int outer);
-// The stick of `pad` (SDL axes, y down) after the dead zones.
-StickTilt GamepadStickTilt(SDL_Gamepad* pad, SDL_GamepadAxis x, SDL_GamepadAxis y, int inner, int outer);
 // Nunchuk stick counts (after WPAD's centre calibration, y up) that the game
 // reads as `tilt` (y up). The game itself drops the first 15 counts of each
 // axis and is fully pushed 56 counts further (ClampWiiStick, and KPAD's 15 and

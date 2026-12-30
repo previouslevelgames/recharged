@@ -167,7 +167,7 @@
   },
   "live": {
     "title": "Live",
-    "about": "PUNKTSPIELE und Turnier-Sets, die gerade gespielt werden. Wähle eines aus, um einzuschalten: Das Spiel öffnet sich, und du schaust live zu.",
+    "about": "PUNKTSPIELE und Turnier-Sets, die gerade gespielt werden oder gleich beginnen. Wähle eines aus, um einzuschalten: Das Spiel öffnet sich, und du schaust live zu.",
     "loading": "Suche nach Live-Spielen...",
     "none": "Gerade spielt niemand ein PUNKTSPIEL oder ein Turnier-Set. Schau später wieder vorbei.",
     "no_server": "Kein Recharged-Server eingestellt: Die Online-Seiten wählen einen aus.",
@@ -175,11 +175,13 @@
     "failed": "Der Recharged-Server hat nicht geantwortet. Die Liste kommt von selbst zurück.",
     "stale": "Der Server hat nicht geantwortet: Das ist seine letzte Liste",
     "ranked": "PUNKTSPIEL",
+    "friendly": "FREUNDSCHAFTSSPIEL",
     "tournament": "Turnier",
     "best_of": "Best of {{count}}",
     "one_game": "Ein Spiel",
     "game_series": "Spiel {{number}}  ·  Serie {{home}}:{{away}}",
     "between_games": "Zwischen den Spielen",
+    "coming": "Beginnt gleich",
     "watching_one": "{{count}} schaut zu",
     "watching_other": "{{count}} schauen zu",
     "watching_seats": "{{count}} von {{seats}} schauen zu",
@@ -196,12 +198,59 @@
       "title": "Einschalten?",
       "matchup": "{{home}} gegen {{away}}",
       "about": "Das Spiel öffnet sich und zeigt dieses Spiel, während es gespielt wird, einen Moment hinter den Spielern. Schließe das Spiel, um hierher zurückzukommen.",
+      "about_window": "Das Spiel öffnet sich in einem neuen Fenster und wird gezeigt, während es gespielt wird, einen Moment hinter den Spielern. Der Launcher bleibt offen.",
       "watch": "Zuschauen"
+    }
+  },
+  "achievements": {
+    "title": "Erfolge",
+    "about": "Schalte beim Spielen Erfolge frei, gespeichert auf retroachievements.org.",
+    "account": {
+      "title": "RetroAchievements",
+      "about": "Eine kostenlose Community-Seite mit Erfolgen für klassische Spiele.",
+      "name": "Name",
+      "name_about": "Dein Name auf retroachievements.org.",
+      "password": "Passwort",
+      "password_about": "Wird einmal zum Anmelden gesendet, nie gespeichert.",
+      "sign_in": "Anmelden",
+      "signing_in": "Anmeldung läuft...",
+      "create": "Konto erstellen",
+      "signed_in": "Konto",
+      "signed_in_about": "Das Spiel meldet sich selbst an.",
+      "sign_out": "Abmelden"
+    },
+    "rule": "Sie zählen offline. Diese Gameplay-Optionen pausieren sie: {{options}}.",
+    "count": "{{unlocked}} von {{total}} freigeschaltet",
+    "points": "{{points}} von {{total}} Punkten",
+    "worth_one": "{{count}} Punkt",
+    "worth_other": "{{count}} Punkte",
+    "loading": "Erfolge werden geladen...",
+    "none": "RetroAchievements hat noch keine für dieses Disc-Image.",
+    "no_disc": "Wähle zuerst das Disc-Image des Spiels.",
+    "not_loaded": "Die Erfolge sind noch nicht da.",
+    "refresh": "Aktualisieren",
+    "open": "Seite öffnen",
+    "trouble": {
+      "network": "RetroAchievements ist nicht erreichbar. Versuche es gleich noch einmal.",
+      "password": "Der Name oder das Passwort ist falsch.",
+      "again": "Deine Anmeldung gilt nicht mehr. Melde dich neu an.",
+      "disc": "Das Disc-Image kann nicht gelesen werden.",
+      "file": "Deine Anmeldung kann nicht gespeichert werden: {{error}}",
+      "refused": "RetroAchievements meldet: {{error}}"
     }
   },
   "replays": {
     "title": "Replays",
     "about": "Schau dir ein Spiel noch einmal an oder sieh dir seine Statistik an.",
+    "prompt": {
+      "title": "Dieses Replay ansehen?",
+      "about": "Das Spiel öffnet sich und zeigt dieses Spiel noch einmal. Schließe das Spiel, um hierher zurückzukommen.",
+      "about_window": "Das Spiel öffnet sich in einem neuen Fenster und wird noch einmal gezeigt. Der Launcher bleibt offen."
+    },
+    "new_window": {
+      "name": "In neuem Fenster öffnen",
+      "opening": "Das Spiel öffnet sich in einem neuen Fenster..."
+    },
     "record": {
       "name": "Replays behalten",
       "about": "Jedes Spiel wird am Ende als Replay gespeichert."

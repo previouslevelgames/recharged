@@ -1,0 +1,94 @@
+From: mscharged-port
+Subject: Recharged's HUD stands in for the match's scoreboard
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+With Recharged's menus on, the match's scoreboard (hud_2.fen: the captains'
+icons, the score, the clock or the goals to reach, the items and the captain's
+ability meter) is Recharged's own, drawn by the host over the game's picture
+in the look of Recharged's menus, with the players' names and a set's games
+(src/ui/rui_hud.cpp). The game's HUD runs as always, undrawn: after each update
+it hands itself to the module (src/platform/hud_snapshot.cpp), which keeps what
+it shows (its score after a goal's count-up, its clock, its items as they
+come and go, the ability meter, its slide in or out) for the host; FERender
+skips the scene and tells the module it would have drawn it, so the host's
+scoreboard shows exactly while the game's would (not with "No HUD", not in
+cut-scenes). The score is the one the game's numbers (NumberDisplay) count up
+to after a goal; those numbers show only while a goal makes them large in the
+middle of the picture (and a Mega Strike's goal count), not at their small
+place at the top. The game's other overlays (the Mega Strike meter, the goal's lower
+third, REPLAY, the player badges) stay the game's.
+
+diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
+--- a/include/mscharged_tweaks.h
++++ b/include/mscharged_tweaks.h
+@@ -190,6 +190,17 @@ int mscharged_tweak_sound_fader(void);
+ // taken.
+ void mscharged_tweak_hud_frame(void);
+ bool mscharged_tweak_hud_hidden(void);
++// Recharged's HUD stands in for the match's scoreboard (hud_2.fen) while
++// Recharged's menus are on (tweak patch 0152): the HUD runs as always and
++// hands itself to the module after each update (`hud`, its HUDOverlay), and
++// _gone as it goes; FERender asks _scene_drawn before drawing a scene (by
++// its hash): true for the scoreboard, which the host then draws instead.
++// The score's numbers (NumberDisplay) are the host's then too, but while a
++// goal shows them large and a Mega Strike's goal count (_stood_in).
++bool mscharged_tweak_hud_stood_in(void);
++void mscharged_tweak_hud_updated(const void* hud);
++void mscharged_tweak_hud_gone(void);
++bool mscharged_tweak_hud_scene_drawn(unsigned long scene);
+ 
+ // The front end's logo reads RECHARGED (issue #63; always on, the host's
+ // RECHARGED_ORIGINAL_LOGO=1 keeps the game's own): a front-end scene file as
+diff --git a/src/Game/FE/Overlay/OverlayHandlerHUD.cpp b/src/Game/FE/Overlay/OverlayHandlerHUD.cpp
+--- a/src/Game/FE/Overlay/OverlayHandlerHUD.cpp
++++ b/src/Game/FE/Overlay/OverlayHandlerHUD.cpp
+@@ -76,6 +76,9 @@ HUDOverlay::HUDOverlay()
+ 
+ HUDOverlay::~HUDOverlay()
+ {
++#if defined(MSCHARGED_TWEAKS)
++    mscharged_tweak_hud_gone();
++#endif
+     delete mAsyncImage[0];
+     delete mAsyncImage[1];
+ }
+@@ -115,6 +118,8 @@ void HUDOverlay::Update(float fDeltaT)
+             mClock.m_pTextInstanceGameType->m_bVisible = !suddenDeath;
+         }
+     }
++    // Recharged's HUD (tweak patch 0152) shows what this one would.
++    mscharged_tweak_hud_updated(this);
+ #endif
+ }
+ 
+diff --git a/src/Game/FE/feRender.cpp b/src/Game/FE/feRender.cpp
+--- a/src/Game/FE/feRender.cpp
++++ b/src/Game/FE/feRender.cpp
+@@ -279,6 +279,11 @@ void FERender::RenderScene(FEScene* scene)
+     {
+         return;
+     }
++    // Recharged's HUD: the host draws the scoreboard where the game would.
++    if (mscharged_tweak_hud_scene_drawn(scene->m_uHashID))
++    {
++        return;
++    }
+ #endif
+ #if defined(MSCHARGED_TWEAKS)
+     // Competitive play: the screens a set's game passes by itself.
+diff --git a/src/Game/Render/NumberDisplay.cpp b/src/Game/Render/NumberDisplay.cpp
+--- a/src/Game/Render/NumberDisplay.cpp
++++ b/src/Game/Render/NumberDisplay.cpp
+@@ -215,6 +215,12 @@ void NumberDisplay::Render()
+     {
+         return;
+     }
++    // Recharged's HUD (tweak patch 0152) shows the score: the numbers stay
++    // only while a goal shows them large, and a Mega Strike's goal count.
++    if (mscharged_tweak_hud_stood_in() && !mShowGoalCount && mExpansion <= 0.0f)
++    {
++        return;
++    }
+ #endif
+     if ((g_pGame->m_eGameState == GS_END_GAME
+          && nlTaskManager::m_pInstance->mCurrentState == TASK_REPLAY)

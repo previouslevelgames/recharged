@@ -1,6 +1,7 @@
 #include "launcher/live_games.h"
 
 #include "launcher/server_message.h"
+#include "platform/country_code.h"
 #include "platform/json.h"
 
 #include <exception>
@@ -10,7 +11,8 @@ namespace mscharged::launcher
 {
 namespace
 {
-constexpr const char* kPath = "/api/v1/wfc/live";
+// Also the RANKED matches still being drafted: Recharged waits for them.
+constexpr const char* kPath = "/api/v1/wfc/live?coming=1";
 // Games read at most (the server sends 100 at most).
 constexpr std::size_t kMostGames = 200;
 
@@ -27,7 +29,7 @@ std::optional<LiveSide> ParseSide(const JsonValue& json)
     if (!json.IsObject() || !json["name"].IsString()) return std::nullopt;
     LiveSide side;
     side.name = json["name"].Text();
-    if (json["country"].IsString() && json["country"].Text().size() == 2) side.country = json["country"].Text();
+    side.country = platform::CountryCode(json["country"], json["region"]);
     if (json["captain"].IsString()) side.captain = json["captain"].Text();
     if (json["sidekicks"].IsArray())
         for (const auto& sidekick : json["sidekicks"].Items())
@@ -42,6 +44,8 @@ std::optional<LiveGame> ParseGame(const JsonValue& json)
     const auto& kind = json["kind"].Text();
     if (kind == "tournament")
         game.tournament = true;
+    else if (kind == "friendly")
+        game.friendly = true;
     else if (kind != "ranked")
         return std::nullopt;
     const auto id = json[game.tournament ? "set" : "match"].Integer();
@@ -76,6 +80,7 @@ std::optional<LiveGame> ParseGame(const JsonValue& json)
         game.goals_away = Small(now["score"]["away"]);
         game.playing = game.game > 0;
     }
+    if (!game.playing && json["coming"].IsString()) game.coming = true;
     game.started_at = ParseRfc3339(json["started_at"].Text());
     const auto watching = json["watching"].Integer();
     game.watching = watching && *watching > 0 ? *watching : 0;

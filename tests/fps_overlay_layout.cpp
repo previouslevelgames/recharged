@@ -112,6 +112,16 @@ int main()
                         && withButton.action_y >= withButton.text_y + font
                         && (withButton.top == 0 || withButton.action_y + button < withButton.bottom)
                         && withButton.action_y == std::round(withButton.action_y), "Status button row inside its panel");
+                    // Cards stacked on it: each one's raise lifts it over those
+                    // under it, a gap between; the corner and the width stay.
+                    const float gap = OverlayStatusGap(font);
+                    Check(OverlayStatusHeight(font, title, button) == withButton.bottom - withButton.top
+                        && OverlayStatusHeight(font, title) == status.bottom - status.top, "A card's height");
+                    const auto second = LayoutOverlayStatus(size[0], size[1], font, title, words,
+                                                            below ? &layout : nullptr, button,
+                                                            OverlayStatusHeight(font, title, button) + gap);
+                    Check(second.right == withButton.right && second.left == withButton.left
+                        && (second.top == 0 || second.bottom == withButton.top - gap), "A card stacked on another");
                     // The main menu's buttons at its left edge, for the
                     // picture filling the surface, pillarboxed (4:3 in a
                     // wider one) and letterboxed: from the picture's edge,
@@ -141,9 +151,39 @@ int main()
                         if (picture[2] < picture[3] * 1.5f) Check(!watch.named, "Only icons in a narrow picture");
                         else Check(watch.named && watch.right > watch.text_x + name, "The name fits its button");
                         if (picture[2] >= picture[3]) Check(lit.named, "A lit button shows its name");
+                        const float unit = picture[3] / 448.0f;
+                        // A tip on the main menu, short or long, with or
+                        // without a card in its row: in BACK's row, between
+                        // BACK and as far in on the other side and left of
+                        // the card, in the picture's middle where it fits
+                        // there, else smaller (not under the least size).
+                        const float tipFont = std::round(font * 1.15f), least = 10.0f;
+                        for (const float tipWords : {0.25f * picture[2], 0.9f * picture[2]})
+                            for (const float cards : {float(size[0]), withButton.left}) {
+                                const auto tip = LayoutOverlayTip(picture[0], picture[1], picture[2], picture[3],
+                                                                  tipFont, tipWords, cards, least);
+                                const float from = std::round(picture[0] + 135 * unit);
+                                const float to = std::min(std::round(picture[0] + picture[2] - 135 * unit),
+                                                          std::round(cards - 12 * unit));
+                                const float middle = picture[0] + picture[2] * 0.5f;
+                                Check(tip.size <= tipFont && tip.size >= least && tip.size == std::round(tip.size)
+                                    && tip.left == std::round(tip.left) && tip.top == std::round(tip.top),
+                                      "A tip's size and place are whole, not over its size nor under the least");
+                                Check(std::abs(tip.top + tip.size * 0.5f - picture[1] - 411 * unit) <= 1,
+                                      "A tip is in BACK's row");
+                                if (tip.size > least)
+                                    Check(tip.left >= from && tip.left + tip.width <= to + 1,
+                                          "A tip is between BACK and the other side, left of a card in its row");
+                                if (middle - tipWords * 0.5f >= from && middle + tipWords * 0.5f <= to)
+                                    Check(tip.size == tipFont && std::abs(tip.left + tip.width * 0.5f - middle) <= 1,
+                                          "A tip that fits is in the picture's middle at its size");
+                            }
                     }
                 }
             }
+        // The corner's cards read larger than the messages, their buttons tall.
+        Check(StatusCardFontSize(15) == 20 && StatusCardFontSize(19) == 26 && StatusButtonHeight(16) == 34,
+              "The cards' size and their buttons' height");
         std::cout << checks << " host overlay layout checks passed\n";
         return 0;
     } catch (const std::exception& error) {

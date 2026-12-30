@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 struct SDL_Window;
 
@@ -77,6 +78,8 @@ struct DesktopWpadSettings {
     // controls.pointer_speed: how fast a gamepad's stick moves the pointer
     // (percent, gamepad_actions.h).
     int pointer_speed = kDefaultPointerSpeed;
+    // [stick_calibrationN]: the controllers with calibrated sticks (#284).
+    std::vector<ControllerCalibration> stick_calibrations;
     // Keyboard & mouse only stand in on keyboard_channel because no controller
     // of the lineup was there at start: the gamepad that joins on that channel
     // takes it over (a Wii Remote: EndDesktopKeyboardStandIn), and keyboard &
@@ -162,6 +165,8 @@ struct DesktopGamepad {
     int type = 0;      // its SDL_GamepadType
     bool gyro = false; // it has a gyro
     int battery = -1;  // percent, on battery (a wired pad, or none known: -1)
+    // Its sticks' calibration goes by this (GamepadCalibrationId).
+    GamepadCalibrationKey calibration;
 };
 std::array<DesktopGamepad, kGamepadSlots> DesktopGamepads();
 // The port (0-3) of a GameCube adapter controller that plays for nobody and
@@ -177,10 +182,19 @@ bool GamepadPortMayBeEmpty(std::uint16_t vendor, std::uint16_t product);
 // nothing (neither the buttons bound to them, nor the Nunchuk stick or the
 // stick pointer); its other buttons and its gyro play on.
 void SetDesktopGamepadTest(int slot);
-// Gamepad `slot`'s sticks and triggers as SDL reads them now (SDL_GamepadAxis
-// order: left x, left y, right x, right y, left trigger, right trigger), for
-// the game's GAMEPAD page; none while it is not connected (owner thread).
+// Gamepad `slot`'s sticks and triggers as SDL reads them now, without the
+// sticks' calibration (SDL_GamepadAxis order: left x, left y, right x, right
+// y, left trigger, right trigger), for the game's GAMEPAD page; none while it
+// is not connected (owner thread).
 std::optional<std::array<Sint16, 6>> DesktopGamepadAxes(int slot);
+// Every position of the tested gamepad's sticks (SetDesktopGamepadTest; left,
+// right; as the controller reports them) since the last call, oldest first: up
+// to 200 a second, whatever the frame rate, so that a stick rolled round its
+// edge leaves no gaps (STICK CALIBRATION).
+std::vector<std::array<StickTilt, 2>> TakeDesktopStickPath();
+// The calibrated sticks ([stick_calibrationN]) changed while the game runs
+// (the game's STICK CALIBRATION page; owner thread): at once.
+void SetDesktopStickCalibrations(std::vector<ControllerCalibration> calibrations);
 // The gamepads' profiles changed while the game runs (the game's GAMEPAD
 // pages; owner thread): each open pad plays with its new one at once (a
 // built-in one in its controller's layout), and its gyro starts or stops

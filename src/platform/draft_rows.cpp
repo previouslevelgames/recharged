@@ -11,6 +11,7 @@
 
 #include "platform/draft_rows.h"
 #include "platform/front_end_text.h"
+#include "platform/queue_match.h"
 
 #include "Game/FE/feFinderDefault_impl.h"
 #include "Game/FE/feFinderFind_impl.h"
@@ -65,6 +66,7 @@ bool sMade = false;
 // The screen's rows as it showed them last, and the instances FERender draws:
 // the rows, and the searching player's status in their row's two looks.
 ChargedDraftRows sRows{};
+bool sKept = false; // its screen is gone, the rows are not (DropKeptDraftRows)
 const void* sInstances[kChargedDraftRows] = {};
 const void* sStatuses[2] = {};
 // The TV's scan lines, which the scene has over its rows: the cards are drawn
@@ -412,10 +414,17 @@ void mscharged::platform::DropDraftTextures()
 
 bool mscharged::platform::DraftStandsIn() { return sHost && mscharged_tweak_pause_menu_replaced(); }
 
+void mscharged::platform::DropKeptDraftRows()
+{
+    if (sKept) sRows = ChargedDraftRows{};
+    sKept = false;
+}
+
 extern "C" void mscharged_competitive_draft_rows(bool draft, const void* instances, const void* rows, void* scrollbar)
 {
     const auto* row = static_cast<TLComponentInstance* const*>(instances);
     const int was = sRows.phase;
+    sKept = false;
     Read(draft, row, static_cast<const FEOnlinePlayerRow*>(rows));
     if (!sMade && !sRows.stand_in) sRows.phase = CHARGED_DRAFT_NONE;
     std::copy(row, row + kChargedDraftRows, sInstances);
@@ -452,7 +461,9 @@ extern "C" void mscharged_competitive_draft_rows(bool draft, const void* instanc
 
 extern "C" void mscharged_competitive_draft_rows_gone(void)
 {
-    sRows = ChargedDraftRows{};
+    // The RANKED queue's match goes on from the search under the same page.
+    sKept = sRows.stand_in && sRows.phase == CHARGED_DRAFT_SEARCH && mscharged::queue_match::On();
+    if (!sKept) sRows = ChargedDraftRows{};
     std::fill(std::begin(sInstances), std::end(sInstances), nullptr);
     sStatuses[0] = sStatuses[1] = sScanlines = nullptr;
     sShown = sUnseen = false;

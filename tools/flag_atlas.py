@@ -2,11 +2,13 @@
 """Make the flags beside players' names from a flag-icons package.
 
 flag-icons (https://github.com/lipis/flag-icons, MIT) has a 4:3 SVG for every
-country. This draws each ISO 3166-1 country's at CELL_WIDTH x CELL_HEIGHT
-pixels into one atlas, assets/flags/flags.png, COLUMNS a row, in the order of
-their codes, and at twice that size into flags_large.png, and writes src/overlay/flag_countries.inc: each one's code and
-English name in the atlas's order (src/overlay/flags.h). Needs rsvg-convert
-and ImageMagick. From the repository's root:
+country. This draws each ISO 3166-1 country's and those of the United
+Kingdom's home nations at CELL_WIDTH x CELL_HEIGHT pixels into one atlas,
+assets/flags/flags.png, COLUMNS a row, in the order of their codes, and at
+twice that size into flags_large.png, and writes
+src/overlay/flag_countries.inc: each one's code and English name in the
+atlas's order (src/overlay/flags.h). Needs rsvg-convert and ImageMagick. From
+the repository's root:
 
     curl -fsSLO https://registry.npmjs.org/flag-icons/-/flag-icons-7.2.3.tgz
     tar xzf flag-icons-7.2.3.tgz
@@ -22,6 +24,7 @@ from pathlib import Path
 
 CELL_WIDTH, CELL_HEIGHT = 32, 24
 COLUMNS = 16
+HOME_NATIONS = ("gb-eng", "gb-nir", "gb-sct", "gb-wls")
 
 
 def draw(package: Path, countries: list, width: int, height: int, atlas: Path) -> None:
@@ -46,7 +49,7 @@ def main(package: Path) -> None:
     countries = [
         entry
         for entry in json.loads((package / "country.json").read_text(encoding="utf-8"))
-        if entry.get("iso") and len(entry["code"]) == 2 and entry["code"].isalpha()
+        if (entry.get("iso") and len(entry["code"]) == 2 and entry["code"].isalpha()) or entry["code"] in HOME_NATIONS
     ]
     countries.sort(key=lambda entry: entry["code"])
     out.mkdir(parents=True, exist_ok=True)

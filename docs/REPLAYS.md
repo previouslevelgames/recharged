@@ -34,18 +34,17 @@ names), an offline one names nobody.
 
 In the launcher, go to **Replays**. The page lists your replays,
 newest first, each on one line with its captains and score, the date, the
-match's length and whether it was Training; click one to watch it. The chart
-button at the end of a line shows the match's stats. **Open folder** opens the
-`replays` folder.
+match's length and whether it was Training; click one, then **Watch**. The
+chart button at the end of a line shows the match's stats. **Open folder**
+opens the `replays` folder.
 
 In the game, **REPLAYS** at the left edge of the main menu shows the same list.
-Pick a match to see its stats; **WATCH** plays it in a new window and your game
-stays open, as with [WATCH LIVE](#live-games). A replay of another region's game
+Pick a match to see its stats, then **WATCH**. A replay of another region's game
 plays when its image is in your game folder.
 
 You can also:
 
-- drop a `.msc` file on the launcher's window;
+- drop a `.msc` file on the launcher's window, or on the game's;
 - open a `.msc` file with Recharged (choose the Recharged program in your
   system's *Open with*, or drop the file on the program);
 - start it from a terminal: `recharged --replay FILE` or just
@@ -57,20 +56,43 @@ If you have unsaved changes in the launcher, it asks about them first, as
 The game goes straight into the match, without the menus. While it plays,
 **O** hides or shows the players of a match from the online server, and **M**
 turns the sound off and on again (for that window only: your sound settings
-stay as they are). When the
-replay ends, *Replay finished* appears and the game closes a few seconds later; close the window to stop sooner. A replay started
-from a file does not open the launcher again. A match watched live is the
-exception: its window stays open with the results (see below).
+stay as they are). When the replay ends and the winners have celebrated,
+*Replay finished* appears and the window closes a few seconds later; close it
+to stop sooner. A match watched live is the exception: its window stays open
+with the results (see below).
 
 A replay never reads or writes your save. A Cup match plays back as a
 single match, so watching it does not change your Cup.
 
-A replay or a **Watch** link also starts while you play: its window watches
-beside your game, from the same Recharged folder and settings. It runs from a
-copy of your save and takes only the keyboard (your Wii Remotes and gamepads
-stay with your game), and it has no competitive play, online pages or Discord
-status of its own. On a Mac, close the game first: macOS gives the link to the
-Recharged that already runs.
+### A new window, or the one you have
+
+You choose where a replay or a live match opens: **NEW WINDOW** beside **WATCH**
+in the game, **Open in a new window** where the launcher asks before it opens a
+replay or a live match. It is one setting for all of them, and Recharged
+remembers it (`new_window` [below](#keeping-replays)).
+
+- **On:** it opens in a window of its own, and your game or the launcher stays
+  open. The new window runs from a copy of your save and takes only the keyboard
+  (your Wii Remotes and gamepads stay with your game), and it has no competitive
+  play, online pages or Discord status of its own.
+- **Off:** it opens in the Recharged you have open. The game's menus make room
+  for it and come back after it; press **Escape** or hold **B** to go back
+  sooner. From the launcher, the launcher comes back.
+
+Until you choose, the game's own menus open a new window, and everything else
+uses the Recharged that is open.
+
+A **Watch** link or a `.msc` file you open from outside follows the same
+setting. When it uses the open Recharged, it plays in the window you already
+watch in, else in the launcher, else in the game while its menus show. A match
+you play is never interrupted, and neither is a Cup, a Striker Challenge or a
+search for a RANKED match: then it opens in a new window. While you watch,
+the next link or file goes on in the same window, and a replay opened that way
+stays with its results, **WATCH AGAIN** and **EXIT**. If a match cannot be
+shown, your game comes back and says why. On a Mac, macOS gives links and files
+to the Recharged that already runs; during a match, open them again afterwards.
+
+### A match watched live
 
 A match watched live (the online server's **Watch** link) plays about two
 seconds behind the players. The players' games send the match unevenly (a
@@ -92,12 +114,21 @@ Cutscenes play as the players saw them: a part of one a player skipped
 (a goal's celebration, its replay) is skipped in the replay too, at the same
 moment.
 
+A match watched live uses the *Static 1* camera, which shows the most of the
+field, whatever camera you play with. A replay from a file uses your own.
+
+The scoreboard is the one you play with (**HUD** in the game's Settings →
+Advanced), with the players' names and the games each has won in a set. The HUD
+key (**H**) hides it, names included.
+
 A match from the online server (its **Watch** link, or **Replay** of a game it
-kept) shows who plays it in a bar at the bottom: each player's name and flag,
-and in a set the games each has won so far, with which game of how many this
-is (*GAME 2 · BEST OF 3*). **O** hides the bar and shows it again; Recharged
-remembers it for the next games you watch (`show_players` below). The bar needs
-an online server of version 1.3.7 or later; with an older one it stays away.
+kept) shows who plays it in a bar at the bottom: the players' flags, and in a
+set which game of how many this is (*GAME 2 · BEST OF 3*). Before the kickoff,
+and all match with **HUD** on Classic, the bar has their names and the games
+each has won too. **O** hides the names and flags and shows them again;
+Recharged remembers it for the next games you watch (`show_players` below).
+The bar needs an online server of version 1.3.7 or later; with an older one it
+stays away.
 
 ### Live games
 
@@ -105,32 +136,38 @@ The launcher's **Live** page lists the RANKED matches and tournament sets being
 played on the online server: both players with their flags, their captains and
 sidekicks, the score of the game being played and the games each has won, the
 tournament and its round, and how many watch. Pick one, then **Watch**: it plays
-as a match watched live (above). Friends' matches are not listed. While there
-is something to watch, the page's icon in the sidebar pulses until you open the
-page. The server may limit how many watch a game: when its seats are taken, its
-line says *Full*; try again when someone leaves. The page needs an online server
-of version 1.3.22 or later.
+as a match watched live (above). A friends' set is private and not listed,
+unless both sides switched **Anyone can watch** on, when it was sent and when it
+was accepted: then it is listed as a *Friendly*, and its replays are public on
+the server for a week. While there is something to watch, the page's icon in the sidebar pulses
+until you open the page. A match is listed as soon as both players have chosen their captains
+(*About to begin*): the window waits at the title and shows who plays, then the
+match plays from its kickoff. This needs an online server of version 1.3.48 or
+later, and players whose Recharged is 1.2.12 or later; other matches are listed
+from their kickoff. The server may limit how many watch a game: when its seats
+are taken, its line says *Full*; try again when someone leaves. The page needs
+an online server of version 1.3.22 or later.
 
 **WATCH LIVE** at the left edge of the game's main menu shows the same list, and
-its icon pulses the same way. The match you pick opens in a new window, beside
-your game, which stays open and is silent while you watch. Your controllers
-steer the new window while it is in front: hold B to close it. It also closes
-when a match of your own begins.
+its icon pulses the same way. The match you pick opens in a new window or in
+your game's place, as **NEW WINDOW** says ([above](#a-new-window-or-the-one-you-have)).
+Beside a new window your game is silent, and your controllers steer the window
+in front: hold B to close it. It also closes when a match of your own begins.
 
 ### Watching a whole set, or streaming it
 
 A set's games play one after the other in the same window: it never closes
 and opens again between them, so a capture in streaming software (OBS and the
 like) keeps running for the whole set. Each game counts the set's games as the
-players' game did (*WINS SERIES 2-0*). A few seconds after a game's final
-whistle, a results screen covers the window (the players' own screens after
-the game are of no use to a spectator): both players with their flags, the games each has won,
+players' game did (*WINS SERIES 2-0*). Once the winners have celebrated, a
+results screen covers the window (the players' own screens after the game are
+of no use to a spectator): both players with their flags, the games each has won,
 the game's final score with its captains, and in turn pages of the game's
 stats (goals, shots, possession, passes, hits, steals, items) and of the set's
 games so far. It says what comes next (*Waiting for game 2*); as the next game
-begins, it goes on in the same match, as the players' did. The sound is off while the
-results show. A match watched live plays the stream as smoothly as it can: it
-has no keys of its own but **O** and **M**, so it cannot be paused or sped up.
+begins, it goes on in the same match, as the players' did, from that game's
+kickoff. The sound is off while the results show. A match watched live plays the
+stream as smoothly as it can: it has no keys of its own but **O** and **M**, so it cannot be paused or sped up.
 **M** is handy when the stream has music or commentary of its own.
 
 After the last game the results stay, with the winner, and offer **WATCH
@@ -207,6 +244,7 @@ keep = 100      # the newest 100 stay, older ones are deleted; 0 keeps all
 show_players = true  # a watched online match shows its players (O switches it)
 results_stats = true   # a watched set's results also show the game's stats
 results_motion = true  # the results' pages fly in; false shows them still
+new_window = auto  # true: live matches and replays open in a new window; false: in the open one
 ```
 
 **Keep replays** in **Replays** is `record`. It decides only what
