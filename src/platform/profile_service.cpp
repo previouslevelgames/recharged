@@ -1499,6 +1499,44 @@ OwnStanding ProfileService::WfcOwnStanding(unsigned profile_id)
     return own;
 }
 
+MarioStrikersXpAnswer ProfileService::Xp(std::int64_t match)
+{
+    const auto answer = Call("GET", "/api/v1/me/mariostrikers/xp"
+                                 + (match > 0 ? "?match_id=" + std::to_string(match) : std::string()), nullptr);
+    MarioStrikersXpAnswer result;
+    if (const JsonValue& value = answer.body["xp"]; value.IsObject())
+    {
+        MarioStrikersXp xp;
+        xp.level = value["level"].Integer().value_or(0);
+        xp.in_level = value["xp_in_level"].Integer().value_or(0);
+        xp.for_level = value["xp_for_level"].Integer();
+        xp.daily_bonus = value["daily_bonus_available"].Bool();
+        xp.boosted_left = value["boosted_matches_left"].Integer().value_or(0);
+        result.xp = xp;
+    }
+    if (const JsonValue& value = answer.body["match"]; value.IsObject())
+    {
+        MarioStrikersMatchXp gained;
+        gained.status = value["status"].Text();
+        gained.gained = value["gained"].Integer().value_or(0);
+        const JsonValue& parts = value["parts"];
+        gained.match = parts["match"].Integer().value_or(0);
+        gained.goals = parts["goals"].Integer().value_or(0);
+        gained.win = parts["win"].Integer().value_or(0);
+        gained.boost = parts["boost"].Integer().value_or(0);
+        gained.reduction = parts["reduction"].Integer().value_or(0);
+        gained.daily_bonus = parts["daily_bonus"].Integer().value_or(0);
+        for (const JsonValue& rule : value["reduced_by"].Items()) gained.reduced_by.push_back(rule.Text());
+        gained.reason = value["reason"].Text();
+        gained.level_before = value["level_before"].Integer().value_or(0);
+        gained.level_after = value["level_after"].Integer().value_or(0);
+        if (const JsonValue& title = value["title"]; !title["title"].Text().empty())
+            gained.title = MarioStrikersTitle{title["code"].Text(), title["title"].Text(), title["title_style"].Text()};
+        result.match = std::move(gained);
+    }
+    return result;
+}
+
 MarioStrikersTitles ProfileService::Titles()
 {
     const auto answer = Call("GET", "/api/v1/me/mariostrikers/titles", nullptr);

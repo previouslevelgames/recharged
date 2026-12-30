@@ -502,6 +502,7 @@ bool CompetitiveHost::Observe(const ChargedWfcSnapshot& wfc, const ChargedPresen
             // A match of this game's (not the set the rematch asked for, which
             // goes only once the server shows it accepted) calls the rematch off.
             if (activity_ == "match" && ask_) ask_->match_started = true;
+            if (activity_ == "match") xp_.Began(kind && std::string_view(kind) == "ranked");
         }
         // A new kind, screen or game of a set says so with the next heartbeat.
         match_kind_ = kind ? kind : "";
@@ -620,6 +621,37 @@ bool CompetitiveHost::RankedNeedsSiteProfile()
 {
     std::lock_guard<std::mutex> lock(mutex_);
     return login_profile_ && own_elo_profile_ == login_profile_ && own_needs_site_profile_;
+}
+
+XpAsks::Known CompetitiveHost::ShowXp()
+{
+    const auto now = Clock::now();
+    XpAsks::Known known;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        known = xp_.Show(now);
+        if (xp_.Due(now) > now) return known;
+        kick_ = true;
+    }
+    wake_.notify_all();
+    return known;
+}
+
+void CompetitiveHost::RankedEnded(std::int64_t match)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (set_) return; // the site rates no set
+        xp_.Ended(match, Clock::now());
+        kick_ = true;
+    }
+    wake_.notify_all();
+}
+
+std::optional<XpAsks::Known> CompetitiveHost::TakeXpNews()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return xp_.TakeNews(Clock::now());
 }
 
 std::optional<CompetitiveHost::SetStatus> CompetitiveHost::CurrentSet()
@@ -1365,7 +1397,7 @@ void CompetitiveHost::Run()
             if (queue_ && queue_->state == QueueStatus::State::Going && proven_profile_
                 && proven_profile_ == login_profile_)
                 next = std::min(next, next_queue_ready_);
-            next = std::min(next, RatedDue());
+            next = std::min({next, RatedDue(), xp_.Due(Clock::now())});
         }
         catch (const ProfileError& e)
         {
@@ -1691,6 +1723,39 @@ void CompetitiveHost::AskOwnElo(ProfileService& api, Clock::time_point now)
              : std::string("RANKED drafts by an ELO of 0 (none on mariostrikers.gg)"));
 }
 
+// The player's XP, when XpAsks says so.
+void CompetitiveHost::AskXp(ProfileService& api, Clock::time_point now)
+{
+    std::optional<std::int64_t> match;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        match = xp_.Take(now);
+    }
+    if (!match) return;
+    std::string gave;
+    try
+    {
+        const auto answer = api.Xp(*match);
+        // (How much is the player's own affair: logs get shared.)
+        if (answer.match && !answer.match->Pending())
+            gave = answer.match->status == "awarded" ? "gave XP" : "gave no XP (" + answer.match->reason + ")";
+        std::lock_guard<std::mutex> lock(mutex_);
+        xp_.Answered(*match, answer, Clock::now());
+    }
+    catch (const ProfileError& e)
+    {
+        if (e.Cancelled() || e.SignedOut()) throw;
+        std::lock_guard<std::mutex> lock(mutex_);
+        xp_.Failed(e.Status(), Clock::now());
+    }
+    catch (const std::exception&)
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        xp_.Failed(0, Clock::now());
+    }
+    if (!gave.empty()) Said("RANKED match " + std::to_string(*match) + " " + gave);
+}
+
 void CompetitiveHost::Work(ProfileService& api)
 {
     const auto now = Clock::now();
@@ -1719,6 +1784,7 @@ void CompetitiveHost::Work(ProfileService& api)
     AskRankedStandings(api, now);
     AskRankedRules(api, now);
     AskOwnElo(api, now);
+    AskXp(api, now);
     // A forfeit goes first: the game waits for it to leave its match.
     std::int64_t forfeit = 0;
     std::vector<MatchGame> forfeit_games;

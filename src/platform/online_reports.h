@@ -99,6 +99,9 @@ public:
     bool Streamed(std::uint64_t series) const;
     // The games asked for since the last call.
     std::vector<Wanted> TakeWanted();
+    // The RANKED match that ended since the last call: its number on the
+    // server, by which the player's XP for it is asked (XpAsks).
+    std::optional<std::int64_t> TakeRankedEnded();
     // The module's series `module_series` (ChargedOnlineMatchSnapshot::series)
     // is the reports' `number`; SeriesNumber gives it back, 0 for one not seen.
     void NameSeries(unsigned module_series, std::uint64_t number);
@@ -108,6 +111,7 @@ private:
     mutable std::mutex mutex_;
     std::vector<std::uint64_t> streamed_; // the newest last
     std::vector<Wanted> wanted_;
+    std::optional<std::int64_t> ranked_ended_;
     std::vector<std::pair<unsigned, std::uint64_t>> names_; // the newest last
 };
 

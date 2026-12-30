@@ -355,6 +355,10 @@ void OnlineReplayAnswers::Note(const std::string& report, const std::string& ans
             if (number && *number >= 1 && *number <= 9 && wanted_.size() < 32)
                 wanted_.push_back({std::uint64_t(*series), int(*number), std::uint32_t(*profile)});
         }
+        else if (event == "end" && sent["mode"].Text() == "ranked")
+        {
+            if (const auto match = got["match_id"].Integer(); match && *match > 0) ranked_ended_ = match;
+        }
     }
     catch (const std::exception&)
     {
@@ -371,6 +375,12 @@ std::vector<OnlineReplayAnswers::Wanted> OnlineReplayAnswers::TakeWanted()
 {
     std::lock_guard lock(mutex_);
     return std::exchange(wanted_, {});
+}
+
+std::optional<std::int64_t> OnlineReplayAnswers::TakeRankedEnded()
+{
+    std::lock_guard lock(mutex_);
+    return std::exchange(ranked_ended_, std::nullopt);
 }
 
 void OnlineReplayAnswers::NameSeries(unsigned module_series, std::uint64_t number)

@@ -4,6 +4,7 @@
 #include "platform/online_match_snapshot.h"
 #include "platform/presence_snapshot.h"
 #include "platform/profile_service.h"
+#include "platform/xp_asks.h"
 
 #include <chrono>
 #include <condition_variable>
@@ -372,6 +373,16 @@ public:
     // a newer one since the last call; `ticket` is then what the module
     // should have (nullopt: none).
     bool TakeOwnTicket(std::optional<SignedRankedTicket>& ticket);
+    // The player's XP on mariostrikers.gg (servers from 1.3.50), as a page
+    // shows it (each frame; it is asked for while it does), and what their
+    // last RANKED match gave them, until the next match (XpAsks::Known).
+    XpAsks::Known ShowXp();
+    // On the game's thread: that match is over, `match` its number on the
+    // server (OnlineReplayAnswers::TakeRankedEnded).
+    void RankedEnded(std::int64_t match);
+    // On the game's thread: what a RANKED match gave the player that no page
+    // showed yet, for a card; once.
+    std::optional<XpAsks::Known> TakeXpNews();
     // The game is logged in to WFC and the server gave no RANKED ticket for
     // its profile yet (the site hasn't answered, or a server before 1.3.17):
     // a RANKED draft outside a set would end at once.
@@ -473,6 +484,7 @@ private:
     void AskRankedRules(ProfileService& api, std::chrono::steady_clock::time_point now);
     void AskRankedStadium(ProfileService& api, std::chrono::steady_clock::time_point now);
     void AskOwnElo(ProfileService& api, std::chrono::steady_clock::time_point now);
+    void AskXp(ProfileService& api, std::chrono::steady_clock::time_point now);
     // When the next ask after a rated RANKED series is due (none: max).
     std::chrono::steady_clock::time_point RatedDue() const;
     // That ask came: the player's ELO, and in RANKED the standings, are
@@ -634,6 +646,7 @@ private:
     unsigned rated_series_ = 0;
     std::chrono::steady_clock::time_point rated_from_{};
     std::size_t rated_asks_ = 0;
+    XpAsks xp_;
     // The player's latest RANKED ticket (asked with their ELO), its version
     // and the one the game took; whether the log said there is none.
     std::optional<SignedRankedTicket> own_ticket_;

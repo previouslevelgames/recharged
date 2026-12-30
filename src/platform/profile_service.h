@@ -129,6 +129,8 @@ struct MarioStrikersTitle
     std::string code;        // what PickTitle sends
     std::string title;       // in capitals
     std::string title_style; // its look (TitleLookOf)
+
+    bool operator==(const MarioStrikersTitle&) const = default;
 };
 struct MarioStrikersTitles
 {
@@ -137,6 +139,45 @@ struct MarioStrikersTitles
     // 8601, UTC); empty otherwise.
     std::string locked_until;
     std::vector<MarioStrikersTitle> titles;
+};
+
+// A player's XP on mariostrikers.gg (servers from 1.3.50): a level that their
+// RANKED matches raise and no season takes back. The site counts it and says
+// what a level takes; nobody gets another player's.
+struct MarioStrikersXp
+{
+    std::int64_t level = 0;
+    std::int64_t in_level = 0;             // of this level so far
+    std::optional<std::int64_t> for_level; // what the level takes; none at the highest one
+    // Today's RANKED matches: whether the next one also gives the day's bonus,
+    // and how many more give double.
+    bool daily_bonus = false;
+    std::int64_t boosted_left = 0;
+
+    bool operator==(const MarioStrikersXp&) const = default;
+};
+// What a RANKED match gave them.
+struct MarioStrikersMatchXp
+{
+    std::string status; // "pending" (still to come), "awarded" or "none"
+    std::int64_t gained = 0;
+    // What it is made up of; `reduction` takes away (0 or below).
+    std::int64_t match = 0, goals = 0, win = 0, boost = 0, reduction = 0, daily_bonus = 0;
+    std::vector<std::string> reduced_by; // why: "same_opponent", "quick_match"
+    std::string reason;                  // why it gave none: "forfeit", "too_short", "not_counted"
+    std::int64_t level_before = 0, level_after = 0;
+    std::optional<MarioStrikersTitle> title; // the one it unlocked
+
+    bool Pending() const { return status == "pending"; }
+    bool LevelUp() const { return level_after > level_before; }
+    bool operator==(const MarioStrikersMatchXp&) const = default;
+};
+struct MarioStrikersXpAnswer
+{
+    std::optional<MarioStrikersXp> xp;         // none: nothing about XP is to be shown
+    std::optional<MarioStrikersMatchXp> match; // of the match asked about; none: it gives none
+
+    bool operator==(const MarioStrikersXpAnswer&) const = default;
 };
 
 struct MarioStrikersTitleLook
@@ -1191,6 +1232,10 @@ public:
     // shame), "not_available", "no_profile", "no_site", "unavailable".
     MarioStrikersTitles Titles();
     std::optional<MarioStrikersStanding> PickTitle(const std::string& discord_access_token, const std::string& code);
+    // The signed-in player's own XP, and what the RANKED match `match` (its
+    // number in the server's answer to its reports; 0: none) gave them. 404
+    // from a server before 1.3.50, 503 while the site can't say.
+    MarioStrikersXpAnswer Xp(std::int64_t match = 0);
     ReadyAnswer Ready(std::int64_t match, std::int64_t profile_id, const std::string& rules_hash);
     ProfileMatch Report(std::int64_t match, const std::vector<MatchGame>& games);
     // The player gives the set up while it plays: the games played to the end

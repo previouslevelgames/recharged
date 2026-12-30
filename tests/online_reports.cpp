@@ -1237,6 +1237,30 @@ void TestReplayAnswers()
             "a series seen gets its number");
 }
 
+// The number the server gave a RANKED match that ended, for its XP.
+void TestRankedEnded()
+{
+    auto s = Series(1, 3);
+    s.ranked = 1;
+    s.games = 1;
+    s.game[0].scores[0] = 1;
+    s.ended = 1;
+    const auto events = OnlineMatchEvents(nullptr, s, "R4QE", kBuild, kOs, 1792000000);
+    Require(events.size() == 3, "a start, a game and the end");
+    OnlineReplayAnswers answers;
+    answers.Note(events[0], "{\"match_id\":12}");
+    answers.Note(events[1], "{\"match_id\":12}");
+    Require(!answers.TakeRankedEnded(), "still played");
+    answers.Note(events[2], "{\"match_id\":null}");
+    answers.Note(events[2], "{}");
+    Require(!answers.TakeRankedEnded(), "a match the server gave no number");
+    answers.Note(events[2], "{\"match_id\":12}");
+    Require(answers.TakeRankedEnded() == 12 && !answers.TakeRankedEnded(), "the match that ended, once");
+    s.ranked = 0;
+    answers.Note(OnlineMatchEvents(nullptr, s, "R4QE", kBuild, kOs, 1792000000)[2], "{\"match_id\":13}");
+    Require(!answers.TakeRankedEnded(), "none between friends");
+}
+
 // A series the players are about to play, for its spectators.
 void TestComing()
 {
@@ -1342,6 +1366,7 @@ int main()
         TestDossiers();
         TestSearchRules();
         TestReplayAnswers();
+        TestRankedEnded();
         TestComing();
     }
     catch (const std::exception& error)

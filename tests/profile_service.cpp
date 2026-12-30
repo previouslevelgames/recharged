@@ -508,6 +508,26 @@ void Requests()
          R"("locked_until":"2026-12-20T00:00:00.000Z"})"},
         // The Discord link kept on this computer, traded for a pick's token.
         {"POST /api/v1/discord/token", 200, R"({"access_token":"fresh","refresh_token":"next","expires_in":604800})"},
+        // The player's XP (1.3.50): alone, with what a RANKED match gave, of
+        // one that still comes, at the highest level after a match that gave
+        // none, switched off, and while the site can't say.
+        {"GET /api/v1/me/mariostrikers/xp", 200,
+         R"({"xp":{"level":14,"max_level":999,"xp_in_level":150,"xp_for_level":350,"total_xp":4700,)"
+         R"("daily_bonus_available":true,"boosted_matches_left":2,"xp_day_ends_at":"2026-12-10T00:00:00Z"},"match":null})"},
+        {"GET /api/v1/me/mariostrikers/xp?match_id=812", 200,
+         R"({"xp":{"level":50,"max_level":999,"xp_in_level":60,"xp_for_level":350,"total_xp":17210,)"
+         R"("daily_bonus_available":false,"boosted_matches_left":1},"match":{"status":"awarded","gained":230,)"
+         R"("parts":{"match":30,"goals":100,"win":50,"boost":180,"reduction":-230,"daily_bonus":100},)"
+         R"("reduced_by":["same_opponent","quick_match"],"reason":null,"level_before":49,"level_after":50,)"
+         R"("title":{"code":"xp-level-50","title":"WARMED UP","title_style":"plain"},"level":50}})"},
+        {"GET /api/v1/me/mariostrikers/xp?match_id=813", 200,
+         R"({"xp":{"level":50,"xp_in_level":60,"xp_for_level":350},"match":{"status":"pending"}})"},
+        {"GET /api/v1/me/mariostrikers/xp?match_id=814", 200,
+         R"({"xp":{"level":999,"max_level":999,"xp_in_level":0,"xp_for_level":null,"daily_bonus_available":false,)"
+         R"("boosted_matches_left":0},"match":{"status":"none","gained":0,"parts":{},"reduced_by":[],)"
+         R"("reason":"forfeit","level_before":999,"level_after":999,"title":null}})"},
+        {"GET /api/v1/me/mariostrikers/xp?match_id=815", 200, R"({"xp":null,"match":null})"},
+        {"GET /api/v1/me/mariostrikers/xp", 503, R"({"error":"mariostrikers.gg doesn't answer","code":"unavailable"})"},
     };
     std::vector<Sent> sent;
     {
@@ -684,6 +704,34 @@ void Requests()
         const auto kept = LoadDiscordLink(link);
         CHECK(kept && kept->refresh_token == "next");
         std::filesystem::remove(link);
+        // The player's XP.
+        const auto idle = api.Xp();
+        CHECK(idle.xp && (*idle.xp == MarioStrikersXp{14, 150, 350, true, 2}) && !idle.match);
+        const auto awarded = api.Xp(812);
+        CHECK(awarded.xp && (*awarded.xp == MarioStrikersXp{50, 60, 350, false, 1}) && awarded.match);
+        const auto& gained = *awarded.match;
+        CHECK(gained.status == "awarded" && !gained.Pending() && gained.gained == 230 && gained.match == 30
+              && gained.goals == 100 && gained.win == 50 && gained.boost == 180 && gained.reduction == -230
+              && gained.daily_bonus == 100 && gained.reason.empty() && gained.level_before == 49
+              && gained.level_after == 50 && gained.LevelUp());
+        CHECK((gained.reduced_by == std::vector<std::string>{"same_opponent", "quick_match"}));
+        CHECK(gained.title && gained.title->code == "xp-level-50" && gained.title->title == "WARMED UP"
+              && gained.title->title_style == "plain");
+        const auto pending = api.Xp(813);
+        CHECK(pending.xp && pending.match && pending.match->Pending() && !pending.match->LevelUp());
+        const auto none = api.Xp(814);
+        CHECK(none.xp && none.xp->level == 999 && !none.xp->for_level && none.match && none.match->status == "none"
+              && none.match->reason == "forfeit" && !none.match->title && !none.match->LevelUp());
+        CHECK((api.Xp(815) == MarioStrikersXpAnswer{}));
+        try
+        {
+            api.Xp();
+            CHECK(false);
+        }
+        catch (const ProfileError& e)
+        {
+            CHECK(e.Status() == 503 && e.Code() == "unavailable" && !e.SignedOut());
+        }
     }
     CHECK(sent.size() == exchanges.size());
     for (const auto& request : sent) CHECK(request.expected);
@@ -722,7 +770,7 @@ void Requests()
         CHECK(sent[22].body.empty() && sent[22].authorization == "Bearer t0k3n");
         CHECK(sent[25].body == R"({"available":true})" && sent[25].content_type == "application/json");
         CHECK(sent[26].body == R"({"profile_id":1000000004})" && sent[27].body.empty());
-        const std::size_t picks = sent.size() - 3;
+        const std::size_t picks = sent.size() - 9; // before the six of the XP
         CHECK(sent[picks - 1].body.empty());
         CHECK(sent[picks].body == R"({"discord_access_token":"a\"ccess","title":"three-ghosts"})");
         CHECK(sent[picks + 1].body == R"({"discord_access_token":"access","title":""})");
@@ -2623,6 +2671,82 @@ void HostAsksRankedStadium()
     }
 }
 
+// The player's XP in the game: asked for while a page shows it and after a
+// RANKED match, until the server knows what that gave. A server without XP is
+// asked once.
+void HostAsksXp()
+{
+    if (!HttpUnavailable().empty()) return;
+    using namespace std::chrono_literals;
+    for (const bool missing : {false, true})
+    {
+        std::mutex mutex;
+        std::vector<std::string> asked;
+        RoutedServer server([&](const std::string& line, const std::string&) -> std::pair<int, std::string> {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (line == "GET /api/v1/matches/current") return {200, R"({"match":null})"};
+            if (line.rfind("GET /api/v1/me/mariostrikers/xp", 0) != 0) return {404, R"({"error":"not here"})"};
+            asked.push_back(line);
+            if (missing) return {404, R"({"error":"not found"})"};
+            if (line.back() != '2')
+                return {200, R"({"xp":{"level":14,"xp_in_level":150,"xp_for_level":350},"match":null})"};
+            if (asked.size() < 3)
+                return {200, R"({"xp":{"level":14,"xp_in_level":150,"xp_for_level":350},"match":{"status":"pending"}})"};
+            return {200, R"({"xp":{"level":15,"xp_in_level":30,"xp_for_level":350},"match":{"status":"awarded",)"
+                         R"("gained":230,"level_before":14,"level_after":15,"title":null}})"};
+        });
+        const auto folder = std::filesystem::temp_directory_path()
+            / ("recharged-xp-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::filesystem::remove_all(folder);
+        const auto session = ProfileSessionFile(folder, "host.ini");
+        SaveProfileSession(session, {server.Url(), "t0k3n", "Virt"});
+        std::string off;
+        auto host = CompetitiveHost::Start(server.Url(), session, [](const std::string&) {}, &off);
+        CHECK(host != nullptr);
+        if (host)
+        {
+            const auto asks = [&] {
+                std::lock_guard<std::mutex> lock(mutex);
+                return asked;
+            };
+            const auto wait = [&](std::chrono::milliseconds most, auto done) {
+                const auto end = std::chrono::steady_clock::now() + most;
+                while (!done())
+                {
+                    if (std::chrono::steady_clock::now() >= end) return false;
+                    std::this_thread::sleep_for(10ms);
+                }
+                return true;
+            };
+            std::this_thread::sleep_for(100ms);
+            CHECK(asks().empty()); // no page shows it
+            const MarioStrikersXp before{14, 150, 350, false, 0}, after{15, 30, 350, false, 0};
+            const bool shown = wait(missing ? 500ms : 5000ms, [&] { return host->ShowXp().xp == before; });
+            CHECK(shown != missing && !host->ShowXp().gained);
+            CHECK((asks() == std::vector<std::string>{"GET /api/v1/me/mariostrikers/xp"}));
+            // The match, without a page: its card.
+            std::this_thread::sleep_for(2100ms);
+            host->RankedEnded(812);
+            std::optional<XpAsks::Known> news;
+            wait(missing ? 3000ms : 9000ms, [&] { return (news = host->TakeXpNews()).has_value(); });
+            CHECK(news.has_value() != missing && asks().size() == (missing ? 1u : 3u));
+            if (news)
+                CHECK(news->xp == after && news->before == before && news->match == 812 && news->gained
+                      && news->gained->gained == 230 && news->gained->LevelUp());
+            CHECK(!host->TakeXpNews());
+            // A page still says what it gave, until the next match.
+            CHECK(host->ShowXp().gained.has_value() != missing);
+            std::optional<ChargedCompetitiveRules> rules;
+            ChargedPresenceSnapshot presence{};
+            presence.in_match = 1;
+            host->Observe({}, &presence, rules);
+            CHECK(!host->ShowXp().gained && host->ShowXp().xp.has_value() != missing);
+            host.reset();
+        }
+        std::filesystem::remove_all(folder);
+    }
+}
+
 int main()
 {
     Addresses();
@@ -2645,6 +2769,7 @@ int main()
     HostAsksRankedAfterLogin();
     FeedStadiums();
     HostAsksRankedStadium();
+    HostAsksXp();
     HostRankedQueue();
     CurrentRush();
     RankedQueueCalls();
