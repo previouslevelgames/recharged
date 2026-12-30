@@ -387,6 +387,64 @@ void StadiumPages()
     CHECK(!opens() && Presses(PageId::Stadiums, {}, model).empty());
 }
 
+// The player's XP on mariostrikers.gg: on QUICK PLAY and MY PROFILE nothing to
+// press, whatever there is to say; what a match gave fills the bar once.
+void XpPages()
+{
+    ui::PageModel model;
+    model.overlay.ranked.can_play = true;
+    model.overlay.online.me.name = "Virt";
+    const auto play = Presses(PageId::Play, {}, model), profile = Presses(PageId::Profile, {}, model);
+    const auto same = [&] {
+        const auto now = Presses(PageId::Play, {}, model);
+        return !now.empty() && now.size() == play.size() && now[0].ranked.play
+            && Presses(PageId::Profile, {}, model).size() == profile.size();
+    };
+    auto& known = model.overlay.ranked.xp;
+    known.xp = platform::MarioStrikersXp{14, 150, 350, true, 2};
+    CHECK(same());
+    known.match = 812;
+    auto& gained = known.gained.emplace();
+    gained.status = "pending";
+    CHECK(same());
+    gained.status = "none";
+    gained.reason = "forfeit";
+    CHECK(same());
+    gained.status = "awarded";
+    gained.reason.clear();
+    gained.gained = gained.match = 460;
+    gained.level_before = 13;
+    gained.level_after = 14;
+    gained.title = platform::MarioStrikersTitle{"xp-level-14", "A TITLE", "special"};
+    known.before = platform::MarioStrikersXp{13, 40, 350, false, 3};
+    CHECK(same());
+    known.xp->for_level.reset(); // the highest level
+    CHECK(same());
+
+    ImFont* font = ImGui::GetFont();
+    const ui::Fonts fonts{font, font, font, font, font};
+    ui::PageState state;
+    const auto frame = [&](PageId id) {
+        ImGui::NewFrame();
+        ui::Painter painter;
+        painter.draw = ImGui::GetBackgroundDrawList();
+        painter.c = {960.0f, 540.0f};
+        const ui::Input input;
+        ui::ListState list;
+        ui::PageActions actions;
+        {
+            ui::List items(painter, fonts, input, list, nullptr, ui::Area{-400.0f, 400.0f, -350.0f, 350.0f});
+            ui::DrawPage(id, 0, {}, model, state, items, actions);
+        }
+        ImGui::EndFrame();
+        return state.xp.since;
+    };
+    const double since = frame(PageId::Play);
+    CHECK(state.xp.match == 812 && frame(PageId::Play) == since && frame(PageId::Profile) == since);
+    known.match = 813;
+    CHECK(frame(PageId::Profile) > since && state.xp.match == 813);
+}
+
 // STICK CALIBRATION (issue #284): on a connected gamepad's page, and what its
 // plates ask for while nothing, the centre and the range is measured.
 void CalibrationPage()
@@ -506,6 +564,7 @@ int main()
     FriendPages();
     ReplayPages();
     StadiumPages();
+    XpPages();
     CalibrationPage();
 
     // OPTIONS outside a match: GAMEPLAY and SETTINGS.

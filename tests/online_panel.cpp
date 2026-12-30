@@ -8,6 +8,7 @@
 #include "overlay/flags.h"
 #include "overlay/online_panel_model.h"
 #include "overlay/ranks.h"
+#include "overlay/xp.h"
 #include "platform/competitive_rules.h"
 #include "platform/game_screen.h"
 #include "platform/match_kind.h"
@@ -1063,6 +1064,60 @@ void TestRanks()
     }
 }
 
+void TestXp()
+{
+    using platform::MarioStrikersMatchXp;
+    using platform::MarioStrikersXp;
+    const MarioStrikersXp xp{14, 150, 350, false, 0}, top{999, 0, std::nullopt, false, 0};
+    CHECK(XpCount(xp) == "150/350 XP" && XpCount(top) == "MAX");
+    CHECK(XpFill(xp) > 0.428f && XpFill(xp) < 0.429f && XpFill(top) == 1.0f);
+    CHECK(XpFill({3, 400, 350, false, 0}) == 1.0f && XpFill({3, -5, 350, false, 0}) == 0.0f);
+    // What the day's next matches give more.
+    CHECK(XpHint(xp).empty());
+    CHECK(XpHint({1, 0, 350, true, 3}) == "Your next RANKED match gives the daily bonus and double XP.");
+    CHECK(XpHint({1, 0, 350, true, 0}) == "Your next RANKED match gives the daily bonus.");
+    CHECK(XpHint({1, 0, 350, false, 2}) == "Your next 2 RANKED matches give double XP.");
+    CHECK(XpHint({1, 0, 350, false, 1}) == "Your next RANKED match gives double XP.");
+    // A match's parts, those that gave something.
+    MarioStrikersMatchXp match;
+    match.status = "awarded";
+    match.match = 30;
+    match.goals = 100;
+    match.win = 50;
+    match.boost = 180;
+    match.daily_bonus = 100;
+    CHECK(XpOfMatch(match) == "Match 30  \xC2\xB7  Goals 100  \xC2\xB7  Win 50  \xC2\xB7  Double XP 180  \xC2\xB7  Daily bonus 100");
+    match.goals = match.win = match.boost = match.daily_bonus = 0;
+    CHECK(XpOfMatch(match) == "Match 30");
+    match.reduction = -23;
+    match.reduced_by = {"same_opponent", "quick_match"};
+    CHECK(XpOfMatch(match) == "Match 30  \xC2\xB7  Same opponent again, Short match -23");
+    match.reduced_by = {"a_later_rule"};
+    CHECK(XpOfMatch(match) == "Match 30  \xC2\xB7  -23");
+    match = {};
+    match.status = "pending";
+    CHECK(XpOfMatch(match) == "The XP of your last match is on its way...");
+    match.status = "none";
+    match.reason = "forfeit";
+    CHECK(XpOfMatch(match) == "No XP: you forfeited the match.");
+    match.reason = "too_short";
+    CHECK(XpOfMatch(match) == "No XP: the match was too short.");
+    match.reason = "not_counted";
+    CHECK(XpOfMatch(match).empty());
+    // The bar on its way: within a level, over some, to the highest.
+    CHECK((XpBetween({14, 100, 350, true, 3}, xp, 0.0f) == MarioStrikersXp{14, 100, 350, false, 0}));
+    CHECK((XpBetween({14, 100, 350, true, 3}, xp, 0.5f) == MarioStrikersXp{14, 125, 350, false, 0}));
+    CHECK(XpBetween({14, 100, 350, true, 3}, xp, 1.0f) == xp && XpBetween(xp, xp, 0.3f) == xp);
+    const MarioStrikersXp level24{24, 175, 350, false, 0}, level26{26, 500, 1000, false, 0};
+    CHECK((XpBetween(level24, level26, 0.0f) == MarioStrikersXp{24, 175, 350, false, 0}));
+    CHECK((XpBetween(level24, level26, 0.5f) == MarioStrikersXp{25, 175, 350, false, 0}));
+    CHECK((XpBetween(level24, level26, 0.875f) == MarioStrikersXp{26, 250, 1000, false, 0}));
+    CHECK((XpBetween({998, 0, 3250, false, 0}, top, 0.25f) == MarioStrikersXp{998, 1625, 3250, false, 0}));
+    CHECK(XpBetween({998, 0, 3250, false, 0}, top, 0.75f).level == 999);
+    // Never backwards.
+    CHECK(XpBetween(level26, level24, 0.2f) == level24);
+}
+
 void TestFlags()
 {
     // Every ISO country's flag and the home nations', in the atlas's order: by their codes.
@@ -1529,6 +1584,7 @@ int main()
     TestPlayer();
     TestFlags();
     TestRanks();
+    TestXp();
     TestMarioStrikers();
     TestMatchKinds();
     TestScreensAndSets();

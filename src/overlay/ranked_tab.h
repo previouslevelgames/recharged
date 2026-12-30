@@ -1,6 +1,7 @@
 #pragma once
 
 #include "platform/profile_service.h"
+#include "platform/xp_asks.h"
 
 #include <cstdint>
 #include <optional>
@@ -69,6 +70,9 @@ struct RankedModel
     // without them (before 1.3.47).
     std::optional<platform::StadiumPreferences> stadiums;
     bool stadiums_missing = false;
+    // The player's XP on mariostrikers.gg, theirs alone, and what their last
+    // RANKED match gave (without XP: nothing about it shows).
+    platform::XpAsks::Known xp;
 };
 
 struct RankedActions

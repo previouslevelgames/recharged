@@ -9,6 +9,7 @@
 #include "bootstrap/texts.h"
 #include "overlay/flags.h"
 #include "overlay/ranks.h"
+#include "overlay/xp.h"
 #include "platform/competitive_rules.h"
 #include "ui/stadium_tiles.h"
 
@@ -1525,6 +1526,59 @@ void DrawTakeIt(const overlay::RankedModel& ranked, List& list, PageActions& act
     list.KeepLitBelow();
 }
 
+// The player's XP level as it shows now: what a RANKED match gave fills the
+// bar once, from what there was before it.
+struct XpShown
+{
+    platform::MarioStrikersXp xp;
+    float from = 1.0f;    // where the match's part of the bar begins
+    bool filled = true;   // the bar is through
+};
+XpShown XpNow(const platform::XpAsks::Known& known, PageState& state)
+{
+    XpShown shown{*known.xp};
+    if (!known.gained || known.gained->gained <= 0 || !known.before) return shown;
+    constexpr double kPause = 0.4, kFill = 1.4;
+    const double now = ImGui::GetTime();
+    if (state.xp.match != known.match) state.xp = {known.match, now};
+    const float part = float(std::clamp((now - state.xp.since - kPause) / kFill, 0.0, 1.0));
+    shown.xp = overlay::XpBetween(*known.before, *known.xp, part * part * (3.0f - 2.0f * part));
+    shown.from = shown.xp.level == known.before->level ? overlay::XpFill(*known.before) : 0.0f;
+    shown.filled = part >= 1.0f;
+    return shown;
+}
+
+// The XP level and what the last RANKED match gave, on QUICK PLAY: where the
+// game lands after it. Nothing without XP.
+void DrawXp(const platform::XpAsks::Known& known, PageState& state, List& list)
+{
+    if (!known.xp) return;
+    const XpShown shown = XpNow(known, state);
+    List::XpLevel level;
+    level.label = T("menus.xp.level");
+    level.level = std::to_string(shown.xp.level);
+    level.count = overlay::XpCount(shown.xp);
+    level.fill = overlay::XpFill(shown.xp);
+    level.from = shown.from;
+    if (const auto& gained = known.gained)
+    {
+        if (gained->gained > 0) level.gained = T("menus.xp.gained", {{"xp", std::to_string(gained->gained)}});
+        if (gained->LevelUp() && shown.xp.level > gained->level_before) level.level_up = T("menus.xp.level_up");
+        if (gained->title && shown.filled)
+        {
+            const auto look = platform::TitleLookOf(gained->title->title_style);
+            level.title_label = T("menus.xp.new_title");
+            level.title = gained->title->title;
+            level.title_colour = look.colour;
+            level.title_glow = look.glow;
+        }
+        if (auto line = overlay::XpOfMatch(*gained); !line.empty()) level.lines.push_back(std::move(line));
+    }
+    if (!known.gained || !known.gained->Pending())
+        if (auto hint = overlay::XpHint(shown.xp); !hint.empty()) level.lines.push_back(std::move(hint));
+    list.XpPanel(level);
+}
+
 // PLAY: a RANKED match (straight away, no page between), or a PRIVATE MATCH
 // against a friend or a recent opponent (PageId::PrivateMatch); each with how
 // it stands. How many others are available is not shown. UNRANKED MATCH (the
@@ -1581,6 +1635,7 @@ void DrawPlay(const PageModel& model, PageState& state, List& list, PageActions&
         if (list.Plate(label.c_str(), nullptr, rematch.can, rematch.can ? nullptr : rematch.blocked.c_str()))
             actions.open = PageId::Rematch;
     }
+    DrawXp(ranked.xp, state, list);
     list.ToBottom();
     StadiumsRow(ranked, list, actions);
 }
@@ -1871,11 +1926,12 @@ std::optional<List::LineLook> AddStanding(std::vector<std::string>& lines, const
 
 // A player's standing on their card, as mariostrikers.gg's profile card:
 // with a rank, the title among the lines (its look returned) and the rank in
-// `rank`'s box (the placement matches while unranked), and the strip of the
-// season reward level for the player's own (`season`); without one, as
-// AddStanding.
+// `rank`'s box (the placement matches while unranked), and for the player's
+// own the season reward level as one of `strips` (null: another player's);
+// without one, as AddStanding.
 std::optional<List::LineLook> AddCardStanding(const PageModel& model, std::vector<std::string>& lines,
-                                              const overlay::OnlinePanelStanding& standing, bool season,
+                                              const overlay::OnlinePanelStanding& standing,
+                                              std::vector<List::CardStrip>* strips,
                                               std::optional<List::CardRank>& rank)
 {
     const auto& site = standing.site;
@@ -1894,19 +1950,23 @@ std::optional<List::LineLook> AddCardStanding(const PageModel& model, std::vecto
     shown.cell = overlay::RankCell(site.rank, site.tier);
     // The season reward level, on the player's own card: UNRANKED with the
     // placement matches until those are played.
-    if (const auto& reward = site.season_reward; season && (reward || site.placement_required > 0))
+    if (const auto& reward = site.season_reward; strips && (reward || site.placement_required > 0))
     {
-        shown.season = T("menus.profile.season_reward_level");
-        shown.season_name = Upper(reward ? reward->name.c_str() : site.rank.c_str());
-        shown.season_count = overlay::SeasonRewardCount(site);
-        shown.season_cell = overlay::SeasonRewardCell(reward ? int(reward->number) : 0);
+        List::CardStrip season;
+        season.label = T("menus.profile.season_reward_level");
+        season.name = Upper(reward ? reward->name.c_str() : site.rank.c_str());
+        season.count = overlay::SeasonRewardCount(site);
+        season.icon = shown.icon;
+        season.cell = overlay::SeasonRewardCell(reward ? int(reward->number) : 0);
+        season.colour = overlay::RankTierColour(season.cell);
+        strips->push_back(std::move(season));
     }
     rank = std::move(shown);
     return look;
 }
 
 // PROFILE: the player, their record of all time, and all their friends.
-void DrawProfile(const PageModel& model, List& list, PageActions& actions)
+void DrawProfile(const PageModel& model, PageState& state, List& list, PageActions& actions)
 {
     const auto& online = model.overlay.online;
     if (online.signed_out)
@@ -1920,8 +1980,22 @@ void DrawProfile(const PageModel& model, List& list, PageActions& actions)
     if (!me.detail.empty()) lines.push_back(me.detail);
     // With a rank on mariostrikers.gg, as the site's profile card.
     std::optional<List::CardRank> rank;
-    const auto look = AddCardStanding(model, lines, me.standing, true, rank);
-    list.Card(&you, nullptr, me.name.c_str(), lines, Tone::Neutral, 0, 0, 0, look, rank ? &*rank : nullptr);
+    std::vector<List::CardStrip> strips;
+    const auto look = AddCardStanding(model, lines, me.standing, &strips, rank);
+    // Their XP level under the season's, whatever the site shows of them.
+    if (const auto& known = model.overlay.ranked.xp; known.xp)
+    {
+        const auto xp = XpNow(known, state).xp;
+        List::CardStrip level;
+        level.label = T("menus.xp.level");
+        level.name = std::to_string(xp.level);
+        level.count = overlay::XpCount(xp);
+        level.colour = 0xFFA51E;
+        level.xp = true;
+        level.fill = overlay::XpFill(xp);
+        strips.push_back(std::move(level));
+    }
+    list.Card(&you, nullptr, me.name.c_str(), lines, Tone::Neutral, 0, 0, 0, look, rank ? &*rank : nullptr, strips);
     if (!online.message.empty()) list.Note(online.message.c_str());
     // A player with a profile on mariostrikers.gg picks their title there
     // (where it shows is on TITLE).
@@ -2115,7 +2189,7 @@ void DrawPlayer(const std::string& key, const PageModel& model, PageState& state
     // Their rank as the player's own card shows it, without the season
     // reward level (the player's own).
     std::optional<List::CardRank> rank;
-    const auto look = AddCardStanding(model, lines, row->standing, false, rank);
+    const auto look = AddCardStanding(model, lines, row->standing, nullptr, rank);
     if (!row->version.empty()) lines.push_back(T("menus.player.version", {{"version", row->version}}));
     list.Card(&person, row->is_friend ? T("menus.player.friend") : T("menus.player.player"), row->name.c_str(), lines,
               ToneOf(row->tone), 0, 0, 0, look, rank ? &*rank : nullptr);
@@ -3117,7 +3191,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::Friends: DrawFriends(model, state, list, actions); break;
     case PageId::Party: DrawParty(key, model, state, list, actions); break;
     case PageId::Random: DrawRandom(model, state, list, actions); break;
-    case PageId::Profile: DrawProfile(model, list, actions); break;
+    case PageId::Profile: DrawProfile(model, state, list, actions); break;
     case PageId::Player: DrawPlayer(key, model, state, list, actions); break;
     case PageId::Setup: DrawSetup(key, model, state, list, actions); break;
     case PageId::Ranked: DrawRanked(model, list, actions); break;

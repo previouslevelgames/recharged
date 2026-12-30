@@ -495,9 +495,7 @@ public:
         std::optional<std::uint32_t> glow;
     };
     // The player's rank of the season on mariostrikers.gg: a box at the
-    // card's right (1V1 and the rank's icon, its name, the ELO) and, for the
-    // player's own, a strip along the card's bottom with the season reward
-    // level: its icon, name and count, its label at the right.
+    // card's right (1V1 and the rank's icon, its name, the ELO).
     struct CardRank
     {
         std::string rank; // in capitals
@@ -507,20 +505,46 @@ public:
         ImTextureID icon = 0;
         int cell = -1;
         std::string one_v_one;
-        std::string season; // its label; empty: no strip (another player's card)
-        // The level: its name ("DIAMOND", in its tier's colour), its count
-        // ("5/5 WINS", "0/5 MATCHES PLAYED") and its icon's cell in the
-        // ranks' atlas.
-        std::string season_name, season_count;
-        int season_cell = -1;
+    };
+    // A strip along a card's bottom, for the player's own: a level's icon,
+    // name and count, its label at the right. The season reward level
+    // ("DIAMOND" in its tier's colour, "5/5 WINS" or "0/5 MATCHES PLAYED")
+    // and the XP level under it ("14", "150/350 XP").
+    struct CardStrip
+    {
+        std::string label, name, count;
+        std::uint32_t colour = 0xFFFFFF; // the name's (0xRRGGBB)
+        // Its icon's cell in the ranks' atlas, or the XP level's own icon.
+        ImTextureID icon = 0;
+        int cell = -1;
+        bool xp = false;
+        float fill = 0.0f; // the XP level's: how far it is, along the strip's bottom
     };
     // A card at the top of a page: a big picture, a small orange line, the
     // title, and lines under it (`look` one of them); with `won`/`lost` of
-    // `games` (best of) the series as pips; with `rank` the player's rank.
-    // Not lit.
+    // `games` (best of) the series as pips; with `rank` the player's rank;
+    // `strips` along its bottom. Not lit.
     void Card(const Person* person, const char* kicker, const char* title, const std::vector<std::string>& lines,
               Tone tone = Tone::Neutral, int games = 0, int won = 0, int lost = 0,
-              const std::optional<LineLook>& look = std::nullopt, const CardRank* rank = nullptr);
+              const std::optional<LineLook>& look = std::nullopt, const CardRank* rank = nullptr,
+              const std::vector<CardStrip>& strips = {});
+    // The player's XP level as a panel across the list: the level, how far
+    // it is as a bar, and what their last RANKED match gave. Not lit.
+    struct XpLevel
+    {
+        std::string label, level, count; // "XP LEVEL", "14", "150/350 XP"
+        // The bar's filled part (0 to 1), and where in it the last match's
+        // begins.
+        float fill = 0.0f, from = 0.0f;
+        std::string gained;   // "+460 XP"; empty: none
+        std::string level_up; // "LEVEL UP!"; empty: none
+        // The title it unlocked, in its look; empty: none.
+        std::string title_label, title;
+        std::uint32_t title_colour = 0;
+        std::optional<std::uint32_t> title_glow;
+        std::vector<std::string> lines; // small, under the bar
+    };
+    void XpPanel(const XpLevel& xp);
     // A plate whose label is a title in its look on mariostrikers.gg (its
     // colour 0xRRGGBB, its glow), `value` at its right end: true when pressed.
     bool TitlePlate(const char* label, std::uint32_t colour, std::optional<std::uint32_t> glow, bool enabled,

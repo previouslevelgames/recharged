@@ -420,8 +420,10 @@ if(TARGET charged_overlay)
     endif()
 else()
     # Without the launcher (the Switch): the fallback fonts the overlay's texts
-    # use and the flags of RANKED's rows (charged_overlay_model's flags.cpp).
-    target_sources(charged_original_game_host PRIVATE src/launcher/fallback_fonts.cpp src/overlay/flags.cpp)
+    # use, and of charged_overlay_model the flags of RANKED's rows and the
+    # words of the XP card.
+    target_sources(charged_original_game_host PRIVATE src/launcher/fallback_fonts.cpp src/overlay/flags.cpp
+        src/overlay/xp.cpp)
 endif()
 # The graphics cards the menus' Advanced settings offer, as the launcher's.
 # A watched set's results show the game's stats as the Replays page counts

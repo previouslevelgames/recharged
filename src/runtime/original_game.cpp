@@ -90,6 +90,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "platform/game_folder_lock.h"
 #include "overlay/flags.h"
 #include "overlay/ranks.h"
+#include "overlay/xp.h"
 #include "platform/wpad_sdl.h"
 #include "platform/discord_presence.h"
 #include "platform/game_presence.h"
@@ -617,7 +618,9 @@ void EndWithSnapshot(const std::filesystem::path& output) {
 // RECHARGED_CAPTURE_ONLINE's sample (development: the online pages without a
 // server): a player with a set, friends and players online, presets, boards;
 // `rematch`: the set ended (QUICK PLAY's REMATCH and its page), `request`: a
-// challenge waits for its answer (on QUICK PLAY, and in the corner's box).
+// challenge waits for its answer (on QUICK PLAY, and in the corner's box);
+// `xp`: a RANKED match gave XP, `xp-title`: the level and a title with it,
+// `xp-wait`: it is on its way, `xp-forfeit`: none, `xp-max`: the last level.
 void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string& variant)
 {
     namespace ov=mscharged::overlay;
@@ -630,6 +633,14 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
     online.me.country="CH";
     online.me.available=true;
     online.me.can_set_available=true;
+    auto& site=online.me.standing.site;
+    site.rank="Silver II";
+    site.tier="Silver";
+    site.elo=812;
+    site.season_reward=mscharged::platform::MarioStrikersSeasonReward{2,"Silver",3,5};
+    online.me.standing.title=site.title="WARMED UP";
+    site.title_style="plain";
+    online.me.standing.title_look=mscharged::platform::TitleLookOf(site.title_style);
     auto row=[](const char* name,const char* country,ov::Presence presence,const char* status,ov::Tone tone,
                 bool isFriend,std::int64_t id) {
         ov::OnlinePanelRow r;
@@ -805,6 +816,51 @@ void SampleOnline(mscharged::overlay::GameOverlayModel& model,const std::string&
     boards.daily.first_day=boards.daily.last_day="2026-11-09";
     boards.daily.players=23;
     ranked.boards=boards;
+    auto level=[](std::int64_t number,std::int64_t in,std::optional<std::int64_t> of,int boosted) {
+        mscharged::platform::MarioStrikersXp xp;
+        xp.level=number;
+        xp.in_level=in;
+        xp.for_level=of;
+        xp.boosted_left=boosted;
+        return xp;
+    };
+    auto& xp=ranked.xp;
+    xp={};
+    xp.xp=level(14,150,350,2);
+    xp.xp->daily_bonus=true;
+    if(variant=="xp" || variant=="xp-title" || variant=="xp-wait" || variant=="xp-forfeit") {
+        auto& gained=xp.gained.emplace();
+        xp.match=7;
+        gained.status="awarded";
+        if(variant=="xp-wait") gained.status="pending";
+        else if(variant=="xp-forfeit") {
+            gained.status="none";
+            gained.reason="forfeit";
+        } else if(variant=="xp") {
+            xp.before=level(14,20,350,3);
+            xp.xp=level(14,200,350,2);
+            gained.gained=180;
+            gained.match=30;
+            gained.goals=100;
+            gained.win=50;
+            gained.boost=180;
+            gained.reduction=-180;
+            gained.reduced_by={"same_opponent"};
+            gained.level_before=gained.level_after=14;
+        } else {
+            xp.before=level(49,210,350,3);
+            xp.xp=level(50,320,350,2);
+            gained.gained=460;
+            gained.match=30;
+            gained.goals=100;
+            gained.win=50;
+            gained.boost=180;
+            gained.daily_bonus=100;
+            gained.level_before=49;
+            gained.level_after=50;
+            gained.title=mscharged::platform::MarioStrikersTitle{"xp-level-50","WARMED UP","plain"};
+        }
+    } else if(variant=="xp-max") xp.xp=level(999,0,std::nullopt,0);
 }
 #endif
 }
@@ -2741,6 +2797,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 ChargedOnlineMatchSnapshot online{};
                 if(onlineMatchSnapshot(&online,sizeof online)) competitive->ObserveOnline(online);
             }
+            // A RANKED match is over, and the server has its result: what it
+            // gives the player on mariostrikers.gg follows.
+            if(onlineReports)
+                if(const auto match=onlineReports->ReplayAnswers()->TakeRankedEnded()) competitive->RankedEnded(*match);
 #endif
             // A RANKED search the game left for the new official rules
             // (tweak patch 0141): the player searches again by them. As the
@@ -3241,6 +3301,20 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             return RequestWords{texts::T("menus.status.queue_title"),
                                 texts::T("menus.status.queue_searching",{{"time",clockText(seconds)}})};
         };
+        // What the last RANKED match gave on mariostrikers.gg, as its card says it.
+        auto describeXp=[](const mscharged::platform::XpAsks::Known& news) {
+            namespace texts=mscharged::texts;
+            const auto& gained=*news.gained;
+            const std::string level=std::to_string(news.xp->level);
+            const std::string plus=texts::T("menus.xp.gained",{{"xp",std::to_string(gained.gained)}});
+            return RequestWords{
+                gained.LevelUp() ? std::string(texts::T("menus.xp.level_up"))+"  \xC2\xB7  "+plus : plus,
+                gained.title ? texts::T("menus.xp.level_title",{{"level",level},{"title",gained.title->title}})
+                             : texts::T("menus.xp.level_count",
+                                   {{"level",level},{"count",mscharged::overlay::XpCount(*news.xp)}})};
+        };
+        std::optional<mscharged::runtime::HostOverlay::Status> xpBox;
+        std::chrono::steady_clock::time_point xpUntil{};
         std::chrono::steady_clock::time_point rematchShown{};
         // The card about friends (FriendNews: requests to answer, the
         // player's accepted), its SHOW opening FRIEND LIST.
@@ -6750,6 +6824,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             menusHost.model=[&](mscharged::ui::PageModel& model,const mscharged::runtime::HostMenus::ModelNeeds& needs) {
                 buildOverlayModel(model.overlay,needs.leaderboard,needs.online,needs.settings,needs.stats,
                                   needs.find_players,needs.titles,needs.stadiums);
+                model.overlay.ranked.xp=needs.xp && competitive ? competitive->ShowXp()
+                                                                : mscharged::platform::XpAsks::Known{};
                 // DOMINATION DRAFT's cards (the game's draft screen's rows).
                 if(needs.draft) {
                     // The RANKED queue's match searches for nobody: its
@@ -9015,7 +9091,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // the game calls it off (a search: how long it runs); CANCEL under
             // it, and where else. Or someone who waits for RANKED (TAKE IT).
             // These stay until done. News above them, which fade out after a
-            // while: the friend news (SHOW opens FRIEND LIST).
+            // while: the friend news (SHOW opens FRIEND LIST), and the XP of
+            // the last RANKED match, unless a page showed it.
             if(hostOverlay && now-rematchShown>=std::chrono::milliseconds(250)) {
                 rematchShown=now;
                 std::vector<mscharged::runtime::HostOverlay::Status> cards;
@@ -9075,6 +9152,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             (other->searching ? "searching:" : "waiting:")+std::to_string(other->who.started),true});
                     }
                 if(friendBox) cards.push_back(*friendBox);
+                if(now>=xpUntil || inMatch()) xpBox.reset();
+                if(competitive && !inMatch() && !(menuInput && menuInput->PagesOpen()))
+                    if(const auto news=competitive->TakeXpNews()) {
+                        const auto words=describeXp(*news);
+                        xpBox=mscharged::runtime::HostOverlay::Status{words.title,words.text,"","",
+                            "xp:"+std::to_string(news->match)};
+                        xpUntil=now+mscharged::runtime::HostOverlay::kNewsTime;
+                    }
+                if(xpBox) cards.push_back(*xpBox);
                 hostOverlay->SetStatuses(std::move(cards));
             }
             // A click on its CANCEL (taken from the game).

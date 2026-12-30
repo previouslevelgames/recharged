@@ -264,6 +264,13 @@ struct PageState
     // The Ranked Rush whose standings the LEADERBOARD shows (its id; 0:
     // RANKED's own board), as it was drawn last.
     std::int64_t leaderboard_rush = 0;
+    // The RANKED match whose XP filled the bar last, and when that began
+    // (ImGui's clock): each fills it once.
+    struct Xp
+    {
+        std::int64_t match = 0;
+        double since = 0.0;
+    } xp;
 };
 
 // What the player did on a page this frame.

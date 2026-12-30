@@ -544,8 +544,8 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
     // Development captures: RECHARGED_CAPTURE_PAGE=settings:N or gameplay:N
     // opens that category of the page under the menu the first time it opens
     // (with RECHARGED_CAPTURE_PANEL, without any key); play ONLINE → PLAY,
-    // private, random or rematch that page of it, stadiums STADIUM PREFERENCES, friends ONLINE → FRIEND LIST
-    // (with RECHARGED_CAPTURE_ONLINE's sample); find:NAME FIND A PLAYER with
+    // private, random or rematch that page of it, stadiums STADIUM PREFERENCES, friends ONLINE → FRIEND LIST,
+    // profile MY PROFILE (with RECHARGED_CAPTURE_ONLINE's sample); find:NAME FIND A PLAYER with
     // NAME typed; draft DOMINATION DRAFT's search with made-up players, draft:1 its draft,
     // draft:2 a draft of two parties, draft:3 a party's search with a local player 2.
     else if (const char* page = std::getenv("RECHARGED_CAPTURE_PAGE"); page && *page && !capturePageShown_) {
@@ -572,9 +572,9 @@ void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
             Push(ui::PageId::Play);
             Push(ui::PageId::Stadiums);
         }
-        else if (name == "friends") {
+        else if (name == "friends" || name == "profile") {
             Push(ui::PageId::Online);
-            Push(ui::PageId::Friends);
+            Push(name == "friends" ? ui::PageId::Friends : ui::PageId::Profile);
         }
         else if (name == "live") Push(ui::PageId::Live);
         else if (name == "replays") Push(ui::PageId::Replays);
@@ -1231,6 +1231,7 @@ HostMenus::ModelNeeds HostMenus::Needs() const
     needs.stats = top == ui::PageId::Profile;
     needs.titles = top == ui::PageId::Titles;
     needs.stadiums = top == ui::PageId::Stadiums || top == ui::PageId::Play || top == ui::PageId::Ranked;
+    needs.xp = top == ui::PageId::Play || top == ui::PageId::Profile;
     needs.draft = top == ui::PageId::Draft;
     needs.draft_connection = needs.draft ? menu_.draft_connection : 0;
     needs.live = top == ui::PageId::Live || top == ui::PageId::Replays || top == ui::PageId::TuneIn

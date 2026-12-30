@@ -1942,10 +1942,91 @@ void List::DraftSlot(const char* text, bool compact)
                (slot.top + slot.bottom) * 0.5f, text, p.Col(226, 240, 246), 0.0f);
 }
 
-void List::Card(const Person* person, const char* kicker, const char* title, const std::vector<std::string>& lines,
-                Tone tone, int games, int won, int lost, const std::optional<LineLook>& look, const CardRank* rank)
+namespace
 {
-    // The rank's box (its size the same on every card) and the strip under
+// The XP level's icon: two chevrons up, `height` tall around (x, y).
+void DrawXpIcon(const Painter& p, float x, float y, float height)
+{
+    const float half = height * 0.46f, rise = height * 0.4f, thick = height * 0.17f;
+    for (const float foot : {y + rise * 0.14f, y + height * 0.5f - thick * 0.6f})
+    {
+        const ImVec2 chevron[] = {p.At(x - half, foot), p.At(x, foot - rise), p.At(x + half, foot)};
+        p.draw->AddPolyline(chevron, 3, p.Col(4, 12, 16, 220), 0, (thick + 5.0f) * p.s);
+        p.draw->AddPolyline(chevron, 3, Orange(p), 0, thick * p.s);
+    }
+}
+
+// An XP bar's filled part, `fill` (0 to 1) of x0 to x1: orange, the last
+// match's (from `from` on) gold.
+void XpFilled(const Painter& p, float x0, float y0, float x1, float y1, float from, float fill)
+{
+    const float end = x0 + (x1 - x0) * std::clamp(fill, 0.0f, 1.0f);
+    const float start = std::min(x0 + (x1 - x0) * std::clamp(from, 0.0f, 1.0f), end);
+    if (start > x0) p.Gradient(x0, y0, start, y1, p.Col(255, 150, 40), p.Col(214, 92, 0));
+    if (end > start) p.Gradient(start, y0, end, y1, p.Col(255, 240, 170), p.Col(255, 196, 50));
+}
+} // namespace
+
+void List::XpPanel(const XpLevel& xp)
+{
+    constexpr float kEdge = 4.7f, kSide = 22.0f, kHead = 58.0f, kBar = 16.0f, kLine = 25.0f, kLineGap = 7.0f;
+    const float x0 = rows_.x0, x1 = rows_.x1, width = x1 - x0 - 2.0f * kSide;
+    std::vector<float> heights;
+    float text = xp.title.empty() ? 0.0f : kTitleLine + kLineGap;
+    for (const auto& line : xp.lines)
+    {
+        heights.push_back(p_.WrappedHeight(fonts_.small, kLine, width, line.c_str(), 28.0f));
+        text += heights.back() + kLineGap;
+    }
+    const Slot slot = Place(kEdge + kHead + kBar + (text > 0.0f ? 8.0f + text + 9.0f : 20.0f), false);
+    // As a card: the orange bar along its top.
+    const float top = slot.top + kEdge, mid = top + kHead * 0.5f + 1.0f;
+    p_.Gradient(x0, slot.top, x1, slot.bottom, p_.Col(30, 40, 46, 225), p_.Col(10, 14, 16, 225));
+    p_.Rect(x0, slot.top, x1, top, TopBar(p_));
+    const ImU32 mode = p_.Col(kModeR, kModeG, kModeB), white = p_.Col(255, 255, 255), gold = p_.Col(255, 206, 64);
+    // The level at the left, how far it is and what the match gave at the right.
+    DrawXpIcon(p_, x0 + kSide + 13.0f, mid, 29.0f);
+    float x = x0 + kSide + 42.0f;
+    const auto word = [&](ImFont* font, float size, const std::string& text, ImU32 colour, float gap) {
+        p_.Text(font, size, x, mid, text.c_str(), colour, 0.0f);
+        x += p_.TextWidth(font, size, text.c_str()) + gap;
+    };
+    word(fonts_.small, kSmallSize, xp.label, mode, 14.0f);
+    word(fonts_.row, kRowSize, xp.level, white, 26.0f);
+    if (!xp.level_up.empty()) word(fonts_.row, kRowSize * 0.9f, xp.level_up, gold, 0.0f);
+    float right = x1 - kSide;
+    p_.Text(fonts_.small, kSmallSize, right, mid, xp.count.c_str(), white, 1.0f);
+    right -= p_.TextWidth(fonts_.small, kSmallSize, xp.count.c_str()) + 26.0f;
+    if (!xp.gained.empty()) p_.Text(fonts_.row, kRowSize * 0.9f, right, mid, xp.gained.c_str(), gold, 1.0f);
+    // The bar.
+    float y = top + kHead;
+    const float bx0 = x0 + kSide, bx1 = x1 - kSide;
+    p_.Rect(bx0 - 2.0f, y - 2.0f, bx1 + 2.0f, y + kBar + 2.0f, p_.Col(4, 8, 10, 230));
+    p_.Rect(bx0, y, bx1, y + kBar, p_.Col(44, 54, 60));
+    XpFilled(p_, bx0, y, bx1, y + kBar, xp.from, xp.fill);
+    p_.Rect(bx0, y, bx1, y + 2.0f, p_.Col(255, 255, 255, 40));
+    y += kBar + 8.0f + kLineGap;
+    if (!xp.title.empty())
+    {
+        const float middle = y + kTitleLine * 0.5f - 1.0f;
+        p_.Text(fonts_.small, kLine, bx0, middle, xp.title_label.c_str(), mode, 0.0f);
+        const float at = bx0 + p_.TextWidth(fonts_.small, kLine, xp.title_label.c_str()) + 18.0f;
+        p_.Title(fonts_.small, kTitleLine, at, middle - kTitleLine * 0.5f, bx1 - at, xp.title.c_str(), xp.title_colour,
+                 xp.title_glow);
+        y += kTitleLine + kLineGap;
+    }
+    for (std::size_t n = 0; n < xp.lines.size(); ++n)
+    {
+        p_.Wrapped(fonts_.small, kLine, bx0, y, width, xp.lines[n].c_str(), p_.Col(0xC0, 0xC6, 0xCA));
+        y += heights[n] + kLineGap;
+    }
+}
+
+void List::Card(const Person* person, const char* kicker, const char* title, const std::vector<std::string>& lines,
+                Tone tone, int games, int won, int lost, const std::optional<LineLook>& look, const CardRank* rank,
+                const std::vector<CardStrip>& strips)
+{
+    // The rank's box (its size the same on every card) and the strips under
     // it: square, the same gap to the card's edges and between them.
     constexpr float kEdge = 4.7f, kBoxGap = 7.5f, kBoxWidth = 254.0f, kBoxHeight = 155.4f, kStrip = 53.2f;
     // Its text beside the picture (and before the score or the rank's box),
@@ -1967,8 +2048,7 @@ void List::Card(const Person* person, const char* kicker, const char* title, con
         text += lineGap(n) + heights.back();
     }
     const float body = std::max(rank ? kBoxHeight + 2.0f * kBoxGap : person ? 130.0f : 0.0f, text + 36.0f);
-    const bool strip = rank && !rank->season.empty();
-    const Slot slot = Place(kEdge + body + (strip ? kStrip + kBoxGap : 0.0f), false);
+    const Slot slot = Place(kEdge + body + float(strips.size()) * (kStrip + kBoxGap), false);
     const float x0 = rows_.x0, x1 = rows_.x1, top = slot.top, bodyTop = top + kEdge, bodyBottom = bodyTop + body;
     // As the rows' bars, a little lighter, the orange bar along its top.
     p_.Gradient(x0, top, x1, slot.bottom, p_.Col(30, 40, 46, 225), p_.Col(10, 14, 16, 225));
@@ -1997,20 +2077,26 @@ void List::Card(const Person* person, const char* kicker, const char* title, con
             p_.Text(fonts_.row, 33.4f, left + 38.8f, by0 + 127.6f, rank->elo.c_str(), white, 0.0f);
         }
     }
-    if (strip)
+    float stripTop = bodyBottom;
+    for (const CardStrip& strip : strips)
     {
-        // The season reward level: its icon, name and count, its label.
-        const float sx0 = x0 + kBoxGap, sx1 = x1 - kBoxGap, sy0 = bodyBottom, mid = sy0 + kStrip * 0.5f;
-        constexpr float kStripText = 25.0f;
+        // A level: its icon, name and count, its label.
+        const float sx0 = x0 + kBoxGap, sx1 = x1 - kBoxGap, sy0 = stripTop, mid = sy0 + kStrip * 0.5f;
+        constexpr float kStripText = 25.0f, kFill = 5.0f;
         box(sx0, sy0, sx1, sy0 + kStrip);
-        DrawRankIcon(p_, rank->icon, rank->season_cell, sx0 + 32.7f, mid, 34.5f);
-        const std::uint32_t tier = overlay::RankTierColour(rank->season_cell);
+        if (strip.xp)
+        {
+            XpFilled(p_, sx0 + 1.0f, sy0 + kStrip - kFill - 1.0f, sx1 - 1.0f, sy0 + kStrip - 1.0f, 1.0f, strip.fill);
+            DrawXpIcon(p_, sx0 + 32.7f, mid - 1.0f, 27.0f);
+        }
+        else DrawRankIcon(p_, strip.icon, strip.cell, sx0 + 32.7f, mid, 34.5f);
         float x = sx0 + 62.7f;
-        p_.Text(fonts_.small, kStripText, x, mid, rank->season_name.c_str(),
-                p_.Col(int(tier >> 16), int(tier >> 8 & 0xFF), int(tier & 0xFF)), 0.0f);
-        x += p_.TextWidth(fonts_.small, kStripText, rank->season_name.c_str()) + 18.0f;
-        p_.Text(fonts_.small, kStripText, x, mid, rank->season_count.c_str(), white, 0.0f);
-        p_.Text(fonts_.small, kStripText, sx1 - 14.3f, mid, rank->season.c_str(), mode, 1.0f);
+        p_.Text(fonts_.small, kStripText, x, mid, strip.name.c_str(),
+                p_.Col(int(strip.colour >> 16 & 0xFF), int(strip.colour >> 8 & 0xFF), int(strip.colour & 0xFF)), 0.0f);
+        x += p_.TextWidth(fonts_.small, kStripText, strip.name.c_str()) + 18.0f;
+        p_.Text(fonts_.small, kStripText, x, mid, strip.count.c_str(), white, 0.0f);
+        p_.Text(fonts_.small, kStripText, sx1 - 14.3f, mid, strip.label.c_str(), mode, 1.0f);
+        stripTop += kStrip + kBoxGap;
     }
     // The text, in the middle of the card beside the picture.
     float y = middle - text * 0.5f - 0.8f;
