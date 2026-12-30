@@ -1226,6 +1226,20 @@
     "take_it_match_soon": "Dein Match endet gleich",
     "take_it_search_match": "Dein Match endet sofort"
   },
+  "achievements": {
+    "title": "RETROACHIEVEMENTS",
+    "count": "{{unlocked}} von {{total}} freigeschaltet",
+    "unlocked": "ERFOLG FREIGESCHALTET",
+    "all": "Du hast alle Erfolge freigeschaltet!",
+    "paused": "RETROACHIEVEMENTS PAUSIERT",
+    "paused_by": "Eingeschaltet: {{options}}",
+    "paused_hint": "Ohne diese Option zählen sie wieder (OPTIONEN > GAMEPLAY).",
+    "signed_out": "RetroAchievements braucht eine neue Anmeldung.",
+    "signed_out_hint": "Auf der Seite „Erfolge“ im Launcher.",
+    "offline": "Keine Verbindung zu RetroAchievements.",
+    "offline_hint": "Lass das Spiel offen: Dein Erfolg wird gesendet, sobald sie wieder da ist.",
+    "online": "Wieder verbunden: Deine Erfolge sind gespeichert."
+  },
   "live": {
     "title": "LIVE ZUSCHAUEN",
     "about": "PUNKTSPIELE und Turnier-Sets, die gerade gespielt werden. Wähle eines aus, um zuzuschauen.",

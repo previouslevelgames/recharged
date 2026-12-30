@@ -146,6 +146,9 @@ extern std::atomic<bool> g_switchFrameLogging;
 #if defined(MSCHARGED_HAS_OWN_MUSIC)
 #include "runtime/own_music_host.h"
 #endif
+#if defined(MSCHARGED_HAS_RETROACHIEVEMENTS)
+#include "runtime/achievements_host.h"
+#endif
 #endif
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
 #include "launcher/match_presets.h"
@@ -222,6 +225,9 @@ constexpr std::uint32_t kFifoDrainBytes=64u<<20;
 // ends the process without unwinding, so its last calls (a set called off, a
 // series reported) would never go out. They get a few seconds, never more.
 std::unique_ptr<mscharged::platform::CompetitiveHost>* sCompetitive=nullptr;
+#if defined(MSCHARGED_HAS_RETROACHIEVEMENTS)
+std::unique_ptr<mscharged::runtime::AchievementsHost>* sAchievements=nullptr;
+#endif
 // Match replays: what keeps a match still being recorded when the game powers
 // off (that path ends the process without unwinding), and for a replay that
 // plays, the module's speed setter and the speed its keys ask for (0 normal,
@@ -1585,6 +1591,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         }
         // [gameplay] tweaks: the enabled set, before original main, with
         // the No HUD bit of [hotkeys] show_hud = false.
+        unsigned activeTweaks=0; // what the module plays with now
         {
             // A replay plays with the tweaks it was recorded with, the title
             // passed at once (Skip intro).
@@ -1599,7 +1606,10 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             const unsigned tweaks=!spectating ? PlayableTweaks(launch.settings.GameTweakMask()) : moduleTweaks;
             auto* configureTweaks=reinterpret_cast<void(*)(unsigned)>(
                 mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_tweaks"));
-            if(configureTweaks) configureTweaks(moduleTweaks);
+            if(configureTweaks) {
+                configureTweaks(moduleTweaks);
+                activeTweaks=moduleTweaks;
+            }
             const auto line="Tweaks: "+(configureTweaks || !tweaks ? mscharged::DescribeGameTweaks(tweaks)
                 : "none (this build's game module has no tweaks)");
             mscharged::platform::SessionLogLine(line.c_str());
@@ -2116,6 +2126,31 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             std::fprintf(stderr,"%s\n",line.c_str());
         };
         startDiscord();
+#if defined(MSCHARGED_HAS_RETROACHIEVEMENTS)
+        // RetroAchievements, for a player who signed in on the launcher's
+        // page: judged in offline play, with the original game's rules.
+        std::unique_ptr<mscharged::runtime::AchievementsHost> achievements;
+        {
+            auto values=reinterpret_cast<ChargedAchievementValuesFunction>(
+                mscharged::platform::FindNativeModuleSymbol(module,"charged_achievement_values"));
+            std::string line="RetroAchievements: ";
+            if(watcher || spectating) line+="off (a match is only watched)";
+            else if(!values) line+="off (this build's game module has none)";
+            else if(auto account=mscharged::platform::LoadRetroAccount(
+                        mscharged::platform::RetroAccountFile(mscharged::DataFolder(executableDirectory),launch.config.path))) {
+                achievements=std::make_unique<mscharged::runtime::AchievementsHost>(std::move(*account),disc,
+                    mscharged::build::version,values,[](const std::string& text) {
+                        mscharged::platform::SessionLogLine(text);
+                        std::fprintf(stderr,"%s\n",text.c_str());
+                    });
+                sAchievements=&achievements;
+                line+="on";
+            }
+            else line+="off (not signed in)";
+            mscharged::platform::SessionLogLine(line);
+            std::fprintf(stderr,"%s\n",line.c_str());
+        }
+#endif
         // Enforced updates: a release plays online only while it is the newest
         // release (launcher/online_gate.h). The gate tells the module its
         // verdict; the main menu's Online asks the module (tweak patch 0054).
@@ -2265,6 +2300,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 mscharged::platform::StopFreezeWatch();
                 if(sReplayExit && *sReplayExit)(*sReplayExit)();
                 const int watchExit=sEndWatch ? sEndWatch() : 0;
+#if defined(MSCHARGED_HAS_RETROACHIEVEMENTS)
+                if(sAchievements && *sAchievements) (*sAchievements)->Finish();
+#endif
                 // The last calls get a few seconds; a stuck one doesn't hold the close.
                 // A RANKED search stays for the launcher when it opens again.
                 if(sCompetitive && *sCompetitive)
@@ -9008,6 +9046,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             // Changed game options reach the game between matches.
             if(pendingTweaks && setTweaks && !inMatch()) {
                 setTweaks(*pendingTweaks);
+                activeTweaks=*pendingTweaks;
                 pendingTweaks.reset();
                 mscharged::platform::SessionLogLine("Game options: changed in the overlay");
             }
@@ -9077,6 +9116,17 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                             (other->searching ? "searching:" : "waiting:")+std::to_string(other->who.started),true});
                     }
                 if(friendBox) cards.push_back(*friendBox);
+#if defined(MSCHARGED_HAS_RETROACHIEVEMENTS)
+                if(achievements)
+                    for(auto& card:achievements->Cards(
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+                            [&](const std::string& url) { return std::uint64_t(overlayPictures.Get(url)); },
+#else
+                            {},
+#endif
+                            now))
+                        cards.push_back(std::move(card));
+#endif
                 hostOverlay->SetStatuses(std::move(cards));
             }
             // A click on its CANCEL (taken from the game).
@@ -9359,6 +9409,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 aurora::gx::fifo::rebase_if_caught_up();
                 if(frameTiming)frameTiming->BeginFrame();
                 frame(delta);
+#if defined(MSCHARGED_HAS_RETROACHIEVEMENTS)
+                if(achievements) {
+                    bool helped=false;
+#if defined(MSCHARGED_AUTOPILOT)
+                    helped=sAutopilotOn;
+#endif
+                    achievements->Frame(activeTweaks,helped,std::chrono::steady_clock::now());
+                }
+#endif
                 observeOptions(); observeBoot(); observePresence(); observeCompetitive(); observeDraft(); observeRanked(); observeNetplay(); observeOnlineMatch(); observeReplays(); AuroraGXEndDrawReceipt(); ++frames;
                 mscharged::platform::FrameFinished(); // the freeze watch (#121)
                 if(frameTiming){ if(takeStadium)frameTiming->SetArena(takeStadium()); frameTiming->EndFrame(ReadFrameTimingCounters()); }

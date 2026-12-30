@@ -12,6 +12,7 @@
 #include "bootstrap/display_shape.h"
 #include "bootstrap/launch_options.h"
 #include "bootstrap/watch_link.h"
+#include "platform/achievement_rule.h"
 #include "platform/watch_link_handler.h"
 #include "bootstrap/graphics_backend.h"
 #include "bootstrap/table_texts.h"
@@ -34,6 +35,7 @@
 #include "launcher/replay_match.h"
 #include "launcher/players_online.h"
 #include "launcher/release_banner.h"
+#include "launcher/retro_service.h"
 #include "launcher/release_notes_view.h"
 #include "launcher/server_message.h"
 #include "launcher/texture_pack_library.h"
@@ -44,6 +46,7 @@
 #include "launcher/update_install.h"
 #include "launcher/update_service.h"
 #include "mscharged/build_version.h"
+#include "overlay/overlay_images.h"
 #include "overlay/flags.h"
 #include "overlay/queue_notice.h"
 #include "overlay/ranks.h"
@@ -458,11 +461,11 @@ bool ValidProfileName(const std::string& name)
 constexpr ImVec4 kSeasonColour{0.976f, 0.784f, 0.627f, 1.0f}; // #F9C8A0
 
 enum Page { PagePlay, PageOnlineSettings, PageRules, PageSidekicks, PageGame, PageGraphics,
-            PageExtras, PageAdvanced, PageLive, PageReplays, PageAbout, PageCount };
+            PageExtras, PageAdvanced, PageLive, PageReplays, PageAchievements, PageAbout, PageCount };
 constexpr const char* page_ids[] = {"play",   "online-settings", "rules", "sidekicks", "game",   "graphics",
-                                    "extras", "advanced",        "live",  "replays",   "about"};
+                                    "extras", "advanced",        "live",  "replays",   "achievements", "about"};
 constexpr Icon page_icons[] = {Icon::Play,   Icon::Person,  Icon::Clipboard, Icon::Pitch, Icon::Nut, Icon::Display,
-                               Icon::Target, Icon::Sliders, Icon::Live,      Icon::Film,  Icon::Info};
+                               Icon::Target, Icon::Sliders, Icon::Live,      Icon::Film,  Icon::Trophy, Icon::Info};
 static_assert(std::size(page_ids) == PageCount && std::size(page_icons) == PageCount);
 // --page's names of the pages that were merged into others or went into the
 // game (controls: OPTIONS > SETTINGS > CONTROLS).
@@ -482,6 +485,7 @@ const char* PageName(int page)
     case PageSidekicks: return texts::T("launcher.pages.sidekicks");
     case PageLive: return texts::T("launcher.pages.live");
     case PageReplays: return texts::T("launcher.pages.replays");
+    case PageAchievements: return texts::T("launcher.pages.achievements");
     case PageExtras: return texts::T("launcher.pages.extras");
     case PageAdvanced: return texts::T("launcher.pages.advanced");
     case PageAbout: return texts::T("launcher.pages.about");
@@ -1126,7 +1130,7 @@ public:
             const bool settled = !disc_check_.Busy() && !search_.Busy() && !library_scan_.Busy() && !candidate_.Busy()
                 && !pack_library_.Scanning() && update_settled && CompetitiveSettled() && !server_message_fetch_
                 && (!mii_faces_ || mii_faces_->Settled()) && !picture_job_.Busy() && !hd_job_.Busy()
-                && !replay_stats_job_.Busy() && !StadiumPicturesBusy();
+                && !replay_stats_job_.Busy() && !StadiumPicturesBusy() && !retro_busy_;
             settled_frames = settled ? settled_frames + 1 : 0;
             if (!options_.screenshot.empty() && frame >= 12 && (settled_frames >= 3 || frame > 600))
             {
@@ -4521,6 +4525,7 @@ private:
             case PageExtras: ExtrasPage(); break;
             case PageLive: LivePage(); break;
             case PageReplays: ReplaysPage(); break;
+            case PageAchievements: AchievementsPage(); break;
             case PageAdvanced: AdvancedPage(); break;
             default: AboutPage(); break;
             }
@@ -11266,6 +11271,255 @@ private:
         ModsCard();
     }
 
+    // RetroAchievements: the player's sign-in there, and the game's
+    // achievements with those they have. The game judges them
+    // (runtime/achievements_host.h).
+    void AchievementsPage()
+    {
+        PageHeader(texts::T("settings.achievements.title"), texts::T("settings.achievements.about"));
+        if (!retro_)
+            retro_ = std::make_unique<RetroService>(platform::RetroAccountFile(DataFolder(base_), file_.path),
+                                                    build::version);
+        // Development captures ask only a stand-in on this computer.
+        if (!capture_ || std::getenv("RECHARGED_RETROACHIEVEMENTS_HOST"))
+            retro_->Show(config_ok_ ? EffectiveLaunch().disc_path : fs::path());
+        const RetroService::Status status = retro_->Poll();
+        RetroAccountCard(status);
+        if (!status.user.empty()) RetroListCard(status);
+        retro_busy_ = status.signing_in || status.loading
+            || (retro_pictures_ && retro_pictures_->Statistics().pending != 0);
+    }
+
+    // What went wrong last, for the player.
+    static std::string RetroTrouble(const RetroService::Status& status)
+    {
+        using Trouble = RetroService::Trouble;
+        switch (status.trouble)
+        {
+        case Trouble::Network: return texts::T("settings.achievements.trouble.network");
+        case Trouble::Password: return texts::T("settings.achievements.trouble.password");
+        case Trouble::Again: return texts::T("settings.achievements.trouble.again");
+        case Trouble::Disc: return texts::T("settings.achievements.trouble.disc");
+        case Trouble::File: return texts::T("settings.achievements.trouble.file", {{"error", status.words}});
+        case Trouble::Refused: return texts::T("settings.achievements.trouble.refused", {{"error", status.words}});
+        case Trouble::None: break;
+        }
+        return {};
+    }
+
+    void RetroAccountCard(const RetroService::Status& status)
+    {
+        const auto& fonts = CurrentFonts();
+        const bool here = !status.user.empty();
+        BeginCard("##retro_account", texts::T("settings.achievements.account.title"),
+                  texts::T("settings.achievements.account.about"), Icon::Trophy);
+        if (here)
+        {
+            if (BeginRows("##retro_rows"))
+            {
+                Row(texts::T("settings.achievements.account.signed_in"),
+                    texts::T("settings.achievements.account.signed_in_about"));
+                const auto name = [&](ImDrawList* draw, ImVec2 min, ImVec2 max) {
+                    const float middle = (min.y + max.y) * 0.5f;
+                    DrawStatus(draw, {min.x + Dp(6), middle}, color::success);
+                    DrawLabel(draw, fonts.label, {min.x + Dp(21), middle - FontSize(fonts.label) * 0.5f},
+                              Col(color::text), status.user.c_str());
+                };
+                if (ValueButton("retro_sign_out", texts::T("settings.achievements.account.sign_out"), RowBoxWidth(),
+                                true, name))
+                    retro_->SignOut();
+                EndRows();
+            }
+        }
+        else
+        {
+            bool entered = false;
+            if (BeginRows("##retro_rows"))
+            {
+                Row(texts::T("settings.achievements.account.name"),
+                    texts::T("settings.achievements.account.name_about"));
+                ImGui::SetNextItemWidth(RowBoxWidth());
+                entered |= ImGui::InputText("##retro_name", &retro_name_, ImGuiInputTextFlags_EnterReturnsTrue);
+                Row(texts::T("settings.achievements.account.password"),
+                    texts::T("settings.achievements.account.password_about"));
+                ImGui::SetNextItemWidth(RowBoxWidth());
+                entered |= ImGui::InputText("##retro_password", &retro_password_,
+                                            ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_Password);
+                EndRows();
+            }
+            ImGui::Dummy({0, Dp(4)});
+            const bool can = !retro_name_.empty() && !retro_password_.empty() && !status.signing_in;
+            const bool pressed = PrimaryButton("retro_sign_in",
+                texts::T(status.signing_in ? "settings.achievements.account.signing_in"
+                                           : "settings.achievements.account.sign_in"),
+                MinSize{Dp(140, 40)}, can, Icon::Person);
+            if ((pressed || entered) && can) retro_->SignIn(retro_name_, std::exchange(retro_password_, {}));
+            ImGui::SameLine(0, Dp(10));
+            if (GhostButton("retro_create", texts::T("settings.achievements.account.create"), MinSize{Dp(120, 40)},
+                            true, Icon::Link))
+                SDL_OpenURL("https://retroachievements.org/createaccount.php");
+        }
+        if (const std::string trouble = RetroTrouble(status); !trouble.empty())
+        {
+            ImGui::Dummy({0, Dp(4)});
+            TextWrappedColored(fonts.body, color::warning, trouble.c_str());
+        }
+        ImGui::Dummy({0, Dp(4)});
+        // The options that pause them, by their names.
+        std::string options;
+        for (const auto& info : kGameTweaks)
+            if (platform::kTweaksPausingAchievements & GameTweakBit(info.tweak))
+                options += (options.empty() ? "" : ", ") + std::string(texts::TweakName(info));
+        TextWrappedColored(fonts.caption, color::muted,
+                           texts::T("settings.achievements.rule", {{"options", options}}).c_str());
+        EndCard();
+    }
+
+    // The picture at `url` once it is there.
+    ImTextureID RetroPicture(const std::string& url)
+    {
+        if (!retro_pictures_)
+        {
+            overlay::OverlayImageLimits limits;
+            limits.textures = 256;
+            limits.keys = 512;
+            retro_pictures_ = std::make_unique<overlay::OverlayImageCache>(
+                [this](int width, int height, const void* rgba) {
+                    SDL_Texture* texture = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32,
+                                                             SDL_TEXTUREACCESS_STATIC, width, height);
+                    if (!texture) return ImTextureID(0);
+                    SDL_UpdateTexture(texture, nullptr, rgba, width * 4);
+                    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+                    glow_textures_.push_back(texture);
+                    return static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture));
+                },
+                limits);
+        }
+        return url.empty() ? ImTextureID(0) : retro_pictures_->Get(url);
+    }
+
+    void RetroListCard(const RetroService::Status& status)
+    {
+        const auto& fonts = CurrentFonts();
+        BeginCard("##retro_list", nullptr);
+        const bool some = status.game && !status.game->achievements.empty();
+        if (!some)
+        {
+            const bool none = status.game && !status.loading;
+            std::string say = texts::T(none ? "settings.achievements.none" : "settings.achievements.loading");
+            if (!none && !status.loading)
+                say = texts::T(EffectiveLaunch().disc_path.empty() ? "settings.achievements.no_disc"
+                                                                   : "settings.achievements.not_loaded");
+            ImGui::Dummy({0, Dp(8)});
+            TextWrappedColored(fonts.body, color::muted, say.c_str());
+            ImGui::Dummy({0, Dp(8)});
+        }
+        else
+        {
+            const auto& all = status.game->achievements;
+            unsigned have = 0, points = 0, total = 0;
+            std::vector<const platform::RetroAchievement*> order;
+            for (const bool unlocked : {true, false})
+                for (const auto& one : all)
+                    if (one.unlocked == unlocked) order.push_back(&one);
+            for (const auto& one : all)
+            {
+                total += one.points;
+                if (one.unlocked) ++have, points += one.points;
+            }
+            // How far the player is, and a bar of it.
+            auto* draw = ImGui::GetWindowDrawList();
+            const float width = ImGui::GetContentRegionAvail().x;
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const std::string count = texts::T("settings.achievements.count",
+                {{"unlocked", std::to_string(have)}, {"total", std::to_string(all.size())}});
+            const std::string score = texts::T("settings.achievements.points",
+                {{"points", std::to_string(points)}, {"total", std::to_string(total)}});
+            DrawLabel(draw, fonts.label, at, Col(color::text), count.c_str());
+            const ImVec2 score_size = TextSize(fonts.label, score.c_str());
+            DrawLabel(draw, fonts.label, {at.x + width - score_size.x, at.y}, Col(color::muted), score.c_str());
+            const float bar = at.y + FontSize(fonts.label) + Dp(9), thick = Dp(8);
+            draw->AddRectFilled({at.x, bar}, {at.x + width, bar + thick}, Col(color::field));
+            if (have)
+                draw->AddRectFilled({at.x, bar}, {at.x + width * float(have) / float(all.size()), bar + thick},
+                                    Col(color::accent));
+            ImGui::Dummy({width, bar + thick + Dp(10) - at.y});
+            // Each on a line: its picture (grey until it is unlocked), its
+            // name over what to do, its points.
+            const float line = Dp(62), picture = Dp(46);
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4{0, 0, 0, 0});
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
+            const float room = std::max(line * 3.0f, std::min(line * float(order.size()),
+                                                              ImGui::GetWindowViewport()->Size.y * 0.52f));
+            ImGui::BeginChild("##retro_achievements", {width, room}, ImGuiChildFlags_NavFlattened);
+            auto* rows = ImGui::GetWindowDrawList();
+            const float row = ImGui::GetContentRegionAvail().x - (ImGui::GetScrollMaxY() > 0 ? Dp(8) : 0.0f);
+            ImGuiListClipper clipper;
+            clipper.Begin(int(order.size()), line);
+            while (clipper.Step())
+                for (int n = clipper.DisplayStart; n < clipper.DisplayEnd; ++n)
+                {
+                    const auto& one = *order[std::size_t(n)];
+                    const ImVec2 pos = ImGui::GetCursorScreenPos();
+                    ImGui::PushID(int(one.id));
+                    const bool pressed = ClickArea("##retro_one", {row, line});
+                    const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 14.0f);
+                    if (n > 0)
+                        rows->AddRectFilled({pos.x + Dp(4), pos.y}, {pos.x + row - Dp(4), pos.y + 1.0f},
+                                            Col(color::border, 0.7f));
+                    if (hover > 0.0f)
+                        rows->AddRectFilled({pos.x, pos.y + Dp(2)}, {pos.x + row, pos.y + line - Dp(2)},
+                                            Col(color::card_hover, hover));
+                    const ImVec2 min{pos.x + Dp(6), pos.y + (line - picture) * 0.5f};
+                    const ImVec2 max{min.x + picture, min.y + picture};
+                    if (const auto texture = RetroPicture(one.unlocked ? one.badge : one.badge_locked))
+                        rows->AddImage(texture, min, max);
+                    else
+                    {
+                        rows->AddRectFilled(min, max, Col(color::field));
+                        DrawIcon(rows, Icon::Trophy, {(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f}, Dp(20),
+                                 Col(one.unlocked ? color::accent : color::dim));
+                    }
+                    const float left = max.x + Dp(12), right = pos.x + row - Dp(10);
+                    const std::string worth = texts::Count("settings.achievements.worth", int(one.points));
+                    const ImVec2 worth_size = TextSize(fonts.caption, worth.c_str());
+                    const float middle = pos.y + line * 0.5f;
+                    DrawLabel(rows, fonts.caption, {right - worth_size.x, middle - worth_size.y * 0.5f},
+                              Col(one.unlocked ? color::accent : color::muted), worth.c_str());
+                    float edge = right - worth_size.x - Dp(12);
+                    if (one.unlocked)
+                    {
+                        DrawIcon(rows, Icon::Check, {edge - Dp(8), middle}, Dp(16), Col(color::success));
+                        edge -= Dp(28);
+                    }
+                    const std::string title = Elide(fonts.label, one.title, std::max(Dp(40), edge - left));
+                    const std::string about = Elide(fonts.caption, one.description, std::max(Dp(40), edge - left));
+                    DrawLabel(rows, fonts.label, {left, middle - FontSize(fonts.label) - Dp(2)},
+                              Col(one.unlocked ? color::text : color::soft), title.c_str());
+                    DrawLabel(rows, fonts.caption, {left, middle + Dp(4)}, Col(color::muted), about.c_str());
+                    if (about != one.description && ImGui::IsItemHovered())
+                        ImGui::SetTooltip("%s", one.description.c_str());
+                    if (pressed)
+                        SDL_OpenURL(("https://retroachievements.org/achievement/" + std::to_string(one.id)).c_str());
+                    ImGui::PopID();
+                }
+            ImGui::EndChild();
+            ImGui::PopStyleVar();
+            ImGui::PopStyleColor();
+        }
+        ImGui::Dummy({0, Dp(6)});
+        if (GhostButton("retro_refresh", texts::T("settings.achievements.refresh"), MinSize{Dp(110, 34)},
+                        !status.loading, Icon::Refresh))
+            retro_->Refresh();
+        if (some)
+        {
+            ImGui::SameLine(0, Dp(8));
+            if (GhostButton("retro_open", texts::T("settings.achievements.open"), MinSize{Dp(110, 34)}, true, Icon::Link))
+                SDL_OpenURL(("https://retroachievements.org/game/" + std::to_string(status.game->id)).c_str());
+        }
+        EndCard();
+    }
+
     // Replays: whether matches are kept ([replays] record, the header's
     // switch), the newest ones to watch again and their folder; a replay's
     // match stats in place of the list.
@@ -14056,6 +14310,11 @@ private:
     // The WFC server's count of players online (top bar of the Play page).
     std::unique_ptr<PlayersOnline> players_online_;
     std::optional<PlayersOnline::Count> online_count_;
+    // RetroAchievements (the Achievements page), from its first showing on.
+    std::unique_ptr<RetroService> retro_;
+    std::string retro_name_, retro_password_; // being typed
+    std::unique_ptr<overlay::OverlayImageCache> retro_pictures_;
+    bool retro_busy_ = false; // answers or pictures on their way (captures wait for them)
     // The games anyone may watch live (the Live page and its icon).
     std::unique_ptr<LiveGames> live_games_;
     std::string live_server_; // the server live_games_ asks
@@ -14200,7 +14459,7 @@ int main(int argc, char** argv)
                          "or fails after 90 s.\n"
                          "Use --launcher to open settings; launcher checks and explicit runtime modes keep their selected mode.\n"
                          "Development checks: --smoke-test | --screenshot FILE [--page play|online-settings|rules|sidekicks|game|"
-                         "graphics|controls|extras|advanced|live|replays|about]\n";
+                         "graphics|controls|extras|advanced|live|replays|achievements|about]\n";
 #ifdef MSCHARGED_HAS_GAME_STARTUP
             std::cout << "Original startup prototype: --experimental-startup [--config FILE] (not playable)\n";
 #endif

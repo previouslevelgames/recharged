@@ -430,6 +430,16 @@ Strikers community's Discord server in your browser: point at it and press A,
 as on the menu's own buttons. Players of the whole series meet
 there, with tournaments and matchmaking.
 
+## Achievements
+
+Sign in with your free [RetroAchievements](https://retroachievements.org) account on
+the launcher's **Achievements** page, and what you do in the game unlocks the
+achievements its community made for Mario Strikers Charged. A card in the game's
+corner tells you about each one; the page lists them all, with those you have.
+They count in offline play, not online, in training or in a replay, and options
+that change a match pause them ([settings](SETTINGS.md#achievements)). Not on the
+Nintendo Switch.
+
 ## Not supported (yet)
 
 - **Mods.** A modding framework is in the works; until then, the optional

@@ -181,6 +181,8 @@ function(mscharged_add_original_frontend_diagnostic target version suffix)
     target_sources(${target} PRIVATE src/platform/debug_layer_toggles.cpp)
     # The Discord status (issue #71): what the game is doing, read by the host after a frame.
     target_sources(${target} PRIVATE src/platform/presence_snapshot.cpp)
+    # RetroAchievements: the values its achievements look at, read by the host after a frame.
+    target_sources(${target} PRIVATE src/platform/achievement_values.cpp)
     # Own music (issue #186): what the game's music does, read by the host after
     # a frame, and the tracks a song of the player replaces (tweak patch 0143).
     target_sources(${target} PRIVATE src/platform/music_tracks.cpp)

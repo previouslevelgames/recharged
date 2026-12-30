@@ -135,6 +135,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Texts.cmake")
 # The replay of a game the WFC server kept comes from it (platform/live_watch.h).
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/OnlineReports.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/GameOverlay.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/RetroAchievements.cmake")
 if(BUILD_TESTING)
     add_executable(watch_links_tests tests/watch_links.cpp src/platform/watch_link_handler.cpp)
     target_include_directories(watch_links_tests PRIVATE src)
@@ -142,7 +143,7 @@ if(BUILD_TESTING)
     add_test(NAME watch_links COMMAND watch_links_tests)
 endif()
 add_executable(mscharged src/launcher/main.cpp src/launcher/release_notes_view.cpp
-    src/launcher/competitive_service.cpp src/platform/watch_link_handler.cpp)
+    src/launcher/competitive_service.cpp src/launcher/retro_service.cpp src/platform/watch_link_handler.cpp)
 # The program players start: recharged (recharged.exe). The target keeps its old name.
 # On Windows it is a Windows (GUI) program, so no console opens with it (#61).
 set_target_properties(mscharged PROPERTIES OUTPUT_NAME recharged WIN32_EXECUTABLE TRUE)
@@ -152,7 +153,7 @@ target_link_libraries(mscharged PRIVATE charged_host charged_launcher_ui charged
     charged_competitive
     charged_discord_friends
     charged_alert_sound charged_discord charged_ui_kit charged_overlay charged_recharged_ui charged_mii_faces charged_players_online
-    charged_texts charged_online_reports)
+    charged_texts charged_online_reports charged_retroachievements)
 mscharged_discord_social_sdk_beside(mscharged)
 mscharged_stage_texts(mscharged)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PipelineCatalog.cmake")

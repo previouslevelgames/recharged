@@ -87,7 +87,7 @@ LINUX_SYSTEM_LIBRARIES = frozenset((
 ))
 DEPENDENCIES = ("mscharged-decomp", "aurora", "sdl", "nod", "corrosion", "dawn",
                 "imgui", "freetype", "libpng", "zlib-ng", "zstd", "sqlite",
-                "tracy", "fmt", "xxhash")
+                "tracy", "fmt", "xxhash", "rcheevos")
 # Windows: libusb-1.0.dll, built from extern/libusb (LGPL 2.1, a DLL of its own
 # beside the program). SDL loads it for GameCube controller adapters in Wii U
 # mode (cmake/LibUSB.cmake); Linux uses the system's libusb.

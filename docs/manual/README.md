@@ -19,7 +19,9 @@ option, explained one by one.
 
 1. [Learn the game](learn-the-game.md): what Strikers 101 teaches, and TRAINING.
 2. [Watch and learn](watch-and-learn.md): your replays, their stats, and live matches.
-3. [Join the community](community.md): Discord, events and tournaments.
+3. [Collect achievements](achievements.md): goals to reach on your own, kept on
+   RetroAchievements.
+4. [Join the community](community.md): Discord, events and tournaments.
 
 ## Set it up
 

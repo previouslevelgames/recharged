@@ -77,20 +77,22 @@ public:
     // answer, the player's RANKED search, someone who waits for RANKED) stay
     // at the corner while the host gives them. News (a friend's) stack above
     // them, the newest lowest and the older ones moving up, and fade out after
-    // kNewsTime; one that did stays gone while the host gives its `key`. A
+    // their `time`; one that did stays gone while the host gives its `key`. A
     // card fades in and out, and the cards over a card that goes move down.
     // Above the performance numbers when they share the corner. Hidden while
     // the menus show, and the cards' clocks wait meanwhile.
+    static constexpr Clock::duration kNewsTime = std::chrono::seconds(15);
     struct Status {
         std::string title;
         std::string text;
         std::string action; // the button's label, or empty for none
-        std::string hint;   // small, beside the button
+        std::string hint;   // small, beside the button; without one a line under the text
         std::string key;    // which card it is, while its words change
         bool lasting = false;
+        std::uint64_t picture = 0;       // left of the words (an ImGui texture, square), or none
+        Clock::duration time = kNewsTime; // how long news stays
         bool operator==(const Status&) const = default;
     };
-    static constexpr Clock::duration kNewsTime = std::chrono::seconds(15);
     void SetStatuses(std::vector<Status> statuses);
     // The player came back (to the main menu): news that faded out show
     // again, and those still shown get their whole time again.

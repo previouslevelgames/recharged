@@ -13,10 +13,11 @@ import time
 
 # libusb: built only for Windows (cmake/LibUSB.cmake); small enough to take
 # everywhere, so a Windows cross build from Linux finds it too. miniaudio: the
-# same, for Windows and Linux (cmake/OwnMusic.cmake).
+# same, for Windows and Linux (cmake/OwnMusic.cmake). rcheevos: everywhere but
+# on the Switch (cmake/RetroAchievements.cmake).
 LAUNCHER = (
     "extern/mscharged-decomp", "extern/nod", "extern/corrosion",
-    "extern/sdl", "extern/imgui", "extern/libusb",
+    "extern/sdl", "extern/imgui", "extern/libusb", "extern/rcheevos",
 )
 RUNTIME = LAUNCHER + (
     "extern/aurora", "extern/dawn", "extern/fmt", "extern/xxhash",

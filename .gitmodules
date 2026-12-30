@@ -82,3 +82,7 @@
 	path = extern/miniaudio
 	url = https://github.com/mackron/miniaudio.git
 	shallow = true
+[submodule "extern/rcheevos"]
+	path = extern/rcheevos
+	url = https://github.com/RetroAchievements/rcheevos.git
+	shallow = true

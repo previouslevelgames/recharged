@@ -6,6 +6,7 @@ Every option by its name: choose one to read what it does, or see where to chang
 
 | Option | Where you change it |
 | --- | --- |
+| [Achievements](achievements.md) | The launcher, ACHIEVEMENTS |
 | [Antialiasing](options-launcher.md#antialiasing) | The launcher, GRAPHICS |
 | [API validation](options-advanced.md#diagnostics) | The game, ADVANCED |
 | [Blue Peach](options-gameplay.md#matches) | The game, GAMEPLAY |

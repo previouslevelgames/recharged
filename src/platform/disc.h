@@ -75,6 +75,22 @@ private:
     std::shared_ptr<void> partition_; // with its disc
 };
 
+// A disc image as the console's drive reads it (an RVZ or WBFS file's disc,
+// not its own bytes). On one thread; the constructor throws
+// std::runtime_error when the image cannot be opened.
+class DiscImage
+{
+public:
+    explicit DiscImage(const std::filesystem::path& disc);
+    void Seek(std::int64_t offset, int origin); // SEEK_SET, SEEK_CUR or SEEK_END
+    std::int64_t Tell();
+    // The bytes read, fewer at the end or where the file cannot be read.
+    std::size_t Read(void* data, std::size_t size);
+
+private:
+    std::shared_ptr<void> handle_;
+};
+
 // Super Mario Strikers (GameCube): G4QE01, G4QP01 or G4QJ01.
 bool IsStrikersGameId(const std::string& game_id);
 // Files of a Super Mario Strikers image, in the order asked for, by their paths

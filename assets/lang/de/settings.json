@@ -202,6 +202,43 @@
       "watch": "Zuschauen"
     }
   },
+  "achievements": {
+    "title": "Erfolge",
+    "about": "Schalte beim Spielen Erfolge frei, gespeichert auf retroachievements.org.",
+    "account": {
+      "title": "RetroAchievements",
+      "about": "Eine kostenlose Community-Seite mit Erfolgen für klassische Spiele.",
+      "name": "Name",
+      "name_about": "Dein Name auf retroachievements.org.",
+      "password": "Passwort",
+      "password_about": "Wird einmal zum Anmelden gesendet, nie gespeichert.",
+      "sign_in": "Anmelden",
+      "signing_in": "Anmeldung läuft...",
+      "create": "Konto erstellen",
+      "signed_in": "Konto",
+      "signed_in_about": "Das Spiel meldet sich selbst an.",
+      "sign_out": "Abmelden"
+    },
+    "rule": "Sie zählen offline. Diese Gameplay-Optionen pausieren sie: {{options}}.",
+    "count": "{{unlocked}} von {{total}} freigeschaltet",
+    "points": "{{points}} von {{total}} Punkten",
+    "worth_one": "{{count}} Punkt",
+    "worth_other": "{{count}} Punkte",
+    "loading": "Erfolge werden geladen...",
+    "none": "RetroAchievements hat noch keine für dieses Disc-Image.",
+    "no_disc": "Wähle zuerst das Disc-Image des Spiels.",
+    "not_loaded": "Die Erfolge sind noch nicht da.",
+    "refresh": "Aktualisieren",
+    "open": "Seite öffnen",
+    "trouble": {
+      "network": "RetroAchievements ist nicht erreichbar. Versuche es gleich noch einmal.",
+      "password": "Der Name oder das Passwort ist falsch.",
+      "again": "Deine Anmeldung gilt nicht mehr. Melde dich neu an.",
+      "disc": "Das Disc-Image kann nicht gelesen werden.",
+      "file": "Deine Anmeldung kann nicht gespeichert werden: {{error}}",
+      "refused": "RetroAchievements meldet: {{error}}"
+    }
+  },
   "replays": {
     "title": "Replays",
     "about": "Schau dir ein Spiel noch einmal an oder sieh dir seine Statistik an.",

@@ -202,6 +202,43 @@
       "watch": "Watch"
     }
   },
+  "achievements": {
+    "title": "Achievements",
+    "about": "Unlock achievements while you play, kept on retroachievements.org.",
+    "account": {
+      "title": "RetroAchievements",
+      "about": "A free community site with achievements for classic games.",
+      "name": "Name",
+      "name_about": "Your name on retroachievements.org.",
+      "password": "Password",
+      "password_about": "Sent once to sign in, never saved.",
+      "sign_in": "Sign in",
+      "signing_in": "Signing in...",
+      "create": "Create an account",
+      "signed_in": "Account",
+      "signed_in_about": "The game signs in by itself.",
+      "sign_out": "Sign out"
+    },
+    "rule": "They count in offline play. These gameplay options pause them: {{options}}.",
+    "count": "{{unlocked}} of {{total}} unlocked",
+    "points": "{{points}} of {{total}} points",
+    "worth_one": "{{count}} point",
+    "worth_other": "{{count}} points",
+    "loading": "Getting the achievements...",
+    "none": "RetroAchievements has none for this disc image yet.",
+    "no_disc": "Choose the game's disc image first.",
+    "not_loaded": "The achievements are not here yet.",
+    "refresh": "Refresh",
+    "open": "Open the site",
+    "trouble": {
+      "network": "RetroAchievements could not be reached. Try again in a moment.",
+      "password": "The name or the password is wrong.",
+      "again": "Your sign-in is no longer accepted. Sign in again.",
+      "disc": "The disc image cannot be read.",
+      "file": "Your sign-in cannot be saved: {{error}}",
+      "refused": "RetroAchievements says: {{error}}"
+    }
+  },
   "replays": {
     "title": "Replays",
     "about": "Watch a match again or look through its stats.",

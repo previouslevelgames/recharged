@@ -1226,6 +1226,20 @@
     "take_it_match_soon": "Your match ends in a moment",
     "take_it_search_match": "Your match ends at once"
   },
+  "achievements": {
+    "title": "RETROACHIEVEMENTS",
+    "count": "{{unlocked}} of {{total}} unlocked",
+    "unlocked": "ACHIEVEMENT UNLOCKED",
+    "all": "You unlocked every achievement!",
+    "paused": "RETROACHIEVEMENTS PAUSED",
+    "paused_by": "Switched on: {{options}}",
+    "paused_hint": "They count again without it (OPTIONS > GAMEPLAY).",
+    "signed_out": "RetroAchievements needs you to sign in again.",
+    "signed_out_hint": "On the launcher's Achievements page.",
+    "offline": "No connection to RetroAchievements.",
+    "offline_hint": "Keep the game open: your unlock is sent once it is back.",
+    "online": "Connected again: your unlocks are saved."
+  },
   "live": {
     "title": "WATCH LIVE",
     "about": "RANKED matches, tournament sets and open friendlies being played now. Pick one to watch it.",

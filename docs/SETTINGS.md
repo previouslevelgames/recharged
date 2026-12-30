@@ -22,7 +22,7 @@ Everything stays in the program folder:
 | `data/nand/` | The game's Wii saves (or the folder set under *Game → Save data*) |
 | `data/pipeline_cache.db` | Compiled shaders for your graphics card |
 | `data/launcher/` | What the launcher found in your game images, and their banners |
-| `data/online/` | Your competitive play sign-in and your Discord friends' link, one file each per settings file (readable only by you) |
+| `data/online/` | Your competitive play and RetroAchievements sign-ins and your Discord friends' link, one file each per settings file (readable only by you) |
 | `texture_packs/` | Texture packs (or the folder set under *Extras → Mods*) |
 | `data/texture_dumps/` | The game's textures, when `[mods] dump_textures` is on |
 | `replays/` | A replay of every offline match ([replays](REPLAYS.md)) |
@@ -776,6 +776,29 @@ without Discord, or whose picture can't be loaded, keeps their Mii. It is
 your own choice for your screen: **Settings → Advanced → Discord pictures**
 (`[discord] pictures`) switches it off, at once; what your opponent sees is
 theirs to choose.
+
+## Achievements
+
+[RetroAchievements](https://retroachievements.org) is a free community site with
+achievements for classic games. Sign in on the launcher's **Achievements** page:
+your password goes to the site once and is not kept, only the sign-in the site
+gives back. From then on the game signs in by itself, and **Sign out** ends it.
+There is no other switch.
+
+Which achievements there are, and what unlocks them, is the site's. Its set is
+made for the USA disc, revision 1; for a disc the site does not know the page
+says so and nothing is unlocked. Achievements are *softcore* there, as in every
+native port.
+
+They count in offline play: Domination, the cups, the Striker Challenges and
+Strikers 101's lessons. They do not count online or on LAN, in training matches,
+in the title screen's demo matches and while a replay plays. These gameplay
+options pause them, also for the rest of a match in which one was on: No Mega
+Strikes, CPU vs CPU, Fast terrain, Thunder Island walls and Secure stadiums.
+Options for the look, the menus, the unlocks and Mirror match do not.
+
+Without a connection to the site an unlock waits and is sent again until it
+arrives, as long as the game stays open.
 
 ## Online
 

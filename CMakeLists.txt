@@ -394,6 +394,8 @@ endif()
 include(cmake/Competitive.cmake)
 # The Discord status (issue #71); the game host links it.
 include(cmake/Discord.cmake)
+# RetroAchievements; the launcher and the game host link it.
+include(cmake/RetroAchievements.cmake)
 # Mii heads from the game image's Mii parts (launcher, game overlay).
 include(cmake/MiiHead.cmake)
 

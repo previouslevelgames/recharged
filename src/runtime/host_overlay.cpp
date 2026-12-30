@@ -308,7 +308,7 @@ void HostOverlay::UpdateCards(Clock::time_point now, bool shown, float cardSize)
     };
     for (auto& card : cards_) {
         if (!card.given && !card.leaving) card.leaving = t;
-        else if (!card.status.lasting && !card.leaving && t - card.news >= kNewsTime) spend(card);
+        else if (!card.status.lasting && !card.leaving && t - card.news >= card.status.time) spend(card);
     }
     // Faded out, or gone while hidden (nobody saw them go).
     std::erase_if(cards_, [&](const Card& card) {
@@ -348,7 +348,8 @@ void HostOverlay::UpdateCards(Clock::time_point now, bool shown, float cardSize)
         card.opacity = std::clamp(int(std::ceil(std::min(in, out) * kOpacitySteps)), 0, kOpacitySteps);
         card.ready = shown && !card.leaving && t >= std::max(card.since + kCardFadeIn, card.moved + kCardSlide)
                                                         + kCardClickGuard;
-        lift += OverlayStatusHeight(cardSize, titleSize, card.status.action.empty() ? 0.0f : buttonHeight)
+        lift += OverlayStatusHeight(cardSize, titleSize,
+                                    !card.status.action.empty() ? buttonHeight : card.status.hint.empty() ? 0.0f : titleSize)
               + OverlayStatusGap(cardSize);
     }
     if (!shown) statusButtons_.clear();
@@ -1389,22 +1390,30 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         const float actionSize = titleSize;
         const float buttonPadding = std::round(actionSize * 0.9f), hintGap = std::round(cardSize * 0.6f);
         const float buttonWidth = action ? std::ceil(measure(actionSize, status.action)) + 2 * buttonPadding : 0.0f;
-        const float buttonHeight = action ? StatusButtonHeight(actionSize) : 0.0f;
-        const float actionRow = action ? buttonWidth + (status.hint.empty() ? 0.0f
-                                                        : hintGap + measure(titleSize, status.hint))
-                                       : 0.0f;
+        const float buttonHeight = action ? StatusButtonHeight(actionSize) : status.hint.empty() ? 0.0f : titleSize;
+        const float actionRow = buttonWidth + (status.hint.empty() ? 0.0f
+                                                                   : (action ? hintGap : 0.0f) + measure(titleSize, status.hint));
+        // The picture as high as the words.
+        const float pictureSize = status.picture
+            ? OverlayStatusHeight(cardSize, titleSize, buttonHeight) - 2 * std::round(cardSize * 0.55f) : 0.0f;
+        const float beside = pictureSize > 0 ? pictureSize + std::round(cardSize * 0.6f) : 0.0f;
         const float width = std::max({measure(titleSize, status.title), measure(cardSize, status.text), actionRow})
-                          + cardEdge;
+                          + cardEdge + beside;
         const auto layout = LayoutOverlayStatus(surface_width, surface_height, cardSize, titleSize, width,
                                                 bottomRight ? &*performanceLayout : nullptr, buttonHeight, card.raise);
         if (layout.bottom > tipRow - tipSize && layout.top < tipRow + tipSize) cardsLeft = std::min(cardsLeft, layout.left);
         Plate(draw, {layout.left, layout.top}, {layout.right, layout.bottom}, cardSize, fade);
-        draw->AddText(messageFont_, titleSize, {layout.text_x + cardEdge, layout.title_y}, WithAlpha(kGold, fade),
+        const float textX = layout.text_x + cardEdge + beside;
+        if (pictureSize > 0)
+            draw->AddImage(ImTextureID(status.picture), {layout.text_x + cardEdge, layout.title_y},
+                           {layout.text_x + cardEdge + pictureSize, layout.title_y + pictureSize}, {0, 0}, {1, 1},
+                           WithAlpha(IM_COL32_WHITE, fade));
+        draw->AddText(messageFont_, titleSize, {textX, layout.title_y}, WithAlpha(kGold, fade),
                       status.title.c_str());
-        draw->AddText(messageFont_, cardSize, {layout.text_x + cardEdge, layout.text_y}, WithAlpha(kNumber, fade),
+        draw->AddText(messageFont_, cardSize, {textX, layout.text_y}, WithAlpha(kNumber, fade),
                       status.text.c_str());
         if (action) {
-            const ImVec2 min{layout.text_x + cardEdge, layout.action_y};
+            const ImVec2 min{textX, layout.action_y};
             const ImVec2 max{min.x + buttonWidth, min.y + buttonHeight};
             Button(draw, messageFont_, actionSize, min, max, status.action, statusHover_ == status.key, fade);
             if (!status.hint.empty())
@@ -1416,7 +1425,9 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
             const float reach = std::round(buttonHeight * 0.25f);
             statusButtons_.push_back(
                 {status.key, {min.x - reach, min.y - reach, max.x + reach, max.y + reach}, card.ready});
-        }
+        } else if (!status.hint.empty())
+            draw->AddText(messageFont_, titleSize, {textX, layout.action_y}, WithAlpha(kLabel, fade),
+                          status.hint.c_str());
     }
     // The tip: on the picture's background in BACK's row, its gold label and
     // its words, each over a soft outline and shadow, on a faint dark band

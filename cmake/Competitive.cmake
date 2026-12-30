@@ -2,6 +2,7 @@
 # the launcher (sign-in, challenges) and the game host (login, results).
 include_guard(GLOBAL)
 include("${CMAKE_CURRENT_LIST_DIR}/Http.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/PrivateFile.cmake")
 if(NOT TARGET charged_json)
     add_library(charged_json STATIC src/platform/json.cpp)
     target_include_directories(charged_json PUBLIC src)
@@ -22,7 +23,8 @@ add_library(charged_competitive STATIC src/platform/profile_service.cpp src/plat
     src/platform/stadium_preferences.cpp)
 target_include_directories(charged_competitive PUBLIC src)
 target_compile_features(charged_competitive PUBLIC cxx_std_20)
-target_link_libraries(charged_competitive PUBLIC charged_http charged_json charged_name_glyphs charged_texts)
+target_link_libraries(charged_competitive PUBLIC charged_http charged_json charged_name_glyphs charged_texts
+    PRIVATE charged_private_file)
 # The chime for a challenge, in the launcher and the game host.
 if(TARGET SDL3::SDL3)
     add_library(charged_alert_sound STATIC src/platform/alert_sound.cpp)

@@ -98,6 +98,7 @@ It smooths the jagged edges of players and stadiums. It counts from the next sta
 - **REPLAYS and LIVE, Open in a new window:** the launcher asks before it opens a match. With
   this on, the match opens in a window of its own and the launcher stays open. Off, it opens in
   the Recharged you have open. The game has the same switch beside **WATCH**, as **NEW WINDOW**.
+- **ACHIEVEMENTS:** your sign-in for [RetroAchievements](achievements.md), and how far you are.
 - **ONLINE, MATCH RULES:** your [presets for private matches](options-match.md#presets).
 - **ONLINE, SIDEKICKS:** the three sidekicks each captain starts with. The change goes into
   your save, and the game's own sidekick screen shows it too.

@@ -251,6 +251,35 @@ std::vector<std::uint8_t> DiscFiles::File::Read(std::uint64_t offset, std::size_
     return data;
 }
 
+DiscImage::DiscImage(const std::filesystem::path& disc)
+{
+    NodHandle* handle = nullptr;
+    Check(nod_disc_open(PathUtf8(disc).c_str(), nullptr, &handle), "Cannot open disc");
+    handle_ = std::shared_ptr<void>(handle, [](void* raw) { nod_free(static_cast<NodHandle*>(raw)); });
+}
+
+void DiscImage::Seek(std::int64_t offset, int origin)
+{
+    nod_seek(static_cast<NodHandle*>(handle_.get()), offset, origin);
+}
+
+std::int64_t DiscImage::Tell()
+{
+    return nod_seek(static_cast<NodHandle*>(handle_.get()), 0, 1);
+}
+
+std::size_t DiscImage::Read(void* data, std::size_t size)
+{
+    auto* bytes = static_cast<std::uint8_t*>(data);
+    std::size_t done = 0;
+    while (done < size) {
+        const std::int64_t read = nod_read(static_cast<NodHandle*>(handle_.get()), bytes + done, size - done);
+        if (read <= 0) break;
+        done += std::size_t(read);
+    }
+    return done;
+}
+
 bool IsStrikersGameId(const std::string& game_id)
 {
     return game_id.size() == 6 && game_id.compare(0, 3, "G4Q") == 0 && game_id.compare(4, 2, "01") == 0
