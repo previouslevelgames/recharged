@@ -1808,9 +1808,10 @@ void CompetitiveHost::Work(ProfileService& api)
         {
             if (e.Cancelled()) throw;
             Said(std::string("the answer to match ") + std::to_string(answer) + " was not taken: " + e.what());
-            notice = e.Status() == 0  ? texts::T("menus.messages.server_no_answer")
-                   : answer_ready_check ? texts::T("menus.messages.ready_check_gone")
-                                        : texts::T("menus.messages.challenge_gone");
+            notice = e.Status() == 0       ? texts::T("menus.messages.server_no_answer")
+                   : e.DifferentVersions() ? e.what()
+                   : answer_ready_check    ? texts::T("menus.messages.ready_check_gone")
+                                           : texts::T("menus.messages.challenge_gone");
         }
         std::lock_guard<std::mutex> lock(mutex_);
         invitation_.reset();
@@ -1838,9 +1839,10 @@ void CompetitiveHost::Work(ProfileService& api)
             if (e.Cancelled()) throw;
             Said(std::string(rematch ? "the rematch of match " : "ready again for match ") + std::to_string(again)
                  + " was not taken: " + e.what());
-            notice = e.Status() == 0 ? texts::T("menus.messages.server_no_answer")
-                : rematch            ? texts::T("menus.messages.rematch_gone")
-                                     : texts::T("menus.messages.set_gone");
+            notice = e.Status() == 0    ? texts::T("menus.messages.server_no_answer")
+                : e.DifferentVersions() ? e.what()
+                : rematch               ? texts::T("menus.messages.rematch_gone")
+                                        : texts::T("menus.messages.set_gone");
         }
         std::lock_guard<std::mutex> lock(mutex_);
         // The rematch waits for the opponent's answer as the challenge it
@@ -1898,10 +1900,11 @@ void CompetitiveHost::Work(ProfileService& api)
             if (e.Cancelled()) throw;
             Said(std::string(challenge->coop ? "the co-op set with " : "the challenge to ") + challenge->opponent
                  + " was not taken: " + e.what());
-            notice = e.Status() == 0 ? texts::T("menus.messages.server_no_answer")
-                   : challenge->coop ? texts::T("menus.messages.coop_not_started", {{"error", e.what()}})
-                                     : texts::T("menus.messages.your_challenge_not_sent",
-                                                {{"name", challenge->opponent}, {"error", e.what()}});
+            notice = e.Status() == 0       ? texts::T("menus.messages.server_no_answer")
+                   : e.DifferentVersions() ? e.what()
+                   : challenge->coop       ? texts::T("menus.messages.coop_not_started", {{"error", e.what()}})
+                                           : texts::T("menus.messages.your_challenge_not_sent",
+                                                      {{"name", challenge->opponent}, {"error", e.what()}});
         }
         std::lock_guard<std::mutex> lock(mutex_);
         // It waits for the opponent's answer; one that met the opponent's own

@@ -5,6 +5,7 @@
 #include "platform/base64.h"
 #include "platform/competitive_host.h"
 #include "platform/competitive_rules.h"
+#include "platform/game_release.h"
 #include "platform/http_client.h"
 #include "platform/json.h"
 #include "platform/online_panel_feed.h"
@@ -273,7 +274,7 @@ struct Exchange
 // What the client sent.
 struct Sent
 {
-    std::string body, authorization, content_type, activity, match_kind, game, screen, set_game, ranked_search;
+    std::string body, authorization, content_type, activity, match_kind, game, screen, set_game, ranked_search, version;
     bool expected = false;
 };
 
@@ -339,6 +340,7 @@ private:
             sent.screen = header("Recharged-Screen: ");
             sent.set_game = header("Recharged-Set-Game: ");
             sent.ranked_search = header("Recharged-Ranked-Search: ");
+            sent.version = header("Recharged-Online-Version: ");
             sent.expected = line == exchange.request;
             const std::string answer = sent.expected ? exchange.answer : "{\"error\":\"unexpected " + line + "\"}";
             const std::string reply = "HTTP/1.1 " + std::to_string(sent.expected ? exchange.status : 599)
@@ -741,6 +743,52 @@ void Requests()
     {
         CHECK(std::string(e.what()).find("Only https") != std::string::npos);
     }
+}
+
+// Games of different online versions never find each other: every request
+// says this one's, and the server's refusal of a set between two of them
+// (from 1.3.50) names who has the older one.
+void DifferentVersions()
+{
+    if (!HttpUnavailable().empty()) return;
+    const std::vector<Exchange> exchanges{
+        {"GET /api/v1/server", 200, R"({"version":"1.3.50"})"},
+        {"POST /api/v1/matches/12/accept", 409,
+         R"({"error":"x","code":"version_older","older":"nelly","newer":"sam"})"},
+        {"POST /api/v1/matches/12/accept", 409,
+         R"({"error":"x","code":"version_newer","older":"sam","newer":"nelly"})"},
+        {"POST /api/v1/matches/12/accept", 409,
+         R"({"error":"x","code":"version_other","older":"bo","newer":"sam"})"},
+        {"POST /api/v1/matches/12/accept", 409, R"({"error":"the versions differ","code":"version_new_kind"})"},
+        {"POST /api/v1/matches/12/accept", 409, R"({"error":"two against one","code":"party_shape"})"},
+    };
+    std::vector<Sent> sent;
+    {
+        Server server(exchanges, sent);
+        ProfileService api(server.Url());
+        api.Info();
+        const auto refused = [&](const char* why, bool versions) {
+            try
+            {
+                api.Accept(12);
+                CHECK(false);
+            }
+            catch (const ProfileError& e)
+            {
+                CHECK(e.Status() == 409 && e.DifferentVersions() == versions);
+                if (std::string(e.what()) != why) std::fprintf(stderr, "said: %s\n", e.what());
+                CHECK(std::string(e.what()) == why);
+            }
+        };
+        refused("You need the same version of Recharged: sam has a newer one.", true);
+        refused("You need the same version of Recharged: sam has an older one.", true);
+        refused("You need the same version of Recharged: bo has an older one than sam.", true);
+        refused("The versions differ", true);
+        refused("Two against one", false);
+    }
+    CHECK(sent.size() == exchanges.size());
+    for (const auto& request : sent)
+        CHECK(request.expected && request.version == std::to_string(mscharged::kOnlineVersionWord));
 }
 
 // Players without Discord: a Mii sign-in by a profile name (refused while
@@ -2632,6 +2680,7 @@ int main()
     LastOnline();
 #ifndef _WIN32
     Requests();
+    DifferentVersions();
     MiiAccounts();
     KnownWfc();
     Profiles();

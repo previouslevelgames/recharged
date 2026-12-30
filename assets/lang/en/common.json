@@ -304,6 +304,11 @@
     "replay": "REPLAY",
     "spectator": "SPECTATOR"
   },
+  "versions": {
+    "older": "You need the same version of Recharged: {{name}} has a newer one.",
+    "newer": "You need the same version of Recharged: {{name}} has an older one.",
+    "other": "You need the same version of Recharged: {{older}} has an older one than {{newer}}."
+  },
   "dates": {
     "yesterday": "Yesterday {{time}}",
     "day": "{{day}} {{month}}, {{time}}",

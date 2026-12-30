@@ -927,6 +927,9 @@ public:
     bool Cancelled() const { return cancelled_; }
     // The server's word for why, where it gives one ("locked", ...).
     const std::string& Code() const { return code_; }
+    // Two of the set's players have different versions of Recharged; the
+    // message says who.
+    bool DifferentVersions() const { return code_.rfind("version_", 0) == 0; }
 
 private:
     long status_;

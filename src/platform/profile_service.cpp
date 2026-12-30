@@ -2,6 +2,7 @@
 
 #include "bootstrap/texts.h"
 #include "platform/country_code.h"
+#include "platform/game_release.h"
 #include "platform/name_glyphs.h"
 
 #include "platform/base64.h"
@@ -658,6 +659,23 @@ void ProfileService::SetRankedSearch(std::uint32_t version, int rules)
     gRankedSearch = std::to_string(version) + " " + std::to_string(std::max(0, rules));
 }
 
+namespace
+{
+// Why the players of a set can't play together, in the player's language: two
+// of their Recharged have different online versions (`error`, the server's
+// answer; servers from 1.3.50). Empty for any other refusal.
+std::string VersionsMessage(const JsonValue& error)
+{
+    const std::string code = error["code"].Text();
+    const std::string older = error["older"].Text(), newer = error["newer"].Text();
+    if (older.empty() || newer.empty()) return {};
+    if (code == "version_older") return texts::T("common.versions.older", {{"name", newer}});
+    if (code == "version_newer") return texts::T("common.versions.newer", {{"name", older}});
+    if (code == "version_other") return texts::T("common.versions.other", {{"older", older}, {"newer", newer}});
+    return {};
+}
+} // namespace
+
 ProfileService::Answer ProfileService::Call(const char* method, const std::string& path, const std::string* body)
 {
     HttpRequest request;
@@ -672,6 +690,9 @@ ProfileService::Answer ProfileService::Call(const char* method, const std::strin
         request.headers.push_back("Content-Type: application/json");
     }
     if (!token_.empty()) request.headers.push_back("Authorization: Bearer " + token_);
+    // What the game says in its online search: games of another version never
+    // find it, so the server starts no set between them.
+    request.headers.push_back("Recharged-Online-Version: " + std::to_string(kOnlineVersionWord));
     if (!activity_.empty()) request.headers.push_back("Recharged-Activity: " + activity_);
     if (!match_kind_.empty()) request.headers.push_back("Recharged-Match: " + match_kind_);
     if (!screen_.empty()) request.headers.push_back("Recharged-Screen: " + screen_);
@@ -714,7 +735,8 @@ ProfileService::Answer ProfileService::Call(const char* method, const std::strin
     }
     if (!success)
     {
-        std::string message = answer.body["error"].Text();
+        std::string message = VersionsMessage(answer.body);
+        if (message.empty()) message = answer.body["error"].Text();
         if (message.empty()) message = "The server answered " + std::to_string(response.status);
         else message[0] = char(std::toupper(static_cast<unsigned char>(message[0])));
         throw ProfileError(message, response.status, false, answer.body["code"].Text());

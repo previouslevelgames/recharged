@@ -304,6 +304,11 @@
     "replay": "REPLAY",
     "spectator": "ZUSCHAUER"
   },
+  "versions": {
+    "older": "Ihr braucht dieselbe Version von Recharged: {{name}} hat eine neuere.",
+    "newer": "Ihr braucht dieselbe Version von Recharged: {{name}} hat eine ältere.",
+    "other": "Ihr braucht dieselbe Version von Recharged: {{older}} hat eine ältere als {{newer}}."
+  },
   "dates": {
     "yesterday": "Gestern {{time}}",
     "day": "{{day}}. {{month}}, {{time}}",
