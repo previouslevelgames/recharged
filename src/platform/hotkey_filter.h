@@ -55,13 +55,17 @@ struct CapturedKey
 };
 // What the wait got, once: nothing while it still waits or nothing waits.
 std::optional<CapturedKey> TakeKeyCapture();
-// The host's buttons over the game that the mouse clicks: the status cards'
+// The host's buttons over the game that the mouse clicks: a watched match's in
+// its bottom-right corner (OPTIONS and a replay's speeds, runtime/watch_bar.h:
+// over everything else, so they come first); the status cards'
 // (CANCEL, LEAVE, TAKE IT, SHOW: up to three cards), and WATCH AGAIN and EXIT
 // under a watched match's last results. (On the main menu its player's hand
 // and A press the status cards' too, and the buttons at its left edge take
 // only them, as the game's buttons do.)
 enum HostClickArea
 {
+    HostClickWatch,
+    HostClickWatchLast = HostClickWatch + 4,
     HostClickStatus,
     HostClickStatusLast = HostClickStatus + 2,
     HostClickAgain,

@@ -161,6 +161,10 @@ constexpr auto kOnlineMenuSettle = std::chrono::milliseconds(400);
 constexpr auto kPartyShowWait = std::chrono::seconds(8);
 constexpr auto kPartyShowSettle = std::chrono::milliseconds(600);
 
+// WATCH OPTIONS over a watched match: how large its TV is, and how much of the
+// picture's height stays free under it.
+constexpr float kWatchingScale = 0.78f, kWatchingBelow = 0.1f;
+
 const char* TournamentWayName(int way)
 {
     static const char* const names[] = {"none", "walk", "room"};
@@ -305,6 +309,16 @@ void HostMenus::OpenLive()
     channel_ = -1;
     Push(ui::PageId::Live, 0, {}, Origin::Wheel);
     Play(ui::Sound::Select);
+}
+
+void HostMenus::ToggleWatchOptions(int channel)
+{
+    if (!pages_.empty()) {
+        ClearPages();
+        return;
+    }
+    channel_ = channel;
+    Push(ui::PageId::Watching, 0, {}, Origin::Recharged);
 }
 
 void HostMenus::OpenReplays()
@@ -514,6 +528,11 @@ std::optional<std::string> HostMenus::TakePromptStadium() { return std::exchange
 
 void HostMenus::MenuKey(MenuInput::MenuKey key, int channel)
 {
+    // A watched match has WATCH OPTIONS alone.
+    if (host_.watching) {
+        if (key != MenuInput::MenuKey::Pause) ToggleWatchOptions(channel);
+        return;
+    }
     // The game's pause in an online match, which the game refuses: the match
     // menu (nothing pauses). Elsewhere the press is only the game's.
     if (key == MenuInput::MenuKey::Pause) {
@@ -1053,8 +1072,9 @@ void HostMenus::Service(const ChargedMenuSnapshot* menu, Clock::time_point now)
         leavingAt_ = now;
     }
     if (leaving_ && now - leavingAt_ > std::chrono::milliseconds(250)) shown_ = leaving_ = false;
-    // (Not over a network match: it plays on behind.)
-    const bool wantBlur = shown_ && !leaving_ && !menu_.network_match
+    // (Not over a network match: it plays on behind; nor over a watched one,
+    // whose options are chosen by its look.)
+    const bool wantBlur = shown_ && !leaving_ && !menu_.network_match && !host_.watching
         && (PauseUnder() || RechargedOpen());
     if (wantBlur != blurred_) {
         aurora_set_video_output_blur(wantBlur);
@@ -1159,6 +1179,13 @@ HostMenus::Frame HostMenus::Locate(float width, float height, Clock::time_point 
     frame.unitAcross = feWidth_ > 0.0f ? vw / feWidth_ : frame.unit;
     frame.middle = {vx + vw * 0.5f, vy + vh * 0.5f};
     frame.width = vw;
+    if (host_.watching) {
+        // Smaller, and lower: clear of the HUD above and of the buttons in
+        // the picture's bottom corner.
+        frame.unit *= kWatchingScale;
+        frame.unitAcross *= kWatchingScale;
+        frame.middle.y = vy + vh * (1.0f - kWatchingBelow - ui::kFrameBottom / ui::kDesignHeight * kWatchingScale);
+    }
     return frame;
 }
 
@@ -1246,7 +1273,7 @@ HostMenus::ModelNeeds HostMenus::Needs() const
             || pages_.back().id == ui::PageId::OwnMusic || pages_.back().id == ui::PageId::MusicSong
             || pages_.back().id == ui::PageId::Gamepad || pages_.back().id == ui::PageId::PadProfile
             || pages_.back().id == ui::PageId::PadCalibration || pages_.back().id == ui::PageId::PadButtons
-            || pages_.back().id == ui::PageId::PadAction);
+            || pages_.back().id == ui::PageId::PadAction || pages_.back().id == ui::PageId::Watching);
     return needs;
 }
 
@@ -1545,7 +1572,7 @@ bool HostMenus::DrawTopPage(const Tv& tv, const ui::Fonts& fonts, const ui::Inpu
                                 buttons[0].label);
         else if (page.list.plate) ui::DrawFooterPlate(tv.screen, fonts, tv.half, *page.list.plate);
         else if (pauseUnder) buttons[count++] = {texts::T("menus.footer.resume"), true};
-        else if (RechargedOpen()) buttons[count++] = {texts::T("menus.footer.close"), true};
+        else if (RechargedOpen() && !host_.watching) buttons[count++] = {texts::T("menus.footer.close"), true};
         under = ui::DrawFooter(tv.screen, fonts, tv.half, buttons, count, in.pointer, in.pointer_shown, &footerRight);
     }
     // The party bar (2v2) before the way on: the members (a click: their
@@ -1725,11 +1752,12 @@ void HostMenus::DrawHands(const Frame& frame, const ui::Input& in, bool overItem
         const auto& hand = hands[std::size_t(n)];
         if (hand.shown && n != pointerHand_) drawHand(hands_[std::size_t(n)], {hand.x, hand.y}, false);
     }
+    // (A watched match's viewer has the mouse's system cursor.)
     if (pointerHand_ < 0) {
-        if (in.pointer_shown) drawHand(MouseHand(), in.pointer, overItem);
+        if (in.pointer_shown && !host_.watching) drawHand(MouseHand(), in.pointer, overItem);
         return;
     }
-    if (pointerShown_ && input_.MousePoints() && ImGui::IsMousePosValid())
+    if (pointerShown_ && !host_.watching && input_.MousePoints() && ImGui::IsMousePosValid())
         drawHand(MouseHand(), ImGui::GetIO().MousePos, false);
     drawHand(hands_[std::size_t(pointerHand_)], in.pointer, overItem);
 }
@@ -1743,8 +1771,8 @@ void HostMenus::Draw(float width, float height, const ui::Fonts& fonts)
     const bool pages = !pages_.empty();
     // The picture behind darkens: over the blurred match as the game's own
     // pause dims it, over the front end's menus a little, over a network
-    // match (playing on) less.
-    const int shade = menu_.network_match ? 40 : PauseUnder() || RechargedOpen() ? 110 : 60;
+    // match (playing on) less, a watched one not at all.
+    const int shade = host_.watching ? 0 : menu_.network_match ? 40 : PauseUnder() || RechargedOpen() ? 110 : 60;
     ImGui::GetBackgroundDrawList()->AddRectFilled({0, 0}, {width, height},
                                                   IM_COL32(4, 6, 10, int(float(shade) * frame.dim)));
     const Tv tv = LayOut(frame, now);

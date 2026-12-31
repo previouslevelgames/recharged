@@ -161,6 +161,11 @@ public:
         // WATCH LIVE's TUNE IN and REPLAYS: the game of that key
         // (ui::LiveModel) is watched, in a window of its own; the pages go.
         std::function<void(const std::string& key)> watch;
+        // The menus of a watched match: F1 or HOME opens and closes WATCH
+        // OPTIONS, their only page. The match stays in sight around a smaller
+        // TV (its HUD at the top, its buttons at the bottom), and the mouse
+        // keeps its system cursor.
+        bool watching = false;
     };
 
     HostMenus(Game game, MenuInput& input, Host host);
@@ -226,6 +231,10 @@ public:
     // ONLINE when it is under the pages; over any other screen of the front
     // end as the Recharged menu's ONLINE. Nothing in a match.
     void ShowParty();
+    // A watched match's menus (Host::watching), and WATCH OPTIONS opened or
+    // closed by its button in the corner.
+    bool Watching() const { return host_.watching; }
+    void ToggleWatchOptions(int channel = -1);
     // A page of `id` is in the stack.
     bool HasPage(ui::PageId id) const;
     // The page on top is of `id`: its key ("" for one without); none otherwise.

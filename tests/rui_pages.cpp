@@ -488,6 +488,58 @@ void MusicPages()
 }
 } // namespace
 
+// What each item of WATCH OPTIONS sets, stepped to the right.
+std::vector<overlay::GameSettingChange> WatchSets(const ui::PageModel& model, int category)
+{
+    ui::ListState list;
+    Frame(PageId::Watching, model, list, {}, category); // counts the items
+    std::vector<overlay::GameSettingChange> changes;
+    for (int n = 0; n < list.count; ++n)
+    {
+        list.lit = n;
+        ui::Input right;
+        right.right = true;
+        const auto actions = Frame(PageId::Watching, model, list, right, category);
+        CHECK(!actions.open);
+        if (actions.setting) changes.push_back(*actions.setting);
+    }
+    return changes;
+}
+
+// WATCH OPTIONS: a watched match's sound and picture, only what it can use.
+void WatchOptions()
+{
+    using overlay::GameSetting;
+    ui::PageModel model;
+    CHECK(ui::PageCategories(PageId::Watching, model).size() == 2);
+    auto& settings = model.overlay.settings;
+    settings.master_volume = 50;
+    settings.mute = true;
+    settings.sound_volumes.fill(50);
+    const auto sound = WatchSets(model, 0);
+    CHECK(sound.size() == 2 + kSoundGroups.size()); // (and RESET LEVELS, which is pressed)
+    CHECK(sound[0].setting == GameSetting::MasterVolume && sound[0].value > 50);
+    CHECK(sound[1].setting == GameSetting::Mute && sound[1].value == 0);
+    for (std::size_t n = 0; n + 2 < sound.size(); ++n)
+        CHECK(sound[n + 2].setting == GameSetting::SoundVolume && sound[n + 2].group == int(n)
+              && sound[n + 2].value > 50);
+    // Without Recharged's HUD or known players: fullscreen and the numbers.
+    const auto plain = WatchSets(model, 1);
+    CHECK(plain.size() == 2 && plain[0].setting == GameSetting::Fullscreen
+          && plain[1].setting == GameSetting::PerformanceNumbers);
+    settings.hud_styles = {"Classic", "Straight", "Slanted"};
+    settings.watched_players_known = true;
+    settings.performance_numbers = true;
+    const auto full = WatchSets(model, 1);
+    CHECK(full.size() == 5);
+    if (full.size() == 5)
+    {
+        CHECK(full[0].setting == GameSetting::HudStyle && full[0].value == 1);
+        CHECK(full[1].setting == GameSetting::WatchedPlayers && full[1].value == 0);
+        CHECK(full[4].setting == GameSetting::PerformanceCorner);
+    }
+}
+
 int main()
 {
     IMGUI_CHECKVERSION();
@@ -516,6 +568,7 @@ int main()
     ReplayPages();
     StadiumPages();
     CalibrationPage();
+    WatchOptions();
 
     // OPTIONS outside a match: GAMEPLAY and SETTINGS.
     model = {};

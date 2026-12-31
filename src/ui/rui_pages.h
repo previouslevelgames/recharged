@@ -69,6 +69,7 @@ enum class PageId
     Replays,     // REPLAYS: the player's own matches, to watch again (the main menu's button)
     TuneIn,      // watch this game (key: its LiveModel::Game::key)?
     Replay,      // a match of REPLAYS (its key): WATCH, and its match stats under it
+    Watching,    // WATCH OPTIONS: a watched match's sound and picture, over it
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual

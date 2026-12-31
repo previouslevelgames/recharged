@@ -207,6 +207,21 @@ void DrawGameplay(int category, const PageModel& model, List& list, PageActions&
     }
 }
 
+// The performance numbers, on or off, and their corner.
+void DrawPerformanceNumbers(const overlay::GameSettingsModel& settings, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    SettingSwitch(list, actions, T("menus.display.performance_numbers"), settings.performance_numbers,
+                  GameSetting::PerformanceNumbers, T("menus.display.performance_numbers_about"));
+    if (settings.performance_numbers)
+    {
+        std::vector<std::string> corners{T("menus.display.top_left"), T("menus.display.top_right"),
+                                         T("menus.display.bottom_left"), T("menus.display.bottom_right")};
+        CycleSetting(list, actions, T("menus.display.corner"), corners, settings.performance_corner, nullptr,
+                     GameSetting::PerformanceCorner);
+    }
+}
+
 void DrawDisplay(const PageModel& model, List& list, PageActions& actions)
 {
     using overlay::GameSetting;
@@ -287,15 +302,7 @@ void DrawDisplay(const PageModel& model, List& list, PageActions& actions)
     }
 
     list.Caption(T("menus.display.performance"));
-    SettingSwitch(list, actions, T("menus.display.performance_numbers"), settings.performance_numbers,
-                  GameSetting::PerformanceNumbers, T("menus.display.performance_numbers_about"));
-    if (settings.performance_numbers)
-    {
-        std::vector<std::string> corners{T("menus.display.top_left"), T("menus.display.top_right"),
-                                         T("menus.display.bottom_left"), T("menus.display.bottom_right")};
-        CycleSetting(list, actions, T("menus.display.corner"), corners, settings.performance_corner, nullptr,
-                     GameSetting::PerformanceCorner);
-    }
+    DrawPerformanceNumbers(settings, list, actions);
 }
 
 using Controller = overlay::GameSettingsModel::Controller;
@@ -1103,6 +1110,21 @@ void DrawAdvanced(const PageModel& model, List& list, PageActions& actions)
     list.Note(T("menus.advanced.launcher_note"));
 }
 
+// The sound levels, each group's own, and back to the default ones.
+void DrawSoundLevels(const overlay::GameSettingsModel& settings, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    list.Caption(T("menus.sound.sound_levels"));
+    for (std::size_t n = 0; n < kSoundGroups.size(); ++n)
+        if (const auto volume = VolumeBars(list, texts::SoundGroupName(kSoundGroups[n]), settings.sound_volumes[n],
+                                           texts::SoundGroupAbout(kSoundGroups[n])))
+            actions.setting = GameSettingChange{GameSetting::SoundVolume, *volume, int(n)};
+    if (settings.sound_volumes != DefaultSoundVolumes()
+        && list.Plate(T("menus.sound.reset_levels"), T("menus.sound.reset_levels_about")))
+        actions.setting = GameSettingChange{GameSetting::ResetSoundLevels};
+}
+
 void DrawSound(const PageModel& model, List& list, PageActions& actions)
 {
     using overlay::GameSetting;
@@ -1115,14 +1137,7 @@ void DrawSound(const PageModel& model, List& list, PageActions& actions)
     SettingSwitch(list, actions, T("menus.sound.mute"), settings.mute, GameSetting::Mute);
     SettingSwitch(list, actions, T("menus.sound.notification_sound"), settings.notification_sound,
                   GameSetting::NotificationSound, T("menus.sound.notification_sound_about"));
-    list.Caption(T("menus.sound.sound_levels"));
-    for (std::size_t n = 0; n < kSoundGroups.size(); ++n)
-        if (const auto volume = VolumeBars(list, texts::SoundGroupName(kSoundGroups[n]), settings.sound_volumes[n],
-                                           texts::SoundGroupAbout(kSoundGroups[n])))
-            actions.setting = GameSettingChange{GameSetting::SoundVolume, *volume, int(n)};
-    if (settings.sound_volumes != DefaultSoundVolumes()
-        && list.Plate(T("menus.sound.reset_levels"), T("menus.sound.reset_levels_about")))
-        actions.setting = GameSettingChange{GameSetting::ResetSoundLevels};
+    DrawSoundLevels(settings, list, actions);
     if (const auto& music = settings.own_music; music.available)
     {
         const bool picked = std::any_of(music.places.begin(), music.places.end(),
@@ -1133,6 +1148,32 @@ void DrawSound(const PageModel& model, List& list, PageActions& actions)
                      T("menus.music.row_about")))
             actions.open = PageId::OwnMusic;
     }
+}
+
+// WATCH OPTIONS: what a watched match can use of the settings, its sound and
+// its picture. Both change at once and stay for the next matches.
+void DrawWatching(int category, const PageModel& model, List& list, PageActions& actions)
+{
+    using overlay::GameSetting;
+    using overlay::GameSettingChange;
+    const auto& settings = model.overlay.settings;
+    if (category == 0)
+    {
+        if (const auto volume = VolumeBars(list, T("menus.sound.master_volume"), settings.master_volume,
+                                           T("menus.sound.master_volume_about")))
+            actions.setting = GameSettingChange{GameSetting::MasterVolume, *volume};
+        SettingSwitch(list, actions, T("menus.sound.mute"), settings.mute, GameSetting::Mute);
+        DrawSoundLevels(settings, list, actions);
+        return;
+    }
+    if (!settings.hud_styles.empty())
+        CycleSetting(list, actions, T("menus.advanced.hud"), settings.hud_styles, settings.hud_style,
+                     T("menus.advanced.hud_about"), GameSetting::HudStyle);
+    if (settings.watched_players_known)
+        SettingSwitch(list, actions, T("menus.watch_options.players"), settings.watched_players,
+                      GameSetting::WatchedPlayers, T("menus.watch_options.players_about"));
+    SettingSwitch(list, actions, T("menus.display.fullscreen"), settings.fullscreen, GameSetting::Fullscreen);
+    DrawPerformanceNumbers(settings, list, actions);
 }
 
 // The player's own songs: on or off, where they are kept, and the song of
@@ -3008,6 +3049,7 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::Replays: return T("menus.replays.title");
     case PageId::TuneIn: return T("menus.live.tune_in");
     case PageId::Replay: return T("menus.replays.replay");
+    case PageId::Watching: return T("menus.watch_options.title");
     case PageId::Tournaments: return T("menus.tournaments.title");
     case PageId::Tournament: return T("menus.tournament.title");
     case PageId::Bracket: return T("menus.bracket.title");
@@ -3051,6 +3093,7 @@ std::vector<std::string> PageCategories(PageId id, const PageModel& model)
     case PageId::Settings:
         return {T("menus.settings.display"), T("menus.settings.sound"), T("menus.settings.controls"),
                 T("menus.settings.advanced")};
+    case PageId::Watching: return {T("menus.settings.sound"), T("menus.watch_options.picture")};
     case PageId::Leaderboard:
     {
         // RANKED's own (mariostrikers.gg's ladder, 1V1; else the game's two
@@ -3151,6 +3194,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
         break;
     case PageId::TuneIn: DrawTuneIn(key, model, list, actions); break;
     case PageId::Replay: DrawReplay(key, model, list, actions); break;
+    case PageId::Watching: DrawWatching(category, model, list, actions); break;
     }
 }
 } // namespace mscharged::ui

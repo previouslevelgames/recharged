@@ -660,6 +660,11 @@ if(BUILD_TESTING)
     target_include_directories(fps_overlay_layout_tests PRIVATE src)
     target_compile_features(fps_overlay_layout_tests PRIVATE cxx_std_17)
     add_test(NAME fps_overlay_layout COMMAND fps_overlay_layout_tests)
+    # A watched match's buttons: when they show, the replay's pause, their places (#287).
+    add_executable(watch_bar_tests tests/watch_bar.cpp)
+    target_include_directories(watch_bar_tests PRIVATE src)
+    target_compile_features(watch_bar_tests PRIVATE cxx_std_17)
+    add_test(NAME watch_bar COMMAND watch_bar_tests)
     # display.aspect and display.resolution: layout, picture shape, 3D resolution steps (#91).
     add_executable(display_shape_tests tests/display_shape.cpp)
     target_include_directories(display_shape_tests PRIVATE src)

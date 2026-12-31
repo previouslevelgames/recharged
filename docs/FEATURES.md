@@ -331,8 +331,9 @@ lets you choose which one to follow ([updates](SETTINGS.md#updates)).
 Every match, offline and online, is kept as a small replay file (a few KB a
 minute: the match's start, the players' inputs and the match's stats). The
 launcher's Replays page and **REPLAYS** on the game's main menu list them;
-watching one plays the match again, up to
-four times as fast, and pauses it. Each replay's match stats show in both:
+watching one plays the match again. Buttons that show when you move the mouse
+pause it, play it up to four times as fast and open its sound and picture
+options, which a match watched live has too. Each replay's match stats show in both:
 the score and who played, both sides' numbers side by side, the goals, a
 timeline, where each shot was taken, the items and each player's numbers.
 You can send a replay to a friend with the same game ([replays](REPLAYS.md)).

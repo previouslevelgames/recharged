@@ -259,6 +259,10 @@ struct GameSettingsModel
     bool training_goalie = true;
     bool training_skip_goals = true;
     int training_skill = 1;
+    // A watched match's (WATCH OPTIONS): whether the players' names and flags
+    // are known (then they can be shown or not), and whether they show.
+    bool watched_players_known = false;
+    bool watched_players = true;
 };
 
 enum class GameSetting
@@ -342,6 +346,7 @@ enum class GameSetting
     TrainingGoalie,
     TrainingSkipGoals,
     TrainingSkill,     // value: the kTrainingSkills index
+    WatchedPlayers,    // a watched match's names and flags
 };
 
 // The performance numbers' corners and the frame rates the page offers, as
