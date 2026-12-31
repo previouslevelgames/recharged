@@ -22,8 +22,8 @@
 namespace mscharged::platform {
 namespace {
 // The server's names (its src/profiles/rules.rs), in the game's enum order:
-// eTeamID, eSidekickID, and eStadiumID up to the Sand Tomb (the tutorial field
-// and the low-poly stadium are no online stadiums).
+// eTeamID, eSidekickID, and eStadiumID up to the Classroom, its tutorial field
+// (the low-poly stadium is no online stadium).
 constexpr const char* kCaptains[] = {"mario",   "bowser", "daisy", "donkey_kong", "luigi",      "peach",
                                      "waluigi", "wario",  "yoshi", "bowser_jr",   "diddy_kong", "petey"};
 constexpr const char* kSidekicks[] = {"toad",      "koopa",      "hammer_bro", "birdo",
@@ -31,7 +31,8 @@ constexpr const char* kSidekicks[] = {"toad",      "koopa",      "hammer_bro", "
 constexpr const char* kStadiums[] = {"battle_dome",      "bowser_stadium", "crater_field",    "crystal_canyon",
                                      "the_dump",         "galactic_stadium", "konga_coliseum", "lava_pit",
                                      "pipeline_central", "storm_ship",     "the_palace",      "thunder_island",
-                                     "the_underground",  "the_vice",       "the_wastelands",  "sand_tomb"};
+                                     "the_underground",  "the_vice",       "the_wastelands",  "sand_tomb",
+                                     "the_classroom"};
 // The game's sync checks (ChargedOnlineGame::sync_check 1 to 3) and its
 // session states (eNetworkSessionState), as the server names them.
 constexpr const char* kSyncChecks[] = {"frame", "checksum", "seed"};

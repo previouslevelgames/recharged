@@ -21,10 +21,10 @@ struct StadiumPicture
 };
 // The movie `name`'s frame `frame` (the one before its last at most) of an
 // open THP file read through `read` (offset, size), its middle cut to a tile
-// and its brightness stretched (some previews are pale); `grey` without its
-// colours. Throws for a file that is no such movie.
+// and its brightness stretched (some previews are pale). Throws for a file that
+// is no such movie.
 StadiumPicture DecodeStadiumPicture(const std::function<std::vector<std::uint8_t>(std::uint64_t, std::size_t)>& read,
-                                    std::uint64_t file_size, std::uint32_t frame, bool grey);
+                                    std::uint64_t file_size, std::uint32_t frame);
 // Every stadium's from the image `disc`, in PreferenceStadiums' order, each
 // given to `take` as it is read, until `stop`. A picture that cannot be read
 // is left out and `log` says why. On a thread of the caller's: about a

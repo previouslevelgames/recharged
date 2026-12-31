@@ -170,7 +170,7 @@ typedef void (*ChargedConfigureDisplayStandingsFunction)(
 // for WFC profile `opponent` once the draft has it; 0 none yet); else a
 // set's, or none.
 typedef void (*ChargedConfigureRankedOpponentFunction)(int ranked, unsigned opponent);
-// Game module entry, between frames: the stadium (eStadiumID, 0 to 15) of the
+// Game module entry, between frames: the stadium (eStadiumID, 0 to 16) of the
 // RANKED match against WFC profile `opponent` whose draft this machine hosts
 // (ChargedWfcSnapshot::ranked_stadium_for), in place of its own random pick.
 // False when no such draft waits for one.

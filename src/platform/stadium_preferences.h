@@ -35,10 +35,9 @@ bool SwitchStadium(StadiumPreferences& preferences, const std::string& stadium);
 // The stadiums as the game's own stadium screen lists them.
 struct PreferenceStadium
 {
-    std::string_view key;   // StadiumKey, "the_classroom" for the one below
+    std::string_view key;   // StadiumKey
     const char* name;       // its name's text
     std::string_view movie; // its preview on the disc, art/movies/stad_<movie>.thp
-    bool in_ranked;         // The Classroom isn't in RANKED (yet)
 };
 const std::vector<PreferenceStadium>& PreferenceStadiums();
 } // namespace mscharged::platform

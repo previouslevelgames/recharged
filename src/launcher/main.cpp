@@ -8548,29 +8548,24 @@ private:
             if (n % columns) ImGui::SameLine(0, gap);
             ImGui::PushID(int(n));
             const ImVec2 min = ImGui::GetCursorScreenPos(), max{min.x + width, min.y + height};
-            if (ClickArea("##stadium", {width, height}) && stadium.in_ranked)
+            if (ClickArea("##stadium", {width, height}))
             {
                 if (platform::SwitchStadium(preferences, std::string(stadium.key))) changed = true;
                 else Notice(texts::T("match_setup.stadium_preferences.full"), NoticeKind::Info);
             }
-            const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered() && stadium.in_ranked, 14.0f);
+            const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 14.0f);
             const auto choice = platform::ChoiceOf(preferences, stadium.key);
             const bool liked = choice == StadiumChoice::Liked;
             const ImVec4 tint = liked ? color::success : color::danger;
             draw->AddRectFilled(min, max, Col(color::field));
             if (SDL_Texture* picture = StadiumTexture(std::string(stadium.key)))
-                draw->AddImage(PictureId(picture), min, max, {0, 0}, {1, 1},
-                               Col(ImVec4{1, 1, 1, stadium.in_ranked ? 1.0f : 0.5f}));
+                draw->AddImage(PictureId(picture), min, max);
             if (choice != StadiumChoice::Neutral)
                 draw->AddRectFilledMultiColor(min, max, Col(tint, 0.12f), Col(tint, 0.12f), Col(tint, 0.55f),
                                               Col(tint, 0.55f));
             draw->AddRectFilled(min, {max.x, min.y + strip}, Col(color::window, 0.72f));
             const float room = width - Dp(14);
-            fitted({min.x + Dp(7), min.y}, room, Col(stadium.in_ranked ? color::text : color::muted),
-                   texts::T(stadium.name));
-            if (!stadium.in_ranked)
-                fitted({min.x + Dp(7), min.y + strip}, room, Col(color::soft),
-                       texts::T("match_setup.stadium_preferences.not_in_ranked"));
+            fitted({min.x + Dp(7), min.y}, room, Col(color::text), texts::T(stadium.name));
             draw->AddRect(min, max,
                           choice != StadiumChoice::Neutral ? Col(tint) : Col(Mix(color::border, color::text, hover)),
                           0.0f, 0, Dp(choice != StadiumChoice::Neutral ? 2.0f : 1.0f + hover));

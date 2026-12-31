@@ -2414,14 +2414,12 @@ void DrawStadiums(const PageModel& model, List& list, PageActions& actions)
         tile.name = Upper(T(stadiums[n].name));
         tile.picture = model.image ? (*model.image)("stadium:" + std::string(stadiums[n].key)) : ImTextureID(0);
         tile.choice = platform::ChoiceOf(preferences, stadiums[n].key);
-        if (!stadiums[n].in_ranked) tile.off = T("menus.stadiums.not_in_ranked");
         return tile;
     };
     std::optional<std::size_t> lit;
     for (std::size_t n = 0; n < cells.size(); ++n)
     {
-        if (cells[n].pressed && stadiums[n].in_ranked
-            && platform::SwitchStadium(preferences, std::string(stadiums[n].key)))
+        if (cells[n].pressed && platform::SwitchStadium(preferences, std::string(stadiums[n].key)))
             actions.ranked.stadiums = preferences;
         if (cells[n].lit) lit = n;
         else DrawStadiumTile(p, head.fonts, cells[n], tile(n));
@@ -2442,8 +2440,7 @@ void DrawStadiums(const PageModel& model, List& list, PageActions& actions)
     {
         x = put(x, mid, Upper(T(stadiums[*lit].name)).c_str(), accent) + 20.0f;
         auto next = preferences;
-        if (!stadiums[*lit].in_ranked) x = put(x, mid, T("menus.stadiums.not_in_ranked"), grey);
-        else if (!platform::SwitchStadium(next, std::string(stadiums[*lit].key)))
+        if (!platform::SwitchStadium(next, std::string(stadiums[*lit].key)))
             x = put(x, mid, T("menus.stadiums.full"), white);
         else
         {

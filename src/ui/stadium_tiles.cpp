@@ -55,8 +55,7 @@ void DrawStadiumTile(const Painter& p, const Fonts& fonts, const List::Cell& cel
     const bool liked = tile.choice == StadiumChoice::Liked, chosen = tile.choice != StadiumChoice::Neutral;
     p.Rect(x0 - 2, top - 2, x1 + 2, bottom + 2, p.Col(4, 6, 8, 230), 4.0f);
     if (tile.picture)
-        p.draw->AddImage(tile.picture, p.At(x0, top), p.At(x1, bottom), {0, 0}, {1, 1},
-                         tile.off ? p.Col(150, 150, 150) : p.Col(255, 255, 255));
+        p.draw->AddImage(tile.picture, p.At(x0, top), p.At(x1, bottom), {0, 0}, {1, 1}, p.Col(255, 255, 255));
     else p.Gradient(x0, top, x1, bottom, p.Col(40, 50, 56), p.Col(18, 24, 28));
     if (chosen)
     {
@@ -72,13 +71,7 @@ void DrawStadiumTile(const Painter& p, const Fonts& fonts, const List::Cell& cel
            p.Col(0, 0, 0, 158));
     const float room = x1 - x0 - 22.0f, width = p.TextWidth(fonts.small, kSmallSize, tile.name.c_str());
     p.Text(fonts.small, width > room ? kSmallSize * room / width : kSmallSize, x0 + 11.0f, top + kStrip * 0.5f + 0.5f,
-           tile.name.c_str(), tile.off ? p.Col(160, 166, 170) : p.Col(250, 250, 250), 0.0f);
-    if (tile.off)
-    {
-        const float size = kSmallSize * 0.8f, off = p.TextWidth(fonts.small, size, tile.off);
-        p.Text(fonts.small, off > room ? size * room / off : size, x0 + 11.0f, top + kStrip + 17.0f, tile.off,
-               p.Col(206, 212, 216), 0.0f);
-    }
+           tile.name.c_str(), p.Col(250, 250, 250), 0.0f);
     if (chosen)
         DrawThumb(p.draw, p.At(x1 - 32.0f, bottom - 31.0f), 44.0f * p.s, liked,
                   liked ? p.Col(238, 255, 210) : p.Col(255, 230, 207),

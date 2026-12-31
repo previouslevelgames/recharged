@@ -69,7 +69,7 @@ std::uint32_t FrameOf(std::string_view movie)
 } // namespace
 
 StadiumPicture DecodeStadiumPicture(const std::function<Bytes(std::uint64_t, std::size_t)>& read,
-                                    std::uint64_t file_size, std::uint32_t frame, bool grey)
+                                    std::uint64_t file_size, std::uint32_t frame)
 {
     // The header, its table of components (the video first) and the video's
     // size.
@@ -118,8 +118,8 @@ StadiumPicture DecodeStadiumPicture(const std::function<Bytes(std::uint64_t, std
         for (unsigned column = left; column < left + unsigned(picture.width); ++column)
         {
             const float luma = (float(Texel(y, width, column, row)) - levels.low) * levels.gain;
-            const float cb = grey ? 0.0f : float(Texel(u, width / 2, column / 2, row / 2) - 128) * levels.gain;
-            const float cr = grey ? 0.0f : float(Texel(v, width / 2, column / 2, row / 2) - 128) * levels.gain;
+            const float cb = float(Texel(u, width / 2, column / 2, row / 2) - 128) * levels.gain;
+            const float cr = float(Texel(v, width / 2, column / 2, row / 2) - 128) * levels.gain;
             for (const float channel : {luma + 1.402f * cr, luma - 0.344136f * cb - 0.714136f * cr, luma + 1.772f * cb})
                 *out++ = std::uint8_t(std::lround(std::clamp(channel, 0.0f, 255.0f)));
             *out++ = 255;
@@ -142,7 +142,7 @@ void ReadStadiumPictures(const std::filesystem::path& disc, const std::function<
                 auto file = files.Open(name);
                 auto picture = DecodeStadiumPicture(
                     [&](std::uint64_t offset, std::size_t size) { return file.Read(offset, size); }, file.Size(),
-                    FrameOf(stadium.movie), !stadium.in_ranked);
+                    FrameOf(stadium.movie));
                 picture.stadium = stadium.key;
                 take(std::move(picture));
             }

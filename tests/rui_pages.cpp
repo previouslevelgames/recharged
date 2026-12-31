@@ -346,7 +346,7 @@ void StadiumPages()
     if (presses.size() != 18) return;
     using List = std::vector<std::string>;
     CHECK(presses[4].ranked.stadiums && presses[4].ranked.stadiums->liked == List{"lava_pit"});
-    CHECK(!presses[3].ranked.stadiums);  // The Classroom
+    CHECK(presses[3].ranked.stadiums && presses[3].ranked.stadiums->liked == List{"the_classroom"});
     CHECK(!presses[17].ranked.stadiums); // nothing to reset
     ranked.stadiums = platform::StadiumPreferences{{"lava_pit", "the_vice", "the_dump"}, {"the_palace"}};
     presses = Presses(PageId::Stadiums, {}, model);

@@ -1260,7 +1260,7 @@ extern "C" __attribute__((visibility("default"))) void charged_configure_ranked_
 // players' preferences.
 extern "C" __attribute__((visibility("default"))) bool charged_configure_ranked_stadium(unsigned opponent, int stadium)
 {
-    if (!opponent || opponent != StadiumDraft() || stadium < 0 || stadium > STAD_SAND_TOMB) return false;
+    if (!opponent || opponent != StadiumDraft() || stadium < 0 || stadium > STAD_TUTORIAL_FIELD) return false;
     sStadiumOpponent = opponent;
     sStadium = stadium;
     return true;
@@ -2713,6 +2713,10 @@ extern "C" int mscharged_competitive_stadium(int stadium)
     const unsigned opponent = sStadiumOpponent;
     sStadiumOpponent = 0;
     const ChargedCompetitiveRules* rules = DraftRules();
-    if (rules && rules->stadium >= 0 && rules->stadium <= STAD_SAND_TOMB) return rules->stadium;
-    return opponent && !Applies() && DraftOpponent() == opponent ? sStadium : stadium;
+    if (rules && rules->stadium >= 0 && rules->stadium <= STAD_TUTORIAL_FIELD) return rules->stadium;
+    if (opponent && !Applies() && DraftOpponent() == opponent) return sStadium;
+    // The game's own pick is one of the first sixteen: one in seventeen goes to
+    // the Classroom instead (issue #262), so each comes up as often. Only the
+    // host picks; its start names the stadium to the others.
+    return OSGetTime() % (STAD_TUTORIAL_FIELD + 1) == 0 ? STAD_TUTORIAL_FIELD : stadium;
 }

@@ -201,7 +201,8 @@
     "the_underground": "The Underground",
     "the_vice": "The Vice",
     "the_wastelands": "The Wastelands",
-    "sand_tomb": "Sand Tomb"
+    "sand_tomb": "Sand Tomb",
+    "the_classroom": "The Classroom"
   },
   "cheats": {
     "none": "None",
@@ -371,7 +372,6 @@
   "stadium_preferences": {
     "title": "Stadium preferences",
     "about": "Up to 3 stadiums that come up more often in RANKED, and up to 3 that come up less often. A click switches.",
-    "not_in_ranked": "Not in RANKED yet",
     "full": "All thumbs are taken: free one first.",
     "reset": "Reset all"
   },

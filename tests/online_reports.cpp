@@ -225,11 +225,11 @@ void TestEvents()
 
     // Two games and the end seen at once.
     last = s;
-    Add(s, Game(0, 2, 0, 15));
+    Add(s, Game(0, 2, 0, 16));
     Add(s, Game(2, 1, 0, -1));
     events = Parse(OnlineMatchEvents(&last, s, "R4QE", kBuild, kOs, 1761500000));
     Require(events.size() == 3 && events[0]["game"]["number"].Integer() == 2
-                && events[0]["game"]["stadium"].Text() == "sand_tomb" && events[1]["game"]["number"].Integer() == 3
+                && events[0]["game"]["stadium"].Text() == "the_classroom" && events[1]["game"]["number"].Integer() == 3
                 && events[1]["game"]["stadium"].Text() == "unknown" && events[2]["event"].Text() == "end"
                 && events[2]["reason"].Text() == "decided" && events[2]["cause"].Text() == "decided"
                 && events[2]["game"].IsNull() && events[2]["build"].Text() == kBuild,
@@ -275,7 +275,7 @@ void TestEvents()
     // Out of range values stay readable: an odd ending, a broken clock.
     s = Series(4, 1);
     last = s;
-    Add(s, Game(1, 0, 7, 16, -3.0f));
+    Add(s, Game(1, 0, 7, 17, -3.0f));
     events = Parse(OnlineMatchEvents(&last, s, "R4QE", kBuild, kOs, 6));
     Require(events[0]["game"]["ending"].Text() == "normal" && events[0]["game"]["stadium"].Text() == "unknown"
                 && events[0]["game"]["seconds"].Integer() == 0,

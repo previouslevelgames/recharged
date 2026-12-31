@@ -198,8 +198,8 @@ void Rules()
     }
     rules.stadium_cheat = rules.player_cheat = rules.powerup_cheat = "none";
     CHECK(StadiumCheatChoices().size() == 6 && PlayerCheatChoices().size() == 5 && PowerupCheatChoices().size() == 12
-          && StadiumChoices().size() == 17 && std::string(StadiumChoices()[11].label) == "The Palace"
-          && RuleTweakChoices().size() == 4);
+          && StadiumChoices().size() == 18 && std::string(StadiumChoices()[17].key) == "the_classroom"
+          && std::string(StadiumChoices()[11].label) == "The Palace" && RuleTweakChoices().size() == 4);
     rules.tweaks = {"fast_terrain", "no_mega_strikes", "thunder_island_walls"};
     rules.limit = "time";
     rules.time = 150;
@@ -212,11 +212,14 @@ void Rules()
     rules.tweaks = {"super_team"};
     CHECK(!ModuleRules(rules, opponent, &error) && !error.empty());
     rules.tweaks.clear();
-    rules.stadium = "tutorial_field";
+    rules.stadium = "the_classroom";
+    CHECK(ModuleRules(rules, opponent)->stadium == 16);
+    rules.stadium = "low_poly_stadium";
     CHECK(!ModuleRules(rules, opponent));
     CHECK(CaptainKey(0) == "mario" && CaptainKey(3) == "donkey_kong" && CaptainKey(11) == "petey" && CaptainKey(12).empty()
           && CaptainKey(-1).empty());
-    CHECK(StadiumKey(0) == "battle_dome" && StadiumKey(15) == "sand_tomb" && StadiumKey(16).empty());
+    CHECK(StadiumKey(0) == "battle_dome" && StadiumKey(15) == "sand_tomb" && StadiumKey(16) == "the_classroom"
+          && StadiumKey(17).empty());
     CHECK(NameLabel("bowser_jr") == "Bowser Jr");
     // Profile names as the game's screens show them.
     CHECK(ScreenName("Christopher Columbus the Great") == u"Christopher Columbus the Great");
@@ -232,7 +235,7 @@ void Rules()
 }
 
 // The stadium preferences' presses (issue #278), and their stadiums: the
-// game's seventeen, those of RANKED by the names the rules know.
+// game's seventeen, by the names the rules know.
 void Stadiums()
 {
     using C = StadiumChoice;
@@ -256,10 +259,10 @@ void Stadiums()
     for (const auto& stadium : stadiums)
     {
         const int index = StadiumIndex(stadium.key);
-        CHECK((index >= 0) == stadium.in_ranked);
-        if (index >= 0) known.insert(index);
+        CHECK(index >= 0);
+        known.insert(index);
     }
-    CHECK(known.size() == 16);
+    CHECK(known.size() == 17);
 }
 
 #ifndef _WIN32

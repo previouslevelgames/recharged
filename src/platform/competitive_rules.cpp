@@ -20,11 +20,12 @@ namespace
 {
 // eSkillLevel order.
 constexpr std::array<const char*, 5> kSkills{"training", "rookie", "professional", "superstar", "legend"};
-// eStadiumID order, without the tutorial field and the low-poly stadium.
-constexpr std::array<const char*, 16> kStadiums{
+// eStadiumID order, without the low-poly stadium. The Classroom is the game's
+// tutorial field.
+constexpr std::array<const char*, 17> kStadiums{
     "battle_dome",      "bowser_stadium", "crater_field",    "crystal_canyon", "the_dump",  "galactic_stadium",
     "konga_coliseum",   "lava_pit",       "pipeline_central", "storm_ship",    "the_palace", "thunder_island",
-    "the_underground",  "the_vice",       "the_wastelands",  "sand_tomb"};
+    "the_underground",  "the_vice",       "the_wastelands",  "sand_tomb",     "the_classroom"};
 // eTeamID order.
 constexpr std::array<const char*, 12> kCaptains{"mario", "bowser", "daisy", "donkey_kong", "luigi", "peach",
                                                 "waluigi", "wario", "yoshi", "bowser_jr", "diddy_kong", "petey"};

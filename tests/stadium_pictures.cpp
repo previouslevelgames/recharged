@@ -58,7 +58,7 @@ bool Refused(const Bytes& file, std::uint32_t frame = 0)
                 if (offset > file.size() || size > file.size() - offset) throw std::logic_error("read past the end");
                 return Bytes(file.begin() + std::ptrdiff_t(offset), file.begin() + std::ptrdiff_t(offset + size));
             },
-            file.size(), frame, false);
+            file.size(), frame);
         return false;
     }
     catch (const std::logic_error& error) // a read the decoder should not have asked for
@@ -113,7 +113,7 @@ int main(int argc, char** argv)
             const auto& picture = pictures[n];
             CHECK(picture.stadium == stadiums[n].key && picture.width == 490 && picture.height == 256);
             CHECK(picture.rgba.size() == std::size_t(490) * 256 * 4);
-            // Something to see, and in colour only in RANKED.
+            // Something to see, in colour.
             int low = 255, high = 0, colour = 0;
             for (std::size_t at = 0; at + 3 < picture.rgba.size(); at += 4)
             {
@@ -122,7 +122,7 @@ int main(int argc, char** argv)
                 high = std::max(high, g);
                 colour = std::max(colour, std::max({r, g, b}) - std::min({r, g, b}));
             }
-            CHECK(high - low > 150 && (colour > 40) == stadiums[n].in_ranked);
+            CHECK(high - low > 150 && colour > 40);
         }
     }
     if (failures)

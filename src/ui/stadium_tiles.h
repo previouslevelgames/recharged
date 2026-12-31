@@ -21,7 +21,6 @@ struct StadiumTile
     std::string name;        // in capitals
     ImTextureID picture = 0; // a view of it from the player's disc; 0: none yet
     platform::StadiumChoice choice = platform::StadiumChoice::Neutral;
-    const char* off = nullptr; // why it can't be chosen (its tile grey)
 };
 void DrawStadiumTile(const Painter& content, const Fonts& fonts, const List::Cell& cell, const StadiumTile& tile);
 } // namespace mscharged::ui

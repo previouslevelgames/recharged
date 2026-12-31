@@ -201,7 +201,8 @@
     "the_underground": "Unterweltarena",
     "the_vice": "Pilz-Stadion",
     "the_wastelands": "Das Ödland",
-    "sand_tomb": "Die Wüstengruft"
+    "sand_tomb": "Die Wüstengruft",
+    "the_classroom": "Das Klassenzimmer"
   },
   "cheats": {
     "none": "Keiner",
@@ -371,7 +372,6 @@
   "stadium_preferences": {
     "title": "Stadion-Vorlieben",
     "about": "Bis zu 3 Stadien, die im PUNKTSPIEL öfter drankommen, und bis zu 3, die seltener drankommen. Ein Klick wechselt.",
-    "not_in_ranked": "Noch nicht im PUNKTSPIEL",
     "full": "Alle Daumen sind vergeben: Mach erst einen frei.",
     "reset": "Alle zurücksetzen"
   },
