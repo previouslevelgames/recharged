@@ -32,6 +32,10 @@ struct TexturePack
 // pack still being copied in) are left out.
 std::vector<TexturePack> FindTexturePacks(const std::filesystem::path& folder);
 
+// Whether packs put into `folder` are found there: not in a folder that is
+// itself one pack (see FindTexturePacks). A missing folder counts.
+bool ListsTexturePacks(const std::filesystem::path& folder);
+
 // One pack: a folder or .zip file that holds replacement images, or nothing.
 std::optional<TexturePack> ProbeTexturePack(const std::filesystem::path& path);
 

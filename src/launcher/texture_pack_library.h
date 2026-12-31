@@ -62,6 +62,8 @@ public:
     bool Scanning() const { return scan_.Busy(); }
     // Whether the folder was there when it was last read.
     bool FolderExists() const { return folder_exists_; }
+    // Whether a pack put into the folder is found there (ListsTexturePacks).
+    bool FolderListsPacks() const { return folder_lists_packs_; }
     // A dropped pack is being checked (its file name known) or copied in (its
     // pack name and textures known).
     bool Checking() const { return probe_.Busy(); }
@@ -74,12 +76,13 @@ private:
     {
         std::vector<platform::TexturePack> packs;
         bool folder_exists = false;
+        bool lists_packs = true;
     };
 
     BackgroundJob<Scan> scan_;
     std::vector<platform::TexturePack> packs_;
     std::string scanned_folder_;
-    bool folder_exists_ = false, rescan_ = false, shown_ = false;
+    bool folder_exists_ = false, folder_lists_packs_ = true, rescan_ = false, shown_ = false;
 
     BackgroundJob<std::optional<platform::TexturePack>> probe_;
     BackgroundJob<std::string> copy_;

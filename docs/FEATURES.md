@@ -348,7 +348,8 @@ window or in the Recharged you have open, as you like
 
 Texture packs made for Dolphin replace the game's textures, from a folder or
 straight from their `.zip` file, with several packs in an order you choose
-(Extras → Mods, [settings](SETTINGS.md#texture-packs)). The launcher's
+(Extras → Mods, [settings](SETTINGS.md#texture-packs)). When the online server
+offers an HD pack, the launcher downloads and installs it for you. The launcher's
 Sidekicks page also shows a pack's pictures of the captains' heads and the
 sidekicks' icons (PNG images).
 

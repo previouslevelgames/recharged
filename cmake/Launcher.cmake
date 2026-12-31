@@ -80,11 +80,14 @@ add_library(charged_players_online STATIC src/launcher/players_online.cpp src/la
 target_include_directories(charged_players_online PUBLIC src)
 target_compile_features(charged_players_online PUBLIC cxx_std_17)
 target_link_libraries(charged_players_online PUBLIC charged_http PRIVATE charged_json)
-# The Extras page's texture packs: the folder read and dropped packs added in the background.
-add_library(charged_launcher_texture_packs STATIC src/launcher/texture_pack_library.cpp)
+# The Extras page's texture packs: the folder read, dropped packs added and the
+# HD pack the WFC server offers downloaded, all in the background.
+add_library(charged_launcher_texture_packs STATIC src/launcher/texture_pack_library.cpp
+    src/launcher/texture_pack_download.cpp)
 target_include_directories(charged_launcher_texture_packs PUBLIC src)
 target_compile_features(charged_launcher_texture_packs PUBLIC cxx_std_17)
-target_link_libraries(charged_launcher_texture_packs PUBLIC charged_texture_packs PRIVATE charged_texts)
+target_link_libraries(charged_launcher_texture_packs PUBLIC charged_texture_packs charged_http
+    PRIVATE charged_json charged_sha256 charged_texts)
 # The Replays page's match stats: what a replay's stats show and the game's
 # pictures of the captains and sidekicks from the player's disc. XXH64 names
 # them in HD texture packs: the pinned xxHash, unless Aurora's build
@@ -153,6 +156,8 @@ target_link_libraries(mscharged PRIVATE charged_host charged_launcher_ui charged
     charged_discord_friends
     charged_alert_sound charged_discord charged_ui_kit charged_overlay charged_recharged_ui charged_mii_faces charged_players_online
     charged_texts charged_online_reports)
+target_compile_definitions(mscharged PRIVATE
+    MSCHARGED_TEXTURE_PACK_DOWNLOAD=$<BOOL:${MSCHARGED_TEXTURE_PACK_DOWNLOAD}>)
 mscharged_discord_social_sdk_beside(mscharged)
 mscharged_stage_texts(mscharged)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PipelineCatalog.cmake")
@@ -312,6 +317,11 @@ if(BUILD_TESTING)
     target_link_libraries(launcher_texture_packs_tests PRIVATE charged_launcher_texture_packs)
     add_test(NAME launcher_texture_packs COMMAND launcher_texture_packs_tests
         "${CMAKE_CURRENT_BINARY_DIR}/launcher-texture-packs-data")
+    add_executable(launcher_texture_pack_download_tests tests/launcher_texture_pack_download.cpp)
+    target_link_libraries(launcher_texture_pack_download_tests PRIVATE charged_launcher_texture_packs charged_sha256)
+    add_test(NAME launcher_texture_pack_download COMMAND launcher_texture_pack_download_tests
+        "${CMAKE_CURRENT_BINARY_DIR}/launcher-texture-pack-download-data")
+    set_tests_properties(launcher_texture_pack_download PROPERTIES TIMEOUT 60)
     add_executable(launcher_match_presets_tests tests/launcher_match_presets.cpp)
     target_link_libraries(launcher_match_presets_tests PRIVATE charged_match_presets)
     add_test(NAME launcher_match_presets COMMAND launcher_match_presets_tests

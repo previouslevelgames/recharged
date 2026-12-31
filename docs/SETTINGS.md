@@ -703,6 +703,15 @@ yourself. The list there switches packs on and off; drag a pack (or use its
 menu) to change the order: where two packs replace the same texture, the
 higher one wins. A Dolphin `Load/Textures` folder works as the packs folder too.
 
+When the online server offers an HD pack, **Extras → Mods** shows it with a
+**Download** button, until your packs folder has it. **Install it for me** puts
+the pack's `.zip` file into that folder and switches it on. **Only download the
+file** saves it in your Downloads folder, or another folder you choose. The
+file comes from its author's own download page, not from Recharged, and the
+launcher checks that it is complete. A download that stopped, also because you
+pressed Play, continues where it was. In Steam's Game Mode the launcher only
+installs it. The Nintendo Switch version has no launcher, and no download.
+
 Recharged reads the packs' images into memory while the game starts, menus and
 HUD first, so a texture shows its replacement from the first moment. The images
 wait there compressed: a large pack (800 images, over 5 GB unpacked) takes about

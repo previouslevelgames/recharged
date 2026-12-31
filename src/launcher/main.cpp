@@ -36,6 +36,7 @@
 #include "launcher/release_banner.h"
 #include "launcher/release_notes_view.h"
 #include "launcher/server_message.h"
+#include "launcher/texture_pack_download.h"
 #include "launcher/texture_pack_library.h"
 #include "launcher/fallback_fonts.h"
 #include "launcher/ui_kit.h"
@@ -153,6 +154,13 @@ constexpr const char* kCompetitiveSetVariable = "RECHARGED_COMPETITIVE_SET";
 // The page a match was watched from in the launcher's place, for the launcher
 // it opens again afterwards.
 constexpr const char* kPageVariable = "RECHARGED_LAUNCHER_PAGE";
+// The HD texture pack to download (MSCHARGED_TEXTURE_PACK_DOWNLOAD, off on the
+// Nintendo Switch): without it the server isn't asked and the page shows none.
+#if MSCHARGED_TEXTURE_PACK_DOWNLOAD
+constexpr bool kTexturePackDownload = true;
+#else
+constexpr bool kTexturePackDownload = false;
+#endif
 // From both players ready to the set's game starting: 3, 2, 1.
 constexpr std::uint64_t kSetCountdownMs = 3000;
 
@@ -744,7 +752,7 @@ bool SafeGameId(const std::string& id)
 }
 
 enum class NoticeKind { Info, Success, Warning, Error };
-enum class FolderPurpose { SaveFolder, DolphinSave, DolphinMiis, GameFolder, TextureFolder, ProfileImport };
+enum class FolderPurpose { SaveFolder, DolphinSave, DolphinMiis, GameFolder, TextureFolder, PackDownload, ProfileImport };
 
 // What the import prompt copies from Dolphin.
 enum class ImportKind { Save, Miis };
@@ -1124,7 +1132,7 @@ public:
             ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer_);
             const bool update_settled = update_preview_ || (!UpdateBusy() && !(update_capture_install_ && update_.offer));
             const bool settled = !disc_check_.Busy() && !search_.Busy() && !library_scan_.Busy() && !candidate_.Busy()
-                && !pack_library_.Scanning() && update_settled && CompetitiveSettled() && !server_message_fetch_
+                && !pack_library_.Scanning() && !pack_download_.Asking() && update_settled && CompetitiveSettled() && !server_message_fetch_
                 && (!mii_faces_ || mii_faces_->Settled()) && !picture_job_.Busy() && !hd_job_.Busy()
                 && !replay_stats_job_.Busy() && !StadiumPicturesBusy();
             settled_frames = settled ? settled_frames + 1 : 0;
@@ -3464,6 +3472,7 @@ private:
         // result also arrives on another page.
         for (const auto& event : pack_library_.Poll(TextureFolder(), page_ == PageExtras && config_ok_))
             TexturePackEvent(event);
+        PollPackDownload();
         if (auto scan = library_scan_.Take()) LibraryScanDone(std::move(*scan));
         if (auto found = search_.Take()) DiscSearchDone(std::move(*found));
     }
@@ -3704,6 +3713,8 @@ private:
     void Play(bool& quit)
     {
         if (!PlayBlocker().empty()) return;
+        // The launcher closes for the game: a texture pack's download would stop.
+        if (pack_download_.Busy() && !std::exchange(play_over_download_, false)) { download_prompt_ = true; return; }
         // Unsaved changes: ask whether to start with or without them.
         if (dirty_) { play_prompt_ = true; return; }
         Start(quit);
@@ -4140,6 +4151,8 @@ private:
         DrawQueueFlyout();
         DrawClosePrompt(quit);
         DrawPlayPrompt(quit);
+        DrawDownloadPrompt(quit);
+        DrawPackDownloadDialog();
         DrawImportPrompt();
         DrawSignOutPrompt();
         DrawWatchPrompt();
@@ -5226,6 +5239,37 @@ private:
         // at a time): its replay doesn't wait for the next Play.
         else if (ReplayReady() && !play_prompt_)
             pending_replay_.reset();
+        ImGui::PopStyleVar();
+    }
+
+    // Play while a texture pack downloads: later, or now with the rest of it afterwards.
+    void DrawDownloadPrompt(bool& quit)
+    {
+        if (std::exchange(download_prompt_, false)) ImGui::OpenPopup("Still downloading?");
+        const auto& fonts = CurrentFonts();
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({std::min(Dp(500), ImGui::GetMainViewport()->Size.x - Dp(48)), 0});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
+        if (BeginDialog("Still downloading?"))
+        {
+            SectionTitle(texts::T("settings.gameplay.mods.download.play_title"));
+            TextWrappedColored(fonts.body, color::muted, texts::T("settings.gameplay.mods.download.play_about"));
+            ImGui::Dummy({0, Dp(8)});
+            if (PrimaryButton("download_wait", texts::T("settings.gameplay.mods.download.play_wait"), MinSize{Dp(150, 42)},
+                              true, Icon::Download)
+                || CancelPressed())
+                ImGui::CloseCurrentPopup();
+            ImGui::SetItemDefaultFocus();
+            ImGui::SameLine(0, Dp(10));
+            if (SecondaryButton("download_play", texts::T("settings.gameplay.mods.download.play_now"),
+                                MinSize{Dp(130, 42)}, true, Icon::Play))
+            {
+                ImGui::CloseCurrentPopup();
+                play_over_download_ = true;
+                Play(quit);
+            }
+            ImGui::EndPopup();
+        }
         ImGui::PopStyleVar();
     }
 
@@ -10292,6 +10336,7 @@ private:
             draft_.texture_folder = SettingsPath(folder);
             dirty_ = true;
             return;
+        case FolderPurpose::PackDownload: pack_save_folder_ = folder; return;
         case FolderPurpose::DolphinMiis:
             if (const auto database = mscharged::platform::ResolveDolphinMiiDatabase(folder); !database.empty())
                 AskImport(database, ImportKind::Miis);
@@ -12931,6 +12976,7 @@ private:
             if (Checkbox("##texture_packs", &draft_.texture_packs)) dirty_ = true;
             EndRows();
         }
+        PackDownloadRow();
         ImGui::BeginDisabled(!draft_.texture_packs);
         TextureFolderPicker();
         ImGui::Dummy({0, Dp(4)});
@@ -12950,6 +12996,367 @@ private:
         ImGui::Dummy({0, Dp(2)});
         TextWrappedColored(fonts.caption, color::muted, texts::T("settings.gameplay.mods.bug_report_note"));
         EndCard();
+    }
+
+    // ------------------------------------------- the texture pack to download
+    // The WFC server's texture pack (TexturePackDownload), asked for when the
+    // page opens. Development captures show a made-up one with
+    // RECHARGED_CAPTURE_TEXTURE_PACK=<state>[-dialog|-play] (the states of
+    // TexturePackDownload::Preview, or "save").
+    void PollPackDownload()
+    {
+        if (!kTexturePackDownload) return;
+        const bool open = page_ == PageExtras && config_ok_;
+        if (open && !pack_page_open_) AskForTexturePack();
+        pack_page_open_ = open;
+        const auto status = pack_download_.Snapshot();
+        if (status.state != TexturePackDownload::State::Done || status.goal != TexturePackDownload::Goal::Install
+            || (capture_ && std::getenv("RECHARGED_CAPTURE_TEXTURE_PACK")))
+            return;
+        const bool in_folder = status.file.parent_path().lexically_normal() == TextureFolder();
+        if (!std::exchange(pack_installed_, true))
+        {
+            // In use from now on, in the folder the page shows.
+            const std::string name = PathUtf8(status.file.filename());
+            const std::string folder = draft_.texture_folder;
+            const auto use = [&](Settings& settings) {
+                if (in_folder) settings.texture_folder = folder;
+                settings.texture_packs = true;
+                settings.texture_packs_off = PacksOffWith(settings.texture_packs_off, name, true);
+            };
+            Settings wanted = file_.settings;
+            use(wanted);
+            if (wanted.texture_folder != file_.settings.texture_folder || !file_.settings.texture_packs || !draft_.texture_packs
+                || wanted.texture_packs_off != file_.settings.texture_packs_off
+                || PacksOffWith(draft_.texture_packs_off, name, true) != draft_.texture_packs_off)
+                SaveNow(use);
+            pack_library_.Rescan();
+            close_pack_dialog_ = true;
+            Notice(texts::T("settings.gameplay.mods.download.installed", {{"pack", name}}), NoticeKind::Success);
+        }
+        // The list shows it now, in place of the offer.
+        else if (!in_folder || OfferedPackThere(status.file.filename()))
+        {
+            pack_installed_ = false;
+            pack_download_.Forget();
+        }
+    }
+
+    void AskForTexturePack()
+    {
+        const char* preview = capture_ ? std::getenv("RECHARGED_CAPTURE_TEXTURE_PACK") : nullptr;
+        if (capture_ && (!preview || std::string_view(preview) != "server"))
+        {
+            if (!preview || !*preview) return;
+            const std::string_view state = preview;
+            pack_download_.Preview(state.substr(0, state.find('-')));
+            pack_goal_ = state.rfind("save", 0) == 0 ? 1 : 0;
+            open_pack_dialog_ = state.find("-dialog") != std::string_view::npos;
+            download_prompt_ = state.find("-play") != std::string_view::npos;
+            return;
+        }
+        if (!platform::HttpUnavailable().empty()) return;
+        if (const auto server = platform::ProfileServerAddress(file_.settings.profile_server)) pack_download_.Ask(*server);
+    }
+
+    // Whether the texture packs folder has the pack `file`, as that file or
+    // as the folder it unpacks to; an unreadable one counts.
+    bool OfferedPackThere(const fs::path& file) const
+    {
+        const auto lower = [](std::string text) {
+            std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+            return text;
+        };
+        const auto name = lower(PathUtf8(file.filename())), folder = lower(PathUtf8(file.stem()));
+        const auto& packs = pack_library_.Packs();
+        return std::any_of(packs.begin(), packs.end(), [&](const platform::TexturePack& pack) {
+            const auto there = lower(pack.name);
+            return there == name || there == folder;
+        });
+    }
+
+    static float PackFraction(const TexturePackDownload::Status& status)
+    {
+        return status.total ? std::min(1.0f, float(double(status.received) / double(status.total))) : 0.0f;
+    }
+
+    // "231.7 of 549.4 MB, about 2 min left", or that the file is checked.
+    static std::string PackProgress(const TexturePackDownload::Status& status)
+    {
+        if (status.state == TexturePackDownload::State::Checking)
+            return texts::T("settings.gameplay.mods.download.checking");
+        const std::string text = texts::T("settings.gameplay.mods.download.progress",
+                                          {{"received", Megabytes(status.received)}, {"total", Megabytes(status.total)}});
+        if (status.speed < 1000.0 || status.received >= status.total) return text;
+        const double minutes = double(status.total - status.received) / status.speed / 60.0;
+        return text + ", " + texts::Count("settings.gameplay.mods.download.left", std::size_t(std::max(1.0, std::ceil(minutes))));
+    }
+
+    // Its size: "549 MB".
+    static std::string PackSize(const TexturePackOffer& offer)
+    {
+        return std::to_string(std::max<std::uint64_t>(1, (offer.bytes + (1u << 19)) >> 20)) + " MB";
+    }
+
+    // The pack as a row above the folder: what it is and a button that opens
+    // its dialog, then how far the download is. No row once the pack is
+    // there, or where a pack in this folder would not be found.
+    void PackDownloadRow()
+    {
+        using State = TexturePackDownload::State;
+        if (!kTexturePackDownload || !config_ok_) return;
+        const auto offer = pack_download_.Offer();
+        if (!offer) return;
+        const auto status = pack_download_.Snapshot();
+        const bool busy = status.state == State::Downloading || status.state == State::Checking;
+        const bool saved = status.state == State::Done && status.goal == TexturePackDownload::Goal::Save;
+        const bool installed = status.state == State::Done && !saved;
+        if (installed || (!busy && !saved && (OfferedPackThere(PathFromUtf8(offer->file_name)) || !pack_library_.FolderListsPacks())))
+            return;
+
+        const auto& fonts = CurrentFonts();
+        auto* draw = ImGui::GetWindowDrawList();
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        const float width = ImGui::GetContentRegionAvail().x, height = Dp(60);
+        const ImVec2 max{pos.x + width, pos.y + height};
+        const float center = pos.y + height * 0.5f;
+        const bool show = saved && !UnderGamescope();
+        const bool part = !busy && !saved && pack_download_.Partial(TexturePackDownload::Goal::Install, TextureFolder());
+        const char* label = busy ? texts::T("settings.gameplay.mods.download.cancel")
+            : show               ? texts::T("settings.gameplay.mods.table.show_in_folder")
+            : part               ? texts::T("settings.gameplay.mods.download.continue")
+                                 : texts::T("settings.gameplay.mods.download.download");
+        const Icon icon = busy ? Icon::Close : show ? Icon::Folder : Icon::Download;
+        const float button_w = ButtonWidth(label, icon, Dp(34)), button_x = max.x - Dp(12) - button_w;
+
+        ImGui::SetCursorScreenPos(pos);
+        if (ClickArea("##pack_download", {button_x - Dp(10) - pos.x, height})) open_pack_dialog_ = true;
+        const float hover = Animate(ImGui::GetID("##pack_download_hover"), ImGui::IsItemHovered(), 12.0f);
+        draw->AddRectFilled(pos, max, Col(Mix(Mix(color::field, color::card, 0.45f), color::field, hover)));
+        draw->AddRect(pos, max, Col(Mix(color::border, color::accent, 0.45f * hover)), 0.0f, 0, Dp(1));
+        if (busy)
+            draw->AddRectFilled({pos.x, max.y - Dp(4)}, {pos.x + width * PackFraction(status), max.y}, Col(color::accent));
+        const ImVec2 tile{pos.x + Dp(30), center};
+        if (busy) Spinner(tile, Dp(9), Col(color::accent));
+        else
+            DrawIconTile(draw, tile, Dp(38, 36), saved ? Icon::Check : Icon::Layers, Dp(16),
+                         Mix(color::accent, color::accent_hi, hover));
+
+        std::string detail;
+        ImVec4 tint = color::muted;
+        if (busy) detail = PackProgress(status);
+        else if (saved)
+        {
+            detail = texts::T("settings.gameplay.mods.download.complete") + std::string(": ") + PathUtf8(status.file);
+            tint = color::success;
+        }
+        else if (status.state == State::Failed)
+        {
+            detail = status.error;
+            tint = color::warning;
+        }
+        else
+            detail = texts::T("settings.gameplay.mods.download.row", {{"author", offer->author}, {"size", PackSize(*offer)}});
+        const float text_x = pos.x + Dp(62), text_w = std::max(Dp(80), button_x - Dp(14) - text_x);
+        const float top = center - (FontSize(fonts.label) + Dp(3) + FontSize(fonts.caption)) * 0.5f;
+        DrawClipped(draw, fonts.label, {text_x, top}, text_w, color::text, offer->name);
+        DrawClipped(draw, fonts.caption, {text_x, top + FontSize(fonts.label) + Dp(3)}, text_w, tint, detail);
+
+        ImGui::SetCursorScreenPos({button_x, center - Dp(17)});
+        if (busy || show)
+        {
+            if (SecondaryButton("pack_download_action", label, {button_w, Dp(34)}, !status.stopping, icon))
+            {
+                if (busy) pack_download_.Cancel();
+                else OpenPath(status.file.parent_path());
+            }
+        }
+        else if (PrimaryButton("pack_download_action", label, {button_w, Dp(34)}, true, icon))
+            open_pack_dialog_ = true;
+        ImGui::SetCursorScreenPos(pos);
+        ImGui::Dummy({width, height});
+        ImGui::Dummy({0, Dp(2)});
+    }
+
+    // Where the file alone goes: the system's Downloads folder, unless the
+    // player chose another.
+    fs::path PackSaveFolder()
+    {
+        if (pack_save_folder_.empty())
+            for (const auto which : {SDL_FOLDER_DOWNLOADS, SDL_FOLDER_HOME})
+                if (const char* path = SDL_GetUserFolder(which); path && pack_save_folder_.empty())
+                    pack_save_folder_ = PathFromUtf8(path);
+        return pack_save_folder_.empty() ? PlayerFolder(base_) : pack_save_folder_;
+    }
+
+    void DrawPackDownloadDialog()
+    {
+        if (std::exchange(open_pack_dialog_, false)) ImGui::OpenPopup("Texture pack");
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({std::min(Dp(620), ImGui::GetMainViewport()->Size.x - Dp(48)), 0});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(30, 26));
+        if (BeginDialog("Texture pack"))
+        {
+            const auto offer = pack_download_.Offer();
+            if (!offer || std::exchange(close_pack_dialog_, false)) ImGui::CloseCurrentPopup();
+            else PackDownloadDialogContents(*offer, pack_download_.Snapshot());
+            ImGui::EndPopup();
+        }
+        close_pack_dialog_ = false;
+        ImGui::PopStyleVar();
+    }
+
+    void PackDownloadDialogContents(const TexturePackOffer& offer, const TexturePackDownload::Status& status)
+    {
+        using State = TexturePackDownload::State;
+        using Goal = TexturePackDownload::Goal;
+        const auto& fonts = CurrentFonts();
+        auto* draw = ImGui::GetWindowDrawList();
+        const bool busy = status.state == State::Downloading || status.state == State::Checking;
+        const bool saved = status.state == State::Done && status.goal == Goal::Save;
+        // Steam's Game Mode has no folders to show and no browser.
+        const bool folders = !UnderGamescope();
+        SectionTitle(offer.name.c_str());
+        TextWrappedColored(fonts.label, color::accent,
+                           texts::T("settings.gameplay.mods.download.by", {{"author", offer.author}}).c_str());
+        ImGui::Dummy({0, Dp(2)});
+
+        const auto path_box = [&](const char* name, const fs::path& path, float reserve) {
+            const ImVec2 pos = ImGui::GetCursorScreenPos();
+            const float width = ImGui::GetContentRegionAvail().x, height = Dp(54);
+            draw->AddRectFilled(pos, {pos.x + width, pos.y + height}, Col(color::field));
+            draw->AddRect(pos, {pos.x + width, pos.y + height}, Col(color::border), 0.0f, 0, Dp(1));
+            const float text_w = width - Dp(28) - reserve;
+            const float top = pos.y + (height - FontSize(fonts.caption) - Dp(3) - FontSize(fonts.label)) * 0.5f;
+            DrawLabel(draw, fonts.caption, {pos.x + Dp(14), top}, Col(color::muted), name);
+            DrawPath(draw, fonts.label, {pos.x + Dp(14), top + FontSize(fonts.caption) + Dp(3)}, text_w, color::text,
+                     PathUtf8(path));
+            ImGui::Dummy({width, height});
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", PathUtf8(path).c_str());
+            return pos;
+        };
+
+        if (busy)
+        {
+            ImGui::Dummy({0, Dp(6)});
+            const ImVec2 pos = ImGui::GetCursorScreenPos();
+            const float width = ImGui::GetContentRegionAvail().x, thickness = Dp(10), fraction = PackFraction(status);
+            FillLeaning(draw, pos, {pos.x + width, pos.y + thickness}, Col(color::raised));
+            if (fraction > 0.0f)
+                FillLeaning(draw, pos, {pos.x + std::max(thickness, width * fraction), pos.y + thickness}, Col(color::accent));
+            ImGui::Dummy({width, thickness + Dp(4)});
+            const float line = ImGui::GetCursorScreenPos().y;
+            TextColored(fonts.caption, color::muted, PackProgress(status).c_str());
+            const std::string percent = texts::T("launcher.update.dialog.percent",
+                                                 {{"percent", std::to_string(int(fraction * 100.0f))}});
+            DrawLabel(draw, fonts.caption, {pos.x + width - TextSize(fonts.caption, percent.c_str()).x, line},
+                      Col(color::text), percent.c_str());
+            ImGui::Dummy({0, Dp(4)});
+            TextWrappedColored(fonts.body, color::muted, texts::T("settings.gameplay.mods.download.in_background"));
+        }
+        else if (saved)
+        {
+            Callout(texts::T("settings.gameplay.mods.download.complete"), color::success, Icon::Check);
+            path_box(texts::T("settings.gameplay.mods.download.file"), status.file, 0.0f);
+            TextWrappedColored(fonts.body, color::muted, texts::T("settings.gameplay.mods.download.add_later"));
+        }
+        else
+        {
+            TextWrappedColored(fonts.body, color::muted,
+                               texts::T("settings.gameplay.mods.download.about", {{"size", PackSize(offer)}}).c_str());
+            ImGui::Dummy({0, Dp(4)});
+            if (!folders) pack_goal_ = 0;
+            else
+                Segmented("##pack_goal", &pack_goal_,
+                          {texts::T("settings.gameplay.mods.download.install"), texts::T("settings.gameplay.mods.download.save")},
+                          ImGui::GetContentRegionAvail().x);
+            const bool save = pack_goal_ == 1;
+            const char* change = texts::T("settings.gameplay.mods.folder.change");
+            const float change_w = save ? ButtonWidth(change, Icon::None, Dp(34)) : 0.0f;
+            const fs::path folder = save ? PackSaveFolder() : TextureFolder();
+            const ImVec2 box = path_box(texts::T("settings.gameplay.mods.download.into"), folder / PathFromUtf8(offer.file_name),
+                                        save ? change_w + Dp(8) : 0.0f);
+            if (save)
+            {
+                const ImVec2 after = ImGui::GetCursorScreenPos();
+                bool browsing;
+                { std::lock_guard<std::mutex> lock(folder_dialog_->mutex); browsing = folder_dialog_->active; }
+                ImGui::SetCursorScreenPos({box.x + ImGui::GetContentRegionAvail().x - Dp(10) - change_w, box.y + Dp(10)});
+                if (SecondaryButton("pack_save_change", change, {change_w, Dp(34)}, !browsing))
+                    BrowseFolder(FolderPurpose::PackDownload, folder);
+                ImGui::SetCursorScreenPos(after);
+            }
+            TextWrappedColored(fonts.caption, color::muted,
+                               texts::T(save ? "settings.gameplay.mods.download.save_about"
+                                             : "settings.gameplay.mods.download.install_about"));
+            if (status.state == State::Failed)
+            {
+                ImGui::Dummy({0, Dp(4)});
+                Callout(status.error, color::warning, Icon::Warning);
+            }
+        }
+
+        ImGui::Dummy({0, Dp(8)});
+        DialogDivider();
+        ImGui::Dummy({0, Dp(8)});
+        const float row = ImGui::GetCursorScreenPos().y, height = Dp(40);
+        const float right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
+        // The browser on the left when the site refused the launcher, the actions on the right.
+        const auto actions = [&](const char* quiet, const char* action, Icon icon) {
+            const float quiet_w = ButtonWidth(quiet, Icon::None, height), action_w = ButtonWidth(action, icon, height);
+            ImGui::SetCursorScreenPos({right - quiet_w - Dp(10) - action_w, row});
+        };
+        if (busy)
+        {
+            const char *cancel = texts::T("settings.gameplay.mods.download.cancel"),
+                       *hide = texts::T("settings.gameplay.mods.download.hide");
+            actions(cancel, hide, Icon::None);
+            if (GhostButton("pack_cancel", cancel, MinSize{{0.0f, height}}, !status.stopping)) pack_download_.Cancel();
+            ImGui::SameLine(0, Dp(10));
+            if (PrimaryButton("pack_hide", hide, MinSize{{0.0f, height}}, true) || CancelPressed())
+                ImGui::CloseCurrentPopup();
+            ImGui::SetItemDefaultFocus();
+        }
+        else if (saved)
+        {
+            const char *close = texts::T("settings.gameplay.mods.download.close"),
+                       *show = texts::T("settings.gameplay.mods.table.show_in_folder");
+            actions(close, show, Icon::Folder);
+            if (GhostButton("pack_close", close, MinSize{{0.0f, height}}) || CancelPressed())
+            {
+                pack_download_.Forget();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine(0, Dp(10));
+            if (PrimaryButton("pack_show", show, MinSize{{0.0f, height}}, folders, Icon::Folder))
+                OpenPath(status.file.parent_path());
+            ImGui::SetItemDefaultFocus();
+        }
+        else
+        {
+            if (status.state == State::Failed && status.browser_may_help && folders)
+            {
+                if (GhostButton("pack_browser", texts::T("settings.gameplay.mods.download.browser"), MinSize{{0.0f, height}},
+                                true, Icon::Globe))
+                    SDL_OpenURL(offer.page.c_str());
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", offer.page.c_str());
+            }
+            const Goal goal = pack_goal_ == 1 ? Goal::Save : Goal::Install;
+            const fs::path folder = goal == Goal::Save ? PackSaveFolder() : TextureFolder();
+            const char *close = texts::T("settings.gameplay.mods.download.cancel"),
+                       *start = pack_download_.Partial(goal, folder) ? texts::T("settings.gameplay.mods.download.continue")
+                                                                    : texts::T("settings.gameplay.mods.download.download");
+            actions(close, start, Icon::Download);
+            if (GhostButton("pack_close", close, MinSize{{0.0f, height}}) || CancelPressed())
+            {
+                pack_download_.Forget();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine(0, Dp(10));
+            if (PrimaryButton("pack_start", start, MinSize{{0.0f, height}}, true, Icon::Download))
+                pack_download_.Start(goal, folder);
+            ImGui::SetItemDefaultFocus();
+        }
     }
 
     // The texture packs folder as one picker, like the game folder's: click it
@@ -13932,6 +14339,13 @@ private:
     FolderPurpose folder_purpose_ = FolderPurpose::SaveFolder;
     // The texture packs folder's packs (Gameplay -> Mods), read in the background.
     TexturePackLibrary pack_library_; // the Extras page's texture packs
+    // The pack the WFC server offers there, and its dialog.
+    TexturePackDownload pack_download_{[](const std::string& line) { platform::SessionLogLine(line); }};
+    fs::path pack_save_folder_; // for the file alone; empty: Downloads
+    int pack_goal_ = 0;         // the dialog's choice: 0 installs, 1 only downloads
+    bool pack_page_open_ = false, pack_installed_ = false;
+    bool open_pack_dialog_ = false, close_pack_dialog_ = false;
+    bool download_prompt_ = false, play_over_download_ = false; // Play during the download
     fs::path import_source_;
     ImportKind import_kind_ = ImportKind::Save;
     bool import_prompt_ = false;

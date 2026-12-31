@@ -46,6 +46,7 @@ struct HttpRequest
     int connect_timeout = 15;          // seconds
     int stall_timeout = 30;            // seconds without data before the transfer fails
     std::uint64_t max_size = 16u << 20; // HttpGet refuses larger answers
+    bool compressed = true;             // the server may compress the answer (it arrives unpacked)
     std::shared_ptr<HttpCancel> cancel;
 };
 
@@ -80,4 +81,11 @@ HttpResponse HttpGet(const HttpRequest& request, const HttpProgress& progress = 
 // Saves the answer's body to `file` (replacing it) and returns the status. The
 // file remains only for status 200; it is removed after any other status or error.
 long HttpDownload(const HttpRequest& request, const std::filesystem::path& file, const HttpProgress& progress = {});
+
+// The answer's body in parts as they arrive, each with the answer's status (an
+// error's body too), for a caller that decides what to keep, such as a part of
+// a file asked for with a Range header. An exception of `sink` ends the
+// transfer and comes through. Returns the status.
+using HttpSink = std::function<void(long status, const char* data, std::size_t size)>;
+long HttpStream(const HttpRequest& request, const HttpSink& sink, const HttpProgress& progress = {});
 } // namespace mscharged::platform

@@ -21,8 +21,24 @@ opponent does not need them.
 | IN USE | Switches one pack on or off |
 | ORDER | Drag a pack up or down. **Where two packs replace the same image, the higher one wins** |
 | The three dots | Move up, Move down, and Show in folder |
+| **Download** | Gets an HD pack for you, see [below](#download-an-hd-pack) |
 
 Changes count from the next start of the game. Press **SAVE** first, or let **PLAY** ask you.
+
+## Download an HD pack
+
+When the online server offers a pack, the page shows its name, who made it and its size.
+Press **Download** and choose:
+
+- **Install it for me:** the launcher puts the pack into your folder and switches it on.
+- **Only download the file:** the `.zip` file goes into your Downloads folder, or another one
+  you choose. Drop it onto the page when you want to install it.
+
+You can hide the window while it downloads. **PLAY** closes the launcher and pauses the
+download: press **Continue** on this page afterwards. If the download page refuses the file,
+too many players wanted it that day. Try again later, or press **Open in browser**.
+
+On a Steam Deck in Game Mode, the launcher always installs the pack for you.
 
 ## Which packs work
 

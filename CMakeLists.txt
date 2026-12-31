@@ -95,6 +95,12 @@ find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 find_package(Git REQUIRED)
 include(CTest)
 option(MSCHARGED_BUILD_LAUNCHER "Build the graphical launcher" ON)
+# The launcher's download of the HD texture pack the WFC server offers; never on
+# the Nintendo Switch, whose program has no launcher or room for it.
+include(CMakeDependentOption)
+cmake_dependent_option(MSCHARGED_TEXTURE_PACK_DOWNLOAD
+    "Offer the WFC server's HD texture pack on the launcher's Extras page" ON
+    "MSCHARGED_BUILD_LAUNCHER;NOT NINTENDO_SWITCH" OFF)
 option(MSCHARGED_BUILD_AURORA_HOST "Build the Aurora core initialization check (no GX rendering)" OFF)
 option(MSCHARGED_BUILD_GAME_STARTUP "Build the experimental original-game startup path (not playable)" OFF)
 option(MSCHARGED_BUILD_THP_AUDIO_DIAGNOSTIC "Build the temporary original audio-only movie diagnostic" OFF)
