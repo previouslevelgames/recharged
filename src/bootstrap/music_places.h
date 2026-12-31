@@ -52,7 +52,7 @@ inline constexpr std::array<MusicPlace, 27> kMusicPlaces{{
     {"cup_news_bad", "Cup news: a bad round", 0x2447F290, MusicPlaceKind::Menu},
     {"cup_news_other", "Cup news: other rounds", 0x2341D569, MusicPlaceKind::Menu},
     {"cup_won", "Cup won", 0x244A44AE, MusicPlaceKind::Menu},
-    {"battle_dome", "Battle Dome", 0x8B6C14E4, MusicPlaceKind::Stadium, true},
+    {"battle_dome", "The Battle Dome", 0x8B6C14E4, MusicPlaceKind::Stadium, true},
     {"bowser_stadium", "Bowser Stadium", 0x862772EC, MusicPlaceKind::Stadium, true},
     {"crater_field", "Crater Field", 0x215ED3A8, MusicPlaceKind::Stadium, true},
     {"crystal_canyon", "Crystal Canyon", 0xA82E624D, MusicPlaceKind::Stadium},

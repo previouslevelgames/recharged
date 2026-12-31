@@ -240,7 +240,7 @@ copied into it. Steam's Gaming Mode can't show folders: there, copy songs in
 Desktop Mode. Each place has its own: the title screen, the main menu, the pause
 menu, the other menus' music, each stadium and overtime. A song starts, pauses
 and ends where the game's own music does, and starts again when it ends. It is
-as loud as **Music** and the master volume say. Seven stadiums (Battle Dome,
+as loud as **Music** and the master volume say. Seven stadiums (The Battle Dome,
 Bowser Stadium, Crater Field, Konga Coliseum, Pipeline Central, The Palace and
 The Underground) have no music, only a recording of the crowd: the song plays
 over it.
