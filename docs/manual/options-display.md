@@ -70,7 +70,8 @@ You cannot change them during an online match.
 ## Overlay
 
 **Performance numbers** (off by default) shows small numbers in a corner, and **Corner**
-says which one (**top right** by default):
+says which one (**top right** by default). In a match they move just under Recharged's HUD
+where they would cover it:
 
 | Number | Meaning |
 | --- | --- |

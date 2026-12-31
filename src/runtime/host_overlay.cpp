@@ -1277,7 +1277,17 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
             text[n] = {label_->CalcTextSizeA(size, FLT_MAX, 0, kPerformanceLabels[n]).x, measure(strings[n].data()),
                        std::max(measure(percent ? "100%" : n == 5 ? "99" : "999"), measure("N/A"))};
         }
-        const auto layout = LayoutFpsOverlay(surface_width, surface_height, *performance_, size, text.data(), count);
+        // Clear of the HUD's bar, which reaches into both top corners.
+        std::optional<OverlayArea> taken;
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+        if (hud) {
+            const ImVec4 bar = ui::HudArea({picture[0], picture[1]},
+                                           {picture[0] + picture[2], picture[1] + picture[3]}, *hud);
+            taken = OverlayArea{bar.x, bar.y, bar.z, bar.w};
+        }
+#endif
+        const auto layout = LayoutFpsOverlay(surface_width, surface_height, *performance_, size, text.data(), count,
+                                             taken ? &*taken : nullptr);
         const auto drawText = [&](ImFont* font, float x, ImU32 color, const char* value) {
             draw->AddText(font, size, {x + shadow, layout.text_y + shadow}, kShadow, value);
             draw->AddText(font, size, {x, layout.text_y}, color, value);

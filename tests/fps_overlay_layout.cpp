@@ -77,6 +77,34 @@ int main()
                         && layout.left == widest.left && layout.right == widest.right
                         && layout.label_x == widest.label_x && layout.separator_x == widest.separator_x,
                         "Changing digit counts or N/A never shifts columns");
+                    // Recharged's HUD, a bar across the picture's top (a
+                    // picture filling the window, and one letterboxed far
+                    // down it), at every step of its way in from above: the
+                    // numbers of a top corner stay clear of it, right under
+                    // it where they would touch it, else in their corner. The
+                    // bottom corners' never move, and nothing else changes.
+                    for (const float picture_top : {0.0f, std::round(size[1] * 0.25f)}) {
+                        float last = layout.top;
+                        for (int step = 1; step <= 10; ++step) {
+                            const float unit = std::min(size[1] / 1080.0f, size[0] / 1488.0f), middle = size[0] * 0.5f;
+                            const OverlayArea bar{middle - 728 * unit, picture_top + 8 * unit, middle + 728 * unit,
+                                                  picture_top + (73 - 72 * (1 - step / 10.0f)) * unit};
+                            const auto moved = LayoutFpsOverlay(size[0], size[1], corner, font, text.data(), count, &bar);
+                            const bool apart = moved.right <= bar.left || moved.left >= bar.right;
+                            const bool touched = !(layout.right <= bar.left || layout.left >= bar.right)
+                                && layout.top < bar.bottom && layout.bottom > bar.top;
+                            Check(apart || moved.top >= bar.bottom || moved.bottom <= bar.top,
+                                  "The numbers stay clear of the HUD");
+                            Check(moved.top >= last && moved.top == std::round(moved.top)
+                                && moved.top <= std::max(layout.top, bar.bottom + font), "The HUD pushes them down as it comes");
+                            if (bottom || picture_top > 0) Check(moved.top == layout.top, "Away from the HUD they stay");
+                            else if (touched) Check(moved.top > layout.top, "Under the HUD where they would touch it");
+                            Check(moved.left == layout.left && moved.right == layout.right && moved.count == layout.count
+                                && moved.bottom - moved.top == layout.bottom - layout.top
+                                && moved.text_y - moved.top == layout.text_y - layout.top, "Only their height changes");
+                            last = moved.top;
+                        }
+                    }
                     // A hotkey's message: top-left, below the performance overlay
                     // when that takes the same corner.
                     const bool shared = corner == OverlayCorner::TopLeft;
@@ -181,6 +209,18 @@ int main()
                     }
                 }
             }
+        // In a 1920 x 1080 window even the three numbers reach into the bar;
+        // in an ultrawide one all six fit beside a 16:9 picture's.
+        {
+            const std::array<FpsOverlayText, kMaxPerformanceMetrics> text = {{{25, 17, 26}, {28, 25, 36}, {28, 17, 36},
+                {25, 26, 26}, {27, 17, 26}, {20, 8, 26}}};
+            const OverlayArea bar{232, 8, 1688, 73}, wide{552, 8, 2008, 73};
+            for (const auto corner : {OverlayCorner::TopLeft, OverlayCorner::TopRight})
+                for (const std::size_t count : {std::size_t{3}, kMaxPerformanceMetrics}) {
+                    Check(LayoutFpsOverlay(1920, 1080, corner, 15, text.data(), count, &bar).top == 81, "Under the HUD");
+                    Check(LayoutFpsOverlay(2560, 1080, corner, 15, text.data(), count, &wide).top == 16, "Beside the HUD");
+                }
+        }
         // The corner's cards read larger than the messages, their buttons tall.
         Check(StatusCardFontSize(15) == 20 && StatusCardFontSize(19) == 26 && StatusButtonHeight(16) == 34,
               "The cards' size and their buttons' height");

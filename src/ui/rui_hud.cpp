@@ -317,25 +317,47 @@ void DrawSide(const Bar& bar, const HudFonts& fonts, const HudSide& side, int di
         }
     }
 }
-} // namespace
 
-void DrawHud(ImDrawList* draw, const HudFonts& fonts, ImVec2 area_min, ImVec2 area_max, const HudModel& hud)
+// Where the bar is in a picture: its top middle's place, its scale and how
+// far it has come in.
+struct Place
 {
-    const float height = area_max.y - area_min.y, width = area_max.x - area_min.x;
-    if (!draw || height <= 0.0f || width <= 0.0f || hud.shown <= 0.0f) return;
+    ImVec2 middle;
+    float s;
+    float offset; // up from where it comes to stand, in design pixels
+    float eased;
+};
+Place PlaceBar(ImVec2 area_min, ImVec2 area_max, const HudModel& hud)
+{
     // Design pixels to the picture's; a picture narrower than the bar (4:3)
     // makes it smaller.
-    float s = height / kDesignHeight;
-    s = std::min(s, width / (2.0f * (kHalfWidth + 16.0f)));
+    const float s = std::min((area_max.y - area_min.y) / kDesignHeight,
+                             (area_max.x - area_min.x) / (2.0f * (kHalfWidth + 16.0f)));
     // Sliding in from above, fading as it goes.
     const float shown = std::clamp(hud.shown, 0.0f, 1.0f);
     const float eased = 1.0f - (1.0f - shown) * (1.0f - shown) * (1.0f - shown);
-    const float offset = (1.0f - eased) * -(kTop + kHeight + 8.0f);
+    return {{std::round((area_min.x + area_max.x) * 0.5f), area_min.y}, s, (1.0f - eased) * -(kTop + kHeight + 8.0f),
+            eased};
+}
+} // namespace
+
+ImVec4 HudArea(ImVec2 area_min, ImVec2 area_max, const HudModel& hud)
+{
+    const Place at = PlaceBar(area_min, area_max, hud);
+    const float half = (kHalfWidth + (hud.slanted ? kHeight * 0.5f * kLean : 0.0f)) * at.s;
+    return {at.middle.x - half, at.middle.y + kTop * at.s, at.middle.x + half,
+            at.middle.y + (kTop + kTankBottom + at.offset) * at.s};
+}
+
+void DrawHud(ImDrawList* draw, const HudFonts& fonts, ImVec2 area_min, ImVec2 area_max, const HudModel& hud)
+{
+    if (!draw || area_max.y <= area_min.y || area_max.x <= area_min.x || hud.shown <= 0.0f) return;
+    const Place at = PlaceBar(area_min, area_max, hud);
     Bar bar;
     bar.p.draw = draw;
-    bar.p.s = s;
-    bar.p.c = {std::round((area_min.x + area_max.x) * 0.5f), area_min.y + offset * s};
-    bar.p.fade = eased;
+    bar.p.s = at.s;
+    bar.p.c = {at.middle.x, at.middle.y + at.offset * at.s};
+    bar.p.fade = at.eased;
     bar.lean = hud.slanted ? kLean : 0.0f;
     draw->PushClipRect(area_min, area_max, true);
     // The middle between the scores.

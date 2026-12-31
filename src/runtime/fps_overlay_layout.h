@@ -61,13 +61,20 @@ struct FpsOverlayLayout {
     std::array<float, kMaxPerformanceMetrics - 1> separator_x;
 };
 
+// What else is on the screen: Recharged's HUD across the picture's top.
+struct OverlayArea {
+    float left, top, right, bottom;
+};
+
 // `text`: the first `count` metrics of kPerformanceLabels (1 to
 // kMaxPerformanceMetrics). All of them when they fit the window; else GPU goes,
 // then CPU (a network match's own numbers matter more there), then the last
 // ones. Which ones fit depends on the labels and the value slots only, so the
-// choice stays as the values change.
+// choice stays as the values change. In a top corner they make way for
+// `taken`: right under it where they would touch it, else in their corner.
 inline FpsOverlayLayout LayoutFpsOverlay(std::uint32_t surface_width, std::uint32_t surface_height,
-    OverlayCorner corner, float font_size, const FpsOverlayText* text, std::size_t count)
+    OverlayCorner corner, float font_size, const FpsOverlayText* text, std::size_t count,
+    const OverlayArea* taken = nullptr)
 {
     const float gap = std::round(font_size * 0.4f);
     const float separator_gap = std::round(font_size * 0.9f);
@@ -102,6 +109,12 @@ inline FpsOverlayLayout LayoutFpsOverlay(std::uint32_t surface_width, std::uint3
     layout.left = right ? std::max(0.0f, surface_width - margin - width) : margin;
     layout.top = bottom ? std::max(0.0f, surface_height - margin - height) : margin;
     layout.right = layout.left + width;
+    if (taken && !bottom) {
+        const float clear = std::round(font_size * 0.5f);
+        const bool beside = layout.right + clear <= taken->left || layout.left - clear >= taken->right;
+        const bool above = layout.top + height + clear <= taken->top;
+        if (!beside && !above) layout.top = std::max(layout.top, std::ceil(taken->bottom) + clear);
+    }
     layout.bottom = layout.top + height;
     layout.text_y = std::round(layout.top + (height - font_size) * 0.5f);
     float x = layout.left;

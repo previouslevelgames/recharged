@@ -72,4 +72,9 @@ struct HudFonts
 
 // The bar over the picture `area` (left, top, right, bottom in screen pixels).
 void DrawHud(ImDrawList* draw, const HudFonts& fonts, ImVec2 area_min, ImVec2 area_max, const HudModel& hud);
+
+// What the bar covers there (left, top, right, bottom in screen pixels), down
+// to a super ability's tank whether one runs or not. Its bottom follows it as
+// it slides in; the rest is where it comes to stand.
+ImVec4 HudArea(ImVec2 area_min, ImVec2 area_max, const HudModel& hud);
 } // namespace mscharged::ui

@@ -193,7 +193,8 @@ restores your antialiasing preference when turned off.
 
 **Performance numbers** (Settings → Display, `[display] fps_overlay` and
 `fps_overlay_corner`) show `FPS | GPU | CPU` in a corner of your
-choice, also in fullscreen, and `LAT` in a network session and `DLY` and `RB`
+choice (just under Recharged's HUD where they would cover it), also in
+fullscreen, and `LAT` in a network session and `DLY` and `RB`
 in a network match with rollback. GPU and CPU are total system usage, including
 other apps; drivers that hide the GPU counters show `N/A`. **LAT** is the
 slowest connection's round trip in milliseconds, measured by the game's own
