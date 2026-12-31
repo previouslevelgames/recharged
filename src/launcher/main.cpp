@@ -76,9 +76,6 @@
 #include "platform/shader_cache.h"
 #include "platform/texture_packs.h"
 #include "ui/stadium_tiles.h"
-#ifdef MSCHARGED_HAS_STADIUM_PICTURES
-#include "resources/stadium_pictures.h"
-#endif
 #include "platform/session_log.h"
 #include "platform/graphics_cards.h"
 #include "platform/key_bindings.h"
@@ -839,8 +836,8 @@ public:
             if (texture) SDL_DestroyTexture(texture);
         ClearPictureTextures();
         ClearHdTextures();
-        stadium_stop_ = true;
-        ClearStadiumTextures();
+        for (auto& [stadium, texture] : stadium_textures_)
+            if (texture) SDL_DestroyTexture(texture);
         if (header_back_) SDL_DestroyTexture(header_back_);
         if (header_front_) SDL_DestroyTexture(header_front_);
         if (header_strokes_) SDL_DestroyTexture(header_strokes_);
@@ -1143,7 +1140,7 @@ public:
             const bool settled = !disc_check_.Busy() && !search_.Busy() && !library_scan_.Busy() && !candidate_.Busy()
                 && !pack_library_.Scanning() && !pack_download_.Asking() && update_settled && CompetitiveSettled() && !server_message_fetch_
                 && (!mii_faces_ || mii_faces_->Settled()) && !picture_job_.Busy() && !hd_job_.Busy()
-                && !replay_stats_job_.Busy() && !StadiumPicturesBusy();
+                && !replay_stats_job_.Busy() && stadium_read_frame_ != ImGui::GetFrameCount();
             settled_frames = settled ? settled_frames + 1 : 0;
             if (!options_.screenshot.empty() && frame >= 12 && (settled_frames >= 3 || frame > 600))
             {
@@ -8544,7 +8541,7 @@ private:
         auto* draw = ImGui::GetWindowDrawList();
         constexpr int columns = 5; // as the game's stadium screen
         const float gap = Dp(8), width = (ImGui::GetContentRegionAvail().x - gap * (columns - 1)) / columns;
-        const float height = std::round(width * 256.0f / 490.0f), strip = FontSize(fonts.caption) + Dp(8);
+        const float height = std::round(width * 274.0f / 524.0f), strip = FontSize(fonts.caption) + Dp(8);
         const auto fitted = [&](ImVec2 at, float room, ImU32 tint, const char* text) {
             const float full = TextSize(fonts.caption, text).x;
             const float size = FontSize(fonts.caption) * (full > room ? room / full : 1.0f);
@@ -12286,62 +12283,23 @@ private:
         return texture;
     }
 
-    // The stadiums' pictures of StadiumsCard, from the game image in use:
-    // read on a worker the first time, made into textures as they are drawn.
-    void ClearStadiumTextures()
+    // The stadiums' pictures of StadiumsCard (assets/stadiums), one a frame as
+    // they are drawn; null for one still to come or that cannot be read.
+    SDL_Texture* StadiumTexture(const std::string& stadium)
     {
-        for (auto& [stadium, texture] : stadium_textures_)
-            if (texture) SDL_DestroyTexture(texture);
-        stadium_textures_.clear();
-    }
-
-    // Null while they are read, and for one the image has no picture of.
-    SDL_Texture* StadiumTexture([[maybe_unused]] const std::string& stadium)
-    {
-#ifdef MSCHARGED_HAS_STADIUM_PICTURES
-        const fs::path disc = config_ok_ ? EffectiveLaunch().disc_path : fs::path();
-        if (disc.empty() || !renderer_) return nullptr;
-        if (disc != stadium_disc_)
-        {
-            stadium_disc_ = disc;
-            ClearStadiumTextures();
-            stadium_job_.Start([this, disc] {
-                std::vector<resources::StadiumPicture> pictures;
-                resources::ReadStadiumPictures(
-                    disc, [&](resources::StadiumPicture picture) { pictures.push_back(std::move(picture)); },
-                    [](const std::string& line) { platform::SessionLogLine(line); }, stadium_stop_);
-                return pictures;
-            });
-        }
-        if (const auto pictures = stadium_job_.Take())
-            for (const auto& picture : *pictures)
-            {
-                SDL_Texture* texture = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32,
-                                                         SDL_TEXTUREACCESS_STATIC, picture.width, picture.height);
-                if (!texture) continue;
-                SDL_UpdateTexture(texture, nullptr, picture.rgba.data(), picture.width * 4);
-                SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
-                SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
-                stadium_textures_[picture.stadium] = texture;
-            }
-#endif
-        const auto it = stadium_textures_.find(stadium);
-        return it == stadium_textures_.end() ? nullptr : it->second;
-    }
-    bool StadiumPicturesBusy() const
-    {
-#ifdef MSCHARGED_HAS_STADIUM_PICTURES
-        return stadium_job_.Busy();
-#else
-        return false;
-#endif
+        if (const auto it = stadium_textures_.find(stadium); it != stadium_textures_.end()) return it->second;
+        if (stadium_read_frame_ == ImGui::GetFrameCount()) return nullptr;
+        stadium_read_frame_ = ImGui::GetFrameCount();
+        SDL_Texture* texture = nullptr;
+        if (SurfacePtr picture{SDL_LoadPNG(PathUtf8(base_ / "assets/stadiums" / (stadium + ".png")).c_str()),
+                               SDL_DestroySurface})
+            texture = SDL_CreateTextureFromSurface(renderer_, picture.get());
+        if (texture) SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
+        else platform::SessionLogLine("Stadium pictures: no " + stadium + ": " + SDL_GetError());
+        return stadium_textures_[stadium] = texture;
     }
     std::map<std::string, SDL_Texture*> stadium_textures_;
-    std::atomic<bool> stadium_stop_{false};
-#ifdef MSCHARGED_HAS_STADIUM_PICTURES
-    fs::path stadium_disc_; // the image they are (being) read from
-    BackgroundJob<std::vector<resources::StadiumPicture>> stadium_job_; // after the flag that stops it
-#endif
+    int stadium_read_frame_ = -1;
 
     static ImTextureID PictureId(SDL_Texture* texture)
     {

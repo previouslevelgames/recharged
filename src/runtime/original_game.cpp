@@ -55,6 +55,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include <fstream>
 #include <iterator>
 #include <future>
+#include <map>
 #include <memory>
 #include <optional>
 #include <chrono>
@@ -102,7 +103,6 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "platform/open_here.h"
 #include "runtime/live_page.h"
 #include "runtime/replay_page.h"
-#include "runtime/stadium_pictures.h"
 #if defined(MSCHARGED_HAS_MATCH_REPORT)
 #include "launcher/match_report.h"
 #endif
@@ -5362,9 +5362,16 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             if(!file.empty()) logo.texture=assetTexture(std::filesystem::path(logo.folder)/file,logo.label);
             return logo.texture;
         };
-        // The stadiums on STADIUM PREFERENCES, from the disc once it opens.
-        mscharged::runtime::StadiumPictures stadiumPictures(launch.disc_path,
-            [](const std::string& text) { mscharged::platform::SessionLogLine(text); });
+        // The stadiums on STADIUM PREFERENCES, read one a frame once it opens.
+        std::map<std::string,ImTextureID> stadiumPictures;
+        int stadiumReadFrame=-1;
+        auto stadiumTexture=[&](const std::string& stadium)->ImTextureID {
+            if(const auto found=stadiumPictures.find(stadium);found!=stadiumPictures.end()) return found->second;
+            if(stadiumReadFrame==ImGui::GetFrameCount()) return {};
+            stadiumReadFrame=ImGui::GetFrameCount();
+            return stadiumPictures[stadium]=assetTexture(std::filesystem::path("stadiums")/(stadium+".png"),
+                                                         "stadium picture");
+        };
         auto overlayImage=[&](const std::string& key)->ImTextureID {
             if(key=="mii:own") return ownMiiTexture;
             if(key==mscharged::overlay::kFlagAtlas) return flagAtlasTexture();
@@ -5372,10 +5379,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             for(NamedLogo& logo:namedLogos)
                 if(key.rfind(logo.prefix,0)==0) return namedLogoTexture(logo,key);
             if(key.rfind("miidata:",0)==0) return ImTextureID(miiHeads.Head(key));
-            if(key.rfind("stadium:",0)==0) {
-                stadiumPictures.Read();
-                return stadiumPictures.Picture(std::string_view(key).substr(8));
-            }
+            if(key.rfind("stadium:",0)==0) return stadiumTexture(key.substr(8));
             return overlayPictures.Images()(key);
         };
         // The game's LEADERBOARD (tweak patch 0101) or online menu (0102)

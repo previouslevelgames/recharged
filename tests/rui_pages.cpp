@@ -6,6 +6,7 @@
 #include "ui/rui_pages.h"
 
 #include <cstdio>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -344,6 +345,14 @@ void StadiumPages()
     auto presses = Presses(PageId::Stadiums, {}, model);
     CHECK(presses.size() == 18);
     if (presses.size() != 18) return;
+    // Each has its picture, a tile's shape (width and height in the PNG's header).
+    for (const auto& stadium : platform::PreferenceStadiums())
+    {
+        std::ifstream file(MSCHARGED_TEST_ASSETS "/stadiums/" + std::string(stadium.key) + ".png", std::ios::binary);
+        std::string head(24, '\0');
+        CHECK(file.read(head.data(), 24) && head.compare(1, 3, "PNG") == 0
+              && head.substr(16) == std::string("\0\0\x02\x0C\0\0\x01\x12", 8)); // 524 x 274
+    }
     using List = std::vector<std::string>;
     CHECK(presses[4].ranked.stadiums && presses[4].ranked.stadiums->liked == List{"lava_pit"});
     CHECK(presses[3].ranked.stadiums && presses[3].ranked.stadiums->liked == List{"the_classroom"});

@@ -589,6 +589,10 @@ def package_build(build, output, source, cargo_loader=cargo_packages, steamdeck=
         # The Ranked Rushes' logos (Recharged's own).
         for rushes in ("hot_saturday.png", "README.md"):
             copy(source, Path("assets/rushes") / rushes)
+        # STADIUM PREFERENCES' pictures of the stadiums.
+        copy(source, "assets/stadiums/README.md")
+        for stadium in sorted((source / "assets" / "stadiums").glob("*.png")):
+            copy(source, stadium.relative_to(source).as_posix())
         # Recharged's texts in every language (assets/lang/<language>/*.json).
         copy(source, "assets/lang/README.md")
         for text in sorted((source / "assets" / "lang").glob("*/*.json")):

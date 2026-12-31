@@ -35,9 +35,8 @@ bool SwitchStadium(StadiumPreferences& preferences, const std::string& stadium);
 // The stadiums as the game's own stadium screen lists them.
 struct PreferenceStadium
 {
-    std::string_view key;   // StadiumKey
-    const char* name;       // its name's text
-    std::string_view movie; // its preview on the disc, art/movies/stad_<movie>.thp
+    std::string_view key; // StadiumKey; its picture is assets/stadiums/<key>.png
+    const char* name;     // its name's text
 };
 const std::vector<PreferenceStadium>& PreferenceStadiums();
 } // namespace mscharged::platform

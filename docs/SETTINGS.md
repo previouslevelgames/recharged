@@ -67,8 +67,8 @@ other games are left out.
 
 **Banners.** The small horizontal pictures are the banners the game puts into
 its Wii save, one per region. The launcher reads each one from your own image
-and keeps a copy in `data/launcher/banners/`; Recharged ships no game artwork
-and downloads nothing.
+and keeps a copy in `data/launcher/banners/`; Recharged neither ships nor
+downloads them.
 
 The folder is stored as `[game] folder` and `folder_subfolders` in
 `recharged.ini`; a relative folder counts from the settings file, like the

@@ -38,6 +38,7 @@ notices for everything it includes:
 | `assets/ranks/` | The rank icons of mariostrikers.gg's ladder, which the site made for Recharged and gave the project to ship |
 | `assets/seasons/` | The logos of mariostrikers.gg's seasons, the site's own work |
 | `assets/rushes/` | The logos of Recharged's Ranked Rushes |
+| `assets/stadiums/` | Views of the game's stadiums that GoldCobra rendered for Recharged (see [Application artwork](#application-artwork)) |
 | `LICENSES/discord-social-sdk/` | The open source notices of the Discord Social SDK, in packages that include it (see below) |
 | `SOURCE-MANIFEST.json` | The exact source commits, patches and file hashes of the build |
 
@@ -106,6 +107,11 @@ launcher with this header and the logo. The other screenshots in `docs/images/`
 and `docs/manual/images/` show the game: its characters, stadiums and artwork
 belong to Nintendo and are outside the CC0 dedication too. See
 [artwork provenance](../assets/launcher/README.md).
+
+The stadium pictures (`assets/stadiums/`) are not files of the game: GoldCobra
+rendered them for Recharged, from views the game never shows. The stadiums in
+them belong to Nintendo, so they are outside the CC0 dedication too
+([provenance](../assets/stadiums/README.md)).
 
 Discord's logo (the outline of its symbol in `src/launcher/discord_symbol.cpp`,
 as [Discord's brand page](https://discord.com/branding) publishes it) is
