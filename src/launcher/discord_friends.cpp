@@ -1,6 +1,7 @@
 #include "launcher/discord_friends.h"
 
 #include "bootstrap/texts.h"
+#include "platform/name_glyphs.h"
 #include "platform/path.h"
 #include "platform/profile_service.h"
 #include "platform/session_log.h"
@@ -468,6 +469,7 @@ struct DiscordFriends::Worker
                 Discord_String name{};
                 sdk.Discord_UserHandle_DisplayName(&user, &name);
                 entry.name = sdk.Take(name);
+                platform::NoteNameGlyphs(entry.name);
                 switch (sdk.Discord_UserHandle_Status(&user))
                 {
                 case Discord_StatusType_Online:

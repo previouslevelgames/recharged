@@ -2,8 +2,12 @@
 
 #include "platform/name_glyphs.h"
 
-#include <imgui.h>
+#include <imgui_internal.h>
+#ifdef IMGUI_ENABLE_FREETYPE
+#include <misc/freetype/imgui_freetype.h>
+#endif
 
+#include <algorithm>
 #include <cstdlib>
 #include <deque>
 #include <filesystem>
@@ -17,12 +21,6 @@ namespace mscharged::launcher
 {
 namespace
 {
-struct SystemFont
-{
-    std::vector<char> data;
-    int index = 0; // the face in a collection (.ttc)
-};
-
 // What a candidate file is read for: Japanese (kana and kanji), Korean
 // (Hangul), both, or symbols.
 enum Covers : unsigned
@@ -31,6 +29,21 @@ enum Covers : unsigned
     kKorean = 2,
     kSymbols = 4,
 };
+
+struct SystemFont
+{
+    std::vector<char> data;
+    int index = 0; // the face in a collection (.ttc)
+    unsigned covers = 0;
+};
+
+std::vector<char> Bytes(const std::filesystem::path& path)
+{
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error)) return {};
+    std::ifstream file(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
 
 // The candidates, best first.
 std::vector<std::pair<std::filesystem::path, unsigned>> Candidates()
@@ -59,6 +72,8 @@ std::vector<std::pair<std::filesystem::path, unsigned>> Candidates()
     files.emplace_back("/usr/share/fonts/wenquanyi/wqy-microhei/wqy-microhei.ttc", kJapanese | kKorean);
     for (const char* name : {"/usr/share/fonts/noto/NotoSansSymbols2-Regular.ttf",
                              "/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf",
+                             "/usr/share/fonts/noto/NotoSansSymbols-Bold.ttf",
+                             "/usr/share/fonts/truetype/noto/NotoSansSymbols-Bold.ttf",
                              "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"})
         files.emplace_back(name, kSymbols);
 #endif
@@ -75,12 +90,9 @@ const std::vector<SystemFont>& SystemFonts()
         for (const auto& [path, covers] : Candidates())
         {
             if (covers != kSymbols && (covers & ~covered & (kJapanese | kKorean)) == 0) continue;
-            std::error_code error;
-            if (!std::filesystem::is_regular_file(path, error)) continue;
-            std::ifstream file(path, std::ios::binary);
-            std::vector<char> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+            std::vector<char> data = Bytes(path);
             if (data.empty()) continue;
-            found.push_back({std::move(data), 0});
+            found.push_back({std::move(data), 0, covers});
             covered |= covers;
         }
         return found;
@@ -88,59 +100,137 @@ const std::vector<SystemFont>& SystemFonts()
     return fonts;
 }
 
-ImVector<ImWchar> gRanges;
-std::uint64_t gBuilt = 0;
+std::filesystem::path gEmojiFolder;
 
-void Merge(ImFontAtlas& atlas, float pixels, const ImVector<ImWchar>& ranges)
+// Recharged's emoji font: Twemoji in colour layers, which FreeType draws.
+// Empty without it (or without FreeType: its glyphs are blank then).
+const std::vector<char>& EmojiFont()
 {
-    if (ranges.empty()) return;
-    for (const auto& font : SystemFonts())
-    {
-        ImFontConfig config;
-        config.MergeMode = true;
-        config.FontDataOwnedByAtlas = false;
-        config.FontNo = font.index;
-        config.OversampleH = 2;
-        config.OversampleV = 1;
-        config.PixelSnapH = false;
-        atlas.AddFontFromMemoryTTF(const_cast<char*>(font.data.data()), static_cast<int>(font.data.size()), pixels,
-                                   &config, ranges.Data);
-    }
+#ifdef IMGUI_ENABLE_FREETYPE
+    static const std::vector<char> font = Bytes(gEmojiFolder / "Twemoji.Mozilla.ttf");
+#else
+    static const std::vector<char> font;
+#endif
+    return font;
 }
+
+ImVector<ImWchar> Ranges(std::vector<std::uint32_t> characters)
+{
+    std::sort(characters.begin(), characters.end());
+    ImVector<ImWchar> ranges;
+    for (const std::uint32_t c : characters)
+    {
+        if (c == 0 || c > IM_UNICODE_CODEPOINT_MAX) continue;
+        if (!ranges.empty() && std::uint32_t(ranges.back()) + 1 >= c) ranges.back() = ImWchar(c);
+        else
+        {
+            ranges.push_back(ImWchar(c));
+            ranges.push_back(ImWchar(c));
+        }
+    }
+    ranges.push_back(0);
+    return ranges;
+}
+
+// A font's missing characters. (The atlas reads the ranges when it builds.)
+struct Merged
+{
+    ImVector<ImWchar> emoji, others, all;
+    std::vector<std::uint32_t> invisible;
+
+    Merged() = default;
+    explicit Merged(const platform::GlyphSet& glyphs)
+        : emoji(Ranges(glyphs.emoji)), others(Ranges(glyphs.letters)), invisible(glyphs.invisible)
+    {
+        auto both = glyphs.letters;
+        both.insert(both.end(), glyphs.emoji.begin(), glyphs.emoji.end());
+        all = Ranges(std::move(both));
+    }
+};
+
+bool Any(const ImVector<ImWchar>& ranges) { return ranges.Size > 1; }
+
+void MergeFont(ImFontAtlas& atlas, float pixels, const std::vector<char>& data, int index, bool coloured,
+               const ImVector<ImWchar>& ranges)
+{
+    ImFontConfig config;
+    config.MergeMode = true;
+    config.FontDataOwnedByAtlas = false;
+    config.FontNo = index;
+    config.OversampleH = 2;
+    config.OversampleV = 1;
+    config.PixelSnapH = false;
+#ifdef IMGUI_ENABLE_FREETYPE
+    if (coloured)
+        config.FontBuilderFlags = ImGuiFreeTypeBuilderFlags_LoadColor | ImGuiFreeTypeBuilderFlags_NoHinting;
+#else
+    (void)coloured;
+#endif
+    atlas.AddFontFromMemoryTTF(const_cast<char*>(data.data()), static_cast<int>(data.size()), pixels, &config,
+                               ranges.Data);
+}
+
+// The first font that has a character draws it.
+void Merge(ImFontAtlas& atlas, float pixels, const Merged& glyphs)
+{
+    const auto& emoji = EmojiFont();
+    if (Any(glyphs.emoji) && !emoji.empty()) MergeFont(atlas, pixels, emoji, 0, true, glyphs.emoji);
+    if (Any(glyphs.all))
+    {
+        // (What the emoji font lacks may be a symbol: 🗕.)
+        bool symbols = false;
+        for (const auto& font : SystemFonts())
+        {
+            MergeFont(atlas, pixels, font.data, font.index, false, glyphs.all);
+            symbols |= (font.covers & kSymbols) != 0;
+        }
+        // No symbols on this system (the Switch): the emoji font has some (❤).
+        if (!symbols && Any(glyphs.others) && !emoji.empty())
+            MergeFont(atlas, pixels, emoji, 0, true, glyphs.others);
+    }
+    // A clear pixel without a width: none of the fonts is sure to have them,
+    // and the emoji font makes them as wide as a picture.
+    for (const std::uint32_t c : glyphs.invisible)
+        if (c <= IM_UNICODE_CODEPOINT_MAX)
+            atlas.AddCustomRectFontGlyph(atlas.Fonts.back(), ImWchar(c), 1, 1, 0.0f);
+}
+
+Merged gNoted;
+std::uint64_t gBuilt = 0;
 } // namespace
+
+void UseEmojiFont(const std::filesystem::path& folder) { gEmojiFolder = folder; }
 
 void PrepareNameGlyphs()
 {
     gBuilt = platform::NameGlyphsVersion();
-    gRanges.clear();
-    const auto glyphs = platform::NameGlyphs();
-    if (glyphs.empty()) return;
-    ImFontGlyphRangesBuilder builder;
-    for (const auto c : glyphs)
-        if (c <= 0xFFFF) builder.AddChar(static_cast<ImWchar>(c));
-    builder.BuildRanges(&gRanges);
+    gNoted = Merged(platform::NameGlyphs());
 }
 
-void MergeNameGlyphs(ImFontAtlas& atlas, float pixels) { Merge(atlas, pixels, gRanges); }
+void MergeNameGlyphs(ImFontAtlas& atlas, float pixels) { Merge(atlas, pixels, gNoted); }
 
 void MergeGlyphsOf(ImFontAtlas& atlas, float pixels, std::string_view utf8)
 {
-    ImFontGlyphRangesBuilder wanted;
-    wanted.AddText(utf8.data(), utf8.data() + utf8.size());
-    ImFontGlyphRangesBuilder builder;
-    bool any = false;
-    for (int c = 0x80; c <= 0xFFFF; ++c)
-        if (wanted.GetBit(std::size_t(c)) && !platform::ShippedFontHas(std::uint32_t(c)))
-        {
-            builder.AddChar(ImWchar(c));
-            any = true;
-        }
-    if (!any) return;
-    // (The atlas reads the ranges when it builds: kept with the texts' fonts.)
-    static std::deque<ImVector<ImWchar>> kept;
+    const auto glyphs = platform::MissingGlyphs(utf8);
+    if (glyphs.Empty()) return;
+    // (Kept with the texts' fonts, until they are built.)
+    static std::deque<Merged> kept;
     if (kept.size() >= 64) kept.pop_front();
-    builder.BuildRanges(&kept.emplace_back());
-    Merge(atlas, pixels, kept.back());
+    Merge(atlas, pixels, kept.emplace_back(glyphs));
+}
+
+ImVector<ImWchar> RangesOf(std::string_view utf8)
+{
+    std::vector<std::uint32_t> characters{' '};
+    for (const char* at = utf8.data(), *const end = at + utf8.size(); at < end;)
+    {
+        unsigned int c = 0;
+        const int length = ImTextCharFromUtf8(&c, at, end);
+        if (length <= 0) break;
+        at += length;
+        characters.push_back(c);
+    }
+    return Ranges(std::move(characters));
 }
 
 std::filesystem::path MenuFont(const std::filesystem::path& folder)

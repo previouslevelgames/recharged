@@ -985,6 +985,7 @@ public:
         // The welcome guide opens at the first start (never in development captures).
         LoadWelcome(resources / "welcome.md");
         welcome_pending_ = config_ok_ && file_.settings.show_welcome && !welcome_.empty() && !capture_;
+        UseEmojiFont(resources);
         const fs::path font = MenuFont(resources);
         font_path_ = PathUtf8(font);
         if (!fs::exists(font))
@@ -8949,6 +8950,7 @@ private:
             ForgetInstalledMiis();
             std::string names;
             for (const auto& mii : imported) names += (names.empty() ? "" : ", ") + mii.name;
+            platform::NoteNameGlyphs(names);
             Notice(texts::T("match_setup.profile_page.import.done", {{"names", names}}), NoticeKind::Success);
             const auto& status = competitive_status_;
             if (status.state == CompetitiveService::State::SignedIn && status.info.Profiles())
@@ -9363,6 +9365,7 @@ private:
             miis_folder_ = folder;
             miis_times_ = std::move(times);
             miis_ = mscharged::platform::InstalledMiis(folder, SaveTitleOf(Release()));
+            for (const auto& mii : miis_.miis) platform::NoteNameGlyphs(mii.name);
         }
         return miis_;
     }
@@ -14101,9 +14104,8 @@ private:
         ImGui::Dummy({0, Dp(2)});
         TextWrappedColored(fonts.caption, color::dim,
             "Recharged's original code, tools and documentation: CC0 1.0. Header artwork: the game's key art "
-            "(Nintendo). Fonts: Liberation Sans (SIL OFL), Roboto (Apache 2.0). Built with SDL3 (zlib), Dear ImGui (MIT), "
-            "Aurora (MIT), Dawn "
-            "(BSD), nod and its Rust dependencies, and other libraries listed in LICENSES. Each keeps its own "
+            "(Nintendo). Fonts: Liberation Sans (SIL OFL), Roboto (Apache 2.0). Emoji: Twemoji (CC BY 4.0). Built with "
+            "SDL3 (zlib), Dear ImGui (MIT), Aurora (MIT), Dawn (BSD), nod and its Rust dependencies, and other libraries listed in LICENSES. Each keeps its own "
             "license.");
         EndCard();
     }

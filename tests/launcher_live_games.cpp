@@ -1,4 +1,5 @@
 #include "launcher/live_games.h"
+#include "platform/name_glyphs.h"
 
 #include <algorithm>
 #include <atomic>
@@ -141,7 +142,7 @@ void Friendlies()
 {
     const auto list = ParseLiveList(R"({"games": [
   {"kind": "friendly", "match": 21, "set": null, "tournament": null, "release": "R4QE", "best_of": 3,
-   "watch": "recharged://watch/21?ticket=0f&release=R4QE", "home": {"name": "Virt"}, "away": {"name": "Sam"},
+   "watch": "recharged://watch/21?ticket=0f&release=R4QE", "home": {"name": "🧊Virt"}, "away": {"name": "Sam"},
    "series": {"home": 0, "away": 0}, "game": {"number": 1, "score": {"home": 2, "away": 0}}},
   {"kind": "friendly", "match": 22, "watch": "recharged://watch-set/22?ticket=0f", "home": {"name": "A"}, "away": {"name": "B"}}
  ]})");
@@ -149,6 +150,8 @@ void Friendlies()
     const auto& game = list->games[0];
     Require(game.friendly && !game.tournament && game.id == 21 && game.playing, "A friendly");
     Require(!ParseLiveList(kList)->games[0].friendly, "A RANKED match is none");
+    // Its emoji is noted for the page's fonts.
+    Require(mscharged::platform::NameGlyphs().emoji == std::vector<std::uint32_t>{0x1F9CA}, "The name's emoji");
 }
 
 void AsksWhileShown()

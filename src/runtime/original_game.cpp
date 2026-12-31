@@ -2462,6 +2462,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         };
         if(nativeSend) {
             loadTexts();
+            mscharged::launcher::UseEmojiFont(executableDirectory/"assets"/"launcher");
             hostOverlay.emplace(executableDirectory/"assets"/"launcher"/"Roboto-Medium.ttf",
                 mscharged::launcher::MenuFont(executableDirectory/"assets"/"launcher"),
                 launch.settings.fps_overlay ? std::optional(mscharged::runtime::ParseOverlayCorner(

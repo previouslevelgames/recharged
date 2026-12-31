@@ -10,6 +10,7 @@
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
 #include "runtime/host_menus.h"
 #include "ui/side_buttons.h"
+#include "ui/text_shade.h"
 #endif
 
 #include <aurora/imgui.h>
@@ -485,7 +486,7 @@ void HostOverlay::DrawCatchUp(const CatchUp& catchUp, std::uint32_t surface_widt
     float y = std::round((height - total) * 0.5f);
     const auto centred = [&](ImFont* font, float pixels, const ImVec2& extent, ImU32 colour, const std::string& text) {
         const float x = std::round((width - extent.x) * 0.5f);
-        draw->AddText(font, pixels, {x + 1, y + 1}, kShadow, text.c_str());
+        ui::AddTextShade(draw, font, pixels, {x + 1, y + 1}, kShadow, text.c_str());
         draw->AddText(font, pixels, {x, y}, colour, text.c_str());
         y += extent.y;
     };
@@ -618,7 +619,8 @@ void HostOverlay::DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_w
         draw->AddRectFilled(min, max, IM_COL32(18, 20, 26, 225), round, ImDrawFlags_RoundCornersTop);
         draw->AddRect(min, max, IM_COL32(255, 255, 255, 34), round, ImDrawFlags_RoundCornersTop, 1.0f);
         const float textY = std::round(min.y + (tabHeight - captionSize) * 0.5f);
-        draw->AddText(watchedText_, captionSize, {min.x + pad + 1, textY + 1}, kShadow, scorebug.caption.c_str());
+        ui::AddTextShade(draw, watchedText_, captionSize, {min.x + pad + 1, textY + 1}, kShadow,
+                         scorebug.caption.c_str());
         draw->AddText(watchedText_, captionSize, {min.x + pad, textY}, kGold, scorebug.caption.c_str());
     }
     // The plate: the menus' dark glass, gold at both ends.
@@ -638,7 +640,7 @@ void HostOverlay::DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_w
             const std::string text = std::to_string(count);
             const float x = std::round(boxLeft + (numberBox - measure(scorebugNumber_, numberSize, text)) * 0.5f);
             const float y = std::round(middle - CapitalsMiddle(scorebugNumber_, numberSize));
-            draw->AddText(scorebugNumber_, numberSize, {x + shadow, y + shadow}, kShadow, text.c_str());
+            ui::AddTextShade(draw, scorebugNumber_, numberSize, {x + shadow, y + shadow}, kShadow, text.c_str());
             // The side ahead in the set in gold.
             draw->AddText(scorebugNumber_, numberSize, {x, y}, count > other ? kGold : kNumber, text.c_str());
         };
@@ -657,7 +659,7 @@ void HostOverlay::DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_w
     // a team's lines around the plate's middle.
     const auto name = [&](float x, float lineMiddle, const Line& line) {
         const float y = std::round(lineMiddle - CapitalsMiddle(scorebugName_, nameSize));
-        draw->AddText(scorebugName_, nameSize, {x + shadow, y + shadow}, kShadow, line.name.c_str());
+        ui::AddTextShade(draw, scorebugName_, nameSize, {x + shadow, y + shadow}, kShadow, line.name.c_str());
         draw->AddText(scorebugName_, nameSize, {x, y}, line.guest ? kLabel : kNumber, line.name.c_str());
     };
     const auto lineMiddle = [&](const std::vector<Line>& of, std::size_t n) {
@@ -784,7 +786,7 @@ void HostOverlay::DrawScorebugFlags(const Scorebug& scorebug, std::uint32_t surf
     draw->AddRectFilled({right - edge, top}, {right, bottom}, kGold, round, ImDrawFlags_RoundCornersRight);
     const ImVec2 at{std::round(centre - captionWidth * 0.5f),
                     std::round(middle - CapitalsMiddle(watchedText_, captionSize))};
-    draw->AddText(watchedText_, captionSize, {at.x + shadow, at.y + shadow}, kShadow, caption.c_str());
+    ui::AddTextShade(draw, watchedText_, captionSize, {at.x + shadow, at.y + shadow}, kShadow, caption.c_str());
     draw->AddText(watchedText_, captionSize, at, kGold, caption.c_str());
     // Each side's flags in the middle of its part.
     const auto place = [&](const Flags& of, float from, float to) {
@@ -828,8 +830,8 @@ void HostOverlay::DrawResults(const Results& results, std::uint32_t surface_widt
     const auto text = [&](ImFont* font, float pixels, float x, float y, ImU32 colour, const std::string& value,
                           float amount) {
         if (value.empty() || amount <= 0.0f) return;
-        draw->AddText(font, pixels, {std::round(x) + shadow, std::round(y) + shadow}, Faded(kShadow, amount),
-                      value.c_str());
+        ui::AddTextShade(draw, font, pixels, {std::round(x) + shadow, std::round(y) + shadow}, Faded(kShadow, amount),
+                         value.c_str());
         draw->AddText(font, pixels, {std::round(x), std::round(y)}, Faded(colour, amount), value.c_str());
     };
     const auto centred = [&](ImFont* font, float pixels, float x, float y, ImU32 colour, const std::string& value,
@@ -1289,7 +1291,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         const auto layout = LayoutFpsOverlay(surface_width, surface_height, *performance_, size, text.data(), count,
                                              taken ? &*taken : nullptr);
         const auto drawText = [&](ImFont* font, float x, ImU32 color, const char* value) {
-            draw->AddText(font, size, {x + shadow, layout.text_y + shadow}, kShadow, value);
+            ui::AddTextShade(draw, font, size, {x + shadow, layout.text_y + shadow}, kShadow, value);
             draw->AddText(font, size, {x, layout.text_y}, color, value);
         };
         for (std::size_t n = 0; n < layout.count; ++n) {
@@ -1458,11 +1460,11 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
             }
         }
         const auto shadowed = [&](float pixels, float left, float top, ImU32 color, const std::string& text) {
-            draw->AddText(messageFont_, pixels, {left + 2 * line, top + 2 * line}, WithAlpha(kShadow, tipOpacity),
-                          text.c_str());
+            ui::AddTextShade(draw, messageFont_, pixels, {left + 2 * line, top + 2 * line},
+                             WithAlpha(kShadow, tipOpacity), text.c_str());
             for (const auto [dx, dy] : {std::pair{-line, 0.0f}, {line, 0.0f}, {0.0f, -line}, {0.0f, line}})
-                draw->AddText(messageFont_, pixels, {left + dx, top + dy},
-                              WithAlpha(IM_COL32(0, 0, 0, 150), tipOpacity), text.c_str());
+                ui::AddTextShade(draw, messageFont_, pixels, {left + dx, top + dy},
+                                 WithAlpha(IM_COL32(0, 0, 0, 150), tipOpacity), text.c_str());
             draw->AddText(messageFont_, pixels, {left, top}, WithAlpha(color, tipOpacity), text.c_str());
         };
         float x = layout.left;

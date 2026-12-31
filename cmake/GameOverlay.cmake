@@ -42,6 +42,11 @@ if(BUILD_TESTING)
     target_include_directories(smooth_shape_tests PRIVATE src)
     target_compile_features(smooth_shape_tests PRIVATE cxx_std_17)
     add_test(NAME smooth_shape COMMAND smooth_shape_tests)
+    # The emoji in players' names.
+    add_executable(name_fonts_tests tests/name_fonts.cpp)
+    target_link_libraries(name_fonts_tests PRIVATE charged_ui_kit)
+    target_compile_definitions(name_fonts_tests PRIVATE MSCHARGED_TEST_ASSETS="${PROJECT_SOURCE_DIR}/assets")
+    add_test(NAME name_fonts COMMAND name_fonts_tests)
 endif()
 
 # Players' pictures (their avatars): downloaded (charged_http) and decoded

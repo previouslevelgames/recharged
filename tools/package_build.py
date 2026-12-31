@@ -33,8 +33,8 @@ WINDOWS_GRAPHICS_PIN = Path(__file__).with_name("windows_graphics.json")
 # One game module per game version (USA, European, Japanese, Korean).
 MODULES = ("recharged_game_us", "recharged_game_eu", "recharged_game_jp", "recharged_game_kr")
 ASSETS = ("header_back.png", "header_front.png", "header_strokes.png", "logo.png", "logo_sizzle.png", "icon.png",
-          "aurora.png", "Roboto-Medium.ttf", "LiberationSans-Bold.ttf", "README.md", "welcome.md", "LICENSE-APACHE",
-          "LICENSE-LIBERATION")
+          "aurora.png", "Roboto-Medium.ttf", "LiberationSans-Bold.ttf", "Twemoji.Mozilla.ttf", "README.md",
+          "welcome.md", "LICENSE-APACHE", "LICENSE-LIBERATION", "LICENSE-TWEMOJI")
 # LLVM-MinGW runtime DLLs a Windows build imports, and the notices that cover
 # them (LLVM: libc++/libunwind; mingw-w64: winpthreads and CRT startup code).
 WINDOWS_RUNTIME = ("libc++.dll", "libunwind.dll", "libwinpthread-1.dll")
@@ -706,7 +706,8 @@ def package_switch(build, output, source):
         copy(source, "assets/graphics/README.md")
         copy(source, "assets/gameplay/robot_goalie.map")
         copy(source, "assets/gameplay/README.md")
-        for font in ("Roboto-Medium.ttf", "LICENSE-APACHE", "LiberationSans-Bold.ttf", "LICENSE-LIBERATION"):
+        for font in ("Roboto-Medium.ttf", "LICENSE-APACHE", "LiberationSans-Bold.ttf", "LICENSE-LIBERATION",
+                     "Twemoji.Mozilla.ttf", "LICENSE-TWEMOJI"):
             copy(build, f"assets/launcher/{font}")
         for public in SWITCH_PUBLIC_FILES:
             copy(source, public)

@@ -4,6 +4,7 @@
 #include "launcher/fallback_fonts.h"
 #include "launcher/smooth_shape.h"
 #include "ui/draw_raster.h"
+#include "ui/text_shade.h"
 
 #include "imgui_internal.h"
 #ifdef IMGUI_ENABLE_FREETYPE
@@ -919,7 +920,7 @@ void DrawLabel(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, con
 void DrawLabelShadowed(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, const char* text, float shadow)
 {
     const float offset = Dp(shadow);
-    draw->AddText(font, FontSize(font), Add(position, {offset, offset}), IM_COL32(0, 0, 0, 150), text);
+    ui::AddTextShade(draw, font, FontSize(font), Add(position, {offset, offset}), IM_COL32(0, 0, 0, 150), text);
     draw->AddText(font, FontSize(font), position, color, text);
 }
 
@@ -2367,6 +2368,8 @@ void PutLetters(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, co
         c += ImTextCharFromUtf8(&letter, c, nullptr);
         const ImFontGlyph* glyph = font->FindGlyph(ImWchar(letter));
         if (!glyph) continue;
+        // (An emoji keeps its own colours, as AddText draws it.)
+        const ImU32 ink = glyph->Colored ? color | ~IM_COL32_A_MASK : color;
         if (glyph->Visible)
         {
             const float top = y + glyph->Y0 * scale, bottom = y + glyph->Y1 * scale;
@@ -2376,7 +2379,7 @@ void PutLetters(ImDrawList* draw, ImFont* font, ImVec2 position, ImU32 color, co
             draw->PrimReserve(6, 4);
             draw->PrimQuadUV({left + upper, top}, {right + upper, top}, {right + lower, bottom}, {left + lower, bottom},
                              {glyph->U0, glyph->V0}, {glyph->U1, glyph->V0}, {glyph->U1, glyph->V1},
-                             {glyph->U0, glyph->V1}, color);
+                             {glyph->U0, glyph->V1}, ink);
         }
         x += glyph->AdvanceX * scale + tracking;
     }

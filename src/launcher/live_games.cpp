@@ -3,6 +3,7 @@
 #include "launcher/server_message.h"
 #include "platform/country_code.h"
 #include "platform/json.h"
+#include "platform/name_glyphs.h"
 
 #include <exception>
 #include <utility>
@@ -98,6 +99,7 @@ std::optional<LiveList> ParseLiveList(std::string_view body)
     {
         const auto json = platform::ParseJson(body);
         if (!json.IsObject() || !json["games"].IsArray()) return std::nullopt;
+        platform::NoteNameGlyphs(body);
         LiveList list;
         for (const auto& item : json["games"].Items())
         {

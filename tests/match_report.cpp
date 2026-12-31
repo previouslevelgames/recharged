@@ -6,6 +6,7 @@
 #include "launcher/game_pictures.h"
 #include "launcher/match_report.h"
 #include "launcher/replay_match.h"
+#include "platform/name_glyphs.h"
 
 #include <cstdio>
 #include <cstring>
@@ -367,6 +368,14 @@ void Teams()
     Require(coop.sides[1].name.empty() && coop.sides[1].name_kind == replay::kNameCpu
                 && coop.sides[1].partner_kind == replay::kNameNone && coop.sides[0].partner == "Partner",
             "a co-op set: the CPU's side");
+
+    // A name's emoji is noted for the fonts that draw it.
+    replay::FileInfo info;
+    info.names[0] = "\xF0\x9F\xA7\x8AVirt";
+    info.name_kinds[0] = replay::kNameProfile;
+    Require(ReplaySideNames(info, 0) == info.names[0]
+                && platform::NameGlyphs().emoji == std::vector<std::uint32_t>{0x1F9CA},
+            "a replay's name with an emoji");
 }
 
 // How the match is told: who played, the rules, the goals, the items.

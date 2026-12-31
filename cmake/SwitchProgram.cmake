@@ -39,11 +39,14 @@ add_custom_command(TARGET mscharged POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:mscharged>/assets/launcher"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${MSCHARGED_IMGUI_PREPARED}/misc/fonts/Roboto-Medium.ttf"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/launcher/LiberationSans-Bold.ttf"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/launcher/Twemoji.Mozilla.ttf"
             "$<TARGET_FILE_DIR:mscharged>/assets/launcher"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES/Apache-2.0.txt"
             "$<TARGET_FILE_DIR:mscharged>/assets/launcher/LICENSE-APACHE"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES/OFL-Liberation.txt"
             "$<TARGET_FILE_DIR:mscharged>/assets/launcher/LICENSE-LIBERATION"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES/Twemoji-Mozilla.md"
+            "$<TARGET_FILE_DIR:mscharged>/assets/launcher/LICENSE-TWEMOJI"
     VERBATIM)
 
 # The Homebrew Menu's entry: title, version and icon (assets/switch).
