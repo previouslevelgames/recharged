@@ -222,6 +222,7 @@ struct Setup
     std::uint32_t sim_profile = 0;
     // Its series as the match reports name it (its start, Unix seconds by the
     // game's clock) and the game of the series, from 1; 0 outside one.
+    // Offline only a cup's championship has its game here (no `series`).
     std::int64_t series = 0;
     std::int32_t series_game = 0;
     // The parts of cutscenes a player skipped (the presentation's bypass

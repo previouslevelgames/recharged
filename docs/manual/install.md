@@ -75,9 +75,9 @@ results of a match on its stats, **Unlock everything** gives you all characters 
 stadiums.
 
 > [!TIP]
-> Make the game much prettier: look for a **high-resolution texture pack** for Mario
-> Strikers Charged, and [add it in the launcher](picture-and-speed.md#add-a-texture-pack).
+> Make the game much prettier with an **HD texture pack**: the launcher can
+> [download one for you](picture-and-speed.md#add-a-texture-pack).
 
 > [!NOTE]
 > New versions install themselves when you open the launcher. Your settings and
-> saves stay.
+> saves stay. With RecompLauncher, [that is its job](options-launcher.md#with-recomplauncher).

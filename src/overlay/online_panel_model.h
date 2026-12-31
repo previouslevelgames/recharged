@@ -109,7 +109,7 @@ struct OnlinePanelRow
     // Another version of the game than the player's ("EU", "US", "JP",
     // "KR"): a set with them plays by the European version.
     std::string version;
-    // The flag beside the name: a country's two letters (overlay/flags.h),
+    // The flag beside the name: a country's code (overlay/flags.h),
     // empty for none.
     std::string country;
     // Their standing on mariostrikers.gg, for their screen.
@@ -174,6 +174,11 @@ struct OnlinePanelSet
     // pick its stadium, from `stadium` (the set's), and draft first.
     bool you_pick = false;
     std::string stadium;
+    std::string watch; // who may watch it ("Anyone can watch this set."), or empty
+    // The accept (of a challenge that asks to let anyone watch) or the
+    // rematch says whether the player does (OnlinePanelModel::viewable):
+    // ANYONE CAN WATCH under it, with this line; empty: no switch.
+    std::string viewable_about;
     // A tournament set's: it goes on from the trophy room (the card's
     // TOURNAMENT goes there, to the player's tournament).
     bool trophy_room = false;
@@ -267,6 +272,7 @@ struct OnlinePanelRematch
     // `stadium` (the set's), and draft first.
     bool you_pick = false;
     std::string stadium;
+    std::string viewable_about; // as OnlinePanelSet's
     bool can = true;     // it can be asked now
     std::string blocked; // else why not
 };
@@ -332,6 +338,10 @@ struct OnlinePanelModel
     // player's presets) and the one its setup opens with: the last one used.
     std::vector<OnlinePanelPreset> presets;
     int chosen_preset = 0;
+    // The player lets anyone watch their friends' sets, live and as replays
+    // ([online] challenge_viewable; ANYONE CAN WATCH wherever a challenge
+    // goes out or is answered). None from a server that knows no such sets.
+    std::optional<bool> viewable;
     // Searching for a random opponent, or whether the player can start.
     OnlinePanelSearch search;
     bool can_search = false;
@@ -400,6 +410,8 @@ struct OnlinePanelContext
     // rules are the same, and doesn't show itself.
     std::vector<OnlinePanelPreset> built_in_presets;
     std::string chosen_rules;
+    // OnlinePanelModel::viewable: the player's setting, on a server from 1.3.49.
+    std::optional<bool> viewable;
     // The server knows searches for a random opponent (1.2.4), the player's
     // search and how long it runs.
     bool searches = false;

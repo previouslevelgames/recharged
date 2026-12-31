@@ -400,6 +400,9 @@ void Words()
     home.name = "Toadette";
     home.partner_kind = replay::kNameGuest;
     Require(SideLabel(match, 0) == "Toadette & Guest", "a party by its names");
+    Require(TeamNames("\xF0\x9F\xA7\x8A" "Virt", replay::kNameProfile, "Bo \xE2\x9A\xA1", replay::kNameProfile) == "Virt & Bo",
+            "names without their emoji");
+    Require(TeamNames("\xE2\x9A\xA1", replay::kNameProfile, "", replay::kNameNone) == "Player", "a name of emoji alone");
     Require(PlayerName(home, 0) == "Luigi" && PlayerName(home, 2) == "Shy Guy" && PlayerName(home, 3) == "?"
                 && PlayerName(home, 4) == "Goalie",
             "a side's players");

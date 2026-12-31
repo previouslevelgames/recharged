@@ -45,6 +45,7 @@ add_library(charged_wii_disc STATIC
     "${_wii_disc_root}/src/platform/wii_disc/lfg.cpp"
     "${_wii_disc_root}/src/platform/wii_disc/nod_api.cpp"
     "${_wii_disc_root}/src/platform/wii_disc/rvz.cpp"
+    "${_wii_disc_root}/src/platform/wii_disc/sha1.cpp"
 )
 target_include_directories(charged_wii_disc PUBLIC "${_wii_disc_root}/src/platform/wii_disc/include")
 target_compile_features(charged_wii_disc PRIVATE cxx_std_17)

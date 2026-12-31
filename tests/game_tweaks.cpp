@@ -12,7 +12,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <thread>
 
@@ -50,6 +52,27 @@ void Check(bool value, const char* message)
 {
     ++checks;
     if (!value) throw std::runtime_error(message);
+}
+
+// RECOMPLAUNCHER=1 is how RecompLauncher says it started the game.
+void SetRecompLauncher(bool started)
+{
+#ifdef _WIN32
+    _putenv_s("RECOMPLAUNCHER", started ? "1" : "");
+#else
+    if (started) setenv("RECOMPLAUNCHER", "1", 1);
+    else unsetenv("RECOMPLAUNCHER");
+#endif
+}
+
+// The popup's message for a lock of the online gate.
+std::u16string OnlineLockMessage(int state)
+{
+    charged_configure_online_gate(state);
+    Check(mscharged_tweak_online_locked(), "The gate kept Online open");
+    const unsigned short* message = mscharged_tweak_take_online_lock_message();
+    Check(message && !mscharged_tweak_take_online_lock_message(), "The lock's message is not there exactly once");
+    return reinterpret_cast<const char16_t*>(message);
 }
 
 // Every hook's answer when it must leave the original behaviour alone.
@@ -155,6 +178,17 @@ void CheckOriginalSounds(const char* what)
     Check(mscharged_tweak_movie_volume() == 1.0f, what);
 }
 
+// A track one of the player's songs plays for (own music, issue #186): silent
+// at every level, for itself only.
+void CheckSilencedSound()
+{
+    mscharged_tweak_set_sound_level("FE_GEN_Music", 2);
+    mscharged_tweak_silence_sound_level();
+    Check(mscharged_tweak_sound_fader() <= -960, "A replaced track was not silent");
+    mscharged_tweak_clear_sound_level();
+    Check(mscharged_tweak_sound_fader() == 0, "The silence stayed for the next sound");
+}
+
 int swaps;
 void Swap() { ++swaps; }
 
@@ -254,7 +288,8 @@ int main()
             && unsigned(mscharged::GameTweak::SecureStadiums) == MSCHARGED_TWEAK_SECURE_STADIUMS
             && unsigned(mscharged::GameTweak::MatchPoint) == MSCHARGED_TWEAK_MATCH_POINT
             && unsigned(mscharged::GameTweak::OverrideRetailMenus) == MSCHARGED_TWEAK_OVERRIDE_RETAIL_MENUS
-            && unsigned(mscharged::GameTweak::StatsFirst) == MSCHARGED_TWEAK_STATS_FIRST,
+            && unsigned(mscharged::GameTweak::StatsFirst) == MSCHARGED_TWEAK_STATS_FIRST
+            && unsigned(mscharged::GameTweak::SecureWind) == MSCHARGED_TWEAK_SECURE_WIND,
             "Host tweak bits and the game hooks' IDs must agree");
 
         // Before configuration and with an empty set: the original game.
@@ -522,21 +557,32 @@ int main()
             "Sound volumes outside 0-100% or missing");
         charged_configure_sound_volumes(nullptr, 0);
         CheckOriginalSounds("Sound volumes not reset");
+        CheckSilencedSound();
 
         // Enforced updates (the host's online check, 0 open, 1 checking, 2
         // outdated, 3 not checked): Online stays open until the host says
         // otherwise, and a lock leaves its message for one popup.
         Check(!mscharged_tweak_online_locked() && !mscharged_tweak_take_online_lock_message(),
             "Online was locked without a check");
-        charged_configure_online_gate(2);
-        Check(mscharged_tweak_online_locked(), "An outdated release kept Online open");
-        const unsigned short* message = mscharged_tweak_take_online_lock_message();
-        Check(message && message[0] == u'A' && !mscharged_tweak_take_online_lock_message(),
-            "The outdated lock's message is not there exactly once");
-        charged_configure_online_gate(3);
-        Check(mscharged_tweak_online_locked(), "A failed check kept Online open");
-        message = mscharged_tweak_take_online_lock_message();
-        Check(message && message[0] == u'R', "The failed check's message is missing");
+        SetRecompLauncher(false);
+        Check(OnlineLockMessage(2) ==
+                u"A newer version of Recharged is out. Online play is off until you update: close the game and start "
+                u"the launcher, which installs it.",
+            "The outdated lock's message is wrong");
+        Check(OnlineLockMessage(3) ==
+                u"Recharged could not check for updates, so online play is off for now. Close the game and start the "
+                u"launcher to check again.",
+            "The failed check's message is wrong");
+        SetRecompLauncher(true);
+        Check(OnlineLockMessage(2) ==
+                u"A newer version of Recharged is out. Online play is off until you update: close the game and update "
+                u"it in RecompLauncher.",
+            "RecompLauncher's outdated message is wrong");
+        Check(OnlineLockMessage(3) ==
+                u"Recharged could not check for updates, so online play is off for now. Close the game and start it "
+                u"again from RecompLauncher to check again.",
+            "RecompLauncher's failed check message is wrong");
+        SetRecompLauncher(false);
         // A press while the check runs waits for its verdict.
         charged_configure_online_gate(1);
         std::thread verdict([] {

@@ -36,6 +36,7 @@ const std::string kOs = "Linux (SteamOS), x86_64";
 const std::string kReports = "/api/v1/wfc/reports";
 const std::string kErrors = "/api/v1/wfc/errors";
 const std::string kDossiers = "/api/v1/wfc/desyncs";
+const std::string kComing = "/api/v1/wfc/streams/coming";
 
 void Require(bool condition, const std::string& message)
 {
@@ -224,11 +225,11 @@ void TestEvents()
 
     // Two games and the end seen at once.
     last = s;
-    Add(s, Game(0, 2, 0, 15));
+    Add(s, Game(0, 2, 0, 16));
     Add(s, Game(2, 1, 0, -1));
     events = Parse(OnlineMatchEvents(&last, s, "R4QE", kBuild, kOs, 1761500000));
     Require(events.size() == 3 && events[0]["game"]["number"].Integer() == 2
-                && events[0]["game"]["stadium"].Text() == "sand_tomb" && events[1]["game"]["number"].Integer() == 3
+                && events[0]["game"]["stadium"].Text() == "the_classroom" && events[1]["game"]["number"].Integer() == 3
                 && events[1]["game"]["stadium"].Text() == "unknown" && events[2]["event"].Text() == "end"
                 && events[2]["reason"].Text() == "decided" && events[2]["cause"].Text() == "decided"
                 && events[2]["game"].IsNull() && events[2]["build"].Text() == kBuild,
@@ -274,7 +275,7 @@ void TestEvents()
     // Out of range values stay readable: an odd ending, a broken clock.
     s = Series(4, 1);
     last = s;
-    Add(s, Game(1, 0, 7, 16, -3.0f));
+    Add(s, Game(1, 0, 7, 17, -3.0f));
     events = Parse(OnlineMatchEvents(&last, s, "R4QE", kBuild, kOs, 6));
     Require(events[0]["game"]["ending"].Text() == "normal" && events[0]["game"]["stadium"].Text() == "unknown"
                 && events[0]["game"]["seconds"].Integer() == 0,
@@ -1236,6 +1237,98 @@ void TestReplayAnswers()
             "a series seen gets its number");
 }
 
+// A series the players are about to play, for its spectators.
+void TestComing()
+{
+    using namespace std::chrono_literals;
+    // As its start will be, and how far it is; or that it does not come.
+    auto s = Series(1, 0);
+    const auto captains = ParseJson(OnlineComingEvent(s, CHARGED_COMING_CAPTAINS, "R4QE", kBuild, kOs, 1792000000));
+    Require(captains["event"].Text() == "coming" && captains["phase"].Text() == "captains"
+                && *captains["series"].Integer() == 1792000000 && captains["mii"].Text() == "Anosch"
+                && captains["replays"].Bool(),
+            "a series that comes");
+    Require(ParseJson(OnlineComingEvent(s, CHARGED_COMING_LOADING, "R4QE", kBuild, kOs, 1))["phase"].Text() == "loading",
+            "it loads");
+    const auto gone = ParseJson(OnlineComingEvent(s, CHARGED_COMING_NONE, "R4QE", kBuild, kOs, 1));
+    Require(gone["event"].Text() == "gone" && !Has(gone, "phase"), "it does not come");
+    s.profile_id = 0;
+    Require(OnlineComingEvent(s, CHARGED_COMING_CAPTAINS, "R4QE", kBuild, kOs, 1).empty(), "none without a profile");
+
+    // Its number is its reports'; what the server knows is not told again.
+    {
+        FakeServer server;
+        OnlineReports reports("R4QE", kBuild, kOs, server.Send(), nullptr, 10ms);
+        reports.SetReplays(true);
+        s = Series(1, 0);
+        reports.ObserveComing(CHARGED_COMING_CAPTAINS, s);
+        Require(server.WaitFor(1), "the captains told");
+        const auto number = reports.ComingSeriesNumber();
+        Require(number && reports.ComingModuleSeries() == 1 && reports.ReplayAnswers()->SeriesNumber(1) == number,
+                "the module's stream finds its number before the kickoff");
+        reports.ObserveComing(CHARGED_COMING_CAPTAINS, s);
+        s.best_of = 3;
+        reports.ObserveComing(CHARGED_COMING_LOADING, s);
+        Require(server.WaitFor(2), "the loading told");
+        reports.Observe(Series(1, 3));
+        reports.ObserveComing(CHARGED_COMING_NONE, {});
+        Require(server.WaitFor(3), "the start told");
+        Require(server.paths == std::vector<std::string>{kComing, kComing, kReports}, "nothing twice, no end of it");
+        for (const auto& body : server.bodies)
+            Require(ParseJson(body)["series"].Integer() == std::int64_t(number), "one number from the captains on");
+        Require(!reports.ComingModuleSeries() && !reports.ComingSeriesNumber(), "it is played now");
+
+        // The next one is called off: the server hears so, and the one after
+        // has its own number.
+        s = Series(2, 0);
+        reports.ObserveComing(CHARGED_COMING_CAPTAINS, s);
+        Require(server.WaitFor(4), "the next one's captains told");
+        reports.ObserveComing(CHARGED_COMING_NONE, {});
+        reports.ObserveComing(CHARGED_COMING_NONE, {});
+        Require(server.WaitFor(5), "its end told");
+        const auto second = *ParseJson(server.bodies[3])["series"].Integer();
+        Require(ParseJson(server.bodies[4])["event"].Text() == "gone"
+                    && *ParseJson(server.bodies[4])["series"].Integer() == second && second > std::int64_t(number),
+                "called off under its number");
+        reports.Observe(Series(3, 3));
+        Require(server.WaitFor(6) && *ParseJson(server.bodies[5])["series"].Integer() > second,
+                "another series is not taken for it");
+    }
+
+    // A game that sends no replays tells nothing: nobody could watch it.
+    {
+        FakeServer server;
+        OnlineReports reports("R4QE", kBuild, kOs, server.Send(), nullptr, 10ms);
+        reports.ObserveComing(CHARGED_COMING_CAPTAINS, Series(1, 0));
+        reports.ObserveComing(CHARGED_COMING_NONE, {});
+        reports.Observe(Series(2, 3));
+        Require(server.WaitFor(1) && server.paths == std::vector<std::string>{kReports}, "only the start");
+    }
+
+    // The answer says that it streams, as a start's; an older server has
+    // none, and its reports go on.
+    {
+        FakeHttp http;
+        std::vector<std::string> log, answered;
+        const auto send = OnlineReports::HttpSend("192.0.2.7", [&](const std::string& line) { log.push_back(line); },
+                                                  http.Request(),
+                                                  [&](const std::string& body, const std::string&) {
+                                                      answered.push_back(body);
+                                                  });
+        const auto cancel = std::make_shared<HttpCancel>();
+        const std::string body = OnlineComingEvent(Series(1, 0), CHARGED_COMING_LOADING, "R4QE", kBuild, kOs, 1792000000);
+        http.answers[kComing] = {200, 404};
+        Require(send(kComing, body, cancel) && answered == std::vector<std::string>{body}, "its answer is handed over");
+        OnlineReplayAnswers answers;
+        answers.Note(body, "{\"match_id\":12,\"stream\":true}");
+        Require(answers.Streamed(1792000000), "the series streams from before its start on");
+        Require(send(kComing, body, cancel) && send(kComing, body, cancel) && http.To(kComing) == 2,
+                "a server without it is not asked again");
+        Require(send(kReports, "{}", cancel) && http.To(kReports) == 1, "the reports go on");
+        Require(log.size() == 1 && log[0].find("told once they begin") != std::string::npos, "logged once");
+    }
+}
+
 int main()
 {
     try
@@ -1249,6 +1342,7 @@ int main()
         TestDossiers();
         TestSearchRules();
         TestReplayAnswers();
+        TestComing();
     }
     catch (const std::exception& error)
     {

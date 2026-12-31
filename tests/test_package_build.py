@@ -201,7 +201,7 @@ class PackageBuildTests(PackageFixture):
             self.assertEqual(manifest["version"], "1.0.0+g123456789abc")
             self.assertEqual(manifest["packaging_source_commit"], "6" * 40)
             self.assertEqual(len(manifest["modules"]), len(PACKAGER.MODULES))
-            self.assertEqual(len(manifest["prepared"]), len(PACKAGER.DEPENDENCIES))
+            self.assertEqual(len(manifest["prepared"]), len(PACKAGER.LINUX_DEPENDENCIES))
             self.assertEqual(manifest["cargo"]["packages"][0]["name"], "codec")
             self.assertEqual(len(manifest["cargo"]["packages"]), 2)
             self.assertIn("LICENSES/dependencies/dawn/third_party/spirv-tools/src/LICENSE", manifest["files"])
@@ -315,6 +315,9 @@ class PackageBuildTests(PackageFixture):
             root = member.name.rsplit("/", 1)[0]
             script = archive.extractfile(root + "/recharged").read()
         self.assertEqual((manifest["platform"], manifest["architecture"]), ("macos", "arm64"))
+        # Own music's decoder is on Windows and Linux only.
+        self.assertEqual([item["dependency"] for item in manifest["prepared"]], list(PACKAGER.DEPENDENCIES))
+        self.assertNotIn("miniaudio", PACKAGER.DEPENDENCIES)
         self.assertEqual(manifest["modules"], [stem + ".dylib" for stem in PACKAGER.MODULES])
         # The app as built, and a start script instead of the plain program.
         for item in PACKAGER.MACOS_APP_FILES:
@@ -480,6 +483,7 @@ class PackageBuildTests(PackageFixture):
         self.assertIn(PACKAGER.WINDOWS_LIBUSB, names)
         self.assertIn("LICENSES/dependencies/libusb/LICENSE", names)
         self.assertIn("libusb", [item["dependency"] for item in manifest["prepared"]])
+        self.assertIn("LICENSES/dependencies/miniaudio/LICENSE", names)
 
     def test_windows_rejects_missing_libusb(self):
         self.windows_build()

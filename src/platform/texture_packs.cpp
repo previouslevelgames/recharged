@@ -205,6 +205,21 @@ std::optional<ReplacementName> ParseReplacementName(std::string_view filename)
     return name;
 }
 
+namespace
+{
+// A folder's own name, also with a separator at its end.
+std::string FolderName(const fs::path& folder)
+{
+    const auto normal = folder.lexically_normal();
+    return PathUtf8(normal.filename().empty() ? normal.parent_path().filename() : folder.filename());
+}
+} // namespace
+
+bool ListsTexturePacks(const fs::path& folder)
+{
+    return !ThisGameFolder(FolderName(folder)) && !HoldsImagesDirectly(folder);
+}
+
 std::vector<TexturePack> FindTexturePacks(const fs::path& folder)
 {
     std::vector<TexturePack> packs;
@@ -218,13 +233,10 @@ std::vector<TexturePack> FindTexturePacks(const fs::path& folder)
         return pack;
     };
     // The packs folder is itself a pack (the player chose the pack's folder).
-    const auto own_name = PathUtf8(folder.lexically_normal().filename().empty()
-                                       ? folder.lexically_normal().parent_path().filename()
-                                       : folder.filename());
-    if (ThisGameFolder(own_name) || HoldsImagesDirectly(folder))
+    if (!ListsTexturePacks(folder))
     {
         auto pack = folder_pack(folder);
-        pack.name = own_name;
+        pack.name = FolderName(folder);
         if (pack.textures) packs.push_back(std::move(pack));
         return packs;
     }

@@ -72,7 +72,7 @@ index b361690..983574e 100644
  // Message IDs 16 and 17 are registered by this translation unit, but no
 diff --git a/include/mscharged_online_releases.h b/include/mscharged_online_releases.h
 new file mode 100644
-index 0000000..fcab52c
+index 0000000..1d8f878
 --- /dev/null
 +++ b/include/mscharged_online_releases.h
 @@ -0,0 +1,19 @@
@@ -90,8 +90,8 @@ index 0000000..fcab52c
 +// protocol or the way a match plays changes (a simulation profile, a fix of
 +// the game's play), so games that would go out of sync never meet. It
 +// cannot be an original word (0x1B?3xxxx). 2: the hit-switch fix (tweak
-+// patch 0126).
-+#define MSCHARGED_ONLINE_VERSION_WORD 0x52430002u
++// patch 0126). 3: Secure Stadiums without the respawns' wind (0147).
++#define MSCHARGED_ONLINE_VERSION_WORD 0x52430003u
 +
 +#endif
 +#endif

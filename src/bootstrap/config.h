@@ -4,7 +4,9 @@
 #include "bootstrap/game_tweaks.h"
 #include "bootstrap/gamepad_actions.h"
 #include "bootstrap/key_actions.h"
+#include "bootstrap/music_places.h"
 #include "bootstrap/sound_groups.h"
+#include "bootstrap/stick_calibration.h"
 
 #include <array>
 #include <filesystem>
@@ -116,6 +118,15 @@ struct Settings
     // order), 0-100 % of the levels the game sets itself.
     SoundVolumes sound_volumes = DefaultSoundVolumes();
     bool mute = false;
+    // audio.notification_sound: the chime for a challenge, an accepted one and
+    // someone who wants to play RANKED (at the master volume, not when muted).
+    bool notification_sound = true;
+    // [music]: the player's own songs (Windows and Linux, issue #186), each a
+    // file of the music folder beside the program: which one plays at each
+    // place (kMusicPlaces order; empty for the game's own music), and
+    // music.enabled: whether they play at all.
+    bool own_music = true;
+    MusicSongs music_songs{};
     // controls.player1-4: keyboard, remote1-remote4 (Wii Remote in that
     // DolphinBar slot), remote-<Bluetooth address> (a Wii Remote paired over
     // Bluetooth, e.g. remote-9ce635c69076), gamepad1-gamepad4, gamecube1-
@@ -209,6 +220,10 @@ struct Settings
         names.fill(kDefaultGamepadProfile);
         return names;
     }
+    // [stick_calibration1], [stick_calibration2], ...: the controllers whose
+    // sticks the player calibrated (issue #284), whichever profile and slot
+    // they play with; the newest last.
+    std::vector<ControllerCalibration> stick_calibrations;
     // A layout's inputs for Xbox controllers.
     static PadInputs DefaultPadInputs(GamepadLayout layout = GamepadLayout::Default)
     {
@@ -234,9 +249,12 @@ struct Settings
     // Wii Remote's motor is either on or off.
     bool rumble = true;
     int rumble_strength = 100;
-    // controls.pointer_speed (percent): how fast a gamepad's stick moves the
-    // pointer, with every profile (issue #244).
+    // controls.pointer_speed (percent): how fast a stick moves the pointer, a
+    // gamepad's with every profile (issue #244) or the Nunchuk's.
     int pointer_speed = kDefaultPointerSpeed;
+    // controls.nunchuk_pointer: the stick of a Wii Remote's Nunchuk moves the
+    // pointer instead of the sensor bar, at pointer_speed (issue #279).
+    bool nunchuk_pointer = false;
     // controls.ir_sensitivity: the Wii's sensor bar sensitivity (1-5), the
     // camera settings a Wii Remote gets.
     int ir_sensitivity = 3;
@@ -266,6 +284,10 @@ struct Settings
     // the in-game menus'; never the game's): auto (the PC's) or one of the
     // folders of assets/lang ("de", "pt-BR").
     std::string interface_language = "auto";
+    // interface.hud (the game's Settings > Advanced): the match's scoreboard,
+    // classic (the game's own), straight, straight-captain, slanted or
+    // slanted-captain (Recharged's, in the captains' colours with -captain).
+    std::string hud = "straight-captain";
     // launcher.reopen_after_game: open the launcher again when a game started
     // from it closes normally.
     bool reopen_after_game = true;
@@ -293,6 +315,13 @@ struct Settings
     // replays.results_motion: the results screen's pages fly in; false shows
     // them still.
     bool replays_results_motion = true;
+    // replays.new_window: whether a live match or a replay opens in a window of
+    // its own (true) or in the Recharged that is open already (false). Until
+    // the player ticked or cleared the box ("auto"), the game's own menus open
+    // a new one, so the game stays as it is, and everything else (the
+    // launcher, a Watch link, a replay file) uses the open one.
+    std::optional<bool> replays_new_window;
+    bool WatchInNewWindow(bool from_game) const { return replays_new_window.value_or(from_game); }
     // discord.rich_presence: show what is being played as the Discord status
     // (issue #71), when the Discord app runs on this computer.
     bool discord_status = true;
@@ -334,6 +363,11 @@ struct Settings
     // server) the player's challenges go out with, from the launcher's Online
     // -> Match settings. Empty, or a name the server doesn't have: its first.
     std::string challenge_rules;
+    // [online] challenge_viewable (off by default): the player lets anyone
+    // watch their challenges, live and as replays afterwards. A set is open to
+    // spectators only when both sides do; ANYONE CAN WATCH sets it wherever a
+    // challenge goes out or is answered.
+    bool challenge_viewable = false;
     // [online] mii: the Mii a player who plays online with a Mii (without
     // Discord) plays their sets with, by its create ID (16 hex digits,
     // written in lowercase); Player profile chooses it. Empty: none chosen,
@@ -418,7 +452,8 @@ void SaveSettings(const std::filesystem::path& path, const std::function<void(Se
 std::filesystem::path ResolveDiscPath(const Settings& settings, const std::filesystem::path& config);
 // game.gamecube_disc's path, empty when none is set.
 std::filesystem::path ResolveGameCubeDiscPath(const Settings& settings, const std::filesystem::path& config);
-// Saves, shader caches and the game clock, beside the executable: data/, or
+// Saves, shader caches and the game clock, in the player folder (PlayerFolder,
+// beside the executable unless RecompLauncher names another): data/, or
 // the original-main-credits-data/ of earlier builds until it has been moved.
 std::filesystem::path DataFolder(const std::filesystem::path& executable_directory);
 // Renames the earlier builds' folder to data/ once. Returns false and leaves

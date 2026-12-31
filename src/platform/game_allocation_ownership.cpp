@@ -15,6 +15,9 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#if defined(__SWITCH__)
+#include <cstdio>
+#endif
 
 namespace mscharged::platform
 {
@@ -171,6 +174,9 @@ struct Allocation
     HeapMetadataRecords heap_metadata;
     DeviceLease device;
     std::uint64_t saved_epoch = 0; // the checkpoint epoch its facts were last copied in
+#if defined(__SWITCH__)
+    unsigned long bytes_check = ~bytes; // tells a damaged record from a real overrun in the log
+#endif
 };
 using Records = std::map<std::uintptr_t, Allocation, std::less<std::uintptr_t>,
     HostMetadataAllocator<std::pair<const std::uintptr_t, Allocation>>>;
@@ -313,6 +319,21 @@ bool Overlaps(std::uintptr_t a, std::size_t n, std::uintptr_t b, std::size_t m)
 {
     return n && m && (a <= b ? b - a < n : a - b < m);
 }
+#if defined(__SWITCH__)
+// No debugger and no core dump there: the message carries the numbers.
+[[noreturn]] void ThrowSpanLeaves(const Records::value_type& record, std::uintptr_t address, std::size_t count)
+{
+    const auto& [base, allocation] = record;
+    char text[256];
+    std::snprintf(text, sizeof text, "Byte span leaves its actual source allocation (0x%lx + %lu, "
+        "allocation 0x%lx + %lu number %lu%s, arena 0x%lx + %u)",
+        static_cast<unsigned long>(address), static_cast<unsigned long>(count), static_cast<unsigned long>(base),
+        allocation.bytes, static_cast<unsigned long>(allocation.incarnation),
+        allocation.bytes_check == ~allocation.bytes ? "" : ", its record was overwritten",
+        static_cast<unsigned long>(allocation.arena), allocation.arena_bytes);
+    throw std::invalid_argument(text);
+}
+#endif
 Records::iterator Containing(Records& records, std::uintptr_t address, std::size_t count)
 {
     if (!count) return records.end();
@@ -324,7 +345,11 @@ Records::iterator Containing(Records& records, std::uintptr_t address, std::size
         // child must fail; it must never fall back to an outer allocation.
         if (!Contains(candidate->first, candidate->second.bytes, address, 1)) continue;
         if (!Contains(candidate->first, candidate->second.bytes, address, count))
+#if defined(__SWITCH__)
+            ThrowSpanLeaves(*candidate, address, count);
+#else
             throw std::invalid_argument("Byte span leaves its actual source allocation");
+#endif
         auto child = records.upper_bound(address);
         if (child != records.end() && child->first - address < count)
             throw std::invalid_argument("Byte span crosses a live nested allocation");

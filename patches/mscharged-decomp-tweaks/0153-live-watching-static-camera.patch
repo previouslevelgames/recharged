@@ -1,0 +1,53 @@
+From: mscharged-port
+Subject: A match watched live shows the field from STATIC 1
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A spectator's game showed a match with the camera of the player's own
+OPTIONS: by default the dynamic one, which zooms in on the play, so what a
+stream shows depended on who streams it (issue #287). While the match is
+watched live (mscharged_tweak_spectator_camera) the gameplay camera stays at
+the options' STATIC 1, the zoom that shows the most of the field. The
+options and the save keep what the player set; a replay's file plays with it.
+
+diff --git a/include/mscharged_replay.h b/include/mscharged_replay.h
+--- a/include/mscharged_replay.h
++++ b/include/mscharged_replay.h
+@@ -70,6 +70,10 @@ bool mscharged_tweak_replay_skips_snapshot(void);
+ void mscharged_tweak_pose_begin(void);
+ void mscharged_tweak_pose_end(void);
+ bool mscharged_tweak_pose_take(void* accumulator, const void* tree);
++// Whether the match is watched live (tweak patch 0153): the camera then stays
++// where OPTIONS' STATIC 1 puts it, which shows the most of the field,
++// whatever the spectator plays with (issue #287).
++bool mscharged_tweak_spectator_camera(void);
+ // How many times faster the wipes around cutscenes run: more than 1 while a
+ // live replay catches up.
+ float mscharged_tweak_replay_wipe_speed(void);
+diff --git a/src/Game/Camera/GameplayCam.cpp b/src/Game/Camera/GameplayCam.cpp
+--- a/src/Game/Camera/GameplayCam.cpp
++++ b/src/Game/Camera/GameplayCam.cpp
+@@ -15,6 +15,9 @@
+ #include "Game/SharedStaticStorage.h"
+ #include "NL/nlTask.h"
+ #include "NL/gl/glMatrix.h"
++#if defined(MSCHARGED_TWEAKS)
++#include "mscharged_replay.h"
++#endif
+ 
+ 
+ bool gGameplayCameraOffsetCameraDuringTransition = true;
+@@ -162,6 +165,14 @@ void GameplayCamera::Update(float deltaTime)
+ 
+     m_bDynamicZoom = GameInfoManager::Instance()->mUserInfo.mVisualOptions.mIsAutoZoomCamera;
+     m_fDesiredZoom = 1.0f - GameInfoManager::Instance()->mUserInfo.mVisualOptions.mCameraZoomLevel;
++#if defined(MSCHARGED_TWEAKS)
++    // A match watched live: OPTIONS' STATIC 1 for every spectator.
++    if (mscharged_tweak_spectator_camera())
++    {
++        m_bDynamicZoom = false;
++        m_fDesiredZoom = 1.0f;
++    }
++#endif
+ 
+     if (IsWidescreen())
+     {

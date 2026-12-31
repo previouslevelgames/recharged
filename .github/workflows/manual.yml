@@ -29,7 +29,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.again.outputs.page_url || steps.deploy.outputs.page_url }}
     steps:
       # A run by hand starts on `stable` unless one picks another branch.
       - uses: actions/checkout@v6
@@ -40,5 +40,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ runner.temp }}/site
+      # GitHub sometimes doesn't list the upload yet, or fails for a moment, and
+      # the action asks only once: wait a little and try a second time.
       - id: deploy
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - name: Wait before the second try
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: again
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5

@@ -2,6 +2,7 @@
 
 #include "bootstrap/game_tweaks.h"
 #include "bootstrap/texts.h"
+#include "platform/name_glyphs.h"
 
 #include <iterator>
 #include <memory>
@@ -66,9 +67,10 @@ std::string TeamNames(const std::string& name, int name_kind, const std::string&
 {
     std::string names = name_kind == replay::kNameCpu ? std::string(T("settings.replays.stats.cpu"))
                       : name.empty()                  ? std::string("?")
-                                                      : name;
+                                                      : platform::PlainName(name);
     if (partner_kind == replay::kNameGuest) names += std::string(" & ") + T("settings.replays.stats.guest");
-    else if (!partner.empty()) names += " & " + partner;
+    else if (!partner.empty()) names += " & " + platform::PlainName(partner);
+    platform::NoteNameGlyphs(names);
     return names;
 }
 

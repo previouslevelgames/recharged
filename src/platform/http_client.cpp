@@ -168,6 +168,7 @@ public:
         for (int attempt = 0;; ++attempt)
         {
             if (Cancelled()) throw HttpError("Cancelled", true);
+            status_ = 0;
             try
             {
 #ifdef _WIN32
@@ -183,6 +184,9 @@ public:
             std::this_thread::sleep_for(std::chrono::milliseconds(500));
         }
     }
+
+    // The answer's status, known once its body begins.
+    long Status() const { return status_; }
 
 private:
     bool Cancelled() const { return request_.cancel && request_.cancel->Cancelled(); }
@@ -266,7 +270,7 @@ private:
         if (Cancelled()) throw HttpError("Cancelled", true);
 #if defined(WINHTTP_OPTION_DECOMPRESSION) && defined(WINHTTP_DECOMPRESSION_FLAG_ALL)
         DWORD decompression = WINHTTP_DECOMPRESSION_FLAG_ALL; // Windows 8.1 and newer; optional
-        WinHttpSetOption(handle, WINHTTP_OPTION_DECOMPRESSION, &decompression, sizeof decompression);
+        if (request_.compressed) WinHttpSetOption(handle, WINHTTP_OPTION_DECOMPRESSION, &decompression, sizeof decompression);
 #endif
         std::wstring headers;
         for (const auto& header : request_.headers) headers += Wide(header) + L"\r\n";
@@ -282,6 +286,7 @@ private:
         if (!WinHttpQueryHeaders(handle, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                                  WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX))
             Fail(GetLastError());
+        status_ = long(status);
         DWORD content = 0;
         size = sizeof content;
         const std::uint64_t total = WinHttpQueryHeaders(handle, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
@@ -307,6 +312,7 @@ private:
     {
         HttpTransfer* transfer;
         const Sink* sink;
+        void* handle;
         std::exception_ptr failure;
     };
 
@@ -315,6 +321,8 @@ private:
         auto& state = *static_cast<CurlContext*>(context);
         try
         {
+            auto& status = state.transfer->status_;
+            if (!status) Curl().easy_getinfo(state.handle, kCurlResponseCode, &status);
             (*state.sink)(data, size * count);
             return size * count;
         }
@@ -355,7 +363,7 @@ private:
         for (const auto& header : request_.headers)
             if (void* list = curl.slist_append(headers, header.c_str())) headers = list;
         char error[256] = ""; // CURL_ERROR_SIZE
-        CurlContext context{this, &sink, nullptr};
+        CurlContext context{this, &sink, handle, nullptr};
         curl.easy_setopt(handle, kCurlUrl, request_.url.c_str());
         // HTTPS only (HTTP too with allow_http), redirects HTTPS only; libcurl
         // before 7.85 knows only the (since deprecated) protocol masks.
@@ -375,7 +383,7 @@ private:
         curl.easy_setopt(handle, kCurlMaxRedirects, 10L);
         curl.easy_setopt(handle, kCurlUserAgent, request_.user_agent.c_str());
         if (headers) curl.easy_setopt(handle, kCurlHttpHeader, headers);
-        curl.easy_setopt(handle, kCurlAcceptEncoding, "");
+        if (request_.compressed) curl.easy_setopt(handle, kCurlAcceptEncoding, "");
         curl.easy_setopt(handle, kCurlNoSignal, 1L);
         curl.easy_setopt(handle, kCurlConnectTimeout, long(request_.connect_timeout));
         curl.easy_setopt(handle, kCurlLowSpeedLimit, 1L);
@@ -403,6 +411,7 @@ private:
     const HttpRequest& request_;
     const HttpProgress& progress_;
     bool delivered_ = false;
+    long status_ = 0;
 };
 
 void HttpCancel::Cancel()
@@ -433,6 +442,12 @@ HttpResponse HttpGet(const HttpRequest& request, const HttpProgress& progress)
         response.body.append(data, size);
     });
     return response;
+}
+
+long HttpStream(const HttpRequest& request, const HttpSink& sink, const HttpProgress& progress)
+{
+    HttpTransfer transfer(request, progress);
+    return transfer.Run([&](const char* data, std::size_t size) { sink(transfer.Status(), data, size); });
 }
 
 long HttpDownload(const HttpRequest& request, const std::filesystem::path& file, const HttpProgress& progress)

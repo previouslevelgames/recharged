@@ -52,6 +52,8 @@ public:
     std::size_t PartCount() const { return parts_.size(); }
     // Reads exactly `size` bytes or throws (also past the end).
     void ReadAt(std::uint64_t offset, void* out, std::size_t size) const;
+    // "game.wbf1 at 1234": the part that holds `offset`, and where in it.
+    std::string Where(std::uint64_t offset) const;
 
 private:
     struct Part
@@ -91,6 +93,9 @@ public:
     std::uint64_t DiscSize() const;
     // Sectors a WIA/RVZ decodes at once; 0 for other formats.
     std::uint32_t GroupSectors() const;
+    // For messages: "2 files, 4521459712 bytes", and where a Data sector is.
+    std::string Files() const;
+    std::string Where(std::uint32_t sector) const { return rvz_ ? std::string() : file_.Where(Offset(sector)); }
 
     SectorKind Kind(std::uint32_t sector) const;
     // Reads `count` disc sectors into `out` (count * kSectorSize bytes) and

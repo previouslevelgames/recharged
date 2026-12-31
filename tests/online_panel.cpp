@@ -13,6 +13,7 @@
 #include "platform/match_kind.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <initializer_list>
 #include <iterator>
 #include <string>
@@ -33,6 +34,17 @@ void Check(bool ok, const char* what, int line)
     ++failures;
 }
 #define CHECK(x) Check((x), #x, __LINE__)
+
+// RECOMPLAUNCHER=1 is how RecompLauncher says it started the game.
+void SetRecompLauncher(bool started)
+{
+#ifdef _WIN32
+    _putenv_s("RECOMPLAUNCHER", started ? "1" : "");
+#else
+    if (started) setenv("RECOMPLAUNCHER", "1", 1);
+    else unsetenv("RECOMPLAUNCHER");
+#endif
+}
 
 platform::ProfilePlayer Player(std::int64_t id, const char* name)
 {
@@ -417,6 +429,25 @@ void TestSet()
     CHECK(OnlinePanelWaiting(model) == 0);
     CHECK(model.set.can_cancel && model.set.cancel_label == "Withdraw" && !model.set.can_accept);
 
+    // A set for anyone to watch (issue #282): the challenged player is asked,
+    // the challenger waits for their word, a set both agreed to says so.
+    CHECK(!model.viewable && model.set.watch.empty() && model.set.viewable_about.empty());
+    context.viewable = true;
+    auto viewable = Set("challenged", "challenged", "invited");
+    model = MakeOnlinePanelModel({}, viewable, context);
+    CHECK(model.viewable == true && model.set.watch.empty() && model.set.viewable_about.empty());
+    viewable.viewable = true;
+    model = MakeOnlinePanelModel({}, viewable, context);
+    CHECK(model.set.watch == "Mario wants to let anyone watch this set." && !model.set.viewable_about.empty());
+    viewable.side = "challenger";
+    model = MakeOnlinePanelModel({}, viewable, context);
+    CHECK(model.set.watch == "Anyone can watch it if Mario agrees." && model.set.viewable_about.empty());
+    viewable = Set("accepted", "challenger", "open");
+    CHECK(MakeOnlinePanelModel({}, viewable, context).set.watch.empty());
+    viewable.viewable = true;
+    CHECK(MakeOnlinePanelModel({}, viewable, context).set.watch == "Anyone can watch this set.");
+    context.viewable.reset();
+
     // A partner's view of their party's set: its leaders answer (or its ready
     // check asks every computer, on its card), so no buttons here.
     auto partner = Set("challenged", "challenged", "invited");
@@ -480,6 +511,7 @@ void TestSet()
     set.first_pick = "you";
     model = MakeOnlinePanelModel({}, set, context);
     CHECK(model.set.can_rematch && !model.set.you_pick);
+    CHECK(!model.set.viewable_about.empty()); // the rematch asks to let anyone watch, or not
     set.first_pick = "opponent";
     set.rules.stadium = "crater_field";
     model = MakeOnlinePanelModel({}, set, context);
@@ -565,6 +597,7 @@ void TestUpdateLock()
     const auto* mario = Row(Section(model, OnlinePanelSection::Id::Online), "Mario");
     CHECK(mario && mario->can_challenge);
 
+    SetRecompLauncher(false); // the checks below start as without RecompLauncher
     for (const Lock lock : {Lock::Checking, Lock::Outdated, Lock::Unchecked})
     {
         context.update_lock = lock;
@@ -590,6 +623,23 @@ void TestUpdateLock()
         CHECK(model.set.stage == OnlinePanelSet::Stage::Ended && !model.set.can_rematch);
     }
     CHECK(UpdateLockReason(Lock::Outdated) == "Update Recharged first");
+    CHECK(UpdateLockReason(Lock::Unchecked) == "Check for updates first");
+    CHECK(UpdateLockNote(Lock::Outdated) ==
+        "A newer version of Recharged is out: online play is off until you update. Close the game and start the "
+        "launcher, which installs it.");
+    CHECK(UpdateLockNote(Lock::Unchecked) ==
+        "Recharged could not check for updates, so online play is off for now. Close the game and start the launcher "
+        "to check again.");
+    SetRecompLauncher(true);
+    CHECK(UpdateLockReason(Lock::Outdated) == "Update in RecompLauncher first");
+    CHECK(UpdateLockReason(Lock::Unchecked) == "Restart from RecompLauncher first");
+    CHECK(UpdateLockNote(Lock::Outdated) ==
+        "A newer version of Recharged is out. Online play is off until you update: close the game and update it in "
+        "RecompLauncher.");
+    CHECK(UpdateLockNote(Lock::Unchecked) ==
+        "Recharged could not check for updates, so online play is off for now. Close the game and start it again from "
+        "RecompLauncher to check again.");
+    SetRecompLauncher(false);
     // Without a player profile the hub still says why and keeps WII ONLINE closed.
     auto signed_out = Context();
     signed_out.signed_out = true;
@@ -787,9 +837,36 @@ void TestMatchKinds()
     CHECK(kind_of(0, 0, 0, 0, 1) == "cpu");
     CHECK(kind_of(0, 0, 0, 0, 0) == "cpu"); // CPU vs CPU
     CHECK(kind_of(0, 0, 0, 0, 3) == "local");
+    ChargedPresenceSnapshot training{}; // Strikers 101's FREE PLAY, a Domination match
+    training.in_match = 1;
+    training.mode = 0;
+    training.training = 1;
+    training.human_sides = 1;
+    CHECK(platform::MatchKindOf(training) == std::string("training"));
     ChargedPresenceSnapshot menus{};
     menus.mode = 0;
     CHECK(platform::MatchKindOf(menus) == nullptr);
+
+    // A cup or Striker Challenges run holds the RANKED queue's TAKE IT back.
+    const auto under_way = [](int in_match, int mode, int lesson, std::initializer_list<int> scenes) {
+        ChargedPresenceSnapshot s{};
+        s.in_match = in_match;
+        s.mode = mode;
+        s.strikers101 = lesson;
+        s.human_sides = 1;
+        for (int scene : scenes) s.scenes[s.scene_count++] = scene;
+        return platform::CupOrChallengeUnderWay(s);
+    };
+    CHECK(under_way(1, 3, 0, {}));            // a cup match
+    CHECK(under_way(1, 4, 0, {}));            // a Striker Challenge
+    CHECK(!under_way(1, 4, 1, {}));           // a Strikers 101 lesson
+    CHECK(!under_way(1, 0, 0, {}));           // against the CPU
+    CHECK(under_way(0, 3, 0, {32}));          // the cup's schedule
+    CHECK(under_way(0, 3, 0, {10, 31}));      // a popup over the cup's hub
+    CHECK(under_way(0, 4, 0, {75}));          // the Striker Challenges list
+    CHECK(!under_way(0, 4, 0, {76}));         // the Strikers 101 list
+    CHECK(!under_way(0, 3, 0, {1}));          // back in the main menu
+    CHECK(!under_way(0, 3, 0, {13}));         // Options, after a cup
 }
 
 // What a player's row says from their game's screens, their search and their
@@ -988,7 +1065,7 @@ void TestRanks()
 
 void TestFlags()
 {
-    // Every ISO country's flag, in the atlas's order: by its letters.
+    // Every ISO country's flag and the home nations', in the atlas's order: by their codes.
     const auto& countries = FlagCountries();
     CHECK(countries.size() > 240);
     bool sorted = true;
@@ -998,7 +1075,11 @@ void TestFlags()
     CHECK(FlagCell("AD") == 0);
     CHECK(FlagCell("CH") > 0 && FlagName("CH") == "Switzerland");
     CHECK(FlagName("AT") == "Austria");
-    for (const char* none : {"", "C", "ch", "CHE", "ZZ", "EU"}) CHECK(FlagCell(none) == -1);
+    for (const char* none : {"", "C", "ch", "CHE", "ZZ", "EU", "ZZ-ENG", "-ENG"}) CHECK(FlagCell(none) == -1);
+    CHECK(FlagName("GB") == "United Kingdom" && FlagName("GB-ENG") == "England" && FlagName("GB-SCT") == "Scotland"
+          && FlagName("GB-WLS") == "Wales" && FlagName("GB-NIR") == "Northern Ireland");
+    CHECK(FlagCell("GB-ENG") != FlagCell("GB") && FlagCell("GB-XYZ") == FlagCell("GB"));
+    CHECK(FlagLetters("CH") == "CH" && FlagLetters("GB-ENG") == "ENG" && FlagLetters("").empty());
     // Cells run 16 to a row, 32x24 pixels, in an atlas 512 wide.
     const FlagUv first = FlagCellUv(0), seventeenth = FlagCellUv(17);
     CHECK(first.u0 == 0.0f && first.v0 == 0.0f && first.u1 == 32.0f / 512.0f);

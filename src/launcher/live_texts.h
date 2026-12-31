@@ -30,11 +30,13 @@ inline std::string LiveRoundName(const LiveGame& game)
                   : T("menus.tournament.server.winners_round", {{"round", number}});
 }
 
-// What a game is: RANKED or its tournament and round, and the series.
+// What a game is: RANKED, a friendly or its tournament and round, and the series.
 inline std::string LiveKind(const LiveGame& game)
 {
     const std::string best_of = texts::T("settings.live.best_of", {{"count", std::to_string(game.best_of)}});
-    if (!game.tournament) return std::string(texts::T("settings.live.ranked")) + "  \xC2\xB7  " + best_of;
+    if (!game.tournament)
+        return std::string(texts::T(game.friendly ? "settings.live.friendly" : "settings.live.ranked"))
+            + "  \xC2\xB7  " + best_of;
     std::string kind = game.tournament_name.empty() ? std::string(texts::T("settings.live.tournament"))
                                                     : game.tournament_name;
     if (game.round > 0) kind += "  \xC2\xB7  " + LiveRoundName(game);
@@ -61,6 +63,7 @@ inline std::string LiveScore(const LiveGame& game)
 
 inline std::string LiveSeries(const LiveGame& game)
 {
+    if (game.coming) return texts::T("settings.live.coming");
     if (!game.playing) return texts::T("settings.live.between_games");
     if (game.best_of <= 1) return texts::T("settings.live.one_game");
     return texts::T("settings.live.game_series", {{"number", std::to_string(game.game)},

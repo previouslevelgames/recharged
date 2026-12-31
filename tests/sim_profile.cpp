@@ -3,6 +3,7 @@
 // its own release's rules; a friend match of one release keeps them, one of
 // several takes the European revision 2's, as RANKED always does; and a
 // module never takes rules it cannot simulate.
+#include "mscharged_online_releases.h"
 #include "mscharged_sim_profile.h"
 #include "platform/game_release.h"
 
@@ -15,6 +16,9 @@ static_assert(mscharged::kSimUsa == MSCHARGED_SIM_R4QE01 && mscharged::kSimEurop
                   && mscharged::kSimJapan == MSCHARGED_SIM_R4QJ01 && mscharged::kSimKorea == MSCHARGED_SIM_R4QK01
                   && mscharged::kSimEuropeRev2 == MSCHARGED_SIM_CANONICAL,
               "The host's simulation profiles are not the game's");
+// The launcher and the host tell the server by it how the game searches RANKED.
+static_assert(mscharged::kOnlineVersionWord == MSCHARGED_ONLINE_VERSION_WORD,
+              "The host's online version word is not the game's");
 #if defined(VERSION_R4QP01_REV2)
 constexpr auto kCode = mscharged::GameCode::Europe;
 #elif defined(VERSION_R4QJ01)

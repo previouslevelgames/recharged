@@ -33,6 +33,11 @@ Updates replace only the program's own files; these stay. If the program
 folder is not writable, the log goes to your user's application data folder
 instead.
 
+Started by [RecompLauncher](https://recomplauncher.com), all of this and the
+`music` folder are in the folder it keeps for the game (`recompdata` in the
+game's folder, named by `RECOMPLAUNCHER_DATA`) instead, and RecompLauncher
+installs the updates.
+
 ## Game images
 
 *Game → Game images* is one table of the Mario Strikers Charged images
@@ -188,7 +193,8 @@ restores your antialiasing preference when turned off.
 
 **Performance numbers** (Settings → Display, `[display] fps_overlay` and
 `fps_overlay_corner`) show `FPS | GPU | CPU` in a corner of your
-choice, also in fullscreen, and `LAT` in a network session and `DLY` and `RB`
+choice (just under Recharged's HUD where they would cover it), also in
+fullscreen, and `LAT` in a network session and `DLY` and `RB`
 in a network match with rollback. GPU and CPU are total system usage, including
 other apps; drivers that hide the GPU counters show `N/A`. **LAT** is the
 slowest connection's round trip in milliseconds, measured by the game's own
@@ -220,6 +226,30 @@ that has those turned down hands them over to the levels here (its effects
 also to Crowd and Menus & HUD) and gets them back to full. Only with the game's
 own menus (`override_retail_menus = false`, the Switch version) do they still
 apply on top. The log's `Sound levels:` line lists the levels in use.
+
+**Notification sound** (Settings → Sound, `[audio] notification_sound`) is the
+chime when someone challenges you, accepts your challenge or wants to play
+RANKED. The bell at the top right of the launcher's RANKED box turns it off or
+on with one click. It plays at the master volume and not when muted.
+
+**Own music** (Settings → Sound → Own music, `[music]`) plays your own songs in
+place of the game's music, on Windows and Linux (the Steam Deck too). The songs
+are the MP3, OGG, FLAC and WAV files of the `music` folder beside the program;
+**OPEN MUSIC FOLDER** shows it, and a song dropped on the game's window is
+copied into it. Steam's Gaming Mode can't show folders: there, copy songs in
+Desktop Mode. Each place has its own: the title screen, the main menu, the pause
+menu, the other menus' music, each stadium and overtime. A song starts, pauses
+and ends where the game's own music does, and starts again when it ends. It is
+as loud as **Music** and the master volume say. Seven stadiums (Battle Dome,
+Bowser Stadium, Crater Field, Konga Coliseum, Pipeline Central, The Palace and
+The Underground) have no music, only a recording of the crowd: the song plays
+over it.
+
+`enabled = false`, the page's switch and the `own_music` hotkey (**F3**) bring
+the game's own music back without forgetting the songs. The game itself runs
+the same with and without them, so matches, replays and online play are not
+affected. A song that is missing or cannot be read leaves its place with the
+game's music; the log's `Own music:` lines say which place.
 
 ## Wii Remotes
 
@@ -262,6 +292,13 @@ sensor bar and sensitivity count from the next start):
   the camera sees the bar, as in the Wii's sensor bar settings. Raise it when
   the pointer drops out far from the bar, lower it when lamps or windows
   disturb it.
+- **Nunchuk pointer** (`controls.nunchuk_pointer`, off): the Nunchuk's stick
+  moves the pointer instead of the sensor bar, for players who have no bar or
+  sit where the Remote cannot see it. It starts in the middle in every menu and
+  in the goalie's Mega Strike save, moves at the **Pointer speed** below, and
+  works however you hold the Remote. It counts at once and for every Wii Remote
+  with a Nunchuk; one without keeps the sensor bar
+  ([#279](https://github.com/previouslevelgames/recharged/issues/279)).
 - **Speaker volume** (`controls.speaker_volume`, 0-100, default 70 like the
   Wii): the game plays some sounds on each player's Remote as well as on the
   TV. 0 sends no sound to the Remotes (turning the speakers off or on counts
@@ -278,10 +315,11 @@ when it becomes a player: in the launcher, when the game starts, and when it
 connects again during a game.
 
 **Pointer speed** (Settings → Controls; `controls.pointer_speed`,
-25-300 %, default 100, on the Switch 200): how fast a gamepad's stick moves the
-pointer. At 100 %, a stick pushed all the way takes it across the picture in
-0.8 seconds. Raise it if a Mega Strike's balls are too fast for your stick;
-tilting the stick less still moves the pointer slower.
+25-300 %, default 100, on the Switch 200): how fast a gamepad's stick, or the
+Nunchuk's with **Nunchuk pointer** on, moves the pointer. At 100 %, a stick
+pushed all the way takes it across the picture in 0.8 seconds. Raise it if a
+Mega Strike's balls are too fast for your stick; tilting the stick less still
+moves the pointer slower.
 
 **Who plays:** each of players 1-4 is keyboard & mouse, a Wii Remote, a
 gamepad, or off (`controls.player1` to `player4`: `keyboard`, `remote1`-`remote4`
@@ -347,6 +385,37 @@ then play with Default). A gamepad profile also sets, for both sticks:
 - **Trigger press point** (`trigger_press`, 10-90 %, default 50): a trigger
   bound to a button presses it past this much of its travel.
 
+**Stick calibration** (*Gamepad N* → *Stick calibration*, while the gamepad is
+connected) is for a stick that drifts, or that plays stronger to one side than
+to the other. The page shows both sticks as the controller reports them, where
+each rests (the cross) and its edge.
+
+- **Set center**: let go of both sticks. After about a second, where they rest
+  is their middle. A stick that moves, or rests more than 40 % off, keeps its
+  old one.
+- **Calibrate range**: roll each stick slowly round its edge twice, then choose
+  **Save range**. Its edge is then full tilt in every direction, however far
+  the stick really gets there. A stick that was not rolled all the way round
+  keeps its old range; going back saves nothing.
+- **Reset calibration**: both sticks play as the controller reports them.
+
+Set the center first; setting it again later keeps the range. Both come before
+the dead zones, so a calibrated stick may do with a smaller inner dead zone,
+and they count wherever the stick does: moving, pointing, as buttons and with
+the real Nunchuk stick. The calibration belongs to the controller, not to its
+profile: each controller keeps its own, told by its serial number (stored as a
+short hash) or, in a GameCube adapter, by its port. Some have no serial number,
+such as Xbox controllers on Windows; every controller of that model then has
+the same calibration, and the page says so. A controller in a GameCube adapter
+learns its range while you play, so roll its sticks round once before you
+calibrate. Wii Remotes and Nunchuks need none: they bring their own from the
+factory, and the game uses it.
+
+The settings file keeps up to 16 controllers in `[stick_calibrationN]`
+sections, the one calibrated last at the end. Centers (x, y) and ranges (32
+directions, the first to the right, then clockwise, or `none`) are in
+thousandths of the controller's own range.
+
 **Real Nunchuk stick** (`octagon_stick`, off by default) makes the Nunchuk
 stick play like a real one. The controller's round travel is stretched onto
 the Nunchuk's octagonal gate, and the game applies its own dead zone of 15
@@ -408,7 +477,8 @@ resolution (`resolution_up`, `resolution_down`), and **Alt+Enter**
 (`fullscreen`), as **F11** does on Windows and Linux; the last four last for the run. **F1** opens and closes the
 **Recharged Game Menu** (`panel`) in the game's own look; HOME on any controller
 does the same (on a Steam Deck, whose Guide button Steam keeps, both sticks
-pressed in together: L3 + R3), and **F2** opens it on the gameplay options (`game_options`). It
+pressed in together: L3 + R3), and **F2** opens it on the gameplay options (`game_options`).
+**F3** switches between your own songs and the game's music (`own_music`, Windows and Linux). The menu
 has **ONLINE**, **OPTIONS** and **QUIT RECHARGED**. During a match it has only
 **SETTINGS** and **QUIT RECHARGED** (with **F2** too): nothing online can start
 then, and the match keeps the gameplay options it started with.
@@ -454,8 +524,8 @@ then, and the match keeps the gameplay options it started with.
   Skip intro from the next start; online matches play by their own rules), and
   **SETTINGS**: *Display* (fullscreen, the picture's shape and style, the 3D
   resolution, Performance mode, VSync, the frame rate, the performance
-  numbers), *Sound* (master volume, mute, the sound levels, the challenge
-  sound), *Controls* (who plays as players 1-4, rumble, the HUD at kickoff,
+  numbers), *Sound* (master volume, mute, the notification sound, the sound
+  levels, your own music), *Controls* (who plays as players 1-4, rumble, the HUD at kickoff,
   the mouse pointer, the Wii Remote settings) and *Advanced* (the Discord
   status, the launcher, the graphics API and card, the diagnostics).
 
@@ -487,10 +557,17 @@ name after the `Ctrl+`, `Shift+` and `Alt+` it needs (`Ctrl+Shift+F12`), or
 `none`. A hotkey's key does not reach the game, so a key pressed alone cannot
 be a key of keyboard & mouse too; with Ctrl, Shift or Alt it can. The Windows
 and Command keys stay with the system. A settings file whose keyboard & mouse
-keys already use F, F1, Page Up or Page Down keeps them, with that hotkey unused.
+keys already use F, F1, F3, Page Up or Page Down keeps them, with that hotkey unused.
 With **HUD at kickoff** off (Settings → Controls, `show_hud = false`), every match
 starts without the scoreboard, player markers and captions, for clean
 recordings; the HUD key shows them, and the Mega Strike meter stays.
+
+**HUD** (the game's Settings → Advanced, `[interface] hud`, `straight-captain`
+by default) is the match's scoreboard: `classic` the game's own; `straight` or
+`slanted` Recharged's bar across the top of the picture (with Recharged's
+menus), its scores in orange and blue, or in the captains' colours with
+`straight-captain` and `slanted-captain`. It changes at once. Replays and
+matches you watch show the same one.
 
 **Linux permissions.** If a Remote is connected but cannot be opened, the
 game's Settings → Controls says so and copies these commands. Run them once, then
@@ -627,6 +704,15 @@ yourself. The list there switches packs on and off; drag a pack (or use its
 menu) to change the order: where two packs replace the same texture, the
 higher one wins. A Dolphin `Load/Textures` folder works as the packs folder too.
 
+When the online server offers an HD pack, **Extras → Mods** shows it with a
+**Download** button, until your packs folder has it. **Install it for me** puts
+the pack's `.zip` file into that folder and switches it on. **Only download the
+file** saves it in your Downloads folder, or another folder you choose. The
+file comes from its author's own download page, not from Recharged, and the
+launcher checks that it is complete. A download that stopped, also because you
+pressed Play, continues where it was. In Steam's Game Mode the launcher only
+installs it. The Nintendo Switch version has no launcher, and no download.
+
 Recharged reads the packs' images into memory while the game starts, menus and
 HUD first, so a texture shows its replacement from the first moment. The images
 wait there compressed: a large pack (800 images, over 5 GB unpacked) takes about
@@ -665,7 +751,13 @@ keep = 100      # the newest 100 stay, older ones are deleted; 0 keeps all
 show_players = true  # a watched online match shows its players (O switches it)
 results_stats = true   # a watched set's results also show the game's stats
 results_motion = true  # the results' pages fly in; false shows them still
+new_window = auto  # true: live matches and replays open in a new window; false: in the open one
 ```
+
+**Open in a new window** (**NEW WINDOW** in the game) is `new_window`: `auto`,
+until you choose, opens a new window from the game's menus and uses the open
+Recharged for everything else
+([replays](REPLAYS.md#a-new-window-or-the-one-you-have)).
 
 Online games go to the server whatever `record` says: it streams them to
 spectators and keeps the ones it asks for. Only files whose names begin with
@@ -778,6 +870,13 @@ level is only for the CPU).
    your own (**Match rules**). Every rule can change there for this challenge
    only, the preset stays as it is; **Send challenge** sends it, and the
    player you challenge sees the rules before accepting.
+   **Anyone can watch**, off to start with, asks them to open the set to
+   everyone, live and as a replay. They see that you want it, and the same
+   switch: only when both of you say yes is the set listed, else it stays
+   private ([live games](REPLAYS.md#live-games)). Your choice is kept as
+   `[online] challenge_viewable` and is where the next challenge, rematch or
+   answer starts from. It needs an online server of version 1.3.49 or later,
+   and Recharged 1.2.12 or later on both sides.
    They accept or decline on a card over their game while it is in its menus
    (A accepts, B declines; the game waits behind the card), or, with only the
    launcher open (*In the launcher*), in a dialog there: its Accept starts the
@@ -792,7 +891,7 @@ level is only for the CPU).
    challenged once it is over.
    A chime plays, and the window flashes when it is in the background, when
    someone challenges you and when your challenge is accepted (at the master
-   volume, not when muted).
+   volume, not when muted, nor with the notification sound off).
 3. Once they accept, both games go on by themselves: the launcher starts the
    set's game, and a game that already runs (the challenge was accepted on its
    card) goes on from its main menu or online menu, without closing. The game
@@ -838,7 +937,7 @@ level is only for the CPU).
    hasn't come within 5 minutes.
 5. One game runs per game folder: while one runs, a second Recharged of the
    same folder doesn't start the game. A replay or a **Watch** link starts
-   anyway and watches beside it (see [Replays](REPLAYS.md)). A second game of
+   anyway, beside it or in its place (see [Replays](REPLAYS.md)). A second game of
    yours in a set (from another folder or computer) takes the set over, and the
    first leaves it.
 

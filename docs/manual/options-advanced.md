@@ -17,6 +17,14 @@ the Recharged Game Menu and its messages. Automatic takes your computer's langua
 Recharged has it, otherwise English. The game's own texts have
 [a language of their own](options-launcher.md#game-language).
 
+**HUD** (**Straight, captain colours**): the scoreboard during a match. It changes at once,
+also in the middle of a match.
+
+- **Classic:** the game's own.
+- **Straight** or **Slanted:** Recharged's scoreboard, with upright or leaning edges, in
+  orange and blue.
+- **Straight** or **Slanted, captain colours:** the same in the colours of the two captains.
+
 ## Discord
 
 - **Discord status** (on): while Discord runs on your computer, your profile there shows

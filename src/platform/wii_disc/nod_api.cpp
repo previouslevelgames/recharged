@@ -10,6 +10,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <new>
 #include <string>
 #include <utility>
@@ -46,6 +47,10 @@ namespace
 // A trivially destructible thread-local: no TLS destructors needed on Horizon.
 thread_local char t_message[512];
 thread_local bool t_has_message = false;
+
+// The disc opened last, for CheckLastReads.
+std::mutex g_newest_mutex;
+std::weak_ptr<Disc> g_newest;
 
 void ClearError() { t_has_message = false; }
 
@@ -218,6 +223,10 @@ NodResult nod_disc_open(const char* path, const NodDiscOptions* options, NodHand
     return Guard([&] {
         auto handle = std::make_unique<NodHandle>();
         handle->disc = std::make_shared<Disc>(path);
+        {
+            const std::lock_guard<std::mutex> lock(g_newest_mutex);
+            g_newest = handle->disc;
+        }
         *out = handle.release();
         return NOD_RESULT_OK;
     });
@@ -485,3 +494,13 @@ void nod_partition_iterate_fst(const NodHandle* partition, NodFstCallback callba
 }
 
 } // extern "C"
+
+mscharged::platform::wii_disc::ReadCheck mscharged::platform::wii_disc::CheckLastReads()
+{
+    std::shared_ptr<Disc> disc;
+    {
+        const std::lock_guard<std::mutex> lock(g_newest_mutex);
+        disc = g_newest.lock();
+    }
+    return disc ? disc->CheckLastReads() : ReadCheck{};
+}

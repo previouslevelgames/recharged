@@ -1,7 +1,9 @@
 #include "platform/live_watch.h"
 
+#include "platform/country_code.h"
 #include "platform/json.h"
 #include "platform/match_replay_stream.h"
+#include "platform/name_glyphs.h"
 
 #include <algorithm>
 #include <cctype>
@@ -199,30 +201,24 @@ bool ReadWatchedMatch(const std::string& json, WatchedMatch& match, std::string&
 {
     try
     {
-        const JsonValue root = ParseJson(json);
+        const JsonValue root = ParseJson(json, PlainJsonText);
         if (!root.IsObject() || !root["home"].IsObject() || !root["away"].IsObject())
         {
             error = "The match's details are not an object with both sides.";
             return false;
         }
         WatchedMatch read;
-        // Names as long as the menus take them; a flag only as two capital letters.
+        // Names as long as the menus take them.
         constexpr std::size_t kMostName = 64;
-        const auto flag = [](const JsonValue& value) {
-            const std::string country = Text(value, 2);
-            return country.size() == 2 && country[0] >= 'A' && country[0] <= 'Z' && country[1] >= 'A'
-                    && country[1] <= 'Z'
-                ? country
-                : std::string();
-        };
         const auto side = [&](const JsonValue& value, WatchedMatch::Side& out) {
             out.name = Text(value["name"], kMostName);
             if (out.name.empty()) out.name = Text(value["mii"], kMostName);
-            out.country = flag(value["country"]);
+            out.country = CountryCode(value["country"], value["region"]);
             if (value["partner"].IsObject())
             {
                 out.partner = Text(value["partner"]["name"], kMostName);
-                if (!out.partner.empty()) out.partner_country = flag(value["partner"]["country"]);
+                if (!out.partner.empty())
+                    out.partner_country = CountryCode(value["partner"]["country"], value["partner"]["region"]);
             }
         };
         side(root["home"], read.home);
@@ -290,10 +286,23 @@ LiveWatch::LiveWatch(std::string server, WatchTicket ticket, Log log)
     thread_ = std::thread([this] { Run(); });
 }
 
+LiveWatch::LiveWatch(std::vector<std::uint8_t> stream, Log log) : log_(std::move(log))
+{
+    following_ = recorded_ = complete_ = true;
+    number_ = 1;
+    bytes_ = std::move(stream);
+    Later game;
+    game.number = number_;
+    game.recorded = game.complete = true;
+    game.bytes = bytes_;
+    had_.push_back(std::move(game));
+    over_ = true;
+}
+
 LiveWatch::~LiveWatch()
 {
     stop_ = true;
-    thread_.join();
+    if (thread_.joinable()) thread_.join();
 }
 
 bool LiveWatch::WaitForGame(std::chrono::milliseconds timeout, int& game, std::vector<std::uint8_t>& start,

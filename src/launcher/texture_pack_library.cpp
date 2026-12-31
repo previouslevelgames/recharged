@@ -45,6 +45,7 @@ std::vector<TexturePackLibrary::Event> TexturePackLibrary::Poll(const fs::path& 
     {
         packs_ = std::move(scan->packs);
         folder_exists_ = scan->folder_exists;
+        folder_lists_packs_ = scan->lists_packs;
     }
     if (auto probed = probe_.Take())
     {
@@ -78,7 +79,8 @@ std::vector<TexturePackLibrary::Event> TexturePackLibrary::Poll(const fs::path& 
         scanned_folder_ = PathUtf8(folder);
         scan_.Start([folder] {
             std::error_code error;
-            return Scan{platform::FindTexturePacks(folder), fs::is_directory(folder, error)};
+            return Scan{platform::FindTexturePacks(folder), fs::is_directory(folder, error),
+                        platform::ListsTexturePacks(folder)};
         });
     }
     return events;

@@ -1,6 +1,7 @@
 #include "ui/replay_stats.h"
 
 #include "bootstrap/texts.h"
+#include "platform/utf8.h"
 
 #include <algorithm>
 #include <cmath>
@@ -56,7 +57,9 @@ void Head(const List::Panel& panel, const ReplayStats& stats, int side, int play
     }
     p.draw->AddCircleFilled(p.At(x, y), r * p.s, SideColour(p, side, 90), 28);
     const std::string name = launcher::PlayerName(stats.match->report.sides[std::size_t(side)], player);
-    p.Text(panel.fonts.small, r * 1.2f, x, y, name.substr(0, 1).c_str(), White(p));
+    std::size_t initial = 0; // the whole first letter's bytes
+    platform::NextCodepoint(name, initial);
+    p.Text(panel.fonts.small, r * 1.2f, x, y, name.substr(0, initial).c_str(), White(p));
 }
 
 // The totals side by side: each side's number outside, the leader's in its

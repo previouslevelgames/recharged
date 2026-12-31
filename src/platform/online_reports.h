@@ -47,12 +47,19 @@ std::string OnlineScoreEvent(const ChargedOnlineMatchSnapshot* last, const Charg
                              const std::string& release, const std::string& build, const std::string& os,
                              std::uint64_t series, bool replays = false);
 
+// The body (JSON) that tells the server of a series that comes (`phase`,
+// ChargedOnlineComing), as its start will, so that spectators find it from the
+// captains' choice on; or, with `phase` CHARGED_COMING_NONE, that it does not
+// come after all. Empty without a profile.
+std::string OnlineComingEvent(const ChargedOnlineMatchSnapshot& coming, int phase, const std::string& release,
+                              const std::string& build, const std::string& os, std::uint64_t series);
+
 // Whether a server of `version` ("1.3.6") takes `score` reports.
 bool OnlineServerTakesScores(const std::string& version);
 
 // What the server answered to the reports it stored that concerns replays
 // (HttpSend's `answered`): the series whose games stream to it as they are
-// played (its answer to their start), and the games whose replay it asked for
+// played (its answer to their start, or to their coming), and the games whose replay it asked for
 // (its answer to their game report); and the reports' numbers of the game
 // module's series (OnlineReports::Observe). Any thread.
 // The game's WFC login as the host saw it last (charged_wfc_snapshot): the
@@ -111,7 +118,8 @@ std::string OnlineErrorReport(const ChargedOnlineError& error, const std::string
 class OnlineReports {
 public:
     // Delivers one body to `path` on the server (/api/v1/wfc/reports,
-    // /api/v1/wfc/errors or /api/v1/wfc/desyncs): true when the server
+    // /api/v1/wfc/streams/coming, /api/v1/wfc/errors or
+    // /api/v1/wfc/desyncs): true when the server
     // answered (accepted it or refused it for good), false when it should be
     // tried again (a dossier: kept for later). `cancel` stops the request
     // when the reports end.
@@ -164,6 +172,15 @@ public:
     // Never waits for the network. Of several error codes shown between two
     // calls, only the last one is reported.
     void Observe(const ChargedOnlineMatchSnapshot& snapshot);
+    // After Observe: the series that comes (charged_online_coming_match's
+    // answer and what it filled). It gets the number its reports will have. A
+    // game that sends no replays (SetReplays) tells the server nothing of it:
+    // nobody could watch it.
+    void ObserveComing(int phase, const ChargedOnlineMatchSnapshot& coming);
+    // The series that comes: the module's count and the reports' number, 0
+    // when none does.
+    unsigned ComingModuleSeries() const { return coming_on_ ? coming_.series : 0; }
+    std::uint64_t ComingSeriesNumber() const { return coming_on_ ? coming_number_ : 0; }
     // A series that ended with the connection lost: whether the opponent
     // forfeited it (the server knows from their report; servers from 1.2.21
     // on): their Mii's name, once.
@@ -204,6 +221,11 @@ private:
     bool seen_ = false;
     ChargedOnlineMatchSnapshot last_{};
     std::uint64_t series_ = 0;
+    // The series that comes, or came last: its number, what the server was told of it.
+    bool coming_on_ = false;
+    ChargedOnlineMatchSnapshot coming_{};
+    std::uint64_t coming_number_ = 0;
+    std::string coming_told_;
     bool replays_ = false;
     std::shared_ptr<OnlineReplayAnswers> answers_;
     std::shared_ptr<OnlineLogin> login_;

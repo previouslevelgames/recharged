@@ -1,0 +1,28 @@
+name: Reopen on request
+
+# Only people with triage access can reopen an issue someone else closed, so the
+# author of a report couldn't reopen it once it was closed. Now the author
+# comments /reopen (the comment has to start with it, any case) and this reopens
+# the issue. Other comments, and comments by anyone else, change nothing.
+# It runs from the default branch (stable), like every issue_comment workflow.
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+jobs:
+  reopen:
+    if: >-
+      github.event.issue.state == 'closed' &&
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == github.event.issue.user.login &&
+      startsWith(github.event.comment.body, '/reopen')
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh issue reopen "$NUMBER" --repo "$REPO"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}

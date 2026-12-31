@@ -9,6 +9,7 @@
 #include <nod.h>
 
 #include "platform/wii_disc/aes128.h"
+#include "platform/wii_disc/disc.h"
 #include "platform/wii_disc/lfg.h"
 
 #include <bzlib.h>
@@ -616,7 +617,9 @@ Bytes PartitionSectors(const BuiltPartition& built, bool encrypted, bool hashed)
             std::memcpy(sector, plain, kSector);
             continue;
         }
-        const Bytes hashes = Random(0x400, built.spec.seed * 1000 + cluster); // stands in for the H0-H2 hashes
+        Bytes hashes = Random(0x400, built.spec.seed * 1000 + cluster); // stands in for the H1 and H2 hashes
+        for (std::size_t piece = 0; piece < kSectorData / 0x400; ++piece)
+            Put(hashes, piece * 20, Sha1(Bytes(plain + piece * 0x400, plain + (piece + 1) * 0x400)));
         std::memcpy(sector, hashes.data(), 0x400);
         std::memcpy(sector + 0x400, plain, kSectorData);
         if (!encrypted) continue;
@@ -1862,6 +1865,45 @@ void CheckHeaderCopy(const char* copy, const char* prepared)
 }
 } // namespace
 
+// After an error the log says whether the data read last matches the disc's
+// hashes: which files do not, and in which of the image's parts they are.
+void CheckReadCheck(const fs::path& work, const BuiltDisc& retail)
+{
+    using mscharged::platform::wii_disc::CheckLastReads;
+    const BuiltPartition& data = retail.partitions[1];
+    const std::uint32_t large = FindIndex(data, "files/large.bin");
+    const auto check = [&](const char* name, bool whole) {
+        Owned disc = OpenDisc(work / name);
+        Owned partition = OpenData(disc);
+        if (whole) ReadAll(partition.get(), 1 << 20);
+        else ReadAll(OpenFile(partition, large).get(), 1 << 16);
+        return CheckLastReads();
+    };
+    const auto contains = [](const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; };
+    auto result = check("retail.iso", true);
+    Require(result.damaged.empty() && contains(result.text, "none damaged") && !contains(result.text, " 0 blocks"),
+            "A good image reads as damaged: " + result.text);
+    Require(CheckLastReads().text.empty(), "A closed disc is still checked");
+
+    Bytes iso = retail.iso;
+    // One byte of the file's third cluster, and one of a cluster no file uses.
+    const std::uint64_t cluster = data.nodes[large].offset / kSectorData + 2;
+    iso[std::size_t(data.data_offset + cluster * kSector + 0x5000)] ^= 1;
+    iso[std::size_t(data.data_offset + data.used_clusters * std::uint64_t(kSector) + 0x5000)] ^= 1;
+    WriteFile(work / "damaged.iso", iso);
+    result = check("damaged.iso", true);
+    Require(result.damaged == "files/large.bin" && contains(result.text, "1 file, ")
+                && contains(result.text, " 1 damaged (damaged.iso at "
+                                             + std::to_string(data.data_offset + cluster * kSector) + "): files/large.bin")
+                && !contains(result.text, ", files/"),
+            "Damaged file not named: " + result.text);
+    const std::size_t cut = std::size_t(data.data_offset + cluster * kSector) - 100;
+    WriteSplit(iso, {cut}, [&](int i) { return work / (i ? "damaged-split.is1" : "damaged-split.iso"); });
+    result = check("damaged-split.iso", false);
+    Require(contains(result.text, "2 files, ") && contains(result.text, "(damaged-split.is1 at 100): files/large.bin"),
+            "Damaged part not named: " + result.text);
+}
+
 int main(int argc, char** argv)
 {
     try
@@ -1986,6 +2028,7 @@ int main(int argc, char** argv)
         CheckRvzImages(work, medium, retail);
         CheckRvzErrors(work, medium);
         CheckErrors(work, retail);
+        CheckReadCheck(work, retail);
         if (!keep) fs::remove_all(work);
         std::cout << "Wii disc reader: AES, SHA-1, junk, ISO, split ISO, WBFS, split WBFS, RVZ in every codec, WIA, "
                      "decrypted images, seeks, cache probes, concurrent reads and error paths passed.\n";

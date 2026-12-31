@@ -40,7 +40,7 @@ public:
     struct Player
     {
         std::string name;    // none: their Mii's
-        std::string country; // two capital letters, or empty
+        std::string country; // its flag's code (overlay/flags.h), or empty
         std::string avatar;  // their Discord picture's URL; empty: their Mii shows
         platform::MarioStrikersStanding standing;
 
@@ -77,6 +77,7 @@ public:
     // A draft of more players than teams (two parties, a local player 2):
     // the cards a team at a time, home first, each team with its captain's
     // team name and kit colour (ui::DraftTeam).
+    // `looking`: what the player's own card says in a search.
     struct Menu
     {
         std::vector<ui::DraftCardPaint> cards;
@@ -87,7 +88,7 @@ public:
         bool search = false;
         bool compact = false; // the cards and the search's rows compact
     };
-    Menu MenuCards(const std::function<ImTextureID(const std::string&)>& image);
+    Menu MenuCards(const std::function<ImTextureID(const std::string&)>& image, const std::string& looking);
 
 private:
     // One of the module's pictures: what it shows, and the one before it,

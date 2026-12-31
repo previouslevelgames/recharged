@@ -195,6 +195,53 @@ void OnlinePanelFeed::WantTitles(bool want)
     if (want) wake_.notify_all();
 }
 
+void OnlinePanelFeed::WantStadiums(bool want)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (want == want_stadiums_) return;
+        want_stadiums_ = want;
+        if (!want || snapshot_.stadiums_missing) return;
+        due_ = stadiums_due_ = true;
+    }
+    wake_.notify_all();
+}
+
+void OnlinePanelFeed::ChooseStadiums(StadiumPreferences preferences)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        snapshot_.stadiums = preferences;
+        ++snapshot_.version;
+        const bool waiting = choosing_.has_value();
+        choosing_ = std::move(preferences);
+        if (waiting) return; // the one on its way out takes this one
+    }
+    Send(
+        [this](ProfileService& api) {
+            std::unique_lock<std::mutex> lock(mutex_);
+            const auto chosen = std::exchange(choosing_, std::nullopt);
+            lock.unlock();
+            if (!chosen) return;
+            try
+            {
+                auto kept = api.ChooseStadiums(*chosen);
+                lock.lock();
+                // (Unless the player has chosen again meanwhile.)
+                if (!choosing_) snapshot_.stadiums = std::move(kept);
+                ++snapshot_.version;
+            }
+            catch (const std::exception&)
+            {
+                // Back to the server's.
+                if (!lock.owns_lock()) lock.lock();
+                stadiums_due_ = true;
+                throw;
+            }
+        },
+        "Your stadium preferences");
+}
+
 void OnlinePanelFeed::PickTitle(std::string code, std::filesystem::path discord_link)
 {
     {
@@ -310,12 +357,13 @@ std::string OnlinePanelFeed::ChallengeRules()
 }
 
 void OnlinePanelFeed::Challenge(std::int64_t player, std::int64_t rule_set, MatchRules rules, std::string name,
-                                bool discord_friend)
+                                bool discord_friend, bool viewable)
 {
     Send(
-        [player, rule_set, rules = std::move(rules), name = std::move(name), discord_friend](ProfileService& api) {
-            if (rule_set > 0) api.ChallengePlayer(player, rule_set, discord_friend);
-            else api.ChallengePlayer(player, rules, name, discord_friend);
+        [player, rule_set, rules = std::move(rules), name = std::move(name), discord_friend,
+         viewable](ProfileService& api) {
+            if (rule_set > 0) api.ChallengePlayer(player, rule_set, discord_friend, false, viewable);
+            else api.ChallengePlayer(player, rules, name, discord_friend, false, viewable);
         },
         "The challenge");
 }
@@ -497,7 +545,8 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
 {
     Snapshot fresh;
     fresh.me = api.Me();
-    bool leaderboard = false, stats = false, rush = false, titles = false, first = false;
+    bool leaderboard = false, stats = false, rush = false, titles = false, first = false,
+         stadiums = false;
     std::int64_t standings = 0;
     std::vector<UploadedMii> miis;
     std::string find;
@@ -530,6 +579,8 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
         fresh.party_missing = snapshot_.party_missing;
         titles = want_titles_ && titles_due_;
         titles_due_ = false;
+        fresh.stadiums_missing = snapshot_.stadiums_missing;
+        stadiums = stadiums_due_ && !snapshot_.stadiums_missing;
         find = find_name_;
         // The last answer stays while the same name is asked again.
         if (snapshot_.found_name == find)
@@ -721,8 +772,31 @@ void OnlinePanelFeed::Fetch(ProfileService& api)
             fresh.titles_error = TitleErrorCode(e);
         }
     }
+    // The stadium preferences, once each time a page with them opens. A
+    // failure keeps the last ones, and they are asked for with the next
+    // answer.
+    std::optional<StadiumPreferences> preferences;
+    if (stadiums)
+    {
+        try
+        {
+            preferences = api.Stadiums();
+        }
+        catch (const ProfileError& e)
+        {
+            if (e.Cancelled()) throw;
+            if (e.Status() == 404 || e.Status() == 405) fresh.stadiums_missing = true;
+        }
+        catch (const std::exception&)
+        {
+            // An answer the feed cannot read: asked again with the next.
+        }
+    }
     fresh.loaded = true;
     std::lock_guard<std::mutex> lock(mutex_);
+    if (preferences) stadiums_due_ = false;
+    // What the player chose while the answer came shows on.
+    fresh.stadiums = preferences && !choosing_ ? std::move(preferences) : snapshot_.stadiums;
     fresh.version = snapshot_.version + 1;
     snapshot_ = std::move(fresh);
     for (const auto& player : befriending_) List(snapshot_, player);

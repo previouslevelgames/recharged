@@ -201,7 +201,8 @@
     "the_underground": "The Underground",
     "the_vice": "The Vice",
     "the_wastelands": "The Wastelands",
-    "sand_tomb": "Sand Tomb"
+    "sand_tomb": "Sand Tomb",
+    "the_classroom": "The Classroom"
   },
   "cheats": {
     "none": "None",
@@ -367,6 +368,12 @@
     "auto": "Auto",
     "unavailable": "The saved language is not available in this version; the game uses Automatic ({{language}}). Choose one above.",
     "automatic": "Automatic: {{language}}."
+  },
+  "stadium_preferences": {
+    "title": "Stadium preferences",
+    "about": "Up to 3 stadiums that come up more often in RANKED, and up to 3 that come up less often. A click switches.",
+    "full": "All thumbs are taken: free one first.",
+    "reset": "Reset all"
   },
   "profile_page": {
     "title": "Online player profile",

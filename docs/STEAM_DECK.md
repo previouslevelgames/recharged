@@ -155,7 +155,7 @@ To skip the launcher, type `--play` into the game's *Launch Options* (its
 *Properties* in Steam): the game then starts straight away with the image
 chosen on the **Game** page. Clear it again to change settings or to update.
 
-## Updates, saves and removal
+## Updates, saves, music and removal
 
 - **Updates:** when a new release is out, the launcher installs it in place by
   itself, shows its notes (the right stick scrolls them) and restarts. Your
@@ -163,6 +163,9 @@ chosen on the **Game** page. Clear it again to change settings or to update.
   `--play` the launcher does not run, so start once without it to update.
 - **Saves** are in `/home/deck/Games/recharged/data/nand`.
   Copy that folder to back them up.
+- **Your own music:** in Desktop Mode, copy MP3, OGG, FLAC or WAV files into
+  `/home/deck/Games/recharged/music`. Then choose them in the game's
+  **Settings → Sound → Own music**, in Gaming Mode too.
 - **Removal:** in Steam choose *Manage → Remove non-Steam game from your
   library*, then delete the folder (back up the saves first).
 

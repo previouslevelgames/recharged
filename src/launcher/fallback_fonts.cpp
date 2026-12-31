@@ -93,7 +93,17 @@ std::uint64_t gBuilt = 0;
 
 void Merge(ImFontAtlas& atlas, float pixels, const ImVector<ImWchar>& ranges)
 {
+    // A character no font has: ImGui draws U+FFFD for it where a font has
+    // that one, before "?". Here it is a clear pixel without a width.
+    atlas.AddCustomRectFontGlyph(atlas.Fonts.back(), ImWchar(0xFFFD), 1, 1, 0.0f);
     if (ranges.empty()) return;
+    // The font itself first: these are its letters' shapes.
+    ImFontConfig own = atlas.Sources.back();
+    own.MergeMode = true;
+    own.DstFont = nullptr;
+    own.GlyphRanges = ranges.Data;
+    own.FontDataOwnedByAtlas = false; // (the atlas copies it)
+    atlas.AddFont(&own);
     for (const auto& font : SystemFonts())
     {
         ImFontConfig config;
@@ -130,12 +140,16 @@ void MergeGlyphsOf(ImFontAtlas& atlas, float pixels, std::string_view utf8)
     ImFontGlyphRangesBuilder builder;
     bool any = false;
     for (int c = 0x80; c <= 0xFFFF; ++c)
-        if (wanted.GetBit(std::size_t(c)) && !platform::ShippedFontHas(std::uint32_t(c)))
+        if (wanted.GetBit(std::size_t(c)) && !platform::EveryFontHas(std::uint32_t(c)))
         {
             builder.AddChar(ImWchar(c));
             any = true;
         }
-    if (!any) return;
+    if (!any)
+    {
+        Merge(atlas, pixels, {});
+        return;
+    }
     // (The atlas reads the ranges when it builds: kept with the texts' fonts.)
     static std::deque<ImVector<ImWchar>> kept;
     if (kept.size() >= 64) kept.pop_front();

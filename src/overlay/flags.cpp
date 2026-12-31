@@ -15,13 +15,11 @@ const std::vector<FlagCountry>& FlagCountries()
 int FlagCell(std::string_view code)
 {
     const auto& countries = FlagCountries();
-    if (code.size() != 2) return -1;
-    const auto found = std::lower_bound(countries.begin(), countries.end(), code,
-                                        [](const FlagCountry& country, std::string_view code) {
-                                            return std::string_view(country.code, 2) < code;
-                                        });
-    return found != countries.end() && std::string_view(found->code, 2) == code ? int(found - countries.begin())
-                                                                               : -1;
+    const auto found = std::lower_bound(
+        countries.begin(), countries.end(), code,
+        [](const FlagCountry& country, std::string_view code) { return country.code < code; });
+    if (found != countries.end() && found->code == code) return int(found - countries.begin());
+    return code.size() > 2 && code[2] == '-' ? FlagCell(code.substr(0, 2)) : -1;
 }
 
 std::string_view FlagName(std::string_view code)

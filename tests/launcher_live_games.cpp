@@ -116,7 +116,40 @@ void Parsing()
     Require(!ParseLiveList(""), "An empty body is no answer");
     Require(!ParseLiveList("<html>Not Found</html>"), "HTML is no answer");
     Require(!ParseLiveList(R"({"error": "no streams here"})"), "An error is no answer");
-    Require(LiveGamesUrl("2.31.48.136") == "http://2.31.48.136/api/v1/wfc/live", "The address");
+    Require(LiveGamesUrl("2.31.48.136") == "http://2.31.48.136/api/v1/wfc/live?coming=1", "The address");
+
+    // As server 1.3.48 answers of a match its players still draft, of a set
+    // whose next game loads (its stream began) and of one of theirs in play.
+    const auto coming = ParseLiveList(R"({"games": [
+  {"kind": "ranked", "match": 15, "release": "R4QE", "best_of": 3, "watch": "recharged://watch/15?ticket=0f",
+   "home": {"name": "Virt", "country": "GB", "region": "ENG"}, "away": {"name": "Sam", "country": "GB"},
+   "series": {"home": 0, "away": 0}, "game": null, "coming": "captains"},
+  {"kind": "ranked", "match": 16, "release": "R4QE", "best_of": 3, "watch": "recharged://watch/16?ticket=10",
+   "home": {"name": "A", "country": "gb", "region": "ENG"}, "away": {"name": "B", "country": "GB", "region": 7},
+   "series": {"home": 0, "away": 0}, "game": {"number": 1, "score": {"home": 0, "away": 0}}, "coming": "loading"}]})");
+    Require(coming && coming->games.size() == 2, "Matches about to begin");
+    Require(coming->games[0].coming && !coming->games[0].playing, "The players draft");
+    Require(!coming->games[1].coming && coming->games[1].playing, "Its stream began: it is played");
+    Require(!ranked.coming && !set.coming, "The others are not about to begin");
+    Require(coming->games[0].home.country == "GB-ENG" && coming->games[0].away.country == "GB", "A home nation's flag");
+    Require(coming->games[1].home.country.empty() && coming->games[1].away.country == "GB",
+            "Only capital letters are a country");
+}
+
+// As server 1.3.49 answers of a friends' set whose players let anyone watch.
+void Friendlies()
+{
+    const auto list = ParseLiveList(R"({"games": [
+  {"kind": "friendly", "match": 21, "set": null, "tournament": null, "release": "R4QE", "best_of": 3,
+   "watch": "recharged://watch/21?ticket=0f&release=R4QE", "home": {"name": "\ud83e\uddcaVirt"}, "away": {"name": "\u26a1"},
+   "series": {"home": 0, "away": 0}, "game": {"number": 1, "score": {"home": 2, "away": 0}}},
+  {"kind": "friendly", "match": 22, "watch": "recharged://watch-set/22?ticket=0f", "home": {"name": "A"}, "away": {"name": "B"}}
+ ]})");
+    Require(list && list->games.size() == 1, "The friendly is read, a wrong link left out");
+    const auto& game = list->games[0];
+    Require(game.home.name == "Virt" && game.away.name == "Player", "Names without their emoji");
+    Require(game.friendly && !game.tournament && game.id == 21 && game.playing, "A friendly");
+    Require(!ParseLiveList(kList)->games[0].friendly, "A RANKED match is none");
 }
 
 void AsksWhileShown()
@@ -136,7 +169,7 @@ void AsksWhileShown()
     Require(WaitFor([&] { return live.Snapshot().list.has_value(); }), "Asked when the page shows");
     {
         std::lock_guard lock(server.mutex);
-        Require(server.url == "http://192.0.2.7/api/v1/wfc/live" && server.allow_http, "Plain http to online.server");
+        Require(server.url == "http://192.0.2.7/api/v1/wfc/live?coming=1" && server.allow_http, "Plain http to online.server");
     }
     Require(WaitFor([&] {
                 const auto state = live.Snapshot();
@@ -247,6 +280,7 @@ int main()
     try
     {
         Parsing();
+        Friendlies();
         AsksWhileShown();
         AsksNowAndThen();
         FailureKeepsTheList();

@@ -1,7 +1,11 @@
 #include "platform/gamepad_bindings.h"
 
+#include "platform/sha256.h"
+
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <string>
 
 namespace mscharged::platform {
 namespace {
@@ -275,20 +279,41 @@ bool IsGamepadStickDirection(GamepadInput input) {
     return input >= kGamepadStickBase && input < kGamepadStickBase + GamepadStickDirectionCount;
 }
 
-bool GamepadStickDirectionHeld(SDL_Gamepad* pad, GamepadInput input, bool held) {
-    if (!IsGamepadStickDirection(input)) return false;
-    const int direction = input - kGamepadStickBase;
-    const bool right_stick = direction >= RightStickUp;
+StickTilt GamepadStickRaw(SDL_Gamepad* pad, bool right) {
     const auto axis = [&](SDL_GamepadAxis which) {
         return std::clamp(float(SDL_GetGamepadAxis(pad, which)) / 32767.0f, -1.0f, 1.0f);
     };
+    return {axis(right ? SDL_GAMEPAD_AXIS_RIGHTX : SDL_GAMEPAD_AXIS_LEFTX),
+            axis(right ? SDL_GAMEPAD_AXIS_RIGHTY : SDL_GAMEPAD_AXIS_LEFTY)};
+}
+
+GamepadCalibrationKey GamepadCalibrationId(SDL_Gamepad* pad, int gamecube_port) {
+    const auto vendor = SDL_GetGamepadVendor(pad), product = SDL_GetGamepadProduct(pad);
+    char model[16];
+    std::snprintf(model, sizeof model, "%04x:%04x", unsigned(vendor), unsigned(product));
+    if (gamecube_port >= 0) return {std::string(model) + ":port" + std::to_string(gamecube_port + 1), false};
+    // Hashed: for a Bluetooth controller it is its address.
+    const char* serial = SDL_GetGamepadSerial(pad);
+    if (serial && *serial) return {std::string(model) + ":" + Sha256Hex(serial).substr(0, 12), false};
+    if (vendor || product) return {model, true};
+    // Without its maker's ids the name has to do.
+    const char* name = SDL_GetGamepadName(pad);
+    return {std::string(model) + ":" + Sha256Hex(name ? name : "").substr(0, 12), true};
+}
+
+bool GamepadStickDirectionHeld(SDL_Gamepad* pad, GamepadInput input, bool held, const StickCalibrations& calibrations) {
+    if (!IsGamepadStickDirection(input)) return false;
+    const int direction = input - kGamepadStickBase;
+    const bool right_stick = direction >= RightStickUp;
+    const auto raw = GamepadStickRaw(pad, right_stick);
+    const auto stick = CalibratedStick(calibrations[right_stick], raw.x, raw.y);
     // SDL's y axes point down.
     float lean = 0;
     switch (direction % 4) {
-    case 0: lean = -axis(right_stick ? SDL_GAMEPAD_AXIS_RIGHTY : SDL_GAMEPAD_AXIS_LEFTY); break;
-    case 1: lean = axis(right_stick ? SDL_GAMEPAD_AXIS_RIGHTY : SDL_GAMEPAD_AXIS_LEFTY); break;
-    case 2: lean = -axis(right_stick ? SDL_GAMEPAD_AXIS_RIGHTX : SDL_GAMEPAD_AXIS_LEFTX); break;
-    default: lean = axis(right_stick ? SDL_GAMEPAD_AXIS_RIGHTX : SDL_GAMEPAD_AXIS_LEFTX); break;
+    case 0: lean = -stick.y; break;
+    case 1: lean = stick.y; break;
+    case 2: lean = -stick.x; break;
+    default: lean = stick.x; break;
     }
     return lean >= (held ? kStickDirectionRelease : kStickDirectionPress);
 }
@@ -312,13 +337,6 @@ StickTilt ApplyStickDeadzones(float x, float y, int inner, int outer) {
     if (!(length > start)) return {};
     const float scale = std::min(1.0f, (length - start) / (full - start)) / length;
     return {x * scale, y * scale};
-}
-
-StickTilt GamepadStickTilt(SDL_Gamepad* pad, SDL_GamepadAxis x, SDL_GamepadAxis y, int inner, int outer) {
-    const auto axis = [&](SDL_GamepadAxis which) {
-        return std::clamp(float(SDL_GetGamepadAxis(pad, which)) / 32767.0f, -1.0f, 1.0f);
-    };
-    return ApplyStickDeadzones(axis(x), axis(y), inner, outer);
 }
 
 std::array<std::int8_t, 2> NunchukStickCounts(StickTilt tilt) {

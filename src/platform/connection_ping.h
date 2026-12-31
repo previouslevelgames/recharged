@@ -10,6 +10,7 @@
 // reaches its six (from about 340 ms) and the corrections grow again.
 
 #include <cstddef>
+#include <optional>
 
 namespace mscharged::connection_ping {
 
@@ -35,6 +36,10 @@ constexpr Band BandOf(unsigned round_trip_ms)
 // (TransportConnection's constructor): the screen shows no number for it until
 // it has seen another.
 constexpr unsigned kUnmeasuredMs = 200;
+
+// In the game module: the round trip of the connection its screen is up for;
+// none before the transport has measured one.
+std::optional<unsigned> RoundTrip();
 
 // "117 ms" into `text` (UTF-16, ended by 0); without `unit` the number alone.
 // The transport caps a round trip at 10000 ms.

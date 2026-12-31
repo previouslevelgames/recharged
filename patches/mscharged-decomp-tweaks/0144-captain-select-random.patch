@@ -1,0 +1,356 @@
+From: mscharged-port
+Subject: RANDOM on the captain select
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+The captain select had no random pick (issue #277). While a side's captain
+is chosen, the place of its CHANGE CAPTAIN button is now a RANDOM one, and
++ presses it from anywhere on the screen: a light jumps between the
+captains that side may pick and lands on one, which the screen then picks
+itself. The port does it (src/platform/random_captain.cpp); the screen
+gives it its events and rules. The two pictures it needs are the front
+end's own (FrontEndPicture). Always on.
+
+diff --git a/include/Game/FE/feTextureResource.h b/include/Game/FE/feTextureResource.h
+--- a/include/Game/FE/feTextureResource.h
++++ b/include/Game/FE/feTextureResource.h
+@@ -28,6 +28,10 @@
+ // `capacity` bytes, for switching a texture in place.
+ bool MirrorMatchMakePicture(unsigned long source, const char* captain, void* home, void* away, unsigned long capacity,
+     unsigned long* size);
++// Port, RANDOM (issue #277): front-end picture `source` as it is, for a scene
++// that was not made with it. A copy, added and released as above; 0 if there is
++// no room or no such picture.
++unsigned long FrontEndPicture(unsigned long source);
+ #endif
+ 
+ #endif // _FETEXTURERESOURCE_H_
+diff --git a/include/mscharged_random_captain.h b/include/mscharged_random_captain.h
+new file mode 100644
+--- /dev/null
++++ b/include/mscharged_random_captain.h
+@@ -0,0 +1,48 @@
++#if defined(MSCHARGED_TWEAKS)
++#ifndef MSCHARGED_RANDOM_CAPTAIN_H
++#define MSCHARGED_RANDOM_CAPTAIN_H
++
++// The captain select's RANDOM (issue #277, tweak patch 0144, always on): while
++// a side's captain is chosen, the place of its CHANGE CAPTAIN button is a blue
++// RANDOM one, and + presses it from anywhere on the screen. A light jumps
++// between the captains that side may pick, slows down and lands on one, which
++// is then picked as A on its portrait picks it. Domination, the Cup, training
++// and the online drafts share this screen. The port's
++// src/platform/random_captain.cpp does it; the screen calls these.
++class ChooseCaptainsSceneV2;
++
++enum RandomCaptainPointerEvent
++{
++    RANDOM_CAPTAIN_POINTER_OVER,
++    RANDOM_CAPTAIN_POINTER_LEAVES,
++    RANDOM_CAPTAIN_POINTER_PRESSES,
++};
++
++// The screen's own rules (SHChooseCaptains.cpp): the portraits `side` may pick
++// now, a bit each. Not the ones still locked, the other side's captain or the
++// one the light of its RANDOM will land on (unless Mirror match lets both
++// have it), and the ones an online draft has given away.
++unsigned RandomCaptainChoices(const ChooseCaptainsSceneV2* scene, int side);
++// The captain on a portrait (eTeamID); -1 for -1.
++int RandomCaptainAt(int portrait);
++
++// The screen is made (`back`: again, from the sidekick select).
++void RandomCaptainBegin(const ChooseCaptainsSceneV2* scene, bool back);
++// Its buttons work from now on.
++void RandomCaptainReady(void);
++// `pad` chooses `side`'s captain from now on, or has picked one.
++void RandomCaptainChoosing(ChooseCaptainsSceneV2* scene, int side);
++void RandomCaptainPicked(ChooseCaptainsSceneV2* scene, int side, int pad);
++// The hand of `pad` and the RANDOM button of the side it chooses for.
++void RandomCaptainPointer(ChooseCaptainsSceneV2* scene, int pad, int side, RandomCaptainPointerEvent event);
++// + on `pad`, once a frame.
++void RandomCaptainPlus(ChooseCaptainsSceneV2* scene, int pad);
++// Moves the lights on, once a frame.
++void RandomCaptainUpdate(ChooseCaptainsSceneV2* scene, float dt);
++// `side`'s light runs (-1: false): its player's hand does nothing meanwhile.
++bool RandomCaptainRuns(int side);
++// The captain it will land on, a portrait; -1 while none runs.
++int RandomCaptainResult(int side);
++
++#endif // MSCHARGED_RANDOM_CAPTAIN_H
++#endif // MSCHARGED_TWEAKS
+diff --git a/src/Game/FE/feTextureResource.cpp b/src/Game/FE/feTextureResource.cpp
+--- a/src/Game/FE/feTextureResource.cpp
++++ b/src/Game/FE/feTextureResource.cpp
+@@ -154,4 +154,36 @@
+     *size = length;
+     return mscharged_tweak_recolour_away_texture(captain, MSCHARGED_AWAY_PICTURE, away, length, 0, 0, 0, 0);
+ }
++
++unsigned long FrontEndPicture(unsigned long source)
++{
++    char szName[32];
++    nlSNPrintf(szName, sizeof(szName), "recharged/%08lx", source);
++    unsigned long texture = nlStringHash(szName);
++    if (glTextureLoad(texture))
++    {
++        return texture;
++    }
++    GLResourcePool* pool = FEResourceManager::Instance()->GetResourcePool();
++    unsigned long size = 0;
++    void* data = pool != 0 ? MirrorMatchReadTexture(source, 0, 0, 0, &size) : 0;
++    if (data == 0)
++    {
++        return 0;
++    }
++    const char* szPool;
++    unsigned long poolSize;
++    unsigned long freeHeaders = 0;
++    unsigned long freeData = 0;
++    unsigned long peak;
++    bool fits = pool->GetPoolMemoryInfo(0, &szPool, &poolSize, &freeHeaders, &peak, 0)
++        && pool->GetPoolMemoryInfo(1, &szPool, &poolSize, &freeData, &peak, 0) && freeHeaders >= 0x400
++        && freeData >= size + 0x400;
++    if (fits)
++    {
++        glTextureAdd(texture, data, size, pool);
++    }
++    nlFree(data);
++    return fits ? texture : 0;
++}
+ #endif
+diff --git a/src/Game/SH/SHChooseCaptains.cpp b/src/Game/SH/SHChooseCaptains.cpp
+--- a/src/Game/SH/SHChooseCaptains.cpp
++++ b/src/Game/SH/SHChooseCaptains.cpp
+@@ -41,6 +41,7 @@
+ #if defined(MSCHARGED_TWEAKS)
+ #include "Game/DB/GameProgress.h"
+ #include "Game/SH/SHChallengeSelect.h"
++#include "mscharged_random_captain.h"
+ #endif
+ 
+ static int sCaptainButtonSelectionOrder[12] = { 0, 5, 3, 6, 4, 7, 1, 8, 2, 9, 10, 11 };
+@@ -53,6 +54,39 @@
+     return mscharged_tweak_enabled(MSCHARGED_TWEAK_MIRROR_MATCH) && sceneType != ChooseCaptainsSceneV2::ST_STRIKER_CUP
+         && !GameInfoManager::Instance()->IsOnline();
+ }
++
++// Port, RANDOM (issue #277): the portraits a side may pick now, by the rules of
++// a press on one (OnCaptainPointerPress).
++unsigned RandomCaptainChoices(const ChooseCaptainsSceneV2* scene, int side)
++{
++    const int other = side ? HOME : AWAY;
++    unsigned choices = 0;
++    for (int i = 0; i < 12; ++i)
++    {
++        int captain = sCaptainButtonSelectionOrder[i];
++        if ((captain == 9 && !IsBowserJrUnlocked()) || (captain == 10 && !IsDiddyKongUnlocked())
++            || (captain == 11 && !IsPeteyUnlocked()))
++        {
++            continue;
++        }
++        if (((scene->mSelectedCaptains[other] == i && scene->mConfirmed[other]) || RandomCaptainResult(other) == i)
++            && !MirrorMatchSelection(scene->mSceneType))
++        {
++            continue;
++        }
++        if (NetworkDraft::Instance()->mState != NET_DRAFT_IDLE && NetworkDraft::Instance()->IsCaptainTaken(captain))
++        {
++            continue;
++        }
++        choices |= 1u << i;
++    }
++    return choices;
++}
++
++int RandomCaptainAt(int portrait)
++{
++    return portrait == -1 ? -1 : sCaptainButtonSelectionOrder[portrait];
++}
+ #endif
+ 
+ /**
+@@ -156,6 +190,7 @@
+     {
+         mSelectedCaptains[1] = mSelectedCaptains[0];
+     }
++    RandomCaptainBegin(this, movement == SCREEN_BACK);
+ #endif
+ }
+ 
+@@ -505,6 +540,10 @@
+         mDoneButton.HandlePointerEvent(&event);
+         if (mInputSuppressed)
+             return;
++#if defined(MSCHARGED_TWEAKS)
++        // Port, RANDOM (issue #277): + picks a random captain.
++        RandomCaptainPlus(this, i);
++#endif
+         if (!NetworkDraft::Instance()->IsDraftActive())
+         {
+             if (mBackButton.UpdateBackButton(event, dt))
+@@ -522,6 +561,9 @@
+         if ((mSidePads[0] == i || mSidePads[1] == i) && !g_pFEInput->IsConnected((eFEINPUT_PAD)i))
+             ReleaseController(i);
+     }
++#if defined(MSCHARGED_TWEAKS)
++    RandomCaptainUpdate(this, dt);
++#endif
+     UpdateDoneButton();
+     UpdatePointerCursors();
+     RefreshCaptainImages();
+@@ -586,6 +628,14 @@
+ #else
+     unsigned long which = (unsigned long)context;
+ #endif
++#if defined(MSCHARGED_TWEAKS)
++    // Port, RANDOM: the light that jumps between the portraits is this player's
++    // hand until it lands.
++    if (RandomCaptainRuns(GetSide(index)))
++    {
++        return;
++    }
++#endif
+     int side = GetSide(index);
+     if (side == -1)
+     {
+@@ -632,6 +682,9 @@
+         UpdateSelectText(side);
+     }
+     mSelectButtonInstances[side]->m_bVisible = true;
++#if defined(MSCHARGED_TWEAKS)
++    RandomCaptainPicked(this, side, index);
++#endif
+ }
+ 
+ /**
+@@ -644,6 +697,12 @@
+ #else
+     unsigned long which = (unsigned long)context;
+ #endif
++#if defined(MSCHARGED_TWEAKS)
++    if (RandomCaptainRuns(GetSide(index))) // Port, RANDOM: as in OnCaptainPointerPress
++    {
++        return;
++    }
++#endif
+     int side = GetSide(index);
+ 
+     if (side == -1)
+@@ -669,6 +728,12 @@
+ #else
+     unsigned long which = (unsigned long)context;
+ #endif
++#if defined(MSCHARGED_TWEAKS)
++    if (RandomCaptainRuns(GetSide(index))) // Port, RANDOM: as in OnCaptainPointerPress
++    {
++        return;
++    }
++#endif
+     int side = GetSide(index);
+ 
+     if (side == -1)
+@@ -746,6 +811,12 @@
+ #else
+     unsigned long which = (unsigned long)context;
+ #endif
++#if defined(MSCHARGED_TWEAKS)
++    if (RandomCaptainRuns(GetSide(index))) // Port, RANDOM: as in OnCaptainPointerPress
++    {
++        return;
++    }
++#endif
+ 
+     if (GetSide(index) == -1)
+     {
+@@ -767,6 +838,14 @@
+ #else
+     unsigned long which = (unsigned long)context;
+ #endif
++#if defined(MSCHARGED_TWEAKS)
++    // Port, RANDOM: this is the RANDOM button for the player who chooses here.
++    if (GetSide(index) == (int)which)
++    {
++        RandomCaptainPointer(this, index, (int)which, RANDOM_CAPTAIN_POINTER_PRESSES);
++        return;
++    }
++#endif
+     if (mSidePads[which] != -1 || GetSide(index) != -1)
+         return;
+     mSidePads[which] = index;
+@@ -799,6 +878,9 @@
+         FEAudio::PlayAnimAudioEvent(0x970D6164, 0, 0, true);
+     else
+         FEAudio::PlayAnimAudioEvent(0x50204AFA, 0, 0, true);
++#if defined(MSCHARGED_TWEAKS)
++    RandomCaptainChoosing(this, (int)which);
++#endif
+ }
+ 
+ /**
+@@ -811,6 +893,13 @@
+ #else
+     unsigned long which = (unsigned long)context;
+ #endif
++#if defined(MSCHARGED_TWEAKS)
++    if (GetSide(index) == (int)which)
++    {
++        RandomCaptainPointer(this, index, (int)which, RANDOM_CAPTAIN_POINTER_OVER);
++        return;
++    }
++#endif
+ 
+     if (mSidePads[which] != -1 || GetSide(index) != -1)
+     {
+@@ -845,6 +934,13 @@
+ #else
+     unsigned long which = (unsigned long)context;
+ #endif
++#if defined(MSCHARGED_TWEAKS)
++    if (GetSide(index) == (int)which)
++    {
++        RandomCaptainPointer(this, index, (int)which, RANDOM_CAPTAIN_POINTER_LEAVES);
++        return;
++    }
++#endif
+ 
+     if (mSidePads[which] != -1 || GetSide(index) != -1)
+     {
+@@ -869,6 +965,13 @@
+ #else
+     unsigned long which = (unsigned long)context;
+ #endif
++#if defined(MSCHARGED_TWEAKS)
++    if (GetSide(index) == (int)which)
++    {
++        RandomCaptainPointer(this, index, (int)which, RANDOM_CAPTAIN_POINTER_OVER);
++        return;
++    }
++#endif
+ 
+     if (mSidePads[which] != -1 || GetSide(index) != -1)
+     {
+@@ -1179,6 +1282,9 @@
+     mDoneButton.SetPointerLeaveCallback(doneLeave);
+     mDoneButton.SetPointerInsideCallback(doneInside);
+     mDoneButton.SetPointerPressCallback(donePress);
++#if defined(MSCHARGED_TWEAKS)
++    RandomCaptainReady();
++#endif
+ }
+ 
+ void ChooseCaptainsSceneV2::UpdatePointerCursors()
+@@ -1230,6 +1336,15 @@
+             }
+         }
+     }
++#if defined(MSCHARGED_TWEAKS)
++    // Port, RANDOM: a side whose light jumps keeps its captain between two of
++    // them too.
++    for (int side = 0; side < 2; ++side)
++    {
++        if (RandomCaptainRuns(side))
++            idle[side] = false;
++    }
++#endif
+     for (int side = 0; side < 2; ++side)
+     {
+         if (mSidePads[side] != -1 && idle[side] == true)

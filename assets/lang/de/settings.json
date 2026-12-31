@@ -167,7 +167,7 @@
   },
   "live": {
     "title": "Live",
-    "about": "PUNKTSPIELE und Turnier-Sets, die gerade gespielt werden. Wähle eines aus, um einzuschalten: Das Spiel öffnet sich, und du schaust live zu.",
+    "about": "PUNKTSPIELE und Turnier-Sets, die gerade gespielt werden oder gleich beginnen. Wähle eines aus, um einzuschalten: Das Spiel öffnet sich, und du schaust live zu.",
     "loading": "Suche nach Live-Spielen...",
     "none": "Gerade spielt niemand ein PUNKTSPIEL oder ein Turnier-Set. Schau später wieder vorbei.",
     "no_server": "Kein Recharged-Server eingestellt: Die Online-Seiten wählen einen aus.",
@@ -175,11 +175,13 @@
     "failed": "Der Recharged-Server hat nicht geantwortet. Die Liste kommt von selbst zurück.",
     "stale": "Der Server hat nicht geantwortet: Das ist seine letzte Liste",
     "ranked": "PUNKTSPIEL",
+    "friendly": "FREUNDSCHAFTSSPIEL",
     "tournament": "Turnier",
     "best_of": "Best of {{count}}",
     "one_game": "Ein Spiel",
     "game_series": "Spiel {{number}}  ·  Serie {{home}}:{{away}}",
     "between_games": "Zwischen den Spielen",
+    "coming": "Beginnt gleich",
     "watching_one": "{{count}} schaut zu",
     "watching_other": "{{count}} schauen zu",
     "watching_seats": "{{count}} von {{seats}} schauen zu",
@@ -196,12 +198,22 @@
       "title": "Einschalten?",
       "matchup": "{{home}} gegen {{away}}",
       "about": "Das Spiel öffnet sich und zeigt dieses Spiel, während es gespielt wird, einen Moment hinter den Spielern. Schließe das Spiel, um hierher zurückzukommen.",
+      "about_window": "Das Spiel öffnet sich in einem neuen Fenster und wird gezeigt, während es gespielt wird, einen Moment hinter den Spielern. Der Launcher bleibt offen.",
       "watch": "Zuschauen"
     }
   },
   "replays": {
     "title": "Replays",
     "about": "Schau dir ein Spiel noch einmal an oder sieh dir seine Statistik an.",
+    "prompt": {
+      "title": "Dieses Replay ansehen?",
+      "about": "Das Spiel öffnet sich und zeigt dieses Spiel noch einmal. Schließe das Spiel, um hierher zurückzukommen.",
+      "about_window": "Das Spiel öffnet sich in einem neuen Fenster und wird noch einmal gezeigt. Der Launcher bleibt offen."
+    },
+    "new_window": {
+      "name": "In neuem Fenster öffnen",
+      "opening": "Das Spiel öffnet sich in einem neuen Fenster..."
+    },
     "record": {
       "name": "Replays behalten",
       "about": "Jedes Spiel wird am Ende als Replay gespeichert."
@@ -356,7 +368,43 @@
       "wait_for_copy": "Warte, bis {{pack}} hinzugefügt ist.",
       "folder_has_pack": "Dein Ordner für Texture-Packs hat schon ein {{pack}}.",
       "cannot_create": "{{path}} kann nicht erstellt werden: {{error}}",
-      "cannot_add": "{{name}} kann nicht hinzugefügt werden: {{error}}"
+      "cannot_add": "{{name}} kann nicht hinzugefügt werden: {{error}}",
+      "download": {
+        "download": "Herunterladen",
+        "continue": "Fortsetzen",
+        "cancel": "Abbrechen",
+        "hide": "Ausblenden",
+        "close": "Schließen",
+        "browser": "Im Browser öffnen",
+        "row": "Ursprünglich von {{author}}, {{size}}",
+        "by": "Ursprünglich von {{author}}",
+        "author_page": "Seite besuchen",
+        "about": "Schärfere Bilder für das ganze Spiel. {{size}}, und beim Spielen braucht es etwa 1 GB Arbeitsspeicher.",
+        "install": "Für mich installieren",
+        "save": "Nur herunterladen",
+        "into": "Kommt nach",
+        "file": "Datei",
+        "install_about": "Es kommt zu deinen Texture-Packs und ist gleich aktiv.",
+        "save_about": "Zum Installieren zieh die Datei später auf die Seite Extras.",
+        "progress": "{{received}} von {{total}}",
+        "left_one": "noch etwa {{count}} Min.",
+        "left_other": "noch etwa {{count}} Min.",
+        "checking": "Die Datei wird geprüft...",
+        "in_background": "Du kannst das ausblenden und den Launcher weiter benutzen. Die Seite Extras zeigt, wie weit es ist.",
+        "installed": "{{pack}} ist installiert und aktiv.",
+        "complete": "Download abgeschlossen",
+        "add_later": "Zum Installieren zieh die Datei auf die Seite Extras.",
+        "play_title": "Der Download läuft noch",
+        "play_about": "Beim Spielen schließt sich der Launcher und der Download des Texture-Packs pausiert. Danach kannst du ihn auf der Seite Extras fortsetzen.",
+        "play_wait": "Warten",
+        "play_now": "Jetzt spielen",
+        "refused": "Die Download-Seite hat die Datei nicht herausgegeben. Das kann einige Stunden dauern, wenn viele sie wollen. Versuche es später erneut, oder lade sie im Browser herunter und zieh die Datei auf die Seite Extras.",
+        "stopped": "Der Download ist abgebrochen: {{error}}",
+        "changed": "Die Datei auf der Download-Seite hat sich geändert. Versuche es später erneut.",
+        "damaged": "Die heruntergeladene Datei ist beschädigt. Lade sie erneut herunter.",
+        "no_space": "Zu wenig Speicherplatz: {{needed}} nötig, {{free}} frei.",
+        "cannot_write": "{{path}} kann nicht geschrieben werden: {{error}}"
+      }
     }
   },
   "advanced": {

@@ -101,6 +101,17 @@ void ChargedOnlineSeriesForfeit();
 // result would. False offline, before the kickoff, or without a profile.
 bool ChargedOnlineRecordingGame(unsigned& series, int& game, unsigned& profile_id);
 
+// In the game module, before an online game's kickoff: the series it will
+// belong to, its number in it and the WFC profile playing it, as
+// ChargedOnlineRecordingGame gives them from the kickoff on; `again` for a
+// series' later game, in the match its first was played in. False offline or
+// without a profile.
+bool ChargedOnlineComingGame(unsigned& series, int& game, unsigned& profile_id, bool& again);
+
+// In the game module, as an online match loads: its rules and sides are final
+// (match_replay.cpp, where the loading set them).
+void ChargedOnlineComingLoads();
+
 // In the game module, during an online match: the drafted Mii names of home
 // and away (UTF-8), empty where a side has none. False offline.
 bool ChargedOnlineSideMiiNames(char (&names)[2][48]);
@@ -158,6 +169,18 @@ extern "C" {
 // Game module entry: fills `snapshot` when `size` matches this build's
 // struct; false otherwise.
 typedef bool (*ChargedOnlineMatchSnapshotFunction)(ChargedOnlineMatchSnapshot* snapshot, unsigned size);
+// Game module entry (charged_online_coming_match): the series that comes, as
+// far as it is known: from the moment both players have their captain until
+// its kickoff. `series` is the number the series will have (as in
+// ChargedOnlineMatchSnapshot); home and away are final once the match loads.
+// Answers the phase it is in, 0 when none comes.
+enum ChargedOnlineComing
+{
+    CHARGED_COMING_NONE = 0,
+    CHARGED_COMING_CAPTAINS = 1, // both captains are picked: the sidekicks
+    CHARGED_COMING_LOADING = 2,  // the match loads or shows its introduction
+};
+typedef int (*ChargedOnlineComingMatchFunction)(ChargedOnlineMatchSnapshot* snapshot, unsigned size);
 #ifdef __cplusplus
 }
 #endif

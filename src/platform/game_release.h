@@ -66,6 +66,12 @@ const GameRelease& DefaultRelease();
 const GameRelease* FindRelease(std::string_view game_id, std::uint8_t revision);
 inline const GameRelease* FindRelease(const DiscInfo& info) { return FindRelease(info.game_id, info.revision); }
 
+// The word every release's game says online, its network protocol (the AP
+// key of RANKED's matchmaking): MSCHARGED_ONLINE_VERSION_WORD of
+// include/mscharged_online_releases.h, which tests/sim_profile.cpp holds to
+// this. Games meet in RANKED only with games that say the same.
+constexpr std::uint32_t kOnlineVersionWord = 0x52430003u;
+
 // The rules a game module simulates a match by (the bits of
 // include/mscharged_sim_profile.h, which tests/sim_profile.cpp holds to
 // these): its own release's, or the European revision 2's, which online

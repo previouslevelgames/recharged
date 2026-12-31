@@ -42,6 +42,11 @@ if(BUILD_TESTING)
     target_include_directories(smooth_shape_tests PRIVATE src)
     target_compile_features(smooth_shape_tests PRIVATE cxx_std_17)
     add_test(NAME smooth_shape COMMAND smooth_shape_tests)
+    # The characters names add to the fonts, and those no font has.
+    add_executable(name_fonts_tests tests/name_fonts.cpp)
+    target_link_libraries(name_fonts_tests PRIVATE charged_ui_kit)
+    target_compile_definitions(name_fonts_tests PRIVATE MSCHARGED_TEST_ASSETS="${PROJECT_SOURCE_DIR}/assets")
+    add_test(NAME name_fonts COMMAND name_fonts_tests)
 endif()
 
 # Players' pictures (their avatars): downloaded (charged_http) and decoded
@@ -65,7 +70,8 @@ target_link_libraries(charged_overlay PUBLIC charged_overlay_model charged_overl
 # SOUND, the Recharged menu), drawn with ImGui in the game; the pages' models
 # are the overlay's.
 add_library(charged_recharged_ui STATIC src/ui/rui_kit.cpp src/ui/rui_pages.cpp src/ui/rui_bracket.cpp
-    src/ui/draft_card.cpp src/ui/side_buttons.cpp src/ui/replay_stats.cpp)
+    src/ui/draft_card.cpp src/ui/side_buttons.cpp src/ui/replay_stats.cpp
+    src/ui/stadium_tiles.cpp src/ui/rui_hud.cpp)
 if(BUILD_TESTING)
     add_executable(rui_bracket_tests tests/rui_bracket.cpp src/ui/rui_bracket.cpp)
     target_include_directories(rui_bracket_tests PRIVATE src)

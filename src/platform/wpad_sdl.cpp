@@ -141,6 +141,12 @@ struct Hardware {
     // with the mouse while its buttons, stick and motion stay its own.
     bool shared_pointer = false;
     mscharged::platform::NativeDpdObservation shared_pointer_observation{};
+    // The channels the game itself last asked to point (requests without a
+    // callback, PlatPadManager's), once it has asked for any. The Korean game
+    // asks through its KPAD, whose requests all have one: there the camera
+    // tells (GetNativeWpadPointerWanted).
+    std::uint32_t pointer_wanted = 0;
+    bool pointer_asked = false;
     // The mouse alongside a controller player (SetNativeWpadMousePlayer).
     int mouse_channel = -1;
     bool mouse_pointer = false, mouse_a = false, mouse_b = false;
@@ -749,6 +755,11 @@ void SetNativeWpadWatchHold(bool hold) {
     for (auto& channel : state.channels) channel.press_reports = 0;
     ApplyHold(state);
 }
+bool NativeWpadHeld() {
+    auto& state = State();
+    std::lock_guard lock(state.reports);
+    return state.hold;
+}
 void SetNativeWpadHomeTaken(bool taken) {
     auto& state = State();
     std::lock_guard lock(state.reports);
@@ -873,6 +884,18 @@ bool GetNativeWpadCameraEnabled(std::uint32_t joystick_id) {
     std::lock_guard lock(state.reports);
     for (const auto& channel : state.channels)
         if (channel.pad && channel.id == joystick_id) return channel.dpd_command != WPAD_DPD_DISABLE;
+    return false;
+}
+
+bool GetNativeWpadPointerWanted(std::uint32_t joystick_id) {
+    auto& state = State();
+    std::lock_guard lock(state.reports);
+    for (std::size_t index = 0; index < state.channels.size(); ++index) {
+        const auto& channel = state.channels[index];
+        if (channel.pad && channel.id == joystick_id)
+            return state.pointer_asked ? (state.pointer_wanted >> index) & 1
+                                       : channel.dpd_command != WPAD_DPD_DISABLE;
+    }
     return false;
 }
 
@@ -1169,6 +1192,8 @@ void WPADShutdown() {
         channel = Channel{};
         ClearReports(channel);
     }
+    state.pointer_asked = false;
+    state.pointer_wanted = 0;
     state.initialized = false;
     ++state.generation;
     state.alloc = nullptr;
@@ -1343,7 +1368,14 @@ s32 WPADControlDpd(s32 index, u32 command, WPADCallback callback) {
     auto& channel = GetChannel(index);
     WPADResult result;
     {
-        std::lock_guard lock(State().reports);
+        auto& state = State();
+        std::lock_guard lock(state.reports);
+        if (!callback) {
+            const std::uint32_t bit = 1u << index;
+            state.pointer_asked = true;
+            if (command != WPAD_DPD_DISABLE) state.pointer_wanted |= bit;
+            else state.pointer_wanted &= ~bit;
+        }
         if (channel.pad && ChannelPointer(channel)) {
             if (command != WPAD_DPD_DISABLE && command != WPAD_DPD_BASIC && command != WPAD_DPD_STANDARD)
                 result = WPAD_ERR_INVALID;

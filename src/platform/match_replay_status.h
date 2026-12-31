@@ -22,11 +22,15 @@ struct ChargedReplayStatus
     unsigned behind;        // live: the steps that have arrived and not played yet
     int turbo;              // live: catching up as fast as this computer can, its sound off
     int catch_up;           // live: the match hides behind the catch-up screen (it draws nothing)
+    int from_kickoff;       // live: it plays from the kickoff, a little faster, its sound on, until it has caught up
     float rate;             // live: how fast its steps run now (1 the match's own pace)
     // The match's players on each side (home, away) and the computers they
     // play from: two players at one computer are a player and their guest.
     int side_players[2];
     int side_computers[2];
+    // The winners' animation at the match's end is still to play, or plays
+    // (also once the replay's steps are over): nothing comes over it before.
+    int winners;
 };
 
 // [replays] record: whether matches are recorded (before original main).
@@ -66,8 +70,13 @@ typedef void (*ChargedFeedLiveSkipFunction)(unsigned part, unsigned after);
 // game's match as its players' did, else starts from the game's title; the
 // reader then feeds it. Nonzero when this module plays it.
 typedef int (*ChargedNextLiveReplayFunction)(const void* start, unsigned size);
-// Whether the game handed over next is one of a tournament set's recording
-// (charged_live_recorded): it plays at its own pace.
+// Between frames: the replay ends where it is and the game waits at its title
+// for charged_next_live_replay (after charged_await_live_replay when it was a
+// file's). 0 while its match still loads: ask again.
+typedef int (*ChargedLeaveReplayFunction)(void);
+// Whether the game handed over next is one of a tournament set's recording (1)
+// or a replay file's (2): it plays at its own pace. A file's keeps the
+// viewer's own camera.
 typedef void (*ChargedLiveRecordedFunction)(int recorded);
 // Between frames: what the game counted in a replay's match (all of it once it
 // finished, else so far; mscharged::replay::MatchStats, `size` its size).

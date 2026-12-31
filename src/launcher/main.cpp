@@ -36,6 +36,7 @@
 #include "launcher/release_banner.h"
 #include "launcher/release_notes_view.h"
 #include "launcher/server_message.h"
+#include "launcher/texture_pack_download.h"
 #include "launcher/texture_pack_library.h"
 #include "launcher/fallback_fonts.h"
 #include "launcher/ui_kit.h"
@@ -45,6 +46,7 @@
 #include "launcher/update_service.h"
 #include "mscharged/build_version.h"
 #include "overlay/flags.h"
+#include "overlay/queue_notice.h"
 #include "overlay/ranks.h"
 #include "platform/community.h"
 #include "platform/competitive_rules.h"
@@ -73,10 +75,17 @@
 #include "platform/save_import.h"
 #include "platform/shader_cache.h"
 #include "platform/texture_packs.h"
+#include "ui/stadium_tiles.h"
+#ifdef MSCHARGED_HAS_STADIUM_PICTURES
+#include "resources/stadium_pictures.h"
+#endif
 #include "platform/session_log.h"
 #include "platform/graphics_cards.h"
 #include "platform/key_bindings.h"
 #include "platform/launcher_reopen.h"
+#include "platform/game_return.h"
+#include "platform/open_here.h"
+#include "platform/watch_window.h"
 #include "platform/live_watch.h"
 #include "platform/wiimote_hid.h"
 #ifdef MSCHARGED_HAS_GAME_STARTUP
@@ -142,6 +151,16 @@ void SetAppName() { SDL_SetAppMetadata("Recharged", mscharged::build::version, n
 // the launcher it opens again afterwards (an environment variable, as
 // Windows starts that one with this run's command line).
 constexpr const char* kCompetitiveSetVariable = "RECHARGED_COMPETITIVE_SET";
+// The page a match was watched from in the launcher's place, for the launcher
+// it opens again afterwards.
+constexpr const char* kPageVariable = "RECHARGED_LAUNCHER_PAGE";
+// The HD texture pack to download (MSCHARGED_TEXTURE_PACK_DOWNLOAD, off on the
+// Nintendo Switch): without it the server isn't asked and the page shows none.
+#if MSCHARGED_TEXTURE_PACK_DOWNLOAD
+constexpr bool kTexturePackDownload = true;
+#else
+constexpr bool kTexturePackDownload = false;
+#endif
 // From both players ready to the set's game starting: 3, 2, 1.
 constexpr std::uint64_t kSetCountdownMs = 3000;
 
@@ -410,13 +429,22 @@ bool Pills(const char* id, const std::vector<const char*>& labels, int* selected
 }
 
 // A profile name as the server takes it (POST /api/v1/sign-in/mii): `name`
-// without spaces around it; valid for 1 to 32 characters, none a control
-// character.
-std::string TrimmedProfileName(const std::string& name)
+// without emoji and spaces around it; valid for 1 to 32 characters, none a
+// control character.
+std::string TrimmedProfileName(const std::string& typed)
 {
+    const std::string name = mscharged::platform::PlainText(typed);
     const auto first = name.find_first_not_of(" \t");
     if (first == std::string::npos) return {};
     return name.substr(first, name.find_last_not_of(" \t") - first + 1);
+}
+
+// For the fields a name is typed or pasted into: emoji and the like don't come
+// into them.
+int NameCharacters(ImGuiInputTextCallbackData* data)
+{
+    return data->EventFlag == ImGuiInputTextFlags_CallbackCharFilter
+        && !mscharged::platform::PlainCharacter(data->EventChar);
 }
 
 bool ValidProfileName(const std::string& name)
@@ -615,6 +643,31 @@ fs::path DefaultConfig(const fs::path& executable_directory)
     return DefaultConfigPath(executable_directory);
 }
 
+// Whether a Recharged that is open took the replay or watch ticket this one was
+// started for. Not one it was started again for by a game that closed
+// (platform::Reopened), nor one with an image of its own (--disc).
+bool HandedOver(const Options& options)
+{
+    const bool reopened = platform::Reopened();
+    if (reopened || !options.launch.replay || options.launch.disc || options.launcher || options.smoke_test
+        || !options.screenshot.empty() || options.page_selected || options.experimental_startup
+        || options.experimental_scene || options.experimental_frontend || options.experimental_options)
+        return false;
+    try
+    {
+        const char* base = SDL_GetBasePath();
+        if (!base) return false;
+        const fs::path folder = PathFromUtf8(base);
+        const auto config = LoadConfig(options.launch.config.empty() ? DefaultConfig(folder) : options.launch.config, true);
+        return !config.settings.WatchInNewWindow(false)
+            && platform::HandOver(DataFolder(folder), fs::absolute(*options.launch.replay));
+    }
+    catch (const std::exception&)
+    {
+        return false; // the launcher says what is wrong with the settings
+    }
+}
+
 struct DialogResult
 {
     std::mutex mutex;
@@ -708,7 +761,7 @@ bool SafeGameId(const std::string& id)
 }
 
 enum class NoticeKind { Info, Success, Warning, Error };
-enum class FolderPurpose { SaveFolder, DolphinSave, DolphinMiis, GameFolder, TextureFolder, ProfileImport };
+enum class FolderPurpose { SaveFolder, DolphinSave, DolphinMiis, GameFolder, TextureFolder, PackDownload, ProfileImport };
 
 // What the import prompt copies from Dolphin.
 enum class ImportKind { Save, Miis };
@@ -720,28 +773,6 @@ mscharged::platform::SaveTitle SaveTitleOf(const GameRelease& release)
     return {release.title_id, 0x1001, release.title_group};
 }
 constexpr const char* kSaveFile = "Strikers2";
-
-std::string FileUrl(const fs::path& path)
-{
-    std::string generic = PathUtf8(fs::absolute(path));
-#ifdef _WIN32
-    std::replace(generic.begin(), generic.end(), '\\', '/');
-    std::string url = "file:///";
-#else
-    std::string url = "file://";
-#endif
-    for (const unsigned char c : generic)
-    {
-        if (std::isalnum(c) || c == '/' || c == '-' || c == '_' || c == '.' || c == '~' || c == ':') url += char(c);
-        else
-        {
-            char escaped[4];
-            std::snprintf(escaped, sizeof escaped, "%%%02X", unsigned(c));
-            url += escaped;
-        }
-    }
-    return url;
-}
 
 using SurfacePtr = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>;
 
@@ -776,6 +807,9 @@ class Launcher
 {
 public:
     const std::optional<ResolvedLaunch>& FrontendLaunch() const { return frontend_launch_; }
+    // The replay or match it was opened for did not start: its exit code, with
+    // the game that comes back armed (platform::ReopenLauncher).
+    const std::optional<int>& Done() const { return done_; }
     // An update was installed: main() starts the updated launcher.
     bool RestartRequested() const { return restart_; }
     fs::path RestartExecutable() const { return InstalledLauncher(base_); }
@@ -792,7 +826,7 @@ public:
 
     ~Launcher()
     {
-        wii_probe_.Close();
+        wii_probes_.reset();    // a probe in progress closes its devices
         remote_lights_.reset(); // a remote that still rumbles stops first
         mii_faces_.reset();     // its textures, before the renderer goes
         if (renderer_ui_ready_) ImGui_ImplSDLRenderer3_Shutdown();
@@ -805,6 +839,8 @@ public:
             if (texture) SDL_DestroyTexture(texture);
         ClearPictureTextures();
         ClearHdTextures();
+        stadium_stop_ = true;
+        ClearStadiumTextures();
         if (header_back_) SDL_DestroyTexture(header_back_);
         if (header_front_) SDL_DestroyTexture(header_front_);
         if (header_strokes_) SDL_DestroyTexture(header_strokes_);
@@ -839,15 +875,22 @@ public:
         image_cache_ = LoadImageCache(library_data_ / "library.json");
         page_ = options_.page;
         capture_ = options_.smoke_test || !options_.screenshot.empty();
+        if (const char* page = std::getenv(kPageVariable); page && *page)
+        {
+            const auto id = std::find(std::begin(page_ids), std::end(page_ids), std::string_view(page));
+            if (id != std::end(page_ids) && !capture_ && !options_.page_selected) page_ = int(id - std::begin(page_ids));
+            SetEnvironment(kPageVariable, "");
+        }
         // The WFC server's Watch button opens this program (recharged:// links).
-        if (!capture_)
+        if (!capture_ && !StartedByRecompLauncher())
             if (const auto line = platform::RegisterWatchLinks(InstalledLauncher(base_)); !line.empty())
                 platform::SessionLogLine(line);
         // --replay: the launcher starts it once it found the image it needs;
         // other starts from this launcher play as usual.
         if (options_.launch.replay)
         {
-            if (!capture_ && config_ok_) AskReplay(fs::absolute(*options_.launch.replay));
+            opened_for_replay_ = !capture_ && config_ok_;
+            if (opened_for_replay_) AskReplay(fs::absolute(*options_.launch.replay));
             options_.launch.replay.reset();
         }
         // Back from the game, which could not show the replay or match it was started for.
@@ -1036,7 +1079,7 @@ public:
                     RefreshGamepad();
                 if (event.type == SDL_EVENT_DISPLAY_ADDED || event.type == SDL_EVENT_DISPLAY_REMOVED)
                     RefreshDisplays();
-                // A dropped replay plays; on the Extras page a dropped texture
+                // A dropped replay is asked about; on the Extras page a dropped texture
                 // pack is added; anything else is a game image or folder, as
                 // on the other pages.
                 // A watch link the system hands over (macOS: the Watch button
@@ -1053,7 +1096,11 @@ public:
                 else if (event.type == SDL_EVENT_DROP_FILE && event.drop.data
                     && replay::IsReplayFile(PathFromUtf8(event.drop.data)))
                 {
-                    if (config_ok_) AskReplay(PathFromUtf8(event.drop.data));
+                    if (!config_ok_) continue;
+                    // (A watch ticket, which has no match of its own to tell, starts.)
+                    replay::Listing dropped{PathFromUtf8(event.drop.data), {}, {}};
+                    if (replay::ReadReplayInfo(dropped.path, dropped.info, dropped.error)) PromptReplay(dropped);
+                    else AskReplay(dropped.path);
                 }
                 else if (event.type == SDL_EVENT_DROP_FILE && event.drop.data
                     && !(page_ == PageExtras && config_ok_ && pack_library_.Add(PathFromUtf8(event.drop.data), TextureFolder())))
@@ -1094,9 +1141,9 @@ public:
             ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer_);
             const bool update_settled = update_preview_ || (!UpdateBusy() && !(update_capture_install_ && update_.offer));
             const bool settled = !disc_check_.Busy() && !search_.Busy() && !library_scan_.Busy() && !candidate_.Busy()
-                && !pack_library_.Scanning() && update_settled && CompetitiveSettled() && !server_message_fetch_
+                && !pack_library_.Scanning() && !pack_download_.Asking() && update_settled && CompetitiveSettled() && !server_message_fetch_
                 && (!mii_faces_ || mii_faces_->Settled()) && !picture_job_.Busy() && !hd_job_.Busy()
-                && !replay_stats_job_.Busy();
+                && !replay_stats_job_.Busy() && !StadiumPicturesBusy();
             settled_frames = settled ? settled_frames + 1 : 0;
             if (!options_.screenshot.empty() && frame >= 12 && (settled_frames >= 3 || frame > 600))
             {
@@ -1113,6 +1160,10 @@ public:
             const auto elapsed = SDL_GetTicks() - frame_start;
             if (elapsed < 16) SDL_Delay(Uint32(16 - elapsed));
         }
+        // Closed for good (not for the game, nor to restart after an update):
+        // the player's place in the RANKED queue goes with the launcher.
+        if (competitive_ && !capture_ && !frontend_launch_ && !restart_)
+            competitive_->LeaveQueueForExit(std::chrono::seconds(2));
         if (options_.smoke_test)
             std::cout << "Launcher rendered all " << int(PageCount) << " pages and loaded its resources.\n";
         if (options_.smoke_test && mii_editor_frames_)
@@ -1539,6 +1590,9 @@ private:
     // ------------------------------------------------------------- updates
     void StartUpdates()
     {
+        // RecompLauncher installs the releases itself: no update button, and only
+        // a signed-in player's check for online play (CheckOnlineGate).
+        if (StartedByRecompLauncher()) return;
         updates_ = std::make_unique<UpdateService>(CurrentBuild(), base_);
         // Development captures stay offline unless RECHARGED_CAPTURE_UPDATES
         // asks for the real check: "dialog" also opens an offered update,
@@ -1708,6 +1762,45 @@ private:
     // (launcher/online_gate.h). Local builds keep the choice.
     bool EnforcedUpdates() const { return updates_ && !update_preview_ && EnforcesUpdates(updates_->Build()); }
 
+    // With RecompLauncher, which installs the releases: the game keeps Online
+    // closed in an outdated release, so a signed-in player's launcher makes
+    // that check first and takes no challenge or RANKED match the game would
+    // then leave waiting. The game takes over the answer (UpdateVerified).
+    void CheckOnlineGate()
+    {
+        if (!StartedByRecompLauncher() || capture_
+            || competitive_status_.state != CompetitiveService::State::SignedIn)
+            return;
+        if (!online_gate_)
+        {
+            online_gate_at_ = std::time(nullptr);
+            online_gate_ = std::make_unique<OnlineGate>(CurrentBuild(), base_, 0,
+                [](OnlineGateState, const std::string& line) { platform::SessionLogLine(line); });
+        }
+        // The RANKED button goes then: say why, once.
+        if (const auto blocker = GateBlocker(false); !blocker.empty() && !online_gate_told_)
+        {
+            online_gate_told_ = true;
+            Notice(blocker, NoticeKind::Warning);
+        }
+    }
+
+    // What that check found against online play, or empty. `running`: also
+    // while it still runs.
+    std::string GateBlocker(bool running) const
+    {
+        if (!online_gate_) return {};
+        switch (online_gate_->State())
+        {
+        case OnlineGateState::Open: return {};
+        case OnlineGateState::Checking:
+            return running ? std::string(texts::T("launcher.play.blocker.checking_updates")) : std::string();
+        case OnlineGateState::Outdated: return texts::T("launcher.challenge.update_outdated_recomplauncher");
+        case OnlineGateState::Unchecked: return texts::T("launcher.challenge.update_unchecked_recomplauncher");
+        }
+        return {};
+    }
+
     // Why an enforced update did not come in (DrawUpdateProblem).
     enum class UpdateProblem { None, CheckFailed, Failed, Cancelled, Blocked };
 
@@ -1830,6 +1923,7 @@ private:
     // the release channel's answer only, which knows every newer release.
     std::int64_t UpdateVerified() const
     {
+        if (online_gate_) return online_gate_->State() == OnlineGateState::Open ? online_gate_at_ : 0;
         if (!updates_ || update_preview_ || update_.channel != UpdateChannel::Release) return 0;
         return update_.state == UpdateService::State::UpToDate ? update_.checked : 0;
     }
@@ -3387,6 +3481,7 @@ private:
         // result also arrives on another page.
         for (const auto& event : pack_library_.Poll(TextureFolder(), page_ == PageExtras && config_ok_))
             TexturePackEvent(event);
+        PollPackDownload();
         if (auto scan = library_scan_.Take()) LibraryScanDone(std::move(*scan));
         if (auto found = search_.Take()) DiscSearchDone(std::move(*found));
     }
@@ -3549,9 +3644,12 @@ private:
     // and an update it lacks (enforced updates, launcher/online_gate.h): an
     // official release whose check failed, or with a newer release it has not
     // installed, finds Online closed in its game. Empty when a set can start.
-    std::string SetBlocker() const
+    // `running`: RecompLauncher's check holds it up while it runs (else the
+    // game, which then checks itself, waits for the answer).
+    std::string SetBlocker(bool running = false) const
     {
         if (std::string blocker = PlayBlocker(); !blocker.empty()) return blocker;
+        if (std::string blocker = GateBlocker(running); !blocker.empty()) return blocker;
         if (!updates_ || update_preview_ || !GatesOnline(updates_->Build())
             || update_.channel != UpdateChannel::Release)
             return {};
@@ -3624,6 +3722,8 @@ private:
     void Play(bool& quit)
     {
         if (!PlayBlocker().empty()) return;
+        // The launcher closes for the game: a texture pack's download would stop.
+        if (pack_download_.Busy() && !std::exchange(play_over_download_, false)) { download_prompt_ = true; return; }
         // Unsaved changes: ask whether to start with or without them.
         if (dirty_) { play_prompt_ = true; return; }
         Start(quit);
@@ -3656,8 +3756,21 @@ private:
             return;
         }
         start_after_sign_in_.reset();
+        // (The TAKE IT of someone in the game's own RANKED search: this
+        // start goes there. That of someone who waits in the queue: the
+        // player's yes to the match.)
+        const bool ranked = std::exchange(start_ranked_, false);
+        const bool took = std::exchange(queue_took_, false);
         frontend_launch_ = GameLaunch();
-        // A replay starts with the image it found; the game closes after it.
+        // A replay starts with the image it found: in a window of its own, or
+        // in the launcher's place (the game closes after it), as always in
+        // that of a launcher that was opened for it alone.
+        if (ReplayReady() && WatchesInNewWindow() && !opened_for_replay_)
+        {
+            frontend_launch_.reset();
+            OpenWatchWindow();
+            return;
+        }
         if (ReplayReady())
         {
             frontend_launch_->disc_path = pending_replay_->image;
@@ -3676,6 +3789,7 @@ private:
             kept_ticket_ = {};
             platform::SessionLogLine("Replay: starting with " + PathUtf8(pending_replay_->image));
             pending_replay_.reset();
+            if (!opened_for_replay_) SetEnvironment(kPageVariable, page_ids[page_]);
             quit = true;
             return;
         }
@@ -3700,6 +3814,8 @@ private:
                 Notice(texts::T("launcher.notices.set_mii_failed", {{"error", e.what()}}), NoticeKind::Warning);
             }
         }
+        frontend_launch_->start_ranked = ranked;
+        frontend_launch_->queue_took = took;
         quit = true;
     }
 
@@ -3717,6 +3833,78 @@ private:
         std::uint32_t network_rules = 0; // a network match's rules (ReplayPlaysOn)
     };
     std::optional<PendingReplay> pending_replay_;
+    // Matches open in windows of their own beside the launcher ([replays]
+    // new_window, the box where one is watched from); not in Steam's Game
+    // Mode, which shows one window.
+    std::vector<std::unique_ptr<platform::WatchWindow>> watch_windows_;
+    // Watch links and replays opened while the launcher is open.
+    std::unique_ptr<platform::OpenHere> open_here_;
+
+    bool WatchesInNewWindow() const { return file_.settings.WatchInNewWindow(false) && !UnderGamescope(); }
+
+    void NewWindowBox()
+    {
+        if (UnderGamescope()) return;
+        bool on = file_.settings.WatchInNewWindow(false);
+        ImGui::BeginDisabled(!config_ok_);
+        if (Checkbox("##new_window", &on, texts::T("settings.replays.new_window.name"), CurrentFonts().caption))
+            SaveNow([on](Settings& settings) { settings.replays_new_window = on; });
+        ImGui::EndDisabled();
+    }
+
+    void OpenWatchWindow()
+    {
+        const auto replay = std::exchange(pending_replay_, std::nullopt);
+        platform::WatchWindow::Environment environment{{platform::kWatchBesideVariable, "1"}};
+        if (replay->path == kept_file_)
+            environment.emplace_back(platform::kKeptGameVariable,
+                                     platform::WriteKeptGame({kept_ticket_.match, kept_ticket_.game,
+                                                              kept_ticket_.ticket, kept_next_link_}));
+        kept_file_.clear();
+        kept_next_link_.clear();
+        kept_ticket_ = {};
+        auto window = std::make_unique<platform::WatchWindow>();
+        std::string error;
+        if (window->Open(platform::ThisProgram(),
+                         {"--disc", PathUtf8(fs::absolute(replay->image)), "--config", PathUtf8(file_.path), "--window",
+                          "--replay", PathUtf8(fs::absolute(replay->path))},
+                         {}, error, std::move(environment)))
+        {
+            platform::SessionLogLine("Replay: " + PathUtf8(replay->path.filename()) + " in a window of its own");
+            watch_windows_.push_back(std::move(window));
+            Notice(texts::T("settings.replays.new_window.opening"), NoticeKind::Info);
+        }
+        else
+            Notice(texts::T("launcher.replay.unreadable", {{"error", error}}), NoticeKind::Error);
+    }
+
+    void PollWatchWindows()
+    {
+        for (auto window = watch_windows_.begin(); window != watch_windows_.end();)
+        {
+            const auto code = (*window)->Ended();
+            // (Or it goes on with a match that needs another image, or a kept one.)
+            const auto next = code == platform::kWatchOtherExit ? platform::TakeFromWindow(DataFolder(base_))
+                                                                : std::nullopt;
+            if (next) AskReplay(*next);
+            else if (code && *code) Notice(texts::T("menus.live.failed"), NoticeKind::Error);
+            if (code) window = watch_windows_.erase(window);
+            else ++window;
+        }
+        // (Not while the player waits for an opponent or plays a set: the
+        // match would take the launcher's place.)
+        if (!open_here_)
+            open_here_ = std::make_unique<platform::OpenHere>(DataFolder(base_), platform::OpenHere::Order::Launcher);
+        open_here_->Accept(!capture_ && config_ok_ && !pending_replay_ && !frontend_launch_ && !kept_download_.Busy()
+                           && (WatchesInNewWindow() || (!competitive_status_.match && !competitive_status_.queue)));
+        if (const auto file = open_here_->Take())
+        {
+            platform::SessionLogLine("Replay: opened from outside: " + PathUtf8(file->filename()));
+            SDL_RaiseWindow(window_);
+            AskReplay(*file);
+        }
+    }
+
     // Another game of this folder runs: Play waits until it closed (the game
     // would stop at once); a replay or a Watch link starts anyway and watches
     // beside it (platform/game_folder_lock.h). Looked at once a second.
@@ -3747,15 +3935,37 @@ private:
     std::string kept_next_link_;
     replay::WatchTicket kept_ticket_; // the kept game's
 
+    // This launcher was opened for one match or replay (--replay), and is done
+    // with it: 1 when the game whose window it is should say that it failed.
+    bool opened_for_replay_ = false;
+    std::optional<int> done_;
+
+    // A match or replay that does not start: said here, or by the game that
+    // made room for it, which comes back, or whose window this is.
+    void RefuseReplay(const std::string& text)
+    {
+        Notice(text, NoticeKind::Error);
+        if (!std::exchange(opened_for_replay_, false)) return;
+        if (auto back = platform::TakeGameReturn())
+        {
+            back->notice = text;
+            platform::ReopenAs(back->arguments);
+            platform::LeaveGameReturn(*back);
+            done_ = 0;
+        }
+        else if (platform::OpenedAsWatchWindow())
+            done_ = 1;
+        if (done_) platform::SessionLogLine("Replay: not shown: " + text);
+    }
+
     void FetchKept(const replay::WatchTicket& ticket)
     {
         const std::string server = file_.settings.online_server;
         if (server.empty())
         {
-            Notice(texts::T("launcher.replay.unreadable",
-                            {{"error", "Watching a match needs the online server that made the ticket: set it "
-                                       "in the launcher's Online page."}}),
-                   NoticeKind::Error);
+            RefuseReplay(texts::T("launcher.replay.unreadable",
+                                  {{"error", "Watching a match needs the online server that made the ticket: set it "
+                                             "in the launcher's Online page."}}));
             return;
         }
         const std::string name =
@@ -3797,7 +4007,7 @@ private:
         if (kept->file.empty())
         {
             platform::SessionLogLine("Watch ticket: " + kept->error);
-            Notice(texts::T("launcher.replay.unreadable", {{"error", kept->error}}), NoticeKind::Error);
+            RefuseReplay(texts::T("launcher.replay.unreadable", {{"error", kept->error}}));
             return;
         }
         kept_file_ = kept->file;
@@ -3840,7 +4050,7 @@ private:
         if (!error.empty() || !replay::DecodeFile(bytes.data(), bytes.size(), info, stream, error)
             || !replay::ReadSetup(stream.data(), stream.size(), setup, error))
         {
-            Notice(texts::T("launcher.replay.unreadable", {{"error", error}}), NoticeKind::Error);
+            RefuseReplay(texts::T("launcher.replay.unreadable", {{"error", error}}));
             return;
         }
         DiscInfo needs{};
@@ -3893,8 +4103,7 @@ private:
             // The region alone: a release's revisions all play its replays (a
             // watch ticket names its release by the first 4 characters).
             const std::string id = wanted.game_id.size() == 4 ? wanted.game_id + "01" : wanted.game_id;
-            Notice(texts::T("launcher.replay.no_image", {{"release", DiscRegionName(id)}, {"id", id}}),
-                   NoticeKind::Error);
+            RefuseReplay(texts::T("launcher.replay.no_image", {{"release", DiscRegionName(id)}, {"id", id}}));
             pending_replay_.reset();
             return;
         }
@@ -3911,7 +4120,9 @@ private:
     {
         PollKept();
         PollFolderInUse();
+        PollWatchWindows();
         PollReplay(quit);
+        if (done_) quit = true;
         auto& io = ImGui::GetIO();
         if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false) && config_ok_ && dirty_) Save();
         const ImVec2 size = io.DisplaySize;
@@ -3924,6 +4135,7 @@ private:
         ImGui::PopStyleVar();
         TurnPageWithShoulders();
         nav_play_ = {};
+        queue_in_place_ = false;
         const float sidebar = Dp(240);
         DrawSidebar(sidebar, size.y);
         PrepareNavEnter();
@@ -3937,14 +4149,22 @@ private:
         // made meanwhile (or something now in the way) takes the Play back.
         else if (start_after_sign_in_)
         {
-            if (dirty_ || !StartBlocker().empty()) start_after_sign_in_.reset();
+            if (dirty_ || !StartBlocker().empty())
+            {
+                start_after_sign_in_.reset();
+                start_ranked_ = queue_took_ = false;
+            }
             else Start(quit);
         }
+        else UpdateQueue(quit);
+        DrawQueueFlyout();
         DrawClosePrompt(quit);
         DrawPlayPrompt(quit);
+        DrawDownloadPrompt(quit);
+        DrawPackDownloadDialog();
         DrawImportPrompt();
         DrawSignOutPrompt();
-        DrawTuneInPrompt();
+        DrawWatchPrompt();
         DrawDiscordChoice();
         DrawProfileImport();
         DrawImportedProfiles();
@@ -3952,6 +4172,7 @@ private:
         DrawRegionPrompt();
         DrawNotShown();
         DrawChallengeDialog();
+        DrawQueueOffer();
         DrawWelcome();
         DrawUpdateDialog();
         DrawUpdateProblem();
@@ -4286,6 +4507,7 @@ private:
         const bool bar_shown = page_ != PagePlay || dirty_ || !config_ok_ || notice_kind_ == NoticeKind::Warning
             || notice_kind_ == NoticeKind::Error;
         const float bar = bar_shown ? Dp(67) : 0.0f;
+        bottom_bar_ = bar;
         const ImVec2 content{size.x, size.y - bar};
         // An Online page without a usable game image (it went away): the Game page.
         if (OnlinePage(page_) && !OnlineBlocker().empty()) page_ = PageGame;
@@ -4396,12 +4618,17 @@ private:
         const float cards_gap = Dp(24);
         const float title_width = std::max(smallest * logo_aspect_, std::min(line_width, two_width));
         const float cards_width = std::min(button_width, right - left - title_width - cards_gap);
-        const float cards_bottom = button_y - Dp(16);
+        // Right over the Play button, as wide as the cards: the RANKED queue's
+        // button (DrawRankedSlot), the cards over it.
+        const bool ranked = RankedSlotShown() && cards_width >= Dp(kCardNarrowest);
+        const float ranked_y = button_y - Dp(kRankedGap + kRankedHeight);
+        const float cards_bottom = (ranked ? ranked_y : button_y) - Dp(16);
         const auto cards = cards_width < Dp(kCardNarrowest)
             ? std::vector<PlayCard>{}
             : PlayCards(std::size_t(std::max(0.0f, cards_bottom - top - above + Dp(kCardPitch - kCardHeight))
                                     / Dp(kCardPitch)));
         const float cards_left = right - cards_width;
+        const bool column = ranked || !cards.empty(); // the title keeps clear of it
         // Room beside the status on the bottom line, for the tagline (and the
         // logo where the status reaches up beside it).
         const float beside = (status.x < status_right ? status.x : button_x) - Dp(32) - left;
@@ -4409,7 +4636,7 @@ private:
             return std::clamp(logo_bottom - top - above, smallest, largest);
         };
         bool low = false, one_line = line_width <= size.x * 0.75f - pad
-            && (cards.empty() || line_width <= cards_left - cards_gap - left);
+            && (!column || line_width <= cards_left - cards_gap - left);
         for (const bool one : {true, false})
         {
             const float width = one ? line_width : two_width;
@@ -4429,7 +4656,7 @@ private:
         float logo = logo_for(logo_bottom);
         // On the bottom line a logo reaching down beside the status keeps left of it.
         if (low && status.y < logo_bottom) logo = std::max(smallest, std::min(logo, (beside + Dp(8)) / logo_aspect_));
-        if (!cards.empty())
+        if (column)
             logo = std::max(smallest, std::min(logo, (cards_left - cards_gap - left + Dp(8)) / logo_aspect_));
         float y = logo_bottom - logo;
         // Above the Play row the title stands higher, in the artwork rather
@@ -4506,6 +4733,7 @@ private:
         if (!blocker.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", blocker.c_str());
         DrawPlayStatus(blocker, status_right, bottom, left);
+        if (ranked) DrawRankedSlot({cards_left, ranked_y}, cards_width);
         DrawPlayCards(cards, {cards_left, cards_bottom}, cards_width);
 
         // The server's message under the top line, as wide as the page (in a
@@ -5023,6 +5251,37 @@ private:
         ImGui::PopStyleVar();
     }
 
+    // Play while a texture pack downloads: later, or now with the rest of it afterwards.
+    void DrawDownloadPrompt(bool& quit)
+    {
+        if (std::exchange(download_prompt_, false)) ImGui::OpenPopup("Still downloading?");
+        const auto& fonts = CurrentFonts();
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({std::min(Dp(500), ImGui::GetMainViewport()->Size.x - Dp(48)), 0});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
+        if (BeginDialog("Still downloading?"))
+        {
+            SectionTitle(texts::T("settings.gameplay.mods.download.play_title"));
+            TextWrappedColored(fonts.body, color::muted, texts::T("settings.gameplay.mods.download.play_about"));
+            ImGui::Dummy({0, Dp(8)});
+            if (PrimaryButton("download_wait", texts::T("settings.gameplay.mods.download.play_wait"), MinSize{Dp(150, 42)},
+                              true, Icon::Download)
+                || CancelPressed())
+                ImGui::CloseCurrentPopup();
+            ImGui::SetItemDefaultFocus();
+            ImGui::SameLine(0, Dp(10));
+            if (SecondaryButton("download_play", texts::T("settings.gameplay.mods.download.play_now"),
+                                MinSize{Dp(130, 42)}, true, Icon::Play))
+            {
+                ImGui::CloseCurrentPopup();
+                play_over_download_ = true;
+                Play(quit);
+            }
+            ImGui::EndPopup();
+        }
+        ImGui::PopStyleVar();
+    }
+
     void DrawClosePrompt(bool& quit)
     {
         if (close_requested_)
@@ -5386,11 +5645,12 @@ private:
         if (!competitive_) return;
         // What keeps this computer from playing a set (no game image, an
         // update it lacks...), for the buttons that would start one.
-        set_blocker_ = SetBlocker();
+        set_blocker_ = SetBlocker(true);
         // The game this computer's sets play (the checked image's version).
         platform::ProfileService::SetPlayedGame(check_.info ? check_.info->game_id.substr(0, 4) : std::string());
         competitive_->SetServer(platform::ProfileServerAddress(draft_.profile_server).value_or(std::string()));
         competitive_status_ = competitive_->Snapshot();
+        CheckOnlineGate();
         if (competitive_status_.state != CompetitiveService::State::SignedIn) signing_out_ = false;
         AdoptCodedMii();
         UpdateSignIns();
@@ -5484,11 +5744,12 @@ private:
             countdown_go_ = 0;
     }
 
-    // A challenge's chime at the master volume (not when muted), and the
-    // window flashes while it is in the background.
+    // A challenge's chime at the master volume (not when muted, nor with the
+    // notification sound off: the queue's bell), and the window flashes while
+    // it is in the background.
     void Alert()
     {
-        if (!draft_.mute)
+        if (!draft_.mute && draft_.notification_sound)
         {
             if (!alert_sound_) alert_sound_.emplace();
             alert_sound_->Play(float(draft_.master_volume) / 100.0f);
@@ -5581,7 +5842,8 @@ private:
     }
 
     // Made-up online data for a development capture: a profile and Discord
-    // friends, and with "preview-challenge..." a challenge.
+    // friends, and with "preview-challenge..." a challenge, with
+    // "preview-queue..." the RANKED queue.
     void PreviewDiscordFriends(const std::string& mode)
     {
         using Presence = DiscordFriends::Presence;
@@ -5603,6 +5865,8 @@ private:
             competitive_status_.player.wfc = {{1000000000, "R4QE", "0868-9934-5920", "Anosch"}};
             competitive_status_.player.country = competitive_status_.player.country_detected = "CH";
             competitive_status_.player.country_choice = "auto";
+            competitive_status_.stadiums = platform::StadiumPreferences{{"the_palace", "thunder_island"},
+                                                                        {"crystal_canyon", "the_dump"}};
             if (competitive_status_.info.version.empty()) competitive_status_.info.version = "1.2.1";
             if (competitive_status_.server.empty()) competitive_status_.server = draft_.profile_server;
             if (competitive_status_.rule_sets.empty())
@@ -5681,6 +5945,31 @@ private:
                 countdown_end_ = SDL_GetTicks() + 2400; // a "3"
             }
             competitive_status_.match = set;
+        }
+        // The Play page's RANKED button with "preview-queue", the search under
+        // way for 42 s with "preview-queued", the button greyed for a player
+        // without a mariostrikers.gg profile with "preview-queue-noprofile";
+        // someone in RANKED's search for 1:05 with "preview-queue-searcher",
+        // beside the player's own wait with "preview-queued-searcher".
+        if (mode.rfind("preview-queue", 0) == 0)
+        {
+            queue_preview_ = true;
+            competitive_status_.queue_server = true;
+            competitive_status_.needs_site_profile = mode == "preview-queue-noprofile";
+            if (mode.find("-searcher") != std::string::npos)
+            {
+                competitive_status_.others_searching = 1;
+                competitive_status_.searching_since = std::chrono::steady_clock::now() - std::chrono::seconds(65);
+                competitive_status_.searching_since_at = 1;
+            }
+            if (mode == "preview-queued" || mode == "preview-queued-searcher")
+            {
+                platform::RankedQueueEntry entry;
+                entry.via = "launcher";
+                entry.state = "waiting";
+                competitive_status_.queue = entry;
+                competitive_status_.queue_since = std::chrono::steady_clock::now() - std::chrono::seconds(42);
+            }
         }
     }
 
@@ -5788,6 +6077,7 @@ private:
             standing.placement_required = unranked ? 5 : 0;
             standing.season_reward = unranked ? platform::MarioStrikersSeasonReward{0, "Unranked", 0, 5}
                                               : platform::MarioStrikersSeasonReward{2, "Silver", 3, 5};
+            status.stadiums = platform::StadiumPreferences{{"the_palace", "thunder_island"}, {"crystal_canyon"}};
             standing.title = "WFC 200-0 SEASON WORLD RECORD";
             standing.title_style = "special";
             status.player.country = "IT";
@@ -6139,6 +6429,13 @@ private:
                                pick ? std::string(texts::T("launcher.challenge.your_pick")).c_str()
                                     : texts::T("launcher.challenge.their_pick", {{"name", them}}).c_str());
         }
+        if (match.viewable)
+        {
+            ImGui::Dummy({0, Dp(2)});
+            TextWrappedColored(fonts.caption, color::muted,
+                               asked ? texts::T("menus.watchable.asks", {{"name", them}}).c_str()
+                                     : texts::T("menus.watchable.agreed"));
+        }
         if (pick && challenge_stadium_for_ != match.id)
         {
             challenge_stadium_for_ = match.id;
@@ -6161,6 +6458,20 @@ private:
             ImGui::Dummy({0, Dp(4)});
             CheatCombo("##rematch_stadium", chosen, names);
             challenge_stadium_ = stadiums[std::size_t(chosen)].key;
+            ImGui::Dummy({0, Dp(18)});
+        }
+
+        // The challenge asks to let anyone watch: the accept says whether the
+        // player does too ([online] challenge_viewable, as in the game).
+        if (match.viewable && view == ChallengeView::Invite)
+        {
+            bool viewable = file_.settings.challenge_viewable;
+            ImGui::BeginDisabled(!config_ok_);
+            if (Checkbox("##challenge_viewable", &viewable, texts::T("menus.watchable.switch")))
+                SaveNow([viewable](Settings& settings) { settings.challenge_viewable = viewable; });
+            ImGui::EndDisabled();
+            ImGui::Dummy({0, Dp(4)});
+            TextWrappedColored(fonts.caption, color::muted, texts::T("menus.watchable.answer_about"));
             ImGui::Dummy({0, Dp(18)});
         }
 
@@ -6233,7 +6544,8 @@ private:
                     challenge_accepted_ = match.id;
                     challenge_errors_ = status.error_serial;
                     set_start_error_.clear();
-                    competitive_->Accept(match.id, pick ? challenge_stadium_ : std::string());
+                    competitive_->Accept(match.id, pick ? challenge_stadium_ : std::string(),
+                                         file_.settings.challenge_viewable);
                 }
                 focus();
             }
@@ -6267,6 +6579,415 @@ private:
                 }
                 ImGui::SetItemDefaultFocus();
             }
+        }
+        ImGui::SetCursorScreenPos({ImGui::GetWindowPos().x + ImGui::GetStyle().WindowPadding.x, row});
+        ImGui::Dummy({1.0f, height});
+    }
+
+    // ------------------------------------------------------- RANKED queue
+    // Someone waits for RANKED (servers from 1.3.43): a flyout at the bottom
+    // right says so, never who; TAKE IT joins the queue with the player's yes
+    // to their match and starts the game, which takes the queue over and goes
+    // to RANKED once the one who waits accepted too (or plays on while the
+    // player still waits, when the opponent went). For a player who waits
+    // themselves the offer is a dialog with its countdown; ACCEPT starts the
+    // game the same way. Queued without an offer, the flyout has PLAY WHILE
+    // YOU WAIT and LEAVE.
+    bool QueueOpen() const
+    {
+        const auto& status = competitive_status_;
+        return competitive_ && (!capture_ || queue_preview_) && status.state == CompetitiveService::State::SignedIn
+            && status.queue_server && !(status.match && status.match->Open()) && check_.info && StartBlocker().empty()
+            && GateBlocker(true).empty();
+    }
+
+    // Who RANKED is for (outside a set: Discord players with a profile on
+    // mariostrikers.gg, where the server says so).
+    bool RankedPlayable() const
+    {
+        const auto& status = competitive_status_;
+        return (!status.info.ranked_needs_discord || status.player.account == "discord") && !status.needs_site_profile;
+    }
+
+    // There was no match for the queued player after all (the one who waited
+    // is gone, the opponent left, no connection): they are asked whether they
+    // stay in the queue; the server keeps the question until they say.
+    bool QueueAsks() const
+    {
+        const auto& queue = competitive_status_.queue;
+        return QueueOpen() && queue && queue->state == "waiting" && !queue->notice.empty();
+    }
+
+    // The longest waiter's flyout: someone waits, the player could take it and
+    // hasn't just said no to them.
+    bool QueueWaiterShown() const
+    {
+        const auto& status = competitive_status_;
+        return QueueOpen() && RankedPlayable() && !status.queue && status.others_waiting > 0
+            && status.others_since_at != queue_hidden_
+            && !platform::RankedQueueWaiterRefused(status.others_since, status.queue_refused,
+                                                   std::chrono::steady_clock::now());
+    }
+
+    // Someone in the game's own RANKED search (a game before the queue,
+    // servers from 1.3.44) whom the player's game would meet there: the
+    // flyout says someone wants to play RANKED, also while the player waits
+    // in the queue themselves (the queue never offers them); its TAKE IT
+    // leaves the queue and starts the game, which goes to RANKED's search.
+    bool SearcherShown() const
+    {
+        const auto& status = competitive_status_;
+        return QueueOpen() && RankedPlayable() && status.others_searching > 0
+            && (!status.queue || (status.queue->state == "waiting" && !QueueAsks()))
+            && status.searching_since_at != searcher_hidden_
+            && !platform::RankedQueueWaiterRefused(status.searching_since, status.queue_refused,
+                                                   std::chrono::steady_clock::now());
+    }
+
+    // "4:05": how long since `since`.
+    static std::string QueueTime(std::chrono::steady_clock::time_point since)
+    {
+        const long long seconds = std::max<long long>(
+            0, std::chrono::floor<std::chrono::seconds>(std::chrono::steady_clock::now() - since).count());
+        return std::to_string(seconds / 60) + (seconds % 60 < 10 ? ":0" : ":") + std::to_string(seconds % 60);
+    }
+
+    // The Play page's RANKED button, right over its Play button, where the
+    // queue is open to the player.
+    static constexpr float kRankedHeight = 46.0f, kRankedGap = 14.0f;
+    bool RankedSlotShown() const { return QueueOpen(); }
+
+    // A tooltip over the RANKED button, its right edge at `right` and its
+    // bottom just over `top`, as the pointer would put it over the Play button.
+    static void TooltipOver(float right, float top, const char* text)
+    {
+        ImGui::SetNextWindowPos({right, top - Dp(8)}, ImGuiCond_Always, {1.0f, 1.0f});
+        ImGui::SetTooltip("%s", text);
+    }
+
+    // At `pos`, `width` wide: PLAY RANKED, which joins the RANKED queue from
+    // here (the launcher asks the player when an opponent is found; the game
+    // does once PLAY under it started that), or the player's search with its
+    // time and LEAVE, which the flyout leaves out then.
+    void DrawRankedSlot(ImVec2 pos, float width)
+    {
+        const auto& fonts = CurrentFonts();
+        const auto& status = competitive_status_;
+        const float height = Dp(kRankedHeight);
+        const bool busy = status.busy;
+        ImGui::SetCursorScreenPos(pos);
+        if (!status.queue)
+        {
+            const bool playable = RankedPlayable();
+            if (SecondaryButton("play_ranked", texts::T("launcher.queue.play_ranked"), {width, height},
+                                playable && !busy && !queue_start_ && !searcher_start_, Icon::Trophy))
+                competitive_->JoinQueue(check_.info->game_id.substr(0, 4), "launcher");
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                TooltipOver(pos.x + width, pos.y,
+                            texts::T(playable                    ? "launcher.queue.play_ranked_about"
+                                     : status.needs_site_profile ? "launcher.queue.needs_site_profile"
+                                                                 : "launcher.queue.needs_discord"));
+            return;
+        }
+        queue_in_place_ = true;
+        const bool searching = status.queue->state == "waiting";
+        auto* draw = ImGui::GetWindowDrawList();
+        const ImVec2 max{pos.x + width, pos.y + height};
+        const float lean = Lean(height), middle = pos.y + height * 0.5f;
+        LeaningBox(draw, pos, max, Col(color::card), 4.0f);
+        OutlineLeaning(draw, pos, max, Col(color::accent), Dp(2));
+        Spinner({pos.x + lean + Dp(13), middle}, Dp(7), Col(color::accent));
+        // LEAVE at the right end, inside the box's leaning side.
+        const float left = pos.x + lean + Dp(31);
+        float room = max.x - lean - Dp(10) - left;
+        if (searching)
+        {
+            const char* leave = texts::T("launcher.queue.leave");
+            const float leave_height = Dp(32), leave_width = ButtonWidth(leave, Icon::Close, leave_height);
+            const ImVec2 at{std::floor(max.x - lean - Dp(4) - leave_width), std::floor(middle - leave_height * 0.5f)};
+            room = at.x - Dp(4) - left;
+            ImGui::SetCursorScreenPos(at);
+            if (GhostButton("ranked_leave", leave, {leave_width, leave_height}, !busy, Icon::Close))
+                competitive_->LeaveQueue();
+            if (ImGui::IsItemHovered()) TooltipOver(max.x, pos.y, texts::T("launcher.queue.leave_about"));
+        }
+        // What goes on: the search and its time, or the offer (its dialog is over the page).
+        const std::string label = texts::Upper(
+            searching ? texts::T("launcher.queue.searching_time", {{"time", QueueTime(status.queue_since)}})
+                      : std::string(texts::T("launcher.queue.found")));
+        ImFont* font = TrackedWidth(fonts.caps, label.c_str(), Dp(0.5f)) <= room ? fonts.caps : fonts.small_caps;
+        DrawCaps(draw, font, {left, std::floor(middle - FontSize(font) * 0.49f)}, Col(color::text), label.c_str(),
+                 Dp(0.5f), kShadowed);
+        if (ImGui::IsMouseHoveringRect(pos, {left + room, max.y}) && ImGui::IsWindowHovered())
+            TooltipOver(max.x, pos.y, texts::T("launcher.queue.queued_note_auto"));
+        ImGui::SetCursorScreenPos(pos);
+        ImGui::Dummy({width, height});
+    }
+
+    // Every frame: the queue's news as notices, a chime for a new waiter and
+    // for an offer, and the game started once the player's answer is in.
+    void UpdateQueue(bool& quit)
+    {
+        if (!competitive_ || capture_) return;
+        const auto& status = competitive_status_;
+        if (status.queue_ended_serial != queue_ends_)
+        {
+            queue_ends_ = status.queue_ended_serial;
+            Notice(texts::T(("launcher.queue.ended_" + status.queue_ended).c_str()), NoticeKind::Warning);
+        }
+        if (status.queue_error_serial != queue_errors_)
+        {
+            queue_errors_ = status.queue_error_serial;
+            queue_start_ = 0;
+            Notice(texts::T("launcher.queue.not_joined", {{"error", status.queue_error}}), NoticeKind::Error);
+        }
+        // An offer: chimed for, accepted for the player, and the game starts
+        // and goes to RANKED, where its connection screen asks them.
+        const bool offered = status.queue && status.queue->state == "offered" && !status.queue->accepted;
+        if (offered && !queue_offer_chimed_) Alert();
+        queue_offer_chimed_ = offered;
+        if (offered && QueueOpen() && !status.busy && !queue_start_)
+        {
+            platform::SessionLogLine("Online: an opponent found in the RANKED queue; accepted for the player");
+            competitive_->AnswerQueue(true);
+            queue_start_ = 2;
+            queue_took_ = false;
+        }
+        if (QueueWaiterShown() && status.others_since_at != queue_chimed_)
+        {
+            queue_chimed_ = status.others_since_at;
+            Alert();
+        }
+        if (SearcherShown() && status.searching_since_at != searcher_chimed_)
+        {
+            searcher_chimed_ = status.searching_since_at;
+            Alert();
+        }
+        // The TAKE IT of someone in the game's own RANKED search: once out of
+        // the queue (when the player was in it), the game starts and goes to
+        // RANKED (not when the leave failed).
+        if (searcher_start_ && !status.busy)
+        {
+            searcher_start_ = false;
+            if (!status.queue && QueueOpen())
+            {
+                platform::SessionLogLine("Online: the game starts for someone in RANKED's search");
+                if (dirty_ && config_ok_) Save();
+                start_ranked_ = true;
+                Start(quit);
+            }
+        }
+        // The answer is in: the game starts (not when the queue was left, or
+        // the offer or the player who waited was gone meanwhile).
+        if (queue_start_ && !status.busy)
+        {
+            const bool accepted = queue_start_ == 2;
+            queue_start_ = 0;
+            if (status.queue && QueueOpen()
+                && (!accepted || status.queue->accepted || status.queue->state == "going"))
+            {
+                platform::SessionLogLine("Online: the game starts for the RANKED queue");
+                if (dirty_ && config_ok_) Save();
+                Start(quit);
+            }
+        }
+    }
+
+    void DrawQueueFlyout()
+    {
+        const auto& status = competitive_status_;
+        // Someone who waits or searches RANKED comes first. The player's own
+        // wait not beside the queue's question whether to stay, nor where the
+        // Play page shows the search over its Play button.
+        const bool waiter = QueueWaiterShown();
+        const bool searcher = !waiter && SearcherShown();
+        const bool queued = !waiter && !searcher && QueueOpen() && status.queue && status.queue->state == "waiting"
+            && !QueueAsks() && !queue_in_place_;
+        if (!queued && !waiter && !searcher) return;
+        const auto& fonts = CurrentFonts();
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        const float width = std::min(Dp(380), viewport->Size.x - Dp(48));
+        // At the bottom right; on the Play page (whose PLAY is there) under
+        // its Release / Test switch.
+        if (page_ == PagePlay)
+            ImGui::SetNextWindowPos({viewport->Pos.x + viewport->Size.x - Dp(38), viewport->Pos.y + Dp(78)},
+                                    ImGuiCond_Always, {1.0f, 0.0f});
+        else
+            ImGui::SetNextWindowPos({viewport->Pos.x + viewport->Size.x - Dp(24),
+                                     viewport->Pos.y + viewport->Size.y - bottom_bar_ - Dp(24)},
+                                    ImGuiCond_Always, {1.0f, 1.0f});
+        ImGui::SetNextWindowSize({width, 0});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(22, 18));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {Dp(10), 0.0f});
+        ImGui::Begin("##queue_flyout", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
+            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize
+            | ImGuiWindowFlags_NoFocusOnAppearing);
+        DrawDialogCard(color::accent);
+        auto* draw = ImGui::GetWindowDrawList();
+        const std::string time = QueueTime(queued     ? status.queue_since
+                                           : searcher ? status.searching_since
+                                                      : status.others_since);
+        DrawQueueBell(draw, FontSize(fonts.caption));
+        DrawTracked(draw, fonts.caption, ImGui::GetCursorScreenPos(), Col(color::accent, 0.95f),
+                    texts::T(queued ? "launcher.queue.queued_overline" : "launcher.queue.overline"), Dp(1.4f));
+        ImGui::Dummy({0, FontSize(fonts.caption) + Dp(6)});
+        TextColored(fonts.body, color::text,
+                    texts::T(queued ? "launcher.queue.searching" : "launcher.queue.someone_waits"));
+        ImGui::Dummy({0, Dp(2)});
+        TextColored(fonts.caption, color::muted, (queued ? time : texts::T("launcher.queue.waiting_for",
+                                                                           {{"time", time}})).c_str());
+        ImGui::Dummy({0, Dp(6)});
+        TextWrappedColored(fonts.caption, color::muted,
+                           texts::T(queued                      ? "launcher.queue.queued_note_auto"
+                                    : searcher && status.queue ? "launcher.queue.take_search_note"
+                                                               : "launcher.queue.take_note"));
+        ImGui::Dummy({0, Dp(14)});
+        const float height = Dp(36);
+        const bool busy = status.busy;
+        const char* go = texts::T(queued ? "launcher.queue.play_meanwhile" : "launcher.queue.take_it");
+        const char* other = texts::T(queued ? "launcher.queue.leave" : "launcher.queue.hide");
+        if (PrimaryButton("queue_go", go, {ButtonWidth(go, Icon::Play, height), height},
+                          !busy && !queue_start_ && !searcher_start_, Icon::Play))
+        {
+            if (searcher)
+            {
+                searcher_start_ = true;
+                if (status.queue) competitive_->LeaveQueue("ranked");
+            }
+            else
+            {
+                queue_start_ = queued ? 1 : 2;
+                queue_took_ = !queued;
+                if (!queued) competitive_->JoinQueue(check_.info->game_id.substr(0, 4), "notice");
+            }
+        }
+        ImGui::SameLine(0, Dp(10));
+        if (GhostButton("queue_other", other, {ButtonWidth(other, Icon::Close, height), height}, !busy, Icon::Close))
+        {
+            if (queued) competitive_->LeaveQueue();
+            else if (searcher) searcher_hidden_ = status.searching_since_at;
+            else queue_hidden_ = status.others_since_at;
+        }
+        ImGui::End();
+        ImGui::PopStyleVar(2);
+    }
+
+    // The bell at the flyout's top right, level with its overline (`line`
+    // tall): a click turns the notification sound off or on (also on the
+    // game's Options, Sound page). The cursor stays where it was.
+    void DrawQueueBell(ImDrawList* draw, float line)
+    {
+        const float size = Dp(30);
+        const float right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
+        const ImVec2 cursor = ImGui::GetCursorScreenPos();
+        const ImVec2 center{std::floor(right - size * 0.5f + Dp(8)), std::floor(cursor.y + line * 0.5f)};
+        const bool on = draft_.notification_sound;
+        ImGui::SetCursorScreenPos({center.x - size * 0.5f, center.y - size * 0.5f});
+        if (ClickArea("##queue_bell", {size, size}))
+        {
+            platform::SessionLogLine(std::string("Online: the notification sound turned ") + (on ? "off" : "on")
+                                     + " (the queue's bell)");
+            SaveNow([on](Settings& settings) { settings.notification_sound = !on; });
+        }
+        const bool hovered = ImGui::IsItemHovered();
+        const float hover = Animate(ImGui::GetItemID(), hovered, 14.0f);
+        if (hover > 0.0f)
+            FillLeaning(draw, {center.x - size * 0.5f, center.y - Dp(13)}, {center.x + size * 0.5f, center.y + Dp(13)},
+                        Col(color::accent, 0.16f * hover));
+        DrawIcon(draw, on ? Icon::Bell : Icon::BellOff, center, Dp(17),
+                 Col(Mix(on && !draft_.mute ? color::text : color::muted, color::accent, hover)));
+        if (hovered)
+            TooltipOver(center.x + size * 0.5f, center.y - size * 0.5f,
+                        texts::T(!on           ? "launcher.queue.bell_off"
+                                 : draft_.mute ? "launcher.queue.bell_muted"
+                                               : "launcher.queue.bell_on"));
+        ImGui::SetCursorScreenPos(cursor);
+    }
+
+    // The queue's offer, accepted for the player (UpdateQueue), over any page
+    // as a card over the dimmed launcher while the game starts (a
+    // challenge's dialog goes first). Or its question when there was no
+    // match: whether the player stays in the queue (Escape and B too) or
+    // leaves it.
+    void DrawQueueOffer()
+    {
+        const auto& status = competitive_status_;
+        const bool offered = QueueOpen() && status.queue && status.queue->state == "offered";
+        const bool shown = (offered || QueueAsks()) && CurrentChallengeView() == ChallengeView::None;
+        if (shown && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
+            ImGui::OpenPopup("RankedOffer");
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        const float width = std::min(Dp(520), viewport->Size.x - Dp(48));
+        ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({width, 0});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(30, 26));
+        if (BeginDialog("RankedOffer", false))
+        {
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {Dp(10), 0.0f});
+            if (!shown) ImGui::CloseCurrentPopup();
+            else DrawQueueOfferContents();
+            ImGui::PopStyleVar();
+            ImGui::EndPopup();
+        }
+        ImGui::PopStyleVar();
+    }
+
+    void DrawQueueOfferContents()
+    {
+        const auto& fonts = CurrentFonts();
+        const auto& status = competitive_status_;
+        const auto& entry = *status.queue;
+        const bool asks = QueueAsks();
+        const auto question = overlay::QueueQuestionFor(entry.notice);
+        const ImVec4 tint = color::accent;
+        auto* draw = ImGui::GetWindowDrawList();
+        DrawDialogCard(tint);
+        const float right_edge = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
+        const ImVec2 top = ImGui::GetCursorScreenPos();
+        const float disc = Dp(46);
+        DialogBadge(draw, {top.x + disc * 0.5f, top.y + Dp(2) + disc * 0.5f}, disc, Icon::Trophy, tint);
+        ImGui::SetCursorScreenPos({top.x + disc + Dp(20), top.y});
+        ImGui::BeginGroup();
+        DrawTracked(draw, fonts.caption, ImGui::GetCursorScreenPos(), Col(tint, 0.95f),
+                    texts::T("launcher.queue.overline"), Dp(1.4f));
+        ImGui::Dummy({0, FontSize(fonts.caption) + Dp(5)});
+        SectionTitle(asks ? question.title : texts::T("launcher.queue.found"));
+        ImGui::Dummy({0, Dp(3)});
+        TextWrappedColored(fonts.body, Mix(color::muted, color::text, 0.45f),
+                           asks ? question.detail : texts::T("launcher.queue.going_detail"));
+        ImGui::EndGroup();
+        ImGui::SetCursorScreenPos({top.x, std::max(top.y + disc + Dp(4), ImGui::GetItemRectMax().y)});
+        ImGui::Dummy({0, Dp(18)});
+        // Who didn't take the match with TAKE IT answers in the game.
+        if (!asks && !queue_took_)
+        {
+            TextWrappedColored(fonts.caption, color::muted, texts::T("launcher.queue.screen_note"));
+            ImGui::Dummy({0, Dp(18)});
+        }
+        DialogDivider();
+        ImGui::Dummy({0, Dp(18)});
+        const float row = ImGui::GetCursorScreenPos().y, height = Dp(40);
+        const bool busy = status.busy;
+        if (asks)
+        {
+            const char *leave = texts::T("launcher.queue.leave_queue"), *stay = texts::T("launcher.queue.stay");
+            const float leave_width = ButtonWidth(leave, Icon::Close, height);
+            const float stay_width = ButtonWidth(stay, Icon::Check, height);
+            ImGui::SetCursorScreenPos({right_edge - leave_width - Dp(10) - stay_width, row});
+            if (GhostButton("queue_leave", leave, {leave_width, height}, !busy, Icon::Close)) competitive_->LeaveQueue();
+            ImGui::SameLine(0, Dp(10));
+            if (PrimaryButton("queue_stay", stay, {stay_width, height}, !busy, Icon::Check)
+                || (CancelPressed() && !busy))
+                competitive_->JoinQueue(check_.info->game_id.substr(0, 4), "launcher");
+            ImGui::SetItemDefaultFocus();
+            if (ImGui::IsWindowAppearing()) ImGui::SetNavCursorVisible(true);
+        }
+        else
+        {
+            const ImVec2 pos = ImGui::GetCursorScreenPos();
+            Spinner({pos.x + Dp(8), pos.y + height * 0.5f}, Dp(7), Col(tint));
+            DrawLabel(draw, fonts.body, {pos.x + Dp(26), pos.y + (height - FontSize(fonts.body)) * 0.5f},
+                      Col(color::text), texts::T("launcher.queue.starting_game"));
         }
         ImGui::SetCursorScreenPos({ImGui::GetWindowPos().x + ImGui::GetStyle().WindowPadding.x, row});
         ImGui::Dummy({1.0f, height});
@@ -6745,7 +7466,7 @@ private:
             Row(texts::T("match_setup.profile_page.create.name"), texts::T("match_setup.profile_page.create.name_about"));
             ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
             if (ImGui::InputTextWithHint("##profile_name", texts::T("match_setup.profile_page.create.name_hint"),
-                                         &maker_.name))
+                                         &maker_.name, ImGuiInputTextFlags_CallbackCharFilter, NameCharacters))
                 maker_.typed_at = SDL_GetTicks();
             // Whether it is free, asked once the name rests a moment.
             const std::string name = TrimmedProfileName(maker_.name);
@@ -7432,7 +8153,8 @@ private:
             ImGui::Dummy({0, Dp(2)});
             ImGui::SetNextItemWidth(std::min(width, Dp(320)));
             ImGui::BeginDisabled(editor.name_locked);
-            ImGui::InputTextWithHint("##mii_editor_name", texts::T("match_setup.mii.name_hint"), &editor.name);
+            ImGui::InputTextWithHint("##mii_editor_name", texts::T("match_setup.mii.name_hint"), &editor.name,
+                                     ImGuiInputTextFlags_CallbackCharFilter, NameCharacters);
             ImGui::EndDisabled();
             if (editor.name_locked)
                 TextWrappedColored(fonts.caption, color::dim, texts::T("match_setup.editor.discord_name"));
@@ -7802,6 +8524,95 @@ private:
                 text = texts::T("match_setup.profile.discord_taken", {{"error", text}});
             Callout(text, color::warning, Icon::Warning);
         }
+        StadiumsCard();
+    }
+
+    // The stadium preferences for RANKED (issue #278): the game's stadiums in
+    // its own order, a click each to like or dislike up to three.
+    void StadiumsCard()
+    {
+        using platform::StadiumChoice;
+        // Asked each time the page opens (the game's menus change them too).
+        const int frame = ImGui::GetFrameCount();
+        if (stadiums_frame_ + 1 != frame) competitive_->LoadStadiums();
+        stadiums_frame_ = frame;
+        if (!competitive_status_.stadiums) return;
+        auto preferences = *competitive_status_.stadiums;
+        const auto& fonts = CurrentFonts();
+        BeginCard("##stadium_preferences", texts::T("match_setup.stadium_preferences.title"),
+                  texts::T("match_setup.stadium_preferences.about"), Icon::Pitch);
+        auto* draw = ImGui::GetWindowDrawList();
+        constexpr int columns = 5; // as the game's stadium screen
+        const float gap = Dp(8), width = (ImGui::GetContentRegionAvail().x - gap * (columns - 1)) / columns;
+        const float height = std::round(width * 256.0f / 490.0f), strip = FontSize(fonts.caption) + Dp(8);
+        const auto fitted = [&](ImVec2 at, float room, ImU32 tint, const char* text) {
+            const float full = TextSize(fonts.caption, text).x;
+            const float size = FontSize(fonts.caption) * (full > room ? room / full : 1.0f);
+            draw->AddText(fonts.caption, size, {at.x, at.y + (strip - size) * 0.5f}, tint, text);
+        };
+        bool changed = false;
+        const auto& stadiums = platform::PreferenceStadiums();
+        for (std::size_t n = 0; n < stadiums.size(); ++n)
+        {
+            const auto& stadium = stadiums[n];
+            if (n % columns) ImGui::SameLine(0, gap);
+            ImGui::PushID(int(n));
+            const ImVec2 min = ImGui::GetCursorScreenPos(), max{min.x + width, min.y + height};
+            if (ClickArea("##stadium", {width, height}))
+            {
+                if (platform::SwitchStadium(preferences, std::string(stadium.key))) changed = true;
+                else Notice(texts::T("match_setup.stadium_preferences.full"), NoticeKind::Info);
+            }
+            const float hover = Animate(ImGui::GetItemID(), ImGui::IsItemHovered(), 14.0f);
+            const auto choice = platform::ChoiceOf(preferences, stadium.key);
+            const bool liked = choice == StadiumChoice::Liked;
+            const ImVec4 tint = liked ? color::success : color::danger;
+            draw->AddRectFilled(min, max, Col(color::field));
+            if (SDL_Texture* picture = StadiumTexture(std::string(stadium.key)))
+                draw->AddImage(PictureId(picture), min, max);
+            if (choice != StadiumChoice::Neutral)
+                draw->AddRectFilledMultiColor(min, max, Col(tint, 0.12f), Col(tint, 0.12f), Col(tint, 0.55f),
+                                              Col(tint, 0.55f));
+            draw->AddRectFilled(min, {max.x, min.y + strip}, Col(color::window, 0.72f));
+            const float room = width - Dp(14);
+            fitted({min.x + Dp(7), min.y}, room, Col(color::text), texts::T(stadium.name));
+            draw->AddRect(min, max,
+                          choice != StadiumChoice::Neutral ? Col(tint) : Col(Mix(color::border, color::text, hover)),
+                          0.0f, 0, Dp(choice != StadiumChoice::Neutral ? 2.0f : 1.0f + hover));
+            if (choice != StadiumChoice::Neutral)
+            {
+                const float size = std::min(Dp(26), height * 0.42f);
+                ui::DrawThumb(draw, {max.x - size * 0.5f - Dp(8), max.y - size * 0.5f - Dp(7)}, size, liked,
+                              Col(color::text), Col(color::window));
+            }
+            ImGui::PopID();
+        }
+        // How many of each, and Reset all.
+        ImGui::Dummy({0, Dp(4)});
+        const float line = Dp(38);
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float right = at.x + ImGui::GetContentRegionAvail().x;
+        const auto count = [&](float x, bool up, std::size_t chosen) {
+            const float size = Dp(20);
+            ui::DrawThumb(draw, {x + size * 0.5f, at.y + line * 0.5f}, size, up,
+                          Col(up ? color::success : color::danger), Col(color::window));
+            const std::string text = std::to_string(chosen) + "/" + std::to_string(platform::kStadiumPreferencesMost);
+            DrawLabel(draw, fonts.label, {x + size + Dp(8), at.y + (line - FontSize(fonts.label)) * 0.5f},
+                      Col(color::text), text.c_str());
+            return x + size + Dp(26) + TextSize(fonts.label, text.c_str()).x;
+        };
+        count(count(at.x, true, preferences.liked.size()), false, preferences.disliked.size());
+        const char* reset = texts::T("match_setup.stadium_preferences.reset");
+        const ImVec2 button{ButtonWidth(reset, Icon::Refresh, line), line};
+        ImGui::SetCursorScreenPos({right - button.x, at.y});
+        if (SecondaryButton("reset_stadiums", reset, button,
+                            !preferences.liked.empty() || !preferences.disliked.empty(), Icon::Refresh))
+        {
+            preferences = {};
+            changed = true;
+        }
+        EndCard();
+        if (changed) competitive_->ChooseStadiums(preferences);
     }
 
     // The profile's name, and Rename (servers from 1.3.0): one name, unique
@@ -7819,7 +8630,8 @@ private:
             const float buttons =
                 ButtonWidth(save, Icon::Check, frame) + Dp(8) + ButtonWidth(cancel, Icon::None, frame) + Dp(8);
             ImGui::SetNextItemWidth(std::max(Dp(120), ImGui::GetContentRegionAvail().x - buttons));
-            ImGui::InputTextWithHint("##rename", texts::T("match_setup.profile_page.create.name_hint"), &rename_text_);
+            ImGui::InputTextWithHint("##rename", texts::T("match_setup.profile_page.create.name_hint"), &rename_text_,
+                                     ImGuiInputTextFlags_CallbackCharFilter, NameCharacters);
             const std::string name = TrimmedProfileName(rename_text_);
             const bool changed = name != status.player.name;
             ImGui::SameLine(0, Dp(8));
@@ -8148,6 +8960,7 @@ private:
             ForgetInstalledMiis();
             std::string names;
             for (const auto& mii : imported) names += (names.empty() ? "" : ", ") + mii.name;
+            platform::NoteNameGlyphs(names);
             Notice(texts::T("match_setup.profile_page.import.done", {{"names", names}}), NoticeKind::Success);
             const auto& status = competitive_status_;
             if (status.state == CompetitiveService::State::SignedIn && status.info.Profiles())
@@ -8562,6 +9375,7 @@ private:
             miis_folder_ = folder;
             miis_times_ = std::move(times);
             miis_ = mscharged::platform::InstalledMiis(folder, SaveTitleOf(Release()));
+            for (const auto& mii : miis_.miis) platform::NoteNameGlyphs(mii.name);
         }
         return miis_;
     }
@@ -9530,6 +10344,7 @@ private:
             draft_.texture_folder = SettingsPath(folder);
             dirty_ = true;
             return;
+        case FolderPurpose::PackDownload: pack_save_folder_ = folder; return;
         case FolderPurpose::DolphinMiis:
             if (const auto database = mscharged::platform::ResolveDolphinMiiDatabase(folder); !database.empty())
                 AskImport(database, ImportKind::Miis);
@@ -10381,25 +11196,24 @@ private:
         ImGui::EndDisabled();
     }
 
+    // The probes run on their own thread: on this one each stopped the window
+    // for a quarter second with a Bluetooth remote (#273).
     void PollWiimotes()
     {
         const Uint64 now = SDL_GetTicksNS();
-        if (wii_probe_.Active())
+        if (!wii_probes_) wii_probes_ = std::make_unique<platform::WiimoteHidProbeThread>();
+        if (auto status = wii_probes_->Take())
         {
-            if (wii_probe_.Poll())
-            {
-                AcceptWiimoteProbe(wii_probe_.Result());
-                wii_known_ = true;
-                wii_next_probe_ns_ = now + 2000000000ull;
-            }
+            AcceptWiimoteProbe(std::move(*status));
+            wii_known_ = true;
+            wii_next_probe_ns_ = now + 2000000000ull;
         }
-        else if (now >= wii_next_probe_ns_)
+        else if (!wii_probes_->Active() && now >= wii_next_probe_ns_)
         {
             wii_next_probe_ns_ = now + 2000000000ull;
-            wii_probe_.Start(250);
-            // HID unavailable (the probe did not start): no remotes, and the
-            // Play page stops looking instead of trying every frame.
-            if (!wii_probe_.Active())
+            // HID unavailable (no probe starts): no remotes, and the Play page
+            // stops looking instead of trying every frame.
+            if (!wii_probes_->Start(250))
             {
                 AcceptWiimoteProbe({});
                 wii_known_ = true;
@@ -10533,7 +11347,35 @@ private:
     BackgroundJob<ReplayFolderList> replay_listing_;
     ReplayFolderList replays_;
     bool replays_listed_ = false;
+    bool replay_prompt_captured_ = false;
     std::uint64_t replay_listed_at_ = 0; // SDL ticks of the last reading's start
+
+    // What tells a replay from the others: its captains and score (or its
+    // file's name), who played, and when and how long.
+    struct ReplayLine
+    {
+        std::string title, names, detail;
+    };
+    static ReplayLine ReplayTexts(const replay::Listing& listing)
+    {
+        const auto& info = listing.info;
+        if (!listing.error.empty() || info.home_team < 0)
+            return {PathUtf8(listing.path.filename()), {},
+                    listing.error.empty() ? LocalTime(info.created) : texts::T("settings.replays.unreadable")};
+        const auto captain = [](int team) {
+            return team >= 0 && team < int(std::size(kCaptainNames)) && kCaptainNames[team] ? kCaptainNames[team] : "?";
+        };
+        ReplayLine line;
+        line.title = texts::T("settings.replays.score",
+                              {{"home", captain(info.home_team)}, {"away", captain(info.away_team)},
+                               {"home_score", std::to_string(info.score[0])},
+                               {"away_score", std::to_string(info.score[1])}});
+        line.detail = LocalTime(info.created) + "  \xC2\xB7  " + replay::MatchLength(info.steps);
+        if (info.training) line.detail += std::string("  \xC2\xB7  ") + texts::T("settings.replays.training");
+        if (!info.names[0].empty() || !info.names[1].empty())
+            line.names = ReplaySideNames(info, 0) + "  vs  " + ReplaySideNames(info, 1);
+        return line;
+    }
 
     void ReplaysCard()
     {
@@ -10543,6 +11385,10 @@ private:
         {
             replays_ = std::move(*listed);
             replays_listed_ = true;
+            // Development captures: RECHARGED_CAPTURE_REPLAY_PROMPT=1 asks for the newest.
+            const char* prompt = capture_ ? std::getenv("RECHARGED_CAPTURE_REPLAY_PROMPT") : nullptr;
+            if (prompt && *prompt && !replays_.listings.empty() && !std::exchange(replay_prompt_captured_, true))
+                PromptReplay(replays_.listings.front());
         }
         if (const auto now = SDL_GetTicks();
             !replay_listing_.Busy() && (!replay_listed_at_ || now - replay_listed_at_ >= 2000))
@@ -10564,10 +11410,6 @@ private:
         // it; the list scrolls past six lines.
         if (!listings.empty())
         {
-            const auto captain = [](int team) {
-                return team >= 0 && team < int(std::size(kCaptainNames)) && kCaptainNames[team] ? kCaptainNames[team]
-                                                                                              : "?";
-            };
             const float line = Dp(46);
             const float height = line * float(std::min<std::size_t>(listings.size(), 6));
             ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4{0, 0, 0, 0});
@@ -10586,23 +11428,7 @@ private:
                 const auto& info = listing.info;
                 const bool readable = listing.error.empty() && info.home_team >= 0;
                 const bool can = listing.error.empty() && config_ok_ && !pending_replay_;
-                std::string title, detail, names;
-                if (readable)
-                {
-                    title = texts::T("settings.replays.score",
-                                     {{"home", captain(info.home_team)}, {"away", captain(info.away_team)},
-                                      {"home_score", std::to_string(info.score[0])},
-                                      {"away_score", std::to_string(info.score[1])}});
-                    detail = LocalTime(info.created) + "  \xC2\xB7  " + replay::MatchLength(info.steps);
-                    if (info.training) detail += std::string("  \xC2\xB7  ") + texts::T("settings.replays.training");
-                    if (!info.names[0].empty() || !info.names[1].empty())
-                        names = ReplaySideNames(info, 0) + "  vs  " + ReplaySideNames(info, 1);
-                }
-                else
-                {
-                    title = PathUtf8(listing.path.filename());
-                    detail = listing.error.empty() ? LocalTime(info.created) : texts::T("settings.replays.unreadable");
-                }
+                const auto [title, names, detail] = ReplayTexts(listing);
                 const ImVec2 pos = ImGui::GetCursorScreenPos();
                 ImGui::PushID(int(n));
                 // The line watches the replay, its stats button (at its right
@@ -10678,7 +11504,7 @@ private:
                                                 ? (texts::T("settings.replays.watch") + std::string("\n")
                                                    + PathUtf8(listing.path)).c_str()
                                                 : (listing.error + "\n" + PathUtf8(listing.path)).c_str());
-                if (pressed && can) AskReplay(listing.path);
+                if (pressed && can) PromptReplay(listing);
                 ImGui::PopID();
             }
             ImGui::EndChild();
@@ -10741,8 +11567,8 @@ private:
                 const char* prompt = std::getenv("RECHARGED_CAPTURE_LIVE_PROMPT");
                 if (shown && prompt && *prompt && live_state_.list && !live_state_.list->games.empty())
                 {
-                    tune_in_ = live_state_.list->games.front();
-                    tune_in_prompt_ = true;
+                    watch_prompt_ = WatchPrompt{live_state_.list->games.front(), {}};
+                    open_watch_prompt_ = true;
                 }
             }
             return;
@@ -10940,8 +11766,8 @@ private:
                                                       : texts::T("settings.live.tune_in"));
                 if (pressed && can)
                 {
-                    tune_in_ = game;
-                    tune_in_prompt_ = true;
+                    watch_prompt_ = WatchPrompt{game, {}};
+                    open_watch_prompt_ = true;
                 }
                 ImGui::PopID();
             }
@@ -10986,47 +11812,77 @@ private:
         EndCard();
     }
 
-    // "Tune in?" for a line of the Live page: Watch opens the game as its
-    // spectator.
-    void DrawTuneInPrompt()
+    // Before a match is watched: which one, and whether it opens in a new
+    // window. A line of the Live page ("Tune in?", the game opens as its
+    // spectator), or a replay.
+    struct WatchPrompt
     {
-        if (tune_in_prompt_)
-        {
-            ImGui::OpenPopup("Tune in?");
-            tune_in_prompt_ = false;
-        }
+        std::optional<LiveGame> live;
+        replay::Listing replay; // else
+    };
+    std::optional<WatchPrompt> watch_prompt_;
+    bool open_watch_prompt_ = false;
+
+    void PromptReplay(const replay::Listing& listing)
+    {
+        if (pending_replay_) return;
+        watch_prompt_ = WatchPrompt{{}, listing};
+        open_watch_prompt_ = true;
+    }
+
+    void DrawWatchPrompt()
+    {
+        if (std::exchange(open_watch_prompt_, false)) ImGui::OpenPopup("Watch?");
         const auto& fonts = CurrentFonts();
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
         ImGui::SetNextWindowSizeConstraints({Dp(460), 0}, {Dp(560), FLT_MAX});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(28, 24));
-        if (BeginDialog("Tune in?"))
+        if (BeginDialog("Watch?"))
         {
-            if (!tune_in_)
+            if (!watch_prompt_)
             {
                 ImGui::CloseCurrentPopup();
                 ImGui::EndPopup();
                 ImGui::PopStyleVar();
                 return;
             }
-            const LiveGame& game = *tune_in_;
-            SectionTitle(texts::T("settings.live.prompt.title"));
+            const WatchPrompt& prompt = *watch_prompt_;
+            const bool window = WatchesInNewWindow();
+            SectionTitle(texts::T(prompt.live ? "settings.live.prompt.title" : "settings.replays.prompt.title"));
             ImGui::Dummy({0, Dp(2)});
-            const std::string matchup = texts::T("settings.live.prompt.matchup",
-                                                 {{"home", game.home.name}, {"away", game.away.name}});
-            TextWrappedColored(fonts.label, color::text, matchup.c_str());
-            TextWrappedColored(fonts.caption, game.tournament ? color::logo : color::accent, LiveKind(game).c_str());
+            if (prompt.live)
+            {
+                const LiveGame& game = *prompt.live;
+                const std::string matchup = texts::T("settings.live.prompt.matchup",
+                                                     {{"home", game.home.name}, {"away", game.away.name}});
+                TextWrappedColored(fonts.label, color::text, matchup.c_str());
+                TextWrappedColored(fonts.caption, game.tournament ? color::logo : color::accent, LiveKind(game).c_str());
+            }
+            else
+            {
+                const auto [title, names, detail] = ReplayTexts(prompt.replay);
+                TextWrappedColored(fonts.label, color::text, title.c_str());
+                if (!names.empty()) TextWrappedColored(fonts.caption, color::accent, names.c_str());
+                TextWrappedColored(fonts.caption, color::muted, detail.c_str());
+            }
             ImGui::Dummy({0, Dp(6)});
-            TextWrappedColored(fonts.body, color::muted, texts::T("settings.live.prompt.about"));
-            ImGui::Dummy({0, Dp(10)});
+            TextWrappedColored(fonts.body, color::muted, texts::T(prompt.live
+                ? window ? "settings.live.prompt.about_window" : "settings.live.prompt.about"
+                : window ? "settings.replays.prompt.about_window" : "settings.replays.prompt.about"));
+            ImGui::Dummy({0, Dp(6)});
+            NewWindowBox();
+            ImGui::Dummy({0, Dp(8)});
             const bool can = config_ok_ && !pending_replay_;
-            if (PrimaryButton("tune_in_watch", texts::T("settings.live.prompt.watch"), MinSize{Dp(140, 42)}, can,
-                              Icon::Play))
+            if (PrimaryButton("watch_prompt_watch",
+                              texts::T(prompt.live ? "settings.live.prompt.watch" : "settings.replays.stats.watch"),
+                              MinSize{Dp(140, 42)}, can, Icon::Play))
             {
                 ImGui::CloseCurrentPopup();
-                TuneIn(game);
+                if (prompt.live) TuneIn(*prompt.live);
+                else AskReplay(prompt.replay.path);
             }
             ImGui::SameLine(0, Dp(10));
-            if (SecondaryButton("tune_in_cancel", texts::T("match_setup.buttons.cancel"), MinSize{Dp(100, 42)})
+            if (SecondaryButton("watch_prompt_cancel", texts::T("match_setup.buttons.cancel"), MinSize{Dp(100, 42)})
                 || CancelPressed())
                 ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
@@ -11430,6 +12286,63 @@ private:
         return texture;
     }
 
+    // The stadiums' pictures of StadiumsCard, from the game image in use:
+    // read on a worker the first time, made into textures as they are drawn.
+    void ClearStadiumTextures()
+    {
+        for (auto& [stadium, texture] : stadium_textures_)
+            if (texture) SDL_DestroyTexture(texture);
+        stadium_textures_.clear();
+    }
+
+    // Null while they are read, and for one the image has no picture of.
+    SDL_Texture* StadiumTexture([[maybe_unused]] const std::string& stadium)
+    {
+#ifdef MSCHARGED_HAS_STADIUM_PICTURES
+        const fs::path disc = config_ok_ ? EffectiveLaunch().disc_path : fs::path();
+        if (disc.empty() || !renderer_) return nullptr;
+        if (disc != stadium_disc_)
+        {
+            stadium_disc_ = disc;
+            ClearStadiumTextures();
+            stadium_job_.Start([this, disc] {
+                std::vector<resources::StadiumPicture> pictures;
+                resources::ReadStadiumPictures(
+                    disc, [&](resources::StadiumPicture picture) { pictures.push_back(std::move(picture)); },
+                    [](const std::string& line) { platform::SessionLogLine(line); }, stadium_stop_);
+                return pictures;
+            });
+        }
+        if (const auto pictures = stadium_job_.Take())
+            for (const auto& picture : *pictures)
+            {
+                SDL_Texture* texture = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32,
+                                                         SDL_TEXTUREACCESS_STATIC, picture.width, picture.height);
+                if (!texture) continue;
+                SDL_UpdateTexture(texture, nullptr, picture.rgba.data(), picture.width * 4);
+                SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
+                SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+                stadium_textures_[picture.stadium] = texture;
+            }
+#endif
+        const auto it = stadium_textures_.find(stadium);
+        return it == stadium_textures_.end() ? nullptr : it->second;
+    }
+    bool StadiumPicturesBusy() const
+    {
+#ifdef MSCHARGED_HAS_STADIUM_PICTURES
+        return stadium_job_.Busy();
+#else
+        return false;
+#endif
+    }
+    std::map<std::string, SDL_Texture*> stadium_textures_;
+    std::atomic<bool> stadium_stop_{false};
+#ifdef MSCHARGED_HAS_STADIUM_PICTURES
+    fs::path stadium_disc_; // the image they are (being) read from
+    BackgroundJob<std::vector<resources::StadiumPicture>> stadium_job_; // after the flag that stops it
+#endif
+
     static ImTextureID PictureId(SDL_Texture* texture)
     {
         return static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture));
@@ -11542,7 +12455,7 @@ private:
         const ImVec2 after = ImGui::GetCursorScreenPos();
         ImGui::SetCursorScreenPos({top.x + width - watch_width, top.y});
         if (PrimaryButton("##stats_watch", watch, {watch_width, Dp(36)}, config_ok_ && !pending_replay_, Icon::Play))
-            AskReplay(stats.path);
+            PromptReplay({stats.path, stats.info, {}});
         ImGui::SetCursorScreenPos(after);
         ImGui::Dummy(Dp(0, 8));
         ReplayStatsHeader(stats);
@@ -12071,6 +12984,7 @@ private:
             if (Checkbox("##texture_packs", &draft_.texture_packs)) dirty_ = true;
             EndRows();
         }
+        PackDownloadRow();
         ImGui::BeginDisabled(!draft_.texture_packs);
         TextureFolderPicker();
         ImGui::Dummy({0, Dp(4)});
@@ -12090,6 +13004,377 @@ private:
         ImGui::Dummy({0, Dp(2)});
         TextWrappedColored(fonts.caption, color::muted, texts::T("settings.gameplay.mods.bug_report_note"));
         EndCard();
+    }
+
+    // ------------------------------------------- the texture pack to download
+    // The WFC server's texture pack (TexturePackDownload), asked for when the
+    // page opens. Development captures show a made-up one with
+    // RECHARGED_CAPTURE_TEXTURE_PACK=<state>[-dialog|-play] (the states of
+    // TexturePackDownload::Preview, or "save").
+    void PollPackDownload()
+    {
+        if (!kTexturePackDownload) return;
+        const bool open = page_ == PageExtras && config_ok_;
+        if (open && !pack_page_open_) AskForTexturePack();
+        pack_page_open_ = open;
+        const auto status = pack_download_.Snapshot();
+        if (status.state != TexturePackDownload::State::Done || status.goal != TexturePackDownload::Goal::Install
+            || (capture_ && std::getenv("RECHARGED_CAPTURE_TEXTURE_PACK")))
+            return;
+        const bool in_folder = status.file.parent_path().lexically_normal() == TextureFolder();
+        if (!std::exchange(pack_installed_, true))
+        {
+            // In use from now on, in the folder the page shows.
+            const std::string name = PathUtf8(status.file.filename());
+            const std::string folder = draft_.texture_folder;
+            const auto use = [&](Settings& settings) {
+                if (in_folder) settings.texture_folder = folder;
+                settings.texture_packs = true;
+                settings.texture_packs_off = PacksOffWith(settings.texture_packs_off, name, true);
+            };
+            Settings wanted = file_.settings;
+            use(wanted);
+            if (wanted.texture_folder != file_.settings.texture_folder || !file_.settings.texture_packs || !draft_.texture_packs
+                || wanted.texture_packs_off != file_.settings.texture_packs_off
+                || PacksOffWith(draft_.texture_packs_off, name, true) != draft_.texture_packs_off)
+                SaveNow(use);
+            pack_library_.Rescan();
+            close_pack_dialog_ = true;
+            Notice(texts::T("settings.gameplay.mods.download.installed", {{"pack", name}}), NoticeKind::Success);
+        }
+        // The list shows it now, in place of the offer.
+        else if (!in_folder || OfferedPackThere(status.file.filename()))
+        {
+            pack_installed_ = false;
+            pack_download_.Forget();
+        }
+    }
+
+    void AskForTexturePack()
+    {
+        const char* preview = capture_ ? std::getenv("RECHARGED_CAPTURE_TEXTURE_PACK") : nullptr;
+        if (capture_ && (!preview || std::string_view(preview) != "server"))
+        {
+            if (!preview || !*preview) return;
+            const std::string_view state = preview;
+            pack_download_.Preview(state.substr(0, state.find('-')));
+            pack_goal_ = state.rfind("save", 0) == 0 ? 1 : 0;
+            open_pack_dialog_ = state.find("-dialog") != std::string_view::npos;
+            download_prompt_ = state.find("-play") != std::string_view::npos;
+            return;
+        }
+        if (!platform::HttpUnavailable().empty()) return;
+        if (const auto server = platform::ProfileServerAddress(file_.settings.profile_server)) pack_download_.Ask(*server);
+    }
+
+    // Whether the texture packs folder has the pack `file`, as that file or
+    // as the folder it unpacks to; an unreadable one counts.
+    bool OfferedPackThere(const fs::path& file) const
+    {
+        const auto lower = [](std::string text) {
+            std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+            return text;
+        };
+        const auto name = lower(PathUtf8(file.filename())), folder = lower(PathUtf8(file.stem()));
+        const auto& packs = pack_library_.Packs();
+        return std::any_of(packs.begin(), packs.end(), [&](const platform::TexturePack& pack) {
+            const auto there = lower(pack.name);
+            return there == name || there == folder;
+        });
+    }
+
+    static float PackFraction(const TexturePackDownload::Status& status)
+    {
+        return status.total ? std::min(1.0f, float(double(status.received) / double(status.total))) : 0.0f;
+    }
+
+    // "231.7 of 549.4 MB, about 2 min left", or that the file is checked.
+    static std::string PackProgress(const TexturePackDownload::Status& status)
+    {
+        if (status.state == TexturePackDownload::State::Checking)
+            return texts::T("settings.gameplay.mods.download.checking");
+        const std::string text = texts::T("settings.gameplay.mods.download.progress",
+                                          {{"received", Megabytes(status.received)}, {"total", Megabytes(status.total)}});
+        if (status.speed < 1000.0 || status.received >= status.total) return text;
+        const double minutes = double(status.total - status.received) / status.speed / 60.0;
+        return text + ", " + texts::Count("settings.gameplay.mods.download.left", std::size_t(std::max(1.0, std::ceil(minutes))));
+    }
+
+    // Its size: "549 MB".
+    static std::string PackSize(const TexturePackOffer& offer)
+    {
+        return std::to_string(std::max<std::uint64_t>(1, (offer.bytes + (1u << 19)) >> 20)) + " MB";
+    }
+
+    // The pack as a row above the folder: what it is and a button that opens
+    // its dialog, then how far the download is. No row once the pack is
+    // there, or where a pack in this folder would not be found.
+    void PackDownloadRow()
+    {
+        using State = TexturePackDownload::State;
+        if (!kTexturePackDownload || !config_ok_) return;
+        const auto offer = pack_download_.Offer();
+        if (!offer) return;
+        const auto status = pack_download_.Snapshot();
+        const bool busy = status.state == State::Downloading || status.state == State::Checking;
+        const bool saved = status.state == State::Done && status.goal == TexturePackDownload::Goal::Save;
+        const bool installed = status.state == State::Done && !saved;
+        if (installed || (!busy && !saved && (OfferedPackThere(PathFromUtf8(offer->file_name)) || !pack_library_.FolderListsPacks())))
+            return;
+
+        const auto& fonts = CurrentFonts();
+        auto* draw = ImGui::GetWindowDrawList();
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        const float width = ImGui::GetContentRegionAvail().x, height = Dp(60);
+        const ImVec2 max{pos.x + width, pos.y + height};
+        const float center = pos.y + height * 0.5f;
+        const bool show = saved && !UnderGamescope();
+        const bool part = !busy && !saved && pack_download_.Partial(TexturePackDownload::Goal::Install, TextureFolder());
+        const char* label = busy ? texts::T("settings.gameplay.mods.download.cancel")
+            : show               ? texts::T("settings.gameplay.mods.table.show_in_folder")
+            : part               ? texts::T("settings.gameplay.mods.download.continue")
+                                 : texts::T("settings.gameplay.mods.download.download");
+        const Icon icon = busy ? Icon::Close : show ? Icon::Folder : Icon::Download;
+        const float button_w = ButtonWidth(label, icon, Dp(34)), button_x = max.x - Dp(12) - button_w;
+
+        ImGui::SetCursorScreenPos(pos);
+        if (ClickArea("##pack_download", {button_x - Dp(10) - pos.x, height})) open_pack_dialog_ = true;
+        const float hover = Animate(ImGui::GetID("##pack_download_hover"), ImGui::IsItemHovered(), 12.0f);
+        draw->AddRectFilled(pos, max, Col(Mix(Mix(color::field, color::card, 0.45f), color::field, hover)));
+        draw->AddRect(pos, max, Col(Mix(color::border, color::accent, 0.45f * hover)), 0.0f, 0, Dp(1));
+        if (busy)
+            draw->AddRectFilled({pos.x, max.y - Dp(4)}, {pos.x + width * PackFraction(status), max.y}, Col(color::accent));
+        const ImVec2 tile{pos.x + Dp(30), center};
+        if (busy) Spinner(tile, Dp(9), Col(color::accent));
+        else
+            DrawIconTile(draw, tile, Dp(38, 36), saved ? Icon::Check : Icon::Layers, Dp(16),
+                         Mix(color::accent, color::accent_hi, hover));
+
+        std::string detail;
+        ImVec4 tint = color::muted;
+        if (busy) detail = PackProgress(status);
+        else if (saved)
+        {
+            detail = texts::T("settings.gameplay.mods.download.complete") + std::string(": ") + PathUtf8(status.file);
+            tint = color::success;
+        }
+        else if (status.state == State::Failed)
+        {
+            detail = status.error;
+            tint = color::warning;
+        }
+        else
+            detail = texts::T("settings.gameplay.mods.download.row", {{"author", offer->author}, {"size", PackSize(*offer)}});
+        const float text_x = pos.x + Dp(62), text_w = std::max(Dp(80), button_x - Dp(14) - text_x);
+        const float top = center - (FontSize(fonts.label) + Dp(3) + FontSize(fonts.caption)) * 0.5f;
+        DrawClipped(draw, fonts.label, {text_x, top}, text_w, color::text, offer->name);
+        DrawClipped(draw, fonts.caption, {text_x, top + FontSize(fonts.label) + Dp(3)}, text_w, tint, detail);
+
+        ImGui::SetCursorScreenPos({button_x, center - Dp(17)});
+        if (busy || show)
+        {
+            if (SecondaryButton("pack_download_action", label, {button_w, Dp(34)}, !status.stopping, icon))
+            {
+                if (busy) pack_download_.Cancel();
+                else OpenPath(status.file.parent_path());
+            }
+        }
+        else if (PrimaryButton("pack_download_action", label, {button_w, Dp(34)}, true, icon))
+            open_pack_dialog_ = true;
+        ImGui::SetCursorScreenPos(pos);
+        ImGui::Dummy({width, height});
+        ImGui::Dummy({0, Dp(2)});
+    }
+
+    // Where the file alone goes: the system's Downloads folder, unless the
+    // player chose another.
+    fs::path PackSaveFolder()
+    {
+        if (pack_save_folder_.empty())
+            for (const auto which : {SDL_FOLDER_DOWNLOADS, SDL_FOLDER_HOME})
+                if (const char* path = SDL_GetUserFolder(which); path && pack_save_folder_.empty())
+                    pack_save_folder_ = PathFromUtf8(path);
+        return pack_save_folder_.empty() ? PlayerFolder(base_) : pack_save_folder_;
+    }
+
+    void DrawPackDownloadDialog()
+    {
+        if (std::exchange(open_pack_dialog_, false)) ImGui::OpenPopup("Texture pack");
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({std::min(Dp(620), ImGui::GetMainViewport()->Size.x - Dp(48)), 0});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Dp(30, 26));
+        if (BeginDialog("Texture pack"))
+        {
+            const auto offer = pack_download_.Offer();
+            if (!offer || std::exchange(close_pack_dialog_, false)) ImGui::CloseCurrentPopup();
+            else PackDownloadDialogContents(*offer, pack_download_.Snapshot());
+            ImGui::EndPopup();
+        }
+        close_pack_dialog_ = false;
+        ImGui::PopStyleVar();
+    }
+
+    void PackDownloadDialogContents(const TexturePackOffer& offer, const TexturePackDownload::Status& status)
+    {
+        using State = TexturePackDownload::State;
+        using Goal = TexturePackDownload::Goal;
+        const auto& fonts = CurrentFonts();
+        auto* draw = ImGui::GetWindowDrawList();
+        const bool busy = status.state == State::Downloading || status.state == State::Checking;
+        const bool saved = status.state == State::Done && status.goal == Goal::Save;
+        // Steam's Game Mode has no folders to show and no browser.
+        const bool folders = !UnderGamescope();
+        SectionTitle(offer.name.c_str());
+        const std::string by = texts::T("settings.gameplay.mods.download.by", {{"author", offer.author}});
+        if (offer.author_page.empty() || !folders) TextWrappedColored(fonts.label, color::accent, by.c_str());
+        else
+        {
+            if (ValueButton("pack_author", texts::T("settings.gameplay.mods.download.author_page"),
+                            ImGui::GetContentRegionAvail().x, true, [&](ImDrawList* list, ImVec2 min, ImVec2 max) {
+                                DrawClipped(list, fonts.label, {min.x, (min.y + max.y - FontSize(fonts.label)) * 0.5f},
+                                            max.x - min.x, color::accent, by);
+                            }))
+                SDL_OpenURL(offer.author_page.c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", offer.author_page.c_str());
+        }
+        ImGui::Dummy({0, Dp(2)});
+
+        const auto path_box = [&](const char* name, const fs::path& path, float reserve) {
+            const ImVec2 pos = ImGui::GetCursorScreenPos();
+            const float width = ImGui::GetContentRegionAvail().x, height = Dp(54);
+            draw->AddRectFilled(pos, {pos.x + width, pos.y + height}, Col(color::field));
+            draw->AddRect(pos, {pos.x + width, pos.y + height}, Col(color::border), 0.0f, 0, Dp(1));
+            const float text_w = width - Dp(28) - reserve;
+            const float top = pos.y + (height - FontSize(fonts.caption) - Dp(3) - FontSize(fonts.label)) * 0.5f;
+            DrawLabel(draw, fonts.caption, {pos.x + Dp(14), top}, Col(color::muted), name);
+            DrawPath(draw, fonts.label, {pos.x + Dp(14), top + FontSize(fonts.caption) + Dp(3)}, text_w, color::text,
+                     PathUtf8(path));
+            ImGui::Dummy({width, height});
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", PathUtf8(path).c_str());
+            return pos;
+        };
+
+        if (busy)
+        {
+            ImGui::Dummy({0, Dp(6)});
+            const ImVec2 pos = ImGui::GetCursorScreenPos();
+            const float width = ImGui::GetContentRegionAvail().x, thickness = Dp(10), fraction = PackFraction(status);
+            FillLeaning(draw, pos, {pos.x + width, pos.y + thickness}, Col(color::raised));
+            if (fraction > 0.0f)
+                FillLeaning(draw, pos, {pos.x + std::max(thickness, width * fraction), pos.y + thickness}, Col(color::accent));
+            ImGui::Dummy({width, thickness + Dp(4)});
+            const float line = ImGui::GetCursorScreenPos().y;
+            TextColored(fonts.caption, color::muted, PackProgress(status).c_str());
+            const std::string percent = texts::T("launcher.update.dialog.percent",
+                                                 {{"percent", std::to_string(int(fraction * 100.0f))}});
+            DrawLabel(draw, fonts.caption, {pos.x + width - TextSize(fonts.caption, percent.c_str()).x, line},
+                      Col(color::text), percent.c_str());
+            ImGui::Dummy({0, Dp(4)});
+            TextWrappedColored(fonts.body, color::muted, texts::T("settings.gameplay.mods.download.in_background"));
+        }
+        else if (saved)
+        {
+            Callout(texts::T("settings.gameplay.mods.download.complete"), color::success, Icon::Check);
+            path_box(texts::T("settings.gameplay.mods.download.file"), status.file, 0.0f);
+            TextWrappedColored(fonts.body, color::muted, texts::T("settings.gameplay.mods.download.add_later"));
+        }
+        else
+        {
+            TextWrappedColored(fonts.body, color::muted,
+                               texts::T("settings.gameplay.mods.download.about", {{"size", PackSize(offer)}}).c_str());
+            ImGui::Dummy({0, Dp(4)});
+            if (!folders) pack_goal_ = 0;
+            else
+                Segmented("##pack_goal", &pack_goal_,
+                          {texts::T("settings.gameplay.mods.download.install"), texts::T("settings.gameplay.mods.download.save")},
+                          ImGui::GetContentRegionAvail().x);
+            const bool save = pack_goal_ == 1;
+            const char* change = texts::T("settings.gameplay.mods.folder.change");
+            const float change_w = save ? ButtonWidth(change, Icon::None, Dp(34)) : 0.0f;
+            const fs::path folder = save ? PackSaveFolder() : TextureFolder();
+            const ImVec2 box = path_box(texts::T("settings.gameplay.mods.download.into"), folder / PathFromUtf8(offer.file_name),
+                                        save ? change_w + Dp(8) : 0.0f);
+            if (save)
+            {
+                const ImVec2 after = ImGui::GetCursorScreenPos();
+                bool browsing;
+                { std::lock_guard<std::mutex> lock(folder_dialog_->mutex); browsing = folder_dialog_->active; }
+                ImGui::SetCursorScreenPos({box.x + ImGui::GetContentRegionAvail().x - Dp(10) - change_w, box.y + Dp(10)});
+                if (SecondaryButton("pack_save_change", change, {change_w, Dp(34)}, !browsing))
+                    BrowseFolder(FolderPurpose::PackDownload, folder);
+                ImGui::SetCursorScreenPos(after);
+            }
+            TextWrappedColored(fonts.caption, color::muted,
+                               texts::T(save ? "settings.gameplay.mods.download.save_about"
+                                             : "settings.gameplay.mods.download.install_about"));
+            if (status.state == State::Failed)
+            {
+                ImGui::Dummy({0, Dp(4)});
+                Callout(status.error, color::warning, Icon::Warning);
+            }
+        }
+
+        ImGui::Dummy({0, Dp(8)});
+        DialogDivider();
+        ImGui::Dummy({0, Dp(8)});
+        const float row = ImGui::GetCursorScreenPos().y, height = Dp(40);
+        const float right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
+        // The browser on the left when the site refused the launcher, the actions on the right.
+        const auto actions = [&](const char* quiet, const char* action, Icon icon) {
+            const float quiet_w = ButtonWidth(quiet, Icon::None, height), action_w = ButtonWidth(action, icon, height);
+            ImGui::SetCursorScreenPos({right - quiet_w - Dp(10) - action_w, row});
+        };
+        if (busy)
+        {
+            const char *cancel = texts::T("settings.gameplay.mods.download.cancel"),
+                       *hide = texts::T("settings.gameplay.mods.download.hide");
+            actions(cancel, hide, Icon::None);
+            if (GhostButton("pack_cancel", cancel, MinSize{{0.0f, height}}, !status.stopping)) pack_download_.Cancel();
+            ImGui::SameLine(0, Dp(10));
+            if (PrimaryButton("pack_hide", hide, MinSize{{0.0f, height}}, true) || CancelPressed())
+                ImGui::CloseCurrentPopup();
+            ImGui::SetItemDefaultFocus();
+        }
+        else if (saved)
+        {
+            const char *close = texts::T("settings.gameplay.mods.download.close"),
+                       *show = texts::T("settings.gameplay.mods.table.show_in_folder");
+            actions(close, show, Icon::Folder);
+            if (GhostButton("pack_close", close, MinSize{{0.0f, height}}) || CancelPressed())
+            {
+                pack_download_.Forget();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine(0, Dp(10));
+            if (PrimaryButton("pack_show", show, MinSize{{0.0f, height}}, folders, Icon::Folder))
+                OpenPath(status.file.parent_path());
+            ImGui::SetItemDefaultFocus();
+        }
+        else
+        {
+            if (status.state == State::Failed && status.browser_may_help && folders)
+            {
+                if (GhostButton("pack_browser", texts::T("settings.gameplay.mods.download.browser"), MinSize{{0.0f, height}},
+                                true, Icon::Globe))
+                    SDL_OpenURL(offer.page.c_str());
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", offer.page.c_str());
+            }
+            const Goal goal = pack_goal_ == 1 ? Goal::Save : Goal::Install;
+            const fs::path folder = goal == Goal::Save ? PackSaveFolder() : TextureFolder();
+            const char *close = texts::T("settings.gameplay.mods.download.cancel"),
+                       *start = pack_download_.Partial(goal, folder) ? texts::T("settings.gameplay.mods.download.continue")
+                                                                    : texts::T("settings.gameplay.mods.download.download");
+            actions(close, start, Icon::Download);
+            if (GhostButton("pack_close", close, MinSize{{0.0f, height}}) || CancelPressed())
+            {
+                pack_download_.Forget();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine(0, Dp(10));
+            if (PrimaryButton("pack_start", start, MinSize{{0.0f, height}}, true, Icon::Download))
+                pack_download_.Start(goal, folder);
+            ImGui::SetItemDefaultFocus();
+        }
     }
 
     // The texture packs folder as one picker, like the game folder's: click it
@@ -12457,20 +13742,24 @@ private:
         }
         EndCard();
 
-        BeginCard("##updates", texts::T("settings.advanced.updates.title"), texts::T("settings.advanced.updates.about"),
-                  Icon::Download);
-        if (BeginRows("##update_rows"))
+        // Not when RecompLauncher installs the updates.
+        if (!StartedByRecompLauncher())
         {
-            Row(texts::T("settings.advanced.updates.status"), UpdateSummary().c_str());
-            ImGui::BeginDisabled(!updates_ || !config_ok_ || UpdateBusy());
-            if (SecondaryButton("##check_now", texts::T("settings.advanced.updates.check_now"), MinSize{Dp(150, 38)},
-                                true,
-                                Icon::Refresh))
-                CheckForUpdates(UpdatePrompt::Any, UpdateChannelSetting());
-            ImGui::EndDisabled();
-            EndRows();
+            BeginCard("##updates", texts::T("settings.advanced.updates.title"), texts::T("settings.advanced.updates.about"),
+                      Icon::Download);
+            if (BeginRows("##update_rows"))
+            {
+                Row(texts::T("settings.advanced.updates.status"), UpdateSummary().c_str());
+                ImGui::BeginDisabled(!updates_ || !config_ok_ || UpdateBusy());
+                if (SecondaryButton("##check_now", texts::T("settings.advanced.updates.check_now"), MinSize{Dp(150, 38)},
+                                    true,
+                                    Icon::Refresh))
+                    CheckForUpdates(UpdatePrompt::Any, UpdateChannelSetting());
+                ImGui::EndDisabled();
+                EndRows();
+            }
+            EndCard();
         }
-        EndCard();
 
         BeginCard("##files", texts::T("settings.advanced.files.title"), nullptr, Icon::Folder);
         if (BeginRows("##files_rows"))
@@ -12482,7 +13771,7 @@ private:
                                 Icon::Folder))
                 OpenPath(file_.path.parent_path());
 
-            const auto logs = base_ / "logs";
+            const auto logs = PlayerFolder(base_) / "logs";
             const auto logs_folder = PathUtf8(logs);
             Row(texts::T("settings.advanced.files.logs"), logs_folder.c_str());
             if (SecondaryButton("open_logs", texts::T("settings.advanced.files.open_folder"),
@@ -12910,7 +14199,7 @@ private:
         if (SecondaryButton("open_logs", texts::T("settings.about.build.open_logs"), button, true, Icon::Folder))
         {
             const fs::path log = platform::SessionLogPath();
-            const fs::path folder = log.empty() ? base_ / "logs" : log.parent_path();
+            const fs::path folder = log.empty() ? PlayerFolder(base_) / "logs" : log.parent_path();
             std::error_code error;
             fs::create_directories(folder, error);
             OpenPath(folder);
@@ -12954,6 +14243,7 @@ private:
     float aurora_logo_width_ = 1, aurora_logo_height_ = 1;
     SDL_Texture* flags_ = nullptr; // assets/flags/flags.png
     SDL_Texture* ranks_ = nullptr; // assets/ranks/ranks.png
+    int stadiums_frame_ = -2;        // the last frame StadiumsCard was drawn in
     std::uint64_t titles_asked_ = 0; // the sign-in (Status::sign_ins) whose titles were asked, plus one
     // The titles' glows (DrawLabelGlowing) and their textures.
     std::unique_ptr<ui::TextGlows> title_glows_;
@@ -12986,8 +14276,8 @@ private:
     bool nav_dialog_ = false;
     ImGuiID nav_home_ = 0;
     bool nav_started_ = false;
-    // Wii Remote / DolphinBar detection for the Play page (non-blocking).
-    platform::WiimoteHidProbe wii_probe_;
+    // Wii Remote / DolphinBar detection for the Play page (its own thread).
+    std::unique_ptr<platform::WiimoteHidProbeThread> wii_probes_;
     platform::WiimoteHidStatus wii_status_{};
     // The player each connected remote shows on its lights (-1: none).
     std::map<std::string, int> remote_players_;
@@ -13067,6 +14357,13 @@ private:
     FolderPurpose folder_purpose_ = FolderPurpose::SaveFolder;
     // The texture packs folder's packs (Gameplay -> Mods), read in the background.
     TexturePackLibrary pack_library_; // the Extras page's texture packs
+    // The pack the WFC server offers there, and its dialog.
+    TexturePackDownload pack_download_{[](const std::string& line) { platform::SessionLogLine(line); }};
+    fs::path pack_save_folder_; // for the file alone; empty: Downloads
+    int pack_goal_ = 0;         // the dialog's choice: 0 installs, 1 only downloads
+    bool pack_page_open_ = false, pack_installed_ = false;
+    bool open_pack_dialog_ = false, close_pack_dialog_ = false;
+    bool download_prompt_ = false, play_over_download_ = false; // Play during the download
     fs::path import_source_;
     ImportKind import_kind_ = ImportKind::Save;
     bool import_prompt_ = false;
@@ -13196,8 +14493,6 @@ private:
     std::string live_server_; // the server live_games_ asks
     LiveGames::State live_state_;
     bool live_captured_ = false;     // a development capture's list was read
-    std::optional<LiveGame> tune_in_; // the game the "Tune in?" prompt is about
-    bool tune_in_prompt_ = false;     // open the prompt
     // The server's message for the Play page, and its Markdown's blocks.
     std::unique_ptr<ServerMessageFetch> server_message_fetch_;
     std::optional<ServerMessage> server_message_;
@@ -13205,6 +14500,11 @@ private:
     float message_height_ = 0.0f; // the message's height last frame, for the Play page's layout
     // Update check and installation (#50).
     std::unique_ptr<UpdateService> updates_;
+    // With RecompLauncher: the check for online play (CheckOnlineGate), when
+    // it began, and whether the player was told what it found.
+    std::unique_ptr<OnlineGate> online_gate_;
+    std::int64_t online_gate_at_ = 0;
+    bool online_gate_told_ = false;
     // Competitive play: the service, what it showed last, the sign-in page
     // opened last and the last failure told.
     std::unique_ptr<CompetitiveService> competitive_;
@@ -13217,6 +14517,28 @@ private:
     std::int64_t watched_match_ = 0;    // the open set, told when it ends without a result
     bool watched_invite_ = false;       // it was still a challenge when last seen
     std::int64_t alerted_ = 0;          // the last chime: a challenge's id * 2, or a go's GoKey * 2 + 1
+    // The RANKED queue here: the longest waiter whose flyout was hidden and
+    // the one last chimed for (their since, by the server's clock), the news
+    // told, the offer chimed for, and a game start asked (ACCEPT, PLAY WHILE
+    // YOU WAIT) that waits for the service's answer.
+    std::int64_t queue_hidden_ = 0, queue_chimed_ = 0;
+    std::uint64_t queue_ends_ = 0, queue_errors_ = 0;
+    bool queue_offer_chimed_ = false;
+    int queue_start_ = 0; // 1: PLAY WHILE YOU WAIT, 2: TAKE IT or ACCEPT
+    // The same for someone in the game's own RANKED search (their since):
+    // hidden, chimed for; its TAKE IT, the game to start once out of the
+    // queue, and that start, which goes to RANKED (Start).
+    std::int64_t searcher_hidden_ = 0, searcher_chimed_ = 0;
+    bool searcher_start_ = false, start_ranked_ = false;
+    // The player took the queue's match with TAKE IT (the game asks them on
+    // the connection's screen only on a poor connection); else the offer was
+    // accepted for them.
+    bool queue_took_ = false;
+    // This frame the Play page shows the player's search over its Play button
+    // (DrawRankedSlot), so the flyout leaves it out; a development capture's
+    // made-up queue ("preview-queue...") shows although captures stay offline.
+    bool queue_in_place_ = false, queue_preview_ = false;
+    float bottom_bar_ = 0.0f; // the bottom bar's height this frame
     std::int64_t countdown_go_ = 0;     // the go counting down (GoKey), and when the game starts (SDL ticks)
     std::uint64_t countdown_end_ = 0;
     std::string set_blocker_;           // why this computer can't play a set now (SetBlocker), or empty
@@ -13438,6 +14760,9 @@ int main(int argc, char** argv)
         else { std::cerr << "Unknown or incomplete argument: " << arg << ". Use --help.\n"; return 2; }
     }
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 2; }
+    // A Watch link or a replay opened while Recharged is open plays there
+    // ([replays] new_window); this program has nothing more to do then.
+    if (HandedOver(options)) return 0;
     // logs/recharged.log for player runs (not the development smoke/screenshot checks).
     if (!options.smoke_test && options.screenshot.empty())
     {
@@ -13611,6 +14936,7 @@ int main(int argc, char** argv)
         int result;
         fs::path restart, reopen;
         bool reopen_on = false;
+        std::optional<int> done;
         // A replay on the command line (opening a .msc file): the launcher is
         // not opened again after it, as it would get that replay once more.
         const bool replay_argument = options.launch.replay.has_value();
@@ -13618,6 +14944,7 @@ int main(int argc, char** argv)
             Launcher launcher;
             result = launcher.Run(std::move(options));
             frontend_launch = launcher.FrontendLaunch();
+            done = launcher.Done();
             if (launcher.RestartRequested()) restart = launcher.RestartExecutable();
             // A set's game always opens the launcher again, into its lobby;
             // otherwise as [launcher] reopen_after_game says (the game's
@@ -13641,6 +14968,11 @@ int main(int argc, char** argv)
             mscharged::platform::ReportFatalError("The update is installed, but the launcher could not start again ("
                 + error + "). Please start it again yourself.");
             return 1;
+        }
+        if (done)
+        {
+            mscharged::platform::ReopenLauncher("nothing to show, back to the game");
+            return *done;
         }
         SetAppName();
 #ifdef MSCHARGED_HAS_ORIGINAL_FRONTEND
