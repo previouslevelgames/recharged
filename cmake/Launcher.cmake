@@ -20,7 +20,6 @@ else()
     target_include_directories(charged_launcher_ui PUBLIC
         "${MSCHARGED_IMGUI_PREPARED}" "${MSCHARGED_IMGUI_PREPARED}/backends"
         "${MSCHARGED_IMGUI_PREPARED}/misc/cpp")
-    target_compile_definitions(charged_launcher_ui PUBLIC IMGUI_USE_WCHAR32)
     target_link_libraries(charged_launcher_ui PUBLIC SDL3::SDL3)
 
 endif()
@@ -112,7 +111,7 @@ target_link_libraries(charged_match_report PUBLIC charged_match_replays charged_
     PRIVATE charged_name_glyphs xxHash::xxhash)
 if(BUILD_TESTING)
     add_executable(match_report_tests tests/match_report.cpp)
-    target_link_libraries(match_report_tests PRIVATE charged_match_report charged_name_glyphs)
+    target_link_libraries(match_report_tests PRIVATE charged_match_report)
     add_test(NAME match_report COMMAND match_report_tests)
 endif()
 add_library(charged_match_presets STATIC src/launcher/match_presets.cpp)
@@ -213,7 +212,6 @@ add_custom_command(TARGET mscharged POST_BUILD
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/launcher/icon.png"
             "${MSCHARGED_IMGUI_PREPARED}/misc/fonts/Roboto-Medium.ttf"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/launcher/LiberationSans-Bold.ttf"
-            "${CMAKE_CURRENT_SOURCE_DIR}/assets/launcher/Twemoji.Mozilla.ttf"
             "${MSCHARGED_AURORA_PREPARED}/assets/aurora.png"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/launcher/README.md"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/launcher/welcome.md"
@@ -224,9 +222,6 @@ add_custom_command(TARGET mscharged POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES/OFL-Liberation.txt"
             "$<TARGET_FILE_DIR:mscharged>/assets/launcher/LICENSE-LIBERATION"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES/Twemoji-Mozilla.md"
-            "$<TARGET_FILE_DIR:mscharged>/assets/launcher/LICENSE-TWEMOJI"
     # Gameplay data the host passes to the game module (tweak "Robot goalies").
     COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:mscharged>/assets/gameplay"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
@@ -275,8 +270,6 @@ set_property(TARGET mscharged APPEND PROPERTY LINK_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES/Apache-2.0.txt"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/launcher/LiberationSans-Bold.ttf"
     "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES/OFL-Liberation.txt"
-    "${CMAKE_CURRENT_SOURCE_DIR}/assets/launcher/Twemoji.Mozilla.ttf"
-    "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES/Twemoji-Mozilla.md"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/gameplay/robot_goalie.map"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/gameplay/README.md"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/flags/flags.png"
@@ -342,7 +335,7 @@ if(BUILD_TESTING)
     add_test(NAME launcher_players_online COMMAND launcher_players_online_tests)
     set_tests_properties(launcher_players_online PROPERTIES TIMEOUT 60)
     add_executable(launcher_live_games_tests tests/launcher_live_games.cpp)
-    target_link_libraries(launcher_live_games_tests PRIVATE charged_players_online charged_name_glyphs)
+    target_link_libraries(launcher_live_games_tests PRIVATE charged_players_online)
     add_test(NAME launcher_live_games COMMAND launcher_live_games_tests)
     set_tests_properties(launcher_live_games PROPERTIES TIMEOUT 60)
     add_executable(launcher_server_message_tests tests/launcher_server_message.cpp)

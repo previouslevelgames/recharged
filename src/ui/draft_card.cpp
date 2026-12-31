@@ -137,7 +137,10 @@ private:
         for (const Text& text : texts)
         {
             // The characters of the text alone (and a space: never none).
-            ranges_.push_back(launcher::RangesOf(text.text));
+            ImFontGlyphRangesBuilder builder;
+            builder.AddChar(' ');
+            builder.AddText(text.text.data(), text.text.data() + text.text.size());
+            builder.BuildRanges(&ranges_.emplace_back());
             const float size = std::round(text.pixels);
             config.SizePixels = size;
             ImFont* font = file.empty()

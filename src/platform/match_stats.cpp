@@ -62,7 +62,7 @@ void Utf8(const unsigned short* text, char (&out)[kMaxNameBytes])
     for (; *text; ++text)
     {
         unsigned code = *text;
-        if (code >= 0xD800 && code <= 0xDFFF) code = '?'; // the game's names have no pairs
+        if (code >= 0xD800 && code <= 0xDFFF) continue; // the game's names have no pairs
         char bytes[3];
         std::size_t size = 0;
         if (code < 0x80) bytes[size++] = char(code);

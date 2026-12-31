@@ -11,6 +11,7 @@
 #endif
 #include "platform/menu_snapshot.h"
 #include "platform/draft_rows.h"
+#include "platform/front_end_text.h"
 #include "platform/online_match_snapshot.h"
 #include "platform/queue_match.h"
 #include "platform/trophy_room.h"
@@ -65,6 +66,7 @@
 #include <iterator>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 #include <utility>
 #include <cstring>
 #include <ctime>
@@ -928,8 +930,8 @@ unsigned short sRankedBlocked[200];
 bool sRankedMessage = false;
 
 // UTF-8 `text` as the game's text (the basic plane) in `out`, cut at
-// `capacity` characters with the 0 that ends it; a character outside the
-// plane, or a broken one, as a "?".
+// `capacity` characters with the 0 that ends it; without characters outside
+// the plane and broken ones.
 void CopyGameText(const char* text, unsigned short* out, std::size_t capacity)
 {
     std::size_t at = 0;
@@ -945,8 +947,8 @@ void CopyGameText(const char* text, unsigned short* out, std::size_t capacity)
             code = code << 6 | (bytes[n + k] & 0x3F);
         }
         n += whole ? length : 1;
-        if (whole && code < 0x20) continue;
-        out[at++] = whole && code <= 0xFFFF && (code < 0xD800 || code > 0xDFFF) ? (unsigned short)(code) : '?';
+        if (!whole || code < 0x20 || code > 0xFFFF || (code >= 0xD800 && code <= 0xDFFF)) continue;
+        out[at++] = (unsigned short)(code);
     }
     out[at] = 0;
 }
@@ -1161,6 +1163,25 @@ bool mscharged_tweak_ladder_row(int index, int* place, unsigned short* name, int
     for (; at < length && row.name[at]; ++at) name[at] = row.name[at];
     name[at] = 0;
     return true;
+}
+
+void mscharged_tweak_font_chars(const TLTextInstance* text, unsigned short* chars)
+{
+    const nlFont* font = mscharged::platform::FontOf(text);
+    if (!font) return;
+    unsigned short* kept = chars;
+    for (const unsigned short* c = chars; *c; ++c)
+    {
+        if (!mscharged::platform::FontHas(font, *c)) continue;
+        if (*c == ' ' && (kept == chars || kept[-1] == ' ')) continue;
+        *kept++ = *c;
+    }
+    while (kept != chars && kept[-1] == ' ') --kept;
+    // Nothing left (another script): "Player", as everywhere for such a name.
+    // The one caller's lines (SHOnlineRanking's rows, 40 units) have room.
+    if (kept == chars && *chars)
+        for (const char c : std::string_view("Player")) *kept++ = (unsigned short)c;
+    *kept = 0;
 }
 #endif
 

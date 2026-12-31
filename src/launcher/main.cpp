@@ -429,13 +429,22 @@ bool Pills(const char* id, const std::vector<const char*>& labels, int* selected
 }
 
 // A profile name as the server takes it (POST /api/v1/sign-in/mii): `name`
-// without spaces around it; valid for 1 to 32 characters, none a control
-// character.
-std::string TrimmedProfileName(const std::string& name)
+// without emoji and spaces around it; valid for 1 to 32 characters, none a
+// control character.
+std::string TrimmedProfileName(const std::string& typed)
 {
+    const std::string name = mscharged::platform::PlainText(typed);
     const auto first = name.find_first_not_of(" \t");
     if (first == std::string::npos) return {};
     return name.substr(first, name.find_last_not_of(" \t") - first + 1);
+}
+
+// For the fields a name is typed or pasted into: emoji and the like don't come
+// into them.
+int NameCharacters(ImGuiInputTextCallbackData* data)
+{
+    return data->EventFlag == ImGuiInputTextFlags_CallbackCharFilter
+        && !mscharged::platform::PlainCharacter(data->EventChar);
 }
 
 bool ValidProfileName(const std::string& name)
@@ -985,7 +994,6 @@ public:
         // The welcome guide opens at the first start (never in development captures).
         LoadWelcome(resources / "welcome.md");
         welcome_pending_ = config_ok_ && file_.settings.show_welcome && !welcome_.empty() && !capture_;
-        UseEmojiFont(resources);
         const fs::path font = MenuFont(resources);
         font_path_ = PathUtf8(font);
         if (!fs::exists(font))
@@ -7458,7 +7466,7 @@ private:
             Row(texts::T("match_setup.profile_page.create.name"), texts::T("match_setup.profile_page.create.name_about"));
             ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
             if (ImGui::InputTextWithHint("##profile_name", texts::T("match_setup.profile_page.create.name_hint"),
-                                         &maker_.name))
+                                         &maker_.name, ImGuiInputTextFlags_CallbackCharFilter, NameCharacters))
                 maker_.typed_at = SDL_GetTicks();
             // Whether it is free, asked once the name rests a moment.
             const std::string name = TrimmedProfileName(maker_.name);
@@ -8145,7 +8153,8 @@ private:
             ImGui::Dummy({0, Dp(2)});
             ImGui::SetNextItemWidth(std::min(width, Dp(320)));
             ImGui::BeginDisabled(editor.name_locked);
-            ImGui::InputTextWithHint("##mii_editor_name", texts::T("match_setup.mii.name_hint"), &editor.name);
+            ImGui::InputTextWithHint("##mii_editor_name", texts::T("match_setup.mii.name_hint"), &editor.name,
+                                     ImGuiInputTextFlags_CallbackCharFilter, NameCharacters);
             ImGui::EndDisabled();
             if (editor.name_locked)
                 TextWrappedColored(fonts.caption, color::dim, texts::T("match_setup.editor.discord_name"));
@@ -8621,7 +8630,8 @@ private:
             const float buttons =
                 ButtonWidth(save, Icon::Check, frame) + Dp(8) + ButtonWidth(cancel, Icon::None, frame) + Dp(8);
             ImGui::SetNextItemWidth(std::max(Dp(120), ImGui::GetContentRegionAvail().x - buttons));
-            ImGui::InputTextWithHint("##rename", texts::T("match_setup.profile_page.create.name_hint"), &rename_text_);
+            ImGui::InputTextWithHint("##rename", texts::T("match_setup.profile_page.create.name_hint"), &rename_text_,
+                                     ImGuiInputTextFlags_CallbackCharFilter, NameCharacters);
             const std::string name = TrimmedProfileName(rename_text_);
             const bool changed = name != status.player.name;
             ImGui::SameLine(0, Dp(8));
@@ -14104,8 +14114,9 @@ private:
         ImGui::Dummy({0, Dp(2)});
         TextWrappedColored(fonts.caption, color::dim,
             "Recharged's original code, tools and documentation: CC0 1.0. Header artwork: the game's key art "
-            "(Nintendo). Fonts: Liberation Sans (SIL OFL), Roboto (Apache 2.0). Emoji: Twemoji (CC BY 4.0). Built with "
-            "SDL3 (zlib), Dear ImGui (MIT), Aurora (MIT), Dawn (BSD), nod and its Rust dependencies, and other libraries listed in LICENSES. Each keeps its own "
+            "(Nintendo). Fonts: Liberation Sans (SIL OFL), Roboto (Apache 2.0). Built with SDL3 (zlib), Dear ImGui (MIT), "
+            "Aurora (MIT), Dawn "
+            "(BSD), nod and its Rust dependencies, and other libraries listed in LICENSES. Each keeps its own "
             "license.");
         EndCard();
     }

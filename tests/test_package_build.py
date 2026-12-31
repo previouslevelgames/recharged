@@ -585,8 +585,6 @@ class SwitchPackageTests(unittest.TestCase):
         self.write(self.build, "assets/launcher/LICENSE-APACHE", b"font license")
         self.write(self.build, "assets/launcher/LiberationSans-Bold.ttf", b"synthetic bold font")
         self.write(self.build, "assets/launcher/LICENSE-LIBERATION", b"bold font license")
-        self.write(self.build, "assets/launcher/Twemoji.Mozilla.ttf", b"synthetic emoji font")
-        self.write(self.build, "assets/launcher/LICENSE-TWEMOJI", b"emoji font license")
         from pipeline_catalog import ABI, generate
         catalog = {"format": 1, "schema": 1, "config_abi": ABI,
                    "pipelines": [{"type": 0, "hash": "0000000000000001", "version": 5,

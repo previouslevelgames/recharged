@@ -1,7 +1,6 @@
 #include "ui/side_buttons.h"
 
 #include "launcher/ui_kit.h"
-#include "ui/text_shade.h"
 
 #include <imgui_internal.h>
 
@@ -97,10 +96,9 @@ void Label(ImDrawList* draw, const SideButtonLook& look, ImVec2 at, float size, 
     for (int n = 0; n < 8; ++n)
     {
         const float angle = float(n) * kPi * 0.25f;
-        AddTextShade(draw, look.font, size, {at.x + std::cos(angle) * out, at.y + std::sin(angle) * out}, ink,
-                     look.label);
+        draw->AddText(look.font, size, {at.x + std::cos(angle) * out, at.y + std::sin(angle) * out}, ink, look.label);
     }
-    AddTextShade(draw, look.font, size, {at.x + 2.0f * unit, at.y + 2.5f * unit}, ink, look.label);
+    draw->AddText(look.font, size, {at.x + 2.0f * unit, at.y + 2.5f * unit}, ink, look.label);
     draw->AddText(look.font, size, at, Faded(IM_COL32_WHITE, look.opacity), look.label);
     const float foot = at.y + size;
     for (int n = first; n < draw->VtxBuffer.Size; ++n)

@@ -33,7 +33,7 @@ notices for everything it includes:
 | `LICENSES/rust/` | `Cargo.lock` and the notices of every Rust crate in nod's dependency graph |
 | `LICENSES/toolchain/` (Windows) | The LLVM-MinGW C++ runtime (`libc++`, `libunwind`) and mingw-w64 runtime and winpthreads notices |
 | `LICENSES/dxc/`, `LICENSES/windows-sdk/` (Windows) | The notices of the bundled Microsoft DirectX shader compilers |
-| `assets/launcher/` | Launcher artwork with its provenance, and the Roboto (Apache 2.0), Liberation Sans (SIL OFL 1.1) and Twemoji Mozilla (emoji artwork CC BY 4.0, copyright Twitter, Inc. and other contributors; code Apache 2.0) fonts with their texts |
+| `assets/launcher/` | Launcher artwork with its provenance, and the Roboto (Apache 2.0) and Liberation Sans (SIL OFL 1.1) fonts with their texts |
 | `assets/flags/` | The flags beside players' names, drawn from [flag-icons](https://github.com/lipis/flag-icons) with its MIT license |
 | `assets/ranks/` | The rank icons of mariostrikers.gg's ladder, which the site made for Recharged and gave the project to ship |
 | `assets/seasons/` | The logos of mariostrikers.gg's seasons, the site's own work |

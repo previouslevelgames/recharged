@@ -97,9 +97,10 @@ std::optional<LiveList> ParseLiveList(std::string_view body)
 {
     try
     {
-        const auto json = platform::ParseJson(body);
-        if (!json.IsObject() || !json["games"].IsArray()) return std::nullopt;
+        // (Players' names: without emoji, and the fonts add what they lack.)
         platform::NoteNameGlyphs(body);
+        const auto json = platform::ParseJson(body, platform::PlainJsonText);
+        if (!json.IsObject() || !json["games"].IsArray()) return std::nullopt;
         LiveList list;
         for (const auto& item : json["games"].Items())
         {

@@ -4,7 +4,6 @@
 #include "ui/draft_card.h"
 #include "overlay/ranks.h"
 #include "ui/text_glow.h"
-#include "ui/text_shade.h"
 #include "imgui_internal.h"
 #include "overlay/flags.h"
 
@@ -111,8 +110,8 @@ void Outlined(const Painter& p, ImFont* font, float pixels, ImVec2 at, ImU32 fil
     const ImU32 black = IM_COL32(0, 0, 0, fill >> IM_COL32_A_SHIFT);
     const int count = width > 2.5f ? 16 : 8;
     for (int n = 0; n < count; ++n)
-        AddTextShade(p.draw, font, pixels, {at.x + kDirections[n].x * width, at.y + kDirections[n].y * width}, black,
-                     text, wrap);
+        p.draw->AddText(font, pixels, {at.x + kDirections[n].x * width, at.y + kDirections[n].y * width}, black, text,
+                      nullptr, wrap);
     p.draw->AddText(font, pixels, at, fill, text, nullptr, wrap);
 }
 } // namespace
@@ -1039,8 +1038,8 @@ void SeasonLogo(const Painter& p, ImFont* font, float x0, float mid, float heigh
         for (int step = 0; step < 16; ++step)
         {
             const float turn = float(step) * 0.3926991f;
-            AddTextShade(p.draw, font, pixels, {corner.x + std::cos(turn) * edge, corner.y + std::sin(turn) * edge},
-                         p.Col(0, 0, 0), lines[n].c_str());
+            p.draw->AddText(font, pixels, {corner.x + std::cos(turn) * edge, corner.y + std::sin(turn) * edge},
+                            p.Col(0, 0, 0), lines[n].c_str());
         }
         const int fill = p.draw->VtxBuffer.Size;
         p.draw->AddText(font, pixels, corner, p.Col(255, 255, 255), lines[n].c_str());

@@ -717,7 +717,7 @@ ProfileService::Answer ProfileService::Call(const char* method, const std::strin
                            e.Cancelled());
     }
     // Names in it (players, Miis, leaderboards, chats) may need characters
-    // the shipped font lacks: the fonts add them.
+    // the shipped font lacks: the fonts add them. (Emoji are left out of them.)
     NoteNameGlyphs(response.body);
     Answer answer;
     answer.status = response.status;
@@ -726,7 +726,7 @@ ProfileService::Answer ProfileService::Call(const char* method, const std::strin
     {
         try
         {
-            answer.body = ParseJson(response.body);
+            answer.body = ParseJson(response.body, PlainJsonText);
         }
         catch (const std::exception&)
         {

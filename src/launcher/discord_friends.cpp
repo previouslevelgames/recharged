@@ -468,7 +468,7 @@ struct DiscordFriends::Worker
                 entry.id = std::to_string(id);
                 Discord_String name{};
                 sdk.Discord_UserHandle_DisplayName(&user, &name);
-                entry.name = sdk.Take(name);
+                entry.name = platform::PlainName(sdk.Take(name));
                 platform::NoteNameGlyphs(entry.name);
                 switch (sdk.Discord_UserHandle_Status(&user))
                 {

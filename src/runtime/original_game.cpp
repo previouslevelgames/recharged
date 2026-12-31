@@ -2462,7 +2462,6 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         };
         if(nativeSend) {
             loadTexts();
-            mscharged::launcher::UseEmojiFont(executableDirectory/"assets"/"launcher");
             hostOverlay.emplace(executableDirectory/"assets"/"launcher"/"Roboto-Medium.ttf",
                 mscharged::launcher::MenuFont(executableDirectory/"assets"/"launcher"),
                 launch.settings.fps_overlay ? std::optional(mscharged::runtime::ParseOverlayCorner(
@@ -6554,9 +6553,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     return kind==mscharged::replay::kNameProfile || kind==mscharged::replay::kNameMii;
                 };
                 if(!named(mscharged::replay::NameKind(setup,side))) continue;
-                names[std::size_t(side)]=setup.stats.names[side];
+                names[std::size_t(side)]=mscharged::platform::PlainName(setup.stats.names[side]);
                 if(named(mscharged::replay::PartnerKind(setup,side)))
-                    names[std::size_t(side)]+=std::string(" & ")+setup.stats.partners[side];
+                    names[std::size_t(side)]+=" & "+mscharged::platform::PlainName(setup.stats.partners[side]);
             }
             return names;
         };

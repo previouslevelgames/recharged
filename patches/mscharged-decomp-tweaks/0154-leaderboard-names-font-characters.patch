@@ -1,0 +1,47 @@
+From: mscharged-port
+Subject: LEADERBOARD: names without the characters the game's font lacks
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+The ladder's names (tweak patch 0101) are the players' own on the site and
+may have symbols the disc's font lacks, which the game draws as "?". They
+are left out, as in the names a RANKED match shows. The new hook
+mscharged_tweak_font_chars (menu_snapshot.cpp) does it for a text
+instance's font. The game's own boards show Miis' names and stay as they
+are.
+
+diff --git a/include/mscharged_tweaks.h b/include/mscharged_tweaks.h
+index 6c7d793..bb5f90b 100644
+--- a/include/mscharged_tweaks.h
++++ b/include/mscharged_tweaks.h
+@@ -395,6 +395,12 @@ int mscharged_tweak_ladder_you(void);
+ unsigned int mscharged_tweak_ladder_version(void);
+ bool mscharged_tweak_ladder_row(int index, int* place, unsigned short* name, int capacity, int* wins, int* losses,
+                                 int* rating);
++// Leaves out of `chars` what the font of the text instance `text` lacks and
++// would draw as "?" (tweak patch 0154).
++#ifdef __cplusplus
++class TLTextInstance;
++void mscharged_tweak_font_chars(const TLTextInstance* text, unsigned short* chars);
++#endif
+ // The game's online menu tells the player's mariostrikers.gg standing (tweak
+ // patch 0102) once the host has it: the lines in place of their place on
+ // the season's board and their points today (false: the game's own), and
+diff --git a/src/Game/SH/SHOnlineRanking.cpp b/src/Game/SH/SHOnlineRanking.cpp
+index 7447509..a581388 100644
+--- a/src/Game/SH/SHOnlineRanking.cpp
++++ b/src/Game/SH/SHOnlineRanking.cpp
+@@ -626,6 +626,14 @@ bool SHOnlineRanking::PopulateRow(int row, int leaderboardIndex)
+         }
+         else
+         {
++#if defined(MSCHARGED_TWEAKS)
++            // A name of the ladder may have characters the font lacks.
++            if (stat == LEADERBOARD_DISPLAY_NAME && name == sLadderName)
++                mscharged_tweak_font_chars(
++                    FEFinder<TLTextInstance, 3>::FindOrDefault(mRowInstances[row],
++                        "Team_0", sLeaderboardTextNames[stat]),
++                    mRowText[row][stat]);
++#endif
+             FEFinder<TLTextInstance, 3>::FindOrDefault(mRowInstances[row],
+                 "Team_0", sLeaderboardTextNames[stat])
+                 ->SetString(mRowText[row][stat]);

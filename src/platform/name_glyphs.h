@@ -1,45 +1,42 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <vector>
 
-// Characters of players' names that the fonts Recharged ships lack: Japanese,
-// Korean, symbols such as ★♥♪, emoji. The text the profile server sends (names
-// of players and Miis, leaderboards, chats) is noted here, and the launcher's
-// and the game overlay's fonts add these characters from the system's fonts
-// and the emoji font (launcher/fallback_fonts) when they build. Thread-safe.
+// The characters of players' names. Emoji and what no font of ours has are
+// left out of them (PlainName, PlainJsonText). What the launcher's and the game
+// overlay's fonts are not always built with, Vietnamese, Japanese, Korean,
+// symbols such as ★♥♪, is noted from the text the profile server sends (names
+// of players and Miis, leaderboards, chats) and added when they build
+// (launcher/fallback_fonts). Thread-safe.
 namespace mscharged::platform
 {
-// Characters the shipped font lacks, by how they are drawn; each in order.
-struct GlyphSet
-{
-    std::vector<std::uint32_t> letters; // in the text's colour: scripts, symbols
-    std::vector<std::uint32_t> emoji;   // coloured pictures
-    // Drawn as nothing, without a width: what joins or changes the characters
-    // beside it (an emoji's variation selector and skin tone, joiners).
-    std::vector<std::uint32_t> invisible;
+// `utf8` without emoji and what joins them, invisible and private-use
+// characters (a Mii name's Wii symbols), scripts none of the fonts has and
+// broken bytes. The spaces they leave at the ends and beside each other go
+// too; a text without any stays as it is. Letters of the mathematical
+// alphabets and in boxes (𝓥, 🅥), which some write their name in, become plain.
+std::string PlainText(std::string_view utf8);
+// A player's name so; "Player" when nothing of it is left.
+std::string PlainName(std::string_view utf8);
+// For ParseJson: PlainName for a "name", PlainText for the other texts.
+std::string PlainJsonText(std::string_view member, std::string text);
 
-    bool Empty() const { return letters.empty() && emoji.empty() && invisible.empty(); }
-    std::size_t Size() const { return letters.size() + emoji.size() + invisible.size(); }
-};
+// Whether PlainText keeps `codepoint` as it is.
+bool PlainCharacter(std::uint32_t codepoint);
 
-// The characters of `utf8` the shipped font lacks. Broken bytes are passed
-// over. A symbol is an emoji when Unicode shows it as one by itself (⚡), or
-// with the variation selector that asks for it behind it (❤️).
-GlyphSet MissingGlyphs(std::string_view utf8);
-
-// Notes the characters of `utf8` the shipped font lacks (at most
-// kMaxNameGlyphs in all).
+// Notes the characters of `utf8` not every font has (at most kMaxNameGlyphs in
+// all); what PlainText leaves out is passed over.
 void NoteNameGlyphs(std::string_view utf8);
 // Grows by one each time a new character is noted: fonts built for an older
 // value miss some.
 std::uint64_t NameGlyphsVersion();
-// The characters noted.
-GlyphSet NameGlyphs();
-// Whether the shipped font has `codepoint` (in the ranges the fonts are built
-// with).
-bool ShippedFontHas(std::uint32_t codepoint);
+// The characters noted, in order.
+std::vector<std::uint32_t> NameGlyphs();
+// Whether every font that shows names is built with `codepoint`.
+bool EveryFontHas(std::uint32_t codepoint);
 
 inline constexpr std::size_t kMaxNameGlyphs = 4096;
 } // namespace mscharged::platform

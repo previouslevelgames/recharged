@@ -1,26 +1,19 @@
 #include "platform/name_glyphs.h"
 
+#include "platform/utf8.h"
+
 #include <algorithm>
 #include <iterator>
-#include <map>
 #include <mutex>
+#include <set>
 
 namespace mscharged::platform
 {
 namespace
 {
-enum class Kind
-{
-    Letter,
-    Emoji,
-    Invisible,
-};
-
 std::mutex gMutex;
-std::map<std::uint32_t, Kind> gGlyphs;
+std::set<std::uint32_t> gGlyphs;
 std::uint64_t gVersion = 0;
-
-constexpr std::uint32_t kEmojiSelector = 0xFE0F; // the symbol before it is an emoji
 
 struct Range
 {
@@ -33,18 +26,18 @@ template <std::size_t N> bool In(const Range (&ranges)[N], std::uint32_t c)
                        [c](const Range& range) { return c >= range.first && c <= range.last; });
 }
 
-// Joiners and marks without a picture of their own; and the skin tones, which
-// change the emoji before them (it keeps its own colour here).
+// Without a picture of their own: joiners, direction marks, what an emoji's
+// selector or a keycap's frame adds, blanks some use for an empty name.
 bool Invisible(std::uint32_t c)
 {
     static constexpr Range kInvisible[] = {
-        {0x200B, 0x200F}, {0x2028, 0x202E}, {0x2060, 0x206F}, {0x20E3, 0x20E3}, {0xFE00, 0xFE0F},
-        {0xFEFF, 0xFEFF}, {0x1F3FB, 0x1F3FF}, {0xE0000, 0xE01EF},
+        {0xAD, 0xAD}, {0x34F, 0x34F}, {0x200B, 0x200F}, {0x2028, 0x202E}, {0x2060, 0x206F},
+        {0x20D0, 0x20FF}, {0x2800, 0x2800}, {0x3164, 0x3164}, {0xFFA0, 0xFFA0},
     };
     return In(kInvisible, c);
 }
 
-// Unicode's Emoji_Presentation: a picture by itself.
+// Unicode's Emoji_Presentation below U+10000: a coloured picture by itself.
 bool Emoji(std::uint32_t c)
 {
     static constexpr Range kEmoji[] = {
@@ -54,98 +47,114 @@ bool Emoji(std::uint32_t c)
         {0x26FA, 0x26FA}, {0x26FD, 0x26FD}, {0x2705, 0x2705}, {0x270A, 0x270B}, {0x2728, 0x2728}, {0x274C, 0x274C},
         {0x274E, 0x274E}, {0x2753, 0x2755}, {0x2757, 0x2757}, {0x2795, 0x2797}, {0x27B0, 0x27B0}, {0x27BF, 0x27BF},
         {0x2B1B, 0x2B1C}, {0x2B50, 0x2B50}, {0x2B55, 0x2B55},
-        // (The emoji font has emoji alone of these; the rest are symbols'.)
-        {0x1F000, 0x1FAFF},
     };
     return In(kEmoji, c);
 }
 
-// The character at `at` of `text`, which moves past it: 0 for a broken byte.
-std::uint32_t Next(std::string_view text, std::size_t& at)
+// What the shipped font or the system's fonts (launcher/fallback_fonts) draw.
+bool InFonts(std::uint32_t c)
 {
-    const auto byte = static_cast<unsigned char>(text[at]);
-    std::uint32_t c = byte;
-    std::size_t length = 1;
-    if (byte >= 0x80)
-    {
-        if ((byte & 0xE0) == 0xC0) { c = byte & 0x1F; length = 2; }
-        else if ((byte & 0xF0) == 0xE0) { c = byte & 0x0F; length = 3; }
-        else if ((byte & 0xF8) == 0xF0) { c = byte & 0x07; length = 4; }
-        else { ++at; return 0; }
-    }
-    for (std::size_t n = 1; n < length; ++n)
-    {
-        const auto next = at + n < text.size() ? static_cast<unsigned char>(text[at + n]) : 0;
-        if ((next & 0xC0) != 0x80) { ++at; return 0; }
-        c = (c << 6) | (next & 0x3F);
-    }
-    static constexpr std::uint32_t kLeast[] = {0, 0, 0x80, 0x800, 0x10000};
-    const bool valid = c >= kLeast[length] && c <= 0x10FFFF && !(c >= 0xD800 && c <= 0xDFFF);
-    at += valid ? length : 1;
-    return valid ? c : 0;
+    static constexpr Range kFonts[] = {
+        {0x20, 0x7E},     {0xA0, 0x52F},                       // Latin, its accents, Greek, Cyrillic
+        {0x1D00, 0x1DCA}, {0x1E00, 0x1FFE},                    // small capitals, Vietnamese, old Greek
+        {0x2000, 0x2BFF}, {0x2C60, 0x2C7F},                    // punctuation, symbols
+        {0x3000, 0x30FF}, {0x3131, 0x318E}, {0x31F0, 0x9FFF},  // kana, Hangul, kanji
+        {0xA717, 0xA721}, {0xAC00, 0xD7A3}, {0xF900, 0xFAFF}, {0xFB01, 0xFB02}, {0xFE30, 0xFE4F}, {0xFF01, 0xFFEE},
+    };
+    return In(kFonts, c);
 }
 
-std::map<std::uint32_t, Kind> Missing(std::string_view text)
+// The plain letter or digit of a mathematical alphabet's or a boxed one, or 0.
+char Plain(std::uint32_t c)
 {
-    std::map<std::uint32_t, Kind> found;
-    for (std::size_t at = 0; at < text.size();)
+    if (c >= 0x1D400 && c <= 0x1D6A3)
     {
-        // (Most of what the server sends is ASCII.)
-        if (static_cast<unsigned char>(text[at]) < 0x80) { ++at; continue; }
-        const std::uint32_t c = Next(text, at);
-        if (c < 0xA0) continue;
-        if (Invisible(c)) { found[c] = Kind::Invisible; continue; }
-        if (ShippedFontHas(c)) continue;
-        std::size_t behind = at;
-        const bool emoji = Emoji(c) || (at < text.size() && Next(text, behind) == kEmojiSelector);
-        Kind& kind = found.emplace(c, Kind::Letter).first->second;
-        if (emoji) kind = Kind::Emoji;
+        const std::uint32_t letter = (c - 0x1D400) % 52;
+        return char(letter < 26 ? 'A' + letter : 'a' + letter - 26);
     }
-    return found;
-}
-
-GlyphSet SetOf(const std::map<std::uint32_t, Kind>& glyphs)
-{
-    GlyphSet set;
-    for (const auto& [c, kind] : glyphs)
-        (kind == Kind::Letter ? set.letters : kind == Kind::Emoji ? set.emoji : set.invisible).push_back(c);
-    return set;
+    if (c >= 0x1D7CE && c <= 0x1D7FF) return char('0' + (c - 0x1D7CE) % 10);
+    for (const std::uint32_t box : {0x1F130u, 0x1F150u, 0x1F170u})
+        if (c >= box && c < box + 26) return char('A' + (c - box));
+    return 0;
 }
 } // namespace
 
-bool ShippedFontHas(std::uint32_t c)
+bool PlainCharacter(std::uint32_t c) { return InFonts(c) && !Invisible(c) && !Emoji(c); }
+
+std::string PlainText(std::string_view text)
 {
-    // What Liberation Sans Bold has of the ranges the fonts are built with:
-    // Latin-1 and Latin Extended, Greek, Cyrillic, the general punctuation,
-    // currency and letterlike symbols.
-    static constexpr Range kShipped[] = {
-        {0x20, 0x7E}, {0xA0, 0x24F}, {0x370, 0x3FF}, {0x400, 0x52F}, {0x2000, 0x2010}, {0x2012, 0x2022},
-        {0x2026, 0x2026}, {0x202A, 0x2030}, {0x2032, 0x2034}, {0x2039, 0x203A}, {0x203C, 0x203C}, {0x203E, 0x203E},
-        {0x2044, 0x2044}, {0x205E, 0x205E}, {0x206A, 0x206F}, {0x20A0, 0x20B5}, {0x20BF, 0x20BF}, {0x2105, 0x2105},
-        {0x2113, 0x2113}, {0x2116, 0x2117}, {0x2122, 0x2122}, {0x2126, 0x2126}, {0x212E, 0x212E}, {0x214D, 0x214E},
-    };
-    return In(kShipped, c);
+    std::string kept;
+    kept.reserve(text.size());
+    bool removed = false;
+    for (std::size_t at = 0; at < text.size();)
+    {
+        if (static_cast<unsigned char>(text[at]) < 0x80)
+        {
+            kept += text[at++];
+            continue;
+        }
+        const std::size_t start = at;
+        const auto c = NextCodepoint(text, at);
+        if (!c) ++at;
+        if (const char plain = c ? Plain(*c) : 0) kept += plain;
+        else if (c && PlainCharacter(*c)) kept += text.substr(start, at - start);
+        else removed = true;
+    }
+    if (!removed) return kept;
+    std::string tidy;
+    tidy.reserve(kept.size());
+    for (const char c : kept)
+        if (c != ' ' || (!tidy.empty() && tidy.back() != ' ')) tidy += c;
+    if (!tidy.empty() && tidy.back() == ' ') tidy.pop_back();
+    return tidy;
 }
 
-GlyphSet MissingGlyphs(std::string_view utf8) { return SetOf(Missing(utf8)); }
-
-void NoteNameGlyphs(std::string_view utf8)
+std::string PlainName(std::string_view name)
 {
-    const auto found = Missing(utf8);
+    std::string plain = PlainText(name);
+    if (plain.empty() && !name.empty()) plain = "Player";
+    return plain;
+}
+
+std::string PlainJsonText(std::string_view member, std::string text)
+{
+    // (Most of what the server sends is ASCII.)
+    if (std::none_of(text.begin(), text.end(), [](char c) { return static_cast<unsigned char>(c) >= 0x80; }))
+        return text;
+    return member == "name" ? PlainName(text) : PlainText(text);
+}
+
+bool EveryFontHas(std::uint32_t c)
+{
+    // What the shipped font has of the launcher's titles' ranges, the smallest:
+    // Latin, Greek, Cyrillic and common punctuation.
+    static constexpr Range kEvery[] = {
+        {0x20, 0x7E}, {0xA0, 0x17F}, {0x370, 0x3FF}, {0x400, 0x45F}, {0x2010, 0x2010}, {0x2012, 0x2022}, {0x2026, 0x2026},
+    };
+    return In(kEvery, c);
+}
+
+void NoteNameGlyphs(std::string_view text)
+{
+    std::set<std::uint32_t> found;
+    for (std::size_t at = 0; at < text.size();)
+    {
+        if (static_cast<unsigned char>(text[at]) < 0x80)
+        {
+            ++at;
+            continue;
+        }
+        const auto c = NextCodepoint(text, at);
+        if (!c) ++at;
+        else if (PlainCharacter(*c) && !EveryFontHas(*c)) found.insert(*c);
+    }
     if (found.empty()) return;
     std::lock_guard<std::mutex> lock(gMutex);
     bool added = false;
-    for (const auto& [c, kind] : found)
+    for (const auto c : found)
     {
-        if (const auto known = gGlyphs.find(c); known != gGlyphs.end())
-        {
-            // (Asked for as an emoji once: one for all texts.)
-            if (kind != Kind::Emoji || known->second == Kind::Emoji) continue;
-            known->second = Kind::Emoji;
-        }
-        else if (gGlyphs.size() >= kMaxNameGlyphs) continue;
-        else gGlyphs.emplace(c, kind);
-        added = true;
+        if (gGlyphs.size() >= kMaxNameGlyphs) break;
+        added |= gGlyphs.insert(c).second;
     }
     if (added) ++gVersion;
 }
@@ -156,9 +165,9 @@ std::uint64_t NameGlyphsVersion()
     return gVersion;
 }
 
-GlyphSet NameGlyphs()
+std::vector<std::uint32_t> NameGlyphs()
 {
     std::lock_guard<std::mutex> lock(gMutex);
-    return SetOf(gGlyphs);
+    return {gGlyphs.begin(), gGlyphs.end()};
 }
 } // namespace mscharged::platform

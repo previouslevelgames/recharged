@@ -1425,7 +1425,7 @@ ui::Input HostMenus::ReadInput()
         in.accept = Pressed({ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_GamepadFaceDown}, false);
         in.back = Pressed({ImGuiKey_Escape, ImGuiKey_GamepadFaceRight}, false);
         in.erase = Pressed({ImGuiKey_Backspace});
-        in.typed = TypedText(io);
+        in.typed = platform::PlainText(TypedText(io));
     } else {
         in.accept = Pressed({ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space, ImGuiKey_GamepadFaceDown}, false);
         in.back = Pressed({ImGuiKey_Escape, ImGuiKey_Backspace, ImGuiKey_GamepadFaceRight}, false);

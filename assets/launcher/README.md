@@ -108,14 +108,6 @@ installed. Its license, the SIL Open Font License 1.1, is stored in
 [LICENSES/OFL-Liberation.txt](../../LICENSES/OFL-Liberation.txt) and copied
 beside the font as `LICENSE-LIBERATION`.
 
-`Twemoji.Mozilla.ttf` draws the emoji in players' names: Twemoji Mozilla 0.7.0, unchanged from the
-[official release](https://github.com/mozilla/twemoji-colr/releases/tag/v0.7.0) (`Twemoji.Mozilla.ttf`, SHA-256
-`6d90152ee0d29e82fe2a87793af5aa4b7ad13e6538360889e141e81ed299ee8e`). It is the emoji artwork of
-[Twemoji](https://github.com/twitter/twemoji), copyright Twitter, Inc. and other contributors, licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), which Mozilla made into a font with colour layers; the
-code of that project is under the Apache License 2.0. The project's license file is stored in
-[LICENSES/Twemoji-Mozilla.md](../../LICENSES/Twemoji-Mozilla.md) and copied beside the font as `LICENSE-TWEMOJI`.
-
 Resources are located relative to the executable, independently of the current
 working directory. Keep `assets/launcher/` with a copied executable.
 

@@ -3,6 +3,7 @@
 #include "platform/country_code.h"
 #include "platform/json.h"
 #include "platform/match_replay_stream.h"
+#include "platform/name_glyphs.h"
 
 #include <algorithm>
 #include <cctype>
@@ -200,7 +201,7 @@ bool ReadWatchedMatch(const std::string& json, WatchedMatch& match, std::string&
 {
     try
     {
-        const JsonValue root = ParseJson(json);
+        const JsonValue root = ParseJson(json, PlainJsonText);
         if (!root.IsObject() || !root["home"].IsObject() || !root["away"].IsObject())
         {
             error = "The match's details are not an object with both sides.";

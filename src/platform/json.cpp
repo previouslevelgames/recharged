@@ -44,14 +44,14 @@ void AppendUtf8(std::string& out, std::uint32_t code)
 class JsonParser
 {
 public:
-    explicit JsonParser(std::string_view text) : text_(text) {}
+    explicit JsonParser(std::string_view text, JsonTexts texts) : text_(text), texts_(texts) {}
 
     JsonValue Document()
     {
         if (text_.size() > kMaxDocument) Fail("document too large");
         // A UTF-8 byte order mark is tolerated before the document.
         if (text_.substr(0, 3) == "\xEF\xBB\xBF") position_ = 3;
-        JsonValue value = Value(0);
+        JsonValue value = Value(0, {});
         SkipSpace();
         if (position_ != text_.size()) Fail("unexpected data after the document");
         return value;
@@ -80,7 +80,8 @@ private:
         return true;
     }
 
-    JsonValue Value(int depth)
+    // `member`: the name of the object's member it is the value of.
+    JsonValue Value(int depth, std::string_view member)
     {
         if (depth > kMaxDepth) Fail("nesting too deep");
         SkipSpace();
@@ -100,7 +101,7 @@ private:
                 value.names_.push_back(String());
                 SkipSpace();
                 if (!Consume(":")) Fail("expected ':'");
-                value.items_.push_back(Value(depth + 1));
+                value.items_.push_back(Value(depth + 1, value.names_.back()));
                 SkipSpace();
                 if (Consume("}")) return value;
                 if (!Consume(",")) Fail("expected ',' or '}'");
@@ -114,7 +115,7 @@ private:
             if (Consume("]")) return value;
             for (;;)
             {
-                value.items_.push_back(Value(depth + 1));
+                value.items_.push_back(Value(depth + 1, {}));
                 SkipSpace();
                 if (Consume("]")) return value;
                 if (!Consume(",")) Fail("expected ',' or ']'");
@@ -124,6 +125,7 @@ private:
         {
             value.type_ = JsonValue::Type::String;
             value.text_ = String();
+            if (texts_) value.text_ = texts_(member, std::move(value.text_));
             return value;
         }
         if (Consume("true")) { value.type_ = JsonValue::Type::Boolean; value.boolean_ = true; return value; }
@@ -228,6 +230,7 @@ private:
     }
 
     std::string_view text_;
+    JsonTexts texts_;
     std::size_t position_ = 0;
 };
 
@@ -248,7 +251,9 @@ const JsonValue& JsonValue::operator[](std::string_view name) const
     return NullValue();
 }
 
-JsonValue ParseJson(std::string_view text) { return JsonParser(text).Document(); }
+JsonValue ParseJson(std::string_view text) { return JsonParser(text, nullptr).Document(); }
+
+JsonValue ParseJson(std::string_view text, JsonTexts texts) { return JsonParser(text, texts).Document(); }
 
 void AppendJsonString(std::string& out, std::string_view text)
 {
