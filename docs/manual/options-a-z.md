@@ -36,6 +36,7 @@ Every option by its name: choose one to read what it does, or see where to chang
 | [Graphics API, Graphics card](options-advanced.md#graphics) | The game, ADVANCED, and the launcher, GRAPHICS |
 | [Gyro pointer, Gyro speed](options-controls.md#gyro) | The game, CONTROLS |
 | [Hotkeys](options-controls.md#buttons) | The game, CONTROLS |
+| [HUD (its look)](options-advanced.md#interface) | The game, ADVANCED |
 | [HUD at kickoff](options-controls.md#rumble-and-pointer) | The game, CONTROLS |
 | [Import from Dolphin](options-launcher.md#save-data) | The launcher, GAME |
 | [In the background](options-display.md#motion) | The game, DISPLAY |

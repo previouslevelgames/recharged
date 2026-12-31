@@ -24,6 +24,9 @@ Discord connected on both sides, your Discord friends are your friends here too.
 The challenger picks the stadium, picks their team first and plays away. Every
 **REMATCH** is the other player's turn. Private matches do not touch your rank.
 
+You both need the same version of Recharged. If not, the game tells you who has the older
+one: that player closes the game and opens the launcher, which installs the new version.
+
 Want an audience? Switch on **ANYONE CAN WATCH** before you send the challenge. Your
 friend sees that you want it and gets the same switch. If you both say yes, everyone finds
 the match under [WATCH LIVE](watch-and-learn.md#watch-others-live), and its replay is public

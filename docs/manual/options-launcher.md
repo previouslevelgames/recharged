@@ -102,3 +102,12 @@ It smooths the jagged edges of players and stadiums. It counts from the next sta
 - **ONLINE, SIDEKICKS:** the three sidekicks each captain starts with. The change goes into
   your save, and the game's own sidekick screen shows it too.
 - **CONFIGURATION, EXTRAS:** [texture packs](options-extras.md).
+
+## With RecompLauncher
+
+Do you start Recharged from [RecompLauncher](https://recomplauncher.com)? Then two things
+differ:
+
+- **RecompLauncher installs the new versions.** The ADVANCED page has no **Updates**.
+- **Your files are in its folder:** settings, saves, replays, texture packs, music and logs are
+  in `recompdata`, inside the folder of the game.

@@ -47,11 +47,13 @@ Try these in this order, and stop when it is smooth:
 A high-resolution texture pack swaps the game's images for sharper ones, and the whole
 game looks much newer. It changes only the look, not how the game plays.
 
-1. Find a pack for Mario Strikers Charged. Packs made for **Dolphin** work.
-2. In the launcher, open **Configuration**, **Extras**.
-3. Drop the pack's `.zip` file or its folder onto the page. It shows in the list, where
-   you can switch it on and off.
-4. Press **PLAY**. The pack loads while the game starts.
+1. In the launcher, open **Configuration**, **Extras**.
+2. Press **Download** next to the HD pack and choose **Install it for me**. The launcher
+   gets it and switches it on.
+3. Press **PLAY**. The pack loads while the game starts.
+
+Have another pack? Packs made for **Dolphin** work: drop the `.zip` file or the folder onto
+the same page. The list there switches each pack on and off.
 
 > [!NOTE]
 > A large pack needs about 1 GB of memory, and makes the start a little longer.
