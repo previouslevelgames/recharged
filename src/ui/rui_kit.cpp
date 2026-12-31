@@ -53,6 +53,8 @@ ImVec2 TitleShake(float seconds)
 std::string FitWidth(const Painter& p, ImFont* font, float size, const char* text, float width)
 {
     std::string fitted = text ? text : "";
+    // (A text shrunk to just this width may measure a hair more.)
+    width += 0.05f;
     if (p.TextWidth(font, size, fitted.c_str()) <= width) return fitted;
     while (!fitted.empty())
     {
