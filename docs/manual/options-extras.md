@@ -28,7 +28,7 @@ Changes count from the next start of the game. Press **SAVE** first, or let **PL
 ## Download an HD pack
 
 When the online server offers a pack, the page shows its name, who made it and its size.
-Press **Download** and choose:
+Press **Download** and choose (**Visit page** there opens the author's own page):
 
 - **Install it for me:** the launcher puts the pack into your folder and switches it on.
 - **Only download the file:** the `.zip` file goes into your Downloads folder, or another one

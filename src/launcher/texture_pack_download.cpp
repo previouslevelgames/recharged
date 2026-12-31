@@ -148,6 +148,8 @@ std::optional<TexturePackOffer> ParseTexturePackOffer(std::string_view body, boo
         TexturePackOffer offer;
         offer.name = pack["name"].Text();
         offer.author = pack["author"].Text();
+        // Only a link: the pack is offered without one that is missing or not https.
+        if (const auto& page = pack["author_page"].Text(); HttpsAddress(page)) offer.author_page = page;
         offer.file_name = pack["file_name"].Text();
         offer.url = pack["url"].Text();
         offer.page = pack["page"].Text();
@@ -540,7 +542,7 @@ void TexturePackDownload::Preview(std::string_view state)
 {
     std::lock_guard lock(mutex_);
     asked_ = true;
-    offer_ = TexturePackOffer{"HD texture pack", "Example Author", "R4Q.zip", "https://example.com/R4Q.zip",
+    offer_ = TexturePackOffer{"HD texture pack", "Example Author", "https://example.com/author", "R4Q.zip", "https://example.com/R4Q.zip",
                               "https://example.com/", std::string(64, '0'), 576'091'163};
     status_ = {};
     status_.total = offer_->bytes;

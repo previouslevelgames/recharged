@@ -13212,8 +13212,18 @@ private:
         // Steam's Game Mode has no folders to show and no browser.
         const bool folders = !UnderGamescope();
         SectionTitle(offer.name.c_str());
-        TextWrappedColored(fonts.label, color::accent,
-                           texts::T("settings.gameplay.mods.download.by", {{"author", offer.author}}).c_str());
+        const std::string by = texts::T("settings.gameplay.mods.download.by", {{"author", offer.author}});
+        if (offer.author_page.empty() || !folders) TextWrappedColored(fonts.label, color::accent, by.c_str());
+        else
+        {
+            if (ValueButton("pack_author", texts::T("settings.gameplay.mods.download.author_page"),
+                            ImGui::GetContentRegionAvail().x, true, [&](ImDrawList* list, ImVec2 min, ImVec2 max) {
+                                DrawClipped(list, fonts.label, {min.x, (min.y + max.y - FontSize(fonts.label)) * 0.5f},
+                                            max.x - min.x, color::accent, by);
+                            }))
+                SDL_OpenURL(offer.author_page.c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", offer.author_page.c_str());
+        }
         ImGui::Dummy({0, Dp(2)});
 
         const auto path_box = [&](const char* name, const fs::path& path, float reserve) {

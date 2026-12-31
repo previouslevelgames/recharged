@@ -198,6 +198,16 @@ void Offers()
         text.replace(text.find(from), from.size(), to);
         return text;
     };
+    // The author's page is a link and no more: a pack without a usable one is still offered.
+    const auto author_page = [&](const std::string& value) {
+        const auto linked = ParseTexturePackOffer(with("\"file_name\"", "\"author_page\": " + value + ", \"file_name\""));
+        Require(linked && linked->author == "Someone", "offered with the author's page " + value);
+        return linked->author_page;
+    };
+    Require(offer->author_page.empty(), "a server before 1.3.51 names no page");
+    Require(author_page("\"https://www.youtube.com/@someone\"") == "https://www.youtube.com/@someone", "the author's page");
+    for (const char* none : {"null", "\"\"", "3", "\"http://example.org\"", "\"javascript:alert(1)\"", "\"file:///etc/passwd\""})
+        Require(author_page(none).empty(), std::string("no author's page: ") + none);
     for (const auto& bad : {std::string(), std::string("[]"), std::string(R"({"pack": 3})"), std::string(R"({"pack": {}})"),
                             with("HD textures", " "), with("Someone", "Some\\u0007one"), with("R4Q.zip\"", "../R4Q.zip\""),
                             with("https://files", "http://files"), with("https://example", "file://example"),

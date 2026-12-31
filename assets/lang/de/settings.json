@@ -378,6 +378,7 @@
         "browser": "Im Browser öffnen",
         "row": "Ursprünglich von {{author}}, {{size}}",
         "by": "Ursprünglich von {{author}}",
+        "author_page": "Seite besuchen",
         "about": "Schärfere Bilder für das ganze Spiel. {{size}}, und beim Spielen braucht es etwa 1 GB Arbeitsspeicher.",
         "install": "Für mich installieren",
         "save": "Nur herunterladen",

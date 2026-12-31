@@ -27,6 +27,7 @@ struct TexturePackOffer
 {
     std::string name;      // "HD textures"
     std::string author;
+    std::string author_page; // their channel or website; empty for none
     std::string file_name; // "R4Q.zip": a plain file name (SafePackFileName)
     std::string url;       // the file
     std::string page;      // for a browser, when the launcher can't get the file
