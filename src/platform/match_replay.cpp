@@ -31,7 +31,13 @@
 #include "platform/online_match_snapshot.h"
 
 #include "Game/AI/AvoidableObject.h"
+#include "Game/Audio/AudioBankTable.h"
+#include "Game/Audio/AudioGlobals.h"
+#include "Game/Audio/AudioResourceLoader.h"
 #include "Game/Audio/AudioResourceRuntime.h"
+#include "Game/Audio/AudioSource.h"
+#include "Game/Audio/AudioSystem.h"
+#include "Game/Audio/XSoundCueHandle.h"
 #include "Game/DB/SaveLoad.h"
 #include "Game/DB/StatsTracker.h"
 #include "Game/DB/UserOptions.h"
@@ -185,6 +191,9 @@ constexpr float kTurboWipeSpeed = 8.0f;
 // The effects (particles) age with the match's time in a replay faster than
 // it, at most this much in a frame (in updates of 0.1 s).
 constexpr float kMostEffectsTime = 10.0f; // seconds
+// What a frame's tasks get while the replay is paused (tweak patch 0155), in
+// seconds: too little to see, but speeds are worked out by dividing by it.
+constexpr float kPausedTime = 1e-6f;
 // A blend's time that ends every blend of the sound's effects (the game's take
 // a second at most).
 constexpr float kSoundBlended = 60.0f; // seconds
@@ -341,6 +350,9 @@ std::uint32_t sTurboHeldTicks = 0;
 // catches up: their time is then its steps').
 std::uint32_t sEffectsStep = 0;
 float sEffectsSpeed = 1.0f;
+
+// The cutscenes' streams wait for a paused replay (HoldCutsceneSounds).
+bool sCutsceneSoundsHeld = false;
 
 // Cutscenes (tweak patch 0072): the part of one a player may skip now (-1
 // none), how long it has played, whether the test or the replay pressed in it,
@@ -873,7 +885,7 @@ bool WinnersPlay(double passed)
     const bool plays = std::strncmp(function, "GameEnd", 7) == 0;
     if (plays) sWinners.began = true;
     if (plays && (nlTaskManager::m_pInstance->mCurrentState & TASK_NIS)) sWinners.seen = true;
-    if (sFinishedPlaying || sSpeed.load(std::memory_order_relaxed) >= 0)
+    if (sSpeed.load(std::memory_order_relaxed) >= 0)
     {
         sWinners.all += passed;
         sWinners.waited += passed;
@@ -895,6 +907,48 @@ bool WinnersPlay(double passed)
                   sWinners.seen ? "the winners' animation is over" : "no winners' animation", sWinners.all);
     Log(line);
     return false;
+}
+
+// Whether the viewer paused the replay and its match is on the screen, its
+// winners' animation included: nothing in it moves on then (tweak patch 0155).
+// One watched live has no pause.
+bool StandsStill()
+{
+    return sPlaying && sStarted && (!sLiveReplay || sLiveRecorded) && sSpeed.load(std::memory_order_relaxed) < 0
+        && (nlTaskManager::m_pInstance->mCurrentState & (TASK_GAMEPLAY | TASK_REPLAY | TASK_NIS)) != 0;
+}
+
+// Pauses the cutscenes' streams (their own music and voices, which would end
+// before the scene does), at each update of the sound until the replay goes
+// on, then lets them play on. The match's music, the crowd and everything else
+// sounds meanwhile: a viewer sets their levels.
+void HoldCutsceneSounds(bool hold)
+{
+    sCutsceneSoundsHeld = hold;
+    if (!g_pAudioSystem) return;
+    nlDLListIterator<XSoundHandle*> sounds;
+    for (sounds = g_pAudioSystem->m_ActiveSoundList.Begin(); sounds.hasNext(); sounds.Step())
+    {
+        XSoundHandle* sound = *sounds;
+        const auto* resource = reinterpret_cast<const AudioResourceLoadOwner*>(sound->m_Slot);
+        const char* bank = resource && resource->m_Source && resource->m_Source->resource
+            ? resource->m_Source->resource->name : nullptr;
+        if (!bank || std::strcmp(bank, "STREAM_GEN_NIS") != 0) continue;
+        if (!hold)
+        {
+            if (sound->m_State == SOUND_HANDLE_PAUSED) sound->Resume();
+            continue;
+        }
+        if (sound->m_State != SOUND_HANDLE_PLAYING) continue;
+        // One that is about to play cannot pause yet: at the next update.
+        AudioSource* sources[16] = {};
+        unsigned int count = 0;
+        GetSoundSources(sound, sources, &count);
+        bool plays = count > 0;
+        for (unsigned int n = 0; n < count && n < 16; ++n)
+            plays = plays && sources[n]->m_InternalState == AUDIO_SOURCE_PLAYING;
+        if (plays) sound->Pause();
+    }
 }
 
 // Why turbo ends.
@@ -1537,6 +1591,14 @@ float mscharged_tweak_replay_effects_time(float dt)
     // kMostEffectsTime.
     if (sEffectsSpeed <= 0.0f) return std::min(float(steps) / 50.0f, kMostEffectsTime);
     return dt * sEffectsSpeed;
+}
+
+float mscharged_tweak_replay_task_time(const char* task, float seconds)
+{
+    const bool still = StandsStill();
+    if (std::strcmp(task, "Audio") != 0) return still ? kPausedTime : seconds;
+    if (still || sCutsceneSoundsHeld) HoldCutsceneSounds(still);
+    return seconds;
 }
 
 float mscharged_tweak_replay_sound_time(float dt)
