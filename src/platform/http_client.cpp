@@ -15,6 +15,11 @@
 #define NOMINMAX
 #include <windows.h>
 #include <winhttp.h>
+#elif defined(__SWITCH__)
+#include "platform/switch/lets_encrypt_roots.h"
+
+#include <curl/curl.h>
+#include <switch.h>
 #else
 #include <dlfcn.h>
 #endif
@@ -58,11 +63,58 @@ struct CurlApi
     std::string error;
 };
 
+#if defined(__SWITCH__)
+// The Switch loads no libraries: devkitPro's libcurl is linked in
+// (cmake/Http.cmake). Its TLS is the console's own, which checks the server's
+// certificate and its name.
+constexpr int kCurlSslContextFunction = 20108;
+static_assert(kCurlUrl == CURLOPT_URL && kCurlWriteFunction == CURLOPT_WRITEFUNCTION
+              && kCurlWriteData == CURLOPT_WRITEDATA && kCurlUserAgent == CURLOPT_USERAGENT
+              && kCurlHttpHeader == CURLOPT_HTTPHEADER && kCurlFollowLocation == CURLOPT_FOLLOWLOCATION
+              && kCurlMaxRedirects == CURLOPT_MAXREDIRS && kCurlConnectTimeout == CURLOPT_CONNECTTIMEOUT
+              && kCurlLowSpeedLimit == CURLOPT_LOW_SPEED_LIMIT && kCurlLowSpeedTime == CURLOPT_LOW_SPEED_TIME
+              && kCurlNoProgress == CURLOPT_NOPROGRESS && kCurlProgressFunction == CURLOPT_XFERINFOFUNCTION
+              && kCurlProgressData == CURLOPT_XFERINFODATA && kCurlNoSignal == CURLOPT_NOSIGNAL
+              && kCurlAcceptEncoding == CURLOPT_ACCEPT_ENCODING && kCurlErrorBuffer == CURLOPT_ERRORBUFFER
+              && kCurlProtocolMask == CURLOPT_PROTOCOLS && kCurlRedirectProtocolMask == CURLOPT_REDIR_PROTOCOLS
+              && kCurlPostFields == CURLOPT_POSTFIELDS && kCurlPostFieldSize == CURLOPT_POSTFIELDSIZE
+              && kCurlCustomRequest == CURLOPT_CUSTOMREQUEST && kCurlResponseCode == CURLINFO_RESPONSE_CODE
+              && kCurlSslContextFunction == CURLOPT_SSL_CTX_FUNCTION && kCurlHttpsOnly == CURLPROTO_HTTPS
+              && kCurlHttpAndHttps == (CURLPROTO_HTTP | CURLPROTO_HTTPS) && kCurlAborted == CURLE_ABORTED_BY_CALLBACK
+              && kCurlWriteError == CURLE_WRITE_ERROR && kCurlTimedOut == CURLE_OPERATION_TIMEDOUT);
+
+// For each secure connection: the authorities of the servers' certificates,
+// which older console firmware does not know, besides the firmware's own.
+CURLcode TrustLetsEncrypt(CURL*, void* context, void*)
+{
+    for (const std::string_view root : kLetsEncryptRoots)
+        sslContextImportServerPki(static_cast<SslContext*>(context), root.data(), static_cast<u32>(root.size()),
+                                  SslCertificateFormat_Pem, nullptr);
+    return CURLE_OK; // one not taken leaves the firmware's: an unknown server still fails
+}
+#endif
+
 const CurlApi& Curl()
 {
     static CurlApi api;
     static std::once_flag once;
     std::call_once(once, [] {
+#if defined(__SWITCH__)
+        auto link = [](auto& function, auto* linked) {
+            function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(linked);
+        };
+        link(api.global_init, &curl_global_init);
+        link(api.easy_init, &curl_easy_init);
+        link(api.easy_setopt, &curl_easy_setopt);
+        link(api.easy_perform, &curl_easy_perform);
+        link(api.easy_getinfo, &curl_easy_getinfo);
+        link(api.easy_cleanup, &curl_easy_cleanup);
+        link(api.easy_strerror, &curl_easy_strerror);
+        link(api.slist_append, &curl_slist_append);
+        link(api.slist_free_all, &curl_slist_free_all);
+        if (api.global_init(CURL_GLOBAL_DEFAULT) != 0) api.error = "the console's secure connections did not start";
+        else api.ready = true;
+#else
         const char* const names[] = {
 #ifdef __APPLE__
             "/usr/lib/libcurl.4.dylib", "libcurl.4.dylib",
@@ -96,6 +148,7 @@ const CurlApi& Curl()
         if (!complete) api.error = "the system's libcurl is incomplete";
         else if (api.global_init(3 /* CURL_GLOBAL_DEFAULT */) != 0) api.error = "the system's libcurl failed to start";
         else api.ready = true;
+#endif
     });
     return api;
 }
@@ -394,6 +447,9 @@ private:
         curl.easy_setopt(handle, kCurlNoProgress, 0L);
         curl.easy_setopt(handle, kCurlProgressFunction, &Progress);
         curl.easy_setopt(handle, kCurlProgressData, &context);
+#if defined(__SWITCH__)
+        curl.easy_setopt(handle, kCurlSslContextFunction, &TrustLetsEncrypt);
+#endif
         Report(0, 0);
         const int result = curl.easy_perform(handle);
         if (context.failure) std::rethrow_exception(context.failure);

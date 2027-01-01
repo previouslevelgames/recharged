@@ -658,6 +658,7 @@ class SwitchPackageTests(unittest.TestCase):
         self.assertEqual(len(manifest["prepared"]), len(PACKAGER.SWITCH_DEPENDENCIES))
         for name in ("recharged.nro", "assets/graphics/initial_pipeline_cache.db", "LICENSES/switch/deko3d.txt",
                      "LICENSES/switch/nod.txt", "LICENSES/switch/bzip2.txt", "LICENSES/switch/liblzma.txt",
+                     "LICENSES/switch/curl.txt",
                      "LICENSES/dependencies/uam/LICENSE", "LICENSES/dependencies/spirv-cross/LICENSE",
                      "LICENSES/dependencies/mscharged-decomp/LICENSE", "LICENSES/dependencies/freetype/docs/FTL.TXT"):
             self.assertIn(name, manifest["files"])

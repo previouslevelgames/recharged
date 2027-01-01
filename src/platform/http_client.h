@@ -32,7 +32,8 @@ private:
 // HTTPS requests for the launcher's update check and downloads and the
 // profile service, through what the system provides: WinHTTP on Windows,
 // elsewhere the system's libcurl, loaded at run time so that a system without
-// it only loses updates and competitive play.
+// it only loses updates and competitive play. The Switch has libcurl linked in,
+// over the console's own TLS.
 struct HttpRequest
 {
     std::string url; // https only, also for redirects (see allow_http)
