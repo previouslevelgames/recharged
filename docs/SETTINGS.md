@@ -716,9 +716,10 @@ installs it. The Nintendo Switch version has no launcher, and no download.
 Recharged reads the packs' images into memory while the game starts, menus and
 HUD first, so a texture shows its replacement from the first moment. The images
 wait there compressed: a large pack (800 images, over 5 GB unpacked) takes about
-1 GB, and never more than a quarter of the computer's memory or 2 GB. Images
+500 MB, and never more than a quarter of the computer's memory or 2 GB. Images
 beyond that load when they are first shown, and such a texture can show its
-original look for a moment before its replacement appears.
+original look for a moment before its replacement appears. The
+[Nintendo Switch version](SWITCH.md#hd-texture-packs) has less room.
 
 Packs need no converting: Recharged compresses `.png` images itself as they
 load, to a quarter of the graphics memory. The images match the game's textures by their
