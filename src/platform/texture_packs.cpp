@@ -152,6 +152,11 @@ std::uint64_t TexturePreloadBudget(int ram_mb)
     return std::min(quarter, kMost) << 20;
 }
 
+ConsoleTextureMemory TextureMemoryOnConsole(std::uint64_t free)
+{
+    return {std::min<std::uint64_t>(free / 3, 1024u << 20), std::min<std::uint64_t>(free / 12, 256u << 20)};
+}
+
 std::optional<ReplacementName> ParseReplacementName(std::string_view filename)
 {
     // As Aurora's parse_replacement_filename: tex1_<w>x<h>[_m]_<hash>[_<palette

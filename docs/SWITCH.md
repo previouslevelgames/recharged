@@ -48,6 +48,20 @@ The first start prepares the graphics shaders, which takes a while. The
 controllers play in the console's player order. To quit, close Recharged from
 the HOME Menu like a game.
 
+## HD texture packs
+
+Texture packs made for Dolphin work on the Switch too. Copy the pack's folder,
+or its `.zip` file as it is, into `/switch/recharged/texture_packs/`. That is
+all: Recharged finds it at the next start. Nothing needs converting, Recharged
+compresses the images itself as it loads them.
+
+- **Loading:** the images load while you play, the menus' first. Until one is
+  ready, you see the game's own texture, so you see a mix for a while.
+- **Memory:** the Switch has less memory than a PC. If a pack needs more than
+  there is, some textures keep their original look.
+- **Switch it off:** take the pack out of the folder, or set
+  `texture_packs = false` under `[mods]` in `recharged.ini`.
+
 ## Settings and saves
 
 All in `/switch/recharged/`:

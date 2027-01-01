@@ -132,3 +132,5 @@
 0136-load-replacements-ahead-of-their-first-draw.patch
 0137-host-menu-textures-upload-outside-the-recorded-frame.patch
 0138-idle-texture-workers-take-no-job-from-an-empty-queue.patch
+0139-texture-replacements-keep-to-a-memory-limit.patch
+0140-compress-uncompressed-replacements-as-they-load.patch

@@ -57,7 +57,8 @@ a pack.
 - A large pack needs about **1 GB of memory**. Recharged never uses more than a quarter of
   your memory, or 2 GB.
 - What does not fit loads during play. Such an image can show its old look for a moment.
-- Packs with `.dds` images load faster than `.png` ones, and need less of your graphics card.
+- Packs need no converting. Recharged compresses the images itself as it loads them, so they
+  need less of your graphics card.
 
 ## If something looks wrong
 

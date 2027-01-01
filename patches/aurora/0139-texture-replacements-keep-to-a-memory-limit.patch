@@ -1,0 +1,395 @@
+From: mscharged-port
+Subject: Texture replacements keep to a memory limit
+Upstream-base: d664382f57002fbff143911c81b06b7e7a4b3ab4
+Classification: rendering memory. Apply after 0138.
+
+The replacement cache had a fixed 4 GB and dropped the image looked up longest
+ago, even one still on screen: draws that find their texture bound never look it
+up. set_replacement_memory_limit sets the limit (the Switch has 4 GB for all).
+An image without room waits and its texture shows the original; images that no
+draw used for 300 frames make room for the waiting ones, on the thread that
+draws. When the backend has no memory for an image, the limit follows it down.
+
+diff --git a/include/aurora/texture.hpp b/include/aurora/texture.hpp
+index 91a443b..edc9c9a 100644
+--- a/include/aurora/texture.hpp
++++ b/include/aurora/texture.hpp
+@@ -98,6 +98,11 @@ ReplacementRegistration register_virtual_replacement(std::string_view path, Virt
+ void prefetch_replacements(std::span<const ReplacementRegistration> atFirstDraw,
+                            std::span<const ReplacementRegistration> others, uint64_t budgetBytes);
+ 
++/// The graphics memory the replacements may take (4 GiB unless set). Once it is used up, an image a draw needs waits,
++/// its texture showing the original, until images no draw has used for a few seconds make room; an image in use is never
++/// dropped for another.
++void set_replacement_memory_limit(uint64_t bytes) noexcept;
++
+ ReplacementRegistration register_replacement(ReplacementKey key, RawTextureReplacement replacement,
+                                              ReplacementOptions options = {});
+ void unregister_replacement(const ReplacementRegistration& registration);
+diff --git a/lib/gfx/texture_replacement.cpp b/lib/gfx/texture_replacement.cpp
+index 7692f9d..98da073 100644
+--- a/lib/gfx/texture_replacement.cpp
++++ b/lib/gfx/texture_replacement.cpp
+@@ -47,7 +47,9 @@ namespace aurora::texture {
+ namespace {
+ constexpr Module Log{"aurora::texture"};
+ 
+-constexpr uint64_t kReplacementCacheBudgetBytes = 4294967296; // 4GB
++constexpr uint64_t kReplacementCacheBudgetBytes = 4294967296; // 4GB, unless set_replacement_memory_limit says so
++constexpr uint64_t kReplacementIdleFrames = 300;              // not drawn for this long, an image can make room
++constexpr uint64_t kReplacementRoomPeriod = 30;               // frames between two looks for room
+ constexpr uint64_t kReplacementWildcardTextureHash = kWildcardTextureHash;
+ constexpr uint64_t kReplacementWildcardTlutHash = kWildcardTlutHash;
+ 
+@@ -109,6 +111,7 @@ struct ReplacementEntry {
+   bool thumbnailIncludesBase = false;
+   bool synchronous = false;
+   bool atFirstDraw = false; // prefetched to be there from its first draw on, whatever its size
++  uint64_t fullBytes = 0;   // graphics memory of the whole image, once it has been decoded
+   std::shared_ptr<const PrefetchedTexture> prefetched;
+ };
+ 
+@@ -123,6 +126,14 @@ struct SelectedCache {
+   uint64_t bytes = 0;
+   std::list<ReplacementKey>::iterator lruIt;
+   Tier tier = Tier::Full;
++  uint64_t lookupFrame = 0;
++};
++
++// An image that found no room in the graphics memory: its texture shows the original.
++struct WaitingImage {
++  uint64_t bytes = 0;
++  uint64_t since = 0;
++  uint64_t lookupFrame = 0;
+ };
+ 
+ struct EntryLoadSnapshot {
+@@ -174,6 +185,10 @@ absl::flat_hash_set<uint64_t> s_failedIds;
+ absl::flat_hash_set<TextureSourceKey, SourceKeyHash> s_reportedMisses;
+ std::list<ReplacementKey> s_replacementLru;
+ uint64_t s_replacementCacheBytes = 0;
++uint64_t s_replacementLimit = kReplacementCacheBudgetBytes;
++uint64_t s_streamingFrame = 0;
++absl::flat_hash_map<uint64_t, WaitingImage> s_waitingForRoom; // by entry ID
++bool s_reportedFull = false;
+ uint64_t s_nextRegistrationId = 1;
+ uint64_t s_nextSequence = 1;
+ uint32_t s_sourceEntryCount = 0;
+@@ -1261,6 +1276,9 @@ gfx::TextureHandle create_converted_texture_handle(const EntryLoadSnapshot& entr
+       .sampleCount = 1,
+   };
+   auto texture = webgpu::g_device.CreateTexture(&textureDescriptor);
++  if (!texture) {
++    return {}; // no memory left (the Switch's backend returns none then)
++  }
+   const auto viewLabel = fmt::format("{} view", label);
+   const wgpu::TextureViewDescriptor textureViewDescriptor{
+       .label = viewLabel.c_str(),
+@@ -1312,22 +1330,99 @@ void erase_cache_locked(const ReplacementKey& key) noexcept {
+ }
+ 
+ void touch_cached_replacement(decltype(s_cacheByKey)::iterator it) noexcept {
++  it->second.lookupFrame = s_streamingFrame;
+   if (it->second.lruIt != s_replacementLru.begin()) {
+     s_replacementLru.splice(s_replacementLru.begin(), s_replacementLru, it->second.lruIt);
+     it->second.lruIt = s_replacementLru.begin();
+   }
+ }
+ 
+-void evict_replacement_cache_if_needed() noexcept {
+-  while (s_replacementCacheBytes > kReplacementCacheBudgetBytes && !s_replacementLru.empty()) {
+-    const auto key = s_replacementLru.back();
+-    const auto cache = s_cacheByKey.find(key);
+-    const uint64_t id = cache == s_cacheByKey.end() ? 0 : cache->second.id;
+-    erase_cache_locked(key);
+-    if (id != 0) {
+-      gx::texture::invalidate_replacement(id);
+-      gx::texture::invalidate_bindings();
++// Whether an image of this size may take graphics memory. s_registryMutex held, as for the next ones.
++bool has_room_locked(uint64_t bytes) noexcept {
++  return s_replacementCacheBytes < s_replacementLimit && bytes <= s_replacementLimit - s_replacementCacheBytes;
++}
++
++// The image's texture shows the original (not a thumbnail) until make_room_locked finds it room.
++void wait_for_room_locked(const ReplacementKey& key, uint64_t id, uint64_t bytes) noexcept {
++  erase_cache_locked(key);
++  auto& image = s_waitingForRoom.try_emplace(id, WaitingImage{.since = s_streamingFrame}).first->second;
++  image.bytes = bytes;
++  image.lookupFrame = s_streamingFrame;
++  if (!s_reportedFull) {
++    s_reportedFull = true;
++    Log.info("texture_replacement: memory limit reached ({} of {} MiB): textures keep their originals until others are "
++             "no longer shown",
++             s_replacementCacheBytes >> 20, s_replacementLimit >> 20);
++  }
++}
++
++// The backend had no memory for an image that the limit allows: three quarters of what the images use now is the limit
++// from here on, which leaves the rest of the renderer some.
++void lower_limit_locked() noexcept {
++  const uint64_t limit = s_replacementCacheBytes / 4 * 3;
++  Log.warn("texture_replacement: out of graphics memory with {} of {} MiB in use, the limit is {} MiB now",
++           s_replacementCacheBytes >> 20, s_replacementLimit >> 20, limit >> 20);
++  s_replacementLimit = limit;
++}
++
++// Images that are no longer drawn make room for those waiting, which load at their next draw. On the thread that draws:
++// the textures that show an image are its own.
++void make_room_locked() noexcept {
++  if (s_streamingFrame % kReplacementRoomPeriod != 0 ||
++      (s_waitingForRoom.empty() && s_replacementCacheBytes <= s_replacementLimit)) {
++    return;
++  }
++  const auto idle = [](uint64_t id, uint64_t lookupFrame) {
++    return s_streamingFrame - lookupFrame >= kReplacementIdleFrames &&
++           gx::texture::frames_since_replacement_use(id) >= kReplacementIdleFrames;
++  };
++  auto oldest = s_replacementLru.end();
++  const auto drop_idle = [&] {
++    while (oldest != s_replacementLru.begin()) {
++      const auto key = *--oldest;
++      const auto& cache = s_cacheByKey.find(key)->second;
++      const uint64_t id = cache.id;
++      if (idle(id, cache.lookupFrame)) {
++        ++oldest; // the image goes, the iterator stays valid
++        erase_cache_locked(key);
++        gx::texture::invalidate_replacement(id);
++        return true;
++      }
++    }
++    return false;
++  };
++  bool changed = false;
++  while (s_replacementCacheBytes > s_replacementLimit && drop_idle()) {
++    changed = true;
++  }
++
++  std::vector<std::pair<uint64_t, uint64_t>> waiting; // since, ID
++  for (const auto& [id, image] : s_waitingForRoom) {
++    waiting.emplace_back(image.since, id);
++  }
++  std::sort(waiting.begin(), waiting.end());
++  uint64_t promised = 0;
++  for (const auto& [since, id] : waiting) {
++    const auto image = s_waitingForRoom.find(id)->second;
++    // One that is no longer drawn asks again when it is, without having dropped another for it.
++    if (!idle(id, image.lookupFrame)) {
++      if (image.bytes > s_replacementLimit) {
++        continue; // never fits
++      }
++      while (!has_room_locked(promised + image.bytes) && drop_idle()) {
++        changed = true;
++      }
++      if (!has_room_locked(promised + image.bytes)) {
++        continue;
++      }
++      promised += image.bytes;
+     }
++    s_waitingForRoom.erase(id);
++    gx::texture::invalidate_replacement(id);
++    changed = true;
++  }
++  if (changed) {
++    gx::texture::invalidate_bindings();
+   }
+ }
+ 
+@@ -1345,14 +1440,15 @@ void cache_replacement_locked(const ReplacementKey& key, uint64_t id, gfx::Textu
+                                 .bytes = replacementBytes,
+                                 .lruIt = s_replacementLru.begin(),
+                                 .tier = tier,
++                                .lookupFrame = s_streamingFrame,
+                             });
+   s_replacementCacheBytes += replacementBytes;
+   if (tier == Tier::Full) {
++    s_waitingForRoom.erase(id);
+     if (auto* entry = find_entry_locked(key, id); entry != nullptr) {
+       drop_prefetched_locked(*entry);
+     }
+   }
+-  evict_replacement_cache_if_needed();
+ }
+ 
+ const ReplacementEntry* select_entry(const std::vector<ReplacementEntry>& entries) noexcept {
+@@ -1409,6 +1505,15 @@ std::optional<ReplacementKey> find_source_replacement_key_locked(const TextureSo
+   return std::nullopt;
+ }
+ 
++// The graphics memory of a decoded image, noted for its next load. s_registryMutex held.
++uint64_t keep_full_bytes_locked(const ReplacementKey& key, uint64_t id, const gfx::ConvertedTexture& image) noexcept {
++  const uint64_t bytes = gfx::calc_texture_size(image.format, image.width, image.height, image.mips);
++  if (auto* entry = find_entry_locked(key, id); entry != nullptr) {
++    entry->fullBytes = bytes;
++  }
++  return bytes;
++}
++
+ gfx::TextureHandle load_entry_handle(const ReplacementKey& key, const ReplacementEntry& entry) noexcept {
+   if (s_failedIds.contains(entry.id)) {
+     return {};
+@@ -1424,7 +1529,17 @@ gfx::TextureHandle load_entry_handle(const ReplacementKey& key, const Replacemen
+       return {};
+     }
+     const auto read = std::chrono::steady_clock::now();
++    const uint64_t bytes = keep_full_bytes_locked(key, entry.id, *replacement);
++    if (!has_room_locked(bytes)) {
++      wait_for_room_locked(key, entry.id, bytes);
++      return {};
++    }
+     handle = create_converted_texture_handle(snapshot, *replacement);
++    if (!handle) {
++      lower_limit_locked();
++      wait_for_room_locked(key, entry.id, bytes);
++      return {};
++    }
+     const auto us = [](auto duration) { return std::chrono::duration_cast<std::chrono::microseconds>(duration).count(); };
+     Log.debug("texture_replacement: {} loaded from {} for its draw: {} KiB read in {} us, uploaded in {} us",
+               snapshot.label, snapshot.prefetched ? "memory" : "its file", replacement->data.size() >> 10,
+@@ -1446,6 +1561,11 @@ find_replacement_for_key_locked(const ReplacementKey& key) noexcept {
+     return std::nullopt;
+   }
+ 
++  if (const auto waiting = s_waitingForRoom.find(entry->id); waiting != s_waitingForRoom.end()) {
++    waiting->second.lookupFrame = s_streamingFrame;
++    return gfx::texture_replacement::ReplacementResult{.id = entry->id};
++  }
++
+   if (const auto cache = s_cacheByKey.find(key); cache != s_cacheByKey.end() && cache->second.id == entry->id) {
+     touch_cached_replacement(cache);
+     if (cache->second.tier == Tier::Thumbnail && !s_failedIds.contains(entry->id)) {
+@@ -1455,6 +1575,13 @@ find_replacement_for_key_locked(const ReplacementKey& key) noexcept {
+   }
+ 
+   erase_cache_locked(key);
++  if (entry->kind != EntryKind::Raw && !s_failedIds.contains(entry->id)) {
++    const uint64_t bytes = entry->prefetched ? entry->prefetched->size : entry->fullBytes;
++    if (!has_room_locked(bytes)) {
++      wait_for_room_locked(key, entry->id, bytes);
++      return gfx::texture_replacement::ReplacementResult{.id = entry->id};
++    }
++  }
+   if constexpr (gx::texture::AsyncTextureReplacements) {
+     if (!loads_at_draw_locked(*entry)) {
+       gfx::TextureHandle thumbnailHandle;
+@@ -1620,6 +1747,7 @@ bool unregister_replacement_locked(const ReplacementRegistration& registration,
+     --s_sourceEntryCount;
+   }
+   s_failedIds.erase(registration.id);
++  s_waitingForRoom.erase(registration.id);
+   erase_cache_locked(registration.key);
+   entries.erase(entry);
+   if (entries.empty()) {
+@@ -1639,6 +1767,8 @@ void clear_replacement_runtime_state_locked(std::vector<std::shared_ptr<VirtualR
+   s_entriesByKey.clear();
+   s_cacheByKey.clear();
+   s_failedIds.clear();
++  s_waitingForRoom.clear();
++  s_reportedFull = false;
+   s_reportedMisses.clear();
+   s_replacementLru.clear();
+   s_replacementCacheBytes = 0;
+@@ -1858,6 +1988,7 @@ void unregister_replacements(const ReplacementKey& key) {
+         cancel_queued_jobs(entry.id);
+         drop_prefetched_locked(entry);
+         s_failedIds.erase(entry.id);
++        s_waitingForRoom.erase(entry.id);
+       }
+       erase_cache_locked(key);
+       s_entriesByKey.erase(it);
+@@ -1960,6 +2091,11 @@ void prefetch_replacements(std::span<const ReplacementRegistration> atFirstDraw,
+   s_jobCv.notify_all();
+ }
+ 
++void set_replacement_memory_limit(uint64_t bytes) noexcept {
++  std::lock_guard lock{s_registryMutex};
++  s_replacementLimit = bytes;
++}
++
+ ReplacementGroup load_replacement_directory(const std::filesystem::path& root, ReplacementOptions options) {
+   ReplacementGroup group;
+   if (root.empty() || !io::create_directories(root)) {
+@@ -2055,6 +2191,8 @@ StreamingStats process_streaming() noexcept {
+   {
+     std::lock_guard lock{s_registryMutex};
+     s_drawnPrefetchBytes = 0;
++    ++s_streamingFrame;
++    make_room_locked();
+   }
+ 
+   std::vector<LoadCompletion> thumbnails;
+@@ -2133,6 +2271,29 @@ StreamingStats process_streaming() noexcept {
+       continue;
+     }
+ 
++    // Without room the image waits, and its texture shows the original again in place of a thumbnail.
++    const auto waits = [&](bool outOfMemory) {
++      {
++        std::lock_guard lock{s_registryMutex};
++        const uint64_t size =
++            keep_full_bytes_locked(completion.entry.key, completion.entry.id, *completion.texture);
++        if (outOfMemory) {
++          lower_limit_locked();
++        }
++        if (has_room_locked(size)) {
++          return false;
++        }
++        wait_for_room_locked(completion.entry.key, completion.entry.id, size);
++      }
++      finish_full_load(completion.entry.id);
++      gx::texture::invalidate_replacement(completion.entry.id);
++      gx::texture::invalidate_bindings();
++      return true;
++    };
++    if (waits(false)) {
++      continue;
++    }
++
+     const uint64_t bytes = converted_upload_bytes(*completion.texture);
+     if (!publish_fits_budget(stats.publishes, stats.publishBytes, bytes)) {
+       deferred.push_back(std::move(completion));
+@@ -2140,6 +2301,9 @@ StreamingStats process_streaming() noexcept {
+     }
+ 
+     auto handle = create_converted_texture_handle(completion.entry, *completion.texture);
++    if (!handle && waits(true)) {
++      continue;
++    }
+     bool published = false;
+     {
+       std::lock_guard lock{s_registryMutex};
+diff --git a/lib/gx/texture.cpp b/lib/gx/texture.cpp
+index 53a383a..60f25ec 100644
+--- a/lib/gx/texture.cpp
++++ b/lib/gx/texture.cpp
+@@ -593,6 +593,18 @@ void invalidate_replacement(uint64_t replacementId) noexcept {
+   }
+ }
+ 
++uint64_t frames_since_replacement_use(uint64_t replacementId) noexcept {
++  uint64_t frames = UINT64_MAX;
++  if (const auto users = s_replacementUsers.find(replacementId); users != s_replacementUsers.end()) {
++    for (const u32 texObjId : users->second) {
++      if (const auto it = s_textureObjectCaches.find(texObjId); it != s_textureObjectCaches.end()) {
++        frames = std::min(frames, s_frameCount - it->second.lastUsedFrame);
++      }
++    }
++  }
++  return frames;
++}
++
+ gfx::TextureHandle resolve_static_texture(const GXTexObj_& obj) {
+   ZoneScoped;
+ 
+diff --git a/lib/gx/texture.hpp b/lib/gx/texture.hpp
+index fc77e0a..5ba909e 100644
+--- a/lib/gx/texture.hpp
++++ b/lib/gx/texture.hpp
+@@ -38,6 +38,8 @@ size_t tlut_source_size(u16 numEntries) noexcept;
+ void invalidate_bindings() noexcept;
+ uint64_t current_bind_generation() noexcept;
+ void invalidate_replacement(uint64_t replacementId) noexcept;
++// Frames since a texture that shows (or waits for) this replacement was last drawn; UINT64_MAX when none is known.
++uint64_t frames_since_replacement_use(uint64_t replacementId) noexcept;
+ void end_frame() noexcept;
+ void shutdown() noexcept;
+ void set_content_cache_budget_for_testing(uint64_t bytes) noexcept;

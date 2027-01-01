@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <malloc.h>
 #include <mutex>
 #include <new>
 #include <pthread.h>
@@ -233,6 +234,16 @@ extern "C" void charged_switch_end_startup_boost(void)
 extern "C" void charged_switch_follow_loading(unsigned task_state)
 {
     (void)task_state;
+}
+
+extern "C" char* fake_heap_start; // libnx's heap, all the memory the console gives the program
+extern "C" char* fake_heap_end;
+
+extern "C" std::uint64_t charged_switch_free_memory(void)
+{
+    const auto heap = static_cast<std::uint64_t>(fake_heap_end - fake_heap_start);
+    const std::uint64_t used = mallinfo().uordblks;
+    return heap > used ? heap - used : 0;
 }
 
 extern "C" void userAppExit(void)
