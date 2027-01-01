@@ -46,6 +46,7 @@
 
 #include "platform/netplay_snapshot.h"
 #include "platform/rollback_platform.h"
+#include "platform/rollback_time_sync.h"
 
 #include <algorithm>
 #include <chrono>
@@ -284,6 +285,7 @@ struct Options
     int interval;            // RECHARGED_ROLLBACK_TEST_INTERVAL
     int compareEvery;        // RECHARGED_ROLLBACK_TEST_COMPARE
     int lostFramesEvery;     // RECHARGED_ROLLBACK_TEST_LOST_FRAMES
+    bool noTracking;         // RECHARGED_ROLLBACK_TEST_NO_TRACKING: network matches as on the Switch (State::saves)
 };
 
 // The memory a rollback restores (rollback_memory.cpp): the ranges, less the
@@ -427,9 +429,10 @@ struct Netplay
     // The time sync: by machine, how far ahead its inputs come here (messages
     // queued, less steps predicted; smoothed), and the same as it measures
     // ours. Half the difference is how far this machine runs ahead of it.
-    float queuedAhead[kMachines], reportedAhead[kMachines];
+    float queuedAhead[kMachines];
+    SyncReport reported[kMachines]; // what each machine told last, with its input delay
     bool haveReported[kMachines];
-    int reportedDelay[kMachines]; // each machine's input delay, as it reports it
+    float stepsAFrame; // steps due in a frame, averaged; only without saves (State::saves)
     // The input delay: this machine's own, in steps, which it lengthens (one
     // message more) or shortens (one capture less) so that the others predict
     // its inputs about a step; at least the starting one.
@@ -476,6 +479,11 @@ struct State
 
     // The match as tracked: a save after every step since tracking started.
     bool active;                     // tracking
+    // Tracking with a save after every step. False only on the Switch, where
+    // memory cannot be tracked: the match is followed all the same, with the
+    // inputs, checksums and time sync of every other machine, but no step
+    // predicts, as none could be taken back (NoPrediction).
+    bool saves;
     Step steps[kRing];
     unsigned latest;                 // frame of the last step saved
     int stored;                      // consecutive steps saved since tracking started

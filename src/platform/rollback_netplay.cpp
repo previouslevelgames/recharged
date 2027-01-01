@@ -9,7 +9,6 @@
 // the game's sync error.
 #include "platform/rollback_state.h"
 #include "platform/match_replay_network.h"
-#include "platform/rollback_time_sync.h"
 #include "platform/fp_environment.h"
 #include "Game/PackedDetInput.h"
 #include "NL/plat/TransportConnection.h"
@@ -22,11 +21,7 @@ namespace mscharged::rollback
 {
 namespace
 {
-// The input delay (ChooseDelay), in steps of how far ahead of need the others
-// get this machine's inputs, as they report it.
-constexpr float kLengthenBelow = -2.5f;  // predicted for longer than two steps and a half: a step more
-constexpr float kShortenAbove = 1.0f;   // early by more than a step: a step less
-constexpr unsigned kDelayEvery = 150;    // steps between changes of the input delay
+constexpr unsigned kDelayEvery = 150;    // steps between changes of the input delay (ChooseDelay)
 // The time sync (SyncTime, rollback_time_sync.h).
 constexpr float kAheadSmoothing = 0.05f; // weight of each new measure of how far ahead inputs come
 // A step that waits for another machine's inputs.
@@ -264,10 +259,7 @@ void NoteSync(int machine, const NetMessageInput& message)
     if (machine == g_pNetworkSessionBase->GetLocalMachineId()) return;
     if ((message.mFlags & 6) == 2)
     {
-        // The input delay in the top byte, the measure in 256ths below it.
-        const std::int32_t measure = static_cast<std::int32_t>(message.mFrame << 8) >> 8;
-        s.net.reportedAhead[machine] = static_cast<float>(measure) / 256.0f;
-        s.net.reportedDelay[machine] = static_cast<int>(message.mFrame >> 24);
+        s.net.reported[machine] = UnpackReport(static_cast<std::uint32_t>(message.mFrame));
         s.net.haveReported[machine] = true;
         return;
     }
@@ -388,6 +380,7 @@ const char* NoPrediction(unsigned frame)
 {
     State& s = *sState;
     if (!s.active) return "not tracking";
+    if (!s.saves) return "no saves to go back to";
     if (s.latest + 1 != frame) return "not the next step";
     if (frame <= s.net.waitThrough) return "steps undone run again";
     if (s.net.readWaiting && s.hostFrame <= s.net.readWaitFrame + 1) return "a disc read waits";
@@ -591,7 +584,7 @@ bool WorstReportedAhead(float& worst)
     for (int machine = 0; machine < MachineCount(); ++machine)
         if (machine != g_pNetworkSessionBase->GetLocalMachineId() && s.net.haveReported[machine])
         {
-            worst = std::min(worst, s.net.reportedAhead[machine]);
+            worst = std::min(worst, s.net.reported[machine].ahead);
             any = true;
         }
     return any;
@@ -611,10 +604,7 @@ void ChooseDelay()
     if (s.net.delayChange || CurrentStep() < s.net.delayChangedAt + kDelayEvery) return;
     float worst;
     if (!WorstReportedAhead(worst)) return;
-    if (worst < kLengthenBelow && s.net.delay < kMaxInputDelay)
-        s.net.delayChange = 1;
-    else if (worst > kShortenAbove && s.net.delay > s.options.inputDelay)
-        s.net.delayChange = -1;
+    s.net.delayChange = DelayChange(worst, s.net.delay, s.options.inputDelay, kMaxInputDelay);
 }
 
 // The time sync. A machine that runs ahead predicts the others' inputs for
@@ -643,12 +633,13 @@ void SyncTime()
                                   : static_cast<float>(router->m_InputQueue[machine].GetCount());
         s.net.queuedAhead[machine] += (ahead - s.net.queuedAhead[machine]) * kAheadSmoothing;
         if (!s.net.haveReported[machine]) continue;
-        const float ofIt = (s.net.reportedAhead[machine] - s.net.queuedAhead[machine]
-                            - static_cast<float>(s.net.delay - s.net.reportedDelay[machine])) / 2;
+        const float ofIt = StepsAheadOf(s.net.reported[machine], s.net.queuedAhead[machine], s.net.delay);
         lead = measured ? std::max(lead, ofIt) : ofIt;
         measured = true;
     }
-    const float pace = KeepTogether(s.net.lead, lead, Frame(s.hostFrame).dt[fixedIndexOf()]);
+    const float dt = Frame(s.hostFrame).dt[fixedIndexOf()];
+    const float pace = KeepTogether(s.net.lead, lead, dt);
+    if (!s.saves) s.net.stepsAFrame += (std::max(dt, 0.0f) * 50 - s.net.stepsAFrame) * kAheadSmoothing;
     bool isCurrentPredictable = PredictablePhases(CurrentPhases());
     // A phase without prediction waits for the inputs instead: on its way in, the
     // input delay takes the steps the others predicted this machine's inputs for
@@ -681,6 +672,14 @@ void SyncTime()
     ++s.net.leadSamples;
     static_cast<FixedUpdateTask*>(s.tasks.list[fixedIndexOf()])->mAccumulatedDeltaT += pace;
     (pace < 0 ? s.net.slowedSeconds : s.net.hurriedSeconds) += std::fabs(pace);
+}
+
+// What this machine tells another one whose inputs come `ahead` of need here.
+unsigned FrameWord(float ahead)
+{
+    const State& s = *sState;
+    const SyncReport report{ahead, s.net.delay};
+    return PackReport(s.active && !s.saves ? AskedEarlier(report, s.net.stepsAFrame) : report);
 }
 
 bool StillWaits(std::uint64_t now)
@@ -788,8 +787,8 @@ void FollowAfterStart()
             if (machine != local)
                 length += std::snprintf(measures + length, sizeof measures - length,
                                         "%s machine %d %.2f here, %.2f there (delay %d)", length ? "," : "", machine,
-                                        s.net.queuedAhead[machine], s.net.reportedAhead[machine],
-                                        s.net.reportedDelay[machine]);
+                                        s.net.queuedAhead[machine], s.net.reported[machine].ahead,
+                                        s.net.reported[machine].delay);
         Log("time sync as tracking starts from %u: lead %.2f steps, input delay %d (%d to give back);%s\n", a.from,
             s.net.lead, s.net.delay, s.net.delayChange < 0 ? -s.net.delayChange : s.net.addedStepsInLockstep, measures);
     }
@@ -1191,10 +1190,7 @@ extern "C" int mscharged_rollback_extra_captures(void)
 extern "C" unsigned mscharged_rollback_sync_word(int machine)
 {
     std::lock_guard lock(sMutex);
-    const State& s = *sState;
-    const float ahead = machine >= 0 && machine < kMachines ? s.net.queuedAhead[machine] : 0.0f;
-    const auto measure = static_cast<std::int32_t>(std::lround(ahead * 256.0f));
-    return (static_cast<unsigned>(s.net.delay) << 24) | (static_cast<unsigned>(measure) & 0xFFFFFFu);
+    return FrameWord(machine >= 0 && machine < kMachines ? sState->net.queuedAhead[machine] : 0.0f);
 }
 
 extern "C" int mscharged_rollback_sync_data(unsigned* checksum, unsigned* frame, unsigned* seed)
@@ -1223,7 +1219,6 @@ extern "C" int mscharged_rollback_sync_data(unsigned* checksum, unsigned* frame,
             ahead += s.net.queuedAhead[machine];
             ++others;
         }
-    const auto measure = static_cast<std::int32_t>(std::lround(ahead / std::max(others, 1) * 256.0f));
-    *frame = (static_cast<unsigned>(s.net.delay) << 24) | (static_cast<unsigned>(measure) & 0xFFFFFFu);
+    *frame = FrameWord(ahead / std::max(others, 1));
     return 2;
 }
