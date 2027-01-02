@@ -1,10 +1,14 @@
 #include "runtime/texture_pack_loading.h"
 
+#include "platform/bc7_encoder.h"
 #include "platform/hd_recolour.h"
 #include "platform/path.h"
 #include "platform/presence_snapshot.h"
 #include "platform/session_log.h"
 #include "platform/texture_packs.h"
+#if defined(__SWITCH__)
+#include "platform/switch/nx_init.h"
+#endif
 
 #include <SDL3/SDL_cpuinfo.h>
 #include <dolphin/gx.h>
@@ -36,6 +40,13 @@ namespace
 bool ReadPackFile(void* pack, const char* path, std::vector<std::uint8_t>& out)
 {
     return static_cast<const platform::TexturePackFiles*>(pack)->Read(path, out);
+}
+
+// Aurora has the packs' uncompressed images (PNG) compressed as they load. One that a draw waits for takes more of the
+// processor.
+void CompressImage(const std::uint8_t* rgba, std::uint32_t width, std::uint32_t height, std::uint8_t* blocks, bool waiting)
+{
+    platform::CompressBc7(rgba, width, height, blocks, waiting ? 4 : 1);
 }
 
 using KeyFields = std::tuple<std::uint64_t, std::uint64_t, std::uint32_t, std::uint32_t, std::uint32_t, bool>;
@@ -319,6 +330,7 @@ void LoadPacks(const Settings& settings, const std::filesystem::path& config_pat
     // For the preload: the menus' and the HUD's images first, which are drawn
     // flat and stand out when they appear late, then the 3D models'.
     std::vector<aurora::texture::ReplacementRegistration> menus, models;
+    aurora::texture::set_replacement_compressor(CompressImage);
     std::string summary;
     std::size_t total = 0;
     // The first pack gets the highest priority.
@@ -369,7 +381,19 @@ void LoadPacks(const Settings& settings, const std::filesystem::path& config_pat
     platform::SessionLogLine(total ? "Texture packs: " + summary : "Texture packs: no usable images in " + PathUtf8(folder));
     if (!total) return;
     // In the background from the start, so each image shows from its first draw on.
+#if defined(__SWITCH__)
+    // There it takes minutes rather than seconds: no menu waits for its images meanwhile, they stream in.
+    models.insert(models.begin(), menus.begin(), menus.end());
+    menus.clear();
+    const auto free = charged_switch_free_memory();
+    const auto memory = platform::TextureMemoryOnConsole(free);
+    const auto budget = memory.preloaded;
+    aurora::texture::set_replacement_memory_limit(memory.shown);
+    platform::SessionLogLine("Texture packs: showing up to " + std::to_string(memory.shown >> 20) + " MB of images, of "
+        + std::to_string(free >> 20) + " MB of free memory");
+#else
     const auto budget = platform::TexturePreloadBudget(SDL_GetSystemRAM());
+#endif
     platform::SessionLogLine("Texture packs: preloading, with up to " + std::to_string(budget >> 20) + " MB of memory");
     aurora::texture::prefetch_replacements(menus, models, budget);
     std::lock_guard lock(gMutex);

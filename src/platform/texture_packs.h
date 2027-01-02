@@ -61,6 +61,17 @@ bool IsMipmappedTexture(std::string_view path);
 // computer with `ram_mb` MB (as SDL_GetSystemRAM): a quarter, up to 2 GB.
 std::uint64_t TexturePreloadBudget(int ram_mb);
 
+// The memory, in bytes, the packs' images may take on the Switch, whose
+// graphics share the memory with the game.
+struct ConsoleTextureMemory
+{
+    std::uint64_t shown;     // in the graphics
+    std::uint64_t preloaded; // compressed, until they are first drawn
+};
+// With `free` bytes left once the graphics have started: a third for the
+// images shown, up to 1 GB, and a twelfth for the preloaded ones, up to 256 MB.
+ConsoleTextureMemory TextureMemoryOnConsole(std::uint64_t free);
+
 // The texture a replacement image's file name names, read as the game reads
 // it: its size, GX format and hash (XXH64 of its first level as the game has
 // it, seed 0), and whether a palette's hash follows. Nothing for another name,

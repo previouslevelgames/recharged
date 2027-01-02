@@ -42,6 +42,10 @@ public:
     MenuInput(const MenuInput&) = delete;
     MenuInput& operator=(const MenuInput&) = delete;
 
+    // The menus of a watched match (WATCH OPTIONS), whose viewer plays
+    // nothing: the mouse always points at the pages, with its system cursor.
+    void SetWatching() { watching_ = true; }
+
     // Asked when the pages open with `pause`, then about once a second while
     // they are open: true presses the game's pause (its 1 button) for an
     // offline match in play that is not paused yet; never online.
@@ -122,6 +126,9 @@ private:
     std::uint64_t layer_ = 0;
     bool pages_ = false;
     bool typing_ = false; // SetTyping's
+    bool watching_ = false; // SetWatching's
+    // Whether the mouse points at the pages now.
+    bool MouseAtPages() const;
     int keyboardChannel_ = -1;
     bool mousePoints_ = false;
     // Who opened the pages (a WPAD channel, -1 for the keys), whether they

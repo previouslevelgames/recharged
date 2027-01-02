@@ -8,6 +8,7 @@ image (`tools/switch/toolchain.env`), which ships no notices for them:
 | libnx, the Switch system library | ISC | `libnx.txt` |
 | SDL2 2.28.5 (devkitPro's `switch-sdl2`), under sdl3on2 | zlib | `SDL2.txt` |
 | deko3d 0.5.0 (devkitPro's `deko3d`), the Switch graphics API the program draws with | zlib | `deko3d.txt` |
+| libcurl 7.69.1 (devkitPro's `switch-curl`), for web requests over the console's own TLS | curl license (MIT-style) | `curl.txt` |
 | bzip2 1.0.8 (devkitPro's `switch-bzip2`), for bzip2 RVZ and WIA images | bzip2 license (BSD-style) | `bzip2.txt` |
 | liblzma 5.8.2 from XZ Utils (devkitPro's `switch-liblzma`), for LZMA RVZ and WIA images | 0BSD | `liblzma.txt` |
 

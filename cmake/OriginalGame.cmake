@@ -388,20 +388,32 @@ endif()
 if(TARGET charged_overlay)
     target_sources(charged_original_game_host PRIVATE src/runtime/host_menus.cpp src/runtime/mii_heads.cpp
         src/runtime/server_tournament.cpp src/runtime/draft_cards.cpp src/runtime/live_page.cpp
-        src/runtime/replay_page.cpp src/runtime/team_pictures.cpp src/platform/replay_image.cpp
-        src/runtime/stadium_pictures.cpp)
-    include("${CMAKE_CURRENT_LIST_DIR}/StadiumPictures.cmake")
+        src/runtime/replay_page.cpp src/runtime/team_pictures.cpp src/platform/replay_image.cpp)
     target_link_libraries(charged_original_game_host PRIVATE charged_overlay charged_recharged_ui charged_ui_kit
-        charged_mii_head charged_match_presets charged_stadium_pictures)
-    if(TARGET mscharged) # its Online page shows them too
-        target_link_libraries(mscharged PRIVATE charged_stadium_pictures)
-        target_compile_definitions(mscharged PRIVATE MSCHARGED_HAS_STADIUM_PICTURES=1)
-    endif()
+        charged_mii_head charged_match_presets)
     # ParseRfc3339: the end of mariostrikers.gg's season for the game's online
-    # menu (with the overlay: built with the launcher, not on the Switch).
+    # menu (with the overlay).
     target_link_libraries(charged_original_game_host PRIVATE charged_players_online charged_image_library)
     target_compile_definitions(charged_original_game_host PRIVATE MSCHARGED_HAS_GAME_OVERLAY=1)
+    if(MSCHARGED_CONSOLE_MENUS)
+        # The player's profile is made in the game (no launcher does it).
+        target_sources(charged_original_game_host PRIVATE src/runtime/console_profile.cpp)
+        target_link_libraries(charged_original_game_host PRIVATE charged_mii_maker)
+        target_compile_definitions(charged_original_game_host PRIVATE MSCHARGED_CONSOLE_MENUS=1)
+        if(NINTENDO_SWITCH)
+            # (On a PC the sign-in is in the program already: the launcher's.)
+            target_sources(charged_original_game_host PRIVATE src/platform/switch/console_device.cpp
+                src/launcher/competitive_service.cpp)
+        endif()
+    endif()
     if(BUILD_TESTING)
+        # The own Mii of a console without a launcher.
+        add_executable(console_profile_tests tests/console_profile.cpp src/runtime/console_profile.cpp
+            src/launcher/competitive_service.cpp src/overlay/qr_code.cpp)
+        target_link_libraries(console_profile_tests PRIVATE charged_host charged_competitive charged_mii_maker
+            charged_mii_head charged_texts charged_overlay_model charged_session_log)
+        add_test(NAME console_profile COMMAND console_profile_tests "${CMAKE_CURRENT_BINARY_DIR}/console-profile-tests")
+        set_tests_properties(console_profile PROPERTIES TIMEOUT 30)
         # The profile server's tournament as the trophy room's pages show it.
         add_executable(server_tournament_tests tests/server_tournament.cpp src/runtime/server_tournament.cpp)
         target_link_libraries(server_tournament_tests PRIVATE charged_competitive charged_recharged_ui charged_discord)
@@ -419,7 +431,7 @@ if(TARGET charged_overlay)
         set_tests_properties(watch_window PROPERTIES TIMEOUT 60)
     endif()
 else()
-    # Without the launcher (the Switch): the fallback fonts the overlay's texts
+    # Without the launcher: the fallback fonts the overlay's texts
     # use and the flags of RANKED's rows (charged_overlay_model's flags.cpp).
     target_sources(charged_original_game_host PRIVATE src/launcher/fallback_fonts.cpp src/overlay/flags.cpp)
 endif()

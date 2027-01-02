@@ -22,14 +22,15 @@ const char* LevelName(AuroraLogLevel level)
 }
 
 // Info messages a player needs: controllers coming and going, memory card
-// repairs, which graphics adapter runs the game and how long a texture pack
-// took to preload.
+// repairs, which graphics adapter runs the game, how long a texture pack took
+// to preload and when its images no longer fit the graphics memory.
 bool KeepOnNormalConsole(std::string_view module, std::string_view message)
 {
     return module == "aurora::gamepad" || module == "aurora::card"
         || (module == "aurora::gpu" && (message.rfind("Graphics adapter information", 0) == 0
                                         || message.rfind("Using the chosen graphics card", 0) == 0))
-        || (module == "aurora::texture" && message.rfind("texture_replacement: prefetched", 0) == 0);
+        || (module == "aurora::texture" && (message.rfind("texture_replacement: prefetched", 0) == 0
+                                            || message.rfind("texture_replacement: memory limit reached", 0) == 0));
 }
 }
 

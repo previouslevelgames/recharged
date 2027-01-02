@@ -1250,6 +1250,13 @@
     "loading": "Looking for your replays...",
     "failed": "The replay could not be opened."
   },
+  "watch_options": {
+    "title": "WATCH OPTIONS",
+    "picture": "PICTURE",
+    "players": "Names and flags",
+    "players_about": "The players' names and flags, on the HUD or in a bar at the bottom.",
+    "button": "Options"
+  },
   "community": {
     "watch_live": "WATCH LIVE",
     "replays": "REPLAYS",

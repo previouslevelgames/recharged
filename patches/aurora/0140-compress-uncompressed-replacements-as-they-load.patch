@@ -1,0 +1,110 @@
+From: mscharged-port
+Subject: Compress uncompressed replacements as they load
+Upstream-base: d664382f57002fbff143911c81b06b7e7a4b3ab4
+Classification: rendering memory. Apply after 0139.
+
+Packs of PNG images took four times the graphics memory of the same images as
+BC7 .dds files. The host now gives a BC7 compressor
+(set_replacement_compressor), and a replacement that is RGBA8 in its file is
+compressed, with its levels, right after it is decoded: in the preload, on the
+texture workers and for a draw that waits. Images under 64 KiB, and sizes that
+are no multiple of 4, stay as they are.
+
+diff --git a/include/aurora/texture.hpp b/include/aurora/texture.hpp
+index edc9c9a..bb651d0 100644
+--- a/include/aurora/texture.hpp
++++ b/include/aurora/texture.hpp
+@@ -103,6 +103,14 @@ void prefetch_replacements(std::span<const ReplacementRegistration> atFirstDraw,
+ /// dropped for another.
+ void set_replacement_memory_limit(uint64_t bytes) noexcept;
+ 
++/// Makes BC7 blocks (16 bytes each, row by row) of `width` x `height` RGBA8 pixels; an image that ends inside a block
++/// fills it up. `waiting`: a draw waits for it, else it runs on a texture worker beside the others.
++using Bc7Compressor = void (*)(const uint8_t* rgba, uint32_t width, uint32_t height, uint8_t* blocks, bool waiting);
++
++/// Compresses the replacements that are not compressed in their file (PNG, RGBA8 DDS) as they load, where the graphics
++/// processor reads BC7: they take a quarter of the memory. None unless set; for images registered afterwards.
++void set_replacement_compressor(Bc7Compressor compress) noexcept;
++
+ ReplacementRegistration register_replacement(ReplacementKey key, RawTextureReplacement replacement,
+                                              ReplacementOptions options = {});
+ void unregister_replacement(const ReplacementRegistration& registration);
+diff --git a/lib/gfx/texture_replacement.cpp b/lib/gfx/texture_replacement.cpp
+index 98da073..ba9aa9d 100644
+--- a/lib/gfx/texture_replacement.cpp
++++ b/lib/gfx/texture_replacement.cpp
+@@ -50,6 +50,7 @@ constexpr Module Log{"aurora::texture"};
+ constexpr uint64_t kReplacementCacheBudgetBytes = 4294967296; // 4GB, unless set_replacement_memory_limit says so
+ constexpr uint64_t kReplacementIdleFrames = 300;              // not drawn for this long, an image can make room
+ constexpr uint64_t kReplacementRoomPeriod = 30;               // frames between two looks for room
++constexpr uint64_t kReplacementSmallBytes = 64 * 1024;        // not worth compressing (and often a colour ramp)
+ constexpr uint64_t kReplacementWildcardTextureHash = kWildcardTextureHash;
+ constexpr uint64_t kReplacementWildcardTlutHash = kWildcardTlutHash;
+ 
+@@ -178,6 +179,8 @@ struct ReplacementKeyHash {
+   }
+ };
+ 
++std::atomic<Bc7Compressor> s_compressor{nullptr};
++
+ std::mutex s_registryMutex;
+ absl::flat_hash_map<ReplacementKey, std::vector<ReplacementEntry>, ReplacementKeyHash> s_entriesByKey;
+ absl::flat_hash_map<ReplacementKey, SelectedCache, ReplacementKeyHash> s_cacheByKey;
+@@ -905,6 +908,33 @@ std::optional<gfx::ConvertedTexture> read_prefetched(const std::shared_ptr<const
+   };
+ }
+ 
++// Compresses an image as it comes from its file, its levels too. One whose size is no multiple of a block's stays.
++void compress_texture(gfx::ConvertedTexture& texture, bool waiting) noexcept {
++  const auto compress = s_compressor.load(std::memory_order_acquire);
++  constexpr auto format = wgpu::TextureFormat::BC7RGBAUnorm;
++  if (compress == nullptr || texture.format != wgpu::TextureFormat::RGBA8Unorm || is_unsupported_texture_format(format) ||
++      !gfx::is_block_aligned(format, texture.width, texture.height) || texture.data.size() < kReplacementSmallBytes) {
++    return;
++  }
++  const uint64_t size = gfx::calc_texture_size(format, texture.width, texture.height, texture.mips);
++  if (size == 0 || gfx::calc_texture_size(texture.format, texture.width, texture.height, texture.mips) >
++                       texture.data.size()) {
++    return;
++  }
++  ByteBuffer blocks{size};
++  uint64_t from = 0;
++  uint64_t to = 0;
++  for (uint32_t mip = 0; mip < texture.mips; ++mip) {
++    const uint32_t width = std::max(texture.width >> mip, 1u);
++    const uint32_t height = std::max(texture.height >> mip, 1u);
++    compress(texture.data.data() + from, width, height, blocks.data() + to, waiting);
++    from += gfx::calc_texture_size(texture.format, width, height, 1);
++    to += gfx::calc_texture_size(format, width, height, 1);
++  }
++  texture.format = format;
++  texture.data = std::move(blocks);
++}
++
+ // The whole image of a file or virtual entry: from memory when it was prefetched, else from its source.
+ std::optional<gfx::ConvertedTexture> load_full_replacement(const EntryLoadSnapshot& entry, bool help = false) noexcept {
+   if (entry.prefetched) {
+@@ -912,7 +942,11 @@ std::optional<gfx::ConvertedTexture> load_full_replacement(const EntryLoadSnapsh
+       return texture;
+     }
+   }
+-  return entry.kind == EntryKind::File ? load_file_replacement(entry) : load_virtual_replacement(entry);
++  auto texture = entry.kind == EntryKind::File ? load_file_replacement(entry) : load_virtual_replacement(entry);
++  if (texture.has_value()) {
++    compress_texture(*texture, help);
++  }
++  return texture;
+ }
+ 
+ bool is_dds_entry(const EntryLoadSnapshot& entry) {
+@@ -2096,6 +2130,10 @@ void set_replacement_memory_limit(uint64_t bytes) noexcept {
+   s_replacementLimit = bytes;
+ }
+ 
++void set_replacement_compressor(Bc7Compressor compress) noexcept {
++  s_compressor.store(compress, std::memory_order_release);
++}
++
+ ReplacementGroup load_replacement_directory(const std::filesystem::path& root, ReplacementOptions options) {
+   ReplacementGroup group;
+   if (root.empty() || !io::create_directories(root)) {

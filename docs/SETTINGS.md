@@ -67,8 +67,8 @@ other games are left out.
 
 **Banners.** The small horizontal pictures are the banners the game puts into
 its Wii save, one per region. The launcher reads each one from your own image
-and keeps a copy in `data/launcher/banners/`; Recharged ships no game artwork
-and downloads nothing.
+and keeps a copy in `data/launcher/banners/`; Recharged neither ships nor
+downloads them.
 
 The folder is stored as `[game] folder` and `folder_subfolders` in
 `recharged.ini`; a relative folder counts from the settings file, like the
@@ -240,7 +240,7 @@ copied into it. Steam's Gaming Mode can't show folders: there, copy songs in
 Desktop Mode. Each place has its own: the title screen, the main menu, the pause
 menu, the other menus' music, each stadium and overtime. A song starts, pauses
 and ends where the game's own music does, and starts again when it ends. It is
-as loud as **Music** and the master volume say. Seven stadiums (Battle Dome,
+as loud as **Music** and the master volume say. Seven stadiums (The Battle Dome,
 Bowser Stadium, Crater Field, Konga Coliseum, Pipeline Central, The Palace and
 The Underground) have no music, only a recording of the crowd: the song plays
 over it.
@@ -716,12 +716,13 @@ installs it. The Nintendo Switch version has no launcher, and no download.
 Recharged reads the packs' images into memory while the game starts, menus and
 HUD first, so a texture shows its replacement from the first moment. The images
 wait there compressed: a large pack (800 images, over 5 GB unpacked) takes about
-1 GB, and never more than a quarter of the computer's memory or 2 GB. Images
+500 MB, and never more than a quarter of the computer's memory or 2 GB. Images
 beyond that load when they are first shown, and such a texture can show its
-original look for a moment before its replacement appears.
+original look for a moment before its replacement appears. The
+[Nintendo Switch version](SWITCH.md#hd-texture-packs) has less room.
 
-Packs with `.dds` images (BC1, BC3 or BC7) load faster and use less graphics
-memory than `.png` ones. The images match the game's textures by their
+Packs need no converting: Recharged compresses `.png` images itself as they
+load, to a quarter of the graphics memory. The images match the game's textures by their
 contents, so textures with text need images for each language. Mirror match's
 away kits recolour the pack's image of the home kit (in a picture the pack drew
 anew, its kit is found by colour); the Super Team keeps its own look. Outside

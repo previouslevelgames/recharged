@@ -166,7 +166,7 @@ const char* CaptainName(int team)
 const char* StadiumName(int stadium)
 {
     static constexpr const char* kNames[] = {
-        "Battle Dome", "Bowser Stadium", "Crater Field", "Crystal Canyon", "The Dump", "Galactic Stadium",
+        "The Battle Dome", "Bowser Stadium", "Crater Field", "Crystal Canyon", "The Dump", "Galactic Stadium",
         "Konga Coliseum", "The Lava Pit", "Pipeline Central", "Stormship Stadium", "The Palace", "Thunder Island",
         "The Underground", "The Vice", "The Wastelands", "The Sand Tomb", "The Classroom"};
     return stadium >= 0 && stadium < int(std::size(kNames)) ? kNames[stadium] : nullptr;

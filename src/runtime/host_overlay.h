@@ -1,6 +1,7 @@
 #pragma once
 
 #include "runtime/fps_overlay_layout.h"
+#include "runtime/watch_bar.h"
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
 #include "ui/rui_hud.h"
 #include "ui/rui_kit.h"
@@ -236,6 +237,28 @@ public:
     // which are theirs, are made with the overlay's from the first frame on.
     void ShowHudAlone();
 #endif
+    // A watched match's buttons in the bottom-right corner (watch_bar.h), in
+    // the menus' look: OPTIONS with its key, before it a replay's pause and
+    // speeds with the one it plays at lit. Over everything of the match's, the
+    // watch options too. `level`: how far they have faded in, 0 to 1.
+    struct WatchBar {
+        std::string options;        // its label
+        std::string key;            // its key, or empty
+        bool playback = false;      // a replay plays: its buttons show
+        bool paused = false;
+        int speed = kWatchNormal;   // the button of the speed it plays at, or goes on with
+        int hover = -1;             // the button under the mouse
+        bool chosen = false;        // or the one a controller lit: with an outline
+        float level = 0.0f;
+        bool operator==(const WatchBar&) const = default;
+    };
+    void SetWatchBar(std::optional<WatchBar> bar);
+    // Where each was drawn last, in surface pixels (left, top, right,
+    // bottom); none while it is not shown.
+    const std::array<std::optional<std::array<float, 4>>, kWatchButtonCount>& WatchBarAreas() const
+    {
+        return watchAreas_;
+    }
     // Where the results' buttons were drawn last, in surface pixels (left,
     // top, right, bottom); empty while none show.
     const std::vector<std::array<float, 4>>& ResultsActionAreas() const { return resultsActions_; }
@@ -256,6 +279,8 @@ private:
     void DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_width, std::uint32_t surface_height, float size);
     void DrawScorebugFlags(const Scorebug& scorebug, std::uint32_t surface_width, std::uint32_t surface_height,
                            float size);
+    void DrawWatchBar(const WatchBar& bar, std::uint32_t surface_width, std::uint32_t surface_height, float size,
+                      const FpsOverlayLayout* bottomRightPerformance);
     void DrawResults(const Results& results, std::uint32_t surface_width, std::uint32_t surface_height, float size,
                      Clock::time_point now);
 
@@ -312,6 +337,9 @@ private:
     std::optional<Results> results_, shownResults_;
     int shownResultsPage_ = -1;
     std::vector<std::array<float, 4>> resultsActions_;
+    std::optional<WatchBar> watchBar_, shownWatchBar_;
+    std::array<std::optional<std::array<float, 4>>, kWatchButtonCount> watchAreas_{};
+    std::optional<OverlayArea> scorebugArea_; // where the scorebug was drawn last
     void* flagAtlas_ = nullptr, *shownFlagAtlas_ = nullptr;
     HostMenus* menus_ = nullptr;
     bool shownMenus_ = false;

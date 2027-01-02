@@ -53,16 +53,39 @@ You can also:
 If you have unsaved changes in the launcher, it asks about them first, as
 **Play** does.
 
-The game goes straight into the match, without the menus. While it plays,
-**O** hides or shows the players of a match from the online server, and **M**
-turns the sound off and on again (for that window only: your sound settings
-stay as they are). When the replay ends and the winners have celebrated,
+The game goes straight into the match, without the menus. Move the mouse to
+pause it, to play it faster or to open its options (see
+[below](#pause-speed-and-options)). When the replay ends and the winners have celebrated,
 *Replay finished* appears and the window closes a few seconds later; close it
 to stop sooner. A match watched live is the exception: its window stays open
 with the results (see below).
 
 A replay never reads or writes your save. A Cup match plays back as a
 single match, so watching it does not change your Cup.
+
+### Pause, speed and options
+
+Move the mouse over the window, and buttons appear at the bottom right: pause,
+**1×**, **2×** and **4×** for the speed, and **Options**. Leave the mouse still
+for five seconds and they fade away again, the mouse pointer too, so nothing
+covers the match while you watch or stream it. They also show for the first
+five seconds.
+
+**Options**, or **F1** at any time, opens the watch options:
+
+- **Sound:** mute, the volume, and the levels of the music, the effects, the
+  voices, the crowd and the rest;
+- **Picture:** the HUD's look, the players' names and flags, fullscreen and the
+  performance numbers.
+
+They change at once and are saved with your settings, except fullscreen, which
+is for that window only. A replay waits while the options are open and then goes
+on at the speed it had. A match watched live has the **Options** button only: it
+plays on behind them.
+
+Two keys do the most common things without the options: **M** turns the sound
+off and on again, for that window only, and **O** hides or shows the players of
+a match from the online server.
 
 ### A new window, or the one you have
 
@@ -167,8 +190,9 @@ stats (goals, shots, possession, passes, hits, steals, items) and of the set's
 games so far. It says what comes next (*Waiting for game 2*); as the next game
 begins, it goes on in the same match, as the players' did, from that game's
 kickoff. The sound is off while the results show. A match watched live plays the
-stream as smoothly as it can: it has no keys of its own but **O** and **M**, so it cannot be paused or sped up.
-**M** is handy when the stream has music or commentary of its own.
+stream as smoothly as it can: it cannot be paused or sped up, but it has the
+same [options](#pause-speed-and-options). **M** is handy when the stream has
+music or commentary of its own.
 
 After the last game the results stay, with the winner, and offer **WATCH
 AGAIN** and **EXIT**. **WATCH AGAIN** plays the match from its start like a

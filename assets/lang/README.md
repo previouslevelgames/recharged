@@ -17,7 +17,10 @@ Each language has a folder named by its language code (`de`, `fr`, `pt-BR`,
   presets;
 - `settings.json`: the launcher's Display, Audio, Controls, Gameplay,
   Advanced and About pages;
-- `menus.json`: Recharged's menus and messages in the game.
+- `menus.json`: Recharged's menus and messages in the game;
+- `switch.json`: what the Nintendo Switch version says instead (`menus` in it
+  replaces the texts of the same name in `menus.json`, there only), and its
+  page that makes the player's profile (`profile`).
 
 The files are JSON in i18next's v4 layout, which translation tools read
 (Weblate, Crowdin, Poedit, a text editor).

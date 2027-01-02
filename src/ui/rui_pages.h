@@ -1,5 +1,6 @@
 #pragma once
 
+#include "overlay/console_profile_model.h"
 #include "overlay/game_overlay.h"
 #include "overlay/overlay_prompt.h"
 #include "ui/draft_card.h"
@@ -69,6 +70,8 @@ enum class PageId
     Replays,     // REPLAYS: the player's own matches, to watch again (the main menu's button)
     TuneIn,      // watch this game (key: its LiveModel::Game::key)?
     Replay,      // a match of REPLAYS (its key): WATCH, and its match stats under it
+    Watching,    // WATCH OPTIONS: a watched match's sound and picture, over it
+    Account,     // the player's profile made in the game, and its Discord (a console, without the launcher)
 };
 
 // The categories of Settings (also where the pause menu's Audio and Visual
@@ -230,6 +233,12 @@ struct PageModel
     // stats (the host's, for this frame).
     const LiveModel* replays = nullptr;
     const ReplayStats* replay = nullptr;
+    // ACCOUNT, where the player's profile is made in the game.
+    overlay::ConsoleProfileModel account;
+    // A text field's A on a console: the system's keyboard types into `text`
+    // (at most `max` characters); false when it was left. None: a keyboard
+    // types straight into the field.
+    std::function<bool(const char* title, std::string& text, std::size_t max)> type_text;
 };
 
 // What the pages keep between frames besides their lists: the challenge
@@ -261,6 +270,15 @@ struct PageState
         int drawn = -1;
         bool confirm = false;
     } block;
+    // ACCOUNT: whether SIGN OUT was pressed once, and the frame the page was
+    // last drawn in (ImGui's count).
+    struct Account
+    {
+        int drawn = -1;
+        bool confirm = false;
+        // The name as typed so far, and the profile's it started from.
+        std::string typed, typed_from;
+    } account;
     // The Ranked Rush whose standings the LEADERBOARD shows (its id; 0:
     // RANKED's own board), as it was drawn last.
     std::int64_t leaderboard_rush = 0;
@@ -285,6 +303,7 @@ struct PageActions
     std::optional<BracketGame> game_results;      // a game's result on the game's results screen
     overlay::OnlinePanelActions online;
     overlay::RankedActions ranked;
+    overlay::ConsoleProfileAction account;
     int answer = 0;    // the prompt: 1 its first button, 2 its second
     std::optional<std::string> prompt_stadium; // the prompt's stadium row stepped: its new key
     std::optional<std::string> watch; // the live game or replay to watch (its key), in a window of its own
@@ -306,6 +325,12 @@ bool PageWide(PageId id);
 // profile's): Input::typed
 // and erase, and its keys don't go back or switch categories.
 bool PageTakesText(PageId id);
+// List::TextField, or where the host has its own way to type (type_text), A
+// on it: true when the text was entered.
+bool TypedField(const PageModel& model, List& list, const char* label, std::string& text, const char* placeholder,
+                std::size_t max);
+// ACCOUNT (rui_account.cpp).
+void DrawAccount(const PageModel& model, PageState& state, List& list, PageActions& actions);
 // Whether its TV is as short as its items (a question, the match menu), with
 // no footer: its answers are on its screen, B is the way back.
 bool PageCompact(PageId id);

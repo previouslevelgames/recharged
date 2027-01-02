@@ -1,0 +1,109 @@
+{
+  "menus": {
+    "gameplay": {
+      "matches": {
+        "about": "Changes take effect from the next match."
+      }
+    },
+    "display": {
+      "performance_numbers_about": "Shows the frame rate and the console's load in a corner of the picture.",
+      "upscaling_about": "How a lower 3D resolution fills the screen. SHARP keeps pixels square."
+    },
+    "controls": {
+      "show_hud_about": "Matches start with the scoreboard and markers shown."
+    },
+    "titles": {
+      "discord_again": "Connect Discord again to change your title: MY PROFILE, ACCOUNT."
+    },
+    "players": {
+      "no_profile": "Online needs a player profile: make one in MY PROFILE.",
+      "update_outdated": "A newer version of Recharged is out: online play is off until you update. Copy the new version over this one on the SD card.",
+      "update_unchecked": "Recharged could not check for updates, so online play is off for now. Check the console's internet connection, then start Recharged again."
+    },
+    "you": {
+      "no_profile": "Make one here: then friends, challenges, sets and the leaderboards are in these menus."
+    },
+    "ranked": {
+      "blocked_discord": "Needs Discord: connect it in MY PROFILE, ACCOUNT",
+      "blocked_signed_out": "Needs a player profile: make one in MY PROFILE"
+    },
+    "stadiums": {
+      "no_profile": "Stadium preferences need a player profile: make one in MY PROFILE."
+    },
+    "leaderboard": {
+      "no_profile": "The leaderboards need a player profile: make one in MY PROFILE."
+    },
+    "online_hub": {
+      "ranked_needs_discord": "RANKED is for players who connected Discord: connect it in MY PROFILE, ACCOUNT.",
+      "ranked_signed_out": "RANKED needs a player profile: make one in MY PROFILE.",
+      "ranked_needs_mariostrikers": "RANKED needs your profile on mariostrikers.gg, which rates it: start Recharged again. If this stays, sign out in MY PROFILE, ACCOUNT and sign in with Discord again."
+    },
+    "tournament": {
+      "server": {
+        "signed_out": "Tournaments need a player profile: make one in MY PROFILE.",
+        "discord_required": "Tournaments are played with Discord: connect it in MY PROFILE, ACCOUNT, then come back."
+      }
+    },
+    "prompt": {
+      "queue_couch_wait_detail": "No RANKED match stops a match of players at one console: you keep your place in the queue, and an opponent can be found once this match is over."
+    },
+    "messages": {
+      "server_no_answer": "The server didn't answer. Check the console's internet connection."
+    },
+    "party": {
+      "how_to": "Invite a friend in FRIEND LIST, or hold + on a second controller to play together at this console.",
+      "guest_status": "At this console",
+      "guest_about": "Plays at this console, on your team. Holding − on their controller takes them out too."
+    },
+    "live": {
+      "in_its_place": "The match plays here. Hold B to come back to the main menu.",
+      "opening": "The match is starting...",
+      "go_back": "Hold B to go back to the main menu"
+    }
+  },
+  "launcher": {
+    "replay": {
+      "no_image": "This match needs another version of the game: {{release}} ({{id}})."
+    }
+  },
+  "watch": {
+    "busy": "Not while you play a match, look for an opponent or wait for an answer.",
+    "main_menu": "Go back to the main menu first, then open it again."
+  },
+  "profile": {
+    "title": "ACCOUNT",
+    "title_new": "CREATE PROFILE",
+    "create": "CREATE PROFILE",
+    "create_about": "A name and a face. No Discord needed.",
+    "create_go_about": "Online, others see this name and face.",
+    "continue": "CONTINUE WITH THIS MII",
+    "continue_about": "It plays for a profile already.",
+    "working": "WORKING...",
+    "connecting": "Connecting to the server...",
+    "no_answer": "The server doesn't answer. Check the console's internet connection: this page tries again by itself.",
+    "your_mii": "YOUR MII",
+    "name": "Name",
+    "another_face": "ANOTHER FACE",
+    "discord": "DISCORD",
+    "discord_note": "RANKED and tournaments need Discord. It also brings your profile here from a PC.",
+    "sign_in": "SIGN IN WITH DISCORD",
+    "connect": "CONNECT DISCORD",
+    "phone_about": "You scan a code with your phone.",
+    "scan_title": "Scan this code with your phone",
+    "scan_steps": "Sign in with Discord on the page that opens. Go on only if it shows this code:",
+    "scan_url": "Or open this address: {{url}}",
+    "account": "Account",
+    "account_plain": "Without Discord",
+    "account_about": "Your name, Discord and signing out.",
+    "connected": "@{{name}} on Discord",
+    "no_discord": "This profile lives on this SD card. Connect Discord to keep it everywhere and to play RANKED.",
+    "sign_out": "SIGN OUT",
+    "sign_out_sure": "SIGN OUT: ARE YOU SURE?",
+    "sign_out_about": "Signing in with Discord brings this profile back.",
+    "restart": "Welcome back, {{name}}. Close Recharged and start it again: then you play online with your own Mii.",
+    "next_start": "The game's own screens show your new name and face from the next start.",
+    "save_failed": "Your Mii could not be saved: {{error}}",
+    "busy": "Not while a match or a set is under way.",
+    "no_mii": "The save on this console takes no Mii: logs/recharged.log says why."
+  }
+}

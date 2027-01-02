@@ -58,7 +58,7 @@ ReplayPage::Ready Prepared(const std::filesystem::path& path, const std::filesys
     if (const auto probe = ProbeDisc(disc); probe.kind == DiscProbe::Kind::Charged)
         images.push_back({disc, probe.info});
     ready.image = platform::BestReplayImage(images, info.game_id, info.revision, rules);
-    if (ready.image.empty())
+    if (ready.image.empty() && !library.path.empty())
     {
         launcher::ScanProgress progress;
         const auto scan = launcher::ScanLibrary({library}, {}, {}, {}, progress);

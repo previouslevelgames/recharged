@@ -1,5 +1,7 @@
 #pragma once
 
+#include "platform/console_build.h"
+
 #include <cstdlib>
 #include <fstream>
 #include <string>
@@ -36,13 +38,17 @@ inline bool RunningOnSteamDeck()
     return deck;
 }
 
+// Whether both sticks pressed in together stand for HOME: where the system
+// keeps the controllers' own button, a Steam Deck and a console.
+inline bool SticksAreHome() { return kConsole || RunningOnSteamDeck(); }
+
 // The keys that open the Recharged Game Menu, as glyphs of the corner hint:
 // the keyboard's `key` (empty: none) and the Wii Remote's HOME; on a Steam
-// Deck its buttons alone, L3 and R3 with " + " between them (pressed
+// Deck or a console its buttons alone, L3 and R3 with " + " between them (pressed
 // together, HostOverlay's glyphs).
 inline std::vector<std::string> GameMenuKeys(const std::string& key)
 {
-    if (RunningOnSteamDeck()) return {"L3", " + ", "R3"};
+    if (SticksAreHome()) return {"L3", " + ", "R3"};
     if (key.empty()) return {"HOME"};
     return {key, "HOME"};
 }
@@ -50,7 +56,7 @@ inline std::vector<std::string> GameMenuKeys(const std::string& key)
 // The same in a line of text: "F1 / HOME", "HOME", or "L3 + R3".
 inline std::string GameMenuKeysText(const std::string& key)
 {
-    if (RunningOnSteamDeck()) return "L3 + R3";
+    if (SticksAreHome()) return "L3 + R3";
     return key.empty() ? std::string("HOME") : key + " / HOME";
 }
 

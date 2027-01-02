@@ -32,6 +32,12 @@ struct Arg {
 std::string Load(const std::filesystem::path& folder, std::string_view language,
                  const std::vector<std::string>& pc_languages = {});
 
+// A platform with its own wording ("switch"): called once, before any other
+// of these. The texts of its component file (switch.json) take the place of
+// those they are named after ("switch.menus.pause.resume" is what
+// T("menus.pause.resume") gives then). Never called on a PC.
+void Prefer(std::string_view component);
+
 // The text of `id` in the loaded language, else in English (built in: also
 // before any Load), else `id` itself. Valid as long as the program runs.
 const char* T(std::string_view id);

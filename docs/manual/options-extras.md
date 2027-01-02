@@ -10,6 +10,10 @@ In the launcher, open **CONFIGURATION**, **EXTRAS**. A texture pack replaces the
 with sharper ones. **It changes only the look**, so you can use packs online too, and your
 opponent does not need them.
 
+> [!NOTE]
+> **On a Nintendo Switch** there is no launcher. Copy the pack onto the SD card instead, see
+> [HD texture packs on the Switch](../SWITCH.md#hd-texture-packs).
+
 ## The options
 
 | Option | What it does |
@@ -57,7 +61,8 @@ a pack.
 - A large pack needs about **1 GB of memory**. Recharged never uses more than a quarter of
   your memory, or 2 GB.
 - What does not fit loads during play. Such an image can show its old look for a moment.
-- Packs with `.dds` images load faster than `.png` ones, and need less of your graphics card.
+- Packs need no converting. Recharged compresses the images itself as it loads them, so they
+  need less of your graphics card.
 
 ## If something looks wrong
 

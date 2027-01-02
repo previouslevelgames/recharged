@@ -5,7 +5,9 @@
 
 #include "ui/rui_pages.h"
 
+#include <algorithm>
 #include <cstdio>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -344,6 +346,14 @@ void StadiumPages()
     auto presses = Presses(PageId::Stadiums, {}, model);
     CHECK(presses.size() == 18);
     if (presses.size() != 18) return;
+    // Each has its picture, a tile's shape (width and height in the PNG's header).
+    for (const auto& stadium : platform::PreferenceStadiums())
+    {
+        std::ifstream file(MSCHARGED_TEST_ASSETS "/stadiums/" + std::string(stadium.key) + ".png", std::ios::binary);
+        std::string head(24, '\0');
+        CHECK(file.read(head.data(), 24) && head.compare(1, 3, "PNG") == 0
+              && head.substr(16) == std::string("\0\0\x02\x0C\0\0\x01\x12", 8)); // 524 x 274
+    }
     using List = std::vector<std::string>;
     CHECK(presses[4].ranked.stadiums && presses[4].ranked.stadiums->liked == List{"lava_pit"});
     CHECK(presses[3].ranked.stadiums && presses[3].ranked.stadiums->liked == List{"the_classroom"});
@@ -479,6 +489,214 @@ void MusicPages()
 }
 } // namespace
 
+// What each item of WATCH OPTIONS sets, stepped to the right.
+std::vector<overlay::GameSettingChange> WatchSets(const ui::PageModel& model, int category)
+{
+    ui::ListState list;
+    Frame(PageId::Watching, model, list, {}, category); // counts the items
+    std::vector<overlay::GameSettingChange> changes;
+    for (int n = 0; n < list.count; ++n)
+    {
+        list.lit = n;
+        ui::Input right;
+        right.right = true;
+        const auto actions = Frame(PageId::Watching, model, list, right, category);
+        CHECK(!actions.open);
+        if (actions.setting) changes.push_back(*actions.setting);
+    }
+    return changes;
+}
+
+// WATCH OPTIONS: a watched match's sound and picture, only what it can use.
+void WatchOptions()
+{
+    using overlay::GameSetting;
+    ui::PageModel model;
+    CHECK(ui::PageCategories(PageId::Watching, model).size() == 2);
+    auto& settings = model.overlay.settings;
+    settings.master_volume = 50;
+    settings.mute = true;
+    settings.sound_volumes.fill(50);
+    const auto sound = WatchSets(model, 0);
+    CHECK(sound.size() == 2 + kSoundGroups.size()); // (and RESET LEVELS, which is pressed)
+    CHECK(sound[0].setting == GameSetting::MasterVolume && sound[0].value > 50);
+    CHECK(sound[1].setting == GameSetting::Mute && sound[1].value == 0);
+    for (std::size_t n = 0; n + 2 < sound.size(); ++n)
+        CHECK(sound[n + 2].setting == GameSetting::SoundVolume && sound[n + 2].group == int(n)
+              && sound[n + 2].value > 50);
+    // Without Recharged's HUD or known players: fullscreen and the numbers.
+    const auto plain = WatchSets(model, 1);
+    CHECK(plain.size() == 2 && plain[0].setting == GameSetting::Fullscreen
+          && plain[1].setting == GameSetting::PerformanceNumbers);
+    settings.hud_styles = {"Classic", "Straight", "Slanted"};
+    settings.watched_players_known = true;
+    settings.performance_numbers = true;
+    const auto full = WatchSets(model, 1);
+    CHECK(full.size() == 5);
+    if (full.size() == 5)
+    {
+        CHECK(full[0].setting == GameSetting::HudStyle && full[0].value == 1);
+        CHECK(full[1].setting == GameSetting::WatchedPlayers && full[1].value == 0);
+        CHECK(full[4].setting == GameSetting::PerformanceCorner);
+    }
+}
+
+// What a page's items open and set, one after another (what a press and a
+// step to the right do).
+struct Touched
+{
+    std::vector<PageId> opened;
+    std::vector<overlay::GameSetting> set;
+    bool Opens(PageId id) const { return std::find(opened.begin(), opened.end(), id) != opened.end(); }
+    bool Sets(overlay::GameSetting setting) const { return std::find(set.begin(), set.end(), setting) != set.end(); }
+};
+Touched Touch(PageId id, const ui::PageModel& model, int category)
+{
+    ui::ListState list;
+    Frame(id, model, list, {}, category); // counts the items
+    const int count = list.count;
+    Touched touched;
+    for (int n = 0; n < count; ++n)
+        for (const bool press : {true, false})
+        {
+            list.lit = n;
+            ui::Input input;
+            (press ? input.accept : input.right) = true;
+            const auto actions = Frame(id, model, list, input, category);
+            if (actions.open) touched.opened.push_back(*actions.open);
+            if (actions.setting) touched.set.push_back(actions.setting->setting);
+        }
+    return touched;
+}
+
+// A console's SETTINGS: nothing of a PC's window, keyboard, mouse or Wii
+// Remotes; everything of them on a PC.
+void ConsoleSettings()
+{
+    using overlay::GameSetting;
+    ui::PageModel model;
+    auto& settings = model.overlay.settings;
+    settings.frame_rates = {"Original", "Display", "30", "60"};
+    settings.menu_languages = {"Automatic", "English"};
+    settings.pictures = {"Original", "Fill the window"};
+    for (const bool console : {false, true})
+    {
+        settings.console = console;
+        const auto display = Touch(PageId::Settings, model, ui::kSettingsDisplay);
+        CHECK(display.Sets(GameSetting::Fullscreen) == !console);
+        CHECK(display.Sets(GameSetting::BackgroundRate) == !console);
+        CHECK(display.Sets(GameSetting::FrameRate) && display.Sets(GameSetting::VSync));
+        const auto controls = Touch(PageId::Settings, model, ui::kSettingsControls);
+        CHECK(controls.Opens(PageId::Keys) == !console && controls.Opens(PageId::Hotkeys) == !console);
+        CHECK(controls.Sets(GameSetting::MousePointer) == !console);
+        const auto advanced = Touch(PageId::Settings, model, ui::kSettingsAdvanced);
+        CHECK(advanced.Sets(GameSetting::MenuLanguage) && advanced.Sets(GameSetting::LogDetail));
+        CHECK(advanced.Sets(GameSetting::FrameLogging) && advanced.Sets(GameSetting::DiscordPictures));
+        if (console) CHECK(advanced.set.size() <= 8);
+    }
+}
+
+// ACCOUNT, where the game makes the player's profile (a console): ONLINE
+// leads to it there and nowhere else, and each of its stages asks for what
+// its plates say.
+void AccountPage()
+{
+    using Stage = overlay::ConsoleProfileModel::Stage;
+    ui::PageModel model;
+    model.front_end = true;
+    model.overlay.online.signed_out = true;
+    const auto leads = [&](PageId from) {
+        for (const auto& press : Presses(from, {}, model))
+            if (press.open == PageId::Account) return true;
+        return false;
+    };
+    for (const auto from : {PageId::Online, PageId::Profile}) CHECK(!leads(from));
+    auto& account = model.account;
+    account.available = true;
+    CHECK(leads(PageId::Online) || leads(PageId::Profile));
+    model.overlay.online.signed_out = false;
+    CHECK(leads(PageId::Profile));
+
+    const auto pressed = [&](int twice = -1) { return Presses(PageId::Account, {}, model, twice); };
+    // Waiting for the server, or in a match: nothing to press.
+    for (const auto stage : {Stage::Connecting, Stage::NoAnswer})
+    {
+        account.stage = stage;
+        CHECK(pressed().empty());
+    }
+    // A new profile: its name, another face, CREATE PROFILE.
+    account.stage = Stage::Make;
+    account.name = "Mario";
+    account.face = "miidata:x";
+    auto presses = pressed();
+    CHECK(presses.size() == 3);
+    if (presses.size() == 3)
+    {
+        CHECK(!presses[0].account.Any());
+        CHECK(presses[1].account.face && !presses[1].account.create);
+        CHECK(presses[2].account.create && !presses[2].account.face);
+    }
+    account.blocked = "Choose a name";
+    for (const auto& press : pressed()) CHECK(!press.account.create);
+    account.blocked.clear();
+    account.discord_offered = true;
+    presses = pressed();
+    CHECK(presses.size() == 4 && presses[3].account.discord);
+    account.working = true;
+    for (const auto& press : pressed()) CHECK(!press.account.Any());
+    account.working = false;
+    // The code for the phone: back stops it.
+    account.stage = Stage::Scan;
+    account.code = "ABCD-1234";
+    account.url = "https://example.net/a";
+    auto qr = std::make_shared<overlay::QrCode>();
+    qr->size = 21;
+    qr->dark.assign(21 * 21, true);
+    account.qr = qr;
+    presses = pressed(); // (the code itself, to scroll to, and BACK)
+    CHECK(presses.size() == 2 && !presses[0].account.Any() && presses[1].account.stop);
+    // Two profiles: into the Discord account's, or not.
+    account.stage = Stage::Choice;
+    account.other = "Luigi";
+    presses = pressed();
+    CHECK(presses.size() == 2 && presses[0].account.merge == true && presses[1].account.merge == false);
+    // Signed in: the name, the face, Discord; SIGN OUT asks twice.
+    account.stage = Stage::Account;
+    presses = pressed();
+    CHECK(presses.size() == 3 && presses[1].account.face && presses[2].account.discord);
+    account.discord_name = "mario";
+    presses = pressed();
+    CHECK(presses.size() == 3 && !presses[2].account.Any());
+    presses = pressed(2);
+    CHECK(presses.size() == 3 && presses[2].account.sign_out);
+    // A profile whose Mii comes with the next start: only out.
+    account.stage = Stage::Restart;
+    presses = pressed();
+    CHECK(presses.size() == 1 && presses[0].open == PageId::Quit);
+    // (The online pages say so too, and make no second one.)
+    model.overlay.online.signed_out = true;
+    CHECK(!leads(PageId::Online));
+    presses = Presses(PageId::Online, {}, model);
+    CHECK(!presses.empty() && presses[0].open == PageId::Quit);
+    model.overlay.online.signed_out = false;
+    account.stage = Stage::Account;
+    account.locked = true;
+    CHECK(pressed().empty());
+
+    // A name typed on the console's own keyboard.
+    account.locked = false;
+    model.type_text = [](const char*, std::string& text, std::size_t) {
+        text = "Peach";
+        return true;
+    };
+    for (const auto stage : {Stage::Make, Stage::Account})
+    {
+        account.stage = stage;
+        presses = pressed();
+        CHECK(!presses.empty() && presses[0].account.name == "Peach");
+    }
+}
+
 int main()
 {
     IMGUI_CHECKVERSION();
@@ -507,6 +725,7 @@ int main()
     ReplayPages();
     StadiumPages();
     CalibrationPage();
+    WatchOptions();
 
     // OPTIONS outside a match: GAMEPLAY and SETTINGS.
     model = {};
@@ -528,6 +747,8 @@ int main()
     CHECK(previous && previous->setting == overlay::GameSetting::MenuLanguage && previous->value == 1);
 
     MusicPages();
+    ConsoleSettings();
+    AccountPage();
 
     ImGui::DestroyContext();
     if (failures) return 1;

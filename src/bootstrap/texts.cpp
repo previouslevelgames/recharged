@@ -29,12 +29,26 @@ struct Table {
     std::map<std::string, std::string, std::less<>> texts;
 };
 
+// Prefer's component and a dot ("switch."), empty on a PC.
+std::string sPreferred;
+
+// Its texts in the place of those they are named after.
+void TakePreferred(std::map<std::string, std::string, std::less<>>& texts)
+{
+    if (sPreferred.empty()) return;
+    for (auto own = texts.lower_bound(sPreferred); own != texts.end() && own->first.rfind(sPreferred, 0) == 0; ++own) {
+        const auto named = texts.find(std::string_view(own->first).substr(sPreferred.size()));
+        if (named != texts.end()) named->second = own->second;
+    }
+}
+
 // The built-in English alone: the texts before any Load.
 const Table& BuiltIn()
 {
     static const Table table = [] {
         Table english;
         for (const EnglishText* text = kEnglishTexts; text->id; ++text) english.texts.emplace(text->id, text->text);
+        TakePreferred(english.texts);
         return english;
     }();
     return table;
@@ -226,6 +240,8 @@ char32_t Capital(char32_t c)
 }
 } // namespace
 
+void Prefer(std::string_view component) { sPreferred = std::string(component) + "."; }
+
 std::string Load(const std::filesystem::path& folder, std::string_view language,
                  const std::vector<std::string>& pc_languages)
 {
@@ -245,6 +261,7 @@ std::string Load(const std::filesystem::path& folder, std::string_view language,
         ReadLanguage(folder / code, table->texts);
         table->language = code;
     }
+    TakePreferred(table->texts);
     const std::lock_guard lock(sMutex);
     sCurrent.store(table.get(), std::memory_order_release);
     sTables.push_back(std::move(table));

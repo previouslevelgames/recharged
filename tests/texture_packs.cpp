@@ -89,6 +89,11 @@ int main(int argc, char** argv)
           "a menu's texture");
     Check(TexturePreloadBudget(4096) == 1024ull << 20 && TexturePreloadBudget(31743) == 2048ull << 20
               && TexturePreloadBudget(0) == 512ull << 20, "the preload's memory");
+    const auto title = TextureMemoryOnConsole(3072ull << 20), small = TextureMemoryOnConsole(1200ull << 20),
+               none = TextureMemoryOnConsole(0);
+    Check(title.shown == 1024ull << 20 && title.preloaded == 256ull << 20, "the images' memory on the Switch");
+    Check(small.shown == 400ull << 20 && small.preloaded == 100ull << 20 && !none.shown && !none.preloaded,
+          "less with less free memory");
 
     // The texture a name names, as the game reads it.
     const auto a = ParseReplacementName(A + ".png"), b = ParseReplacementName(B + ".DDS"),

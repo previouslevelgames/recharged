@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(mscharged_port VERSION 1.2.12 LANGUAGES C CXX)
+project(mscharged_port VERSION 1.2.13 LANGUAGES C CXX)
 
 # The game module replaces the global operator new/delete with allocators whose
 # scopes are global state. GCC 15 assumes replaceable new/delete leave global
@@ -101,6 +101,11 @@ include(CMakeDependentOption)
 cmake_dependent_option(MSCHARGED_TEXTURE_PACK_DOWNLOAD
     "Offer the WFC server's HD texture pack on the launcher's Extras page" ON
     "MSCHARGED_BUILD_LAUNCHER;NOT NINTENDO_SWITCH" OFF)
+# The game's menus as a console without a launcher has them (src/platform/
+# console_build.h): always on the Nintendo Switch; on a PC to look at and test
+# them, never in a release.
+cmake_dependent_option(MSCHARGED_CONSOLE_MENUS "The game's menus as on the Nintendo Switch (tests)" OFF
+    "NOT NINTENDO_SWITCH" ON)
 option(MSCHARGED_BUILD_AURORA_HOST "Build the Aurora core initialization check (no GX rendering)" OFF)
 option(MSCHARGED_BUILD_GAME_STARTUP "Build the experimental original-game startup path (not playable)" OFF)
 option(MSCHARGED_BUILD_THP_AUDIO_DIAGNOSTIC "Build the temporary original audio-only movie diagnostic" OFF)
@@ -660,6 +665,11 @@ if(BUILD_TESTING)
     target_include_directories(fps_overlay_layout_tests PRIVATE src)
     target_compile_features(fps_overlay_layout_tests PRIVATE cxx_std_17)
     add_test(NAME fps_overlay_layout COMMAND fps_overlay_layout_tests)
+    # A watched match's buttons: when they show, the replay's pause, their places (#287).
+    add_executable(watch_bar_tests tests/watch_bar.cpp)
+    target_include_directories(watch_bar_tests PRIVATE src)
+    target_compile_features(watch_bar_tests PRIVATE cxx_std_17)
+    add_test(NAME watch_bar COMMAND watch_bar_tests)
     # display.aspect and display.resolution: layout, picture shape, 3D resolution steps (#91).
     add_executable(display_shape_tests tests/display_shape.cpp)
     target_include_directories(display_shape_tests PRIVATE src)

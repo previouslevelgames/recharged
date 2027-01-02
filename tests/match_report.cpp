@@ -388,7 +388,7 @@ void Words()
         for (const auto& fact : MatchFacts(match)) facts += (facts.empty() ? "" : ", ") + fact;
         return facts;
     };
-    Require(joined() == "Battle Dome, 4:31 played, 4:00 match, Legend", "an offline match's facts: " + joined());
+    Require(joined() == "The Battle Dome, 4:31 played, 4:00 match, Legend", "an offline match's facts: " + joined());
     Require(SideLabel(match, 0) == "Player 1, Player 3" && SideLabel(match, 1) == "CPU", "who played offline");
     match.online = true;
     match.limit_type = 1;

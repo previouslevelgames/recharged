@@ -8,6 +8,9 @@
 - Every translation's file parses, holds only texts (strings in nested
   objects) and only IDs English has, and each text has the placeholders
   ({{name}}) of its English text.
+- A text of the Switch's own file (switch.json) that is named after another
+  one (switch.menus.pause.resume: menus.pause.resume) takes its place there,
+  so that one exists and has the same placeholders.
 English texts no code names are listed as a note (IDs from tables, such as a
 setting's choices, are built at run time and not seen here).
 
@@ -19,6 +22,10 @@ import re
 import sys
 from pathlib import Path
 
+# The component whose texts replace others on the Switch (texts::Prefer), and
+# its own sections, which replace nothing.
+CONSOLE = "switch."
+CONSOLE_OWN = ("profile", "watch")
 PLURAL = ("zero", "one", "two", "few", "many", "other")
 PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 # T("id"...), Count("id"...) or Ordinal("id"...), also texts::T, not part of
@@ -82,6 +89,15 @@ def main():
     if not english:
         problems.append("assets/lang/en has no texts")
     english_bases = {base(id_) for id_ in english}
+
+    for id_, text in english.items():
+        if not id_.startswith(CONSOLE) or id_.split(".")[1] in CONSOLE_OWN:
+            continue
+        named = id_[len(CONSOLE):]
+        if named not in english:
+            problems.append(f"assets/lang/en: {id_} replaces no text ({named})")
+        elif placeholders(text) != placeholders(english[named]):
+            problems.append(f"assets/lang/en: {id_} has other placeholders than {named}")
 
     used = set()
     for path in sorted((source / "src").rglob("*")):

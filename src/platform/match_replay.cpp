@@ -26,12 +26,19 @@
 #include "platform/match_replay_status.h"
 #include "platform/match_replay_stream.h"
 #include "platform/match_stats.h"
+#include "platform/menu_rest.h"
 #include "platform/parallel_pose.h"
 #include "platform/party_numbers.h"
 #include "platform/online_match_snapshot.h"
 
 #include "Game/AI/AvoidableObject.h"
+#include "Game/Audio/AudioBankTable.h"
+#include "Game/Audio/AudioGlobals.h"
+#include "Game/Audio/AudioResourceLoader.h"
 #include "Game/Audio/AudioResourceRuntime.h"
+#include "Game/Audio/AudioSource.h"
+#include "Game/Audio/AudioSystem.h"
+#include "Game/Audio/XSoundCueHandle.h"
 #include "Game/DB/SaveLoad.h"
 #include "Game/DB/StatsTracker.h"
 #include "Game/DB/UserOptions.h"
@@ -69,6 +76,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -185,6 +193,9 @@ constexpr float kTurboWipeSpeed = 8.0f;
 // The effects (particles) age with the match's time in a replay faster than
 // it, at most this much in a frame (in updates of 0.1 s).
 constexpr float kMostEffectsTime = 10.0f; // seconds
+// What a frame's tasks get while the replay is paused (tweak patch 0155), in
+// seconds: too little to see, but speeds are worked out by dividing by it.
+constexpr float kPausedTime = 1e-6f;
 // A blend's time that ends every blend of the sound's effects (the game's take
 // a second at most).
 constexpr float kSoundBlended = 60.0f; // seconds
@@ -251,6 +262,28 @@ bool sBackToTitle = false;
 // A live replay whose first game has not begun (a tournament set watched
 // before it, charged_await_live_replay): the game waits at its title.
 bool sAwaitingFirst = false;
+// Watching inside the running game (charged_begin_watch: a program without a
+// second window, the Switch's): matches start from the main menu and go back
+// to it instead of the title, and what they set in the player's own game is
+// put back each time.
+struct OwnGame
+{
+    GameplaySettings gameplay, current;
+    CheatSettings cheats;
+    BasicGameInfo teams;
+    GameInfoSlotEntry stats[4];
+    int difficulty[2] = {};
+    bool saves = false;
+    unsigned tweaks = 0;
+    mscharged::platform::TrainingTweakState training;
+};
+struct
+{
+    bool on = false;
+    bool leaving = false; // on the way from a match to the main menu
+    bool ending = false;  // the watching ends there (charged_end_watch)
+    std::optional<OwnGame> own;
+} sWatch;
 // The recording noted what its match carried from its set's games before it
 // (the series' games won, what they left) at its first step; the replay set it
 // as its first step began.
@@ -341,6 +374,9 @@ std::uint32_t sTurboHeldTicks = 0;
 // catches up: their time is then its steps').
 std::uint32_t sEffectsStep = 0;
 float sEffectsSpeed = 1.0f;
+
+// The cutscenes' streams wait for a paused replay (HoldCutsceneSounds).
+bool sCutsceneSoundsHeld = false;
 
 // Cutscenes (tweak patch 0072): the part of one a player may skip now (-1
 // none), how long it has played, whether the test or the replay pressed in it,
@@ -575,15 +611,72 @@ void GoOnInMatch()
     Log(line);
 }
 
+bool InMatch()
+{
+    const nlTaskManager* tasks = nlTaskManager::m_pInstance;
+    return tasks && (tasks->mCurrentState & (TASK_PAUSED | TASK_GAMEPLAY | TASK_REPLAY | TASK_NIS));
+}
+
 // The replay's match is left for the title, where the next replay starts
-// (tweak patch 0106).
+// (tweak patch 0106); for the main menu while watching inside the running game.
 void LeaveForTitle()
 {
     sReplayMatch = sAtPostGame = sNextInMatch = false;
-    sBackToTitle = true;
-    const nlTaskManager* tasks = nlTaskManager::m_pInstance;
-    if (tasks && (tasks->mCurrentState & (TASK_PAUSED | TASK_GAMEPLAY | TASK_REPLAY | TASK_NIS)))
-        FrontEnd::ReturnToFE();
+    if (!sWatch.on) sBackToTitle = true;
+    if (!InMatch() || (sWatch.on && sWatch.leaving)) return;
+    sWatch.leaving = sWatch.on;
+    // (From a match with its own way back: that is the captains' choice.)
+    if (sWatch.on) Info()->mFrontEndReturnMode = 0;
+    FrontEnd::ReturnToFE();
+}
+
+// What a replay's match sets in the player's own game: kept as the watching
+// begins, put back as the game returns to the main menu.
+void KeepOwnGame()
+{
+    const GameInfoManager* info = Info();
+    OwnGame& own = sWatch.own.emplace();
+    own.gameplay = info->mUserInfo.mGameplayOptions;
+    own.cheats = info->mUserInfo.mCheatOptions;
+    own.current = info->mCurGameGameplayOptions;
+    own.teams = *info->mGameInfo[GameInfoManager::GM_FRIENDLY];
+    std::copy(std::begin(info->mUserStats), std::end(info->mUserStats), own.stats);
+    std::copy(std::begin(info->mCurrentDifficulty), std::end(info->mCurrentDifficulty), own.difficulty);
+    own.saves = SaveEnabled;
+    own.tweaks = mscharged::platform::EnabledTweaks();
+    own.training = mscharged::platform::GetTrainingTweakState();
+}
+
+void PutOwnGameBack()
+{
+    if (!sWatch.own) return;
+    const OwnGame& own = *sWatch.own;
+    GameInfoManager* info = Info();
+    info->mUserInfo.mGameplayOptions = own.gameplay;
+    info->mUserInfo.mCheatOptions = own.cheats;
+    info->mCurGameGameplayOptions = own.current;
+    *info->mGameInfo[GameInfoManager::GM_FRIENDLY] = own.teams;
+    std::copy(std::begin(own.stats), std::end(own.stats), info->mUserStats);
+    std::copy(std::begin(own.difficulty), std::end(own.difficulty), info->mCurrentDifficulty);
+    SaveEnabled = own.saves;
+    g_bTrainingMatch = false;
+    // (The viewer's own may have changed meanwhile.)
+    mscharged::platform::SetEnabledTweaks((own.tweaks & ~kViewerTweaks)
+                                          | (mscharged::platform::EnabledTweaks() & kViewerTweaks));
+    mscharged::platform::SetTrainingTweakState(own.training);
+}
+
+// The running game is the player's own again.
+void StopWatching()
+{
+    sPlaying = sStartTaken = sStarted = sFinishedPlaying = sAgainWanted = false;
+    sLiveReplay = sLiveRecorded = sLiveFile = sAwaitingFirst = false;
+    sLiveComplete.store(true, std::memory_order_release); // no more of its stream
+    sTurbo = sTurboTick = sCatchUp = sHidesMatch = false;
+    sStatus = ChargedReplayStatus{};
+    sWatch.on = sWatch.leaving = sWatch.ending = false;
+    sWatch.own.reset();
+    Log("the watching is over");
 }
 
 // What the loaded match has left of the games before (kLeft's bits), -1
@@ -873,7 +966,7 @@ bool WinnersPlay(double passed)
     const bool plays = std::strncmp(function, "GameEnd", 7) == 0;
     if (plays) sWinners.began = true;
     if (plays && (nlTaskManager::m_pInstance->mCurrentState & TASK_NIS)) sWinners.seen = true;
-    if (sFinishedPlaying || sSpeed.load(std::memory_order_relaxed) >= 0)
+    if (sSpeed.load(std::memory_order_relaxed) >= 0)
     {
         sWinners.all += passed;
         sWinners.waited += passed;
@@ -895,6 +988,48 @@ bool WinnersPlay(double passed)
                   sWinners.seen ? "the winners' animation is over" : "no winners' animation", sWinners.all);
     Log(line);
     return false;
+}
+
+// Whether the viewer paused the replay and its match is on the screen, its
+// winners' animation included: nothing in it moves on then (tweak patch 0155).
+// One watched live has no pause.
+bool StandsStill()
+{
+    return sPlaying && sStarted && (!sLiveReplay || sLiveRecorded) && sSpeed.load(std::memory_order_relaxed) < 0
+        && (nlTaskManager::m_pInstance->mCurrentState & (TASK_GAMEPLAY | TASK_REPLAY | TASK_NIS)) != 0;
+}
+
+// Pauses the cutscenes' streams (their own music and voices, which would end
+// before the scene does), at each update of the sound until the replay goes
+// on, then lets them play on. The match's music, the crowd and everything else
+// sounds meanwhile: a viewer sets their levels.
+void HoldCutsceneSounds(bool hold)
+{
+    sCutsceneSoundsHeld = hold;
+    if (!g_pAudioSystem) return;
+    nlDLListIterator<XSoundHandle*> sounds;
+    for (sounds = g_pAudioSystem->m_ActiveSoundList.Begin(); sounds.hasNext(); sounds.Step())
+    {
+        XSoundHandle* sound = *sounds;
+        const auto* resource = reinterpret_cast<const AudioResourceLoadOwner*>(sound->m_Slot);
+        const char* bank = resource && resource->m_Source && resource->m_Source->resource
+            ? resource->m_Source->resource->name : nullptr;
+        if (!bank || std::strcmp(bank, "STREAM_GEN_NIS") != 0) continue;
+        if (!hold)
+        {
+            if (sound->m_State == SOUND_HANDLE_PAUSED) sound->Resume();
+            continue;
+        }
+        if (sound->m_State != SOUND_HANDLE_PLAYING) continue;
+        // One that is about to play cannot pause yet: at the next update.
+        AudioSource* sources[16] = {};
+        unsigned int count = 0;
+        GetSoundSources(sound, sources, &count);
+        bool plays = count > 0;
+        for (unsigned int n = 0; n < count && n < 16; ++n)
+            plays = plays && sources[n]->m_InternalState == AUDIO_SOURCE_PLAYING;
+        if (plays) sound->Pause();
+    }
 }
 
 // Why turbo ends.
@@ -1539,6 +1674,14 @@ float mscharged_tweak_replay_effects_time(float dt)
     return dt * sEffectsSpeed;
 }
 
+float mscharged_tweak_replay_task_time(const char* task, float seconds)
+{
+    const bool still = StandsStill();
+    if (std::strcmp(task, "Audio") != 0) return still ? kPausedTime : seconds;
+    if (still || sCutsceneSoundsHeld) HoldCutsceneSounds(still);
+    return seconds;
+}
+
 float mscharged_tweak_replay_sound_time(float dt)
 {
     if (!mscharged_tweak_replay_playing()) return dt;
@@ -1599,6 +1742,16 @@ bool mscharged_tweak_replay_post_game(void)
 
 bool mscharged_tweak_replay_back_to_title(void)
 {
+    if (sWatch.on)
+    {
+        // A watched match is a Domination match to the game, which goes back
+        // to the main menu from here.
+        EndRules();
+        PutOwnGameBack();
+        sWatch.leaving = sReplayMatch = false;
+        if (sWatch.ending) StopWatching();
+        return false;
+    }
     const bool back = sBackToTitle;
     sBackToTitle = false;
     if (back) sReplayMatch = false;
@@ -1918,6 +2071,51 @@ __attribute__((visibility("default"))) int charged_leave_replay(void)
     return inMatch ? 0 : 1;
 }
 
+// Host entry, between frames: matches are watched inside the running game from
+// now on, its first as charged_await_live_replay's (its stream at most
+// `capacity` bytes), from the main menu and back to it. 0 while the main menu
+// does not rest (ask again), or when this module cannot.
+__attribute__((visibility("default"))) int charged_begin_watch(unsigned capacity)
+{
+    if (sWatch.on) return 1;
+    if (!capacity || sPlaying || sLiveReplay || sWriter.Active() || !ChargedMainMenuRests()) return 0;
+    // (Kept between two watchings: a reader thread may still be at its end.)
+    if (sLiveBuffer && sLiveCapacity < capacity) return 0;
+    if (!sLiveBuffer) sLiveBuffer = static_cast<std::uint8_t*>(std::malloc(capacity));
+    if (!sLiveBuffer) return 0;
+    sLiveCapacity = std::max<std::size_t>(sLiveCapacity, capacity);
+    KeepOwnGame();
+    sWatch.on = true;
+    sLiveSize.store(0, std::memory_order_release);
+    sLiveReplay = sAwaitingFirst = sFinishedPlaying = true;
+    sStartTaken = sStarted = false;
+    sStatus = ChargedReplayStatus{};
+    sStatus.live = 1;
+    Log("watching inside the running game, from the main menu");
+    return 1;
+}
+
+// Host entry, between frames: the watching ends, the match left for the main
+// menu. 0 until the game is the player's own again (ask again): at once in the
+// front end, else once it is back there.
+__attribute__((visibility("default"))) int charged_end_watch(void)
+{
+    if (!sWatch.on) return 1;
+    sWatch.ending = true;
+    sSpeed.store(0, std::memory_order_relaxed);
+    if (InMatch() && !sWatch.leaving)
+    {
+        if (sPlaying) FinishPlaying();
+        EndRules();
+        LeaveForTitle();
+        sPlaying = false;
+    }
+    // (A match that still loads is left once it has.)
+    if (sWatch.leaving || sReplayMatch || InMatch()) return 0;
+    StopWatching();
+    return 1;
+}
+
 // Host entry, between frames: the next game of the set a live replay watches
 // (its stream's first bytes, at least its setup), once the last one finished.
 // The finished game's match is left for the title (FrontEnd::ReturnToFE, as
@@ -1954,7 +2152,8 @@ __attribute__((visibility("default"))) int charged_next_live_replay(const void* 
         return 1;
     }
     LeaveForTitle();
-    Log(sAwaitingFirst ? "the set's first game: the title starts it" : "the set's next game: back to the title for it");
+    if (sWatch.on) Log("the main menu starts it");
+    else Log(sAwaitingFirst ? "the set's first game: the title starts it" : "the set's next game: back to the title for it");
     sAwaitingFirst = false;
     return 1;
 }
@@ -2038,6 +2237,12 @@ __attribute__((visibility("default"))) int charged_replay_status(ChargedReplaySt
         LeaveForTitle();
     }
     if (sAgainWanted && mscharged_tweak_replay_playing()) PlayAgain();
+    // Watching inside the running game: the main menu starts what the title does.
+    if (sWatch.on && sPlaying && !sStartTaken && !sStarted && !sNextInMatch && ChargedMainMenuRests())
+    {
+        sStartTaken = true;
+        mscharged_tweak_replay_start_match();
+    }
     // Its last step has played (between frames, so whole): a network match
     // ends there, as its game then waits for the other machine's screens
     // after the match, which a replay does not have, and asks for no more.

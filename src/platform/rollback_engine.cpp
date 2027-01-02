@@ -3,7 +3,9 @@
 // RECHARGED_ROLLBACK=<file> plays network matches with rollback: a step
 // whose inputs have not arrived from another machine runs with predicted ones,
 // and goes back when they arrive and differ (rollback_netplay.cpp, tweak
-// patch 0030).
+// patch 0030). The Switch cannot go back, so there each step waits for its
+// inputs (State::saves); RECHARGED_ROLLBACK_TEST_NO_TRACKING=1 plays so
+// anywhere else, to test it.
 //
 // RECHARGED_ROLLBACK_TEST=<file> rolls matches back while they are played,
 // offline and in network matches, to test the rollback before it predicts
@@ -236,6 +238,15 @@ void BeginFrameRecord()
     mscharged_tweak_save_frame_state(&record.tweak);
 }
 
+// Whether this system can track the memory a match writes (rollback_snapshot.h).
+// Where it can, a match that could not be tracked stops the rollback as ever;
+// the Switch never can, and follows its network matches without saves.
+#if defined(__SWITCH__)
+constexpr bool kTracksMemory = false;
+#else
+constexpr bool kTracksMemory = true;
+#endif
+
 bool Start(FixedUpdateTask* task, unsigned long taskBytes, unsigned (*checksum)(void))
 {
     State& s = *sState;
@@ -246,9 +257,11 @@ bool Start(FixedUpdateTask* task, unsigned long taskBytes, unsigned (*checksum)(
         return false;
     }
     FindRanges(task, taskBytes);
-    if (!BuildRegions()
-        || !mscharged::platform::ConfigureRollbackSnapshots(s.memory.regions, s.memory.regionCount, kMaxDepth + 1,
-                                                            static_cast<std::size_t>(kMaxDepth + 1) * 512 + 2048))
+    s.saves = !(s.options.netplay && (!kTracksMemory || s.options.noTracking));
+    if (s.saves
+        && (!BuildRegions()
+            || !mscharged::platform::ConfigureRollbackSnapshots(s.memory.regions, s.memory.regionCount, kMaxDepth + 1,
+                                                                static_cast<std::size_t>(kMaxDepth + 1) * 512 + 2048)))
     {
         Log("rollback test: cannot track the match; stopped\n");
         FlushLog();
@@ -268,11 +281,14 @@ bool Start(FixedUpdateTask* task, unsigned long taskBytes, unsigned (*checksum)(
     // before the first save: nothing goes back before it.
     mscharged_rollback_audio_tracking_start();
     const unsigned frame = static_cast<unsigned>(task->GetFrame());
-    mscharged::platform::BeginGameAllocationCheckpoint(Excluded);
     Step& step = s.steps[frame % kRing];
     step.frame = frame;
-    step.snapshot = mscharged::platform::BeginRollbackSnapshots();
-    step.mark = mscharged::platform::MarkGameAllocationCheckpoint();
+    if (s.saves)
+    {
+        mscharged::platform::BeginGameAllocationCheckpoint(Excluded);
+        step.snapshot = mscharged::platform::BeginRollbackSnapshots();
+        step.mark = mscharged::platform::MarkGameAllocationCheckpoint();
+    }
     step.checksum = RecordedChecksum(checksum, frame);
     step.seed = GetNetworkRandomSeed();
     step.hostFrame = 0;
@@ -289,7 +305,7 @@ bool Start(FixedUpdateTask* task, unsigned long taskBytes, unsigned (*checksum)(
     BeginFrameRecord();
     s.active = true;
     ++s.stats.starts;
-    Log("tracking from frame %u\n", frame);
+    Log("tracking from frame %u%s\n", frame, s.saves ? "" : " without saves: every step waits for its inputs");
     FlushLog();
     return true;
 }
@@ -299,8 +315,11 @@ void Stop(const char* why)
 {
     State& s = *sState;
     if (!s.active) return;
-    mscharged::platform::EndRollbackSnapshots();
-    mscharged::platform::EndGameAllocationCheckpoint();
+    if (s.saves)
+    {
+        mscharged::platform::EndRollbackSnapshots();
+        mscharged::platform::EndGameAllocationCheckpoint();
+    }
     s.active = false;
     s.pendingDepth = 0;
     s.net.undoFrom = 0;
@@ -725,6 +744,7 @@ struct Install
         state->options.interval = EnvInt("RECHARGED_ROLLBACK_TEST_INTERVAL", 1, 1, 1 << 20);
         state->options.compareEvery = EnvInt("RECHARGED_ROLLBACK_TEST_COMPARE", 0, 0, 1 << 20);
         state->options.lostFramesEvery = EnvInt("RECHARGED_ROLLBACK_TEST_LOST_FRAMES", 0, 0, 1 << 20);
+        state->options.noTracking = EnvInt("RECHARGED_ROLLBACK_TEST_NO_TRACKING", 0, 0, 1) != 0;
         state->options.netplay = netplay;
         if (EnvInt("RECHARGED_ROLLBACK_AUDIO_AUDIT", 0, 0, 1)) StartAudioAudit();
         state->options.inputDelay = kStartingDelay;
@@ -884,15 +904,18 @@ extern "C" void mscharged_rollback_between_steps(int (*replay)(const MschargedRo
     }
 
     ++s.stats.stepCount;
-    if (s.stats.stepCount % kUntrackedEvery == 0)
+    if (s.saves && s.stats.stepCount % kUntrackedEvery == 0)
     {
         std::uintptr_t first = 0;
         s.stats.untracked += mscharged::platform::FindUntrackedRollbackWrites(&first);
     }
     Step& step = s.steps[frame % kRing];
     step.frame = frame;
-    step.snapshot = mscharged::platform::SaveRollbackSnapshot();
-    step.mark = mscharged::platform::MarkGameAllocationCheckpoint();
+    if (s.saves)
+    {
+        step.snapshot = mscharged::platform::SaveRollbackSnapshot();
+        step.mark = mscharged::platform::MarkGameAllocationCheckpoint();
+    }
     step.inputs = s.pending;
     std::copy_n(s.received, s.receivedCount, step.meter);
     step.meterCount = s.receivedCount;
@@ -932,7 +955,7 @@ extern "C" void mscharged_rollback_between_steps(int (*replay)(const MschargedRo
     if (s.net.audioAfter) ReconcileAudio();
     // No rollback returns past the oldest step kept: the registry forgets the journal before it.
     const unsigned oldest = frame - static_cast<unsigned>(std::min(s.stored, kRing) - 1);
-    mscharged::platform::TrimGameAllocationCheckpoint(s.steps[oldest % kRing].mark);
+    if (s.saves) mscharged::platform::TrimGameAllocationCheckpoint(s.steps[oldest % kRing].mark);
 
     // The rollback waits for the start of the next frame: here the frame has
     // set up its cameras and views already, which a restore would take back.

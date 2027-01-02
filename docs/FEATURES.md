@@ -173,7 +173,7 @@ play.
 ## Optional tweaks
 
 Off by default, except Match point; with all
-of them off the game plays as on the Wii. Nine fixes of the original game are always
+of them off the game plays as on the Wii. Ten fixes of the original game are always
 on: a goal net no longer stays dented after a
 goal ([#19](https://github.com/previouslevelgames/recharged/issues/19)),
 electrocuted players flash with the game's lightning texture instead of a
@@ -196,6 +196,8 @@ player during the hit ("hit switching",
 Secure Stadiums keeps Thunder Island's wind off for the whole match: none
 starts any more when a player comes back after Diddy Kong's Super Ability or
 a fall ([#283](https://github.com/previouslevelgames/recharged/issues/283)),
+the main menu waits until your save is written, so going online right after
+your first save no longer ends in an error without a save file,
 and the scroll bar of the game's own leaderboard stays
 on its track after a page change
 ([#215](https://github.com/previouslevelgames/recharged/issues/215)).
@@ -331,8 +333,9 @@ lets you choose which one to follow ([updates](SETTINGS.md#updates)).
 Every match, offline and online, is kept as a small replay file (a few KB a
 minute: the match's start, the players' inputs and the match's stats). The
 launcher's Replays page and **REPLAYS** on the game's main menu list them;
-watching one plays the match again, up to
-four times as fast, and pauses it. Each replay's match stats show in both:
+watching one plays the match again. Buttons that show when you move the mouse
+pause it, play it up to four times as fast and open its sound and picture
+options, which a match watched live has too. Each replay's match stats show in both:
 the score and who played, both sides' numbers side by side, the goals, a
 timeline, where each shot was taken, the items and each player's numbers.
 You can send a replay to a friend with the same game ([replays](REPLAYS.md)).

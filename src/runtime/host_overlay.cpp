@@ -380,6 +380,13 @@ void HostOverlay::SetCatchUp(std::optional<CatchUp> catchUp) { catchUp_ = std::m
 
 void HostOverlay::SetScorebug(std::optional<Scorebug> scorebug) { scorebug_ = std::move(scorebug); }
 
+void HostOverlay::SetWatchBar(std::optional<WatchBar> bar)
+{
+    // Its fade in the steps of the plates'.
+    if (bar) bar->level = std::ceil(std::clamp(bar->level, 0.0f, 1.0f) * float(kOpacitySteps)) / float(kOpacitySteps);
+    watchBar_ = bar && bar->level > 0.0f ? std::move(bar) : std::nullopt;
+}
+
 void HostOverlay::SetResults(std::optional<Results> results) { results_ = std::move(results); }
 
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
@@ -609,6 +616,7 @@ void HostOverlay::DrawScorebug(const Scorebug& scorebug, std::uint32_t surface_w
     const float plateHeight = rowHeight + float(lineRows - 1) * lineStep;
     const float bottom = std::round(height - size * 1.3f), top = bottom - plateHeight;
     const float middle = std::round((top + bottom) * 0.5f);
+    scorebugArea_ = OverlayArea{left, top, right, bottom};
     // The caption's tab first: the plate's shadow falls over its foot.
     const float centre = std::round(width * 0.5f);
     if (scorebug.set && !scorebug.caption.empty()) {
@@ -774,6 +782,7 @@ void HostOverlay::DrawScorebugFlags(const Scorebug& scorebug, std::uint32_t surf
     const float centre = std::round(float(surface_width) * 0.5f);
     const float bottom = std::round(float(surface_height) - size * 1.3f), top = bottom - std::round(size * 1.9f);
     const float middle = std::round((top + bottom) * 0.5f), left = centre - half, right = centre + half;
+    scorebugArea_ = OverlayArea{left, top, right, bottom};
     // The plate as the whole bar's: dark glass, gold at both ends, darker in the middle.
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     draw->AddRectFilled({left, top + shadow}, {right, bottom + shadow}, IM_COL32(0, 0, 0, 110), round);
@@ -796,6 +805,86 @@ void HostOverlay::DrawScorebugFlags(const Scorebug& scorebug, std::uint32_t surf
     };
     place(home, left + edge, centre - middleHalf);
     place(away, centre + middleHalf, right - edge);
+}
+
+void HostOverlay::DrawWatchBar(const WatchBar& bar, std::uint32_t surface_width, std::uint32_t surface_height,
+                               float size, const FpsOverlayLayout* bottomRightPerformance)
+{
+    const int opacity = int(std::lround(bar.level * float(kOpacitySteps)));
+    const float gap = std::round(size * 0.45f), icon = std::round(size * 0.9f);
+    const auto measure = [&](const std::string& text) {
+        return messageFont_->CalcTextSizeA(size, FLT_MAX, 0, text.c_str()).x;
+    };
+    const float key = bar.key.empty() ? 0.0f : KeyGlyphWidth(messageFont_, size, bar.key) + gap;
+    const std::array<std::string, kWatchButtonCount> words{"", "1\xC3\x97", "2\xC3\x97", "4\xC3\x97", bar.options};
+    std::array<float, kWatchButtonCount> widths{};
+    if (bar.playback) {
+        widths[kWatchPause] = icon;
+        for (const int speed : {kWatchNormal, kWatchDouble, kWatchQuadruple})
+            widths[std::size_t(speed)] = measure(words[std::size_t(speed)]);
+    }
+    widths[kWatchOptions] = key + measure(bar.options);
+    const WatchBarLayout layout = LayoutWatchBar(surface_width, surface_height, size, widths, bottomRightPerformance,
+                                                 scorebugArea_ ? &*scorebugArea_ : nullptr);
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    const float round = std::round(size * 0.35f), drop = std::max(1.0f, std::round(size * 0.12f));
+    const auto plate = [&](const OverlayArea& area) {
+        draw->AddRectFilled({area.left, area.top + drop}, {area.right, area.bottom + drop},
+                            WithAlpha(IM_COL32(0, 0, 0, 110), opacity), round);
+        draw->AddRectFilled({area.left, area.top}, {area.right, area.bottom},
+                            WithAlpha(IM_COL32(18, 20, 26, 225), opacity), round);
+    };
+    const auto frame = [&](const OverlayArea& area) {
+        draw->AddRect({area.left, area.top}, {area.right, area.bottom},
+                      WithAlpha(IM_COL32(255, 255, 255, 34), opacity), round, 0, 1.0f);
+    };
+    if (layout.playback) plate(*layout.playback);
+    plate(layout.options);
+    const float line = CapitalsMiddle(messageFont_, size);
+    for (int n = 0; n < kWatchButtonCount; ++n) {
+        const auto& area = layout.buttons[std::size_t(n)];
+        watchAreas_[std::size_t(n)].reset();
+        if (!area) continue;
+        watchAreas_[std::size_t(n)] = std::array<float, 4>{area->left, area->top, area->right, area->bottom};
+        const ImVec2 min{area->left, area->top}, max{area->right, area->bottom};
+        const float middle = std::round((min.y + max.y) * 0.5f);
+        // Filled gold: the speed it plays at, or the pause it is in; the one
+        // under the mouse a little lighter.
+        const bool on = n == kWatchPause ? bar.paused : n != kWatchOptions && !bar.paused && n == bar.speed;
+        const ImDrawFlags corners = n == kWatchOptions ? ImDrawFlags_RoundCornersAll
+            : n == kWatchPause ? ImDrawFlags_RoundCornersLeft
+            : n == kWatchQuadruple ? ImDrawFlags_RoundCornersRight : ImDrawFlags_RoundCornersNone;
+        if (on) draw->AddRectFilled(min, max, WithAlpha(kGold, opacity), round, corners);
+        if (n == bar.hover)
+            draw->AddRectFilled(min, max, WithAlpha(IM_COL32(255, 255, 255, on ? 60 : 38), opacity), round, corners);
+        const ImU32 ink = WithAlpha(on ? IM_COL32(18, 20, 26, 255) : kNumber, opacity);
+        if (n == kWatchPause) {
+            // Pause's two bars, or while paused the triangle that plays on.
+            const float left = std::round((min.x + max.x - icon) * 0.5f), top = std::round(middle - icon * 0.5f);
+            if (bar.paused)
+                draw->AddTriangleFilled({left + icon * 0.12f, top}, {left + icon * 0.12f, top + icon},
+                                        {left + icon * 0.98f, top + icon * 0.5f}, ink);
+            else
+                for (const float x : {0.12f, 0.6f})
+                    draw->AddRectFilled({std::round(left + icon * x), top},
+                                        {std::round(left + icon * (x + 0.28f)), top + icon}, ink, 1.0f);
+            continue;
+        }
+        const float text = widths[std::size_t(n)];
+        float x = std::round((min.x + max.x - text) * 0.5f);
+        if (n == kWatchOptions && key > 0.0f) {
+            KeyGlyph(draw, messageFont_, size, x, middle, bar.key, opacity);
+            x += key;
+        }
+        draw->AddText(messageFont_, size, {x, std::round(middle - line)}, ink, words[std::size_t(n)].c_str());
+    }
+    if (layout.playback) frame(*layout.playback);
+    frame(layout.options);
+    if (const auto& area = layout.buttons[std::size_t(std::max(bar.hover, 0))]; bar.chosen && bar.hover >= 0 && area) {
+        const float edge = std::max(2.0f, std::round(size * 0.14f));
+        draw->AddRect({area->left - edge, area->top - edge}, {area->right + edge, area->bottom + edge},
+                      WithAlpha(IM_COL32(255, 255, 255, 235), opacity), round, 0, edge);
+    }
 }
 
 void HostOverlay::DrawResults(const Results& results, std::uint32_t surface_width, std::uint32_t surface_height,
@@ -1102,14 +1191,16 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     }
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
     const bool menus = menus_ && menus_->IsShown();
+    // (A watched match's options leave everything of the match around them.)
+    const bool over = menus && !menus_->Watching();
 #else
-    const bool menus = false;
+    const bool menus = false, over = false;
 #endif
     // The results and catch-up screens cover the corners' hint and status
     // (the results the catch-up screen too).
-    const std::optional<Results> results = menus ? std::nullopt : results_;
+    const std::optional<Results> results = over ? std::nullopt : results_;
     const std::optional<CatchUp> catchUp = results ? std::nullopt : catchUp_;
-    std::optional<Hint> hint = menus || catchUp || results ? std::nullopt : hint_;
+    std::optional<Hint> hint = over || catchUp || results ? std::nullopt : hint_;
     // A hint with an end: full until then, then fading out in steps, then gone.
     int hintOpacity = kOpacitySteps;
     if (hint && hint->until) {
@@ -1120,7 +1211,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         }
     }
     // The status cards (their clocks wait while they are hidden).
-    const bool cardsShown = !menus && !catchUp && !results;
+    const bool cardsShown = !over && !catchUp && !results;
     UpdateCards(now, cardsShown,
                 StatusCardFontSize(MessageFontSize(FpsOverlayFontSize(surface_width, surface_height))));
     std::vector<DrawnCard> cards;
@@ -1129,7 +1220,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
             if (card.opacity > 0)
                 cards.push_back({card.status, card.opacity, card.raise,
                                  !card.status.action.empty() && statusHover_ == card.status.key});
-    std::optional<Scorebug> scorebug = menus || catchUp || results ? std::nullopt : scorebug_;
+    std::optional<Scorebug> scorebug = over || catchUp || results ? std::nullopt : scorebug_;
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
     const std::optional<SideButtons> side = menus || catchUp || results ? std::nullopt : sideButtons_;
     // The HUD with its fonts (the menus'), under the menus.
@@ -1139,6 +1230,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     const bool hud = false;
 #endif
     if (scorebug && !hud && !scorebug->whole) scorebug.reset();
+    const std::optional<WatchBar>& watchBar = watchBar_;
     // The side buttons' fade-in, in steps, how far each has reached out, and
     // the game's picture they stand in.
     int sideOpacity = 0;
@@ -1189,7 +1281,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     const bool cursors = false;
 #endif
     const bool showing = performance_ || opacity > 0 || menus || hint || !cards.empty() || catchUp || scorebug
-                      || results || side || cursors || tipOpacity > 0 || hud;
+                      || results || side || cursors || tipOpacity > 0 || hud || watchBar;
     // The results' page now, and whether its parts move (then every frame).
     int resultsPage = -1;
     bool resultsMoving = false;
@@ -1205,6 +1297,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     if (cards.empty()) statusButtons_.clear();
     if (!results || results->actions.empty()) resultsActions_.clear();
     if (!side) sideAreas_ = {};
+    if (!watchBar) watchAreas_ = {};
     if (!showing) {
         if (drawn_) aurora_imgui_clear_overlay();
         drawn_ = false;
@@ -1216,7 +1309,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     if (drawn_ && !menus && !shownMenus_ && !cursors && !shownCursors_ && values == shownValues_ && count == shownCount_ && message_ == shownMessage_
         && opacity == shownOpacity_ && hint == shownHint_ && hintOpacity == shownHintOpacity_
         && cards == shownCards_ && catchUp == shownCatchUp_
-        && scorebug == shownScorebug_ && flagAtlas_ == shownFlagAtlas_
+        && scorebug == shownScorebug_ && flagAtlas_ == shownFlagAtlas_ && watchBar == shownWatchBar_
         && side == shownSideButtons_ && !sideMoving && sideOpacity == shownSideOpacity_
         && tip == shownTip_ && tipOpacity == shownTipOpacity_
         && ((!side && tipOpacity == 0 && !hud) || picture == shownPicture_)
@@ -1233,7 +1326,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     float menuScale = menus_ || hudAlone_ ? float(surface_height) / ui::kDesignHeight : 0.0f;
     // The scoreboard's fonts follow a window that is being resized once it
     // stays as it is (its text is drawn at the right size meanwhile).
-    if (!menus_ && builtMenuScale_ > 0.0f && menuScale != builtMenuScale_) {
+    if ((!menus_ || menus_->Watching()) && builtMenuScale_ > 0.0f && menuScale != builtMenuScale_) {
         if (surface_height != settlingHeight_) {
             settlingHeight_ = surface_height;
             settlesAt_ = now + std::chrono::milliseconds(300);
@@ -1256,13 +1349,17 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     if (hud)
         ui::DrawHud(ImGui::GetBackgroundDrawList(), {menuFonts_.title, menuFonts_.title, menuFonts_.small},
                     {picture[0], picture[1]}, {picture[0] + picture[2], picture[1] + picture[3]}, *hud);
-    if (menus) menus_->Draw(float(surface_width), float(surface_height), menuFonts_);
+    if (menus && over) menus_->Draw(float(surface_width), float(surface_height), menuFonts_);
 #endif
     // A watched match's players under the corners' numbers and messages.
     // While the scoreboard is on the screen, which names them, only what it
     // does not say.
+    scorebugArea_.reset();
     if (scorebug && hud) DrawScorebugFlags(*scorebug, surface_width, surface_height, MessageFontSize(size));
     else if (scorebug) DrawScorebug(*scorebug, surface_width, surface_height, MessageFontSize(size));
+#if defined(MSCHARGED_HAS_GAME_OVERLAY)
+    if (menus && !over) menus_->Draw(float(surface_width), float(surface_height), menuFonts_);
+#endif
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     const float shadow = std::max(1.0f, std::round(size / 15.0f));
     std::optional<FpsOverlayLayout> performanceLayout;
@@ -1474,6 +1571,9 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
         }
         shadowed(size, x, layout.top, kNumber, tip);
     }
+    if (watchBar)
+        DrawWatchBar(*watchBar, surface_width, surface_height, messageSize,
+                     bottomRight ? &*performanceLayout : nullptr);
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
     if (cursors) menus_->DrawGameCursors(float(surface_width), float(surface_height));
 #endif
@@ -1492,6 +1592,7 @@ void HostOverlay::Update(std::uint32_t surface_width, std::uint32_t surface_heig
     shownPicture_ = picture;
     shownCatchUp_ = catchUp;
     shownScorebug_ = scorebug;
+    shownWatchBar_ = watchBar;
     shownResults_ = results;
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
     shownHud_ = hud;

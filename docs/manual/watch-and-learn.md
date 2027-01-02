@@ -14,9 +14,18 @@ Recharged keeps your matches by itself, online and offline.
 3. Choose **WATCH**. The match opens in a new window, and your game stays open.
 4. Hold **B** to close the window.
 
+Move the mouse while you watch: buttons to pause, to play faster and for the options appear
+at the bottom right, and fade away when the mouse rests. **F1** opens the options too: the
+sound, the HUD's look, the players' names and more. A live match has the options, but no
+pause.
+
 You would rather have no second window? Switch **NEW WINDOW** off, beside **WATCH**. The
 match then plays in your game's place, and your game comes back after it. Recharged
 remembers your choice, for live matches too.
+
+> [!NOTE]
+> **On a Nintendo Switch** there is no second window: the match plays in the game itself, see
+> [Watch matches on the Switch](../SWITCH.md#watch-matches).
 
 A [2v2 or 2v1](play-2v2.md) shows both players of a team, if it was played with version
 1.2.11 or newer.

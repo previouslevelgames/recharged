@@ -201,6 +201,9 @@ endif()
 if(NOT MSCHARGED_AURORA_PREPARED)
     mscharged_prepare_dependency(aurora MSCHARGED_AURORA_PREPARED)
 endif()
+# STADIUM PREFERENCES' pictures, one a stadium.
+file(GLOB _stadium_pictures CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/stadiums/*.png")
+list(APPEND _stadium_pictures "${CMAKE_CURRENT_SOURCE_DIR}/assets/stadiums/README.md")
 add_custom_command(TARGET mscharged POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:mscharged>/assets/launcher"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
@@ -256,6 +259,9 @@ add_custom_command(TARGET mscharged POST_BUILD
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/rushes/hot_saturday.png"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/rushes/README.md"
             "$<TARGET_FILE_DIR:mscharged>/assets/rushes"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:mscharged>/assets/stadiums"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_stadium_pictures}
+            "$<TARGET_FILE_DIR:mscharged>/assets/stadiums"
     VERBATIM)
 # Resource edits must refresh the copied files even without a C++ source edit.
 set_property(TARGET mscharged APPEND PROPERTY LINK_DEPENDS
@@ -285,6 +291,7 @@ set_property(TARGET mscharged APPEND PROPERTY LINK_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/seasons/README.md"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/rushes/hot_saturday.png"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/rushes/README.md"
+    ${_stadium_pictures}
     "${MSCHARGED_IMGUI_PREPARED}/misc/fonts/Roboto-Medium.ttf"
     "${MSCHARGED_AURORA_PREPARED}/assets/aurora.png")
 

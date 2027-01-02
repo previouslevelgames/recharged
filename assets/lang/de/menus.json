@@ -1250,6 +1250,13 @@
     "loading": "Deine Replays werden gesucht...",
     "failed": "Das Replay konnte nicht geöffnet werden."
   },
+  "watch_options": {
+    "title": "ZUSCHAUEROPTIONEN",
+    "picture": "BILD",
+    "players": "Namen und Flaggen",
+    "players_about": "Die Namen und Flaggen der Spieler, im HUD oder in einer Leiste unten.",
+    "button": "Optionen"
+  },
   "community": {
     "watch_live": "LIVE ZUSCHAUEN",
     "replays": "REPLAYS",

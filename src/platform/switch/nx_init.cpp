@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <malloc.h>
 #include <mutex>
 #include <new>
 #include <pthread.h>
@@ -182,10 +183,23 @@ extern "C" Result __wrap_svcSetThreadCoreMask(Handle handle, s32 preferred_core,
     return __real_svcSetThreadCoreMask(handle, preferred_core, affinity_mask);
 }
 
+namespace
+{
+// Every socket call that waits holds one of the service's sessions until it is
+// done. With libnx's three, a few web requests waiting for their servers would
+// hold up the game's own packets.
+bool InitializeSockets()
+{
+    SocketInitConfig config = *socketGetDefaultInitConfig();
+    config.num_bsd_sessions = 8;
+    return R_SUCCEEDED(socketInitialize(&config)) || R_SUCCEEDED(socketInitializeDefault());
+}
+}
+
 extern "C" void userAppInit(void)
 {
-    // Sockets for LAN play, and the console output under `nxlink -s`.
-    if (R_SUCCEEDED(socketInitializeDefault())) g_nxlink = nxlinkStdio();
+    // Sockets for online and LAN play, and the console output under `nxlink -s`.
+    if (InitializeSockets()) g_nxlink = nxlinkStdio();
 
     // Started from the Album, homebrew gets a few hundred MiB: less than the
     // game and its graphics need.
@@ -233,6 +247,21 @@ extern "C" void charged_switch_end_startup_boost(void)
 extern "C" void charged_switch_follow_loading(unsigned task_state)
 {
     (void)task_state;
+}
+
+extern "C" void charged_switch_stay_awake(bool on)
+{
+    appletSetMediaPlaybackState(on);
+}
+
+extern "C" char* fake_heap_start; // libnx's heap, all the memory the console gives the program
+extern "C" char* fake_heap_end;
+
+extern "C" std::uint64_t charged_switch_free_memory(void)
+{
+    const auto heap = static_cast<std::uint64_t>(fake_heap_end - fake_heap_start);
+    const std::uint64_t used = mallinfo().uordblks;
+    return heap > used ? heap - used : 0;
 }
 
 extern "C" void userAppExit(void)

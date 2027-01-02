@@ -48,16 +48,82 @@ The first start prepares the graphics shaders, which takes a while. The
 controllers play in the console's player order. To quit, close Recharged from
 the HOME Menu like a game.
 
+## The Recharged menu
+
+Press **both sticks in** (L3 + R3) to open the Recharged menu, in the game's
+menus and in a match. It has the settings, the gameplay options and
+everything online, and it closes with the same two sticks or **B**.
+
+The menu is in the console's language if Recharged has it, else in English.
+OPTIONS, SETTINGS, ADVANCED has a setting for it.
+
+## Play online
+
+You play with and against everyone else, on PC, Mac and Steam Deck too. The
+console needs an internet connection.
+
+1. Open the Recharged menu, then **ONLINE**, then **CREATE PROFILE**.
+2. Enter a name. The console's keyboard opens when you press **A** on it.
+   **ANOTHER FACE** gives your Mii a new face.
+3. Press **CREATE PROFILE**. You can now add friends, challenge them, play in
+   parties and see the leaderboards.
+
+**Discord** is needed for RANKED and tournaments, and it keeps your profile
+safe. Press **SIGN IN WITH DISCORD** (or **CONNECT DISCORD** later, in
+MY PROFILE, ACCOUNT), scan the code with your phone and sign in there.
+
+**You have a profile on a PC already?** Connect Discord there first, then sign
+in with Discord on the Switch. Your Mii and friend code come along. Close
+Recharged and start it again when it asks you to.
+
+Without Discord the profile lives on this SD card only: keep a copy of the
+`data/` folder.
+
+## Watch matches
+
+Point at a button on the left of the main menu and press **A**:
+
+- **WATCH LIVE** lists the matches being played right now.
+- **REPLAYS** has the matches you played: their stats, and **WATCH**.
+
+The match plays in the Recharged you have open. When it is over, you see its
+stats, and **EXIT** takes you back to the main menu. You cannot watch while you
+wait for a RANKED opponent or an answer to a challenge.
+
+| While you watch | |
+|---|---|
+| Hold **B** for a second | Back to the main menu |
+| Left and right, then **A** | The buttons in the corner: pause and speed (replays only), options |
+| **L3 + R3** | The options |
+
+- **Joining late:** the match first catches up, which takes longer than on a PC.
+- **Files from a PC:** copy a `.msc` file into `/switch/recharged/replays/`. A
+  match played offline needs the same release of the game (USA, Europe, Japan or
+  Korea) as yours.
+
+## HD texture packs
+
+Texture packs made for Dolphin work on the Switch too. Copy the pack's folder,
+or its `.zip` file as it is, into `/switch/recharged/texture_packs/`. That is
+all: Recharged finds it at the next start. Nothing needs converting, Recharged
+compresses the images itself as it loads them.
+
+- **Loading:** the images load while you play, the menus' first. Until one is
+  ready, you see the game's own texture, so you see a mix for a while.
+- **Memory:** the Switch has less memory than a PC. If a pack needs more than
+  there is, some textures keep their original look.
+- **Switch it off:** take the pack out of the folder, or set
+  `texture_packs = false` under `[mods]` in `recharged.ini`.
+
 ## Settings and saves
 
 All in `/switch/recharged/`:
 
-- **Settings:** copy `recharged.ini.example` to `recharged.ini` and edit it
-  on a PC. Without it, Recharged uses the default settings. The keys are in
+- **Settings:** in the Recharged menu (L3 + R3), under OPTIONS. They are
+  kept in `recharged.ini`, which you can also edit on a PC: the keys are in
   [Settings](SETTINGS.md).
 - **Pointer speed:** a stick moves the pointer, twice as fast as on a PC. To
-  change that, add `pointer_speed` (25-300, default 200) under `[controls]` in
-  `recharged.ini`.
+  change that, use **Pointer speed** in SETTINGS, CONTROLS.
 - **Saves:** in `data/`.
 - **Log:** `logs/recharged.log`. After a crash, attach it and Atmosphère's
   report from `/atmosphere/crash_reports/` to the bug report.

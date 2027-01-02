@@ -136,8 +136,13 @@ struct MenuInputLayer {
         using Kind = aurora::input::InputSource::Kind;
         return source.kind == Kind::Keyboard || source.kind == Kind::Mouse;
     }
-    // The menus draw the game's hand instead of the system's arrow.
-    static aurora::input::PointerMode Pointer(void*) { return aurora::input::PointerMode::Hidden; }
+    // The menus draw the game's hand instead of the system's arrow (not over
+    // a watched match).
+    static aurora::input::PointerMode Pointer(void* userdata)
+    {
+        return static_cast<const MenuInput*>(userdata)->watching_ ? aurora::input::PointerMode::Visible
+                                                                  : aurora::input::PointerMode::Hidden;
+    }
 };
 
 MenuInput::MenuInput(SDL_Window* window, bool kpadSensorHeight) : window_(window), kpadSensorHeight_(kpadSensorHeight)
@@ -189,7 +194,7 @@ void MenuInput::Capture(bool on)
         ImGuiIO& io = ImGui::GetIO();
         controllerDown_ = 0;
         keyboardChannel_ = platform::DesktopKeyboardWpadChannel();
-        mousePoints_ = platform::DesktopMousePoints();
+        mousePoints_ = MouseAtPages();
         // Drop what reached ImGui while it read no input, then start where the
         // mouse is.
         io.ClearEventsQueue();
@@ -224,13 +229,15 @@ void MenuInput::Capture(bool on)
     io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
 }
 
+bool MenuInput::MouseAtPages() const { return watching_ || platform::DesktopMousePoints(); }
+
 int MenuInput::MouseChannel() const { return platform::DesktopMouseChannel(); }
 
 void MenuInput::PlayersChanged()
 {
     if (!pages_) return;
     keyboardChannel_ = platform::DesktopKeyboardWpadChannel();
-    const bool points = platform::DesktopMousePoints();
+    const bool points = MouseAtPages();
     // ImGui gets nothing from a mouse that no longer points, not even the
     // release of the click that switched it off: let go of it here.
     if (mousePoints_ && !points) ImGui::GetIO().ClearInputMouse();

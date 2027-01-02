@@ -57,6 +57,9 @@ int main()
     })");
     Write(folder / "pt-BR/common.json", R"j({"language": {"name": "Português (Brasil)"}})j");
     Write(folder / "broken/menus.json", R"({"pause": )");
+    // A platform's own wording of a text above, and a text of its own.
+    Write(folder / "en/own.json", R"({"menus": {"pause": {"resume": "RESUME HERE"}}, "only": "ONLY HERE"})");
+    Write(folder / "de/own.json", R"({"menus": {"pause": {"quit": "HIER BEENDEN"}}})");
     // Not a name [interface] language takes.
     Write(folder / "de old/common.json", R"({"language": {"name": "Deutsch alt"}})");
 
@@ -170,6 +173,16 @@ int main()
     CHECK(texts::Upper("αβγ ά ς") == "ΑΒΓ Ά Σ");
     CHECK(texts::Upper("日本 1-2") == "日本 1-2");
     CHECK(texts::Upper(std::string("a\xff" "b")) == std::string("A\xff" "B"));
+
+    // A platform's wording, only once it asks for it (never on a PC).
+    CHECK(texts::Load(folder, "en") == "en");
+    CHECK(std::string(texts::T("menus.pause.resume")) == "RESUME");
+    texts::Prefer("own");
+    CHECK(texts::Load(folder, "en") == "en");
+    CHECK(std::string(texts::T("menus.pause.resume")) == "RESUME HERE");
+    CHECK(std::string(texts::T("menus.pause.quit")) == "QUIT" && std::string(texts::T("own.only")) == "ONLY HERE");
+    CHECK(texts::Load(folder, "de") == "de");
+    CHECK(std::string(texts::T("menus.pause.quit")) == "HIER BEENDEN");
 
     std::filesystem::remove_all(folder);
     if (failures) std::fprintf(stderr, "%d failed\n", failures);

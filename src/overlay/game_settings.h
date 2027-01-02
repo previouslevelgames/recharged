@@ -19,6 +19,9 @@ namespace mscharged::overlay
 {
 struct GameSettingsModel
 {
+    // On a console (platform/console_build.h): the pages leave out what it has not:
+    // windows, keyboard and mouse, Wii Remotes, the launcher, Discord's app.
+    bool console = false;
     bool fullscreen = false;
     // The picture's shape: its choices' short names, as the launcher's (16:9
     // or 4:3, Stretch, the wider view when set up), the one used, and what
@@ -259,6 +262,10 @@ struct GameSettingsModel
     bool training_goalie = true;
     bool training_skip_goals = true;
     int training_skill = 1;
+    // A watched match's (WATCH OPTIONS): whether the players' names and flags
+    // are known (then they can be shown or not), and whether they show.
+    bool watched_players_known = false;
+    bool watched_players = true;
 };
 
 enum class GameSetting
@@ -342,6 +349,7 @@ enum class GameSetting
     TrainingGoalie,
     TrainingSkipGoals,
     TrainingSkill,     // value: the kTrainingSkills index
+    WatchedPlayers,    // a watched match's names and flags
 };
 
 // The performance numbers' corners and the frame rates the page offers, as

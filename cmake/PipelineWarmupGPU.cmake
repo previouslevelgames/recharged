@@ -57,13 +57,14 @@ if(MSCHARGED_TEST_VULKAN)
 endif()
 
 # The host's menus look textures of packs up on the main thread, between frames too (#248).
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/TexturePacks.cmake")
 add_executable(host_texture_replacement_gpu_tests tests/host_texture_replacement_gpu.cpp)
 add_dependencies(host_texture_replacement_gpu_tests verify_prepared)
 target_include_directories(host_texture_replacement_gpu_tests PRIVATE
     "${MSCHARGED_AURORA_PREPARED}/lib")
 target_compile_features(host_texture_replacement_gpu_tests PRIVATE cxx_std_20)
 target_link_libraries(host_texture_replacement_gpu_tests PRIVATE
-    aurora::gx aurora::os aurora::vi aurora::core Threads::Threads sqlite3 absl::flat_hash_map)
+    aurora::gx aurora::os aurora::vi aurora::core charged_texture_packs Threads::Threads sqlite3 absl::flat_hash_map)
 if(MSCHARGED_TEST_VULKAN)
     add_test(NAME host_texture_replacement_gpu COMMAND host_texture_replacement_gpu_tests --backend vulkan)
     set_tests_properties(host_texture_replacement_gpu PROPERTIES TIMEOUT 180

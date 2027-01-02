@@ -19,7 +19,7 @@ ImU32 ThumbColour(const Painter& content, bool up);
 struct StadiumTile
 {
     std::string name;        // in capitals
-    ImTextureID picture = 0; // a view of it from the player's disc; 0: none yet
+    ImTextureID picture = 0; // a view of it (assets/stadiums); 0: none yet
     platform::StadiumChoice choice = platform::StadiumChoice::Neutral;
 };
 void DrawStadiumTile(const Painter& content, const Fonts& fonts, const List::Cell& cell, const StadiumTile& tile);

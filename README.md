@@ -163,7 +163,8 @@ that went straight through the goalies. The
 [tweaks](docs/FEATURES.md#optional-tweaks) are up to you: only Match point,
 overtime's siren and music when the next goal wins, is on by default.
 
-**Can I play online on a Switch?** Not yet. The Switch version is offline only.
+**Can I play online on a Switch?** Yes, with and against players on PC, Mac and Steam Deck. See
+[Play online](docs/SWITCH.md#play-online) in the Switch guide.
 
 **Something does not work.** See [troubleshooting](docs/TROUBLESHOOTING.md),
 and [CONTRIBUTING](CONTRIBUTING.md) for how to report it.

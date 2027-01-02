@@ -1,0 +1,37 @@
+From: mscharged-port
+Subject: Fix: the main menu waits for a save that is being written
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+Online on the main menu loads the online save, and StartLoad turns the save
+code to it at once, even while the normal save is still being written. Every
+step of a save asks which of the two it is, so the rest of the normal save went
+on as the online one: an error message (POPUP_NAND_ERROR), no save file, and no
+saving and no online play until the next start. Its usual moment is the very
+first start: CREATE A NEW FILE was just answered, and a challenge the player
+accepted over that question takes them online at once. A quick press on Online
+could do the same.
+
+The Korean version has the fix: its main menu waits while a save is at work.
+Now every version's does. It is a moment, and an error still shows its message,
+whose answer lets the menu go on. Always on.
+
+diff --git a/src/Game/SH/SHMainMenu.cpp b/src/Game/SH/SHMainMenu.cpp
+index e0bb98f..211b1dd 100644
+--- a/src/Game/SH/SHMainMenu.cpp
++++ b/src/Game/SH/SHMainMenu.cpp
+@@ -206,6 +206,15 @@ void SHMainMenu::Update(float fDeltaT)
+         return;
+     }
+ #endif
++#if defined(MSCHARGED_TWEAKS)
++    // Online while a save is still being written would finish that save as the
++    // online one, which fails. Every version waits here, as the Korean one does
++    // above; the load after Online has its own wait below.
++    if (SaveEnabled && !SaveError && !mWaitingForLoad && (nlFlashCallbackPending() || SaveLoad::CardBusy()))
++    {
++        return;
++    }
++#endif
+ 
+     if (mWaitingForLoad)
+     {
