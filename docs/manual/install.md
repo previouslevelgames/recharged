@@ -20,8 +20,7 @@ From the download to your first kickoff.
 
 > [!NOTE]
 > On a Steam Deck, follow the [Steam Deck guide](../STEAM_DECK.md). For a Nintendo
-> Switch with custom firmware there is a [homebrew version](../SWITCH.md), without
-> online play.
+> Switch with custom firmware there is a [homebrew version](../SWITCH.md).
 
 ## Download
 
