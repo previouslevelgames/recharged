@@ -242,9 +242,12 @@ void DrawDisplay(const PageModel& model, List& list, PageActions& actions)
                                           T("menus.display.zoom_level_about")))
             actions.zoom = *zoom;
     }
-    list.Caption(T("menus.display.window"));
-    SettingSwitch(list, actions, T("menus.display.fullscreen"), settings.fullscreen, GameSetting::Fullscreen);
-    if (settings.pictures.size() > 1)
+    if (!settings.console)
+    {
+        list.Caption(T("menus.display.window"));
+        SettingSwitch(list, actions, T("menus.display.fullscreen"), settings.fullscreen, GameSetting::Fullscreen);
+    }
+    if (!settings.console && settings.pictures.size() > 1)
         if (const auto picked = list.Choice(T("menus.display.picture"), settings.pictures, settings.picture,
                                             settings.picture_about.c_str()))
             actions.setting = GameSettingChange{GameSetting::Picture, *picked};
@@ -293,6 +296,7 @@ void DrawDisplay(const PageModel& model, List& list, PageActions& actions)
                     actions.setting = GameSettingChange{GameSetting::FrameRate, *step > 0 ? 0 : offered - 1};
             }
     }
+    if (!settings.console)
     {
         std::vector<std::string> rates{T("menus.display.background_off")};
         for (const int rate : kBackgroundFrameRates) rates.push_back(std::to_string(rate));
@@ -395,19 +399,22 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
         if (list.Row(T("menus.bluetooth.row"), T("menus.bluetooth.row_value"), T("menus.bluetooth.row_about")))
             actions.open = PageId::Bluetooth;
     }
-    else if (settings.bluetooth_system) list.Note(T("menus.bluetooth.system_note"));
-    DrawDeviceProblems(model, list, actions);
+    else if (settings.bluetooth_system && !settings.console) list.Note(T("menus.bluetooth.system_note"));
+    if (!settings.console) DrawDeviceProblems(model, list, actions);
 
     // What each controller's buttons press, and the window's own keys.
     list.Caption(T("menus.keys.caption"));
-    if (list.Row(T("menus.controls.keyboard"),
-                 settings.keys_default ? T("menus.keys.default_value") : T("menus.keys.changed_value"),
-                 T("menus.keys.row_about")))
-        actions.open = PageId::Keys;
-    if (list.Row(T("menus.hotkeys.row"),
-                 settings.hotkeys_default ? T("menus.keys.default_value") : T("menus.keys.changed_value"),
-                 T("menus.hotkeys.row_about")))
-        actions.open = PageId::Hotkeys;
+    if (!settings.console)
+    {
+        if (list.Row(T("menus.controls.keyboard"),
+                     settings.keys_default ? T("menus.keys.default_value") : T("menus.keys.changed_value"),
+                     T("menus.keys.row_about")))
+            actions.open = PageId::Keys;
+        if (list.Row(T("menus.hotkeys.row"),
+                     settings.hotkeys_default ? T("menus.keys.default_value") : T("menus.keys.changed_value"),
+                     T("menus.hotkeys.row_about")))
+            actions.open = PageId::Hotkeys;
+    }
     for (std::size_t n = 0; n < settings.gamepads.size(); ++n)
     {
         const auto& pad = settings.gamepads[n];
@@ -433,8 +440,9 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
     list.Caption(T("menus.controls.play_caption"));
     SettingSwitch(list, actions, T("menus.controls.show_hud"), settings.show_hud, GameSetting::ShowHud,
                   T("menus.controls.show_hud_about"));
-    SettingSwitch(list, actions, T("menus.controls.mouse_pointer"), settings.mouse_pointer,
-                  GameSetting::MousePointer, T("menus.controls.mouse_pointer_about"));
+    if (!settings.console)
+        SettingSwitch(list, actions, T("menus.controls.mouse_pointer"), settings.mouse_pointer,
+                      GameSetting::MousePointer, T("menus.controls.mouse_pointer_about"));
     {
         const std::string text = Percent(settings.pointer_speed);
         if (const auto speed = list.Bars(T("menus.controls.pointer_speed"), settings.pointer_speed, kMinPointerSpeed,
@@ -442,6 +450,7 @@ void DrawControls(const PageModel& model, List& list, PageActions& actions)
                                          T("menus.controls.pointer_speed_about")))
             actions.setting = GameSettingChange{GameSetting::PointerSpeed, *speed};
     }
+    if (settings.console) return; // no Wii Remotes there
 
     list.Caption(T("menus.controls.wii_remote_caption"));
     SettingSwitch(list, actions, T("menus.controls.nunchuk_pointer"), settings.nunchuk_pointer,
@@ -918,7 +927,8 @@ void DrawPadProfile(const std::string& key, const PageModel& model, PageState& s
         return;
     }
     list.Note(T("menus.pad_profile.note"));
-    const bool submitted = list.TextField(T("menus.pad_profile.name"), page.typed, pad.profile_name.c_str(), 32);
+    const bool submitted = TypedField(model, list, T("menus.pad_profile.name"), page.typed,
+                                      pad.profile_name.c_str(), 32);
     std::string name = page.typed;
     name.erase(0, name.find_first_not_of(' '));
     name.erase(name.find_last_not_of(' ') + 1);
@@ -1051,6 +1061,16 @@ void DrawPadAction(const std::string& key, const PageModel& model, List& list, P
     }
 }
 
+// How much the log keeps.
+void LogDetailChoice(const overlay::GameSettingsModel& settings, List& list, PageActions& actions)
+{
+    std::vector<std::string> details;
+    for (const auto& level : kLogLevels) details.push_back(texts::ChoiceLabel("log_levels", level));
+    if (const auto picked = list.Choice(T("menus.advanced.log_detail"), details, settings.log_detail,
+                                        T("menus.advanced.log_detail_about")))
+        actions.setting = overlay::GameSettingChange{overlay::GameSetting::LogDetail, *picked};
+}
+
 void DrawAdvanced(const PageModel& model, List& list, PageActions& actions)
 {
     using overlay::GameSetting;
@@ -1063,6 +1083,17 @@ void DrawAdvanced(const PageModel& model, List& list, PageActions& actions)
           T("settings.advanced.interface.menu_language.about"), GameSetting::MenuLanguage);
     cycle(T("menus.advanced.hud"), settings.hud_styles, settings.hud_style, T("menus.advanced.hud_about"),
           GameSetting::HudStyle);
+    if (settings.console)
+    {
+        // Discord's pictures in the menus; what the log keeps.
+        SettingSwitch(list, actions, T("menus.advanced.discord_pictures"), settings.discord_pictures,
+                      GameSetting::DiscordPictures, T("menus.advanced.discord_pictures_about"));
+        list.Caption(T("menus.advanced.diagnostics"));
+        SettingSwitch(list, actions, T("menus.advanced.performance_stats"), settings.frame_logging,
+                      GameSetting::FrameLogging, T("menus.advanced.performance_stats_about"));
+        LogDetailChoice(settings, list, actions);
+        return;
+    }
     list.Caption(T("menus.advanced.discord"));
     if (settings.discord_available)
         SettingSwitch(list, actions, T("menus.advanced.discord_status"), settings.discord_status,
@@ -1097,11 +1128,7 @@ void DrawAdvanced(const PageModel& model, List& list, PageActions& actions)
                   GameSetting::FrameLogging, T("menus.advanced.performance_stats_about"));
     SettingSwitch(list, actions, T("menus.advanced.api_validation"), settings.graphics_validation,
                   GameSetting::GraphicsValidation, T("menus.advanced.api_validation_about"));
-    std::vector<std::string> details;
-    for (const auto& level : kLogLevels) details.push_back(texts::ChoiceLabel("log_levels", level));
-    if (const auto picked = list.Choice(T("menus.advanced.log_detail"), details, settings.log_detail,
-                                        T("menus.advanced.log_detail_about")))
-        actions.setting = overlay::GameSettingChange{GameSetting::LogDetail, *picked};
+    LogDetailChoice(settings, list, actions);
     SettingSwitch(list, actions, T("menus.advanced.verbose_console"), settings.verbose_console,
                   GameSetting::VerboseConsole, T("menus.advanced.verbose_console_about"));
     if (settings.log_window_shown)
@@ -1387,10 +1414,20 @@ void DrawSet(const PageModel& model, PageState& state, List& list, PageActions& 
     }
 }
 
-// Without a player profile: where to make one.
-void DrawNoProfile(List& list)
+// Without a player profile: where to make one (on a console, here).
+void DrawNoProfile(const PageModel& model, List& list, PageActions& actions)
 {
+    if (model.account.available && model.account.stage == overlay::ConsoleProfileModel::Stage::Restart)
+    {
+        // Signed in already, to the profile whose Mii the next start brings.
+        list.Card(nullptr, nullptr, model.account.name.c_str(),
+                  {T("switch.profile.restart", {{"name", model.account.name}})});
+        if (list.Plate(T("menus.menu.quit"))) actions.open = PageId::Quit;
+        return;
+    }
     list.Card(nullptr, nullptr, T("menus.you.no_profile_title"), {T("menus.you.no_profile")});
+    if (model.account.available && list.Plate(T("switch.profile.create"), T("switch.profile.create_about")))
+        actions.open = PageId::Account;
 }
 
 // The rows of a section of the online lists, or -1 when it is not there.
@@ -1499,7 +1536,7 @@ void DrawOnline(const PageModel& model, PageState& state, List& list, PageAction
     using Stage = overlay::OnlinePanelSet::Stage;
     const bool set = online.set.stage != Stage::None
         && (online.set.stage != Stage::Ended || online.set.trophy_room);
-    if (online.signed_out) DrawNoProfile(list);
+    if (online.signed_out) DrawNoProfile(model, list, actions);
     else if (set) DrawSet(model, state, list, actions);
     else
     {
@@ -1707,7 +1744,7 @@ void DrawFriends(const PageModel& model, PageState& state, List& list, PageActio
     const auto& online = model.overlay.online;
     if (online.signed_out)
     {
-        DrawNoProfile(list);
+        DrawNoProfile(model, list, actions);
         return;
     }
     const auto& party = online.party;
@@ -1744,13 +1781,11 @@ void DrawFriends(const PageModel& model, PageState& state, List& list, PageActio
     list.KeepLitBelow();
     list.Caption(T("menus.friends.friends"));
     DrawSection(model, list, actions, Id::Friends);
-#if !defined(__SWITCH__) // a name is typed on a keyboard
     if (list.Plate(T("menus.party.add_friend")))
     {
         actions.open = PageId::FindPlayer;
         state.find = {};
     }
-#endif
     list.Caption(T("menus.friends.recent"));
     DrawSection(model, list, actions, Id::Recent);
     if (SectionRows(online, Id::Blocked) > 0)
@@ -1774,7 +1809,7 @@ void DrawPrivateMatch(const PageModel& model, PageState& state, List& list, Page
     const auto& online = model.overlay.online;
     if (online.signed_out)
     {
-        DrawNoProfile(list);
+        DrawNoProfile(model, list, actions);
         return;
     }
     if (!online.note.empty()) list.Note(online.note.c_str());
@@ -1830,13 +1865,14 @@ void DrawFindPlayer(const PageModel& model, PageState& state, List& list, PageAc
     const auto& online = model.overlay.online;
     if (online.signed_out)
     {
-        DrawNoProfile(list);
+        DrawNoProfile(model, list, actions);
         return;
     }
     auto& find = state.find;
     const double now = ImGui::GetTime();
     const std::string before = find.typed;
-    const bool submitted = list.TextField(T("menus.find.name"), find.typed, T("menus.find.placeholder"), 32);
+    const bool submitted = TypedField(model, list, T("menus.find.name"), find.typed,
+                                      T("menus.find.placeholder"), 32);
     if (find.typed != before) find.changed = now;
     // What is looked for: the name as typed, trimmed.
     std::string name = find.typed;
@@ -1861,7 +1897,7 @@ void DrawRandom(const PageModel& model, PageState& state, List& list, PageAction
     const auto& online = model.overlay.online;
     if (online.signed_out)
     {
-        DrawNoProfile(list);
+        DrawNoProfile(model, list, actions);
         return;
     }
     const double now = ImGui::GetTime();
@@ -1952,7 +1988,7 @@ void DrawProfile(const PageModel& model, List& list, PageActions& actions)
     const auto& online = model.overlay.online;
     if (online.signed_out)
     {
-        DrawNoProfile(list);
+        DrawNoProfile(model, list, actions);
         return;
     }
     const auto& me = online.me;
@@ -1970,6 +2006,12 @@ void DrawProfile(const PageModel& model, List& list, PageActions& actions)
         if (list.Row(T("menus.profile.title_row"),
                      me.standing.title.empty() ? T("menus.titles.none") : me.standing.title.c_str()))
             actions.open = PageId::Titles;
+    if (model.account.available
+        && list.Row(T("switch.profile.account"), model.account.discord_name.empty()
+                        ? T("switch.profile.account_plain")
+                        : T("switch.profile.connected", {{"name", model.account.discord_name}}).c_str(),
+                    T("switch.profile.account_about")))
+        actions.open = PageId::Account;
 
     list.Caption(T("menus.profile.stats"));
     if (online.stats_missing) list.Note(T("menus.profile.no_stats"));
@@ -3050,6 +3092,8 @@ std::string PageTitle(PageId id, const std::string& key, const PageModel& model)
     case PageId::TuneIn: return T("menus.live.tune_in");
     case PageId::Replay: return T("menus.replays.replay");
     case PageId::Watching: return T("menus.watch_options.title");
+    case PageId::Account:
+        return model.overlay.online.signed_out ? T("switch.profile.title_new") : T("switch.profile.title");
     case PageId::Tournaments: return T("menus.tournaments.title");
     case PageId::Tournament: return T("menus.tournament.title");
     case PageId::Bracket: return T("menus.bracket.title");
@@ -3133,7 +3177,10 @@ bool PageCompact(PageId id)
     return id == PageId::Prompt || id == PageId::Match || id == PageId::Forfeit || id == PageId::TuneIn;
 }
 
-bool PageTakesText(PageId id) { return id == PageId::FindPlayer || id == PageId::PadProfile; }
+bool PageTakesText(PageId id)
+{
+    return id == PageId::FindPlayer || id == PageId::PadProfile || id == PageId::Account;
+}
 
 void DrawPage(PageId id, int category, const std::string& key, const PageModel& model, PageState& state, List& list,
               PageActions& actions)
@@ -3195,6 +3242,7 @@ void DrawPage(PageId id, int category, const std::string& key, const PageModel& 
     case PageId::TuneIn: DrawTuneIn(key, model, list, actions); break;
     case PageId::Replay: DrawReplay(key, model, list, actions); break;
     case PageId::Watching: DrawWatching(category, model, list, actions); break;
+    case PageId::Account: DrawAccount(model, state, list, actions); break;
     }
 }
 } // namespace mscharged::ui

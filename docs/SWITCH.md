@@ -48,6 +48,39 @@ The first start prepares the graphics shaders, which takes a while. The
 controllers play in the console's player order. To quit, close Recharged from
 the HOME Menu like a game.
 
+## The Recharged menu
+
+Press **both sticks in** (L3 + R3) to open the Recharged menu, in the game's
+menus and in a match. It has the settings, the gameplay options and
+everything online, and it closes with the same two sticks or **B**.
+
+The menu is in the console's language if Recharged has it, else in English.
+OPTIONS, SETTINGS, ADVANCED has a setting for it.
+
+## Play online
+
+You play with and against everyone else, on PC, Mac and Steam Deck too. The
+console needs an internet connection.
+
+1. Open the Recharged menu, then **ONLINE**, then **CREATE PROFILE**.
+2. Enter a name. The console's keyboard opens when you press **A** on it.
+   **ANOTHER FACE** gives your Mii a new face.
+3. Press **CREATE PROFILE**. You can now add friends, challenge them, play in
+   parties and see the leaderboards.
+
+**Discord** is needed for RANKED and tournaments, and it keeps your profile
+safe. Press **SIGN IN WITH DISCORD** (or **CONNECT DISCORD** later, in
+MY PROFILE, ACCOUNT), scan the code with your phone and sign in there.
+
+**You have a profile on a PC already?** Connect Discord there first, then sign
+in with Discord on the Switch. Your Mii and friend code come along. Close
+Recharged and start it again when it asks you to.
+
+Without Discord the profile lives on this SD card only: keep a copy of the
+`data/` folder.
+
+Watching matches and replays is not part of the Switch version yet.
+
 ## HD texture packs
 
 Texture packs made for Dolphin work on the Switch too. Copy the pack's folder,
@@ -66,12 +99,11 @@ compresses the images itself as it loads them.
 
 All in `/switch/recharged/`:
 
-- **Settings:** copy `recharged.ini.example` to `recharged.ini` and edit it
-  on a PC. Without it, Recharged uses the default settings. The keys are in
+- **Settings:** in the Recharged menu (L3 + R3), under OPTIONS. They are
+  kept in `recharged.ini`, which you can also edit on a PC: the keys are in
   [Settings](SETTINGS.md).
 - **Pointer speed:** a stick moves the pointer, twice as fast as on a PC. To
-  change that, add `pointer_speed` (25-300, default 200) under `[controls]` in
-  `recharged.ini`.
+  change that, use **Pointer speed** in SETTINGS, CONTROLS.
 - **Saves:** in `data/`.
 - **Log:** `logs/recharged.log`. After a crash, attach it and Atmosphère's
   report from `/atmosphere/crash_reports/` to the bug report.

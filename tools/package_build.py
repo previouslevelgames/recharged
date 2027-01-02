@@ -579,25 +579,7 @@ def package_build(build, output, source, cargo_loader=cargo_packages, steamdeck=
         # The robot goalie map of the tweak "Robot goalies" (texture coordinates only).
         copy(source, "assets/gameplay/robot_goalie.map")
         copy(source, "assets/gameplay/README.md")
-        # The flags beside players' names (flag-icons, MIT).
-        for flags in ("flags.png", "flags_large.png", "README.md", "LICENSE-flag-icons"):
-            copy(source, Path("assets/flags") / flags)
-        # The rank icons and the seasons' logos of mariostrikers.gg's ladder (the site's).
-        for ranks in ("ranks.png", "README.md"):
-            copy(source, Path("assets/ranks") / ranks)
-        for seasons in ("rise.png", "burst.png", "dusk.png", "chill.png", "README.md"):
-            copy(source, Path("assets/seasons") / seasons)
-        # The Ranked Rushes' logos (Recharged's own).
-        for rushes in ("hot_saturday.png", "README.md"):
-            copy(source, Path("assets/rushes") / rushes)
-        # STADIUM PREFERENCES' pictures of the stadiums.
-        copy(source, "assets/stadiums/README.md")
-        for stadium in sorted((source / "assets" / "stadiums").glob("*.png")):
-            copy(source, stadium.relative_to(source).as_posix())
-        # Recharged's texts in every language (assets/lang/<language>/*.json).
-        copy(source, "assets/lang/README.md")
-        for text in sorted((source / "assets" / "lang").glob("*/*.json")):
-            copy(source, text.relative_to(source).as_posix())
+        copy_menu_assets(source, copy)
         for public in PUBLIC_FILES:
             copy(source, public)
 
@@ -666,6 +648,29 @@ def package_build(build, output, source, cargo_loader=cargo_packages, steamdeck=
     return destination
 
 
+def copy_menu_assets(source, copy):
+    """What the menus show besides the fonts, and their texts."""
+    # The flags beside players' names (flag-icons, MIT).
+    for flags in ("flags.png", "flags_large.png", "README.md", "LICENSE-flag-icons"):
+        copy(source, Path("assets/flags") / flags)
+    # The rank icons and the seasons' logos of mariostrikers.gg's ladder (the site's).
+    for ranks in ("ranks.png", "README.md"):
+        copy(source, Path("assets/ranks") / ranks)
+    for seasons in ("rise.png", "burst.png", "dusk.png", "chill.png", "README.md"):
+        copy(source, Path("assets/seasons") / seasons)
+    # The Ranked Rushes' logos (Recharged's own).
+    for rushes in ("hot_saturday.png", "README.md"):
+        copy(source, Path("assets/rushes") / rushes)
+    # STADIUM PREFERENCES' pictures of the stadiums.
+    copy(source, "assets/stadiums/README.md")
+    for stadium in sorted((source / "assets" / "stadiums").glob("*.png")):
+        copy(source, stadium.relative_to(source).as_posix())
+    # Recharged's texts in every language (assets/lang/<language>/*.json).
+    copy(source, "assets/lang/README.md")
+    for text in sorted((source / "assets" / "lang").glob("*/*.json")):
+        copy(source, text.relative_to(source).as_posix())
+
+
 def package_switch(build, output, source):
     build, output, source = build.resolve(), output.resolve(), source.resolve()
     if configured_target(build) != ("NintendoSwitch", "aarch64"):
@@ -711,6 +716,7 @@ def package_switch(build, output, source):
         copy(source, "assets/graphics/README.md")
         copy(source, "assets/gameplay/robot_goalie.map")
         copy(source, "assets/gameplay/README.md")
+        copy_menu_assets(source, copy)
         for font in ("Roboto-Medium.ttf", "LICENSE-APACHE", "LiberationSans-Bold.ttf", "LICENSE-LIBERATION"):
             copy(build, f"assets/launcher/{font}")
         for public in SWITCH_PUBLIC_FILES:

@@ -24,6 +24,21 @@ SPEC.loader.exec_module(PACKAGER)
 class PackageFixture(unittest.TestCase):
     """A synthetic completed build and source checkout."""
 
+    @classmethod
+    def write_menu_assets(cls, source):
+        for flags in ("flags.png", "flags_large.png", "README.md", "LICENSE-flag-icons"):
+            cls.write(source, f"assets/flags/{flags}", b"flags")
+        for ranks in ("ranks.png", "README.md"):
+            cls.write(source, f"assets/ranks/{ranks}", b"ranks")
+        for seasons in ("rise.png", "burst.png", "dusk.png", "chill.png", "README.md"):
+            cls.write(source, f"assets/seasons/{seasons}", b"seasons")
+        for rushes in ("hot_saturday.png", "README.md"):
+            cls.write(source, f"assets/rushes/{rushes}", b"rushes")
+        for stadiums in ("the_vice.png", "README.md"):
+            cls.write(source, f"assets/stadiums/{stadiums}", b"stadiums")
+        cls.write(source, "assets/lang/README.md", b"texts")
+        cls.write(source, "assets/lang/en/menus.json", b"{}")
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
@@ -48,18 +63,7 @@ class PackageFixture(unittest.TestCase):
         self.write(self.source, "assets/graphics/README.md", b"pipeline descriptions only")
         self.write(self.source, "assets/gameplay/robot_goalie.map", b"RGM1 synthetic map")
         self.write(self.source, "assets/gameplay/README.md", b"texture coordinates only")
-        for flags in ("flags.png", "flags_large.png", "README.md", "LICENSE-flag-icons"):
-            self.write(self.source, f"assets/flags/{flags}", b"flags")
-        for ranks in ("ranks.png", "README.md"):
-            self.write(self.source, f"assets/ranks/{ranks}", b"ranks")
-        for seasons in ("rise.png", "burst.png", "dusk.png", "chill.png", "README.md"):
-            self.write(self.source, f"assets/seasons/{seasons}", b"seasons")
-        for rushes in ("hot_saturday.png", "README.md"):
-            self.write(self.source, f"assets/rushes/{rushes}", b"rushes")
-        for stadiums in ("the_vice.png", "README.md"):
-            self.write(self.source, f"assets/stadiums/{stadiums}", b"stadiums")
-        self.write(self.source, "assets/lang/README.md", b"texts")
-        self.write(self.source, "assets/lang/en/menus.json", b"{}")
+        self.write_menu_assets(self.source)
         for public in PACKAGER.PUBLIC_FILES:
             self.write(self.source, public, b"public text")
         self.write(self.build, "generated/mscharged/build_version.h",
@@ -598,6 +602,7 @@ class SwitchPackageTests(unittest.TestCase):
         self.write(self.source, "assets/graphics/README.md", b"pipeline descriptions only")
         self.write(self.source, "assets/gameplay/robot_goalie.map", b"RGM1 synthetic map")
         self.write(self.source, "assets/gameplay/README.md", b"texture coordinates only")
+        PackageBuildTests.write_menu_assets(self.source)
         for public in PACKAGER.SWITCH_PUBLIC_FILES:
             self.write(self.source, public, b"public text")
         self.write(self.build, "generated/mscharged/build_version.h",
@@ -659,6 +664,7 @@ class SwitchPackageTests(unittest.TestCase):
         for name in ("recharged.nro", "assets/graphics/initial_pipeline_cache.db", "LICENSES/switch/deko3d.txt",
                      "LICENSES/switch/nod.txt", "LICENSES/switch/bzip2.txt", "LICENSES/switch/liblzma.txt",
                      "LICENSES/switch/curl.txt",
+                     "assets/lang/en/menus.json", "assets/flags/flags.png", "assets/stadiums/the_vice.png",
                      "LICENSES/dependencies/uam/LICENSE", "LICENSES/dependencies/spirv-cross/LICENSE",
                      "LICENSES/dependencies/mscharged-decomp/LICENSE", "LICENSES/dependencies/freetype/docs/FTL.TXT"):
             self.assertIn(name, manifest["files"])

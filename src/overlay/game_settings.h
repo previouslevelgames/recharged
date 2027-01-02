@@ -19,6 +19,9 @@ namespace mscharged::overlay
 {
 struct GameSettingsModel
 {
+    // On a console (platform/console_build.h): the pages leave out what it has not:
+    // windows, keyboard and mouse, Wii Remotes, the launcher, Discord's app.
+    bool console = false;
     bool fullscreen = false;
     // The picture's shape: its choices' short names, as the launcher's (16:9
     // or 4:3, Stretch, the wider view when set up), the one used, and what

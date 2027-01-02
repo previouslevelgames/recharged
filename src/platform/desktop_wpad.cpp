@@ -1149,9 +1149,9 @@ void ServiceDesktopWpad() {
         // WPAD order: A, B, 1, 2, +, -, HOME, up, down, left, right.
         if (pad_focused) for (std::size_t n = 0; n < buttons.size(); ++n)
             buttons[n] = PadHeld(*pad, mscharged::GamepadActionA + n);
-        // Steam keeps the Guide button on a Steam Deck: there both sticks
-        // pressed in together are HOME (steam_deck.h).
-        if (pad_focused && mscharged::platform::RunningOnSteamDeck()
+        // Steam keeps the Guide button on a Steam Deck, the Switch its HOME:
+        // there both sticks pressed in together are HOME (steam_deck.h).
+        if (pad_focused && mscharged::platform::SticksAreHome()
                 && SDL_GetGamepadButton(pad->input, SDL_GAMEPAD_BUTTON_LEFT_STICK)
                 && SDL_GetGamepadButton(pad->input, SDL_GAMEPAD_BUTTON_RIGHT_STICK))
             buttons[mscharged::GamepadActionHome - mscharged::GamepadActionA] = true;

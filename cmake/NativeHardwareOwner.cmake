@@ -16,6 +16,9 @@ target_include_directories(charged_native_hardware_owner PUBLIC src
     PRIVATE "${MSCHARGED_PREPARED}/include" "${MSCHARGED_PREPARED}/libs/RVL_SDK/include")
 target_compile_definitions(charged_native_hardware_owner PRIVATE
     MSCHARGED_NATIVE=1 TARGET_PC=1 AURORA_WII_CLOCK=1)
+if(MSCHARGED_CONSOLE_MENUS)
+    target_compile_definitions(charged_native_hardware_owner PRIVATE MSCHARGED_CONSOLE_MENUS=1)
+endif()
 target_link_libraries(charged_native_hardware_owner PUBLIC
     charged_native_wpad charged_native_stm charged_native_alarms charged_native_thread_queues
     aurora::os aurora::core)

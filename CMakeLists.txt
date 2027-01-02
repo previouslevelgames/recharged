@@ -101,6 +101,11 @@ include(CMakeDependentOption)
 cmake_dependent_option(MSCHARGED_TEXTURE_PACK_DOWNLOAD
     "Offer the WFC server's HD texture pack on the launcher's Extras page" ON
     "MSCHARGED_BUILD_LAUNCHER;NOT NINTENDO_SWITCH" OFF)
+# The game's menus as a console without a launcher has them (src/platform/
+# console_build.h): always on the Nintendo Switch; on a PC to look at and test
+# them, never in a release.
+cmake_dependent_option(MSCHARGED_CONSOLE_MENUS "The game's menus as on the Nintendo Switch (tests)" OFF
+    "NOT NINTENDO_SWITCH" ON)
 option(MSCHARGED_BUILD_AURORA_HOST "Build the Aurora core initialization check (no GX rendering)" OFF)
 option(MSCHARGED_BUILD_GAME_STARTUP "Build the experimental original-game startup path (not playable)" OFF)
 option(MSCHARGED_BUILD_THP_AUDIO_DIAGNOSTIC "Build the temporary original audio-only movie diagnostic" OFF)

@@ -118,6 +118,7 @@ bool OnlinePage(ui::PageId id)
     case ui::PageId::Random:
     case ui::PageId::FindPlayer:
     case ui::PageId::Profile:
+    case ui::PageId::Account:
     case ui::PageId::Titles:
     case ui::PageId::Party:
     case ui::PageId::Player:
@@ -782,6 +783,7 @@ void HostMenus::Apply(const ui::PageActions& actions, bool live, const overlay::
         } else pendingSave_.reset();
     }
     if (actions.option && host_.option) host_.option(*actions.option);
+    if (actions.account.Any() && host_.account) host_.account(actions.account);
     // Sound levels set after the game's bars were taken over: the game's save
     // gets its full bars with them, else the next start takes the old ones again.
     if (gameVolumesTaken_ && actions.setting

@@ -63,14 +63,23 @@ if(BUILD_TESTING)
 endif()
 
 add_library(charged_overlay STATIC src/overlay/online_panel.cpp src/overlay/game_options.cpp)
+if(MSCHARGED_CONSOLE_MENUS)
+    target_sources(charged_overlay PRIVATE src/overlay/qr_code.cpp) # the phone's way to sign in
+endif()
 target_link_libraries(charged_overlay PUBLIC charged_overlay_model charged_overlay_images)
+if(BUILD_TESTING)
+    add_executable(qr_code_tests tests/qr_code.cpp src/overlay/qr_code.cpp)
+    target_include_directories(qr_code_tests PRIVATE src)
+    target_compile_features(qr_code_tests PRIVATE cxx_std_17)
+    add_test(NAME qr_code COMMAND qr_code_tests)
+endif()
 
 # Recharged's menus in the look of the game's own (src/ui, the UI kit): the
 # TV set, its plates and rows, and the pages (OPTIONS, GAMEPLAY, GRAPHICS,
 # SOUND, the Recharged menu), drawn with ImGui in the game; the pages' models
 # are the overlay's.
-add_library(charged_recharged_ui STATIC src/ui/rui_kit.cpp src/ui/rui_pages.cpp src/ui/rui_bracket.cpp
-    src/ui/draft_card.cpp src/ui/side_buttons.cpp src/ui/replay_stats.cpp
+add_library(charged_recharged_ui STATIC src/ui/rui_kit.cpp src/ui/rui_pages.cpp src/ui/rui_account.cpp
+    src/ui/rui_bracket.cpp src/ui/draft_card.cpp src/ui/side_buttons.cpp src/ui/replay_stats.cpp
     src/ui/stadium_tiles.cpp src/ui/rui_hud.cpp)
 if(BUILD_TESTING)
     add_executable(rui_bracket_tests tests/rui_bracket.cpp src/ui/rui_bracket.cpp)

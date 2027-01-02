@@ -287,7 +287,11 @@ struct Settings
     // interface.hud (the game's Settings > Advanced): the match's scoreboard,
     // classic (the game's own), straight, straight-captain, slanted or
     // slanted-captain (Recharged's, in the captains' colours with -captain).
+#if defined(__SWITCH__)
+    std::string hud = "classic"; // the game's own, which costs the console nothing more
+#else
     std::string hud = "straight-captain";
+#endif
     // launcher.reopen_after_game: open the launcher again when a game started
     // from it closes normally.
     bool reopen_after_game = true;

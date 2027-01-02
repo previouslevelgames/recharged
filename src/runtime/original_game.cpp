@@ -76,6 +76,7 @@ extern std::atomic<bool> g_switchFrameLogging;
 #include "platform/desktop_presented_dpd.h"
 #include "platform/ai.h"
 #include "platform/console.h"
+#include "platform/console_build.h"
 #include "platform/log_window.h"
 #if defined(MSCHARGED_HAS_GRAPHICS_CARDS)
 #include "platform/graphics_cards.h"
@@ -141,6 +142,10 @@ extern std::atomic<bool> g_switchFrameLogging;
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
 #include "runtime/draft_cards.h"
 #include "runtime/host_menus.h"
+#if defined(MSCHARGED_CONSOLE_MENUS)
+#include "platform/console_device.h"
+#include "runtime/console_profile.h"
+#endif
 #include "runtime/mii_heads.h"
 #include "runtime/server_tournament.h"
 #if defined(MSCHARGED_HAS_OWN_MUSIC)
@@ -832,6 +837,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
     // that terminate with live native owners instead of unwinding them.
     std::optional<mscharged::platform::ShaderCacheUse> shaderCacheUse;
     try {
+#if defined(MSCHARGED_CONSOLE_MENUS)
+        mscharged::texts::Prefer("switch"); // before any of them is used
+#endif
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
         if((sWatchWindow=mscharged::platform::OpenedAsWatchWindow())) mscharged::platform::StartWatchControls();
 #endif
@@ -964,6 +972,18 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         const auto* release = mscharged::FindRelease(discProfile);
         const auto unplayable = mscharged::UnplayableReason(discProfile, release);
         Check(unplayable.empty(), unplayable.c_str());
+#if defined(MSCHARGED_CONSOLE_MENUS)
+        // The player's own Mii, before the game's save is opened: no launcher
+        // gives it to the game here.
+        if(launch.replay_path.empty())
+            mscharged::runtime::PrepareConsoleProfile(launch,*release,executableDirectory,
+#if defined(__SWITCH__)
+                mscharged::platform::ConsoleUserName(),
+#else
+                "Console player",
+#endif
+                [](const std::string& text) { mscharged::platform::SessionLogLine(text); });
+#endif
         const auto languageChoice = mscharged::ChooseLanguage(*release, launch.settings.language,
                                                               mscharged::platform::PcLanguages());
         const auto systemLanguage = languageChoice.language->sc_language;
@@ -2525,6 +2545,18 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         auto configureRankedTicket=reinterpret_cast<ChargedConfigureRankedTicketFunction>(
             mscharged::platform::FindNativeModuleSymbol(module,"charged_configure_ranked_ticket"));
         std::unique_ptr<mscharged::platform::CompetitiveHost> competitive;
+        // With the saved session of the profile server; `off`: why not.
+        const auto startCompetitive=[&](std::string& off) {
+            return mscharged::platform::CompetitiveHost::Start(launch.settings.profile_server,
+                mscharged::platform::ProfileSessionFile(mscharged::DataFolder(executableDirectory),launch.config.path),
+                [](const std::string& text) {
+                    // On the console and in the log, with the time (at log level
+                    // debug the log gives every line its time).
+                    const std::string time=mscharged::platform::SessionLogTimes() ? std::string()
+                        : mscharged::platform::LogTimeStamp();
+                    std::fprintf(stderr,"%s%s\n",time.c_str(),text.c_str());
+                },&off);
+        };
         sCompetitive=&competitive;
         struct CompetitiveForPowerOff { ~CompetitiveForPowerOff() { sCompetitive=nullptr; } } competitiveForPowerOff;
         {
@@ -2533,16 +2565,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 off="watching beside the game that runs from this folder";
             else if(spectating)
                 off="a replay plays";
-            else if(wfcSnapshot && configureCompetitive)
-                competitive=mscharged::platform::CompetitiveHost::Start(launch.settings.profile_server,
-                    mscharged::platform::ProfileSessionFile(mscharged::DataFolder(executableDirectory),launch.config.path),
-                    [](const std::string& text) {
-                        // On the console and in the log, with the time (at log level
-                        // debug the log gives every line its time).
-                        const std::string time=mscharged::platform::SessionLogTimes() ? std::string()
-                            : mscharged::platform::LogTimeStamp();
-                        std::fprintf(stderr,"%s%s\n",time.c_str(),text.c_str());
-                    },&off);
+            else if(wfcSnapshot && configureCompetitive) competitive=startCompetitive(off);
             else off="this build's game module has no competitive play";
             const auto line=competitive ? "Competitive: on, signed in as "+competitive->PlayerName()
                 : "Competitive: off ("+off+")";
@@ -3675,6 +3698,13 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         // Other players' Mii heads in the menus, from their records the server
         // sends (the game's menus show Miis, never Discord pictures).
         mscharged::runtime::MiiHeads miiHeads(launch.disc_path);
+#if defined(MSCHARGED_CONSOLE_MENUS)
+        // ACCOUNT: the player's profile, made and changed in the game.
+        std::unique_ptr<mscharged::runtime::ConsoleProfile> consoleProfile;
+        if(launch.replay_path.empty())
+            consoleProfile=std::make_unique<mscharged::runtime::ConsoleProfile>(launch,*release,executableDirectory,
+                [](const std::string& text) { mscharged::platform::SessionLogLine(text); });
+#endif
         // The Miis of the player's save that went online (each has its WFC
         // profile in its friend code), for the server: others' menus show them.
         auto ownMiisForServer=[&]() {
@@ -4521,6 +4551,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             playerControllers.clear();
             bool gamecube=false,gamecubePlays=false;
             for(const auto& device:now.devices) {
+                if(mscharged::platform::kConsole && device.id=="keyboard") continue;
                 if(const int slot=mp::LineupGamepad(device.id);
                    slot>=0 && mscharged::IsGameCubeSlot(std::size_t(slot)) && device.connected) {
                     gamecube=true;
@@ -4562,8 +4593,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                     int(aspectWidth),int(aspectHeight),fill);
                 // As the launcher has them: Full, Native, 2x, 3x, 4x.
                 displayResolutions.emplace_back("window");
+                // (A console's GPU has no room for more than its picture: only
+                // what recharged.ini asks for.)
                 for(const auto value:mscharged::kRenderResolutions)
-                    if(value!="window") displayResolutions.emplace_back(value);
+                    if(value!="window" && (!mscharged::platform::kConsole || value=="native" || value==renderResolution))
+                        displayResolutions.emplace_back(value);
                 for(std::size_t n=0;n<displayResolutions.size();++n) {
                     const auto& value=displayResolutions[n];
                     settings.resolutions.emplace_back(ResolutionName(value));
@@ -4576,6 +4610,7 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 settings.resolution_about=texts::T("menus.display.resolution_about",
                     {{"full",drawn("window")},{"native",drawn("native")}});
             }
+            settings.console=mscharged::platform::kConsole;
             fillWatched(settings);
             settings.performance_mode=launch.settings.performance_mode;
             settings.picture_style=launch.settings.picture=="soft" ? 1 : 0;
@@ -4585,7 +4620,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             settings.vsync=launch.settings.vsync;
             settings.frame_rates.clear();
             settings.frame_rate=-1;
-            for(std::size_t n=0;n<std::size(mscharged::overlay::kFrameRates);++n) {
+            // (A console's picture has at most 60 a second.)
+            const std::size_t rates=mscharged::platform::kConsole ? 4 : std::size(mscharged::overlay::kFrameRates);
+            for(std::size_t n=0;n<rates;++n) {
                 settings.frame_rates.push_back(frameRateName(mscharged::overlay::kFrameRates[n]));
                 if(launch.settings.frame_rate==mscharged::overlay::kFrameRates[n]) settings.frame_rate=int(n);
             }
@@ -5402,6 +5439,12 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                                                          "stadium picture");
         };
         auto overlayImage=[&](const std::string& key)->ImTextureID {
+#if defined(MSCHARGED_CONSOLE_MENUS)
+            // (ACCOUNT changed its face: not in the save before the next start.)
+            if(key=="mii:own" && consoleProfile && consoleProfile->Model().changed
+               && !consoleProfile->Model().face.empty())
+                return ImTextureID(miiHeads.Head(consoleProfile->Model().face));
+#endif
             if(key=="mii:own") return ownMiiTexture;
             if(key==mscharged::overlay::kFlagAtlas) return flagAtlasTexture();
             if(key==mscharged::overlay::kRankAtlas) return rankAtlasTexture();
@@ -6332,12 +6375,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         mscharged::runtime::TeamPictures teamPictures(launch.disc_path,pageLog);
         std::unique_ptr<mscharged::runtime::LivePage> livePage;
 #ifdef MSCHARGED_HAS_ONLINE_SERVER_OVERRIDE
-        if(!spectating && (!launch.settings.online_server.empty() || std::getenv("RECHARGED_CAPTURE_LIVE")))
+        // (A console shows one picture and starts no second program: neither there.)
+        if(!mscharged::platform::kConsole && !spectating
+           && (!launch.settings.online_server.empty() || std::getenv("RECHARGED_CAPTURE_LIVE")))
             livePage=std::make_unique<mscharged::runtime::LivePage>(launch.settings.online_server,teamPictures,pageLog);
 #endif
         // REPLAYS: the player's own matches, watched the same way.
         std::unique_ptr<mscharged::runtime::ReplayPage> replayPage;
-        if(!spectating)
+        if(!mscharged::platform::kConsole && !spectating)
             replayPage=std::make_unique<mscharged::runtime::ReplayPage>(replayFolder,launch.disc_path,
                 mscharged::launcher::LibraryFolder{mscharged::ResolveGameFolder(launch.settings,launch.config.path),
                                                    launch.settings.folder_subfolders},teamPictures,pageLog);
@@ -6460,6 +6505,14 @@ int mscharged::RunOriginalGame(int argc, char** argv,
             liveOpens=liveOpensShown=now;
             if(hostOverlay) hostOverlay->ShowMessage(texts::T("menus.live.opening"),now);
         };
+#if defined(MSCHARGED_CONSOLE_MENUS)
+        // ACCOUNT changes nothing in a match, in a set or on the way to one.
+        const auto profileLocked=[&] {
+            return inMatch() || rankedStage!=CHARGED_SET_NONE
+                || (competitive && (competitive->InMatch() || competitive->CurrentSet() || competitive->CurrentQueue()
+                                    || competitive->PendingRequest()));
+        };
+#endif
         auto watchLive=[&](const std::string& key) {
             const auto now=std::chrono::steady_clock::now();
             const auto say=[&](const std::string& text) { if(hostOverlay) hostOverlay->ShowMessage(text,now); };
@@ -6970,6 +7023,15 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                         ? texts::T("settings.controls.bluetooth.notices.paired",{{"remote","D1:D4:C0"}})
                         : std::string();
                 }
+#if defined(MSCHARGED_CONSOLE_MENUS)
+                if(consoleProfile) {
+                    model.account=consoleProfile->Model();
+                    model.account.locked=profileLocked();
+                }
+#if defined(__SWITCH__)
+                model.type_text=mscharged::platform::TypeOnConsole;
+#endif
+#endif
                 if(needs.live && livePage) livePage->Fill(model.live,overlayImage);
                 model.replays=needs.live && replayPage ? &replayPage->Model() : nullptr;
                 model.replay=needs.live && replayPage ? &replayPage->Stats() : nullptr;
@@ -7075,6 +7137,11 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
             };
             menusHost.option=applyOption;
+#if defined(MSCHARGED_CONSOLE_MENUS)
+            menusHost.account=[&](const mscharged::overlay::ConsoleProfileAction& action) {
+                if(consoleProfile && !profileLocked()) consoleProfile->Do(action,std::chrono::steady_clock::now());
+            };
+#endif
             // A set's forfeit goes to the server first (the match plays on
             // meanwhile); the game then leaves the match.
             menusHost.forfeit=[&] {
@@ -9168,7 +9235,8 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 if(onMainMenu && !wasOnMainMenu) hostOverlay->RenewNews(now);
                 wasOnMainMenu=onMainMenu;
                 std::optional<mscharged::runtime::HostOverlay::SideButtons> buttons;
-                if(onMainMenu) {
+                // (All of them open a browser or a second window: not on a console.)
+                if(onMainMenu && !mscharged::platform::kConsole) {
                     buttons.emplace();
                     buttons->community=mscharged::texts::T("menus.community.label");
 #if defined(MSCHARGED_HAS_GAME_OVERLAY)
@@ -9193,6 +9261,27 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 // them: the host draws them there.
                 if(hostMenus) hostMenus->SetCursorsOnTop(onMainMenu);
             }
+#if defined(MSCHARGED_CONSOLE_MENUS)
+            // ACCOUNT signed in or out: the online parts start again with the
+            // new session, or stop (the menus' feed starts with their next frame).
+            if(consoleProfile) {
+                using News=mscharged::runtime::ConsoleProfile::News;
+                const auto news=consoleProfile->Service(hostMenus && hostMenus->IsShown()
+                    && hostMenus->HasPage(mscharged::ui::PageId::Account),now);
+                if(news!=News::None) {
+                    panelFeed.reset();
+                    competitive.reset();
+                    if(configureCompetitive) configureCompetitive(nullptr,sizeof(ChargedCompetitiveRules));
+                    std::string off="signed out";
+                    if(news==News::Start && wfcSnapshot && configureCompetitive) competitive=startCompetitive(off);
+                    if(competitive) competitive->LetWatch(letWatch);
+                    panelFeedLate=!competitive;
+                    friendNewsVersion=0;
+                    mscharged::platform::SessionLogLine(competitive ? "Competitive: on, signed in as "
+                        +competitive->PlayerName() : "Competitive: off ("+off+")");
+                }
+            }
+#endif
             // Changed game options reach the game between matches.
             if(pendingTweaks && setTweaks && !inMatch()) {
                 setTweaks(*pendingTweaks);

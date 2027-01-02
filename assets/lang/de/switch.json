@@ -1,0 +1,95 @@
+{
+  "menus": {
+    "gameplay": {
+      "matches": {
+        "about": "Änderungen gelten ab dem nächsten Spiel."
+      }
+    },
+    "display": {
+      "performance_numbers_about": "Zeigt die Bildrate und die Auslastung der Konsole in einer Ecke des Bildes.",
+      "upscaling_about": "Wie eine niedrigere 3D-Auflösung den Bildschirm füllt. SCHARF hält die Pixel quadratisch."
+    },
+    "controls": {
+      "show_hud_about": "Spiele beginnen mit eingeblendeter Anzeigetafel und Markierungen."
+    },
+    "titles": {
+      "discord_again": "Verbinde Discord erneut, um deinen Titel zu ändern: MEIN PROFIL, KONTO."
+    },
+    "players": {
+      "no_profile": "Online braucht ein Spielerprofil: Erstelle eines unter MEIN PROFIL.",
+      "update_outdated": "Eine neuere Version von Recharged ist da: Online-Spiel ist aus, bis du aktualisierst. Kopiere die neue Version auf der SD-Karte über diese.",
+      "update_unchecked": "Recharged konnte nicht nach Updates suchen, deshalb ist Online-Spiel vorerst aus. Prüfe die Internetverbindung der Konsole und starte Recharged dann erneut."
+    },
+    "you": {
+      "no_profile": "Erstelle hier eines: Dann findest du in diesen Menüs Freunde, Herausforderungen, Sets und die Ranglisten."
+    },
+    "ranked": {
+      "blocked_discord": "Braucht Discord: Verbinde es unter MEIN PROFIL, KONTO",
+      "blocked_signed_out": "Braucht ein Spielerprofil: Erstelle eines unter MEIN PROFIL"
+    },
+    "stadiums": {
+      "no_profile": "Stadion-Vorlieben brauchen ein Spielerprofil: Erstelle eines unter MEIN PROFIL."
+    },
+    "leaderboard": {
+      "no_profile": "Die Ranglisten brauchen ein Spielerprofil: Erstelle eines unter MEIN PROFIL."
+    },
+    "online_hub": {
+      "ranked_needs_discord": "PUNKTSPIEL ist für Spieler, die Discord verbunden haben: Verbinde es unter MEIN PROFIL, KONTO.",
+      "ranked_signed_out": "PUNKTSPIEL braucht ein Spielerprofil: Erstelle eines unter MEIN PROFIL.",
+      "ranked_needs_mariostrikers": "PUNKTSPIEL braucht dein Profil auf mariostrikers.gg, das es bewertet: Starte Recharged erneut. Wenn das bleibt, melde dich unter MEIN PROFIL, KONTO ab und mit Discord wieder an."
+    },
+    "tournament": {
+      "server": {
+        "signed_out": "Turniere brauchen ein Spielerprofil: Erstelle eines unter MEIN PROFIL.",
+        "discord_required": "Turniere werden mit Discord gespielt: Verbinde es unter MEIN PROFIL, KONTO und komm dann zurück."
+      }
+    },
+    "prompt": {
+      "queue_couch_wait_detail": "Kein PUNKTSPIEL unterbricht ein Match mehrerer Spieler an einer Konsole: Du behältst deinen Platz in der Warteschlange, und ein Gegner kann gefunden werden, sobald dieses Match vorbei ist."
+    },
+    "messages": {
+      "server_no_answer": "Der Server hat nicht geantwortet. Prüfe die Internetverbindung der Konsole."
+    },
+    "party": {
+      "how_to": "Lade jemanden unter FREUNDESLISTE ein, oder halte + auf einem zweiten Controller, um an dieser Konsole zusammen zu spielen.",
+      "guest_status": "An dieser Konsole",
+      "guest_about": "Spielt an dieser Konsole in deinem Team. − auf seinem Controller gehalten nimmt ihn auch heraus."
+    }
+  },
+  "profile": {
+    "title": "KONTO",
+    "title_new": "PROFIL ERSTELLEN",
+    "create": "PROFIL ERSTELLEN",
+    "create_about": "Ein Name und ein Gesicht. Kein Discord nötig.",
+    "create_go_about": "Online sehen andere diesen Namen und dieses Gesicht.",
+    "continue": "MIT DIESEM MII WEITER",
+    "continue_about": "Er spielt schon für ein Profil.",
+    "working": "ARBEITE...",
+    "connecting": "Verbinde mit dem Server...",
+    "no_answer": "Der Server antwortet nicht. Prüfe die Internetverbindung der Konsole: Diese Seite versucht es von selbst erneut.",
+    "your_mii": "DEIN MII",
+    "name": "Name",
+    "another_face": "ANDERES GESICHT",
+    "discord": "DISCORD",
+    "discord_note": "PUNKTSPIEL und Turniere brauchen Discord. Es bringt auch dein Profil vom PC hierher.",
+    "sign_in": "MIT DISCORD ANMELDEN",
+    "connect": "DISCORD VERBINDEN",
+    "phone_about": "Du scannst einen Code mit deinem Handy.",
+    "scan_title": "Scanne diesen Code mit deinem Handy",
+    "scan_steps": "Melde dich auf der Seite, die sich öffnet, mit Discord an. Mach nur weiter, wenn sie diesen Code zeigt:",
+    "scan_url": "Oder öffne diese Adresse: {{url}}",
+    "account": "Konto",
+    "account_plain": "Ohne Discord",
+    "account_about": "Dein Name, Discord und das Abmelden.",
+    "connected": "@{{name}} auf Discord",
+    "no_discord": "Dieses Profil liegt auf dieser SD-Karte. Verbinde Discord, um es überall zu haben und PUNKTSPIEL zu spielen.",
+    "sign_out": "ABMELDEN",
+    "sign_out_sure": "ABMELDEN: BIST DU SICHER?",
+    "sign_out_about": "Eine Anmeldung mit Discord bringt dieses Profil zurück.",
+    "restart": "Willkommen zurück, {{name}}. Schließe Recharged und starte es erneut: Dann spielst du online mit deinem eigenen Mii.",
+    "next_start": "Die Bildschirme des Spiels zeigen deinen neuen Namen und dein neues Gesicht ab dem nächsten Start.",
+    "save_failed": "Dein Mii konnte nicht gespeichert werden: {{error}}",
+    "busy": "Nicht während eines Spiels oder eines Sets.",
+    "no_mii": "Der Spielstand auf dieser Konsole nimmt kein Mii an: logs/recharged.log sagt, warum."
+  }
+}

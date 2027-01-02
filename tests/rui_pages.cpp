@@ -5,6 +5,7 @@
 
 #include "ui/rui_pages.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <memory>
@@ -540,6 +541,162 @@ void WatchOptions()
     }
 }
 
+// What a page's items open and set, one after another (what a press and a
+// step to the right do).
+struct Touched
+{
+    std::vector<PageId> opened;
+    std::vector<overlay::GameSetting> set;
+    bool Opens(PageId id) const { return std::find(opened.begin(), opened.end(), id) != opened.end(); }
+    bool Sets(overlay::GameSetting setting) const { return std::find(set.begin(), set.end(), setting) != set.end(); }
+};
+Touched Touch(PageId id, const ui::PageModel& model, int category)
+{
+    ui::ListState list;
+    Frame(id, model, list, {}, category); // counts the items
+    const int count = list.count;
+    Touched touched;
+    for (int n = 0; n < count; ++n)
+        for (const bool press : {true, false})
+        {
+            list.lit = n;
+            ui::Input input;
+            (press ? input.accept : input.right) = true;
+            const auto actions = Frame(id, model, list, input, category);
+            if (actions.open) touched.opened.push_back(*actions.open);
+            if (actions.setting) touched.set.push_back(actions.setting->setting);
+        }
+    return touched;
+}
+
+// A console's SETTINGS: nothing of a PC's window, keyboard, mouse or Wii
+// Remotes; everything of them on a PC.
+void ConsoleSettings()
+{
+    using overlay::GameSetting;
+    ui::PageModel model;
+    auto& settings = model.overlay.settings;
+    settings.frame_rates = {"Original", "Display", "30", "60"};
+    settings.menu_languages = {"Automatic", "English"};
+    settings.pictures = {"Original", "Fill the window"};
+    for (const bool console : {false, true})
+    {
+        settings.console = console;
+        const auto display = Touch(PageId::Settings, model, ui::kSettingsDisplay);
+        CHECK(display.Sets(GameSetting::Fullscreen) == !console);
+        CHECK(display.Sets(GameSetting::BackgroundRate) == !console);
+        CHECK(display.Sets(GameSetting::FrameRate) && display.Sets(GameSetting::VSync));
+        const auto controls = Touch(PageId::Settings, model, ui::kSettingsControls);
+        CHECK(controls.Opens(PageId::Keys) == !console && controls.Opens(PageId::Hotkeys) == !console);
+        CHECK(controls.Sets(GameSetting::MousePointer) == !console);
+        const auto advanced = Touch(PageId::Settings, model, ui::kSettingsAdvanced);
+        CHECK(advanced.Sets(GameSetting::MenuLanguage) && advanced.Sets(GameSetting::LogDetail));
+        CHECK(advanced.Sets(GameSetting::FrameLogging) && advanced.Sets(GameSetting::DiscordPictures));
+        if (console) CHECK(advanced.set.size() <= 8);
+    }
+}
+
+// ACCOUNT, where the game makes the player's profile (a console): ONLINE
+// leads to it there and nowhere else, and each of its stages asks for what
+// its plates say.
+void AccountPage()
+{
+    using Stage = overlay::ConsoleProfileModel::Stage;
+    ui::PageModel model;
+    model.front_end = true;
+    model.overlay.online.signed_out = true;
+    const auto leads = [&](PageId from) {
+        for (const auto& press : Presses(from, {}, model))
+            if (press.open == PageId::Account) return true;
+        return false;
+    };
+    for (const auto from : {PageId::Online, PageId::Profile}) CHECK(!leads(from));
+    auto& account = model.account;
+    account.available = true;
+    CHECK(leads(PageId::Online) || leads(PageId::Profile));
+    model.overlay.online.signed_out = false;
+    CHECK(leads(PageId::Profile));
+
+    const auto pressed = [&](int twice = -1) { return Presses(PageId::Account, {}, model, twice); };
+    // Waiting for the server, or in a match: nothing to press.
+    for (const auto stage : {Stage::Connecting, Stage::NoAnswer})
+    {
+        account.stage = stage;
+        CHECK(pressed().empty());
+    }
+    // A new profile: its name, another face, CREATE PROFILE.
+    account.stage = Stage::Make;
+    account.name = "Mario";
+    account.face = "miidata:x";
+    auto presses = pressed();
+    CHECK(presses.size() == 3);
+    if (presses.size() == 3)
+    {
+        CHECK(!presses[0].account.Any());
+        CHECK(presses[1].account.face && !presses[1].account.create);
+        CHECK(presses[2].account.create && !presses[2].account.face);
+    }
+    account.blocked = "Choose a name";
+    for (const auto& press : pressed()) CHECK(!press.account.create);
+    account.blocked.clear();
+    account.discord_offered = true;
+    presses = pressed();
+    CHECK(presses.size() == 4 && presses[3].account.discord);
+    account.working = true;
+    for (const auto& press : pressed()) CHECK(!press.account.Any());
+    account.working = false;
+    // The code for the phone: back stops it.
+    account.stage = Stage::Scan;
+    account.code = "ABCD-1234";
+    account.url = "https://example.net/a";
+    auto qr = std::make_shared<overlay::QrCode>();
+    qr->size = 21;
+    qr->dark.assign(21 * 21, true);
+    account.qr = qr;
+    presses = pressed(); // (the code itself, to scroll to, and BACK)
+    CHECK(presses.size() == 2 && !presses[0].account.Any() && presses[1].account.stop);
+    // Two profiles: into the Discord account's, or not.
+    account.stage = Stage::Choice;
+    account.other = "Luigi";
+    presses = pressed();
+    CHECK(presses.size() == 2 && presses[0].account.merge == true && presses[1].account.merge == false);
+    // Signed in: the name, the face, Discord; SIGN OUT asks twice.
+    account.stage = Stage::Account;
+    presses = pressed();
+    CHECK(presses.size() == 3 && presses[1].account.face && presses[2].account.discord);
+    account.discord_name = "mario";
+    presses = pressed();
+    CHECK(presses.size() == 3 && !presses[2].account.Any());
+    presses = pressed(2);
+    CHECK(presses.size() == 3 && presses[2].account.sign_out);
+    // A profile whose Mii comes with the next start: only out.
+    account.stage = Stage::Restart;
+    presses = pressed();
+    CHECK(presses.size() == 1 && presses[0].open == PageId::Quit);
+    // (The online pages say so too, and make no second one.)
+    model.overlay.online.signed_out = true;
+    CHECK(!leads(PageId::Online));
+    presses = Presses(PageId::Online, {}, model);
+    CHECK(!presses.empty() && presses[0].open == PageId::Quit);
+    model.overlay.online.signed_out = false;
+    account.stage = Stage::Account;
+    account.locked = true;
+    CHECK(pressed().empty());
+
+    // A name typed on the console's own keyboard.
+    account.locked = false;
+    model.type_text = [](const char*, std::string& text, std::size_t) {
+        text = "Peach";
+        return true;
+    };
+    for (const auto stage : {Stage::Make, Stage::Account})
+    {
+        account.stage = stage;
+        presses = pressed();
+        CHECK(!presses.empty() && presses[0].account.name == "Peach");
+    }
+}
+
 int main()
 {
     IMGUI_CHECKVERSION();
@@ -590,6 +747,8 @@ int main()
     CHECK(previous && previous->setting == overlay::GameSetting::MenuLanguage && previous->value == 1);
 
     MusicPages();
+    ConsoleSettings();
+    AccountPage();
 
     ImGui::DestroyContext();
     if (failures) return 1;

@@ -134,6 +134,8 @@ public:
         // live: a slider being moved (applied now, saved once it stops).
         std::function<void(const overlay::GameSettingChange&)> setting;
         std::function<void(const overlay::GameOptionChange&)> option;
+        // ACCOUNT's (a console's: ui::PageModel::account).
+        std::function<void(const overlay::ConsoleProfileAction&)> account;
         // A save's own volume bars are lowered: Recharged's sound levels take
         // them over (TakeGameVolumes), as the menus then set them full.
         std::function<void(const GameVolumes&)> game_volumes;
