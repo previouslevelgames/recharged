@@ -31,6 +31,7 @@ public:
     static constexpr float kMoved = 3.0f;
 
     void Wake(Clock::time_point now) { until_ = now + kStay; }
+    void Hide() { until_ = {}; }
     // Where the mouse is in the window, each frame (none: elsewhere). One that
     // rests where the window comes up under it did not move.
     void MouseAt(std::optional<std::array<float, 2>> at, bool pressed, Clock::time_point now)

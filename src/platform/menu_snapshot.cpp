@@ -12,6 +12,7 @@
 #include "platform/menu_snapshot.h"
 #include "platform/draft_rows.h"
 #include "platform/front_end_text.h"
+#include "platform/menu_rest.h"
 #include "platform/online_match_snapshot.h"
 #include "platform/queue_match.h"
 #include "platform/trophy_room.h"
@@ -45,6 +46,7 @@
 #include "Game/FE/fePopupMenu.h"
 #include "Game/NetworkSession.h"
 #include "Game/SH/SHMainMenu.h"
+#include "Game/SH/SHHallOfFame.h"
 #include "Game/SH/SHGameResults.h"
 #include "Game/SH/SHNavigation.h"
 #include "Game/SH/SHOnlineFriendsDraft.h"
@@ -59,6 +61,7 @@
 #include "NL/gl/glStruct.h"
 #include "NL/glx/glxTexture.h"
 #include "NL/nlString.h"
+#include "NL/plat/nlFlash.h"
 #include "mscharged_tweaks.h"
 
 #include <algorithm>
@@ -953,6 +956,16 @@ void CopyGameText(const char* text, unsigned short* out, std::size_t capacity)
     out[at] = 0;
 }
 } // namespace
+
+bool ChargedMainMenuRests()
+{
+    SHMainMenu* menu = RestingMainMenu();
+    if (!menu || !menu->IsSceneReady()) return false;
+    // (As the menu itself waits before it takes a press, SHMainMenu::Update.)
+    if (SaveEnabled && (!NormalSaveLoaded || nlFlashCallbackPending() || (!SaveError && SaveLoad::CardBusy())))
+        return false;
+    return IsHallOfFameImagePreloadStarted() && !IsHallOfFameImagePreloadPending();
+}
 
 #if defined(MSCHARGED_TWEAKS)
 bool mscharged_tweak_queue_back_to_main_menu(void)

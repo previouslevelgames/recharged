@@ -249,6 +249,11 @@ extern "C" void charged_switch_follow_loading(unsigned task_state)
     (void)task_state;
 }
 
+extern "C" void charged_switch_stay_awake(bool on)
+{
+    appletSetMediaPlaybackState(on);
+}
+
 extern "C" char* fake_heap_start; // libnx's heap, all the memory the console gives the program
 extern "C" char* fake_heap_end;
 

@@ -1199,7 +1199,8 @@ void DrawWatching(int category, const PageModel& model, List& list, PageActions&
     if (settings.watched_players_known)
         SettingSwitch(list, actions, T("menus.watch_options.players"), settings.watched_players,
                       GameSetting::WatchedPlayers, T("menus.watch_options.players_about"));
-    SettingSwitch(list, actions, T("menus.display.fullscreen"), settings.fullscreen, GameSetting::Fullscreen);
+    if (!settings.console)
+        SettingSwitch(list, actions, T("menus.display.fullscreen"), settings.fullscreen, GameSetting::Fullscreen);
     DrawPerformanceNumbers(settings, list, actions);
 }
 
@@ -2994,14 +2995,15 @@ const LiveModel::Game* FindGame(const LiveModel& model, const std::string& key)
 }
 
 // Where WATCH shows it: in a window of its own beside this game, or in its
-// place, with this game back afterwards.
+// place, with this game back afterwards (a console has no other window).
 void WatchWhere(const overlay::GameSettingsModel& settings, List& list)
 {
-    list.Note(T(settings.watch_new_window ? "menus.live.beside" : "menus.live.in_its_place"));
+    list.Note(T(settings.watch_new_window && !settings.console ? "menus.live.beside" : "menus.live.in_its_place"));
 }
 
 void WindowSwitch(const overlay::GameSettingsModel& settings, List& list, PageActions& actions)
 {
+    if (settings.console) return;
     SettingSwitch(list, actions, T("menus.live.window"), settings.watch_new_window,
                   overlay::GameSetting::WatchNewWindow);
 }

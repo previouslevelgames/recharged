@@ -14,7 +14,7 @@
 #include <ws2tcpip.h>
 
 #include <mutex>
-#elif !defined(__SWITCH__)
+#else
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -60,18 +60,6 @@ bool TcpClient::SplitServer(const std::string& server, std::string& host, std::u
     }
     return !host.empty();
 }
-
-#if defined(__SWITCH__)
-bool TcpClient::Connect(const std::string&, int, std::string& error)
-{
-    error = "not on this system";
-    return false;
-}
-long TcpClient::SendSome(const void*, std::size_t) { return -1; }
-long TcpClient::ReceiveSome(void*, std::size_t) { return -1; }
-bool TcpClient::WaitReadable(int) { return false; }
-void TcpClient::Close() {}
-#else
 
 namespace
 {
@@ -124,7 +112,11 @@ bool TcpClient::Connect(const std::string& server, int timeout_ms, std::string& 
         return false;
     }
     addrinfo hints{};
+#if defined(__SWITCH__)
+    hints.ai_family = AF_INET; // the console's network has no IPv6
+#else
     hints.ai_family = AF_UNSPEC;
+#endif
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_protocol = IPPROTO_TCP;
     addrinfo* found = nullptr;
@@ -244,5 +236,4 @@ void TcpClient::Close()
     CloseSocket(socket_);
     socket_ = kNone;
 }
-#endif
 } // namespace mscharged::platform

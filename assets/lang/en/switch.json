@@ -54,7 +54,21 @@
       "how_to": "Invite a friend in FRIEND LIST, or hold + on a second controller to play together at this console.",
       "guest_status": "At this console",
       "guest_about": "Plays at this console, on your team. Holding − on their controller takes them out too."
+    },
+    "live": {
+      "in_its_place": "The match plays here. Hold B to come back to the main menu.",
+      "opening": "The match is starting...",
+      "go_back": "Hold B to go back to the main menu"
     }
+  },
+  "launcher": {
+    "replay": {
+      "no_image": "This match needs another version of the game: {{release}} ({{id}})."
+    }
+  },
+  "watch": {
+    "busy": "Not while you play a match, look for an opponent or wait for an answer.",
+    "main_menu": "Go back to the main menu first, then open it again."
   },
   "profile": {
     "title": "ACCOUNT",

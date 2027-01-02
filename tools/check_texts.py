@@ -25,7 +25,7 @@ from pathlib import Path
 # The component whose texts replace others on the Switch (texts::Prefer), and
 # its own sections, which replace nothing.
 CONSOLE = "switch."
-CONSOLE_OWN = ("profile",)
+CONSOLE_OWN = ("profile", "watch")
 PLURAL = ("zero", "one", "two", "few", "many", "other")
 PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 # T("id"...), Count("id"...) or Ordinal("id"...), also texts::T, not part of

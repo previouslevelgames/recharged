@@ -248,6 +248,7 @@ public:
         bool paused = false;
         int speed = kWatchNormal;   // the button of the speed it plays at, or goes on with
         int hover = -1;             // the button under the mouse
+        bool chosen = false;        // or the one a controller lit: with an outline
         float level = 0.0f;
         bool operator==(const WatchBar&) const = default;
     };

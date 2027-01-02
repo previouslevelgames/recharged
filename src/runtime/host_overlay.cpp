@@ -880,6 +880,11 @@ void HostOverlay::DrawWatchBar(const WatchBar& bar, std::uint32_t surface_width,
     }
     if (layout.playback) frame(*layout.playback);
     frame(layout.options);
+    if (const auto& area = layout.buttons[std::size_t(std::max(bar.hover, 0))]; bar.chosen && bar.hover >= 0 && area) {
+        const float edge = std::max(2.0f, std::round(size * 0.14f));
+        draw->AddRect({area->left - edge, area->top - edge}, {area->right + edge, area->bottom + edge},
+                      WithAlpha(IM_COL32(255, 255, 255, 235), opacity), round, 0, edge);
+    }
 }
 
 void HostOverlay::DrawResults(const Results& results, std::uint32_t surface_width, std::uint32_t surface_height,

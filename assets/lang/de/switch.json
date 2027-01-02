@@ -54,7 +54,21 @@
       "how_to": "Lade jemanden unter FREUNDESLISTE ein, oder halte + auf einem zweiten Controller, um an dieser Konsole zusammen zu spielen.",
       "guest_status": "An dieser Konsole",
       "guest_about": "Spielt an dieser Konsole in deinem Team. − auf seinem Controller gehalten nimmt ihn auch heraus."
+    },
+    "live": {
+      "in_its_place": "Das Match läuft hier. Halte B gedrückt, um ins Hauptmenü zurückzukehren.",
+      "opening": "Das Match startet...",
+      "go_back": "Halte B gedrückt, um ins Hauptmenü zurückzukehren"
     }
+  },
+  "launcher": {
+    "replay": {
+      "no_image": "Dieses Match braucht eine andere Version des Spiels: {{release}} ({{id}})."
+    }
+  },
+  "watch": {
+    "busy": "Nicht während du spielst, einen Gegner suchst oder auf eine Antwort wartest.",
+    "main_menu": "Geh zuerst zurück ins Hauptmenü und öffne es dann erneut."
   },
   "profile": {
     "title": "KONTO",

@@ -74,6 +74,12 @@ typedef int (*ChargedNextLiveReplayFunction)(const void* start, unsigned size);
 // for charged_next_live_replay (after charged_await_live_replay when it was a
 // file's). 0 while its match still loads: ask again.
 typedef int (*ChargedLeaveReplayFunction)(void);
+// Between frames, in a program without a second window to watch in: matches are
+// watched inside the running game, from its main menu (1; 0 while it does not
+// rest: ask again), as after charged_await_live_replay; and the way back there
+// (1 once the game is the player's own again, 0 on the way: ask again).
+typedef int (*ChargedBeginWatchFunction)(unsigned capacity);
+typedef int (*ChargedEndWatchFunction)(void);
 // Whether the game handed over next is one of a tournament set's recording (1)
 // or a replay file's (2): it plays at its own pace. A file's keeps the
 // viewer's own camera.

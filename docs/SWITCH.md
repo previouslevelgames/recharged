@@ -79,7 +79,27 @@ Recharged and start it again when it asks you to.
 Without Discord the profile lives on this SD card only: keep a copy of the
 `data/` folder.
 
-Watching matches and replays is not part of the Switch version yet.
+## Watch matches
+
+Point at a button on the left of the main menu and press **A**:
+
+- **WATCH LIVE** lists the matches being played right now.
+- **REPLAYS** has the matches you played: their stats, and **WATCH**.
+
+The match plays in the Recharged you have open. When it is over, you see its
+stats, and **EXIT** takes you back to the main menu. You cannot watch while you
+wait for a RANKED opponent or an answer to a challenge.
+
+| While you watch | |
+|---|---|
+| Hold **B** for a second | Back to the main menu |
+| Left and right, then **A** | The buttons in the corner: pause and speed (replays only), options |
+| **L3 + R3** | The options |
+
+- **Joining late:** the match first catches up, which takes longer than on a PC.
+- **Files from a PC:** copy a `.msc` file into `/switch/recharged/replays/`. A
+  match played offline needs the same release of the game (USA, Europe, Japan or
+  Korea) as yours.
 
 ## HD texture packs
 

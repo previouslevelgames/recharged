@@ -23,6 +23,10 @@ You would rather have no second window? Switch **NEW WINDOW** off, beside **WATC
 match then plays in your game's place, and your game comes back after it. Recharged
 remembers your choice, for live matches too.
 
+> [!NOTE]
+> **On a Nintendo Switch** there is no second window: the match plays in the game itself, see
+> [Watch matches on the Switch](../SWITCH.md#watch-matches).
+
 A [2v2 or 2v1](play-2v2.md) shows both players of a team, if it was played with version
 1.2.11 or newer.
 
