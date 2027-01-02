@@ -10,6 +10,10 @@ In the launcher, open **CONFIGURATION**, **EXTRAS**. A texture pack replaces the
 with sharper ones. **It changes only the look**, so you can use packs online too, and your
 opponent does not need them.
 
+> [!NOTE]
+> **On a Nintendo Switch** there is no launcher. Copy the pack onto the SD card instead, see
+> [HD texture packs on the Switch](../SWITCH.md#hd-texture-packs).
+
 ## The options
 
 | Option | What it does |
